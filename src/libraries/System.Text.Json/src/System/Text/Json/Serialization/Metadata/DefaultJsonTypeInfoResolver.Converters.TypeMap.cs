@@ -108,7 +108,7 @@ internal readonly struct JsonDeserializationProvider
 
 public partial class DefaultJsonTypeInfoResolver
 {
-    private static volatile bool s_hasResolvedBuiltInConverter;
+    private static delegate*<Type, out JsonConverter?, bool> s_tryGetDefaultSimpleConverter;
     private static delegate*<Type, JsonSerializerOptions, out delegate*<JsonTypeInfo, JsonSerializerOptions, void>, JsonConverter?> s_deserializationLookup;
     private static ObjectConverterFactory? s_defaultObjectConverterFactory;
 
@@ -214,7 +214,7 @@ public partial class DefaultJsonTypeInfoResolver
         JsonSerializerOptions options,
         out delegate*<JsonTypeInfo, JsonSerializerOptions, void> configureDeserialization)
     {
-        s_hasResolvedBuiltInConverter = true;
+        s_tryGetDefaultSimpleConverter = &TryGetDefaultSimpleConverterCore;
         configureDeserialization = null;
 
         delegate*<Type, JsonSerializerOptions, out delegate*<JsonTypeInfo, JsonSerializerOptions, void>, JsonConverter?> deserializationLookup = s_deserializationLookup;
@@ -243,46 +243,37 @@ public partial class DefaultJsonTypeInfoResolver
         return objectFactory.CreateConverter(typeToConvert, options);
     }
 
-    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
-        Justification = "Guarded by s_hasResolvedBuiltInConverter, which is only set when DefaultJsonTypeInfoResolver is active.")]
-    [UnconditionalSuppressMessage("AotAnalysis", "IL3050:RequiresDynamicCode",
-        Justification = "Guarded by s_hasResolvedBuiltInConverter, which is only set when DefaultJsonTypeInfoResolver is active.")]
     internal static bool TryGetDefaultSimpleConverter(Type typeToConvert, [NotNullWhen(true)] out JsonConverter? converter)
     {
-        if (!s_hasResolvedBuiltInConverter)
+        delegate*<Type, out JsonConverter?, bool> lookup = s_tryGetDefaultSimpleConverter;
+        if (lookup == null)
         {
             converter = null;
             return false;
         }
 
-        if (!typeToConvert.IsValueType)
+        unsafe
         {
-            IReadOnlyDictionary<Type, JsonSerializationProvider> serializationMap =
-                TypeMapping.GetOrCreateProxyTypeMapping<JsonSerializationTypeMap, JsonSerializationProvider>();
-            if (serializationMap.TryGetValue(typeToConvert, out JsonSerializationProvider serProvider) && serProvider.IsSimpleConverter)
-            {
-                unsafe
-                {
-                    converter = serProvider.CreateConverter(typeToConvert, typeToConvert, JsonSerializerOptions.Default);
-                }
-                return converter is not null;
-            }
+            return lookup(typeToConvert, out converter);
         }
-        else if (GetExternalExactKey(typeToConvert) is string valueTypeKey)
+    }
+
+    [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
+    [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
+    private static bool TryGetDefaultSimpleConverterCore(Type typeToConvert, [NotNullWhen(true)] out JsonConverter? converter)
+    {
+        IReadOnlyDictionary<Type, JsonSerializationProvider> serializationMap =
+            TypeMapping.GetOrCreateProxyTypeMapping<JsonSerializationTypeMap, JsonSerializationProvider>();
+        if (serializationMap.TryGetValue(typeToConvert, out JsonSerializationProvider serProvider) && serProvider.IsSimpleConverter)
         {
-            IReadOnlyDictionary<string, JsonSerializationProvider> valueTypeMap =
-                TypeMapping.GetOrCreateExternalTypeMapping<JsonValueTypeSerializationTypeMap, JsonSerializationProvider>();
-            if (valueTypeMap.TryGetValue(valueTypeKey, out JsonSerializationProvider vtProvider) && vtProvider.IsSimpleConverter)
+            unsafe
             {
-                unsafe
-                {
-                    converter = vtProvider.CreateConverter(typeToConvert, typeToConvert, JsonSerializerOptions.Default);
-                }
-                return converter is not null;
+                converter = serProvider.CreateConverter(typeToConvert, typeToConvert, JsonSerializerOptions.Default);
             }
+            return converter is not null;
         }
 
-        if (s_deserializationLookup != null && GetExternalExactKey(typeToConvert) is string key)
+        if (!typeToConvert.IsValueType && s_deserializationLookup != null && GetExternalExactKey(typeToConvert) is string key)
         {
             IReadOnlyDictionary<string, JsonDeserializationProvider> deserializationMap =
                 TypeMapping.GetOrCreateExternalTypeMapping<JsonDeserializationTypeMap, JsonDeserializationProvider>();
@@ -306,9 +297,6 @@ public partial class DefaultJsonTypeInfoResolver
     {
         IReadOnlyDictionary<Type, JsonSerializationProvider> map =
             TypeMapping.GetOrCreateProxyTypeMapping<JsonSerializationTypeMap, JsonSerializationProvider>();
-        IReadOnlyDictionary<string, JsonSerializationProvider>? valueTypeMap = typeToConvert.IsValueType
-            ? TypeMapping.GetOrCreateExternalTypeMapping<JsonValueTypeSerializationTypeMap, JsonSerializationProvider>()
-            : null;
 
         // 1. Exact non-generic or closed-generic match (e.g. primitives, Int128, Memory<byte>, Stack, Queue, IList, etc.)
         if (map.TryGetValue(typeToConvert, out JsonSerializationProvider exactProvider) &&
@@ -318,22 +306,6 @@ public partial class DefaultJsonTypeInfoResolver
             unsafe
             {
                 converter = exactProvider.CreateConverter(typeToConvert, typeToConvert, options);
-            }
-            if (converter is not null)
-            {
-                return converter;
-            }
-        }
-
-        if (valueTypeMap is not null &&
-            GetExternalExactKey(typeToConvert) is string exactVtKey &&
-            valueTypeMap.TryGetValue(exactVtKey, out JsonSerializationProvider exactVtProvider) &&
-            (exactVtProvider.MatchFlags & ConverterMatchFlags.Exact) != 0)
-        {
-            JsonConverter? converter;
-            unsafe
-            {
-                converter = exactVtProvider.CreateConverter(typeToConvert, typeToConvert, options);
             }
             if (converter is not null)
             {
@@ -358,22 +330,6 @@ public partial class DefaultJsonTypeInfoResolver
                 unsafe
                 {
                     converter = genericProvider.CreateConverter(typeToConvert, typeToConvert, options);
-                }
-                if (converter is not null)
-                {
-                    return converter;
-                }
-            }
-
-            if (valueTypeMap is not null &&
-                genericDef.FullName is string genericVtKey &&
-                valueTypeMap.TryGetValue(genericVtKey, out JsonSerializationProvider genericVtProvider) &&
-                (genericVtProvider.MatchFlags & ConverterMatchFlags.Exact) != 0)
-            {
-                JsonConverter? converter;
-                unsafe
-                {
-                    converter = genericVtProvider.CreateConverter(typeToConvert, typeToConvert, options);
                 }
                 if (converter is not null)
                 {
@@ -444,13 +400,7 @@ public partial class DefaultJsonTypeInfoResolver
                 foreach (CustomAttributeData attrData in attrTarget.GetCustomAttributesData())
                 {
                     Type attrType = attrData.AttributeType;
-                    bool matchedAttr = map.TryGetValue(attrType, out JsonSerializationProvider attrCandidate);
-                    if (!matchedAttr && valueTypeMap is not null && attrType.FullName is string attrVtKey)
-                    {
-                        matchedAttr = valueTypeMap.TryGetValue(attrVtKey, out attrCandidate);
-                    }
-
-                    if (matchedAttr &&
+                    if (map.TryGetValue(attrType, out JsonSerializationProvider attrCandidate) &&
                         (attrCandidate.MatchFlags & ConverterMatchFlags.Attribute) != 0 &&
                         attrCandidate.Priority < bestPriority)
                     {
@@ -918,96 +868,115 @@ internal class JsonConverterTypeMapHelpers
 
     // --- Collection Converter Helpers ---
 
-    [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
-    private static JsonConverter CreateOneArgCollectionConverter(Type openConverterType, Type typeToConvert, Type matchedType)
+    private static Type GetValidatedElementType(Type matchedType)
     {
         Type elementType = matchedType.GetGenericArguments()[0];
         JsonTypeInfo.ValidateType(elementType);
-        return (JsonConverter)Activator.CreateInstance(openConverterType.MakeGenericType(typeToConvert, elementType))!;
+        return elementType;
     }
 
-    [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
-    private static JsonConverter CreateTwoArgDictionaryConverter(Type openConverterType, Type typeToConvert, Type matchedType)
+    private static (Type KeyType, Type ValueType) GetValidatedDictionaryTypes(Type matchedType)
     {
         Type[] genericArgs = matchedType.GetGenericArguments();
         JsonTypeInfo.ValidateType(genericArgs[0]);
         JsonTypeInfo.ValidateType(genericArgs[1]);
-        return (JsonConverter)Activator.CreateInstance(openConverterType.MakeGenericType(typeToConvert, genericArgs[0], genericArgs[1]))!;
+        return (genericArgs[0], genericArgs[1]);
     }
 
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static JsonConverter? CreateIAsyncEnumerableConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _) =>
-        CreateOneArgCollectionConverter(typeof(IAsyncEnumerableOfTConverter<,>), typeToConvert, matchedType);
+        (JsonConverter)Activator.CreateInstance(typeof(IAsyncEnumerableOfTConverter<,>).MakeGenericType(typeToConvert, GetValidatedElementType(matchedType)))!;
 
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static JsonConverter? CreateListOfTConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _) =>
-        CreateOneArgCollectionConverter(typeof(ListOfTConverter<,>), typeToConvert, matchedType);
+        (JsonConverter)Activator.CreateInstance(typeof(ListOfTConverter<,>).MakeGenericType(typeToConvert, GetValidatedElementType(matchedType)))!;
 
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
-    internal static JsonConverter? CreateDictionaryOfTKeyTValueConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _) =>
-        CreateTwoArgDictionaryConverter(typeof(DictionaryOfTKeyTValueConverter<,,>), typeToConvert, matchedType);
+    internal static JsonConverter? CreateDictionaryOfTKeyTValueConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _)
+    {
+        (Type keyType, Type valueType) = GetValidatedDictionaryTypes(matchedType);
+        return (JsonConverter)Activator.CreateInstance(typeof(DictionaryOfTKeyTValueConverter<,,>).MakeGenericType(typeToConvert, keyType, valueType))!;
+    }
 
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
-    internal static JsonConverter? CreateImmutableSortedDictionaryConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _) =>
-        typeToConvert.IsGenericType && typeToConvert.GetGenericTypeDefinition() == typeof(ImmutableSortedDictionary<,>)
-            ? CreateTwoArgDictionaryConverter(typeof(ImmutableSortedDictionaryOfTKeyTValueConverter<,,>), typeToConvert, matchedType)
-            : null;
+    internal static JsonConverter? CreateImmutableSortedDictionaryConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _)
+    {
+        if (!typeToConvert.IsGenericType || typeToConvert.GetGenericTypeDefinition() != typeof(ImmutableSortedDictionary<,>))
+        {
+            return null;
+        }
+
+        (Type keyType, Type valueType) = GetValidatedDictionaryTypes(matchedType);
+        return (JsonConverter)Activator.CreateInstance(typeof(ImmutableSortedDictionaryOfTKeyTValueConverter<,,>).MakeGenericType(typeToConvert, keyType, valueType))!;
+    }
 
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
-    internal static JsonConverter? CreateImmutableDictionaryConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _) =>
-        typeToConvert.IsGenericType &&
-        (typeToConvert.GetGenericTypeDefinition() == typeof(ImmutableDictionary<,>) ||
-         typeToConvert.GetGenericTypeDefinition() == typeof(IImmutableDictionary<,>))
-            ? CreateTwoArgDictionaryConverter(typeof(ImmutableDictionaryOfTKeyTValueConverter<,,>), typeToConvert, matchedType)
-            : null;
+    internal static JsonConverter? CreateImmutableDictionaryConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _)
+    {
+        if (!typeToConvert.IsGenericType ||
+            (typeToConvert.GetGenericTypeDefinition() != typeof(ImmutableDictionary<,>) &&
+             typeToConvert.GetGenericTypeDefinition() != typeof(IImmutableDictionary<,>)))
+        {
+            return null;
+        }
+
+        (Type keyType, Type valueType) = GetValidatedDictionaryTypes(matchedType);
+        return (JsonConverter)Activator.CreateInstance(typeof(ImmutableDictionaryOfTKeyTValueConverter<,,>).MakeGenericType(typeToConvert, keyType, valueType))!;
+    }
 
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
-    internal static JsonConverter? CreateIDictionaryOfTKeyTValueConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _) =>
-        CreateTwoArgDictionaryConverter(typeof(IDictionaryOfTKeyTValueConverter<,,>), typeToConvert, matchedType);
+    internal static JsonConverter? CreateIDictionaryOfTKeyTValueConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _)
+    {
+        (Type keyType, Type valueType) = GetValidatedDictionaryTypes(matchedType);
+        return (JsonConverter)Activator.CreateInstance(typeof(IDictionaryOfTKeyTValueConverter<,,>).MakeGenericType(typeToConvert, keyType, valueType))!;
+    }
 
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
-    internal static JsonConverter? CreateIReadOnlyDictionaryOfTKeyTValueConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _) =>
-        CreateTwoArgDictionaryConverter(typeof(IReadOnlyDictionaryOfTKeyTValueConverter<,,>), typeToConvert, matchedType);
+    internal static JsonConverter? CreateIReadOnlyDictionaryOfTKeyTValueConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _)
+    {
+        (Type keyType, Type valueType) = GetValidatedDictionaryTypes(matchedType);
+        return (JsonConverter)Activator.CreateInstance(typeof(IReadOnlyDictionaryOfTKeyTValueConverter<,,>).MakeGenericType(typeToConvert, keyType, valueType))!;
+    }
 
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static JsonConverter? CreateImmutableEnumerableConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _) =>
-        CreateOneArgCollectionConverter(typeof(ImmutableEnumerableOfTConverter<,>), typeToConvert, matchedType);
+        (JsonConverter)Activator.CreateInstance(typeof(ImmutableEnumerableOfTConverter<,>).MakeGenericType(typeToConvert, GetValidatedElementType(matchedType)))!;
 
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static JsonConverter? CreateIListOfTConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _) =>
-        CreateOneArgCollectionConverter(typeof(IListOfTConverter<,>), typeToConvert, matchedType);
+        (JsonConverter)Activator.CreateInstance(typeof(IListOfTConverter<,>).MakeGenericType(typeToConvert, GetValidatedElementType(matchedType)))!;
 
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static JsonConverter? CreateISetOfTConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _) =>
-        CreateOneArgCollectionConverter(typeof(ISetOfTConverter<,>), typeToConvert, matchedType);
+        (JsonConverter)Activator.CreateInstance(typeof(ISetOfTConverter<,>).MakeGenericType(typeToConvert, GetValidatedElementType(matchedType)))!;
 
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static JsonConverter? CreateIReadOnlySetOfTConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _) =>
-        CreateOneArgCollectionConverter(typeof(IReadOnlySetOfTConverter<,>), typeToConvert, matchedType);
+        (JsonConverter)Activator.CreateInstance(typeof(IReadOnlySetOfTConverter<,>).MakeGenericType(typeToConvert, GetValidatedElementType(matchedType)))!;
 
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static JsonConverter? CreateICollectionOfTConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _) =>
-        CreateOneArgCollectionConverter(typeof(ICollectionOfTConverter<,>), typeToConvert, matchedType);
+        (JsonConverter)Activator.CreateInstance(typeof(ICollectionOfTConverter<,>).MakeGenericType(typeToConvert, GetValidatedElementType(matchedType)))!;
 
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static JsonConverter? CreateStackOfTConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _) =>
-        CreateOneArgCollectionConverter(typeof(StackOfTConverter<,>), typeToConvert, matchedType);
+        (JsonConverter)Activator.CreateInstance(typeof(StackOfTConverter<,>).MakeGenericType(typeToConvert, GetValidatedElementType(matchedType)))!;
 
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static JsonConverter? CreateQueueOfTConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _) =>
-        CreateOneArgCollectionConverter(typeof(QueueOfTConverter<,>), typeToConvert, matchedType);
+        (JsonConverter)Activator.CreateInstance(typeof(QueueOfTConverter<,>).MakeGenericType(typeToConvert, GetValidatedElementType(matchedType)))!;
 
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static JsonConverter? CreateConcurrentStackOfTConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _) =>
-        CreateOneArgCollectionConverter(typeof(ConcurrentStackOfTConverter<,>), typeToConvert, matchedType);
+        (JsonConverter)Activator.CreateInstance(typeof(ConcurrentStackOfTConverter<,>).MakeGenericType(typeToConvert, GetValidatedElementType(matchedType)))!;
 
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static JsonConverter? CreateConcurrentQueueOfTConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _) =>
-        CreateOneArgCollectionConverter(typeof(ConcurrentQueueOfTConverter<,>), typeToConvert, matchedType);
+        (JsonConverter)Activator.CreateInstance(typeof(ConcurrentQueueOfTConverter<,>).MakeGenericType(typeToConvert, GetValidatedElementType(matchedType)))!;
 
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static JsonConverter? CreateIEnumerableOfTConverter(Type typeToConvert, Type matchedType, JsonSerializerOptions _) =>
-        CreateOneArgCollectionConverter(typeof(IEnumerableOfTConverter<,>), typeToConvert, matchedType);
+        (JsonConverter)Activator.CreateInstance(typeof(IEnumerableOfTConverter<,>).MakeGenericType(typeToConvert, GetValidatedElementType(matchedType)))!;
 
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static JsonConverter? CreateIDictionaryConverter(Type typeToConvert, Type _, JsonSerializerOptions __)
@@ -1109,68 +1078,154 @@ internal class JsonConverterTypeMapHelpers
 
     // --- Immutable Collection Deserialization Configurators (binds directly to Immutable*.CreateRange without extra wrapper generic instantiations) ---
 
+    [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static void ConfigureImmutableArray(JsonTypeInfo ti, JsonSerializerOptions _) =>
         ti.Converter.ConfigureCreateRangeDelegate(ti, new Func<IEnumerable<object>, ImmutableArray<object>>(ImmutableArray.CreateRange).Method.GetGenericMethodDefinition());
+    [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static void ConfigureImmutableList(JsonTypeInfo ti, JsonSerializerOptions _) =>
         ti.Converter.ConfigureCreateRangeDelegate(ti, new Func<IEnumerable<object>, ImmutableList<object>>(ImmutableList.CreateRange).Method.GetGenericMethodDefinition());
+    [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static void ConfigureIImmutableList(JsonTypeInfo ti, JsonSerializerOptions _) => ConfigureImmutableList(ti, _);
+    [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static void ConfigureImmutableStack(JsonTypeInfo ti, JsonSerializerOptions _) =>
         ti.Converter.ConfigureCreateRangeDelegate(ti, new Func<IEnumerable<object>, ImmutableStack<object>>(ImmutableStack.CreateRange).Method.GetGenericMethodDefinition());
+    [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static void ConfigureIImmutableStack(JsonTypeInfo ti, JsonSerializerOptions _) => ConfigureImmutableStack(ti, _);
+    [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static void ConfigureImmutableQueue(JsonTypeInfo ti, JsonSerializerOptions _) =>
         ti.Converter.ConfigureCreateRangeDelegate(ti, new Func<IEnumerable<object>, ImmutableQueue<object>>(ImmutableQueue.CreateRange).Method.GetGenericMethodDefinition());
+    [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static void ConfigureIImmutableQueue(JsonTypeInfo ti, JsonSerializerOptions _) => ConfigureImmutableQueue(ti, _);
+    [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static void ConfigureImmutableSortedSet(JsonTypeInfo ti, JsonSerializerOptions _) =>
         ti.Converter.ConfigureCreateRangeDelegate(ti, new Func<IEnumerable<object>, ImmutableSortedSet<object>>(ImmutableSortedSet.CreateRange).Method.GetGenericMethodDefinition());
+    [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static void ConfigureImmutableHashSet(JsonTypeInfo ti, JsonSerializerOptions _) =>
         ti.Converter.ConfigureCreateRangeDelegate(ti, new Func<IEnumerable<object>, ImmutableHashSet<object>>(ImmutableHashSet.CreateRange).Method.GetGenericMethodDefinition());
+    [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static void ConfigureIImmutableSet(JsonTypeInfo ti, JsonSerializerOptions _) => ConfigureImmutableHashSet(ti, _);
+    [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static void ConfigureImmutableDictionary(JsonTypeInfo ti, JsonSerializerOptions _) =>
         ti.Converter.ConfigureCreateRangeDelegate(ti, new Func<IEnumerable<KeyValuePair<object, object?>>, ImmutableDictionary<object, object?>>(ImmutableDictionary.CreateRange).Method.GetGenericMethodDefinition());
+    [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static void ConfigureIImmutableDictionary(JsonTypeInfo ti, JsonSerializerOptions _) => ConfigureImmutableDictionary(ti, _);
+    [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal static void ConfigureImmutableSortedDictionary(JsonTypeInfo ti, JsonSerializerOptions _) =>
         ti.Converter.ConfigureCreateRangeDelegate(ti, new Func<IEnumerable<KeyValuePair<object, object?>>, ImmutableSortedDictionary<object, object?>>(ImmutableSortedDictionary.CreateRange).Method.GetGenericMethodDefinition());
 }
 
-// =========================================================================================
-// Reference-Type Serialization Map (ProxyTypeMap — conditioned on reference type allocation)
-// =========================================================================================
+// ===============================================================================================
+// Serialization Type Map (ProxyTypeMap — conditioned on ConstructedTypeSymbol / MetadataTypeSymbol)
+// Also handles all value types on deserialization since JsonTypeInfo<TStruct> / UnboxOnRead<TStruct>
+// and reflectable struct properties always mark ConstructedTypeSymbol(TStruct), avoiding false
+// rooting from ldtoken typeof(Int128)/typeof(UInt128) in CoreLib generic math conversions.
+// ===============================================================================================
+[UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
+    Justification = "TypeMap entries are only accessed when DefaultJsonTypeInfoResolver (marked RequiresUnreferencedCode) is active.")]
+[UnconditionalSuppressMessage("AotAnalysis", "IL3050:RequiresDynamicCode",
+    Justification = "TypeMap entries are only accessed when DefaultJsonTypeInfoResolver (marked RequiresDynamicCode) is active.")]
 internal sealed class JsonSerializationTypeMap : JsonConverterTypeMapHelpers
 {
-    // Reference-type simple converters (value-type simple converters live in JsonValueTypeSerializationTypeMap)
+    // Simple converters (35)
+    [TypeMapAssociation(typeof(bool))]
+    private static JsonSerializationProvider Boolean() => new(&CreateBooleanConverter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(byte))]
+    private static JsonSerializationProvider Byte() => new(&CreateByteConverter, isSimpleConverter: true);
     [TypeMapAssociation(typeof(byte[]))]
     private static JsonSerializationProvider ByteArray() => new(&CreateByteArrayConverter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(char))]
+    private static JsonSerializationProvider Char() => new(&CreateCharConverter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(DateTime))]
+    private static JsonSerializationProvider DateTime() => new(&CreateDateTimeConverter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(DateTimeOffset))]
+    private static JsonSerializationProvider DateTimeOffset() => new(&CreateDateTimeOffsetConverter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(DateOnly))]
+    private static JsonSerializationProvider DateOnly() => new(&CreateDateOnlyConverter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(TimeOnly))]
+    private static JsonSerializationProvider TimeOnly() => new(&CreateTimeOnlyConverter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(Half))]
+    private static JsonSerializationProvider Half() => new(&CreateHalfConverter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(double))]
+    private static JsonSerializationProvider Double() => new(&CreateDoubleConverter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(decimal))]
+    private static JsonSerializationProvider Decimal() => new(&CreateDecimalConverter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(Guid))]
+    private static JsonSerializationProvider Guid() => new(&CreateGuidConverter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(short))]
+    private static JsonSerializationProvider Int16() => new(&CreateInt16Converter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(int))]
+    private static JsonSerializationProvider Int32() => new(&CreateInt32Converter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(long))]
+    private static JsonSerializationProvider Int64() => new(&CreateInt64Converter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(JsonElement))]
+    private static JsonSerializationProvider JsonElement() => new(&CreateJsonElementConverter, isSimpleConverter: true);
     [TypeMapAssociation(typeof(JsonDocument))]
     private static JsonSerializationProvider JsonDocument() => new(&CreateJsonDocumentConverter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(Memory<byte>))]
+    private static JsonSerializationProvider MemoryByte() => new(&CreateMemoryByteConverter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(ReadOnlyMemory<byte>))]
+    private static JsonSerializationProvider ReadOnlyMemoryByte() => new(&CreateReadOnlyMemoryByteConverter, isSimpleConverter: true);
     [TypeMapAssociation(typeof(object))]
     private static JsonSerializationProvider Object() => new(&CreateObjectSimpleConverter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(sbyte))]
+    private static JsonSerializationProvider SByte() => new(&CreateSByteConverter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(float))]
+    private static JsonSerializationProvider Single() => new(&CreateSingleConverter, isSimpleConverter: true);
     [TypeMapAssociation(typeof(string))]
     private static JsonSerializationProvider String() => new(&CreateStringConverter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(TimeSpan))]
+    private static JsonSerializationProvider TimeSpan() => new(&CreateTimeSpanConverter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(ushort))]
+    private static JsonSerializationProvider UInt16() => new(&CreateUInt16Converter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(uint))]
+    private static JsonSerializationProvider UInt32() => new(&CreateUInt32Converter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(ulong))]
+    private static JsonSerializationProvider UInt64() => new(&CreateUInt64Converter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(Int128))]
+    private static JsonSerializationProvider Int128() => new(&CreateInt128Converter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(UInt128))]
+    private static JsonSerializationProvider UInt128() => new(&CreateUInt128Converter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(BFloat16))]
+    private static JsonSerializationProvider BFloat16() => new(&CreateBFloat16Converter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(Decimal32))]
+    private static JsonSerializationProvider Decimal32() => new(&CreateDecimal32Converter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(Decimal64))]
+    private static JsonSerializationProvider Decimal64() => new(&CreateDecimal64Converter, isSimpleConverter: true);
+    [TypeMapAssociation(typeof(Decimal128))]
+    private static JsonSerializationProvider Decimal128() => new(&CreateDecimal128Converter, isSimpleConverter: true);
     [TypeMapAssociation(typeof(Uri))]
     private static JsonSerializationProvider Uri() => new(&CreateUriConverter, isSimpleConverter: true);
     [TypeMapAssociation(typeof(Version))]
     private static JsonSerializationProvider Version() => new(&CreateVersionConverter, isSimpleConverter: true);
 
-    // Reference-type unsupported types (IntPtr / UIntPtr live in JsonValueTypeSerializationTypeMap)
+    // Unsupported types
     [TypeMapAssociation(typeof(MemberInfo))]
     private static JsonSerializationProvider MemberInfo() => new(&CreateUnsupportedConverter, ConverterPriority.Unsupported, ConverterMatchFlags.ExactOrBase);
     [TypeMapAssociation(typeof(SerializationInfo))]
     private static JsonSerializationProvider SerializationInfo() => new(&CreateUnsupportedConverter, ConverterPriority.Unsupported);
+    [TypeMapAssociation(typeof(IntPtr))]
+    private static JsonSerializationProvider IntPtr() => new(&CreateUnsupportedConverter, ConverterPriority.Unsupported);
+    [TypeMapAssociation(typeof(UIntPtr))]
+    private static JsonSerializationProvider UIntPtr() => new(&CreateUnsupportedConverter, ConverterPriority.Unsupported);
     [TypeMapAssociation(typeof(Delegate))]
     private static JsonSerializationProvider Delegate() => new(&CreateUnsupportedConverter, ConverterPriority.Unsupported, ConverterMatchFlags.ExactOrBase);
+
+    // Nullable<T>
+    [TypeMapAssociation(typeof(Nullable<>))]
+    private static JsonSerializationProvider NullableOfT() => new(&CreateNullableConverter, ConverterPriority.Nullable);
 
     // JsonNode hierarchy
     [TypeMapAssociation(typeof(JsonValue))]
@@ -1182,9 +1237,11 @@ internal sealed class JsonSerializationTypeMap : JsonConverterTypeMapHelpers
     [TypeMapAssociation(typeof(JsonNode))]
     private static JsonSerializationProvider JsonNode() => new(&CreateJsonNodeConverter, ConverterPriority.JsonNode);
 
-    // F# reference types (FSharpValueOption<> lives in JsonValueTypeSerializationTypeMap)
+    // F# types (optional FSharp.Core stub; skipped when FSharp.Core is absent)
     [TypeMapAssociation(typeof(Microsoft.FSharp.Core.FSharpOption<>))]
     private static JsonSerializationProvider FSharpOption() => new(&CreateFSharpOptionConverter, ConverterPriority.FSharp);
+    [TypeMapAssociation(typeof(Microsoft.FSharp.Core.FSharpValueOption<>))]
+    private static JsonSerializationProvider FSharpValueOption() => new(&CreateFSharpValueOptionConverter, ConverterPriority.FSharp);
     [TypeMapAssociation(typeof(Microsoft.FSharp.Collections.FSharpList<>))]
     private static JsonSerializationProvider FSharpList() => new(&CreateFSharpListConverter, ConverterPriority.FSharp);
     [TypeMapAssociation(typeof(Microsoft.FSharp.Collections.FSharpSet<>))]
@@ -1194,7 +1251,13 @@ internal sealed class JsonSerializationTypeMap : JsonConverterTypeMapHelpers
     [TypeMapAssociation(typeof(Microsoft.FSharp.Core.CompilationMappingAttribute))]
     private static JsonSerializationProvider FSharpCompilationMapping() => new(&CreateFSharpRecordOrUnionConverter, ConverterPriority.FSharp, ConverterMatchFlags.Attribute);
 
-    // Collections (ImmutableArray<> lives in JsonValueTypeSerializationTypeMap)
+    // Memory<T> and ReadOnlyMemory<T>
+    [TypeMapAssociation(typeof(Memory<>))]
+    private static JsonSerializationProvider MemoryOfT() => new(&CreateMemoryConverter, ConverterPriority.Memory);
+    [TypeMapAssociation(typeof(ReadOnlyMemory<>))]
+    private static JsonSerializationProvider ReadOnlyMemoryOfT() => new(&CreateReadOnlyMemoryConverter, ConverterPriority.Memory);
+
+    // Collections
     [TypeMapAssociation(typeof(IAsyncEnumerable<>))]
     private static JsonSerializationProvider IAsyncEnumerableOfT() => new(&CreateIAsyncEnumerableConverter, ConverterPriority.IAsyncEnumerable, ConverterMatchFlags.ExactOrInterface);
     [TypeMapAssociation(typeof(List<>))]
@@ -1213,6 +1276,7 @@ internal sealed class JsonSerializationTypeMap : JsonConverterTypeMapHelpers
     [TypeMapAssociation(typeof(IReadOnlyDictionary<,>))]
     private static JsonSerializationProvider IReadOnlyDictionaryOfTKeyTValue() => new(&CreateIReadOnlyDictionaryOfTKeyTValueConverter, ConverterPriority.IReadOnlyDictionaryOfTKeyTValue, ConverterMatchFlags.ExactOrInterface);
 
+    [TypeMapAssociation(typeof(ImmutableArray<>))]
     [TypeMapAssociation(typeof(ImmutableList<>))]
     [TypeMapAssociation(typeof(IImmutableList<>))]
     [TypeMapAssociation(typeof(ImmutableStack<>))]
@@ -1265,128 +1329,56 @@ internal sealed class JsonSerializationTypeMap : JsonConverterTypeMapHelpers
 #pragma warning disable CS3016 // Arrays as attribute arguments is not CLS-compliant
 [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
     Justification = "TypeMap entries are only accessed when reflection deserialization (marked RequiresUnreferencedCode) is enabled.")]
+[UnconditionalSuppressMessage("AotAnalysis", "IL3050:RequiresDynamicCode",
+    Justification = "TypeMap entries are only accessed when reflection deserialization (marked RequiresDynamicCode) is enabled.")]
 internal sealed class JsonDeserializationTypeMap : JsonConverterTypeMapHelpers
-    {
-        // Simple converters (35)
-        [TypeMap("System.Boolean", typeof(bool))]
-        private static JsonDeserializationProvider Boolean() => new(&CreateBooleanConverter, isSimpleConverter: true);
-        [TypeMap("System.Byte", typeof(byte))]
-        private static JsonDeserializationProvider Byte() => new(&CreateByteConverter, isSimpleConverter: true);
-        [TypeMap("System.Byte[]", typeof(byte[]))]
-        private static JsonDeserializationProvider ByteArray() => new(&CreateByteArrayConverter, isSimpleConverter: true);
-        [TypeMap("System.Char", typeof(char))]
-        private static JsonDeserializationProvider Char() => new(&CreateCharConverter, isSimpleConverter: true);
-        [TypeMap("System.DateTime", typeof(DateTime))]
-        private static JsonDeserializationProvider DateTime() => new(&CreateDateTimeConverter, isSimpleConverter: true);
-        [TypeMap("System.DateTimeOffset", typeof(DateTimeOffset))]
-        private static JsonDeserializationProvider DateTimeOffset() => new(&CreateDateTimeOffsetConverter, isSimpleConverter: true);
-        [TypeMap("System.DateOnly", typeof(DateOnly))]
-        private static JsonDeserializationProvider DateOnly() => new(&CreateDateOnlyConverter, isSimpleConverter: true);
-        [TypeMap("System.TimeOnly", typeof(TimeOnly))]
-        private static JsonDeserializationProvider TimeOnly() => new(&CreateTimeOnlyConverter, isSimpleConverter: true);
-        [TypeMap("System.Half", typeof(Half))]
-        private static JsonDeserializationProvider Half() => new(&CreateHalfConverter, isSimpleConverter: true);
-        [TypeMap("System.Double", typeof(double))]
-        private static JsonDeserializationProvider Double() => new(&CreateDoubleConverter, isSimpleConverter: true);
-        [TypeMap("System.Decimal", typeof(decimal))]
-        private static JsonDeserializationProvider Decimal() => new(&CreateDecimalConverter, isSimpleConverter: true);
-        [TypeMap("System.Guid", typeof(Guid))]
-        private static JsonDeserializationProvider Guid() => new(&CreateGuidConverter, isSimpleConverter: true);
-        [TypeMap("System.Int16", typeof(short))]
-        private static JsonDeserializationProvider Int16() => new(&CreateInt16Converter, isSimpleConverter: true);
-        [TypeMap("System.Int32", typeof(int))]
-        private static JsonDeserializationProvider Int32() => new(&CreateInt32Converter, isSimpleConverter: true);
-        [TypeMap("System.Int64", typeof(long))]
-        private static JsonDeserializationProvider Int64() => new(&CreateInt64Converter, isSimpleConverter: true);
-        [TypeMap("System.Text.Json.JsonElement", typeof(JsonElement))]
-        private static JsonDeserializationProvider JsonElement() => new(&CreateJsonElementConverter, isSimpleConverter: true);
-        [TypeMap("System.Text.Json.JsonDocument", typeof(JsonDocument))]
-        private static JsonDeserializationProvider JsonDocument() => new(&CreateJsonDocumentConverter, isSimpleConverter: true);
-        [TypeMap("System.Memory`1[System.Byte]", typeof(Memory<byte>))]
-        private static JsonDeserializationProvider MemoryByte() => new(&CreateMemoryByteConverter, isSimpleConverter: true);
-        [TypeMap("System.ReadOnlyMemory`1[System.Byte]", typeof(ReadOnlyMemory<byte>))]
-        private static JsonDeserializationProvider ReadOnlyMemoryByte() => new(&CreateReadOnlyMemoryByteConverter, isSimpleConverter: true);
-        [TypeMap("System.Object", typeof(object))]
-        private static JsonDeserializationProvider Object() => new(&CreateObjectSimpleConverter, isSimpleConverter: true);
-        [TypeMap("System.SByte", typeof(sbyte))]
-        private static JsonDeserializationProvider SByte() => new(&CreateSByteConverter, isSimpleConverter: true);
-        [TypeMap("System.Single", typeof(float))]
-        private static JsonDeserializationProvider Single() => new(&CreateSingleConverter, isSimpleConverter: true);
-        [TypeMap("System.String", typeof(string))]
-        private static JsonDeserializationProvider String() => new(&CreateStringConverter, isSimpleConverter: true);
-        [TypeMap("System.TimeSpan", typeof(TimeSpan))]
-        private static JsonDeserializationProvider TimeSpan() => new(&CreateTimeSpanConverter, isSimpleConverter: true);
-        [TypeMap("System.UInt16", typeof(ushort))]
-        private static JsonDeserializationProvider UInt16() => new(&CreateUInt16Converter, isSimpleConverter: true);
-        [TypeMap("System.UInt32", typeof(uint))]
-        private static JsonDeserializationProvider UInt32() => new(&CreateUInt32Converter, isSimpleConverter: true);
-        [TypeMap("System.UInt64", typeof(ulong))]
-        private static JsonDeserializationProvider UInt64() => new(&CreateUInt64Converter, isSimpleConverter: true);
-        [TypeMap("System.Int128", typeof(Int128))]
-        private static JsonDeserializationProvider Int128() => new(&CreateInt128Converter, isSimpleConverter: true);
-        [TypeMap("System.UInt128", typeof(UInt128))]
-        private static JsonDeserializationProvider UInt128() => new(&CreateUInt128Converter, isSimpleConverter: true);
-        [TypeMap("System.Numerics.BFloat16", typeof(BFloat16))]
-        private static JsonDeserializationProvider BFloat16() => new(&CreateBFloat16Converter, isSimpleConverter: true);
-        [TypeMap("System.Numerics.Decimal32", typeof(Decimal32))]
-        private static JsonDeserializationProvider Decimal32() => new(&CreateDecimal32Converter, isSimpleConverter: true);
-        [TypeMap("System.Numerics.Decimal64", typeof(Decimal64))]
-        private static JsonDeserializationProvider Decimal64() => new(&CreateDecimal64Converter, isSimpleConverter: true);
-        [TypeMap("System.Numerics.Decimal128", typeof(Decimal128))]
-        private static JsonDeserializationProvider Decimal128() => new(&CreateDecimal128Converter, isSimpleConverter: true);
-        [TypeMap("System.Uri", typeof(Uri))]
-        private static JsonDeserializationProvider Uri() => new(&CreateUriConverter, isSimpleConverter: true);
-        [TypeMap("System.Version", typeof(Version))]
-        private static JsonDeserializationProvider Version() => new(&CreateVersionConverter, isSimpleConverter: true);
+{
+    // Reference-type simple converters (value types resolve via JsonSerializationTypeMap fallback)
+    [TypeMap("System.Byte[]", typeof(byte[]))]
+    private static JsonDeserializationProvider ByteArray() => new(&CreateByteArrayConverter, isSimpleConverter: true);
+    [TypeMap("System.Text.Json.JsonDocument", typeof(JsonDocument))]
+    private static JsonDeserializationProvider JsonDocument() => new(&CreateJsonDocumentConverter, isSimpleConverter: true);
+    [TypeMap("System.Object", typeof(object))]
+    private static JsonDeserializationProvider Object() => new(&CreateObjectSimpleConverter, isSimpleConverter: true);
+    [TypeMap("System.String", typeof(string))]
+    private static JsonDeserializationProvider String() => new(&CreateStringConverter, isSimpleConverter: true);
+    [TypeMap("System.Uri", typeof(Uri))]
+    private static JsonDeserializationProvider Uri() => new(&CreateUriConverter, isSimpleConverter: true);
+    [TypeMap("System.Version", typeof(Version))]
+    private static JsonDeserializationProvider Version() => new(&CreateVersionConverter, isSimpleConverter: true);
 
-        // Unsupported types
-        [TypeMap("System.Reflection.MemberInfo", typeof(MemberInfo))]
-        private static JsonDeserializationProvider MemberInfo() => new(&CreateUnsupportedConverter, ConverterPriority.Unsupported, ConverterMatchFlags.ExactOrBase);
-        [TypeMap("System.Runtime.Serialization.SerializationInfo", typeof(SerializationInfo))]
-        private static JsonDeserializationProvider SerializationInfo() => new(&CreateUnsupportedConverter, ConverterPriority.Unsupported);
-        [TypeMap("System.IntPtr", typeof(IntPtr))]
-        private static JsonDeserializationProvider IntPtr() => new(&CreateUnsupportedConverter, ConverterPriority.Unsupported);
-        [TypeMap("System.UIntPtr", typeof(UIntPtr))]
-        private static JsonDeserializationProvider UIntPtr() => new(&CreateUnsupportedConverter, ConverterPriority.Unsupported);
-        [TypeMap("System.Delegate", typeof(Delegate))]
-        private static JsonDeserializationProvider Delegate() => new(&CreateUnsupportedConverter, ConverterPriority.Unsupported, ConverterMatchFlags.ExactOrBase);
+    // Reference-type unsupported types
+    [TypeMap("System.Reflection.MemberInfo", typeof(MemberInfo))]
+    private static JsonDeserializationProvider MemberInfo() => new(&CreateUnsupportedConverter, ConverterPriority.Unsupported, ConverterMatchFlags.ExactOrBase);
+    [TypeMap("System.Runtime.Serialization.SerializationInfo", typeof(SerializationInfo))]
+    private static JsonDeserializationProvider SerializationInfo() => new(&CreateUnsupportedConverter, ConverterPriority.Unsupported);
+    [TypeMap("System.Delegate", typeof(Delegate))]
+    private static JsonDeserializationProvider Delegate() => new(&CreateUnsupportedConverter, ConverterPriority.Unsupported, ConverterMatchFlags.ExactOrBase);
 
-        // Nullable<T>
-        [TypeMap("System.Nullable`1", typeof(Nullable<>))]
-        private static JsonDeserializationProvider NullableOfT() => new(&CreateNullableConverter, ConverterPriority.Nullable);
+    // JsonNode hierarchy
+    [TypeMap("System.Text.Json.Nodes.JsonValue", typeof(JsonValue))]
+    private static JsonDeserializationProvider JsonValue() => new(&CreateJsonValueConverter, ConverterPriority.JsonNode, ConverterMatchFlags.ExactOrBase);
+    [TypeMap("System.Text.Json.Nodes.JsonObject", typeof(JsonObject))]
+    private static JsonDeserializationProvider JsonObject() => new(&CreateJsonObjectConverter, ConverterPriority.JsonNode);
+    [TypeMap("System.Text.Json.Nodes.JsonArray", typeof(JsonArray))]
+    private static JsonDeserializationProvider JsonArray() => new(&CreateJsonArrayConverter, ConverterPriority.JsonNode);
+    [TypeMap("System.Text.Json.Nodes.JsonNode", typeof(JsonNode))]
+    private static JsonDeserializationProvider JsonNode() => new(&CreateJsonNodeConverter, ConverterPriority.JsonNode);
 
-        // JsonNode hierarchy
-        [TypeMap("System.Text.Json.Nodes.JsonValue", typeof(JsonValue))]
-        private static JsonDeserializationProvider JsonValue() => new(&CreateJsonValueConverter, ConverterPriority.JsonNode, ConverterMatchFlags.ExactOrBase);
-        [TypeMap("System.Text.Json.Nodes.JsonObject", typeof(JsonObject))]
-        private static JsonDeserializationProvider JsonObject() => new(&CreateJsonObjectConverter, ConverterPriority.JsonNode);
-        [TypeMap("System.Text.Json.Nodes.JsonArray", typeof(JsonArray))]
-        private static JsonDeserializationProvider JsonArray() => new(&CreateJsonArrayConverter, ConverterPriority.JsonNode);
-        [TypeMap("System.Text.Json.Nodes.JsonNode", typeof(JsonNode))]
-        private static JsonDeserializationProvider JsonNode() => new(&CreateJsonNodeConverter, ConverterPriority.JsonNode);
+    // F# reference types and attribute
+    [TypeMap("Microsoft.FSharp.Core.FSharpOption`1", typeof(Microsoft.FSharp.Core.FSharpOption<>))]
+    private static JsonDeserializationProvider FSharpOption() => new(&CreateFSharpOptionConverter, ConverterPriority.FSharp);
+    [TypeMap("Microsoft.FSharp.Collections.FSharpList`1", typeof(Microsoft.FSharp.Collections.FSharpList<>))]
+    private static JsonDeserializationProvider FSharpList() => new(&CreateFSharpListConverter, ConverterPriority.FSharp);
+    [TypeMap("Microsoft.FSharp.Collections.FSharpSet`1", typeof(Microsoft.FSharp.Collections.FSharpSet<>))]
+    private static JsonDeserializationProvider FSharpSet() => new(&CreateFSharpSetConverter, ConverterPriority.FSharp);
+    [TypeMap("Microsoft.FSharp.Collections.FSharpMap`2", typeof(Microsoft.FSharp.Collections.FSharpMap<,>))]
+    private static JsonDeserializationProvider FSharpMap() => new(&CreateFSharpMapConverter, ConverterPriority.FSharp);
+    [TypeMap("Microsoft.FSharp.Core.CompilationMappingAttribute", typeof(Microsoft.FSharp.Core.CompilationMappingAttribute))]
+    private static JsonDeserializationProvider FSharpCompilationMapping() => new(&CreateFSharpRecordOrUnionConverter, ConverterPriority.FSharp, ConverterMatchFlags.Attribute);
 
-        // F# types
-        [TypeMap("Microsoft.FSharp.Core.FSharpOption`1", typeof(Microsoft.FSharp.Core.FSharpOption<>))]
-        private static JsonDeserializationProvider FSharpOption() => new(&CreateFSharpOptionConverter, ConverterPriority.FSharp);
-        [TypeMap("Microsoft.FSharp.Core.FSharpValueOption`1", typeof(Microsoft.FSharp.Core.FSharpValueOption<>))]
-        private static JsonDeserializationProvider FSharpValueOption() => new(&CreateFSharpValueOptionConverter, ConverterPriority.FSharp);
-        [TypeMap("Microsoft.FSharp.Collections.FSharpList`1", typeof(Microsoft.FSharp.Collections.FSharpList<>))]
-        private static JsonDeserializationProvider FSharpList() => new(&CreateFSharpListConverter, ConverterPriority.FSharp);
-        [TypeMap("Microsoft.FSharp.Collections.FSharpSet`1", typeof(Microsoft.FSharp.Collections.FSharpSet<>))]
-        private static JsonDeserializationProvider FSharpSet() => new(&CreateFSharpSetConverter, ConverterPriority.FSharp);
-        [TypeMap("Microsoft.FSharp.Collections.FSharpMap`2", typeof(Microsoft.FSharp.Collections.FSharpMap<,>))]
-        private static JsonDeserializationProvider FSharpMap() => new(&CreateFSharpMapConverter, ConverterPriority.FSharp);
-        [TypeMap("Microsoft.FSharp.Core.CompilationMappingAttribute", typeof(Microsoft.FSharp.Core.CompilationMappingAttribute))]
-        private static JsonDeserializationProvider FSharpCompilationMapping() => new(&CreateFSharpRecordOrUnionConverter, ConverterPriority.FSharp, ConverterMatchFlags.Attribute);
-
-        // Memory<T> and ReadOnlyMemory<T>
-        [TypeMap("System.Memory`1", typeof(Memory<>))]
-        private static JsonDeserializationProvider MemoryOfT() => new(&CreateMemoryConverter, ConverterPriority.Memory);
-        [TypeMap("System.ReadOnlyMemory`1", typeof(ReadOnlyMemory<>))]
-        private static JsonDeserializationProvider ReadOnlyMemoryOfT() => new(&CreateReadOnlyMemoryConverter, ConverterPriority.Memory);
-
-        // Collections
-        [TypeMap("System.Collections.Generic.IAsyncEnumerable`1", typeof(IAsyncEnumerable<>))]
+    // Collections (plus ImmutableArray<> for ConfigureImmutableArray deserialization hook)
+    [TypeMap("System.Collections.Generic.IAsyncEnumerable`1", typeof(IAsyncEnumerable<>))]
         private static JsonDeserializationProvider IAsyncEnumerableOfT() => new(&CreateIAsyncEnumerableConverter, ConverterPriority.IAsyncEnumerable, ConverterMatchFlags.ExactOrInterface);
         [TypeMap("System.Collections.Generic.List`1", typeof(List<>))]
         private static JsonDeserializationProvider ListOfT() => new(&CreateListOfTConverter, ConverterPriority.ListOfT, ConverterMatchFlags.ExactOrBase);
@@ -1484,99 +1476,13 @@ internal readonly struct DeserializationHook
     public DeserializationHook(delegate*<JsonTypeInfo, void> invoke) => Invoke = invoke;
 }
 
+[UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
+    Justification = "Only invoked when DefaultJsonTypeInfoResolver (marked RequiresUnreferencedCode) was instantiated.")]
+[UnconditionalSuppressMessage("AotAnalysis", "IL3050:RequiresDynamicCode",
+    Justification = "Only invoked when DefaultJsonTypeInfoResolver (marked RequiresDynamicCode) was instantiated.")]
 internal sealed class ReflectionDeserializationHookMap
 {
     [TypeMapAssociation(typeof(DefaultJsonTypeInfoResolver))]
     private static DeserializationHook GetDefaultResolverDeserializationHook() =>
         new(&DefaultJsonTypeInfoResolver.EnsureDeserializationConfigured);
 }
-
-// ============================================================================================
-// Value-Type Serialization Map (ExternalTypeMap — conditioned on NecessaryTypeSymbol so unboxed
-// structs in NativeAOT serialize-only apps match without requiring a boxed ConstructedEEType)
-// ============================================================================================
-#pragma warning disable CS3016
-[UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
-    Justification = "TypeMap entries are only accessed when DefaultJsonTypeInfoResolver (marked RequiresUnreferencedCode) is active.")]
-internal sealed class JsonValueTypeSerializationTypeMap : JsonConverterTypeMapHelpers
-{
-    [TypeMap("System.Boolean", typeof(bool))]
-    private static JsonSerializationProvider Boolean() => new(&CreateBooleanConverter, isSimpleConverter: true);
-    [TypeMap("System.Byte", typeof(byte))]
-    private static JsonSerializationProvider Byte() => new(&CreateByteConverter, isSimpleConverter: true);
-    [TypeMap("System.Char", typeof(char))]
-    private static JsonSerializationProvider Char() => new(&CreateCharConverter, isSimpleConverter: true);
-    [TypeMap("System.DateTime", typeof(DateTime))]
-    private static JsonSerializationProvider DateTime() => new(&CreateDateTimeConverter, isSimpleConverter: true);
-    [TypeMap("System.DateTimeOffset", typeof(DateTimeOffset))]
-    private static JsonSerializationProvider DateTimeOffset() => new(&CreateDateTimeOffsetConverter, isSimpleConverter: true);
-    [TypeMap("System.DateOnly", typeof(DateOnly))]
-    private static JsonSerializationProvider DateOnly() => new(&CreateDateOnlyConverter, isSimpleConverter: true);
-    [TypeMap("System.TimeOnly", typeof(TimeOnly))]
-    private static JsonSerializationProvider TimeOnly() => new(&CreateTimeOnlyConverter, isSimpleConverter: true);
-    [TypeMap("System.Half", typeof(Half))]
-    private static JsonSerializationProvider Half() => new(&CreateHalfConverter, isSimpleConverter: true);
-    [TypeMap("System.Double", typeof(double))]
-    private static JsonSerializationProvider Double() => new(&CreateDoubleConverter, isSimpleConverter: true);
-    [TypeMap("System.Decimal", typeof(decimal))]
-    private static JsonSerializationProvider Decimal() => new(&CreateDecimalConverter, isSimpleConverter: true);
-    [TypeMap("System.Guid", typeof(Guid))]
-    private static JsonSerializationProvider Guid() => new(&CreateGuidConverter, isSimpleConverter: true);
-    [TypeMap("System.Int16", typeof(short))]
-    private static JsonSerializationProvider Int16() => new(&CreateInt16Converter, isSimpleConverter: true);
-    [TypeMap("System.Int32", typeof(int))]
-    private static JsonSerializationProvider Int32() => new(&CreateInt32Converter, isSimpleConverter: true);
-    [TypeMap("System.Int64", typeof(long))]
-    private static JsonSerializationProvider Int64() => new(&CreateInt64Converter, isSimpleConverter: true);
-    [TypeMap("System.Text.Json.JsonElement", typeof(JsonElement))]
-    private static JsonSerializationProvider JsonElement() => new(&CreateJsonElementConverter, isSimpleConverter: true);
-    [TypeMap("System.Memory`1[System.Byte]", typeof(Memory<byte>))]
-    private static JsonSerializationProvider MemoryByte() => new(&CreateMemoryByteConverter, isSimpleConverter: true);
-    [TypeMap("System.ReadOnlyMemory`1[System.Byte]", typeof(ReadOnlyMemory<byte>))]
-    private static JsonSerializationProvider ReadOnlyMemoryByte() => new(&CreateReadOnlyMemoryByteConverter, isSimpleConverter: true);
-    [TypeMap("System.SByte", typeof(sbyte))]
-    private static JsonSerializationProvider SByte() => new(&CreateSByteConverter, isSimpleConverter: true);
-    [TypeMap("System.Single", typeof(float))]
-    private static JsonSerializationProvider Single() => new(&CreateSingleConverter, isSimpleConverter: true);
-    [TypeMap("System.TimeSpan", typeof(TimeSpan))]
-    private static JsonSerializationProvider TimeSpan() => new(&CreateTimeSpanConverter, isSimpleConverter: true);
-    [TypeMap("System.UInt16", typeof(ushort))]
-    private static JsonSerializationProvider UInt16() => new(&CreateUInt16Converter, isSimpleConverter: true);
-    [TypeMap("System.UInt32", typeof(uint))]
-    private static JsonSerializationProvider UInt32() => new(&CreateUInt32Converter, isSimpleConverter: true);
-    [TypeMap("System.UInt64", typeof(ulong))]
-    private static JsonSerializationProvider UInt64() => new(&CreateUInt64Converter, isSimpleConverter: true);
-    [TypeMap("System.Int128", typeof(Int128))]
-    private static JsonSerializationProvider Int128() => new(&CreateInt128Converter, isSimpleConverter: true);
-    [TypeMap("System.UInt128", typeof(UInt128))]
-    private static JsonSerializationProvider UInt128() => new(&CreateUInt128Converter, isSimpleConverter: true);
-    [TypeMap("System.Numerics.BFloat16", typeof(BFloat16))]
-    private static JsonSerializationProvider BFloat16() => new(&CreateBFloat16Converter, isSimpleConverter: true);
-    [TypeMap("System.Numerics.Decimal32", typeof(Decimal32))]
-    private static JsonSerializationProvider Decimal32() => new(&CreateDecimal32Converter, isSimpleConverter: true);
-    [TypeMap("System.Numerics.Decimal64", typeof(Decimal64))]
-    private static JsonSerializationProvider Decimal64() => new(&CreateDecimal64Converter, isSimpleConverter: true);
-    [TypeMap("System.Numerics.Decimal128", typeof(Decimal128))]
-    private static JsonSerializationProvider Decimal128() => new(&CreateDecimal128Converter, isSimpleConverter: true);
-
-    [TypeMap("System.IntPtr", typeof(IntPtr))]
-    private static JsonSerializationProvider IntPtr() => new(&CreateUnsupportedConverter, ConverterPriority.Unsupported);
-    [TypeMap("System.UIntPtr", typeof(UIntPtr))]
-    private static JsonSerializationProvider UIntPtr() => new(&CreateUnsupportedConverter, ConverterPriority.Unsupported);
-
-    [TypeMap("System.Nullable`1", typeof(Nullable<>))]
-    private static JsonSerializationProvider NullableOfT() => new(&CreateNullableConverter, ConverterPriority.Nullable);
-    [TypeMap("Microsoft.FSharp.Core.FSharpValueOption`1", typeof(Microsoft.FSharp.Core.FSharpValueOption<>))]
-    private static JsonSerializationProvider FSharpValueOption() => new(&CreateFSharpValueOptionConverter, ConverterPriority.FSharp);
-    [TypeMap("Microsoft.FSharp.Core.CompilationMappingAttribute", typeof(Microsoft.FSharp.Core.CompilationMappingAttribute))]
-    private static JsonSerializationProvider FSharpCompilationMapping() => new(&CreateFSharpRecordOrUnionConverter, ConverterPriority.FSharp, ConverterMatchFlags.Attribute);
-    [TypeMap("System.Memory`1", typeof(Memory<>))]
-    private static JsonSerializationProvider MemoryOfT() => new(&CreateMemoryConverter, ConverterPriority.Memory);
-    [TypeMap("System.ReadOnlyMemory`1", typeof(ReadOnlyMemory<>))]
-    private static JsonSerializationProvider ReadOnlyMemoryOfT() => new(&CreateReadOnlyMemoryConverter, ConverterPriority.Memory);
-    [TypeMap("System.Collections.Immutable.ImmutableArray`1", typeof(ImmutableArray<>))]
-    private static JsonSerializationProvider ImmutableArrayOfT() => new(&CreateImmutableEnumerableConverter, ConverterPriority.ImmutableEnumerable);
-    [TypeMap("System.Runtime.CompilerServices.UnionAttribute", typeof(UnionAttribute))]
-    private static JsonSerializationProvider Union() => new(&CreateJsonUnionConverter, ConverterPriority.Union, ConverterMatchFlags.Attribute);
-}
-#pragma warning restore CS3016

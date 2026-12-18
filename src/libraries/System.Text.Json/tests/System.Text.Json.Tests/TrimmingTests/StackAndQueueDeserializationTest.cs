@@ -41,11 +41,17 @@ internal static class Program
             return -4;
         }
 
-        if (GetJsonType("System.Text.Json.Serialization.Converters.Int128Converter") is not null ||
-            GetJsonType("System.Text.Json.Serialization.Converters.UInt128Converter") is not null ||
+        if (GetJsonType("System.Text.Json.Serialization.Converters.Decimal128Converter") is not null ||
             GetJsonType("System.Text.Json.Serialization.Converters.FSharpListConverter`2") is not null)
         {
             return -5;
+        }
+
+        if (!RuntimeFeature.IsDynamicCodeSupported &&
+            (GetJsonType("System.Text.Json.Serialization.Converters.Int128Converter") is not null ||
+             GetJsonType("System.Text.Json.Serialization.Converters.UInt128Converter") is not null))
+        {
+            return -6;
         }
 
         return 100;

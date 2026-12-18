@@ -699,6 +699,10 @@ namespace System.Text.Json.Serialization.Metadata
 
             potentialNumberType = Nullable.GetUnderlyingType(potentialNumberType) ?? potentialNumberType;
 
+#if NET12_0_OR_GREATER
+            return potentialNumberType == typeof(object) ||
+                Nodes.JsonValueKindTypeMap.TryGetValueKind(potentialNumberType) == JsonValueKind.Number;
+#else
             return potentialNumberType == typeof(byte) ||
                 potentialNumberType == typeof(decimal) ||
                 potentialNumberType == typeof(double) ||
@@ -724,6 +728,7 @@ namespace System.Text.Json.Serialization.Metadata
                 potentialNumberType == typeof(System.Numerics.Decimal128) ||
 #endif
                 potentialNumberType == typeof(object);
+#endif
         }
 
         /// <summary>

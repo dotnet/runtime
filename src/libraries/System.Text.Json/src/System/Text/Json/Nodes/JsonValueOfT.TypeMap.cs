@@ -8,50 +8,47 @@ using System.Runtime.InteropServices;
 
 namespace System.Text.Json.Nodes;
 
-#pragma warning disable CS3016 // Arrays as attribute arguments is not CLS-compliant
-[UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
-    Justification = "TypeMapping.GetOrCreateExternalTypeMapping is handled by the trimmer and AOT compiler as an intrinsic.")]
 internal sealed class JsonValueKindTypeMap
 {
-    [TypeMap("System.Boolean", typeof(bool))]
+    [TypeMapAssociation(typeof(bool))]
     private static JsonValueKind Boolean() => JsonValueKind.Undefined;
 
-    [TypeMap("System.Byte", typeof(byte))]
-    [TypeMap("System.SByte", typeof(sbyte))]
-    [TypeMap("System.Int16", typeof(short))]
-    [TypeMap("System.UInt16", typeof(ushort))]
-    [TypeMap("System.Int32", typeof(int))]
-    [TypeMap("System.UInt32", typeof(uint))]
-    [TypeMap("System.Int64", typeof(long))]
-    [TypeMap("System.UInt64", typeof(ulong))]
-    [TypeMap("System.Single", typeof(float))]
-    [TypeMap("System.Double", typeof(double))]
-    [TypeMap("System.Decimal", typeof(decimal))]
-    [TypeMap("System.Half", typeof(Half))]
-    [TypeMap("System.Int128", typeof(Int128))]
-    [TypeMap("System.UInt128", typeof(UInt128))]
-    [TypeMap("System.Numerics.BFloat16", typeof(BFloat16))]
-    [TypeMap("System.Numerics.Decimal32", typeof(Decimal32))]
-    [TypeMap("System.Numerics.Decimal64", typeof(Decimal64))]
-    [TypeMap("System.Numerics.Decimal128", typeof(Decimal128))]
+    [TypeMapAssociation(typeof(byte))]
+    [TypeMapAssociation(typeof(sbyte))]
+    [TypeMapAssociation(typeof(short))]
+    [TypeMapAssociation(typeof(ushort))]
+    [TypeMapAssociation(typeof(int))]
+    [TypeMapAssociation(typeof(uint))]
+    [TypeMapAssociation(typeof(long))]
+    [TypeMapAssociation(typeof(ulong))]
+    [TypeMapAssociation(typeof(float))]
+    [TypeMapAssociation(typeof(double))]
+    [TypeMapAssociation(typeof(decimal))]
+    [TypeMapAssociation(typeof(Half))]
+    [TypeMapAssociation(typeof(Int128))]
+    [TypeMapAssociation(typeof(UInt128))]
+    [TypeMapAssociation(typeof(BFloat16))]
+    [TypeMapAssociation(typeof(Decimal32))]
+    [TypeMapAssociation(typeof(Decimal64))]
+    [TypeMapAssociation(typeof(Decimal128))]
     private static JsonValueKind Number() => JsonValueKind.Number;
 
-    [TypeMap("System.String", typeof(string))]
-    [TypeMap("System.Char", typeof(char))]
-    [TypeMap("System.DateTime", typeof(DateTime))]
-    [TypeMap("System.DateTimeOffset", typeof(DateTimeOffset))]
-    [TypeMap("System.TimeSpan", typeof(TimeSpan))]
-    [TypeMap("System.DateOnly", typeof(DateOnly))]
-    [TypeMap("System.TimeOnly", typeof(TimeOnly))]
-    [TypeMap("System.Guid", typeof(Guid))]
-    [TypeMap("System.Uri", typeof(Uri))]
-    [TypeMap("System.Version", typeof(Version))]
+    [TypeMapAssociation(typeof(string))]
+    [TypeMapAssociation(typeof(char))]
+    [TypeMapAssociation(typeof(DateTime))]
+    [TypeMapAssociation(typeof(DateTimeOffset))]
+    [TypeMapAssociation(typeof(TimeSpan))]
+    [TypeMapAssociation(typeof(DateOnly))]
+    [TypeMapAssociation(typeof(TimeOnly))]
+    [TypeMapAssociation(typeof(Guid))]
+    [TypeMapAssociation(typeof(Uri))]
+    [TypeMapAssociation(typeof(Version))]
     private static JsonValueKind String() => JsonValueKind.String;
 
+    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
+        Justification = "TypeMapping.GetOrCreateProxyTypeMapping is handled by the trimmer and AOT compiler as an intrinsic.")]
     internal static JsonValueKind? TryGetValueKind(Type type) =>
-        type.FullName is string key &&
-        TypeMapping.GetOrCreateExternalTypeMapping<JsonValueKindTypeMap, JsonValueKind>().TryGetValue(key, out JsonValueKind kind)
+        TypeMapping.GetOrCreateProxyTypeMapping<JsonValueKindTypeMap, JsonValueKind>().TryGetValue(type, out JsonValueKind kind)
             ? kind
             : null;
 }
-#pragma warning restore CS3016

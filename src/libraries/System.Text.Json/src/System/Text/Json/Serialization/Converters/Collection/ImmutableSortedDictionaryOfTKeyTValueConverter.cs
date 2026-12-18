@@ -56,6 +56,7 @@ internal sealed class ImmutableSortedDictionaryOfTKeyTValueConverter<TDictionary
     }
 
 #if NET12_0_OR_GREATER
+    [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     internal override void ConfigureCreateRangeDelegate(JsonTypeInfo jsonTypeInfo, MethodInfo openCreateRangeMethod)
     {

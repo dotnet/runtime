@@ -36,8 +36,11 @@ internal static class Program
             "System.Text.Json.Serialization.Converters.FSharpUnionConverter`1",
             "System.Text.Json.Serialization.Converters.FSharpValueOptionConverter`2",
             "System.Text.Json.Serialization.Metadata.FSharpCoreReflectionProxy",
-            "System.Text.Json.Serialization.Converters.Int128Converter",
-            "System.Text.Json.Serialization.Converters.UInt128Converter",
+            "System.Text.Json.Serialization.Converters.BFloat16Converter",
+            "System.Text.Json.Serialization.Converters.Decimal32Converter",
+            "System.Text.Json.Serialization.Converters.Decimal64Converter",
+            "System.Text.Json.Serialization.Converters.Decimal128Converter",
+            "System.Text.Json.Serialization.Converters.UriConverter",
             "System.Text.Json.Serialization.Converters.StackOrQueueConverter`1",
         ];
 
@@ -47,6 +50,30 @@ internal static class Program
             {
                 Console.WriteLine($"Expected type to be trimmed: {expectedTrimmedConverterTypes[i]}");
                 return -(10 + i);
+            }
+        }
+
+        // NativeAOT distinguishes NecessaryTypeSymbol (from CoreLib Int32.TryConvertFromChecked ldtoken typeof(Int128))
+        // from ConstructedTypeSymbol, allowing Int128Converter/UInt128Converter/HalfConverter/DateOnlyConverter/TimeOnlyConverter
+        // to be trimmed as well (whereas ILLink's MarkStep currently marks all referenced ValueTypes as instantiated).
+        if (!RuntimeFeature.IsDynamicCodeSupported)
+        {
+            ReadOnlySpan<string> expectedNativeAotTrimmedConverterTypes =
+            [
+                "System.Text.Json.Serialization.Converters.Int128Converter",
+                "System.Text.Json.Serialization.Converters.UInt128Converter",
+                "System.Text.Json.Serialization.Converters.HalfConverter",
+                "System.Text.Json.Serialization.Converters.DateOnlyConverter",
+                "System.Text.Json.Serialization.Converters.TimeOnlyConverter",
+            ];
+
+            for (int i = 0; i < expectedNativeAotTrimmedConverterTypes.Length; i++)
+            {
+                if (GetJsonType(expectedNativeAotTrimmedConverterTypes[i]) is not null)
+                {
+                    Console.WriteLine($"Expected type to be trimmed under NativeAOT: {expectedNativeAotTrimmedConverterTypes[i]}");
+                    return -(40 + i);
+                }
             }
         }
 
