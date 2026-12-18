@@ -12576,7 +12576,9 @@ bool Compiler::fgValueNumberFinallyEntryMatches(BasicBlock* blk, const HandlerEn
 
         if (ehBlockInNest(defBlock, root))
         {
-            if (!vnMatches(d))
+            // Handler entry definitions merge values already covered by this nest.
+            // They are not writes, so their opaque VN does not invalidate the proof.
+            if (!vnMatches(d) && !fgIsHandlerEntryDef(defBlock, def.lclNum, dsc->lvPerSsaData.GetSsaNum(d)))
             {
                 return false;
             }
