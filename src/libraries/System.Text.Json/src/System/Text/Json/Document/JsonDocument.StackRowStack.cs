@@ -3,11 +3,6 @@
 
 using System.Buffers;
 using System.Diagnostics;
-using System.Runtime.InteropServices;
-
-// We need to target netstandard2.0, so keep using ref for MemoryMarshal.Write
-// CS9191: The 'ref' modifier for argument 2 corresponding to 'in' parameter is equivalent to 'in'. Consider using 'in' instead.
-#pragma warning disable CS9191
 
 namespace System.Text.Json
 {
@@ -47,11 +42,7 @@ namespace System.Text.Json
                 }
 
                 _topOfStack -= StackRow.Size;
-                // SAFETY: To be audited
-                unsafe
-                {
-                    MemoryMarshal.Write(_rentedBuffer.AsSpan(_topOfStack), ref row);
-                }
+                row.Write(_rentedBuffer.AsSpan(_topOfStack));
             }
 
             internal StackRow Pop()
@@ -59,12 +50,7 @@ namespace System.Text.Json
                 Debug.Assert(_rentedBuffer is not null);
                 Debug.Assert(_topOfStack <= _rentedBuffer!.Length - StackRow.Size);
 
-                StackRow row;
-                // SAFETY: To be audited
-                unsafe
-                {
-                    row = MemoryMarshal.Read<StackRow>(_rentedBuffer.AsSpan(_topOfStack));
-                }
+                StackRow row = StackRow.Read(_rentedBuffer.AsSpan(_topOfStack));
                 _topOfStack += StackRow.Size;
                 return row;
             }
