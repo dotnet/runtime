@@ -64,6 +64,9 @@ internal enum ConverterMatchFlags : byte
     ExactOrInterface = Exact | Interface,
 }
 
+// Uses unmanaged function pointers instead of Delegate instances so NativeAOT's TypePreinit can evaluate
+// the [TypeMapAssociation] entry methods at compile time and emit the table directly into read-only data
+// without heap allocations or runtime wrapper stubs.
 internal readonly struct JsonSerializationProvider
 {
     public readonly delegate*<Type, Type, JsonSerializerOptions, JsonConverter?> CreateConverter;
@@ -84,6 +87,8 @@ internal readonly struct JsonSerializationProvider
     }
 }
 
+// Uses unmanaged function pointers instead of Delegate instances so NativeAOT's TypePreinit can evaluate
+// the [TypeMap] entry methods at compile time and emit the table directly into read-only data.
 internal readonly struct JsonDeserializationProvider
 {
     public readonly delegate*<Type, Type, JsonSerializerOptions, JsonConverter?> CreateConverter;
@@ -109,6 +114,11 @@ internal readonly struct JsonDeserializationProvider
 
 public partial class DefaultJsonTypeInfoResolver
 {
+    // These hooks stay null until DefaultJsonTypeInfoResolver / reflection deserialization are actually entered,
+    // preventing ILLink and NativeAOT from rooting JsonSerializationTypeMap in source-gen-only apps (via
+    // JsonConverter<T> -> TryGetDefaultSimpleConverter) or JsonDeserializationTypeMap in serialize-only apps.
+    // Function pointers are used instead of Delegate instances to avoid custom delegate types (for `out` parameters),
+    // heap allocations, and Delegate reflection/GC static overhead on hot lookup paths.
     private static delegate*<Type, out JsonConverter?, bool> s_tryGetDefaultSimpleConverter;
     private static delegate*<Type, JsonSerializerOptions, out delegate*<JsonTypeInfo, JsonSerializerOptions, void>, JsonConverter?> s_deserializationLookup;
     private static ObjectConverterFactory? s_defaultObjectConverterFactory;
@@ -1535,6 +1545,7 @@ internal sealed class JsonDeserializationTypeMap : JsonConverterTypeMapHelpers
     }
 #pragma warning restore CS3016
 
+// Uses a function pointer so the [TypeMapAssociation] entry preinitializes into read-only data under NativeAOT.
 internal readonly struct DeserializationHook
 {
     public readonly delegate*<JsonTypeInfo, void> Invoke;
