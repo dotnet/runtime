@@ -82,6 +82,11 @@ namespace ILLink.UnsafeMigration
         /// directories that compiles it, e.g. the reference source of a contract that CoreLib's reference assembly
         /// also compiles. That project already migrated them, so their contracts must not change.
         /// </summary>
+        /// <remarks>
+        /// Owners are evaluated without a target framework, and only up a file's own directories, so a file compiled
+        /// under a target framework condition or owned by a project elsewhere (e.g. a sibling <c>Common</c> folder) is
+        /// not found, and is migrated like any other file.
+        /// </remarks>
         public static async Task<ImmutableHashSet<string>> GetFilesOfEnrolledOwnersAsync(
             string projectPath,
             string? repoRoot,
@@ -119,9 +124,9 @@ namespace ILLink.UnsafeMigration
                 new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken },
                 async (candidate, ct) => owners[candidate] = await EvaluateOwnerAsync(candidate, properties, ct).ConfigureAwait(false)).ConfigureAwait(false);
 
-            return [.. chains
-                .Where(pair => pair.Value.Select(c => owners[c]).FirstOrDefault(o => o.Compile.Contains(pair.Key)) is { Enrolled: true })
-                .Select(static pair => pair.Key)];
+            return ImmutableHashSet.CreateRange(StringComparer.OrdinalIgnoreCase, chains
+                .Where(pair => pair.Value.Select(c => owners[c]).FirstOrDefault(o => o.Compile.Contains(Path.GetFullPath(pair.Key))) is { Enrolled: true })
+                .Select(static pair => pair.Key));
         }
 
         private static async Task<(bool Enrolled, HashSet<string> Compile)> EvaluateOwnerAsync(string projectPath, IReadOnlyDictionary<string, string> properties, CancellationToken cancellationToken)

@@ -110,7 +110,7 @@ namespace ILLink.CodeFix.UnsafeContext
                 var newDiagnostics = newByKey[key].ToList();
                 if (newDiagnostics.Count > oldDiagnostics.Count)
                     Blame(regions, newDiagnostics.Select(static d => d.Location.SourceSpan), static r => r.New, failed);
-                else if (oldDiagnostics.Count > newDiagnostics.Count && !oldDiagnostics.All(d => IsCascade(d, cascadeSpans)))
+                else if (oldDiagnostics.Count(d => !IsCascade(d, cascadeSpans)) > newDiagnostics.Count)
                     Blame(regions, oldDiagnostics.Select(static d => d.Location.SourceSpan), static r => r.Old, failed);
             }
         }

@@ -319,14 +319,18 @@ namespace ILLink.CodeFix
         private static SyntaxNode MoveTriviaBeforeLaterUnsafe(SyntaxNode declaration, SyntaxTokenList modifiers)
         {
             int unsafeIndex = GetUnsafeModifierIndex(modifiers);
-            SyntaxTriviaList leadingTrivia = modifiers[unsafeIndex].LeadingTrivia;
-            if (unsafeIndex == 0 || leadingTrivia.All(static t => t.IsKind(SyntaxKind.WhitespaceTrivia)))
+            if (unsafeIndex <= 0 || modifiers[unsafeIndex].LeadingTrivia.All(static t => t.IsKind(SyntaxKind.WhitespaceTrivia)))
                 return declaration;
 
-            SyntaxToken next = modifiers[unsafeIndex].GetNextToken();
+            // An `unsafe` on a line of its own is replaced by the next token, so that token doesn't keep its indentation too.
+            SyntaxToken unsafeToken = modifiers[unsafeIndex];
+            SyntaxToken next = unsafeToken.GetNextToken();
+            SyntaxTriviaList nextLeadingTrivia = unsafeToken.TrailingTrivia.Any(SyntaxKind.EndOfLineTrivia)
+                ? [.. next.LeadingTrivia.SkipWhile(static t => t.IsKind(SyntaxKind.WhitespaceTrivia))]
+                : next.LeadingTrivia;
             return declaration
-                .ReplaceTokens([modifiers[unsafeIndex], next], (original, _) => original == next
-                    ? next.WithLeadingTrivia(leadingTrivia.AddRange(next.LeadingTrivia))
+                .ReplaceTokens([unsafeToken, next], (original, _) => original == next
+                    ? next.WithLeadingTrivia(unsafeToken.LeadingTrivia.AddRange(nextLeadingTrivia))
                     : original.WithLeadingTrivia(default(SyntaxTriviaList)));
         }
 

@@ -240,9 +240,10 @@ namespace ILLink.CodeFix.UnsafeContext
                     SyntaxFactory.List(accessors),
                     list.CloseBraceToken.WithLeadingTrivia(indentation));
 
-                // The property's line now ends before the accessor list.
+                // The property's line now ends before the accessor list; a comment after its name stays on it.
                 SyntaxToken beforeList = updated.AccessorList!.OpenBraceToken.GetPreviousToken();
-                updated = updated.ReplaceToken(beforeList, beforeList.WithTrailingTrivia(endOfLine));
+                updated = updated.ReplaceToken(beforeList, beforeList.WithTrailingTrivia(SyntaxFactory.TriviaList(
+                    [.. beforeList.TrailingTrivia.Reverse().SkipWhile(static t => t.IsKind(SyntaxKind.WhitespaceTrivia)).Reverse(), formatting.EndOfLine])));
                 return updated.WithAccessorList(list);
             });
         }

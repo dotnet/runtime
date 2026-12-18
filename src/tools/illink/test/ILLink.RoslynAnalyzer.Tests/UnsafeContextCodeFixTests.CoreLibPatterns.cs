@@ -331,6 +331,86 @@ namespace ILLink.RoslynAnalyzer.Tests
         }
 
         [Fact]
+        public Task FixedInSingleLineAccessor_KeepsCommentAfterName()
+        {
+            return VerifyAsync("""
+                using System.Runtime.InteropServices;
+
+                [StructLayout(LayoutKind.Explicit)]
+                struct S
+                {
+                    [FieldOffset(0)]
+                    private unsafe long _value;
+
+                    internal unsafe void* Address /* raw */ { get { fixed (void* p = &{|CS9362:_value|}) { return p; } } }
+                }
+                """, """
+                using System.Runtime.InteropServices;
+
+                [StructLayout(LayoutKind.Explicit)]
+                struct S
+                {
+                    [FieldOffset(0)]
+                    private unsafe long _value;
+
+                    internal unsafe void* Address /* raw */
+                    {
+                        get
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                fixed (void* p = &_value) { return p; }
+                            }
+                        }
+                    }
+                }
+                """);
+        }
+
+        [Fact]
+        public Task LambdaBindingCascade_WithSameErrorOutsideLambda_IsFixed()
+        {
+            // The same error outside the lambda stays; only the one inside it cascades from the unsafe-context error.
+            return VerifyAsync("""
+                using System.Threading.Tasks;
+
+                class C
+                {
+                    static unsafe void Resolve(int exitCode) { }
+
+                    static void M(Task<int> task, Task other)
+                    {
+                        _ = other.{|CS1061:Result|};
+                        task.ContinueWith(t =>
+                        {
+                            {|CS9362:Resolve(t.{|CS1061:Result|})|};
+                        });
+                    }
+                }
+                """, """
+                using System.Threading.Tasks;
+
+                class C
+                {
+                    static unsafe void Resolve(int exitCode) { }
+
+                    static void M(Task<int> task, Task other)
+                    {
+                        _ = other.{|CS1061:Result|};
+                        task.ContinueWith(t =>
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Resolve(t.Result);
+                            }
+                        });
+                    }
+                }
+                """);
+        }
+        [Fact]
         public Task HeaderOnlyIf_MergesWithAdjacentStatement()
         {
             // RuntimeHelpers.GetObjectValue: the `if` alone would get a block covering its body anyway.
