@@ -336,8 +336,8 @@ namespace System.Net.Sockets.Tests
             await client.ConnectAsync(listener.LocalEndPoint!);
             using Socket server = await acceptTask;
 
-            // WASI read readiness is advisory. Wasmtime's Tokio backend assumes newly accepted sockets
-            // are readable until a read returns would-block. See https://github.com/tokio-rs/tokio/pull/8435.
+            // Wasmtime's Tokio backend assumes newly accepted sockets are readable until a read returns
+            // would-block. See https://github.com/tokio-rs/tokio/pull/8435.
             if (!OperatingSystem.IsWasi())
             {
                 Assert.False(IsReady(server, SelectMode.SelectRead, useSelect), "readable before send");
