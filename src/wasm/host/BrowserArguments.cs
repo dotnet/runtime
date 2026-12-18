@@ -5,7 +5,6 @@
 
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Linq;
 using System.Text.Json;
 
 namespace Microsoft.WebAssembly.AppHost;
@@ -19,7 +18,7 @@ internal sealed class BrowserArguments
     public BrowserArguments(CommonConfiguration commonConfig)
     {
         CommonConfig = commonConfig;
-        AppArgs = commonConfig.RemainingArgs.ToArray();
+        AppArgs = commonConfig.LaunchOptions.ApplicationArguments;
 
         ParseJsonProperties(CommonConfig.HostConfig.Properties);
     }
