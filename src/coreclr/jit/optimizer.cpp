@@ -2144,11 +2144,6 @@ bool Compiler::optTryInvertWhileLoop(FlowGraphNaturalLoop* loop)
     // block will be the new preheader.
     BasicBlock* const newPreheader = fgSplitBlockAtEnd(preheader);
 
-    // 'preheader' stays the entry of any EH region it begins, so the new block does not
-    // need the BBF_DONT_REMOVE it inherited; keeping it would leave an unremovable block
-    // behind if the loop later becomes unreachable.
-    newPreheader->RemoveFlags(BBF_DONT_REMOVE);
-
     // Make sure exit stays canonical
     BasicBlock* nonEnterBlock = fgSplitBlockAtBeginning(exit);
 
@@ -3328,6 +3323,25 @@ bool Compiler::optNarrowTree(GenTree* tree, var_types srct, var_types dstt, Valu
 
                 goto COMMON_BINOP;
 
+#ifndef TARGET_64BIT
+            case GT_MUL_LONG:
+                if (varTypeIsSmall(dstt))
+                {
+                    noway_assert(doit == false);
+                    return false;
+                }
+
+                if (doit)
+                {
+                    tree->ChangeOper(GT_MUL);
+                    tree->ClearUnsigned();
+                    tree->gtType = genActualType(dstt);
+                    tree->SetVNs(vnpNarrow);
+                }
+
+                return true;
+#endif
+
             case GT_ADD:
             case GT_MUL:
 
@@ -3353,11 +3367,6 @@ bool Compiler::optNarrowTree(GenTree* tree, var_types srct, var_types dstt, Valu
 
                 if (doit)
                 {
-                    if (tree->OperIs(GT_MUL) && (tree->gtFlags & GTF_MUL_64RSLT))
-                    {
-                        tree->gtFlags &= ~GTF_MUL_64RSLT;
-                    }
-
                     tree->gtType = genActualType(dstt);
                     tree->SetVNs(vnpNarrow);
                 }
@@ -4816,7 +4825,7 @@ void Compiler::optHoistLoopBlocks(FlowGraphNaturalLoop* loop,
                         if (!treeIsHoistable)
                         {
                             // Does this helper call throw?
-                            if (!s_helperCallProperties.NoThrow(helpFunc, m_compiler->IsNativeAot()))
+                            if (!s_helperCallProperties.NoThrow(helpFunc))
                             {
                                 m_canHoistSideEffects = false;
                             }
@@ -5312,6 +5321,18 @@ void Compiler::optComputeLoopSideEffectsOfBlock(BasicBlock* blk, FlowGraphNatura
             // that the compiler creates.
             switch (oper)
             {
+                case GT_STORE_LCL_VARS:
+                    tree->VisitLogicalLocalDefs(this, [&](const auto& def) {
+                        if (lvaVarAddrExposed(def.GetLclNum()))
+                        {
+                            memoryHavoc |= memoryKindSet(ByrefExposed);
+                            return GenTree::VisitResult::Abort;
+                        }
+                        return GenTree::VisitResult::Continue;
+                    });
+                    // A source VN cannot be propagated without selecting the individual slice.
+                    break;
+
                 case GT_STORE_LCL_VAR:
                 case GT_STORE_LCL_FLD:
                 {
