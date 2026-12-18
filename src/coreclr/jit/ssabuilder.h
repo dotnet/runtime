@@ -57,17 +57,20 @@ private:
     // Insert a new GT_PHI statement.
     static Statement* InsertPhi(Compiler* comp, BasicBlock* block, unsigned lclNum);
 
-    // Add a new GT_PHI_ARG node to an existing GT_PHI node
-    void AddPhiArg(
-        BasicBlock* block, Statement* stmt, GenTreePhi* phi, unsigned lclNum, unsigned ssaNum, BasicBlock* pred);
+    void AddBlockArguments(FlowEdge* edge);
 
-    static void AddNewPhiArg(Compiler*   comp,
-                             BasicBlock* block,
-                             Statement*  stmt,
-                             GenTreePhi* phi,
-                             unsigned    lclNum,
-                             unsigned    ssaNum,
-                             BasicBlock* pred);
+#ifdef DEBUG
+    void CheckBlockArguments();
+#endif
+
+    static void AddNewPhiArg(Compiler*        comp,
+                             BasicBlock*      block,
+                             Statement*       stmt,
+                             GenTreePhi*      phi,
+                             unsigned         lclNum,
+                             unsigned         ssaNum,
+                             BasicBlock*      pred,
+                             GenTreePhi::Use* slot = nullptr);
 
     // Requires "postOrder" to hold the blocks of the flowgraph in topologically sorted order. Requires
     // count to be the valid entries in the "postOrder" array. Inserts GT_PHI nodes at the beginning

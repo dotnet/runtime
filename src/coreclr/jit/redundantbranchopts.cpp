@@ -2267,9 +2267,8 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
     // Find occurrences of phi def VNs in the relop VN.
     // We currently just do one level of func destructuring.
     //
-    unsigned funcArgToPhiLocalMap[]   = {BAD_VAR_NUM, BAD_VAR_NUM};
-    GenTree* funcArgToPhiDefNodeMap[] = {nullptr, nullptr};
-    bool     foundPhiDef              = false;
+    GenTreeLclVar* parameters[] = {nullptr, nullptr};
+    bool           foundPhiDef  = false;
 
     for (int i = 0; i < 2; i++)
     {
@@ -2312,8 +2311,7 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
             {
                 if (phiDefNode->GetSsaNum() == ssaDefNum)
                 {
-                    funcArgToPhiLocalMap[i]   = lclNum;
-                    funcArgToPhiDefNodeMap[i] = phiDefNode;
+                    parameters[i]             = phiDefNode;
                     foundPhiDef               = true;
                     JITDUMP("Found local PHI [%06u] for V%02u\n", dspTreeID(phiDefNode), lclNum);
                 }
@@ -2341,52 +2339,45 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
     JumpThreadInfo jti(this, block);
     jti.m_isPhiBased = true;
 
-    for (BasicBlock* const predBlock : block->PredBlocks())
+    for (FlowEdge* const edge : block->PredEdges())
     {
+        BasicBlock* const predBlock = edge->getSourceBlock();
         jti.m_numPreds++;
 
-        // Find VNs for the relevant phi inputs from this block.
-        //
+        // A newly threaded edge can lack arguments until SSA is rebuilt.
+        // Leave that predecessor ambiguous rather than guessing its values.
+        const BlockArguments* args = (m_blockArguments == nullptr) ? nullptr : m_blockArguments->LookupPointer(edge);
         ValueNum newRelopArgs[] = {treeNormVNFuncApp.GetArg(0), treeNormVNFuncApp.GetArg(1)};
-        bool     updatedArg     = false;
+        bool                  updatedArg     = false;
 
-        for (int i = 0; i < 2; i++)
+        if ((args != nullptr) && (args->destination == block))
         {
-            if (funcArgToPhiLocalMap[i] == BAD_VAR_NUM)
+            for (int i = 0; i < 2; i++)
             {
-                // this relop VN arg not phi dependent
-                continue;
-            }
-
-            GenTree* const    phiDef = funcArgToPhiDefNodeMap[i];
-            GenTreePhi* const phi    = phiDef->AsLclVar()->Data()->AsPhi();
-            for (GenTreePhi::Use& use : phi->Uses())
-            {
-                GenTreePhiArg* const phiArgNode = use.GetNode()->AsPhiArg();
-                assert(phiArgNode->GetLclNum() == funcArgToPhiLocalMap[i]);
-
-                if (phiArgNode->gtPredBB == predBlock)
+                if (parameters[i] == nullptr)
                 {
-                    ValueNum phiArgVN = phiArgNode->GetVN(VNK_Liberal);
+                    continue;
+                }
 
-                    // We sometimes see cases where phi args do not have VNs.
-                    // (VN works in RPO, so PHIs from back edges won't have VNs.
-                    //
-                    if (phiArgVN != ValueNumStore::NoVN)
-                    {
-                        newRelopArgs[i] = phiArgVN;
-                        updatedArg      = true;
-                        break;
-                    }
+                const unsigned slot = parameters[i]->Data()->AsPhi()->gtSlot;
+                if (slot >= args->count)
+                {
+                    continue;
+                }
+                GenTreePhiArg* const arg = args->uses[slot].GetNode()->AsPhiArg();
+                assert(arg->GetLclNum() == parameters[i]->GetLclNum());
+
+                // VN works in RPO, so backedge arguments can lack a VN.
+                if ((arg->gtPredBB == predBlock) && (arg->GetVN(VNK_Liberal) != ValueNumStore::NoVN))
+                {
+                    JITDUMP("... JT-PHI " FMT_BB " slot %u supplies V%02u.%u\n", predBlock->bbNum, slot,
+                            arg->GetLclNum(), arg->GetSsaNum());
+                    newRelopArgs[i] = arg->GetVN(VNK_Liberal);
+                    updatedArg      = true;
                 }
             }
         }
 
-        // We may not find predBlock in the phi args, as we only have one phi
-        // arg per ssa num, not one per pred.
-        //
-        // See SsaBuilder::AddPhiArgsToSuccessors.
-        //
         if (!updatedArg)
         {
             JITDUMP("Could not map phi inputs from pred " FMT_BB "\n", predBlock->bbNum);

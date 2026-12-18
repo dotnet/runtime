@@ -44,6 +44,8 @@ void Compiler::fgResetForSsa(bool deepClean)
 {
     JITDUMP("Removing %s\n", deepClean ? "all SSA artifacts" : "PHI functions");
 
+    m_blockArguments = nullptr;
+
     if (deepClean)
     {
         for (unsigned i = 0; i < lvaCount; ++i)
@@ -287,7 +289,12 @@ Statement* SsaBuilder::InsertPhi(Compiler* comp, BasicBlock* block, unsigned lcl
     var_types type = comp->lvaGetDesc(lclNum)->TypeGet();
 
     // PHIs and all the associated nodes do not generate any code so the costs are always 0
-    GenTree* phi = new (comp, GT_PHI) GenTreePhi(type);
+    GenTreePhi*      phi   = new (comp, GT_PHI) GenTreePhi(type);
+    Statement* const first = block->firstStmt();
+    if ((first != nullptr) && first->IsPhiDefnStmt())
+    {
+        phi->gtSlot = first->GetRootNode()->AsLclVar()->Data()->AsPhi()->gtSlot + 1;
+    }
     phi->SetCosts(0, 0);
     GenTreeLclVar* store = comp->gtNewStoreLclVarNode(lclNum, phi);
     store->SetCosts(0, 0);
@@ -314,45 +321,52 @@ Statement* SsaBuilder::InsertPhi(Compiler* comp, BasicBlock* block, unsigned lcl
 }
 
 //------------------------------------------------------------------------
-// AddPhiArg: Ensure an existing GT_PHI node contains an appropriate PhiArg
-//    for an ssa def arriving via pred
+// AddBlockArguments: Supply the SSA names reaching the end of the source
+// block to the destination's parameters. Duplicate switch cases share an
+// edge and therefore a single argument vector.
 //
-// Arguments:
-//    block  - The block that contains the statement
-//    stmt   - The statement that contains the GT_PHI node
-//    lclNum - The variable number
-//    ssaNum - The SSA number
-//    pred   - The predecessor block
-//
-void SsaBuilder::AddPhiArg(
-    BasicBlock* block, Statement* stmt, GenTreePhi* phi, unsigned lclNum, unsigned ssaNum, BasicBlock* pred)
+void SsaBuilder::AddBlockArguments(FlowEdge* edge)
 {
-    // If there's already a phi arg for this pred, it had better have
-    // matching ssaNum, unless this block is a handler entry.
-    //
-    const bool isHandlerEntry = m_compiler->bbIsHandlerBeg(block);
-
-    for (GenTreePhi::Use& use : phi->Uses())
+    BasicBlock* const block = edge->getDestinationBlock();
+    Statement* const  first = block->firstStmt();
+    if ((first == nullptr) || !first->IsPhiDefnStmt())
     {
-        GenTreePhiArg* const phiArg = use.GetNode()->AsPhiArg();
-
-        if (phiArg->gtPredBB == pred)
-        {
-            if (phiArg->GetSsaNum() == ssaNum)
-            {
-                // We already have this (pred, ssaNum) phiArg
-                return;
-            }
-
-            // Add another ssaNum for this pred?
-            // Should only be possible at handler entries.
-            //
-            noway_assert(isHandlerEntry);
-        }
+        return;
     }
 
-    // Didn't find a match, add a new phi arg
-    AddNewPhiArg(m_compiler, block, stmt, phi, lclNum, ssaNum, pred);
+    assert(!m_compiler->bbIsHandlerBeg(block));
+    if (m_compiler->m_blockArguments == nullptr)
+    {
+        m_compiler->m_blockArguments = new (m_allocator) Compiler::BlockArgumentMap(m_allocator);
+    }
+
+    Compiler::BlockArguments* args = m_compiler->m_blockArguments->LookupPointerOrAdd(edge, {});
+    if (args->uses != nullptr)
+    {
+        assert(edge->getDupCount() > 1);
+        return;
+    }
+
+    args->destination = block;
+    args->count       = first->GetRootNode()->AsLclVar()->Data()->AsPhi()->gtSlot + 1;
+    args->uses        = m_allocator.allocate<GenTreePhi::Use>(args->count);
+
+    BasicBlock* const pred = edge->getSourceBlock();
+    JITDUMP("Block arguments " FMT_BB " -> " FMT_BB " (count %u)\n", pred->bbNum, block->bbNum, args->count);
+    for (Statement* const stmt : block->Statements())
+    {
+        if (!stmt->IsPhiDefnStmt())
+        {
+            break;
+        }
+
+        GenTreeLclVar* const store  = stmt->GetRootNode()->AsLclVar();
+        GenTreePhi* const    phi    = store->Data()->AsPhi();
+        const unsigned       lclNum = store->GetLclNum();
+        const unsigned       ssaNum = m_renameStack.Top(lclNum);
+        assert(phi->gtSlot < args->count);
+        AddNewPhiArg(m_compiler, block, stmt, phi, lclNum, ssaNum, pred, &args->uses[phi->gtSlot]);
+    }
 }
 
 //------------------------------------------------------------------------
@@ -367,24 +381,32 @@ void SsaBuilder::AddPhiArg(
 //    lclNum - The local
 //    ssaNum - SSA number of the phi arg
 //    pred   - The predecessor block corresponding to the phi arg
+//    slot   - Storage for the edge use, or nullptr for incremental SSA
 //
-void SsaBuilder::AddNewPhiArg(Compiler*   comp,
-                              BasicBlock* block,
-                              Statement*  stmt,
-                              GenTreePhi* phi,
-                              unsigned    lclNum,
-                              unsigned    ssaNum,
-                              BasicBlock* pred)
+void SsaBuilder::AddNewPhiArg(Compiler*        comp,
+                              BasicBlock*      block,
+                              Statement*       stmt,
+                              GenTreePhi*      phi,
+                              unsigned         lclNum,
+                              unsigned         ssaNum,
+                              BasicBlock*      pred,
+                              GenTreePhi::Use* slot)
 {
     var_types type = comp->lvaGetDesc(lclNum)->TypeGet();
 
     GenTree* phiArg = new (comp, GT_PHI_ARG) GenTreePhiArg(type, lclNum, ssaNum, pred);
     // Costs are not relevant for PHI args.
     phiArg->SetCosts(0, 0);
-    // The argument order doesn't matter so just insert at the front of the list because
-    // it's easier. It's also easier to insert in linear order since the first argument
-    // will be first in linear order as well.
-    phi->gtUses = new (comp, CMK_ASTNode) GenTreePhi::Use(phiArg, phi->gtUses);
+
+    // Incremental CSE phis are created after full SSA has been invalidated.
+    if (slot == nullptr)
+    {
+        assert(comp->m_blockArguments == nullptr);
+        slot = comp->getAllocator(CMK_ASTNode).allocate<GenTreePhi::Use>(1);
+    }
+
+    // Prepend the same use to the phi and its argument to the statement.
+    phi->gtUses = new (slot, jitstd::placement_t()) GenTreePhi::Use(phiArg, phi->gtUses);
 
     GenTree* head = stmt->GetTreeList();
     assert(head->OperIs(GT_PHI, GT_PHI_ARG));
@@ -806,7 +828,9 @@ void SsaBuilder::BlockRenameVariables(BasicBlock* block)
 //
 void SsaBuilder::AddPhiArgsToSuccessors(BasicBlock* block)
 {
-    block->VisitRegularSuccs(m_compiler, [this, block](BasicBlock* succ) {
+    for (FlowEdge* const edge : block->SuccEdges())
+    {
+        BasicBlock* const succ = edge->getDestinationBlock();
         if (m_compiler->bbIsHandlerBeg(succ))
         {
             // Preserve normal finally inputs only for the dedicated entry-value
@@ -834,26 +858,10 @@ void SsaBuilder::AddPhiArgsToSuccessors(BasicBlock* block)
             }
 
             // Handler memory has an opaque entry state as well.
-            return BasicBlockVisit::Continue;
+            continue;
         }
 
-        // Walk the statements for phi nodes.
-        for (Statement* const stmt : succ->Statements())
-        {
-            // A prefix of the statements of the block are phi definition nodes. If we complete
-            // processing that prefix, exit.
-            if (!stmt->IsPhiDefnStmt())
-            {
-                break;
-            }
-
-            GenTreeLclVar* store  = stmt->GetRootNode()->AsLclVar();
-            GenTreePhi*    phi    = store->Data()->AsPhi();
-            unsigned       lclNum = store->GetLclNum();
-            unsigned       ssaNum = m_renameStack.Top(lclNum);
-
-            AddPhiArg(succ, stmt, phi, lclNum, ssaNum, block);
-        }
+        AddBlockArguments(edge);
 
         for (MemoryKind memoryKind : allMemoryKinds())
         {
@@ -906,10 +914,52 @@ void SsaBuilder::AddPhiArgsToSuccessors(BasicBlock* block)
                                 succ->bbNum);
             }
         }
-
-        return BasicBlockVisit::Continue;
-    });
+    }
 }
+
+#ifdef DEBUG
+//------------------------------------------------------------------------
+// CheckBlockArguments: Check the complete edge/parameter correspondence while
+// the dominator tree and all predecessor edges still match SSA construction.
+//
+void SsaBuilder::CheckBlockArguments()
+{
+    for (BasicBlock* const block : m_compiler->Blocks())
+    {
+        for (FlowEdge* const edge : block->PredEdges())
+        {
+            BasicBlock* const pred = edge->getSourceBlock();
+            if (!m_compiler->m_dfsTree->Contains(pred))
+            {
+                continue;
+            }
+
+            auto*                           map       = m_compiler->m_blockArguments;
+            const Compiler::BlockArguments* args      = (map == nullptr) ? nullptr : map->LookupPointer(edge);
+            unsigned                        remaining = (args == nullptr) ? 0 : args->count;
+            for (Statement* const stmt : block->Statements())
+            {
+                if (!stmt->IsPhiDefnStmt())
+                {
+                    break;
+                }
+
+                GenTreeLclVar* const store = stmt->GetRootNode()->AsLclVar();
+                GenTreePhi* const    phi   = store->Data()->AsPhi();
+                assert((args != nullptr) && (args->destination == block));
+                assert((remaining > 0) && (phi->gtSlot == remaining - 1));
+                remaining--;
+                GenTreePhiArg* const arg = args->uses[phi->gtSlot].GetNode()->AsPhiArg();
+                assert((arg->gtPredBB == pred) && (arg->GetLclNum() == store->GetLclNum()));
+                BasicBlock* const def =
+                    m_compiler->lvaGetDesc(arg->GetLclNum())->GetPerSsaData(arg->GetSsaNum())->GetBlock();
+                assert((def == nullptr) || m_compiler->m_domTree->Dominates(def, pred));
+            }
+            assert(remaining == 0);
+        }
+    }
+}
+#endif
 
 //------------------------------------------------------------------------
 // RenameVariables: Rename all definitions and uses within the compiled method.
@@ -1094,6 +1144,7 @@ void SsaBuilder::Build()
 
     // Rename local variables and collect UD information for each ssa var.
     RenameVariables();
+    INDEBUG(CheckBlockArguments();)
     EndPhase(PHASE_BUILD_SSA_RENAME);
 
     JITDUMPEXEC(m_compiler->DumpSsaSummary());

@@ -6133,6 +6133,18 @@ public:
     FlowGraphDominanceFrontiers* m_domFrontiers = nullptr;
     BlockReachabilitySets* m_reachabilitySets = nullptr;
 
+    // During full SSA, the phi prefix declares the block parameters. Each regular
+    // incoming edge supplies one use per slot. The same uses are linked into the
+    // phi trees for consumers that iterate all inputs of one definition.
+    struct BlockArguments
+    {
+        BasicBlock*       destination;
+        unsigned          count;
+        GenTreePhi::Use*  uses;
+    };
+    using BlockArgumentMap = JitHashTable<FlowEdge*, JitPtrKeyFuncs<FlowEdge>, BlockArguments>;
+    BlockArgumentMap* m_blockArguments = nullptr;
+
     // Handler entry definitions include exceptional states and have no scalar
     // defining tree. Normal finally inputs can support a separate VN proof;
     // they are not a complete phi and must not be exposed as one.
