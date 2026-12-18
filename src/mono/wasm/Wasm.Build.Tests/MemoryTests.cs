@@ -49,4 +49,28 @@ public class MemoryTests : WasmTemplateTestsBase
             Assert.DoesNotContain(result.ConsoleOutput, line => line.Contains("code generation failed"));
         }
     }
+
+    [ConditionalFact(typeof(BuildTestBase), nameof(IsWorkloadWithMultiThreadingForDefaultFramework))]
+    public async Task AllocateLargeHeapThenStartThread()
+    {
+        Configuration config = Configuration.Release;
+        string extraProperties = "<WasmEnableThreads>true</WasmEnableThreads>";
+        ProjectInfo info = CopyTestAsset(config, false, TestAsset.WasmBasicTestApp, "MemoryThreadTests", extraProperties: extraProperties);
+        string extraArgs = "-p:EmccMaximumHeapSize=4294901760";
+        PublishProject(info,
+            config,
+            new PublishOptions(ExtraMSBuildArgs: extraArgs, RuntimeType: RuntimeVariant.MultiThreaded),
+            // using EmccMaximumHeapSize forces native rebuild
+            isNativeBuild: true);
+
+        // the multithreaded runtime needs SharedArrayBuffer, which needs the cross-origin isolation headers
+        RunResult result = await RunForPublishWithWebServer(new BrowserRunOptions(
+            Configuration: config,
+            TestScenario: "AllocateLargeHeapThenStartThread",
+            ExtraArgs: "--web-server-use-cop"
+        ));
+
+        // a thread whose pthread_t is above the 2GB boundary used to fail registration with "expected monoThreadInfo to be set already when registering"
+        Assert.Contains(result.TestOutput, line => line.Contains("Great success, MemoryThreadTest finished without errors."));
+    }
 }

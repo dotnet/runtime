@@ -272,6 +272,10 @@ switch (testCase) {
             }
         })
         break;
+    case "AllocateLargeHeapThenStartThread":
+        // a thread started when no web worker is loaded and ready deadlocks, so leave room above what the runtime's own threads take
+        dotnet.withConfig({ pthreadPoolInitialSize: 16 });
+        break;
     case "LogProfilerTest":
         dotnet.withConfig({
             logProfilerOptions: {
@@ -460,6 +464,10 @@ try {
                 return errors.join('; ');
             };
             await exports.MemoryTest.RunAsync();
+            exit(0);
+            break;
+        case "AllocateLargeHeapThenStartThread":
+            await exports.MemoryThreadTest.StartThreadAboveTwoGigabytesAsync();
             exit(0);
             break;
         case "DevServer_UploadPattern":
