@@ -12,12 +12,16 @@ namespace System
     {
         internal static bool SystemSupportsLeapSeconds => LeapSecondCache.s_systemSupportsLeapSeconds;
 
-        public static unsafe DateTime UtcNow
+        public static DateTime UtcNow
         {
             get
             {
                 ulong fileTimeTmp; // mark only the temp local as address-taken
-                LeapSecondCache.s_pfnGetSystemTimeAsFileTime(&fileTimeTmp);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    LeapSecondCache.s_pfnGetSystemTimeAsFileTime(&fileTimeTmp);
+                }
                 ulong fileTime = fileTimeTmp;
 
                 if (LeapSecondCache.s_systemSupportsLeapSeconds)
@@ -41,7 +45,7 @@ namespace System
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static unsafe bool IsValidTimeWithLeapSeconds(DateTime value)
+        private static bool IsValidTimeWithLeapSeconds(DateTime value)
         {
             Interop.Kernel32.SYSTEMTIME time;
             value.GetDate(out int year, out int month, out int day);
@@ -58,31 +62,43 @@ namespace System
             if (value.Kind != DateTimeKind.Utc)
             {
                 Interop.Kernel32.SYSTEMTIME st;
-                if (Interop.Kernel32.TzSpecificLocalTimeToSystemTime(IntPtr.Zero, &time, &st) != Interop.BOOL.FALSE)
-                    return true;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (Interop.Kernel32.TzSpecificLocalTimeToSystemTime(IntPtr.Zero, &time, &st) != Interop.BOOL.FALSE)
+                        return true;
+                }
             }
 
             if (value.Kind != DateTimeKind.Local)
             {
                 ulong ft;
-                if (Interop.Kernel32.SystemTimeToFileTime(&time, &ft) != Interop.BOOL.FALSE)
-                    return true;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (Interop.Kernel32.SystemTimeToFileTime(&time, &ft) != Interop.BOOL.FALSE)
+                        return true;
+                }
             }
 
             return false;
         }
 
-        private static unsafe DateTime FromFileTimeLeapSecondsAware(ulong fileTime)
+        private static DateTime FromFileTimeLeapSecondsAware(ulong fileTime)
         {
             Interop.Kernel32.SYSTEMTIME time;
-            if (Interop.Kernel32.FileTimeToSystemTime(&fileTime, &time) == Interop.BOOL.FALSE)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new ArgumentOutOfRangeException(nameof(fileTime), SR.ArgumentOutOfRange_DateTimeBadTicks);
+                if (Interop.Kernel32.FileTimeToSystemTime(&fileTime, &time) == Interop.BOOL.FALSE)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(fileTime), SR.ArgumentOutOfRange_DateTimeBadTicks);
+                }
             }
             return CreateDateTimeFromSystemTime(in time, fileTime % TimeSpan.TicksPerMillisecond);
         }
 
-        private static unsafe ulong ToFileTimeLeapSecondsAware(long ticks)
+        private static ulong ToFileTimeLeapSecondsAware(long ticks)
         {
             DateTime dt = new((ulong)ticks);
             Interop.Kernel32.SYSTEMTIME time;
@@ -100,9 +116,13 @@ namespace System
             time.Milliseconds = 0;
 
             ulong fileTime;
-            if (Interop.Kernel32.SystemTimeToFileTime(&time, &fileTime) == Interop.BOOL.FALSE)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new ArgumentOutOfRangeException(null, SR.ArgumentOutOfRange_FileTimeInvalid);
+                if (Interop.Kernel32.SystemTimeToFileTime(&time, &fileTime) == Interop.BOOL.FALSE)
+                {
+                    throw new ArgumentOutOfRangeException(null, SR.ArgumentOutOfRange_FileTimeInvalid);
+                }
             }
 
             return fileTime + (uint)tick;
@@ -131,20 +151,29 @@ namespace System
             return new DateTime(ticks);
         }
 
-        private static unsafe bool GetSystemSupportsLeapSeconds()
+        private static bool GetSystemSupportsLeapSeconds()
         {
             Interop.NtDll.SYSTEM_LEAP_SECOND_INFORMATION slsi;
 
-            return Interop.NtDll.NtQuerySystemInformation(
-                Interop.NtDll.SystemLeapSecondInformation,
-                &slsi,
-                (uint)sizeof(Interop.NtDll.SYSTEM_LEAP_SECOND_INFORMATION),
-                null) == 0 && slsi.Enabled != Interop.BOOLEAN.FALSE;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.NtDll.NtQuerySystemInformation(
+                    Interop.NtDll.SystemLeapSecondInformation,
+                    &slsi,
+                    (uint)sizeof(Interop.NtDll.SYSTEM_LEAP_SECOND_INFORMATION),
+                    null) == 0 && slsi.Enabled != Interop.BOOLEAN.FALSE;
+            }
         }
 
         private static unsafe delegate* unmanaged[SuppressGCTransition]<ulong*, void> GetGetSystemTimeAsFileTimeFnPtr()
         {
-            IntPtr kernel32Lib = Interop.Kernel32.LoadLibraryEx(Interop.Libraries.Kernel32, IntPtr.Zero, Interop.Kernel32.LOAD_LIBRARY_SEARCH_SYSTEM32);
+            IntPtr kernel32Lib;
+            // SAFETY: To be audited
+            unsafe
+            {
+                kernel32Lib = Interop.Kernel32.LoadLibraryEx(Interop.Libraries.Kernel32, IntPtr.Zero, Interop.Kernel32.LOAD_LIBRARY_SEARCH_SYSTEM32);
+            }
             Debug.Assert(kernel32Lib != IntPtr.Zero);
 
             IntPtr pfnGetSystemTime = NativeLibrary.GetExport(kernel32Lib, "GetSystemTimeAsFileTime");
@@ -165,8 +194,12 @@ namespace System
                 for (int i = 0; i < 10; i++)
                 {
                     long systemTimeResult, preciseSystemTimeResult;
-                    ((delegate* unmanaged[SuppressGCTransition]<long*, void>)pfnGetSystemTime)(&systemTimeResult);
-                    ((delegate* unmanaged[SuppressGCTransition]<long*, void>)pfnGetSystemTimePrecise)(&preciseSystemTimeResult);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ((delegate* unmanaged[SuppressGCTransition]<long*, void>)pfnGetSystemTime)(&systemTimeResult);
+                        ((delegate* unmanaged[SuppressGCTransition]<long*, void>)pfnGetSystemTimePrecise)(&preciseSystemTimeResult);
+                    }
 
                     if (Math.Abs(preciseSystemTimeResult - systemTimeResult) <= 100 * TimeSpan.TicksPerMillisecond)
                     {
@@ -179,7 +212,7 @@ namespace System
             return (delegate* unmanaged[SuppressGCTransition]<ulong*, void>)pfnGetSystemTime;
         }
 
-        private static unsafe DateTime UpdateLeapSecondCacheAndReturnUtcNow()
+        private static DateTime UpdateLeapSecondCacheAndReturnUtcNow()
         {
             // From conversations with the Windows team, the OS has the ability to update leap second
             // data while applications are running. Leap second data is published on WU well ahead of
@@ -199,7 +232,11 @@ namespace System
             Debug.Assert(LeapSecondCache.ValidityPeriodInTicks < TimeSpan.TicksPerDay - TimeSpan.TicksPerSecond, "Leap second cache validity window should be less than 23:59:59.");
 
             ulong fileTimeNow;
-            LeapSecondCache.s_pfnGetSystemTimeAsFileTime(&fileTimeNow);
+            // SAFETY: To be audited
+            unsafe
+            {
+                LeapSecondCache.s_pfnGetSystemTimeAsFileTime(&fileTimeNow);
+            }
 
             // If we reached this point, our leap second cache is stale, and we need to update it.
             // First, convert the FILETIME to a SYSTEMTIME.
@@ -209,9 +246,13 @@ namespace System
 
             // We need the FILETIME and the SYSTEMTIME to reflect each other's values.
             // If FileTimeToSystemTime fails, call GetSystemTime and try again until it succeeds.
-            if (Interop.Kernel32.FileTimeToSystemTime(&fileTimeNow, &systemTimeNow) == Interop.BOOL.FALSE)
+            // SAFETY: To be audited
+            unsafe
             {
-                return LowGranularityNonCachedFallback();
+                if (Interop.Kernel32.FileTimeToSystemTime(&fileTimeNow, &systemTimeNow) == Interop.BOOL.FALSE)
+                {
+                    return LowGranularityNonCachedFallback();
+                }
             }
 
             // If we're currently within a positive leap second, early-exit since our cache can't handle
@@ -228,9 +269,13 @@ namespace System
 
             ulong fileTimeAtEndOfValidityPeriod = fileTimeNow + LeapSecondCache.ValidityPeriodInTicks;
             Interop.Kernel32.SYSTEMTIME systemTimeAtEndOfValidityPeriod;
-            if (Interop.Kernel32.FileTimeToSystemTime(&fileTimeAtEndOfValidityPeriod, &systemTimeAtEndOfValidityPeriod) == Interop.BOOL.FALSE)
+            // SAFETY: To be audited
+            unsafe
             {
-                return LowGranularityNonCachedFallback();
+                if (Interop.Kernel32.FileTimeToSystemTime(&fileTimeAtEndOfValidityPeriod, &systemTimeAtEndOfValidityPeriod) == Interop.BOOL.FALSE)
+                {
+                    return LowGranularityNonCachedFallback();
+                }
             }
 
             ulong fileTimeAtStartOfValidityWindow;
@@ -263,9 +308,13 @@ namespace System
                 systemTimeAtBeginningOfDay.Milliseconds = 0;
 
                 ulong fileTimeAtBeginningOfDay;
-                if (Interop.Kernel32.SystemTimeToFileTime(&systemTimeAtBeginningOfDay, &fileTimeAtBeginningOfDay) == Interop.BOOL.FALSE)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return LowGranularityNonCachedFallback();
+                    if (Interop.Kernel32.SystemTimeToFileTime(&systemTimeAtBeginningOfDay, &fileTimeAtBeginningOfDay) == Interop.BOOL.FALSE)
+                    {
+                        return LowGranularityNonCachedFallback();
+                    }
                 }
 
                 // StartOfValidityWindow = MidnightUtc + 23:59:59 - ValidityPeriod
@@ -324,7 +373,11 @@ namespace System
                 Debug.Fail("Our Win32 calls should never fail.");
 
                 Interop.Kernel32.SYSTEMTIME systemTimeNow;
-                Interop.Kernel32.GetSystemTime(&systemTimeNow);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Kernel32.GetSystemTime(&systemTimeNow);
+                }
                 return CreateDateTimeFromSystemTime(systemTimeNow, 0);
             }
         }
@@ -348,7 +401,7 @@ namespace System
             // The configuration of system leap seconds support is intentionally here to avoid blocking
             // AOT pre-initialization of public readonly DateTime statics.
             internal static readonly bool s_systemSupportsLeapSeconds = GetSystemSupportsLeapSeconds();
-            internal static readonly unsafe delegate* unmanaged[SuppressGCTransition]<ulong*, void> s_pfnGetSystemTimeAsFileTime = GetGetSystemTimeAsFileTimeFnPtr();
+            internal static readonly unsafe delegate* unmanaged[SuppressGCTransition]<ulong*, void> s_pfnGetSystemTimeAsFileTime = /* SAFETY: To be audited */ unsafe(GetGetSystemTimeAsFileTimeFnPtr());
         }
     }
 }

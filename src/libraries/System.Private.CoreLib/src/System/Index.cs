@@ -152,7 +152,7 @@ namespace System
 #endif
         }
 
-        private unsafe string ToStringFromEnd()
+        private string ToStringFromEnd()
         {
 #if (!NETSTANDARD2_0 && !NETFRAMEWORK)
             Span<char> span = stackalloc char[11]; // 1 for ^ and 10 for longest possible uint value

@@ -57,6 +57,7 @@ namespace System.IO
                 throw new InvalidOperationException(SR.InvalidOperation_CalledTwice);
             }
 
+            // SAFETY: To be audited
             unsafe
             {
                 byte* pointer = null;
@@ -115,6 +116,7 @@ namespace System.IO
             EnsureSafeToRead(position, sizeof(byte));
 
             byte result;
+            // SAFETY: To be audited
             unsafe
             {
                 byte* pointer = null;
@@ -142,6 +144,7 @@ namespace System.IO
             EnsureSafeToRead(position, sizeof(short));
 
             short result;
+            // SAFETY: To be audited
             unsafe
             {
                 byte* pointer = null;
@@ -167,6 +170,7 @@ namespace System.IO
             EnsureSafeToRead(position, sizeof(int));
 
             int result;
+            // SAFETY: To be audited
             unsafe
             {
                 byte* pointer = null;
@@ -192,6 +196,7 @@ namespace System.IO
             EnsureSafeToRead(position, sizeof(long));
 
             long result;
+            // SAFETY: To be audited
             unsafe
             {
                 byte* pointer = null;
@@ -221,6 +226,7 @@ namespace System.IO
 
             int lo, mid, hi, flags;
 
+            // SAFETY: To be audited
             unsafe
             {
                 byte* pointer = null;
@@ -366,6 +372,7 @@ namespace System.IO
         {
             EnsureSafeToWrite(position, sizeof(byte));
 
+            // SAFETY: To be audited
             unsafe
             {
                 byte* pointer = null;
@@ -391,6 +398,7 @@ namespace System.IO
         {
             EnsureSafeToWrite(position, sizeof(short));
 
+            // SAFETY: To be audited
             unsafe
             {
                 byte* pointer = null;
@@ -414,6 +422,7 @@ namespace System.IO
         {
             EnsureSafeToWrite(position, sizeof(int));
 
+            // SAFETY: To be audited
             unsafe
             {
                 byte* pointer = null;
@@ -437,6 +446,7 @@ namespace System.IO
         {
             EnsureSafeToWrite(position, sizeof(long));
 
+            // SAFETY: To be audited
             unsafe
             {
                 byte* pointer = null;
@@ -456,7 +466,7 @@ namespace System.IO
             }
         }
 
-        public unsafe void Write(long position, decimal value)
+        public void Write(long position, decimal value)
         {
             EnsureSafeToWrite(position, sizeof(decimal));
 
@@ -464,6 +474,7 @@ namespace System.IO
             decimal.TryGetBits(value, bits, out int intsWritten);
             Debug.Assert(intsWritten == 4);
 
+            // SAFETY: To be audited
             unsafe
             {
                 byte* pointer = null;

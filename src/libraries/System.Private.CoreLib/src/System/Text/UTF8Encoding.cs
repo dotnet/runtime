@@ -126,7 +126,7 @@ namespace System.Text
         // EncodingNLS, UTF7Encoding, UTF8Encoding, UTF32Encoding, ASCIIEncoding, UnicodeEncoding
         // parent method is safe
 
-        public override unsafe int GetByteCount(char[] chars, int index, int count)
+        public override int GetByteCount(char[] chars, int index, int count)
         {
             if (chars is null)
             {
@@ -145,7 +145,11 @@ namespace System.Text
 
             fixed (char* pChars = chars)
             {
-                return GetByteCountCommon(pChars + index, count);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetByteCountCommon(pChars + index, count);
+                }
             }
         }
 
@@ -154,7 +158,7 @@ namespace System.Text
         // EncodingNLS, UTF7Encoding, UTF8Encoding, UTF32Encoding, ASCIIEncoding, UnicodeEncoding
         // parent method is safe
 
-        public override unsafe int GetByteCount(string chars)
+        public override int GetByteCount(string chars)
         {
             if (chars is null)
             {
@@ -163,7 +167,11 @@ namespace System.Text
 
             fixed (char* pChars = chars)
             {
-                return GetByteCountCommon(pChars, chars.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetByteCountCommon(pChars, chars.Length);
+                }
             }
         }
 
@@ -184,16 +192,24 @@ namespace System.Text
                 ThrowHelper.ThrowArgumentOutOfRangeException(ExceptionArgument.count, ExceptionResource.ArgumentOutOfRange_NeedNonNegNum);
             }
 
-            return GetByteCountCommon(chars, count);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetByteCountCommon(chars, count);
+            }
         }
 
-        public override unsafe int GetByteCount(ReadOnlySpan<char> chars)
+        public override int GetByteCount(ReadOnlySpan<char> chars)
         {
             // It's ok for us to pass null pointers down to the workhorse below.
 
             fixed (char* charsPtr = &MemoryMarshal.GetReference(chars))
             {
-                return GetByteCountCommon(charsPtr, chars.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetByteCountCommon(charsPtr, chars.Length);
+                }
             }
         }
 
@@ -209,7 +225,13 @@ namespace System.Text
             // First call into the fast path.
             // Don't bother providing a fallback mechanism; our fast path doesn't use it.
 
-            int totalByteCount = GetByteCountFast(pChars, charCount, fallback: null, out int charsConsumed);
+            int charsConsumed;
+            int totalByteCount;
+            // SAFETY: To be audited
+            unsafe
+            {
+                totalByteCount = GetByteCountFast(pChars, charCount, fallback: null, out charsConsumed);
+            }
 
             if (charsConsumed != charCount)
             {
@@ -217,7 +239,11 @@ namespace System.Text
                 // We need to check for integer overflow since the fallback could change the required
                 // output count in unexpected ways.
 
-                totalByteCount += GetByteCountWithFallback(pChars, charCount, charsConsumed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    totalByteCount += GetByteCountWithFallback(pChars, charCount, charsConsumed);
+                }
                 if (totalByteCount < 0)
                 {
                     ThrowConversionOverflow();
@@ -233,7 +259,13 @@ namespace System.Text
             // The number of UTF-8 code units may exceed the number of UTF-16 code units,
             // so we'll need to check for overflow before casting to Int32.
 
-            char* ptrToFirstInvalidChar = Utf16Utility.GetPointerToFirstInvalidChar(pChars, charsLength, out long utf8CodeUnitCountAdjustment, out _);
+            long utf8CodeUnitCountAdjustment;
+            char* ptrToFirstInvalidChar;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptrToFirstInvalidChar = Utf16Utility.GetPointerToFirstInvalidChar(pChars, charsLength, out utf8CodeUnitCountAdjustment, out _);
+            }
 
             int tempCharsConsumed = (int)(ptrToFirstInvalidChar - pChars);
             charsConsumed = tempCharsConsumed;
@@ -252,7 +284,7 @@ namespace System.Text
         // So if you fix this, fix the others.  Currently those include:
         // EncodingNLS, UTF7Encoding, UTF8Encoding, UTF32Encoding, ASCIIEncoding, UnicodeEncoding
 
-        public override unsafe int GetBytes(string s, int charIndex, int charCount,
+        public override int GetBytes(string s, int charIndex, int charCount,
                                               byte[] bytes, int byteIndex)
         {
             if (s is null || bytes is null)
@@ -282,7 +314,11 @@ namespace System.Text
             fixed (char* pChars = s)
             fixed (byte* pBytes = bytes)
             {
-                return GetBytesCommon(pChars + charIndex, charCount, pBytes + byteIndex, bytes.Length - byteIndex);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetBytesCommon(pChars + charIndex, charCount, pBytes + byteIndex, bytes.Length - byteIndex);
+                }
             }
         }
 
@@ -300,7 +336,7 @@ namespace System.Text
         // EncodingNLS, UTF7Encoding, UTF8Encoding, UTF32Encoding, ASCIIEncoding, UnicodeEncoding
         // parent method is safe
 
-        public override unsafe int GetBytes(char[] chars, int charIndex, int charCount,
+        public override int GetBytes(char[] chars, int charIndex, int charCount,
                                                byte[] bytes, int byteIndex)
         {
             if (chars is null || bytes is null)
@@ -330,7 +366,11 @@ namespace System.Text
             fixed (char* pChars = chars)
             fixed (byte* pBytes = bytes)
             {
-                return GetBytesCommon(pChars + charIndex, charCount, pBytes + byteIndex, bytes.Length - byteIndex);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetBytesCommon(pChars + charIndex, charCount, pBytes + byteIndex, bytes.Length - byteIndex);
+                }
             }
         }
 
@@ -355,27 +395,40 @@ namespace System.Text
                     resource: ExceptionResource.ArgumentOutOfRange_NeedNonNegNum);
             }
 
-            return GetBytesCommon(chars, charCount, bytes, byteCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetBytesCommon(chars, charCount, bytes, byteCount);
+            }
         }
 
-        public override unsafe int GetBytes(ReadOnlySpan<char> chars, Span<byte> bytes)
+        public override int GetBytes(ReadOnlySpan<char> chars, Span<byte> bytes)
         {
             // It's ok for us to operate on null / empty spans.
 
             fixed (char* charsPtr = &MemoryMarshal.GetReference(chars))
             fixed (byte* bytesPtr = &MemoryMarshal.GetReference(bytes))
             {
-                return GetBytesCommon(charsPtr, chars.Length, bytesPtr, bytes.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetBytesCommon(charsPtr, chars.Length, bytesPtr, bytes.Length);
+                }
             }
         }
 
         /// <inheritdoc/>
-        public override unsafe bool TryGetBytes(ReadOnlySpan<char> chars, Span<byte> bytes, out int bytesWritten)
+        public override bool TryGetBytes(ReadOnlySpan<char> chars, Span<byte> bytes, out int bytesWritten)
         {
             fixed (char* charsPtr = &MemoryMarshal.GetReference(chars))
             fixed (byte* bytesPtr = &MemoryMarshal.GetReference(bytes))
             {
-                int written = GetBytesCommon(charsPtr, chars.Length, bytesPtr, bytes.Length, throwForDestinationOverflow: false);
+                int written;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    written = GetBytesCommon(charsPtr, chars.Length, bytesPtr, bytes.Length, throwForDestinationOverflow: false);
+                }
                 if (written >= 0)
                 {
                     bytesWritten = written;
@@ -400,7 +453,13 @@ namespace System.Text
 
             // First call into the fast path.
 
-            int bytesWritten = GetBytesFast(pChars, charCount, pBytes, byteCount, out int charsConsumed);
+            int charsConsumed;
+            int bytesWritten;
+            // SAFETY: To be audited
+            unsafe
+            {
+                bytesWritten = GetBytesFast(pChars, charCount, pBytes, byteCount, out charsConsumed);
+            }
 
             if (charsConsumed == charCount)
             {
@@ -412,7 +471,11 @@ namespace System.Text
             {
                 // Simple narrowing conversion couldn't operate on entire buffer - invoke fallback.
 
-                return GetBytesWithFallback(pChars, charCount, pBytes, byteCount, charsConsumed, bytesWritten, throwForDestinationOverflow);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetBytesWithFallback(pChars, charCount, pBytes, byteCount, charsConsumed, bytesWritten, throwForDestinationOverflow);
+                }
             }
         }
 
@@ -423,7 +486,13 @@ namespace System.Text
             // care if the workhorse was able to consume the entire input payload. If we're unable to do so,
             // we'll handle the remainder in the fallback routine.
 
-            Utf8Utility.TranscodeToUtf8(pChars, charsLength, pBytes, bytesLength, out char* pInputBufferRemaining, out byte* pOutputBufferRemaining);
+            char* pInputBufferRemaining;
+            byte* pOutputBufferRemaining;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Utf8Utility.TranscodeToUtf8(pChars, charsLength, pBytes, bytesLength, out pInputBufferRemaining, out pOutputBufferRemaining);
+            }
 
             charsConsumed = (int)(pInputBufferRemaining - pChars);
             return (int)(pOutputBufferRemaining - pBytes);
@@ -437,7 +506,7 @@ namespace System.Text
         // EncodingNLS, UTF7Encoding, UTF8Encoding, UTF32Encoding, ASCIIEncoding, UnicodeEncoding
         // parent method is safe
 
-        public override unsafe int GetCharCount(byte[] bytes, int index, int count)
+        public override int GetCharCount(byte[] bytes, int index, int count)
         {
             if (bytes is null)
             {
@@ -456,7 +525,11 @@ namespace System.Text
 
             fixed (byte* pBytes = bytes)
             {
-                return GetCharCountCommon(pBytes + index, count);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetCharCountCommon(pBytes + index, count);
+                }
             }
         }
 
@@ -477,16 +550,24 @@ namespace System.Text
                 ThrowHelper.ThrowArgumentOutOfRangeException(ExceptionArgument.count, ExceptionResource.ArgumentOutOfRange_NeedNonNegNum);
             }
 
-            return GetCharCountCommon(bytes, count);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetCharCountCommon(bytes, count);
+            }
         }
 
-        public override unsafe int GetCharCount(ReadOnlySpan<byte> bytes)
+        public override int GetCharCount(ReadOnlySpan<byte> bytes)
         {
             // It's ok for us to pass null pointers down to the workhorse routine.
 
             fixed (byte* bytesPtr = &MemoryMarshal.GetReference(bytes))
             {
-                return GetCharCountCommon(bytesPtr, bytes.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetCharCountCommon(bytesPtr, bytes.Length);
+                }
             }
         }
 
@@ -495,7 +576,7 @@ namespace System.Text
         // EncodingNLS, UTF7Encoding, UTF8Encoding, UTF32Encoding, ASCIIEncoding, UnicodeEncoding
         // parent method is safe
 
-        public override unsafe int GetChars(byte[] bytes, int byteIndex, int byteCount,
+        public override int GetChars(byte[] bytes, int byteIndex, int byteCount,
                                               char[] chars, int charIndex)
         {
             if (bytes is null || chars is null)
@@ -525,7 +606,11 @@ namespace System.Text
             fixed (byte* pBytes = bytes)
             fixed (char* pChars = chars)
             {
-                return GetCharsCommon(pBytes + byteIndex, byteCount, pChars + charIndex, chars.Length - charIndex);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetCharsCommon(pBytes + byteIndex, byteCount, pChars + charIndex, chars.Length - charIndex);
+                }
             }
         }
 
@@ -550,27 +635,40 @@ namespace System.Text
                     resource: ExceptionResource.ArgumentOutOfRange_NeedNonNegNum);
             }
 
-            return GetCharsCommon(bytes, byteCount, chars, charCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetCharsCommon(bytes, byteCount, chars, charCount);
+            }
         }
 
-        public override unsafe int GetChars(ReadOnlySpan<byte> bytes, Span<char> chars)
+        public override int GetChars(ReadOnlySpan<byte> bytes, Span<char> chars)
         {
             // It's ok for us to pass null pointers down to the workhorse below.
 
             fixed (byte* bytesPtr = &MemoryMarshal.GetReference(bytes))
             fixed (char* charsPtr = &MemoryMarshal.GetReference(chars))
             {
-                return GetCharsCommon(bytesPtr, bytes.Length, charsPtr, chars.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetCharsCommon(bytesPtr, bytes.Length, charsPtr, chars.Length);
+                }
             }
         }
 
         /// <inheritdoc/>
-        public override unsafe bool TryGetChars(ReadOnlySpan<byte> bytes, Span<char> chars, out int charsWritten)
+        public override bool TryGetChars(ReadOnlySpan<byte> bytes, Span<char> chars, out int charsWritten)
         {
             fixed (byte* bytesPtr = &MemoryMarshal.GetReference(bytes))
             fixed (char* charsPtr = &MemoryMarshal.GetReference(chars))
             {
-                int written = GetCharsCommon(bytesPtr, bytes.Length, charsPtr, chars.Length, throwForDestinationOverflow: false);
+                int written;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    written = GetCharsCommon(bytesPtr, bytes.Length, charsPtr, chars.Length, throwForDestinationOverflow: false);
+                }
                 if (written >= 0)
                 {
                     charsWritten = written;
@@ -602,7 +700,13 @@ namespace System.Text
 
             // First call into the fast path.
 
-            int charsWritten = GetCharsFast(pBytes, byteCount, pChars, charCount, out int bytesConsumed);
+            int bytesConsumed;
+            int charsWritten;
+            // SAFETY: To be audited
+            unsafe
+            {
+                charsWritten = GetCharsFast(pBytes, byteCount, pChars, charCount, out bytesConsumed);
+            }
 
             if (bytesConsumed == byteCount)
             {
@@ -614,7 +718,11 @@ namespace System.Text
             {
                 // Simple narrowing conversion couldn't operate on entire buffer - invoke fallback.
 
-                return GetCharsWithFallback(pBytes, byteCount, pChars, charCount, bytesConsumed, charsWritten, throwForDestinationOverflow);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetCharsWithFallback(pBytes, byteCount, pChars, charCount, bytesConsumed, charsWritten, throwForDestinationOverflow);
+                }
             }
         }
 
@@ -625,7 +733,13 @@ namespace System.Text
             // care if the workhorse was able to consume the entire input payload. If we're unable to do so,
             // we'll handle the remainder in the fallback routine.
 
-            Utf8Utility.TranscodeToUtf16(pBytes, bytesLength, pChars, charsLength, out byte* pInputBufferRemaining, out char* pOutputBufferRemaining);
+            byte* pInputBufferRemaining;
+            char* pOutputBufferRemaining;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Utf8Utility.TranscodeToUtf16(pBytes, bytesLength, pChars, charsLength, out pInputBufferRemaining, out pOutputBufferRemaining);
+            }
 
             bytesConsumed = (int)(pInputBufferRemaining - pBytes);
             return (int)(pOutputBufferRemaining - pChars);
@@ -674,7 +788,7 @@ namespace System.Text
         // EncodingNLS, UTF7Encoding, UTF8Encoding, UTF32Encoding, ASCIIEncoding, UnicodeEncoding
         // parent method is safe
 
-        public override unsafe string GetString(byte[] bytes, int index, int count)
+        public override string GetString(byte[] bytes, int index, int count)
         {
             if (bytes is null)
             {
@@ -699,7 +813,11 @@ namespace System.Text
 
             fixed (byte* pBytes = bytes)
             {
-                return string.CreateStringFromEncoding(pBytes + index, count, this);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return string.CreateStringFromEncoding(pBytes + index, count, this);
+                }
             }
         }
 
@@ -719,7 +837,13 @@ namespace System.Text
             // First call into the fast path.
             // Don't bother providing a fallback mechanism; our fast path doesn't use it.
 
-            int totalCharCount = GetCharCountFast(pBytes, byteCount, fallback: null, out int bytesConsumed);
+            int bytesConsumed;
+            int totalCharCount;
+            // SAFETY: To be audited
+            unsafe
+            {
+                totalCharCount = GetCharCountFast(pBytes, byteCount, fallback: null, out bytesConsumed);
+            }
 
             if (bytesConsumed != byteCount)
             {
@@ -727,7 +851,11 @@ namespace System.Text
                 // We need to check for integer overflow since the fallback could change the required
                 // output count in unexpected ways.
 
-                totalCharCount += GetCharCountWithFallback(pBytes, byteCount, bytesConsumed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    totalCharCount += GetCharCountWithFallback(pBytes, byteCount, bytesConsumed);
+                }
                 if (totalCharCount < 0)
                 {
                     ThrowConversionOverflow();
@@ -743,7 +871,13 @@ namespace System.Text
             // The number of UTF-16 code units will never exceed the number of UTF-8 code units,
             // so the addition at the end of this method will not overflow.
 
-            byte* ptrToFirstInvalidByte = Utf8Utility.GetPointerToFirstInvalidByte(pBytes, bytesLength, out int utf16CodeUnitCountAdjustment, out _);
+            int utf16CodeUnitCountAdjustment;
+            byte* ptrToFirstInvalidByte;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptrToFirstInvalidByte = Utf8Utility.GetPointerToFirstInvalidByte(pBytes, bytesLength, out utf16CodeUnitCountAdjustment, out _);
+            }
 
             int tempBytesConsumed = (int)(ptrToFirstInvalidByte - pBytes);
             bytesConsumed = tempBytesConsumed;

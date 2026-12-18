@@ -41,7 +41,11 @@ namespace System.Diagnostics.Tracing
         private EventPipeEventDispatcher()
         {
             // Get the ID of the runtime provider so that it can be used as a filter when processing events.
-            m_RuntimeProviderID = EventPipeInternal.GetProvider(NativeRuntimeEventSource.EventSourceName);
+            // SAFETY: To be audited
+            unsafe
+            {
+                m_RuntimeProviderID = EventPipeInternal.GetProvider(NativeRuntimeEventSource.EventSourceName);
+            }
         }
 
         internal void SendCommand(EventListener eventListener, EventCommand command, bool enable, EventLevel level, EventKeywords matchAnyKeywords)
@@ -110,6 +114,7 @@ namespace System.Diagnostics.Tracing
 
             // Get the session information that is required to properly dispatch events.
             EventPipeSessionInfo sessionInfo;
+            // SAFETY: To be audited
             unsafe
             {
                 if (!EventPipeInternal.GetSessionInfo(sessionID, &sessionInfo))
@@ -142,11 +147,15 @@ namespace System.Diagnostics.Tracing
             ulong sessionID = Volatile.Read(ref m_sessionID);
             Debug.Assert(sessionID != 0);
             m_dispatchTaskCancellationSource.Cancel();
-            EventPipeInternal.SignalSession(sessionID);
+            // SAFETY: To be audited
+            unsafe
+            {
+                EventPipeInternal.SignalSession(sessionID);
+            }
             Volatile.Write(ref m_sessionID, 0);
         }
 
-        private unsafe bool DispatchEventsToEventListenersOnce(ulong sessionID, DateTime syncTimeUtc, long syncTimeQPC, long timeQPCFrequency, CancellationToken token)
+        private bool DispatchEventsToEventListenersOnce(ulong sessionID, DateTime syncTimeUtc, long syncTimeQPC, long timeQPCFrequency, CancellationToken token)
         {
             bool eventsReceived = false;
 
@@ -154,17 +163,21 @@ namespace System.Diagnostics.Tracing
             EventPipeEventInstanceData instanceData;
 
                 // Get the next event.
-                while (!token.IsCancellationRequested && EventPipeInternal.GetNextEvent(sessionID, &instanceData))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    eventsReceived = true;
-
-                    // Filter based on provider.
-                    if (instanceData.ProviderID == m_RuntimeProviderID)
+                    while (!token.IsCancellationRequested && EventPipeInternal.GetNextEvent(sessionID, &instanceData))
                     {
-                        // Dispatch the event.
-                        ReadOnlySpan<byte> payload = new ReadOnlySpan<byte>((void*)instanceData.Payload, (int)instanceData.PayloadLength);
-                        DateTime dateTimeStamp = TimeStampToDateTime(instanceData.TimeStamp, syncTimeUtc, syncTimeQPC, timeQPCFrequency);
-                        NativeRuntimeEventSource.Log.ProcessEvent(instanceData.EventID, instanceData.ThreadID, dateTimeStamp, instanceData.ActivityId, instanceData.ChildActivityId, payload);
+                        eventsReceived = true;
+
+                        // Filter based on provider.
+                        if (instanceData.ProviderID == m_RuntimeProviderID)
+                        {
+                            // Dispatch the event.
+                            ReadOnlySpan<byte> payload = new ReadOnlySpan<byte>((void*)instanceData.Payload, (int)instanceData.PayloadLength);
+                            DateTime dateTimeStamp = TimeStampToDateTime(instanceData.TimeStamp, syncTimeUtc, syncTimeQPC, timeQPCFrequency);
+                            NativeRuntimeEventSource.Log.ProcessEvent(instanceData.EventID, instanceData.ThreadID, dateTimeStamp, instanceData.ActivityId, instanceData.ChildActivityId, payload);
+                        }
                     }
                 }
             return eventsReceived;

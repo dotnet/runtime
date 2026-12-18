@@ -5,21 +5,33 @@ using System;
 
 namespace Internal.Runtime
 {
-    public unsafe partial struct TypeManagerHandle : IEquatable<TypeManagerHandle>
+    public partial struct TypeManagerHandle : IEquatable<TypeManagerHandle>
     {
         public static bool operator ==(TypeManagerHandle left, TypeManagerHandle right)
         {
-            return left._handleValue == right._handleValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return left._handleValue == right._handleValue;
+            }
         }
 
         public static bool operator !=(TypeManagerHandle left, TypeManagerHandle right)
         {
-            return left._handleValue != right._handleValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return left._handleValue != right._handleValue;
+            }
         }
 
         public override int GetHashCode()
         {
-            return ((IntPtr)_handleValue).GetHashCode();
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ((IntPtr)_handleValue).GetHashCode();
+            }
         }
 
         public override bool Equals(object o)
@@ -27,12 +39,20 @@ namespace Internal.Runtime
             if (!(o is TypeManagerHandle))
                 return false;
 
-            return _handleValue == ((TypeManagerHandle)o)._handleValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return _handleValue == ((TypeManagerHandle)o)._handleValue;
+            }
         }
 
         public bool Equals(TypeManagerHandle other)
         {
-            return _handleValue == other._handleValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return _handleValue == other._handleValue;
+            }
         }
     }
 }

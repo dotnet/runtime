@@ -36,17 +36,21 @@ namespace System.Reflection
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "LoaderAllocator_Destroy")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool Destroy(IntPtr nativeLoaderAllocator);
+        private static unsafe partial bool Destroy(IntPtr nativeLoaderAllocator);
 
         ~LoaderAllocatorScout()
         {
             // Destroy returns false if the managed LoaderAllocator is still alive.
-            if (m_nativeLoaderAllocator != IntPtr.Zero && !Destroy(m_nativeLoaderAllocator))
+            // SAFETY: To be audited
+            unsafe
             {
-                // Somebody might have been holding a reference on us via weak handle.
-                // We will keep trying. It will be hopefully released eventually.
-                GC.ReRegisterForFinalize(this);
-                return;
+                if (m_nativeLoaderAllocator != IntPtr.Zero && !Destroy(m_nativeLoaderAllocator))
+                {
+                    // Somebody might have been holding a reference on us via weak handle.
+                    // We will keep trying. It will be hopefully released eventually.
+                    GC.ReRegisterForFinalize(this);
+                    return;
+                }
             }
 
             GC.RemoveMemoryPressure(EstimatedMemoryPressure);
@@ -68,11 +72,19 @@ namespace System.Reflection
         {
             try
             {
-                *pResult = new LoaderAllocator();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = new LoaderAllocator();
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 

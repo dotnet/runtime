@@ -8,11 +8,11 @@ using Internal.Metadata.NativeFormat;
 
 namespace System
 {
-    internal sealed unsafe partial class Signature
+    internal sealed partial class Signature
     {
         private readonly RuntimeType[]? _arguments;
         private readonly RuntimeType _returnTypeORfieldType;
-        private readonly void* _sig;
+        private readonly unsafe void* _sig;
         private readonly int _csig;
         private readonly MetadataReader _reader;
         private readonly TypeContext _typeContext;
@@ -20,7 +20,11 @@ namespace System
         internal Signature(MetadataReader reader, ByteCollection blob, TypeContext typeContext)
         {
             SigPointer sig = blob.GetSigPointer();
-            _sig = sig._ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _sig = sig._ptr;
+            }
             _csig = (int)sig._len;
             _reader = reader;
             _typeContext = typeContext;

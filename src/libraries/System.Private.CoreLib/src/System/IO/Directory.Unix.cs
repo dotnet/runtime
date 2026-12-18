@@ -24,7 +24,7 @@ namespace System.IO
             return new DirectoryInfo(path, fullPath, isNormalized: true);
         }
 
-        private static unsafe string CreateTempSubdirectoryCore(string? prefix)
+        private static string CreateTempSubdirectoryCore(string? prefix)
         {
             // mkdtemp takes a char* and overwrites the XXXXXX with six characters
             // that'll result in a unique directory name.
@@ -45,9 +45,13 @@ namespace System.IO
             // Create the temp directory.
             fixed (byte* pPath = path)
             {
-                if (Interop.Sys.MkdTemp(pPath) is null)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Interop.ThrowIOExceptionForLastError();
+                    if (Interop.Sys.MkdTemp(pPath) is null)
+                    {
+                        Interop.ThrowIOExceptionForLastError();
+                    }
                 }
             }
 

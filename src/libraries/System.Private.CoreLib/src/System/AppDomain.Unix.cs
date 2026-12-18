@@ -10,7 +10,11 @@ namespace System
             get
             {
                 Interop.Sys.ProcessCpuInformation cpuInfo = default;
-                Interop.Sys.GetCpuUtilization(ref cpuInfo);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.GetCpuUtilization(ref cpuInfo);
+                }
 
                 ulong userTime100Nanoseconds = cpuInfo.lastRecordedUserTime / 100; // nanoseconds to 100-nanoseconds
                 if (userTime100Nanoseconds > long.MaxValue)

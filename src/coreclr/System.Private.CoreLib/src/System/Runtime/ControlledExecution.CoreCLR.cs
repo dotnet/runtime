@@ -87,7 +87,11 @@ namespace System.Runtime
                         SpinWait sw = default;
                         while (!canceler.IsCancelCompleted)
                         {
-                            ResetAbortThread();
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                ResetAbortThread();
+                            }
                             sw.SpinOnce();
                         }
                     }
@@ -113,18 +117,22 @@ namespace System.Runtime
                 if (cancellationToken.IsCancellationRequested)
                 {
                     // Reset an abort request that may still be pending on this thread.
-                    ResetAbortThread();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ResetAbortThread();
+                    }
                 }
             }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_Abort")]
-        private static partial void AbortThread(ThreadHandle thread);
+        private static unsafe partial void AbortThread(ThreadHandle thread);
 
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_ResetAbort")]
         [SuppressGCTransition]
-        private static partial void ResetAbortThread();
+        private static unsafe partial void ResetAbortThread();
 
         private sealed class Canceler
         {
@@ -143,7 +151,11 @@ namespace System.Runtime
                 try
                 {
                     // Abort the thread executing the action (which may be the current thread).
-                    AbortThread(_thread.GetNativeHandle());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        AbortThread(_thread.GetNativeHandle());
+                    }
                 }
                 finally
                 {

@@ -248,12 +248,16 @@ namespace System
         // Non-inlinable wrapper around the QCall that avoids polluting the fast path
         // with P/Invoke prolog/epilog.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static unsafe void MemmoveNative(ref byte dest, ref byte src, nuint len)
+        private static void MemmoveNative(ref byte dest, ref byte src, nuint len)
         {
             fixed (byte* pDest = &dest)
             fixed (byte* pSrc = &src)
             {
-                memmove(pDest, pSrc, len);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    memmove(pDest, pSrc, len);
+                }
             }
         }
 
@@ -452,7 +456,7 @@ namespace System
         // Non-inlinable wrapper around the QCall that avoids polluting the fast path
         // with P/Invoke prolog/epilog.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static unsafe void ZeroMemoryNative(ref byte b, nuint byteLength)
+        private static void ZeroMemoryNative(ref byte b, nuint byteLength)
         {
             fixed (byte* ptr = &b)
             {
@@ -462,8 +466,12 @@ namespace System
                 {
                     // memset ends up calling rep stosb if the hardware claims to support it efficiently. rep stosb is up to 2x slower
                     // on misaligned blocks. Workaround this issue by aligning the blocks passed to memset upfront.
-                    Unsafe.WriteUnaligned<Block16>(ptr, default);
-                    Unsafe.WriteUnaligned<Block16>(ptr + byteLength - 16, default);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Unsafe.WriteUnaligned<Block16>(ptr, default);
+                        Unsafe.WriteUnaligned<Block16>(ptr + byteLength - 16, default);
+                    }
 
                     byte* alignedEnd = (byte*)((nuint)(ptr + byteLength - 1) & ~(nuint)(16 - 1));
 
@@ -471,7 +479,11 @@ namespace System
                     byteLength = (nuint)(alignedEnd - adjustedPtr);
                 }
 #endif
-                memset(adjustedPtr, 0, byteLength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    memset(adjustedPtr, 0, byteLength);
+                }
             }
         }
 

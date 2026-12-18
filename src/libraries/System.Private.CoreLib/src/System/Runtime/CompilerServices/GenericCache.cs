@@ -29,13 +29,13 @@ namespace System.Runtime.CompilerServices
         // To have a usable entry both reads must yield the same even version.
         //
         [FieldOffset(0)]
-        internal uint _version;
+        internal unsafe uint _version;
 
         // AuxData  (to store some data specific to the table in the element #0 )
         [FieldOffset(0)]
-        internal byte hashShift;
+        internal unsafe byte hashShift;
         [FieldOffset(1)]
-        internal byte victimCounter;
+        internal unsafe byte victimCounter;
     }
 
     // NOTE: It is ok if TKey contains references, but we want it to be a struct,
@@ -50,7 +50,17 @@ namespace System.Runtime.CompilerServices
             internal TValue _value;
 
             [UnscopedRef]
-            public ref uint Version => ref _info._version;
+            public ref uint Version
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return ref _info._version;
+                    }
+                }
+            }
         }
 
         private const int VERSION_NUM_SIZE = 29;
@@ -118,13 +128,21 @@ namespace System.Runtime.CompilerServices
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static ref byte HashShift(Entry[] table)
         {
-            return ref TableData(table)._info.hashShift;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ref TableData(table)._info.hashShift;
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static ref byte VictimCounter(Entry[] table)
         {
-            return ref TableData(table)._info.victimCounter;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ref TableData(table)._info.victimCounter;
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

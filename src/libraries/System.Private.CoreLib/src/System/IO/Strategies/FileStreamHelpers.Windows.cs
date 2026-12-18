@@ -38,17 +38,21 @@ namespace System.IO.Strategies
 
         internal static void FlushToDisk(SafeFileHandle handle)
         {
-            if (!Interop.Kernel32.FlushFileBuffers(handle))
+            // SAFETY: To be audited
+            unsafe
             {
-                int errorCode = Marshal.GetLastPInvokeError();
-
-                // NOTE: unlike fsync() on Unix, the FlushFileBuffers() function on Windows doesn't
-                // support flushing handles opened for read-only access and will return an error. We
-                // ignore this error to harmonize the two platforms: i.e. users can flush handles
-                // opened for read-only access on BOTH platforms and no exception will be thrown.
-                if (errorCode != Interop.Errors.ERROR_ACCESS_DENIED)
+                if (!Interop.Kernel32.FlushFileBuffers(handle))
                 {
-                    throw Win32Marshal.GetExceptionForLastWin32Error(handle.Path);
+                    int errorCode = Marshal.GetLastPInvokeError();
+
+                    // NOTE: unlike fsync() on Unix, the FlushFileBuffers() function on Windows doesn't
+                    // support flushing handles opened for read-only access and will return an error. We
+                    // ignore this error to harmonize the two platforms: i.e. users can flush handles
+                    // opened for read-only access on BOTH platforms and no exception will be thrown.
+                    if (errorCode != Interop.Errors.ERROR_ACCESS_DENIED)
+                    {
+                        throw Win32Marshal.GetExceptionForLastWin32Error(handle.Path);
+                    }
                 }
             }
         }
@@ -57,15 +61,20 @@ namespace System.IO.Strategies
         {
             Debug.Assert(origin >= SeekOrigin.Begin && origin <= SeekOrigin.End);
 
-            if (!Interop.Kernel32.SetFilePointerEx(handle, offset, out long ret, (uint)origin))
+            long ret;
+            // SAFETY: To be audited
+            unsafe
             {
-                if (closeInvalidHandle)
+                if (!Interop.Kernel32.SetFilePointerEx(handle, offset, out ret, (uint)origin))
                 {
-                    throw Win32Marshal.GetExceptionForWin32Error(GetLastWin32ErrorAndDisposeHandleIfInvalid(handle), handle.Path);
-                }
-                else
-                {
-                    throw Win32Marshal.GetExceptionForLastWin32Error(handle.Path);
+                    if (closeInvalidHandle)
+                    {
+                        throw Win32Marshal.GetExceptionForWin32Error(GetLastWin32ErrorAndDisposeHandleIfInvalid(handle), handle.Path);
+                    }
+                    else
+                    {
+                        throw Win32Marshal.GetExceptionForLastWin32Error(handle.Path);
+                    }
                 }
             }
 
@@ -111,9 +120,13 @@ namespace System.IO.Strategies
             int lengthLow = unchecked((int)(length));
             int lengthHigh = unchecked((int)(length >> 32));
 
-            if (!Interop.Kernel32.LockFile(handle, positionLow, positionHigh, lengthLow, lengthHigh))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw Win32Marshal.GetExceptionForLastWin32Error(handle.Path);
+                if (!Interop.Kernel32.LockFile(handle, positionLow, positionHigh, lengthLow, lengthHigh))
+                {
+                    throw Win32Marshal.GetExceptionForLastWin32Error(handle.Path);
+                }
             }
         }
 
@@ -124,9 +137,13 @@ namespace System.IO.Strategies
             int lengthLow = unchecked((int)(length));
             int lengthHigh = unchecked((int)(length >> 32));
 
-            if (!Interop.Kernel32.UnlockFile(handle, positionLow, positionHigh, lengthLow, lengthHigh))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw Win32Marshal.GetExceptionForLastWin32Error(handle.Path);
+                if (!Interop.Kernel32.UnlockFile(handle, positionLow, positionHigh, lengthLow, lengthHigh))
+                {
+                    throw Win32Marshal.GetExceptionForLastWin32Error(handle.Path);
+                }
             }
         }
 
@@ -138,9 +155,13 @@ namespace System.IO.Strategies
             int numBytesRead = 0;
             fixed (byte* p = &MemoryMarshal.GetReference(bytes))
             {
-                r = overlapped == null
-                    ? Interop.Kernel32.ReadFile(handle, p, bytes.Length, out numBytesRead, overlapped)
-                    : Interop.Kernel32.ReadFile(handle, p, bytes.Length, IntPtr.Zero, overlapped);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    r = overlapped == null
+                        ? Interop.Kernel32.ReadFile(handle, p, bytes.Length, out numBytesRead, overlapped)
+                        : Interop.Kernel32.ReadFile(handle, p, bytes.Length, IntPtr.Zero, overlapped);
+                }
             }
 
             if (r == 0)
@@ -192,6 +213,7 @@ namespace System.IO.Strategies
                     {
                         Debug.Assert(s is AsyncCopyToAwaitable);
                         var innerAwaitable = (AsyncCopyToAwaitable)s;
+                        // SAFETY: To be audited
                         unsafe
                         {
                             lock (innerAwaitable.CancellationLock) // synchronize with cleanup of the overlapped
@@ -217,6 +239,7 @@ namespace System.IO.Strategies
                     {
                         bool synchronousSuccess;
                         int errorCode;
+                        // SAFETY: To be audited
                         unsafe
                         {
                             // Allocate a native overlapped for our reusable overlapped, and set position to read based on the next
@@ -280,6 +303,7 @@ namespace System.IO.Strategies
                     finally
                     {
                         // Free the resources for this read operation
+                        // SAFETY: To be audited
                         unsafe
                         {
                             NativeOverlapped* overlapped;
@@ -310,19 +334,19 @@ namespace System.IO.Strategies
         }
 
         /// <summary>Used by AsyncWindowsFileStreamStrategy.CopyToAsync to enable awaiting the result of an overlapped I/O operation with minimal overhead.</summary>
-        private sealed unsafe class AsyncCopyToAwaitable : ICriticalNotifyCompletion
+        private sealed class AsyncCopyToAwaitable : ICriticalNotifyCompletion
         {
             /// <summary>Sentinel object used to indicate that the I/O operation has completed before being awaited.</summary>
             private static readonly Action s_sentinel = () => { };
             /// <summary>Cached delegate to IOCallback.</summary>
-            internal static readonly IOCompletionCallback s_callback = IOCallback;
+            internal static readonly IOCompletionCallback s_callback = /* SAFETY: To be audited */ unsafe((IOCompletionCallback)IOCallback);
 
             internal readonly SafeFileHandle _fileHandle;
 
             /// <summary>Tracked position representing the next location from which to read.</summary>
             internal long _position;
             /// <summary>The current native overlapped pointer.  This changes for each operation.</summary>
-            internal NativeOverlapped* _nativeOverlapped;
+            internal unsafe NativeOverlapped* _nativeOverlapped;
             /// <summary>
             /// null if the operation is still in progress,
             /// s_sentinel if the I/O operation completed before the await,
@@ -350,9 +374,14 @@ namespace System.IO.Strategies
             }
 
             /// <summary>Overlapped callback: store the results, then invoke the continuation delegate.</summary>
-            internal static void IOCallback(uint errorCode, uint numBytes, NativeOverlapped* pOVERLAP)
+            internal static unsafe void IOCallback(uint errorCode, uint numBytes, NativeOverlapped* pOVERLAP)
             {
-                var awaitable = (AsyncCopyToAwaitable?)ThreadPoolBoundHandle.GetNativeOverlappedState(pOVERLAP);
+                AsyncCopyToAwaitable? awaitable;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    awaitable = (AsyncCopyToAwaitable?)ThreadPoolBoundHandle.GetNativeOverlappedState(pOVERLAP);
+                }
                 Debug.Assert(awaitable != null);
 
                 Debug.Assert(!ReferenceEquals(awaitable._continuation, s_sentinel), "Sentinel must not have already been set as the continuation");

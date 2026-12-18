@@ -10,6 +10,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Ole32)]
-        internal static partial void PropVariantClear(IntPtr pObject);
+        internal static unsafe partial void PropVariantClear(IntPtr pObject);
     }
 }

@@ -228,7 +228,7 @@ namespace System
                 HasIanaId ? Id :
                 (_equivalentZones is not null && _equivalentZones.Count > 0 ? _equivalentZones[0].Id : (GetAlternativeId(Id, out _) ?? Id));
 
-        private unsafe string? PopulateDisplayName()
+        private string? PopulateDisplayName()
         {
             if (IsUtcAlias(Id))
                 return GetUtcFullDisplayName(Id, StandardName);

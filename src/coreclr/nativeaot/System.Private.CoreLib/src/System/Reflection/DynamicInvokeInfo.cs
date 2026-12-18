@@ -12,7 +12,7 @@ using Internal.Runtime;
 namespace System.Reflection
 {
     // caches information required for efficient argument validation and type coercion for reflection Invoke.
-    public unsafe class DynamicInvokeInfo
+    public class DynamicInvokeInfo
     {
         // Public state
         public MethodBase Method { get; }
@@ -23,7 +23,7 @@ namespace System.Reflection
         private readonly bool _isStatic;
         // private readonly bool _isValueTypeInstanceMethod;
         private readonly Transform _returnTransform;
-        private readonly MethodTable* _returnType;
+        private readonly unsafe MethodTable* _returnType;
         private readonly ArgumentInfo[] _arguments;
 
         // We use negative argument count to signal unsupported invoke signatures
@@ -41,19 +41,19 @@ namespace System.Reflection
             AllocateReturnBox = 0x0020,
         }
 
-        private readonly unsafe struct ArgumentInfo
+        private readonly struct ArgumentInfo
         {
-            internal ArgumentInfo(Transform transform, MethodTable* type)
+            internal unsafe ArgumentInfo(Transform transform, MethodTable* type)
             {
                 Transform = transform;
                 Type = type;
             }
 
             internal Transform Transform { get; }
-            internal MethodTable* Type { get; }
+            internal unsafe MethodTable* Type { get; }
         }
 
-        public unsafe DynamicInvokeInfo(MethodBase method, IntPtr invokeThunk)
+        public DynamicInvokeInfo(MethodBase method, IntPtr invokeThunk)
         {
             Method = method;
             InvokeThunk = invokeThunk;
@@ -81,36 +81,49 @@ namespace System.Reflection
                     }
                     Debug.Assert(!argumentType.IsByRef);
 
-                    MethodTable* eeArgumentType = argumentType.TypeHandle.ToMethodTable();
-
-                    if (eeArgumentType->IsValueType)
+                    MethodTable* eeArgumentType;
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        Debug.Assert(argumentType.IsValueType);
-
-                        if (eeArgumentType->IsByRefLike)
-                            _argumentCount = ArgumentCount_NotSupported_ByRefLike;
-
-                        if (eeArgumentType->IsNullable)
-                            transform |= Transform.Nullable;
-                    }
-                    else if (eeArgumentType->IsPointer)
-                    {
-                        Debug.Assert(argumentType.IsPointer);
-
-                        transform |= Transform.Pointer;
-                    }
-                    else if (eeArgumentType->IsFunctionPointer)
-                    {
-                        Debug.Assert(argumentType.IsFunctionPointer);
-
-                        transform |= Transform.FunctionPointer;
-                    }
-                    else
-                    {
-                        transform |= Transform.Reference;
+                        eeArgumentType = argumentType.TypeHandle.ToMethodTable();
                     }
 
-                    arguments[i] = new ArgumentInfo(transform, eeArgumentType);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (eeArgumentType->IsValueType)
+                        {
+                            Debug.Assert(argumentType.IsValueType);
+
+                            if (eeArgumentType->IsByRefLike)
+                                _argumentCount = ArgumentCount_NotSupported_ByRefLike;
+
+                            if (eeArgumentType->IsNullable)
+                                transform |= Transform.Nullable;
+                        }
+                        else if (eeArgumentType->IsPointer)
+                        {
+                            Debug.Assert(argumentType.IsPointer);
+
+                            transform |= Transform.Pointer;
+                        }
+                        else if (eeArgumentType->IsFunctionPointer)
+                        {
+                            Debug.Assert(argumentType.IsFunctionPointer);
+
+                            transform |= Transform.FunctionPointer;
+                        }
+                        else
+                        {
+                            transform |= Transform.Reference;
+                        }
+                    }
+
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        arguments[i] = new ArgumentInfo(transform, eeArgumentType);
+                    }
                 }
                 _arguments = arguments;
             }
@@ -127,59 +140,72 @@ namespace System.Reflection
                 }
                 Debug.Assert(!returnType.IsByRef);
 
-                MethodTable* eeReturnType = returnType.TypeHandle.ToMethodTable();
-
-                if (eeReturnType->IsValueType)
+                MethodTable* eeReturnType;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Debug.Assert(returnType.IsValueType);
+                    eeReturnType = returnType.TypeHandle.ToMethodTable();
+                }
 
-                    if (returnType != typeof(void))
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (eeReturnType->IsValueType)
                     {
-                        if (eeReturnType->IsByRefLike)
-                            _argumentCount = ArgumentCount_NotSupported_ByRefLike;
+                        Debug.Assert(returnType.IsValueType);
 
+                        if (returnType != typeof(void))
+                        {
+                            if (eeReturnType->IsByRefLike)
+                                _argumentCount = ArgumentCount_NotSupported_ByRefLike;
+
+                            if ((transform & Transform.ByRef) == 0)
+                                transform |= Transform.AllocateReturnBox;
+
+                            if (eeReturnType->IsNullable)
+                                transform |= Transform.Nullable;
+                        }
+                        else
+                        {
+                            if ((transform & Transform.ByRef) != 0)
+                                _argumentCount = ArgumentCount_NotSupported; // ByRef to void return
+                        }
+                    }
+                    else if (eeReturnType->IsPointer)
+                    {
+                        Debug.Assert(returnType.IsPointer);
+
+                        transform |= Transform.Pointer;
                         if ((transform & Transform.ByRef) == 0)
                             transform |= Transform.AllocateReturnBox;
+                    }
+                    else if (eeReturnType->IsFunctionPointer)
+                    {
+                        Debug.Assert(returnType.IsFunctionPointer);
 
-                        if (eeReturnType->IsNullable)
-                            transform |= Transform.Nullable;
+                        transform |= Transform.FunctionPointer;
+                        if ((transform & Transform.ByRef) == 0)
+                            transform |= Transform.AllocateReturnBox;
                     }
                     else
                     {
-                        if ((transform & Transform.ByRef) != 0)
-                            _argumentCount = ArgumentCount_NotSupported; // ByRef to void return
+                        transform |= Transform.Reference;
                     }
-                }
-                else if (eeReturnType->IsPointer)
-                {
-                    Debug.Assert(returnType.IsPointer);
-
-                    transform |= Transform.Pointer;
-                    if ((transform & Transform.ByRef) == 0)
-                        transform |= Transform.AllocateReturnBox;
-                }
-                else if (eeReturnType->IsFunctionPointer)
-                {
-                    Debug.Assert(returnType.IsFunctionPointer);
-
-                    transform |= Transform.FunctionPointer;
-                    if ((transform & Transform.ByRef) == 0)
-                        transform |= Transform.AllocateReturnBox;
-                }
-                else
-                {
-                    transform |= Transform.Reference;
                 }
 
                 _returnTransform = transform;
-                _returnType = eeReturnType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _returnType = eeReturnType;
+                }
             }
         }
 
         public bool IsSupportedSignature => _argumentCount >= 0;
 
         [DebuggerGuidedStepThrough]
-        public unsafe object? Invoke(
+        public object? Invoke(
             object? thisPtr,
             IntPtr methodToCall,
             object?[]? parameters,
@@ -215,9 +241,13 @@ namespace System.Reflection
             scoped ref byte ret = ref Unsafe.As<object?, byte>(ref returnObject);
             if ((_returnTransform & Transform.AllocateReturnBox) != 0)
             {
-                returnObject = RuntimeImports.RhNewObject(
-                    (_returnTransform & (Transform.Pointer | Transform.FunctionPointer)) != 0 ?
-                        MethodTable.Of<IntPtr>() : _returnType);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    returnObject = RuntimeImports.RhNewObject(
+                        (_returnTransform & (Transform.Pointer | Transform.FunctionPointer)) != 0 ?
+                            MethodTable.Of<IntPtr>() : _returnType);
+                }
                 ret = ref returnObject.GetRawData();
             }
 
@@ -225,7 +255,11 @@ namespace System.Reflection
             {
                 try
                 {
-                    ret = ref RawCalliHelper.Call(InvokeThunk, (void*)methodToCall, ref thisArg, ref ret, null);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ret = ref RawCalliHelper.Call(InvokeThunk, (void*)methodToCall, ref thisArg, ref ret, null);
+                    }
                     DebugAnnotations.PreviousCallContainsDebuggerStepInCode();
                 }
                 catch (Exception e) when (wrapInTargetInvocationException)
@@ -249,7 +283,7 @@ namespace System.Reflection
         }
 
         [DebuggerGuidedStepThrough]
-        public unsafe object? Invoke(
+        public object? Invoke(
             object? thisPtr,
             IntPtr methodToCall,
             Span<object?> parameters)
@@ -283,15 +317,23 @@ namespace System.Reflection
             scoped ref byte ret = ref Unsafe.As<object?, byte>(ref returnObject);
             if ((_returnTransform & Transform.AllocateReturnBox) != 0)
             {
-                returnObject = RuntimeImports.RhNewObject(
-                    (_returnTransform & (Transform.Pointer | Transform.FunctionPointer)) != 0 ?
-                        MethodTable.Of<IntPtr>() : _returnType);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    returnObject = RuntimeImports.RhNewObject(
+                        (_returnTransform & (Transform.Pointer | Transform.FunctionPointer)) != 0 ?
+                            MethodTable.Of<IntPtr>() : _returnType);
+                }
                 ret = ref returnObject.GetRawData();
             }
 
             if (argCount == 0)
             {
-                ret = ref RawCalliHelper.Call(InvokeThunk, (void*)methodToCall, ref thisArg, ref ret, null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ret = ref RawCalliHelper.Call(InvokeThunk, (void*)methodToCall, ref thisArg, ref ret, null);
+                }
                 DebugAnnotations.PreviousCallContainsDebuggerStepInCode();
             }
             else if (argCount > MaxStackAllocArgCount)
@@ -312,7 +354,7 @@ namespace System.Reflection
         // This method is equivalent to the one above except that it takes 'Span<object>' instead of 'object[]'
         // for the parameters, does not require a copy of the parameters or CopyBack, and does not require
         // re-throw capability.
-        public unsafe object? InvokeDirectWithFewArgs(
+        public object? InvokeDirectWithFewArgs(
             object? thisPtr,
             IntPtr methodToCall,
             Span<object?> parameters)
@@ -349,15 +391,23 @@ namespace System.Reflection
             scoped ref byte ret = ref Unsafe.As<object?, byte>(ref returnObject);
             if ((_returnTransform & Transform.AllocateReturnBox) != 0)
             {
-                returnObject = RuntimeImports.RhNewObject(
-                    (_returnTransform & (Transform.Pointer | Transform.FunctionPointer)) != 0 ?
-                        MethodTable.Of<IntPtr>() : _returnType);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    returnObject = RuntimeImports.RhNewObject(
+                        (_returnTransform & (Transform.Pointer | Transform.FunctionPointer)) != 0 ?
+                            MethodTable.Of<IntPtr>() : _returnType);
+                }
                 ret = ref returnObject.GetRawData();
             }
 
             if (argCount == 0)
             {
-                ret = ref RawCalliHelper.Call(InvokeThunk, (void*)methodToCall, ref thisArg, ref ret, null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ret = ref RawCalliHelper.Call(InvokeThunk, (void*)methodToCall, ref thisArg, ref ret, null);
+                }
                 DebugAnnotations.PreviousCallContainsDebuggerStepInCode();
             }
             else if (argCount == 1)
@@ -366,9 +416,13 @@ namespace System.Reflection
                 void* pByrefStorage = &br;
 
                 // Since no copy of args is required, pass 'parameters' for both arguments.
-                CheckArguments(parameters, pByrefStorage, parameters);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    CheckArguments(parameters, pByrefStorage, parameters);
 
-                ret = ref RawCalliHelper.Call(InvokeThunk, (void*)methodToCall, ref thisArg, ref ret, pByrefStorage);
+                    ret = ref RawCalliHelper.Call(InvokeThunk, (void*)methodToCall, ref thisArg, ref ret, pByrefStorage);
+                }
                 DebugAnnotations.PreviousCallContainsDebuggerStepInCode();
 
                 // No need to call CopyBack here since there are no ref values.
@@ -394,7 +448,11 @@ namespace System.Reflection
             scoped ref byte thisArg = ref Unsafe.As<object, byte>(ref thisObject);
             object? returnObject = null;
             scoped ref byte ret = ref Unsafe.As<object?, byte>(ref returnObject);
-            RawCalliHelper.Call(InvokeThunk, (void*)methodToCall, ref thisArg, ref ret, arguments);
+            // SAFETY: To be audited
+            unsafe
+            {
+                RawCalliHelper.Call(InvokeThunk, (void*)methodToCall, ref thisArg, ref ret, arguments);
+            }
             DebugAnnotations.PreviousCallContainsDebuggerStepInCode();
         }
 
@@ -411,7 +469,7 @@ namespace System.Reflection
             throw new TargetParameterCountException(SR.Arg_ParmCnt);
         }
 
-        private unsafe object? InvokeWithManyArguments(
+        private object? InvokeWithManyArguments(
             IntPtr methodToCall, ref byte thisArg, ref byte ret, ref object? returnObject,
             object?[] parameters, BinderBundle binderBundle, bool wrapInTargetInvocationException)
         {
@@ -420,26 +478,46 @@ namespace System.Reflection
             // We don't check a max stack size since we are invoking a method which
             // naturally requires a stack size that is dependent on the arg count\size.
             IntPtr* pStorage = stackalloc IntPtr[2 * argCount];
-            NativeMemory.Clear(pStorage, (nuint)(2 * argCount) * (nuint)sizeof(IntPtr));
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeMemory.Clear(pStorage, (nuint)(2 * argCount) * (nuint)sizeof(IntPtr));
+            }
 
             void* pByRefStorage = (ByReference*)(pStorage + argCount);
 
-            GCFrameRegistration regArgStorage = new((void**)pStorage, (uint)argCount, areByRefs: false);
-            GCFrameRegistration regByRefStorage = new((void**)pByRefStorage, (uint)argCount, areByRefs: true);
+            GCFrameRegistration regArgStorage;
+            GCFrameRegistration regByRefStorage;
+            // SAFETY: To be audited
+            unsafe
+            {
+                regArgStorage = new((void**)pStorage, (uint)argCount, areByRefs: false);
+                regByRefStorage = new((void**)pByRefStorage, (uint)argCount, areByRefs: true);
+            }
 
             try
             {
-                GCFrameRegistration.RegisterForGCReporting(&regArgStorage);
-                GCFrameRegistration.RegisterForGCReporting(&regByRefStorage);
+                scoped Span<bool> shouldCopyBack;
+                bool needsCopyBack;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GCFrameRegistration.RegisterForGCReporting(&regArgStorage);
+                    GCFrameRegistration.RegisterForGCReporting(&regByRefStorage);
 
-                Span<object?> copyOfParameters = new(ref Unsafe.As<IntPtr, object?>(ref *pStorage), argCount);
-                Span<bool> shouldCopyBack = stackalloc bool[argCount];
-                shouldCopyBack.Clear();
-                bool needsCopyBack = CheckArguments(copyOfParameters, pByRefStorage, parameters, binderBundle, shouldCopyBack);
+                    Span<object?> copyOfParameters = new(ref Unsafe.As<IntPtr, object?>(ref *pStorage), argCount);
+                    shouldCopyBack = stackalloc bool[argCount];
+                    shouldCopyBack.Clear();
+                    needsCopyBack = CheckArguments(copyOfParameters, pByRefStorage, parameters, binderBundle, shouldCopyBack);
+                }
 
                 try
                 {
-                    ret = ref RawCalliHelper.Call(InvokeThunk, (void*)methodToCall, ref thisArg, ref ret, pByRefStorage);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ret = ref RawCalliHelper.Call(InvokeThunk, (void*)methodToCall, ref thisArg, ref ret, pByRefStorage);
+                    }
                     DebugAnnotations.PreviousCallContainsDebuggerStepInCode();
                 }
                 catch (Exception e) when (wrapInTargetInvocationException)
@@ -448,21 +526,31 @@ namespace System.Reflection
                 }
 
                 if (needsCopyBack)
-                    CopyBackToArray(ref Unsafe.As<IntPtr, object?>(ref *pStorage), parameters, shouldCopyBack);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        CopyBackToArray(ref Unsafe.As<IntPtr, object?>(ref *pStorage), parameters, shouldCopyBack);
+                    }
+                }
 
                 return ((_returnTransform & (Transform.Nullable | Transform.Pointer | Transform.FunctionPointer | Transform.ByRef)) != 0) ?
                     ReturnTransform(ref ret, wrapInTargetInvocationException) : returnObject;
             }
             finally
             {
-                GCFrameRegistration.UnregisterForGCReporting(&regByRefStorage);
-                GCFrameRegistration.UnregisterForGCReporting(&regArgStorage);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GCFrameRegistration.UnregisterForGCReporting(&regByRefStorage);
+                    GCFrameRegistration.UnregisterForGCReporting(&regArgStorage);
+                }
             }
         }
 
         // This method is equivalent to the one above except that it takes 'Span<object>' instead of 'object[]'
         // for the parameters and does not require re-throw capability.
-        private unsafe object? InvokeWithManyArguments(
+        private object? InvokeWithManyArguments(
             IntPtr methodToCall, ref byte thisArg, ref byte ret, ref object? returnObject, Span<object?> parameters)
         {
             int argCount = _argumentCount;
@@ -470,41 +558,59 @@ namespace System.Reflection
             // We don't check a max stack size since we are invoking a method which
             // naturally requires a stack size that is dependent on the arg count\size.
             IntPtr* pStorage = stackalloc IntPtr[2 * argCount];
-            NativeMemory.Clear(pStorage, (nuint)(2 * argCount) * (nuint)sizeof(IntPtr));
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeMemory.Clear(pStorage, (nuint)(2 * argCount) * (nuint)sizeof(IntPtr));
+            }
 
             void* pByRefStorage = (ByReference*)(pStorage + argCount);
 
-            GCFrameRegistration regArgStorage = new((void**)pStorage, (uint)argCount, areByRefs: false);
-            GCFrameRegistration regByRefStorage = new((void**)pByRefStorage, (uint)argCount, areByRefs: true);
+            GCFrameRegistration regArgStorage;
+            GCFrameRegistration regByRefStorage;
+            // SAFETY: To be audited
+            unsafe
+            {
+                regArgStorage = new((void**)pStorage, (uint)argCount, areByRefs: false);
+                regByRefStorage = new((void**)pByRefStorage, (uint)argCount, areByRefs: true);
+            }
 
             try
             {
-                GCFrameRegistration.RegisterForGCReporting(&regArgStorage);
-                GCFrameRegistration.RegisterForGCReporting(&regByRefStorage);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GCFrameRegistration.RegisterForGCReporting(&regArgStorage);
+                    GCFrameRegistration.RegisterForGCReporting(&regByRefStorage);
 
-                Span<object?> copyOfParameters = new(ref Unsafe.As<IntPtr, object?>(ref *pStorage), argCount);
-                Span<bool> shouldCopyBack = stackalloc bool[argCount];
-                shouldCopyBack.Clear();
-                bool needsCopyBack = CheckArguments(copyOfParameters, pByRefStorage, parameters, shouldCopyBack);
+                    Span<object?> copyOfParameters = new(ref Unsafe.As<IntPtr, object?>(ref *pStorage), argCount);
+                    Span<bool> shouldCopyBack = stackalloc bool[argCount];
+                    shouldCopyBack.Clear();
+                    bool needsCopyBack = CheckArguments(copyOfParameters, pByRefStorage, parameters, shouldCopyBack);
 
-                ret = ref RawCalliHelper.Call(InvokeThunk, (void*)methodToCall, ref thisArg, ref ret, pByRefStorage);
-                DebugAnnotations.PreviousCallContainsDebuggerStepInCode();
+                    ret = ref RawCalliHelper.Call(InvokeThunk, (void*)methodToCall, ref thisArg, ref ret, pByRefStorage);
+                    DebugAnnotations.PreviousCallContainsDebuggerStepInCode();
 
-                if (needsCopyBack)
-                    CopyBackToSpan(copyOfParameters, parameters, shouldCopyBack);
+                    if (needsCopyBack)
+                        CopyBackToSpan(copyOfParameters, parameters, shouldCopyBack);
+                }
 
                 return ((_returnTransform & (Transform.Nullable | Transform.Pointer | Transform.FunctionPointer | Transform.ByRef)) != 0) ?
                     ReturnTransform(ref ret, wrapInTargetInvocationException: false) : returnObject;
             }
             finally
             {
-                GCFrameRegistration.UnregisterForGCReporting(&regByRefStorage);
-                GCFrameRegistration.UnregisterForGCReporting(&regArgStorage);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GCFrameRegistration.UnregisterForGCReporting(&regByRefStorage);
+                    GCFrameRegistration.UnregisterForGCReporting(&regArgStorage);
+                }
             }
         }
 
         // This is a separate method to localize the overhead of stack allocs for 'StackAllocatedByRefs' and 'StackAllocatedByRefs'.
-        private unsafe object? InvokeWithFewArguments(
+        private object? InvokeWithFewArguments(
             IntPtr methodToCall, ref byte thisArg, ref byte ret, ref object? returnObject,
             object?[] parameters, BinderBundle? binderBundle, bool wrapInTargetInvocationException)
         {
@@ -518,11 +624,20 @@ namespace System.Reflection
             ArgumentData<bool> copyBackStorage = default;
             Span<bool> shouldCopyBack = ((Span<bool>)copyBackStorage).Slice(0, _argumentCount);
 
-            bool needsCopyBack = CheckArguments(copyOfParameters, pByRefStorage, parameters, binderBundle, shouldCopyBack);
+            bool needsCopyBack;
+            // SAFETY: To be audited
+            unsafe
+            {
+                needsCopyBack = CheckArguments(copyOfParameters, pByRefStorage, parameters, binderBundle, shouldCopyBack);
+            }
 
             try
             {
-                ret = ref RawCalliHelper.Call(InvokeThunk, (void*)methodToCall, ref thisArg, ref ret, pByRefStorage);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ret = ref RawCalliHelper.Call(InvokeThunk, (void*)methodToCall, ref thisArg, ref ret, pByRefStorage);
+                }
                 DebugAnnotations.PreviousCallContainsDebuggerStepInCode();
             }
             catch (Exception e) when (wrapInTargetInvocationException)
@@ -539,7 +654,7 @@ namespace System.Reflection
 
         // This method is equivalent to the one above except that it takes 'Span<object>' instead of 'object[]'
         // for the parameters and does not require 'BinderBundle' or re-throw capability.
-        private unsafe object? InvokeWithFewArguments(
+        private object? InvokeWithFewArguments(
             IntPtr methodToCall, ref byte thisArg, ref byte ret, ref object? returnObject, Span<object?> parameters)
         {
             Debug.Assert(_argumentCount <= MaxStackAllocArgCount);
@@ -551,9 +666,14 @@ namespace System.Reflection
             ArgumentData<bool> copyBackStorage = default;
             Span<bool> shouldCopyBack = ((Span<bool>)copyBackStorage).Slice(0, _argumentCount);
 
-            bool needsCopyBack = CheckArguments(copyOfParameters, pByRefStorage, parameters, shouldCopyBack);
+            bool needsCopyBack;
+            // SAFETY: To be audited
+            unsafe
+            {
+                needsCopyBack = CheckArguments(copyOfParameters, pByRefStorage, parameters, shouldCopyBack);
 
-            ret = ref RawCalliHelper.Call(InvokeThunk, (void*)methodToCall, ref thisArg, ref ret, pByRefStorage);
+                ret = ref RawCalliHelper.Call(InvokeThunk, (void*)methodToCall, ref thisArg, ref ret, pByRefStorage);
+            }
             DebugAnnotations.PreviousCallContainsDebuggerStepInCode();
 
             if (needsCopyBack)
@@ -564,7 +684,7 @@ namespace System.Reflection
         }
 
         // This method is equivalent to the one above except that it does not require a copy of the args or CopyBack.
-        private unsafe object? InvokeDirectWithFewArguments(
+        private object? InvokeDirectWithFewArguments(
             IntPtr methodToCall, ref byte thisArg, ref byte ret, ref object? returnObject, Span<object?> parameters)
         {
             Debug.Assert(_argumentCount <= MaxStackAllocArgCount);
@@ -573,9 +693,13 @@ namespace System.Reflection
             void* pByRefStorage = (ByReference*)&byrefStorage;
 
             // Since no copy of args is required, pass 'parameters' for both arguments.
-            CheckArguments(parameters, pByRefStorage, parameters);
+            // SAFETY: To be audited
+            unsafe
+            {
+                CheckArguments(parameters, pByRefStorage, parameters);
 
-            ret = ref RawCalliHelper.Call(InvokeThunk, (void*)methodToCall, ref thisArg, ref ret, pByRefStorage);
+                ret = ref RawCalliHelper.Call(InvokeThunk, (void*)methodToCall, ref thisArg, ref ret, pByRefStorage);
+            }
             DebugAnnotations.PreviousCallContainsDebuggerStepInCode();
 
             // No need to call CopyBack here since no copy of the arguments was made.
@@ -584,7 +708,7 @@ namespace System.Reflection
                 ReturnTransform(ref ret, wrapInTargetInvocationException: false) : returnObject;
         }
 
-        private unsafe object? GetCoercedDefaultValue(int index, in ArgumentInfo argumentInfo)
+        private object? GetCoercedDefaultValue(int index, in ArgumentInfo argumentInfo)
         {
             object? defaultValue = Method.GetParametersAsSpan()[index].DefaultValue;
             if (defaultValue == DBNull.Value)
@@ -594,10 +718,14 @@ namespace System.Reflection
             {
                 // In case if the parameter is nullable Enum type the ParameterInfo.DefaultValue returns a raw value which
                 // needs to be parsed to the Enum type, for more info: https://github.com/dotnet/runtime/issues/12924
-                MethodTable* nullableType = argumentInfo.Type->NullableType;
-                if (nullableType->IsEnum)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    defaultValue = Enum.ToObject(Type.GetTypeFromMethodTable(nullableType), defaultValue);
+                    MethodTable* nullableType = argumentInfo.Type->NullableType;
+                    if (nullableType->IsEnum)
+                    {
+                        defaultValue = Enum.ToObject(Type.GetTypeFromMethodTable(nullableType), defaultValue);
+                    }
                 }
             }
 
@@ -629,9 +757,15 @@ namespace System.Reflection
                 {
                     // null is substituded by zero-initialized value for non-reference type
                     if ((argumentInfo.Transform & Transform.Reference) == 0)
-                        arg = RuntimeImports.RhNewObject(
-                            (argumentInfo.Transform & (Transform.Pointer | Transform.FunctionPointer)) != 0 ?
-                                MethodTable.Of<IntPtr>() : argumentInfo.Type);
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            arg = RuntimeImports.RhNewObject(
+                                (argumentInfo.Transform & (Transform.Pointer | Transform.FunctionPointer)) != 0 ?
+                                    MethodTable.Of<IntPtr>() : argumentInfo.Type);
+                        }
+                    }
                 }
                 else
                 {
@@ -649,24 +783,34 @@ namespace System.Reflection
                             goto Again; // Redo the argument handling to deal with null
                     }
 
-                    MethodTable* srcEEType = arg.GetMethodTable();
-                    MethodTable* dstEEType = argumentInfo.Type;
-
-                    if (!(srcEEType == dstEEType ||
-                        RuntimeImports.AreTypesAssignable(srcEEType, dstEEType) ||
-                        (dstEEType->IsInterface && arg is System.Runtime.InteropServices.IDynamicInterfaceCastable castable
-                            && castable.IsInterfaceImplemented(new RuntimeTypeHandle(dstEEType), throwIfNotImplemented: false))))
+                    MethodTable* srcEEType;
+                    MethodTable* dstEEType;
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        // ByRefs have to be exact match
-                        if ((argumentInfo.Transform & Transform.ByRef) != 0)
-                            throw InvokeUtils.CreateChangeTypeArgumentException(srcEEType, argumentInfo.Type, destinationIsByRef: true);
+                        srcEEType = arg.GetMethodTable();
+                        dstEEType = argumentInfo.Type;
+                    }
 
-                        bool copyBack;
-                        arg = InvokeUtils.CheckArgumentConversions(arg, argumentInfo.Type, InvokeUtils.CheckArgumentSemantics.DynamicInvoke, binderBundle, out copyBack);
-                        if (copyBack)
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!(srcEEType == dstEEType ||
+                            RuntimeImports.AreTypesAssignable(srcEEType, dstEEType) ||
+                            (dstEEType->IsInterface && arg is System.Runtime.InteropServices.IDynamicInterfaceCastable castable
+                                && castable.IsInterfaceImplemented(new RuntimeTypeHandle(dstEEType), throwIfNotImplemented: false))))
                         {
-                            shouldCopyBack[i] = true;
-                            needsCopyBack = true;
+                            // ByRefs have to be exact match
+                            if ((argumentInfo.Transform & Transform.ByRef) != 0)
+                                throw InvokeUtils.CreateChangeTypeArgumentException(srcEEType, argumentInfo.Type, destinationIsByRef: true);
+
+                            bool copyBack;
+                            arg = InvokeUtils.CheckArgumentConversions(arg, argumentInfo.Type, InvokeUtils.CheckArgumentSemantics.DynamicInvoke, binderBundle, out copyBack);
+                            if (copyBack)
+                            {
+                                shouldCopyBack[i] = true;
+                                needsCopyBack = true;
+                            }
                         }
                     }
 
@@ -676,8 +820,13 @@ namespace System.Reflection
                         {
                             // Rebox the value to avoid mutating the original box. This also takes care of
                             // T -> Nullable<T> transformation as side-effect.
-                            object box = RuntimeImports.RhNewObject(argumentInfo.Type);
-                            RuntimeImports.RhUnbox(arg, ref box.GetRawData(), argumentInfo.Type);
+                            object box;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                box = RuntimeImports.RhNewObject(argumentInfo.Type);
+                                RuntimeImports.RhUnbox(arg, ref box.GetRawData(), argumentInfo.Type);
+                            }
                             arg = box;
                         }
                     }
@@ -694,8 +843,12 @@ namespace System.Reflection
                 copyOfParameters[i] = arg!;
 
 #pragma warning disable 9094
-                ((ByReference*)byrefParameters)[i] = new ByReference(ref (argumentInfo.Transform & Transform.Reference) != 0 ?
-                    ref Unsafe.As<object?, byte>(ref copyOfParameters[i]) : ref arg.GetRawData());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ((ByReference*)byrefParameters)[i] = new ByReference(ref (argumentInfo.Transform & Transform.Reference) != 0 ?
+                        ref Unsafe.As<object?, byte>(ref copyOfParameters[i]) : ref arg.GetRawData());
+                }
 #pragma warning restore 9094
             }
 
@@ -713,7 +866,11 @@ namespace System.Reflection
 
             ArgumentData<bool> copyBackStorage = default;
             Span<bool> shouldCopyBack = ((Span<bool>)copyBackStorage).Slice(0, parameters.Length);
-            CheckArguments(copyOfParameters, byrefParameters, parameters, shouldCopyBack);
+            // SAFETY: To be audited
+            unsafe
+            {
+                CheckArguments(copyOfParameters, byrefParameters, parameters, shouldCopyBack);
+            }
         }
 
         private unsafe bool CheckArguments(
@@ -739,25 +896,35 @@ namespace System.Reflection
                 {
                     // null is substituded by zero-initialized value for non-reference type
                     if ((argumentInfo.Transform & Transform.Reference) == 0)
-                        arg = RuntimeImports.RhNewObject(
-                            (argumentInfo.Transform & (Transform.Pointer | Transform.FunctionPointer)) != 0 ?
-                                MethodTable.Of<IntPtr>() : argumentInfo.Type);
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            arg = RuntimeImports.RhNewObject(
+                                (argumentInfo.Transform & (Transform.Pointer | Transform.FunctionPointer)) != 0 ?
+                                    MethodTable.Of<IntPtr>() : argumentInfo.Type);
+                        }
+                    }
                 }
                 else
                 {
-                    MethodTable* srcEEType = arg.GetMethodTable();
-                    MethodTable* dstEEType = argumentInfo.Type;
-
-                    if (!(srcEEType == dstEEType ||
-                        RuntimeImports.AreTypesAssignable(srcEEType, dstEEType) ||
-                        (dstEEType->IsInterface && arg is System.Runtime.InteropServices.IDynamicInterfaceCastable castable
-                            && castable.IsInterfaceImplemented(new RuntimeTypeHandle(dstEEType), throwIfNotImplemented: false))))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        // ByRefs have to be exact match
-                        if ((argumentInfo.Transform & Transform.ByRef) != 0)
-                            throw InvokeUtils.CreateChangeTypeArgumentException(srcEEType, argumentInfo.Type, destinationIsByRef: true);
+                        MethodTable* srcEEType = arg.GetMethodTable();
+                        MethodTable* dstEEType = argumentInfo.Type;
 
-                        arg = InvokeUtils.CheckArgumentConversions(arg, argumentInfo.Type, InvokeUtils.CheckArgumentSemantics.DynamicInvoke, binderBundle: null);
+                        if (!(srcEEType == dstEEType ||
+                            RuntimeImports.AreTypesAssignable(srcEEType, dstEEType) ||
+                            (dstEEType->IsInterface && arg is System.Runtime.InteropServices.IDynamicInterfaceCastable castable
+                                && castable.IsInterfaceImplemented(new RuntimeTypeHandle(dstEEType), throwIfNotImplemented: false))))
+                        {
+                            // ByRefs have to be exact match
+                            if ((argumentInfo.Transform & Transform.ByRef) != 0)
+                                throw InvokeUtils.CreateChangeTypeArgumentException(srcEEType, argumentInfo.Type, destinationIsByRef: true);
+
+                            arg = InvokeUtils.CheckArgumentConversions(arg, argumentInfo.Type, InvokeUtils.CheckArgumentSemantics.DynamicInvoke, binderBundle: null);
+                        }
                     }
 
                     if ((argumentInfo.Transform & Transform.Reference) == 0)
@@ -766,8 +933,13 @@ namespace System.Reflection
                         {
                             // Rebox the value to avoid mutating the original box. This also takes care of
                             // T -> Nullable<T> transformation as side-effect.
-                            object box = RuntimeImports.RhNewObject(argumentInfo.Type);
-                            RuntimeImports.RhUnbox(arg, ref box.GetRawData(), argumentInfo.Type);
+                            object box;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                box = RuntimeImports.RhNewObject(argumentInfo.Type);
+                                RuntimeImports.RhUnbox(arg, ref box.GetRawData(), argumentInfo.Type);
+                            }
                             arg = box;
                         }
                     }
@@ -784,15 +956,19 @@ namespace System.Reflection
                 copyOfParameters[i] = arg;
 
 #pragma warning disable 9094
-                ((ByReference*)byrefParameters)[i] = new ByReference(ref (argumentInfo.Transform & Transform.Reference) != 0 ?
-                    ref Unsafe.As<object?, byte>(ref copyOfParameters[i]) : ref arg.GetRawData());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ((ByReference*)byrefParameters)[i] = new ByReference(ref (argumentInfo.Transform & Transform.Reference) != 0 ?
+                        ref Unsafe.As<object?, byte>(ref copyOfParameters[i]) : ref arg.GetRawData());
+                }
 #pragma warning restore 9094
             }
 
             return needsCopyBack;
         }
 
-        private unsafe void CopyBackToArray(ref object? src, object?[] dest, Span<bool> shouldCopyBack)
+        private void CopyBackToArray(ref object? src, object?[] dest, Span<bool> shouldCopyBack)
         {
             ArgumentInfo[] arguments = _arguments;
 
@@ -809,15 +985,23 @@ namespace System.Reflection
                     {
                         if ((transform & Transform.Pointer) != 0)
                         {
-                            Type type = Type.GetTypeFromMethodTable(argumentInfo.Type);
-                            Debug.Assert(type.IsPointer);
-                            obj = Pointer.Box((void*)Unsafe.As<byte, IntPtr>(ref obj.GetRawData()), type);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Type type = Type.GetTypeFromMethodTable(argumentInfo.Type);
+                                Debug.Assert(type.IsPointer);
+                                obj = Pointer.Box((void*)Unsafe.As<byte, IntPtr>(ref obj.GetRawData()), type);
+                            }
                         }
                         else
                         {
-                            obj = RuntimeExports.RhBox(
-                                (transform & Transform.FunctionPointer) != 0 ? MethodTable.Of<IntPtr>() : argumentInfo.Type,
-                                ref obj.GetRawData());
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                obj = RuntimeExports.RhBox(
+                                    (transform & Transform.FunctionPointer) != 0 ? MethodTable.Of<IntPtr>() : argumentInfo.Type,
+                                    ref obj.GetRawData());
+                            }
                         }
                     }
 
@@ -826,7 +1010,7 @@ namespace System.Reflection
             }
         }
 
-        private unsafe void CopyBackToSpan(Span<object?> src, Span<object?> dest, Span<bool> shouldCopyBack)
+        private void CopyBackToSpan(Span<object?> src, Span<object?> dest, Span<bool> shouldCopyBack)
         {
             ArgumentInfo[] arguments = _arguments;
 
@@ -843,15 +1027,23 @@ namespace System.Reflection
                     {
                         if ((transform & Transform.Pointer) != 0)
                         {
-                            Type type = Type.GetTypeFromMethodTable(argumentInfo.Type);
-                            Debug.Assert(type.IsPointer);
-                            obj = Pointer.Box((void*)Unsafe.As<byte, IntPtr>(ref obj.GetRawData()), type);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Type type = Type.GetTypeFromMethodTable(argumentInfo.Type);
+                                Debug.Assert(type.IsPointer);
+                                obj = Pointer.Box((void*)Unsafe.As<byte, IntPtr>(ref obj.GetRawData()), type);
+                            }
                         }
                         else
                         {
-                            obj = RuntimeExports.RhBox(
-                                (transform & Transform.FunctionPointer) != 0 ? MethodTable.Of<IntPtr>() : argumentInfo.Type,
-                                ref obj.GetRawData());
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                obj = RuntimeExports.RhBox(
+                                    (transform & Transform.FunctionPointer) != 0 ? MethodTable.Of<IntPtr>() : argumentInfo.Type,
+                                    ref obj.GetRawData());
+                            }
                         }
                     }
 
@@ -860,7 +1052,7 @@ namespace System.Reflection
             }
         }
 
-        private unsafe object ReturnTransform(ref byte byref, bool wrapInTargetInvocationException)
+        private object ReturnTransform(ref byte byref, bool wrapInTargetInvocationException)
         {
             if (Unsafe.IsNullRef(ref byref))
             {
@@ -874,14 +1066,22 @@ namespace System.Reflection
             object obj;
             if ((_returnTransform & Transform.Pointer) != 0)
             {
-                Type type = Type.GetTypeFromMethodTable(_returnType);
-                Debug.Assert(type.IsPointer);
-                obj = Pointer.Box((void*)Unsafe.As<byte, IntPtr>(ref byref), type);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Type type = Type.GetTypeFromMethodTable(_returnType);
+                    Debug.Assert(type.IsPointer);
+                    obj = Pointer.Box((void*)Unsafe.As<byte, IntPtr>(ref byref), type);
+                }
             }
             else if ((_returnTransform & Transform.FunctionPointer) != 0)
             {
-                Debug.Assert(Type.GetTypeFromMethodTable(_returnType).IsFunctionPointer);
-                obj = RuntimeExports.RhBox(MethodTable.Of<IntPtr>(), ref byref);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(Type.GetTypeFromMethodTable(_returnType).IsFunctionPointer);
+                    obj = RuntimeExports.RhBox(MethodTable.Of<IntPtr>(), ref byref);
+                }
             }
             else if ((_returnTransform & Transform.Reference) != 0)
             {
@@ -891,7 +1091,11 @@ namespace System.Reflection
             else
             {
                 Debug.Assert((_returnTransform & (Transform.ByRef | Transform.Nullable)) != 0);
-                obj = RuntimeExports.RhBox(_returnType, ref byref);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    obj = RuntimeExports.RhBox(_returnType, ref byref);
+                }
             }
             return obj;
         }

@@ -12,7 +12,7 @@ using System.Diagnostics;
 
 namespace Internal.NativeFormat
 {
-    internal unsafe partial struct NativePrimitiveDecoder
+    internal partial struct NativePrimitiveDecoder
     {
         public static void ThrowBadImageFormatException()
         {
@@ -20,14 +20,19 @@ namespace Internal.NativeFormat
             throw new BadImageFormatException();
         }
 
-        public static uint DecodeUnsigned(ref byte* stream, byte* streamEnd)
+        public static unsafe uint DecodeUnsigned(ref byte* stream, byte* streamEnd)
         {
             if (stream >= streamEnd)
                 ThrowBadImageFormatException();
 
             uint value = 0;
 
-            uint val = *stream;
+            uint val;
+            // SAFETY: To be audited
+            unsafe
+            {
+                val = *stream;
+            }
             if ((val & 1) == 0)
             {
                 value = (val >> 1);
@@ -37,27 +42,39 @@ namespace Internal.NativeFormat
             {
                 if (stream + 1 >= streamEnd)
                     ThrowBadImageFormatException();
-                value = (val >> 2) |
-                      (((uint)*(stream + 1)) << 6);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = (val >> 2) |
+                          (((uint)*(stream + 1)) << 6);
+                }
                 stream += 2;
             }
             else if ((val & 4) == 0)
             {
                 if (stream + 2 >= streamEnd)
                     ThrowBadImageFormatException();
-                value = (val >> 3) |
-                      (((uint)*(stream + 1)) << 5) |
-                      (((uint)*(stream + 2)) << 13);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = (val >> 3) |
+                          (((uint)*(stream + 1)) << 5) |
+                          (((uint)*(stream + 2)) << 13);
+                }
                 stream += 3;
             }
             else if ((val & 8) == 0)
             {
                 if (stream + 3 >= streamEnd)
                     ThrowBadImageFormatException();
-                value = (val >> 4) |
-                      (((uint)*(stream + 1)) << 4) |
-                      (((uint)*(stream + 2)) << 12) |
-                      (((uint)*(stream + 3)) << 20);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = (val >> 4) |
+                          (((uint)*(stream + 1)) << 4) |
+                          (((uint)*(stream + 2)) << 12) |
+                          (((uint)*(stream + 3)) << 20);
+                }
                 stream += 4;
             }
             else if ((val & 16) == 0)
@@ -65,7 +82,11 @@ namespace Internal.NativeFormat
                 if (stream + 4 >= streamEnd)
                     ThrowBadImageFormatException();
                 stream += 1;
-                value = ReadUInt32(ref stream);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = ReadUInt32(ref stream);
+                }
             }
             else
             {
@@ -76,14 +97,19 @@ namespace Internal.NativeFormat
             return value;
         }
 
-        public static int DecodeSigned(ref byte* stream, byte* streamEnd)
+        public static unsafe int DecodeSigned(ref byte* stream, byte* streamEnd)
         {
             if (stream >= streamEnd)
                 ThrowBadImageFormatException();
 
             int value = 0;
 
-            int val = *(stream);
+            int val;
+            // SAFETY: To be audited
+            unsafe
+            {
+                val = *(stream);
+            }
             if ((val & 1) == 0)
             {
                 value = ((sbyte)val) >> 1;
@@ -93,27 +119,39 @@ namespace Internal.NativeFormat
             {
                 if (stream + 1 >= streamEnd)
                     ThrowBadImageFormatException();
-                value = (val >> 2) |
-                      (((int)*(sbyte*)(stream + 1)) << 6);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = (val >> 2) |
+                          (((int)*(sbyte*)(stream + 1)) << 6);
+                }
                 stream += 2;
             }
             else if ((val & 4) == 0)
             {
                 if (stream + 2 >= streamEnd)
                     ThrowBadImageFormatException();
-                value = (val >> 3) |
-                      (((int)*(stream + 1)) << 5) |
-                      (((int)*(sbyte*)(stream + 2)) << 13);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = (val >> 3) |
+                          (((int)*(stream + 1)) << 5) |
+                          (((int)*(sbyte*)(stream + 2)) << 13);
+                }
                 stream += 3;
             }
             else if ((val & 8) == 0)
             {
                 if (stream + 3 >= streamEnd)
                     ThrowBadImageFormatException();
-                value = (val >> 4) |
-                      (((int)*(stream + 1)) << 4) |
-                      (((int)*(stream + 2)) << 12) |
-                      (((int)*(sbyte*)(stream + 3)) << 20);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = (val >> 4) |
+                          (((int)*(stream + 1)) << 4) |
+                          (((int)*(stream + 2)) << 12) |
+                          (((int)*(sbyte*)(stream + 3)) << 20);
+                }
                 stream += 4;
             }
             else if ((val & 16) == 0)
@@ -121,7 +159,11 @@ namespace Internal.NativeFormat
                 if (stream + 4 >= streamEnd)
                     ThrowBadImageFormatException();
                 stream += 1;
-                value = (int)ReadUInt32(ref stream);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = (int)ReadUInt32(ref stream);
+                }
             }
             else
             {
@@ -132,24 +174,37 @@ namespace Internal.NativeFormat
             return value;
         }
 
-        public static ulong DecodeUnsignedLong(ref byte* stream, byte* streamEnd)
+        public static unsafe ulong DecodeUnsignedLong(ref byte* stream, byte* streamEnd)
         {
             if (stream >= streamEnd)
                 ThrowBadImageFormatException();
 
             ulong value = 0;
 
-            byte val = *stream;
+            byte val;
+            // SAFETY: To be audited
+            unsafe
+            {
+                val = *stream;
+            }
             if ((val & 31) != 31)
             {
-                value = DecodeUnsigned(ref stream, streamEnd);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = DecodeUnsigned(ref stream, streamEnd);
+                }
             }
             else if ((val & 32) == 0)
             {
                 if (stream + 8 >= streamEnd)
                     ThrowBadImageFormatException();
                 stream += 1;
-                value = ReadUInt64(ref stream);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = ReadUInt64(ref stream);
+                }
             }
             else
             {
@@ -160,24 +215,37 @@ namespace Internal.NativeFormat
             return value;
         }
 
-        public static long DecodeSignedLong(ref byte* stream, byte* streamEnd)
+        public static unsafe long DecodeSignedLong(ref byte* stream, byte* streamEnd)
         {
             if (stream >= streamEnd)
                 ThrowBadImageFormatException();
 
             long value = 0;
 
-            byte val = *stream;
+            byte val;
+            // SAFETY: To be audited
+            unsafe
+            {
+                val = *stream;
+            }
             if ((val & 31) != 31)
             {
-                value = DecodeSigned(ref stream, streamEnd);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = DecodeSigned(ref stream, streamEnd);
+                }
             }
             else if ((val & 32) == 0)
             {
                 if (stream + 8 >= streamEnd)
                     ThrowBadImageFormatException();
                 stream += 1;
-                value = (long)ReadUInt64(ref stream);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = (long)ReadUInt64(ref stream);
+                }
             }
             else
             {
@@ -188,9 +256,14 @@ namespace Internal.NativeFormat
             return value;
         }
 
-        public static void SkipInteger(ref byte* stream)
+        public static unsafe void SkipInteger(ref byte* stream)
         {
-            byte val = *stream;
+            byte val;
+            // SAFETY: To be audited
+            unsafe
+            {
+                val = *stream;
+            }
             if ((val & 1) == 0)
             {
                 stream += 1;
@@ -222,12 +295,12 @@ namespace Internal.NativeFormat
         }
     }
 
-    internal sealed unsafe partial class NativeReader
+    internal sealed partial class NativeReader
     {
-        private readonly byte* _base;
+        private readonly unsafe byte* _base;
         private readonly uint _size;
 
-        public NativeReader(byte* base_, uint size)
+        public unsafe NativeReader(byte* base_, uint size)
         {
             // Limit the maximum blob size to prevent buffer overruns triggered by boundary integer overflows
             if (size >= uint.MaxValue / 4)
@@ -235,7 +308,11 @@ namespace Internal.NativeFormat
 
             Debug.Assert(base_ <= base_ + size);
 
-            _base = base_;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _base = base_;
+            }
             _size = size;
         }
 
@@ -249,16 +326,24 @@ namespace Internal.NativeFormat
 
         public uint AddressToOffset(IntPtr address)
         {
-            Debug.Assert((byte*)address >= _base);
-            Debug.Assert((byte*)address <= _base + _size);
-            return (uint)((byte*)address - _base);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert((byte*)address >= _base);
+                Debug.Assert((byte*)address <= _base + _size);
+                return (uint)((byte*)address - _base);
+            }
         }
 
         public IntPtr OffsetToAddress(uint offset)
         {
             Debug.Assert(offset < _size);
 
-            return new IntPtr(_base + offset);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new IntPtr(_base + offset);
+            }
         }
 
         public static void ThrowBadImageFormatException()
@@ -277,88 +362,132 @@ namespace Internal.NativeFormat
         public byte ReadUInt8(uint offset)
         {
             EnsureOffsetInRange(offset, 0);
-            byte* data = _base + offset;
-            return NativePrimitiveDecoder.ReadUInt8(ref data);
+            // SAFETY: To be audited
+            unsafe
+            {
+                byte* data = _base + offset;
+                return NativePrimitiveDecoder.ReadUInt8(ref data);
+            }
         }
 
         public ushort ReadUInt16(uint offset)
         {
             EnsureOffsetInRange(offset, 1);
-            byte* data = _base + offset;
-            return NativePrimitiveDecoder.ReadUInt16(ref data);
+            // SAFETY: To be audited
+            unsafe
+            {
+                byte* data = _base + offset;
+                return NativePrimitiveDecoder.ReadUInt16(ref data);
+            }
         }
 
         public uint ReadUInt32(uint offset)
         {
             EnsureOffsetInRange(offset, 3);
-            byte* data = _base + offset;
-            return NativePrimitiveDecoder.ReadUInt32(ref data);
+            // SAFETY: To be audited
+            unsafe
+            {
+                byte* data = _base + offset;
+                return NativePrimitiveDecoder.ReadUInt32(ref data);
+            }
         }
 
         public ulong ReadUInt64(uint offset)
         {
             EnsureOffsetInRange(offset, 7);
-            byte* data = _base + offset;
-            return NativePrimitiveDecoder.ReadUInt64(ref data);
+            // SAFETY: To be audited
+            unsafe
+            {
+                byte* data = _base + offset;
+                return NativePrimitiveDecoder.ReadUInt64(ref data);
+            }
         }
 
-        public unsafe float ReadFloat(uint offset)
+        public float ReadFloat(uint offset)
         {
             EnsureOffsetInRange(offset, 3);
-            byte* data = _base + offset;
-            return NativePrimitiveDecoder.ReadFloat(ref data);
+            // SAFETY: To be audited
+            unsafe
+            {
+                byte* data = _base + offset;
+                return NativePrimitiveDecoder.ReadFloat(ref data);
+            }
         }
 
         public double ReadDouble(uint offset)
         {
             EnsureOffsetInRange(offset, 7);
-            byte* data = _base + offset;
-            return NativePrimitiveDecoder.ReadDouble(ref data);
+            // SAFETY: To be audited
+            unsafe
+            {
+                byte* data = _base + offset;
+                return NativePrimitiveDecoder.ReadDouble(ref data);
+            }
         }
 
         public uint DecodeUnsigned(uint offset, out uint value)
         {
             EnsureOffsetInRange(offset, 0);
 
-            byte* data = _base + offset;
-            value = NativePrimitiveDecoder.DecodeUnsigned(ref data, _base + _size);
-            return (uint)(data - _base);
+            // SAFETY: To be audited
+            unsafe
+            {
+                byte* data = _base + offset;
+                value = NativePrimitiveDecoder.DecodeUnsigned(ref data, _base + _size);
+                return (uint)(data - _base);
+            }
         }
 
         public uint DecodeSigned(uint offset, out int value)
         {
             EnsureOffsetInRange(offset, 0);
 
-            byte* data = _base + offset;
-            value = NativePrimitiveDecoder.DecodeSigned(ref data, _base + _size);
-            return (uint)(data - _base);
+            // SAFETY: To be audited
+            unsafe
+            {
+                byte* data = _base + offset;
+                value = NativePrimitiveDecoder.DecodeSigned(ref data, _base + _size);
+                return (uint)(data - _base);
+            }
         }
 
         public uint DecodeUnsignedLong(uint offset, out ulong value)
         {
             EnsureOffsetInRange(offset, 0);
 
-            byte* data = _base + offset;
-            value = NativePrimitiveDecoder.DecodeUnsignedLong(ref data, _base + _size);
-            return (uint)(data - _base);
+            // SAFETY: To be audited
+            unsafe
+            {
+                byte* data = _base + offset;
+                value = NativePrimitiveDecoder.DecodeUnsignedLong(ref data, _base + _size);
+                return (uint)(data - _base);
+            }
         }
 
         public uint DecodeSignedLong(uint offset, out long value)
         {
             EnsureOffsetInRange(offset, 0);
 
-            byte* data = _base + offset;
-            value = NativePrimitiveDecoder.DecodeSignedLong(ref data, _base + _size);
-            return (uint)(data - _base);
+            // SAFETY: To be audited
+            unsafe
+            {
+                byte* data = _base + offset;
+                value = NativePrimitiveDecoder.DecodeSignedLong(ref data, _base + _size);
+                return (uint)(data - _base);
+            }
         }
 
         public uint SkipInteger(uint offset)
         {
             EnsureOffsetInRange(offset, 0);
 
-            byte* data = _base + offset;
-            NativePrimitiveDecoder.SkipInteger(ref data);
-            return (uint)(data - _base);
+            // SAFETY: To be audited
+            unsafe
+            {
+                byte* data = _base + offset;
+                NativePrimitiveDecoder.SkipInteger(ref data);
+                return (uint)(data - _base);
+            }
         }
     }
 

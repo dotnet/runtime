@@ -38,7 +38,11 @@ namespace System.Threading
             if (EnableAutoreleasePool)
             {
                 Debug.Assert(s_AutoreleasePoolInstance == IntPtr.Zero);
-                s_AutoreleasePoolInstance = Interop.Sys.CreateAutoreleasePool();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    s_AutoreleasePoolInstance = Interop.Sys.CreateAutoreleasePool();
+                }
             }
         }
 
@@ -47,7 +51,11 @@ namespace System.Threading
             if (EnableAutoreleasePool
                 && s_AutoreleasePoolInstance != IntPtr.Zero)
             {
-                Interop.Sys.DrainAutoreleasePool(s_AutoreleasePoolInstance);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.DrainAutoreleasePool(s_AutoreleasePoolInstance);
+                }
                 s_AutoreleasePoolInstance = IntPtr.Zero;
             }
         }
@@ -62,7 +70,11 @@ namespace System.Threading
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -75,7 +87,11 @@ namespace System.Threading
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 #endif

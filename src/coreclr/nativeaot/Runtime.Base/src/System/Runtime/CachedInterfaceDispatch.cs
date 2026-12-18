@@ -11,7 +11,7 @@ namespace System.Runtime
 {
     // Initialize the cache eagerly to avoid null checks.
     [EagerStaticClassConstruction]
-    internal static unsafe class CachedInterfaceDispatch
+    internal static class CachedInterfaceDispatch
     {
 #if SYSTEM_PRIVATE_CORELIB
 #if DEBUG
@@ -28,7 +28,11 @@ namespace System.Runtime
 
         static CachedInterfaceDispatch()
         {
-            RuntimeImports.RhpRegisterDispatchCache(ref Unsafe.As<GenericCache<Key, nint>, byte>(ref s_cache));
+            // SAFETY: To be audited
+            unsafe
+            {
+                RuntimeImports.RhpRegisterDispatchCache(ref Unsafe.As<GenericCache<Key, nint>, byte>(ref s_cache));
+            }
         }
 
         private struct Key : IEquatable<Key>
@@ -65,11 +69,20 @@ namespace System.Runtime
         [RuntimeExport("RhpCidResolve")]
         private static IntPtr RhpCidResolve(object pObject, IntPtr pCell)
         {
-            var resolver = (delegate*<object, nint, nint>)InternalCalls.RhpGetClasslibFunctionFromEEType(pObject.GetMethodTable(), ClassLibFunctionId.ResolveDispatch);
-            IntPtr pTargetCode = resolver(pObject, pCell);
+            IntPtr pTargetCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                var resolver = (delegate*<object, nint, nint>)InternalCalls.RhpGetClasslibFunctionFromEEType(pObject.GetMethodTable(), ClassLibFunctionId.ResolveDispatch);
+                pTargetCode = resolver(pObject, pCell);
+            }
             if (pTargetCode != IntPtr.Zero)
             {
-                return UpdateDispatchCellCache(pCell, pTargetCode, pObject.GetMethodTable());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return UpdateDispatchCellCache(pCell, pTargetCode, pObject.GetMethodTable());
+                }
             }
 
             // "Valid method implementation was not found."
@@ -77,23 +90,27 @@ namespace System.Runtime
             return IntPtr.Zero;
         }
 
-        private static IntPtr UpdateDispatchCellCache(IntPtr pCell, IntPtr pTargetCode, MethodTable* pInstanceType)
+        private static unsafe IntPtr UpdateDispatchCellCache(IntPtr pCell, IntPtr pTargetCode, MethodTable* pInstanceType)
         {
             DispatchCell* pDispatchCell = (DispatchCell*)pCell;
 
             // If the dispatch cell doesn't cache anything yet, cache in the dispatch cell
-            if (Interlocked.CompareExchange(ref pDispatchCell->Code, pTargetCode, 0) == 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                // Use release semantics so the reader's acquire-load of MethodTable
-                // guarantees the Code store is visible.
-                Volatile.Write(ref pDispatchCell->MethodTable, (nint)pInstanceType);
-            }
-            else
-            {
-                // Otherwise cache in the hashtable
+                if (Interlocked.CompareExchange(ref pDispatchCell->Code, pTargetCode, 0) == 0)
+                {
+                    // Use release semantics so the reader's acquire-load of MethodTable
+                    // guarantees the Code store is visible.
+                    Volatile.Write(ref pDispatchCell->MethodTable, (nint)pInstanceType);
+                }
+                else
+                {
+                    // Otherwise cache in the hashtable
 #if SYSTEM_PRIVATE_CORELIB
-                s_cache.TrySet(new Key(pCell, (nint)pInstanceType), pTargetCode);
+                    s_cache.TrySet(new Key(pCell, (nint)pInstanceType), pTargetCode);
 #endif
+                }
             }
 
             return pTargetCode;
@@ -122,26 +139,35 @@ namespace System.Runtime
                 return IntPtr.Zero;
             }
 
-            MethodTable* pInstanceType = pObject.GetMethodTable();
+            MethodTable* pInstanceType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pInstanceType = pObject.GetMethodTable();
+            }
 
             // This method is used for the implementation of LOAD_VIRT_FUNCTION and in that case the mapping we want
             // may already be in the cache.
             IntPtr pTargetCode = 0;
             var dispatchCell = (DispatchCell*)pCell;
-            if (dispatchCell->Code != 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                if ((MethodTable*)dispatchCell->MethodTable == pInstanceType)
+                if (dispatchCell->Code != 0)
                 {
-                    pTargetCode = dispatchCell->Code;
-                }
-                else
-                {
-#if SYSTEM_PRIVATE_CORELIB
-                    if (!s_cache.TryGet(new Key(pCell, (nint)pInstanceType), out pTargetCode))
+                    if ((MethodTable*)dispatchCell->MethodTable == pInstanceType)
                     {
-                        pTargetCode = 0;
+                        pTargetCode = dispatchCell->Code;
                     }
+                    else
+                    {
+#if SYSTEM_PRIVATE_CORELIB
+                        if (!s_cache.TryGet(new Key(pCell, (nint)pInstanceType), out pTargetCode))
+                        {
+                            pTargetCode = 0;
+                        }
 #endif
+                    }
                 }
             }
 
@@ -155,39 +181,56 @@ namespace System.Runtime
         }
 
         [RuntimeExport("RhResolveDispatch")]
-        private static IntPtr RhResolveDispatch(object pObject, MethodTable* interfaceType, ushort slot)
+        private static unsafe IntPtr RhResolveDispatch(object pObject, MethodTable* interfaceType, ushort slot)
         {
-            return RhResolveDispatchWorker(pObject, interfaceType, slot);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RhResolveDispatchWorker(pObject, interfaceType, slot);
+            }
         }
 
         [RuntimeExport("RhResolveDispatchOnType")]
-        private static IntPtr RhResolveDispatchOnType(MethodTable* pInstanceType, MethodTable* pInterfaceType, ushort slot)
+        private static unsafe IntPtr RhResolveDispatchOnType(MethodTable* pInstanceType, MethodTable* pInterfaceType, ushort slot)
         {
-            return DispatchResolve.FindInterfaceMethodImplementationTarget(pInstanceType,
-                                                                          pInterfaceType,
-                                                                          slot,
-                                                                          flags: default,
-                                                                          ppGenericContext: null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return DispatchResolve.FindInterfaceMethodImplementationTarget(pInstanceType,
+                                                                              pInterfaceType,
+                                                                              slot,
+                                                                              flags: default,
+                                                                              ppGenericContext: null);
+            }
         }
 
         [RuntimeExport("RhResolveStaticDispatchOnType")]
-        private static IntPtr RhResolveStaticDispatchOnType(MethodTable* pInstanceType, MethodTable* pInterfaceType, ushort slot, MethodTable** ppGenericContext)
+        private static unsafe IntPtr RhResolveStaticDispatchOnType(MethodTable* pInstanceType, MethodTable* pInterfaceType, ushort slot, MethodTable** ppGenericContext)
         {
-            return DispatchResolve.FindInterfaceMethodImplementationTarget(pInstanceType,
-                                                                          pInterfaceType,
-                                                                          slot,
-                                                                          DispatchResolve.ResolveFlags.Static,
-                                                                          ppGenericContext);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return DispatchResolve.FindInterfaceMethodImplementationTarget(pInstanceType,
+                                                                              pInterfaceType,
+                                                                              slot,
+                                                                              DispatchResolve.ResolveFlags.Static,
+                                                                              ppGenericContext);
+            }
         }
 
         [RuntimeExport("RhResolveDynamicInterfaceCastableDispatchOnType")]
-        private static IntPtr RhResolveDynamicInterfaceCastableDispatchOnType(MethodTable* pInstanceType, MethodTable* pInterfaceType, ushort slot, MethodTable** ppGenericContext)
+        private static unsafe IntPtr RhResolveDynamicInterfaceCastableDispatchOnType(MethodTable* pInstanceType, MethodTable* pInterfaceType, ushort slot, MethodTable** ppGenericContext)
         {
-            IntPtr result =  DispatchResolve.FindInterfaceMethodImplementationTarget(pInstanceType,
-                                                                                    pInterfaceType,
-                                                                                    slot,
-                                                                                    DispatchResolve.ResolveFlags.IDynamicInterfaceCastable,
-                                                                                    ppGenericContext);
+            IntPtr result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  DispatchResolve.FindInterfaceMethodImplementationTarget(pInstanceType,
+                                                                                        pInterfaceType,
+                                                                                        slot,
+                                                                                        DispatchResolve.ResolveFlags.IDynamicInterfaceCastable,
+                                                                                        ppGenericContext);
+            }
 
 #if TARGET_WASMARCH
             const int RequiresInstantiatingThunkFlag = DispatchMapCodePointerFlags.RequiresInstantiatingThunkFlagWasm;
@@ -200,7 +243,11 @@ namespace System.Runtime
             }
             else
             {
-                *ppGenericContext = null;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *ppGenericContext = null;
+                }
             }
 
             return result;
@@ -208,23 +255,28 @@ namespace System.Runtime
 
         [Intrinsic]
         [AnalysisCharacteristic]
-        private static extern bool DynamicInterfaceCastablePresent();
+        private static extern unsafe bool DynamicInterfaceCastablePresent();
 
-        internal static IntPtr RhResolveDispatchWorker(object pObject, MethodTable* pItfType, ushort itfSlotNumber)
+        internal static unsafe IntPtr RhResolveDispatchWorker(object pObject, MethodTable* pItfType, ushort itfSlotNumber)
         {
             // Type of object we're dispatching on.
-            MethodTable* pInstanceType = pObject.GetMethodTable();
-            IntPtr pTargetCode = DispatchResolve.FindInterfaceMethodImplementationTarget(pInstanceType,
-                                                                            pItfType,
-                                                                            itfSlotNumber,
-                                                                            flags: default,
-                                                                            ppGenericContext: null);
-            if (DynamicInterfaceCastablePresent() && pTargetCode == IntPtr.Zero && pInstanceType->IsIDynamicInterfaceCastable)
+            IntPtr pTargetCode;
+            // SAFETY: To be audited
+            unsafe
             {
-                // Dispatch not resolved through normal dispatch map, try using the IDynamicInterfaceCastable
-                // This will either give us the appropriate result, or throw.
-                pTargetCode = IDynamicInterfaceCastable.GetDynamicInterfaceImplementation((IDynamicInterfaceCastable)pObject, pItfType, itfSlotNumber);
-                Diagnostics.Debug.Assert(pTargetCode != IntPtr.Zero);
+                MethodTable* pInstanceType = pObject.GetMethodTable();
+                pTargetCode = DispatchResolve.FindInterfaceMethodImplementationTarget(pInstanceType,
+                                                                                pItfType,
+                                                                                itfSlotNumber,
+                                                                                flags: default,
+                                                                                ppGenericContext: null);
+                if (DynamicInterfaceCastablePresent() && pTargetCode == IntPtr.Zero && pInstanceType->IsIDynamicInterfaceCastable)
+                {
+                    // Dispatch not resolved through normal dispatch map, try using the IDynamicInterfaceCastable
+                    // This will either give us the appropriate result, or throw.
+                    pTargetCode = IDynamicInterfaceCastable.GetDynamicInterfaceImplementation((IDynamicInterfaceCastable)pObject, pItfType, itfSlotNumber);
+                    Diagnostics.Debug.Assert(pTargetCode != IntPtr.Zero);
+                }
             }
             return pTargetCode;
         }

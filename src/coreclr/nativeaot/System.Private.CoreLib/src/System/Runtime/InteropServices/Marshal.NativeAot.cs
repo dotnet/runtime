@@ -30,7 +30,7 @@ namespace System.Runtime.InteropServices
         }
 
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static unsafe IntPtr OffsetOf(Type t, string fieldName)
+        public static IntPtr OffsetOf(Type t, string fieldName)
         {
             ArgumentNullException.ThrowIfNull(t);
 
@@ -44,87 +44,131 @@ namespace System.Runtime.InteropServices
                 throw new ArgumentException(SR.Argument_MustBeRuntimeFieldInfo, nameof(fieldName));
             }
 
-            if (t.TypeHandle.ToMethodTable()->IsGenericTypeDefinition)
-                throw new ArgumentException(SR.Argument_NeedNonGenericType, nameof(t));
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (t.TypeHandle.ToMethodTable()->IsGenericTypeDefinition)
+                    throw new ArgumentException(SR.Argument_NeedNonGenericType, nameof(t));
+            }
 
             return new IntPtr(RuntimeInteropData.GetStructFieldOffset(t.TypeHandle, fieldName));
         }
 
-        private static unsafe void PtrToStructureHelper(IntPtr ptr, object structure, bool allowValueClasses)
+        private static void PtrToStructureHelper(IntPtr ptr, object structure, bool allowValueClasses)
         {
-            if (!allowValueClasses && structure.GetMethodTable()->IsValueType)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new ArgumentException(SR.Argument_StructMustNotBeValueClass, nameof(structure));
+                if (!allowValueClasses && structure.GetMethodTable()->IsValueType)
+                {
+                    throw new ArgumentException(SR.Argument_StructMustNotBeValueClass, nameof(structure));
+                }
             }
 
             PtrToStructureImpl(ptr, structure);
         }
 
-        internal static unsafe void PtrToStructureImpl(IntPtr ptr, object structure)
+        internal static void PtrToStructureImpl(IntPtr ptr, object structure)
         {
-            MethodTable* structureMT = structure.GetMethodTable();
-            RuntimeTypeHandle structureTypeHandle = new RuntimeTypeHandle(structureMT);
+            MethodTable* structureMT;
+            RuntimeTypeHandle structureTypeHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                structureMT = structure.GetMethodTable();
+                structureTypeHandle = new RuntimeTypeHandle(structureMT);
+            }
 
             IntPtr unmarshalStub = RuntimeInteropData.GetStructUnmarshalStub(structureTypeHandle);
             if (unmarshalStub != IntPtr.Zero)
             {
-                if (structureMT->IsValueType)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    ((delegate*<ref byte, ref byte, void>)unmarshalStub)(ref *(byte*)ptr, ref structure.GetRawData());
-                }
-                else
-                {
-                    ((delegate*<ref byte, object, void>)unmarshalStub)(ref *(byte*)ptr, structure);
+                    if (structureMT->IsValueType)
+                    {
+                        ((delegate*<ref byte, ref byte, void>)unmarshalStub)(ref *(byte*)ptr, ref structure.GetRawData());
+                    }
+                    else
+                    {
+                        ((delegate*<ref byte, object, void>)unmarshalStub)(ref *(byte*)ptr, structure);
+                    }
                 }
             }
             else
             {
                 nuint size = (nuint)RuntimeInteropData.GetStructUnsafeStructSize(structureTypeHandle);
 
-                SpanHelpers.Memmove(ref structure.GetRawData(), ref *(byte*)ptr, size);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SpanHelpers.Memmove(ref structure.GetRawData(), ref *(byte*)ptr, size);
+                }
             }
         }
 
         [RequiresDynamicCode("Marshalling code for the object might not be available. Use the DestroyStructure<T> overload instead.")]
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static unsafe void DestroyStructure(IntPtr ptr, Type structuretype)
+        public static void DestroyStructure(IntPtr ptr, Type structuretype)
         {
             ArgumentNullException.ThrowIfNull(ptr);
             ArgumentNullException.ThrowIfNull(structuretype);
 
             RuntimeTypeHandle structureTypeHandle = structuretype.TypeHandle;
 
-            if (structureTypeHandle.ToMethodTable()->IsGeneric)
-                throw new ArgumentException(SR.Argument_NeedNonGenericType, nameof(structuretype));
-
-            if (structureTypeHandle.ToMethodTable()->IsEnum ||
-                structureTypeHandle.ToMethodTable()->IsInterface ||
-                RuntimeImports.AreTypesAssignable(MethodTable.Of<Delegate>(), structureTypeHandle.ToMethodTable()))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new ArgumentException(SR.Format(SR.Argument_MustHaveLayoutOrBeBlittable, structuretype));
+                if (structureTypeHandle.ToMethodTable()->IsGeneric)
+                    throw new ArgumentException(SR.Argument_NeedNonGenericType, nameof(structuretype));
+            }
+
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (structureTypeHandle.ToMethodTable()->IsEnum ||
+                    structureTypeHandle.ToMethodTable()->IsInterface ||
+                    RuntimeImports.AreTypesAssignable(MethodTable.Of<Delegate>(), structureTypeHandle.ToMethodTable()))
+                {
+                    throw new ArgumentException(SR.Format(SR.Argument_MustHaveLayoutOrBeBlittable, structuretype));
+                }
             }
 
             IntPtr destroyStructureStub = RuntimeInteropData.GetDestroyStructureStub(structureTypeHandle);
             // DestroyStructureStub == IntPtr.Zero means its fields don't need to be destroyed
             if (destroyStructureStub != IntPtr.Zero)
             {
-                ((delegate*<ref byte, void>)destroyStructureStub)(ref *(byte*)ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ((delegate*<ref byte, void>)destroyStructureStub)(ref *(byte*)ptr);
+                }
             }
         }
 
         [RequiresDynamicCode("Marshalling code for the object might not be available. Use the StructureToPtr<T> overload instead.")]
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static unsafe void StructureToPtr(object structure, IntPtr ptr, bool fDeleteOld)
+        public static void StructureToPtr(object structure, IntPtr ptr, bool fDeleteOld)
         {
             ArgumentNullException.ThrowIfNull(structure);
             ArgumentNullException.ThrowIfNull(ptr);
 
-            MethodTable* structureMT = structure.GetMethodTable();
-            RuntimeTypeHandle structureTypeHandle = new RuntimeTypeHandle(structureMT);
-
-            if (structureMT->IsGeneric)
+            MethodTable* structureMT;
+            RuntimeTypeHandle structureTypeHandle;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new ArgumentException(SR.Argument_NeedNonGenericObject, nameof(structure));
+                structureMT = structure.GetMethodTable();
+                structureTypeHandle = new RuntimeTypeHandle(structureMT);
+            }
+
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (structureMT->IsGeneric)
+                {
+                    throw new ArgumentException(SR.Argument_NeedNonGenericObject, nameof(structure));
+                }
             }
 
             if (fDeleteOld)
@@ -135,20 +179,28 @@ namespace System.Runtime.InteropServices
             IntPtr marshalStub = RuntimeInteropData.GetStructMarshalStub(structureTypeHandle);
             if (marshalStub != IntPtr.Zero)
             {
-                if (structureMT->IsValueType)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    ((delegate*<ref byte, ref byte, void>)marshalStub)(ref structure.GetRawData(), ref *(byte*)ptr);
-                }
-                else
-                {
-                    ((delegate*<object, ref byte, void>)marshalStub)(structure, ref *(byte*)ptr);
+                    if (structureMT->IsValueType)
+                    {
+                        ((delegate*<ref byte, ref byte, void>)marshalStub)(ref structure.GetRawData(), ref *(byte*)ptr);
+                    }
+                    else
+                    {
+                        ((delegate*<object, ref byte, void>)marshalStub)(structure, ref *(byte*)ptr);
+                    }
                 }
             }
             else
             {
                 nuint size = (nuint)RuntimeInteropData.GetStructUnsafeStructSize(structureTypeHandle);
 
-                SpanHelpers.Memmove(ref *(byte*)ptr, ref structure.GetRawData(), size);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SpanHelpers.Memmove(ref *(byte*)ptr, ref structure.GetRawData(), size);
+                }
             }
         }
 
@@ -175,9 +227,13 @@ namespace System.Runtime.InteropServices
             PInvokeMarshal.t_lastError = error;
         }
 
-        internal static unsafe bool IsPinnable(object o)
+        internal static bool IsPinnable(object o)
         {
-            return (o == null) || !o.GetMethodTable()->ContainsGCPointers;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (o == null) || !o.GetMethodTable()->ContainsGCPointers;
+            }
         }
 
         [EditorBrowsable(EditorBrowsableState.Never)]
@@ -196,33 +252,49 @@ namespace System.Runtime.InteropServices
         [RequiresDynamicCode("Marshalling code for the object might not be available")]
         [EditorBrowsable(EditorBrowsableState.Never)]
         [Obsolete("ReadByte(Object, Int32) may be unavailable in future releases.")]
-        public static unsafe byte ReadByte(object ptr, int ofs)
+        public static byte ReadByte(object ptr, int ofs)
         {
-            return ReadValueSlow<byte>(ptr, ofs, &ReadByte);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ReadValueSlow<byte>(ptr, ofs, &ReadByte);
+            }
         }
 
         [RequiresDynamicCode("Marshalling code for the object might not be available")]
         [EditorBrowsable(EditorBrowsableState.Never)]
         [Obsolete("ReadInt16(Object, Int32) may be unavailable in future releases.")]
-        public static unsafe short ReadInt16(object ptr, int ofs)
+        public static short ReadInt16(object ptr, int ofs)
         {
-            return ReadValueSlow<short>(ptr, ofs, &ReadInt16);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ReadValueSlow<short>(ptr, ofs, &ReadInt16);
+            }
         }
 
         [RequiresDynamicCode("Marshalling code for the object might not be available")]
         [EditorBrowsable(EditorBrowsableState.Never)]
         [Obsolete("ReadInt32(Object, Int32) may be unavailable in future releases.")]
-        public static unsafe int ReadInt32(object ptr, int ofs)
+        public static int ReadInt32(object ptr, int ofs)
         {
-            return ReadValueSlow<int>(ptr, ofs, &ReadInt32);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ReadValueSlow<int>(ptr, ofs, &ReadInt32);
+            }
         }
 
         [RequiresDynamicCode("Marshalling code for the object might not be available")]
         [EditorBrowsable(EditorBrowsableState.Never)]
         [Obsolete("ReadInt64(Object, Int32) may be unavailable in future releases.")]
-        public static unsafe long ReadInt64(object ptr, int ofs)
+        public static long ReadInt64(object ptr, int ofs)
         {
-            return ReadValueSlow<long>(ptr, ofs, &ReadInt64);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ReadValueSlow<long>(ptr, ofs, &ReadInt64);
+            }
         }
 
         //====================================================================
@@ -240,12 +312,16 @@ namespace System.Runtime.InteropServices
                 throw new AccessViolationException();
             }
 
-            if (ptr.GetMethodTable()->IsArray ||
-                ptr is string ||
-                ptr is StringBuilder)
+            // SAFETY: To be audited
+            unsafe
             {
-                // We could implement these if really needed.
-                throw new PlatformNotSupportedException();
+                if (ptr.GetMethodTable()->IsArray ||
+                    ptr is string ||
+                    ptr is StringBuilder)
+                {
+                    // We could implement these if really needed.
+                    throw new PlatformNotSupportedException();
+                }
             }
 
             // We are going to assume this is a Sequential or Explicit layout type because
@@ -263,12 +339,20 @@ namespace System.Runtime.InteropServices
             ArgumentOutOfRangeException.ThrowIfGreaterThan(checked(ofs + sizeof(T)), size, nameof(ofs));
 
             IntPtr nativeBytes = AllocCoTaskMem(size);
-            NativeMemory.Clear((void*)nativeBytes, (nuint)size);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeMemory.Clear((void*)nativeBytes, (nuint)size);
+            }
 
             try
             {
                 StructureToPtr(ptr, nativeBytes, false);
-                return readValueHelper(nativeBytes, ofs);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return readValueHelper(nativeBytes, ofs);
+                }
             }
             finally
             {
@@ -280,33 +364,49 @@ namespace System.Runtime.InteropServices
         [RequiresDynamicCode("Marshalling code for the object might not be available")]
         [EditorBrowsable(EditorBrowsableState.Never)]
         [Obsolete("WriteByte(Object, Int32, Byte) may be unavailable in future releases.")]
-        public static unsafe void WriteByte(object ptr, int ofs, byte val)
+        public static void WriteByte(object ptr, int ofs, byte val)
         {
-            WriteValueSlow(ptr, ofs, val, &WriteByte);
+            // SAFETY: To be audited
+            unsafe
+            {
+                WriteValueSlow(ptr, ofs, val, &WriteByte);
+            }
         }
 
         [RequiresDynamicCode("Marshalling code for the object might not be available")]
         [EditorBrowsable(EditorBrowsableState.Never)]
         [Obsolete("WriteInt16(Object, Int32, Int16) may be unavailable in future releases.")]
-        public static unsafe void WriteInt16(object ptr, int ofs, short val)
+        public static void WriteInt16(object ptr, int ofs, short val)
         {
-            WriteValueSlow(ptr, ofs, val, &WriteInt16);
+            // SAFETY: To be audited
+            unsafe
+            {
+                WriteValueSlow(ptr, ofs, val, &WriteInt16);
+            }
         }
 
         [RequiresDynamicCode("Marshalling code for the object might not be available")]
         [EditorBrowsable(EditorBrowsableState.Never)]
         [Obsolete("WriteInt32(Object, Int32, Int32) may be unavailable in future releases.")]
-        public static unsafe void WriteInt32(object ptr, int ofs, int val)
+        public static void WriteInt32(object ptr, int ofs, int val)
         {
-            WriteValueSlow(ptr, ofs, val, &WriteInt32);
+            // SAFETY: To be audited
+            unsafe
+            {
+                WriteValueSlow(ptr, ofs, val, &WriteInt32);
+            }
         }
 
         [RequiresDynamicCode("Marshalling code for the object might not be available")]
         [EditorBrowsable(EditorBrowsableState.Never)]
         [Obsolete("WriteInt64(Object, Int32, Int64) may be unavailable in future releases.")]
-        public static unsafe void WriteInt64(object ptr, int ofs, long val)
+        public static void WriteInt64(object ptr, int ofs, long val)
         {
-            WriteValueSlow(ptr, ofs, val, &WriteInt64);
+            // SAFETY: To be audited
+            unsafe
+            {
+                WriteValueSlow(ptr, ofs, val, &WriteInt64);
+            }
         }
 
         [RequiresDynamicCode("Marshalling code for the object might not be available")]
@@ -318,12 +418,16 @@ namespace System.Runtime.InteropServices
                 throw new AccessViolationException();
             }
 
-            if (ptr.GetMethodTable()->IsArray ||
-                ptr is string ||
-                ptr is StringBuilder)
+            // SAFETY: To be audited
+            unsafe
             {
-                // We could implement these if really needed.
-                throw new PlatformNotSupportedException();
+                if (ptr.GetMethodTable()->IsArray ||
+                    ptr is string ||
+                    ptr is StringBuilder)
+                {
+                    // We could implement these if really needed.
+                    throw new PlatformNotSupportedException();
+                }
             }
 
             // We are going to assume this is a Sequential or Explicit layout type because
@@ -341,12 +445,20 @@ namespace System.Runtime.InteropServices
             ArgumentOutOfRangeException.ThrowIfGreaterThan(checked(ofs + sizeof(T)), size, nameof(ofs));
 
             IntPtr nativeBytes = AllocCoTaskMem(size);
-            NativeMemory.Clear((void*)nativeBytes, (nuint)size);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeMemory.Clear((void*)nativeBytes, (nuint)size);
+            }
 
             try
             {
                 StructureToPtr(ptr, nativeBytes, false);
-                writeValueHelper(nativeBytes, ofs, val);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    writeValueHelper(nativeBytes, ofs, val);
+                }
                 PtrToStructureImpl(nativeBytes, ptr);
             }
             finally

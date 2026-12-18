@@ -43,7 +43,12 @@ namespace Internal.Win32
 
         public void DeleteValue(string name, bool throwOnMissingValue)
         {
-            int errorCode = Interop.Advapi32.RegDeleteValue(_hkey, name);
+            int errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.Advapi32.RegDeleteValue(_hkey, name);
+            }
 
             //
             // From windows 2003 server, if the name is too long we will get error code ERROR_FILENAME_EXCED_RANGE
@@ -83,13 +88,19 @@ namespace Internal.Win32
             // Make sure that the name does not contain double slahes
             Debug.Assert(!name.Contains(@"\\"));
 
-            int ret = Interop.Advapi32.RegOpenKeyEx(_hkey,
-                name,
-                0,
-                writable ?
-                    Interop.Advapi32.RegistryOperations.KEY_READ | Interop.Advapi32.RegistryOperations.KEY_WRITE :
-                    Interop.Advapi32.RegistryOperations.KEY_READ,
-                out SafeRegistryHandle result);
+            SafeRegistryHandle result;
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = Interop.Advapi32.RegOpenKeyEx(_hkey,
+                    name,
+                    0,
+                    writable ?
+                        Interop.Advapi32.RegistryOperations.KEY_READ | Interop.Advapi32.RegistryOperations.KEY_WRITE :
+                        Interop.Advapi32.RegistryOperations.KEY_READ,
+                    out result);
+            }
 
             if (ret == 0 && !result.IsInvalid)
             {
@@ -109,7 +120,7 @@ namespace Internal.Win32
             return null;
         }
 
-        public unsafe string[] GetSubKeyNames()
+        public string[] GetSubKeyNames()
         {
             var names = new List<string>();
             Span<char> name = stackalloc char[MaxKeyLength + 1];
@@ -117,26 +128,30 @@ namespace Internal.Win32
             int result;
             int nameLength = name.Length;
 
-            while ((result = Interop.Advapi32.RegEnumKeyEx(
-                _hkey,
-                names.Count,
-                ref MemoryMarshal.GetReference(name),
-                ref nameLength,
-                null,
-                null,
-                null,
-                null)) != Interop.Errors.ERROR_NO_MORE_ITEMS)
+            // SAFETY: To be audited
+            unsafe
             {
-                switch (result)
+                while ((result = Interop.Advapi32.RegEnumKeyEx(
+                    _hkey,
+                    names.Count,
+                    ref MemoryMarshal.GetReference(name),
+                    ref nameLength,
+                    null,
+                    null,
+                    null,
+                    null)) != Interop.Errors.ERROR_NO_MORE_ITEMS)
                 {
-                    case Interop.Errors.ERROR_SUCCESS:
-                        names.Add(new string(name.Slice(0, nameLength)));
-                        nameLength = name.Length;
-                        break;
-                    default:
-                        // Throw the error
-                        Win32Error(result, null);
-                        break;
+                    switch (result)
+                    {
+                        case Interop.Errors.ERROR_SUCCESS:
+                            names.Add(new string(name.Slice(0, nameLength)));
+                            nameLength = name.Length;
+                            break;
+                        default:
+                            // Throw the error
+                            Win32Error(result, null);
+                            break;
+                    }
                 }
             }
 
@@ -162,40 +177,44 @@ namespace Internal.Win32
                 int result;
                 int nameLength = name.Length;
 
-                while ((result = Interop.Advapi32.RegEnumValue(
-                    _hkey,
-                    names.Count,
-                    name,
-                    ref nameLength,
-                    IntPtr.Zero,
-                    null,
-                    null,
-                    null)) != Interop.Errors.ERROR_NO_MORE_ITEMS)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    switch (result)
+                    while ((result = Interop.Advapi32.RegEnumValue(
+                        _hkey,
+                        names.Count,
+                        name,
+                        ref nameLength,
+                        IntPtr.Zero,
+                        null,
+                        null,
+                        null)) != Interop.Errors.ERROR_NO_MORE_ITEMS)
                     {
-                        // The size is only ever reported back correctly in the case
-                        // of ERROR_SUCCESS. It will almost always be changed, however.
-                        case Interop.Errors.ERROR_SUCCESS:
-                            names.Add(new string(name, 0, nameLength));
-                            break;
-                        case Interop.Errors.ERROR_MORE_DATA:
-                            {
-                                char[] oldName = name;
-                                int oldLength = oldName.Length;
-                                name = null;
-                                ArrayPool<char>.Shared.Return(oldName);
-                                name = ArrayPool<char>.Shared.Rent(checked(oldLength * 2));
-                            }
-                            break;
-                        default:
-                            // Throw the error
-                            Win32Error(result, null);
-                            break;
-                    }
+                        switch (result)
+                        {
+                            // The size is only ever reported back correctly in the case
+                            // of ERROR_SUCCESS. It will almost always be changed, however.
+                            case Interop.Errors.ERROR_SUCCESS:
+                                names.Add(new string(name, 0, nameLength));
+                                break;
+                            case Interop.Errors.ERROR_MORE_DATA:
+                                {
+                                    char[] oldName = name;
+                                    int oldLength = oldName.Length;
+                                    name = null;
+                                    ArrayPool<char>.Shared.Return(oldName);
+                                    name = ArrayPool<char>.Shared.Rent(checked(oldLength * 2));
+                                }
+                                break;
+                            default:
+                                // Throw the error
+                                Win32Error(result, null);
+                                break;
+                        }
 
-                    // Always set the name length back to the buffer size
-                    nameLength = name.Length;
+                        // Always set the name length back to the buffer size
+                        nameLength = name.Length;
+                    }
                 }
             }
             finally
@@ -213,7 +232,7 @@ namespace Internal.Win32
         }
 
         [return: NotNullIfNotNull(nameof(defaultValue))]
-        public unsafe object? GetValue(string name, object? defaultValue)
+        public object? GetValue(string name, object? defaultValue)
         {
             // Create an initial stack buffer large enough to satisfy many reg keys.  We need to call RegQueryValueEx
             // in order to determine the type of the value, and we can avoid further retries if all of the data can be
@@ -233,7 +252,11 @@ namespace Internal.Win32
 
                     fixed (byte* lpData = &MemoryMarshal.GetReference(span))
                     {
-                        result = Interop.Advapi32.RegQueryValueEx(_hkey, name, null, &type, lpData, (uint*)&dataLength);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = Interop.Advapi32.RegQueryValueEx(_hkey, name, null, &type, lpData, (uint*)&dataLength);
+                        }
                         if (dataLength < 0)
                         {
                             // Greater than 2GB values aren't supported.
@@ -405,12 +428,17 @@ namespace Internal.Win32
             if (name != null && name.Length > MaxValueLength)
                 throw new ArgumentException(SR.Arg_RegValStrLenBug, nameof(name));
 
-            int ret = Interop.Advapi32.RegSetValueEx(_hkey,
-                name,
-                0,
-                Interop.Advapi32.RegistryValues.REG_SZ,
-                value,
-                checked(value.Length * 2 + 2));
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = Interop.Advapi32.RegSetValueEx(_hkey,
+                    name,
+                    0,
+                    Interop.Advapi32.RegistryValues.REG_SZ,
+                    value,
+                    checked(value.Length * 2 + 2));
+            }
 
             if (ret != 0)
             {

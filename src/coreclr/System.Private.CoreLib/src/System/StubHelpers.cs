@@ -22,26 +22,34 @@ namespace System.StubHelpers
     {
         // The length of the returned array is an approximation based on the length of the input string and the system
         // character set. It is only guaranteed to be larger or equal to cbLength, don't depend on the exact value.
-        internal static unsafe byte[] DoAnsiConversion(string str, bool fBestFit, bool fThrowOnUnmappableChar, out int cbLength)
+        internal static byte[] DoAnsiConversion(string str, bool fBestFit, bool fThrowOnUnmappableChar, out int cbLength)
         {
             byte[] buffer = new byte[checked((str.Length + 1) * Marshal.SystemMaxDBCSCharSize)];
             fixed (byte* bufferPtr = &buffer[0])
             {
-                cbLength = Marshal.StringToAnsiString(str, bufferPtr, buffer.Length, fBestFit, fThrowOnUnmappableChar);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    cbLength = Marshal.StringToAnsiString(str, bufferPtr, buffer.Length, fBestFit, fThrowOnUnmappableChar);
+                }
             }
             return buffer;
         }
 
-        internal static unsafe byte ConvertToNative(char managedChar, bool fBestFit, bool fThrowOnUnmappableChar)
+        internal static byte ConvertToNative(char managedChar, bool fBestFit, bool fThrowOnUnmappableChar)
         {
             int cbAllocLength = (1 + 1) * Marshal.SystemMaxDBCSCharSize;
             Debug.Assert(cbAllocLength <= 512); // Some arbitrary upper limit, in most cases SystemMaxDBCSCharSize is expected to be 1 or 2.
             byte* bufferPtr = stackalloc byte[cbAllocLength];
 
-            int cbLength = Marshal.StringToAnsiString(managedChar.ToString(), bufferPtr, cbAllocLength, fBestFit, fThrowOnUnmappableChar);
+            // SAFETY: To be audited
+            unsafe
+            {
+                int cbLength = Marshal.StringToAnsiString(managedChar.ToString(), bufferPtr, cbAllocLength, fBestFit, fThrowOnUnmappableChar);
 
-            Debug.Assert(cbLength > 0, "Zero bytes returned from DoAnsiConversion in AnsiCharMarshaler.ConvertToNative");
-            return bufferPtr[0];
+                Debug.Assert(cbLength > 0, "Zero bytes returned from DoAnsiConversion in AnsiCharMarshaler.ConvertToNative");
+                return bufferPtr[0];
+            }
         }
 
         internal static char ConvertToManaged(byte nativeChar)
@@ -54,7 +62,7 @@ namespace System.StubHelpers
 
     internal static class CSTRMarshaler
     {
-        internal static unsafe IntPtr ConvertToNative(int flags, string? strManaged, IntPtr pNativeBuffer)
+        internal static IntPtr ConvertToNative(int flags, string? strManaged, IntPtr pNativeBuffer)
         {
             if (null == strManaged)
             {
@@ -84,8 +92,12 @@ namespace System.StubHelpers
 
                 try
                 {
-                    nb = Marshal.StringToAnsiString(strManaged, pbNativeBuffer, nb,
-                        bestFit: 0 != (flags & 0xFF), throwOnUnmappableChar: 0 != (flags >> 8));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        nb = Marshal.StringToAnsiString(strManaged, pbNativeBuffer, nb,
+                            bestFit: 0 != (flags & 0xFF), throwOnUnmappableChar: 0 != (flags >> 8));
+                    }
                 }
                 catch (Exception) when (didAlloc)
                 {
@@ -113,30 +125,50 @@ namespace System.StubHelpers
                     // + 1 for the null character from the user.  + 1 for the null character we put in.
                     pbNativeBuffer = (byte*)Marshal.AllocCoTaskMem(nb + 2);
 
-                    SpanHelpers.Memmove(ref *pbNativeBuffer, ref MemoryMarshal.GetArrayDataReference(bytes), (nuint)nb);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        SpanHelpers.Memmove(ref *pbNativeBuffer, ref MemoryMarshal.GetArrayDataReference(bytes), (nuint)nb);
+                    }
                 }
             }
 
-            pbNativeBuffer[nb] = 0x00;
-            pbNativeBuffer[nb + 1] = 0x00;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pbNativeBuffer[nb] = 0x00;
+                pbNativeBuffer[nb + 1] = 0x00;
+            }
 
             return (IntPtr)pbNativeBuffer;
         }
 
-        internal static unsafe string? ConvertToManaged(IntPtr cstr)
+        internal static string? ConvertToManaged(IntPtr cstr)
         {
             if (IntPtr.Zero == cstr)
                 return null;
             else
-                return new string((sbyte*)cstr);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new string((sbyte*)cstr);
+                }
+            }
         }
 
-        internal static unsafe void ConvertFixedToNative(int flags, string strManaged, IntPtr pNativeBuffer, int length)
+        internal static void ConvertFixedToNative(int flags, string strManaged, IntPtr pNativeBuffer, int length)
         {
             if (strManaged == null)
             {
                 if (length > 0)
-                    *(byte*)pNativeBuffer = 0;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *(byte*)pNativeBuffer = 0;
+                    }
+                }
                 return;
             }
 
@@ -158,17 +190,25 @@ namespace System.StubHelpers
             fixed (char* pwzChar = strManaged)
             {
 #if TARGET_WINDOWS
-                cbWritten = Interop.Kernel32.WideCharToMultiByte(
-                    Interop.Kernel32.CP_ACP,
-                    bestFit ? 0 : Interop.Kernel32.WC_NO_BEST_FIT_CHARS,
-                    pwzChar,
-                    numChars,
-                    buffer,
-                    length,
-                    null,
-                    throwOnUnmappableChar ? &defaultCharUsed : null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    cbWritten = Interop.Kernel32.WideCharToMultiByte(
+                        Interop.Kernel32.CP_ACP,
+                        bestFit ? 0 : Interop.Kernel32.WC_NO_BEST_FIT_CHARS,
+                        pwzChar,
+                        numChars,
+                        buffer,
+                        length,
+                        null,
+                        throwOnUnmappableChar ? &defaultCharUsed : null);
+                }
 #else
-                cbWritten = Encoding.UTF8.GetBytes(pwzChar, numChars, buffer, length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    cbWritten = Encoding.UTF8.GetBytes(pwzChar, numChars, buffer, length);
+                }
 #endif
             }
 
@@ -182,24 +222,32 @@ namespace System.StubHelpers
                 cbWritten--;
             }
 
-            buffer[cbWritten] = 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer[cbWritten] = 0;
+            }
         }
 
-        internal static unsafe string ConvertFixedToManaged(IntPtr cstr, int length)
+        internal static string ConvertFixedToManaged(IntPtr cstr, int length)
         {
-            int end = new ReadOnlySpan<byte>((byte*)cstr, length).IndexOf((byte)0);
-            if (end >= 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                length = end;
-            }
+                int end = new ReadOnlySpan<byte>((byte*)cstr, length).IndexOf((byte)0);
+                if (end >= 0)
+                {
+                    length = end;
+                }
 
-            return new string((sbyte*)cstr, 0, length);
+                return new string((sbyte*)cstr, 0, length);
+            }
         }
     }  // class CSTRMarshaler
 
     internal static class UTF8BufferMarshaler
     {
-        internal static unsafe IntPtr ConvertToNative(StringBuilder sb, IntPtr pNativeBuffer, int flags)
+        internal static IntPtr ConvertToNative(StringBuilder sb, IntPtr pNativeBuffer, int flags)
         {
             if (null == sb)
             {
@@ -214,20 +262,28 @@ namespace System.StubHelpers
 
             // EmitConvertSpaceCLRToNative allocates memory
             byte* pbNativeBuffer = (byte*)pNativeBuffer;
-            nb = strManaged.GetBytesFromEncoding(pbNativeBuffer, nb, Encoding.UTF8);
+            // SAFETY: To be audited
+            unsafe
+            {
+                nb = strManaged.GetBytesFromEncoding(pbNativeBuffer, nb, Encoding.UTF8);
 
-            pbNativeBuffer[nb] = 0x0;
+                pbNativeBuffer[nb] = 0x0;
+            }
             return (IntPtr)pbNativeBuffer;
         }
 
-        internal static unsafe void ConvertToManaged(StringBuilder sb, IntPtr pNative)
+        internal static void ConvertToManaged(StringBuilder sb, IntPtr pNative)
         {
             if (pNative == IntPtr.Zero)
                 return;
 
             byte* pBytes = (byte*)pNative;
-            int nbBytes = string.strlen(pBytes);
-            sb.ReplaceBufferUtf8Internal(new ReadOnlySpan<byte>(pBytes, nbBytes));
+            // SAFETY: To be audited
+            unsafe
+            {
+                int nbBytes = string.strlen(pBytes);
+                sb.ReplaceBufferUtf8Internal(new ReadOnlySpan<byte>(pBytes, nbBytes));
+            }
         }
     }
 
@@ -266,7 +322,7 @@ namespace System.StubHelpers
             s_trailByteTable!.Add(strManaged, new TrailByte(trailByte));
         }
 
-        internal static unsafe IntPtr ConvertToNative(string? strManaged, IntPtr pNativeBuffer)
+        internal static IntPtr ConvertToNative(string? strManaged, IntPtr pNativeBuffer)
         {
             if (null == strManaged)
             {
@@ -291,12 +347,21 @@ namespace System.StubHelpers
                     // If caller provided a buffer, construct the BSTR manually. The size
                     // of the buffer must be at least (lengthInBytes + 6) bytes.
 #if DEBUG
-                    uint length = *((uint*)pNativeBuffer);
+                    uint length;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        length = *((uint*)pNativeBuffer);
+                    }
                     Debug.Assert(length >= lengthInBytes + 6, "BSTR localloc'ed buffer is too small");
 #endif
 
                     // set length
-                    *((uint*)pNativeBuffer) = lengthInBytes;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *((uint*)pNativeBuffer) = lengthInBytes;
+                    }
 
                     ptrToFirstChar = (byte*)pNativeBuffer + 4;
                 }
@@ -308,12 +373,20 @@ namespace System.StubHelpers
                 }
 
                 // copy characters from the managed string
-                Buffer.Memmove(ref *(char*)ptrToFirstChar, ref strManaged.GetRawStringData(), (nuint)strManaged.Length + 1);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Buffer.Memmove(ref *(char*)ptrToFirstChar, ref strManaged.GetRawStringData(), (nuint)strManaged.Length + 1);
+                }
 
                 // copy the trail byte if present
                 if (hasTrailByte)
                 {
-                    ptrToFirstChar[lengthInBytes - 1] = trailByte;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ptrToFirstChar[lengthInBytes - 1] = trailByte;
+                    }
                 }
 
                 // return ptr to first character
@@ -326,16 +399,24 @@ namespace System.StubHelpers
         {
             try
             {
-                return ConvertToNative(*pStr, IntPtr.Zero);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ConvertToNative(*pStr, IntPtr.Zero);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
                 return default;
             }
         }
 
-        internal static unsafe string? ConvertToManaged(IntPtr bstr)
+        internal static string? ConvertToManaged(IntPtr bstr)
         {
             if (IntPtr.Zero == bstr)
             {
@@ -366,12 +447,20 @@ namespace System.StubHelpers
                 }
                 else
                 {
-                    ret = new string((char*)bstr, 0, (int)(length / 2));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ret = new string((char*)bstr, 0, (int)(length / 2));
+                    }
                 }
 
                 if ((length & 1) == 1)
                 {
-                    SetTrailByte(ret, ((byte*)bstr)[length - 1]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        SetTrailByte(ret, ((byte*)bstr)[length - 1]);
+                    }
                 }
 
                 return ret;
@@ -383,11 +472,19 @@ namespace System.StubHelpers
         {
             try
             {
-                *pResult = ConvertToManaged(bstr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = ConvertToManaged(bstr);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -399,7 +496,7 @@ namespace System.StubHelpers
 
     internal static class VBByValStrMarshaler
     {
-        internal static unsafe IntPtr ConvertToNative(string strManaged, bool fBestFit, bool fThrowOnUnmappableChar, ref int cch)
+        internal static IntPtr ConvertToNative(string strManaged, bool fBestFit, bool fThrowOnUnmappableChar, ref int cch)
         {
             if (null == strManaged)
             {
@@ -420,8 +517,12 @@ namespace System.StubHelpers
 
             if (0 == cch)
             {
-                *pNative = 0;
-                *pLength = 0;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pNative = 0;
+                    *pLength = 0;
+                }
             }
             else
             {
@@ -429,23 +530,31 @@ namespace System.StubHelpers
 
                 Debug.Assert(nbytesused >= 0 && nbytesused < nbytes, "Insufficient buffer allocated in VBByValStrMarshaler.ConvertToNative");
 
-                SpanHelpers.Memmove(ref *pNative, ref MemoryMarshal.GetArrayDataReference(bytes), (nuint)nbytesused);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SpanHelpers.Memmove(ref *pNative, ref MemoryMarshal.GetArrayDataReference(bytes), (nuint)nbytesused);
 
-                pNative[nbytesused] = 0;
-                *pLength = nbytesused;
+                    pNative[nbytesused] = 0;
+                    *pLength = nbytesused;
+                }
             }
 
             return new IntPtr(pNative);
         }
 
-        internal static unsafe string? ConvertToManaged(IntPtr pNative, int cch)
+        internal static string? ConvertToManaged(IntPtr pNative, int cch)
         {
             if (IntPtr.Zero == pNative)
             {
                 return null;
             }
 
-            return new string((sbyte*)pNative, 0, cch);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new string((sbyte*)pNative, 0, cch);
+            }
         }
 
         internal static void ClearNative(IntPtr pNative)
@@ -459,7 +568,7 @@ namespace System.StubHelpers
 
     internal static class AnsiBSTRMarshaler
     {
-        internal static unsafe IntPtr ConvertToNative(int flags, string strManaged)
+        internal static IntPtr ConvertToNative(int flags, string strManaged)
         {
             if (null == strManaged)
             {
@@ -478,13 +587,17 @@ namespace System.StubHelpers
             IntPtr bstr = Marshal.AllocBSTRByteLen(length);
             if (bytes != null)
             {
-                SpanHelpers.Memmove(ref *(byte*)bstr, ref MemoryMarshal.GetArrayDataReference(bytes), length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SpanHelpers.Memmove(ref *(byte*)bstr, ref MemoryMarshal.GetArrayDataReference(bytes), length);
+                }
             }
 
             return bstr;
         }
 
-        internal static unsafe string? ConvertToManaged(IntPtr bstr)
+        internal static string? ConvertToManaged(IntPtr bstr)
         {
             if (IntPtr.Zero == bstr)
             {
@@ -495,7 +608,11 @@ namespace System.StubHelpers
                 // We intentionally ignore the length field of the BSTR for back compat reasons.
                 // Unfortunately VB.NET uses Ansi BSTR marshaling when a string is passed ByRef
                 // and we cannot afford to break this common scenario.
-                return new string((sbyte*)bstr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new string((sbyte*)bstr);
+                }
             }
         }
 
@@ -507,26 +624,34 @@ namespace System.StubHelpers
 
     internal static class FixedWSTRMarshaler
     {
-        internal static unsafe void ConvertToNative(string? strManaged, IntPtr nativeHome, int length)
+        internal static void ConvertToNative(string? strManaged, IntPtr nativeHome, int length)
         {
             ReadOnlySpan<char> managed = strManaged;
-            Span<char> native = new Span<char>((char*)nativeHome, length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Span<char> native = new Span<char>((char*)nativeHome, length);
 
-            int numChars = Math.Min(managed.Length, length - 1);
+                int numChars = Math.Min(managed.Length, length - 1);
 
-            managed.Slice(0, numChars).CopyTo(native);
-            native[numChars] = '\0';
+                managed.Slice(0, numChars).CopyTo(native);
+                native[numChars] = '\0';
+            }
         }
 
-        internal static unsafe string ConvertToManaged(IntPtr nativeHome, int length)
+        internal static string ConvertToManaged(IntPtr nativeHome, int length)
         {
-            int end = new ReadOnlySpan<char>((char*)nativeHome, length).IndexOf('\0');
-            if (end >= 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                length = end;
-            }
+                int end = new ReadOnlySpan<char>((char*)nativeHome, length).IndexOf('\0');
+                if (end >= 0)
+                {
+                    length = end;
+                }
 
-            return new string((char*)nativeHome, 0, length);
+                return new string((char*)nativeHome, 0, length);
+            }
         }
     }  // class WSTRBufferMarshaler
 #if FEATURE_COMINTEROP
@@ -535,12 +660,16 @@ namespace System.StubHelpers
     {
         internal static void ConvertToNative(object objSrc, IntPtr pDstVariant)
         {
-            ConvertToNative(ObjectHandleOnStack.Create(ref objSrc), pDstVariant);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ConvertToNative(ObjectHandleOnStack.Create(ref objSrc), pDstVariant);
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ObjectMarshaler_ConvertToNative")]
-        private static partial void ConvertToNative(ObjectHandleOnStack objSrc, IntPtr pDstVariant);
+        private static unsafe partial void ConvertToNative(ObjectHandleOnStack objSrc, IntPtr pDstVariant);
 
         internal static void ConvertToNativeVariantArrayElement(object objSrc, IntPtr pDstVariant)
         {
@@ -549,33 +678,45 @@ namespace System.StubHelpers
             // has no narrower type assumption than ConvertToNative since a VT_VARIANT
             // array element can hold any VARIANT-compatible managed type.
             Debug.Assert(pDstVariant != IntPtr.Zero);
-            ConvertToNativeVariantArrayElement(ObjectHandleOnStack.Create(ref objSrc), pDstVariant);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ConvertToNativeVariantArrayElement(ObjectHandleOnStack.Create(ref objSrc), pDstVariant);
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ObjectMarshaler_ConvertToNativeVariantArrayElement")]
-        private static partial void ConvertToNativeVariantArrayElement(ObjectHandleOnStack objSrc, IntPtr pDstVariant);
+        private static unsafe partial void ConvertToNativeVariantArrayElement(ObjectHandleOnStack objSrc, IntPtr pDstVariant);
 
         internal static object ConvertToManaged(IntPtr pSrcVariant)
         {
             object? retObject = null;
-            ConvertToManaged(pSrcVariant, ObjectHandleOnStack.Create(ref retObject));
+            // SAFETY: To be audited
+            unsafe
+            {
+                ConvertToManaged(pSrcVariant, ObjectHandleOnStack.Create(ref retObject));
+            }
             return retObject!;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ObjectMarshaler_ConvertToManaged")]
-        private static partial void ConvertToManaged(IntPtr pSrcVariant, ObjectHandleOnStack retObject);
+        private static unsafe partial void ConvertToManaged(IntPtr pSrcVariant, ObjectHandleOnStack retObject);
 
-        internal static unsafe void ClearNative(IntPtr pVariant)
+        internal static void ClearNative(IntPtr pVariant)
         {
             if (pVariant != IntPtr.Zero)
             {
-                Interop.OleAut32.VariantClear(pVariant);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.OleAut32.VariantClear(pVariant);
 
-                // VariantClear resets the instance to VT_EMPTY (0)
-                // COMPAT: Clear the remaining memory for compat. The instance remains set to VT_EMPTY (0).
-                *(ComVariant*)pVariant = default;
+                    // VariantClear resets the instance to VT_EMPTY (0)
+                    // COMPAT: Clear the remaining memory for compat. The instance remains set to VT_EMPTY (0).
+                    *(ComVariant*)pVariant = default;
+                }
             }
         }
     }  // class ObjectMarshaler
@@ -621,19 +762,27 @@ namespace System.StubHelpers
 
         static unsafe void IArrayElementMarshaler<DateTime, DateMarshaler>.ConvertToUnmanaged(ref DateTime managed, byte* unmanaged)
         {
-            Unsafe.WriteUnaligned(unmanaged, ConvertToNative(managed));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Unsafe.WriteUnaligned(unmanaged, ConvertToNative(managed));
+            }
         }
 
         static unsafe void IArrayElementMarshaler<DateTime, DateMarshaler>.ConvertToManaged(ref DateTime managed, byte* unmanaged)
         {
-            managed = new DateTime(ConvertToManaged(Unsafe.ReadUnaligned<double>(unmanaged)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                managed = new DateTime(ConvertToManaged(Unsafe.ReadUnaligned<double>(unmanaged)));
+            }
         }
 
         static unsafe void IArrayElementMarshaler<DateTime, DateMarshaler>.Free(byte* unmanaged)
         {
         }
 
-        static unsafe nuint IArrayElementMarshaler<DateTime, DateMarshaler>.UnmanagedSize => (nuint)sizeof(double);
+        static nuint IArrayElementMarshaler<DateTime, DateMarshaler>.UnmanagedSize => (nuint)sizeof(double);
     }  // class DateMarshaler
 
 #if FEATURE_COMINTEROP
@@ -644,12 +793,16 @@ namespace System.StubHelpers
             if (objSrc == null)
                 return IntPtr.Zero;
 
-            return ConvertToNative(ObjectHandleOnStack.Create(ref objSrc), itfMT, classMT, flags);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ConvertToNative(ObjectHandleOnStack.Create(ref objSrc), itfMT, classMT, flags);
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "InterfaceMarshaler_ConvertToNative")]
-        private static partial IntPtr ConvertToNative(ObjectHandleOnStack objSrc, IntPtr itfMT, IntPtr classMT, int flag);
+        private static unsafe partial IntPtr ConvertToNative(ObjectHandleOnStack objSrc, IntPtr itfMT, IntPtr classMT, int flag);
 
         internal static object? ConvertToManaged(ref IntPtr ppUnk, IntPtr itfMT, IntPtr classMT, int flags)
         {
@@ -657,13 +810,17 @@ namespace System.StubHelpers
                 return null;
 
             object? retObject = null;
-            ConvertToManaged(ref ppUnk, itfMT, classMT, flags, ObjectHandleOnStack.Create(ref retObject));
+            // SAFETY: To be audited
+            unsafe
+            {
+                ConvertToManaged(ref ppUnk, itfMT, classMT, flags, ObjectHandleOnStack.Create(ref retObject));
+            }
             return retObject;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "InterfaceMarshaler_ConvertToManaged")]
-        private static partial void ConvertToManaged(ref IntPtr ppUnk, IntPtr itfMT, IntPtr classMT, int flags, ObjectHandleOnStack retObject);
+        private static unsafe partial void ConvertToManaged(ref IntPtr ppUnk, IntPtr itfMT, IntPtr classMT, int flags, ObjectHandleOnStack retObject);
 
         internal static void ClearNative(IntPtr pUnk)
         {
@@ -676,17 +833,21 @@ namespace System.StubHelpers
         internal static object GetObjectForComCallableWrapperIUnknown(IntPtr unk)
         {
             object? retObject = null;
-            GetObjectForComCallableWrapperIUnknown(unk, ObjectHandleOnStack.Create(ref retObject));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetObjectForComCallableWrapperIUnknown(unk, ObjectHandleOnStack.Create(ref retObject));
+            }
             return retObject!;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "InterfaceMarshaler_GetObjectForComCallableWrapperIUnknown")]
-        private static partial void GetObjectForComCallableWrapperIUnknown(IntPtr unk, ObjectHandleOnStack retObject);
+        private static unsafe partial void GetObjectForComCallableWrapperIUnknown(IntPtr unk, ObjectHandleOnStack retObject);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "InterfaceMarshaler_ValidateComVisibilityForIUnknown")]
-        internal static partial void ValidateComVisibilityForIUnknown(IntPtr unk);
+        internal static unsafe partial void ValidateComVisibilityForIUnknown(IntPtr unk);
     }  // class InterfaceMarshaler
 #endif // FEATURE_COMINTEROP
 
@@ -696,139 +857,207 @@ namespace System.StubHelpers
 
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MngdSafeArrayMarshaler_CreateMarshaler")]
         [SuppressGCTransition]
-        internal static partial void CreateMarshaler(IntPtr pMarshalState, IntPtr pMT, int iRank, int dwFlags, IntPtr pConvertToNative, IntPtr pConvertToManaged);
+        internal static unsafe partial void CreateMarshaler(IntPtr pMarshalState, IntPtr pMT, int iRank, int dwFlags, IntPtr pConvertToNative, IntPtr pConvertToManaged);
 
         internal static void ConvertSpaceToNative(IntPtr pMarshalState, in object pManagedHome, IntPtr pNativeHome)
         {
             object managedHome = pManagedHome;
-            ConvertSpaceToNative(pMarshalState, ObjectHandleOnStack.Create(ref managedHome), pNativeHome);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ConvertSpaceToNative(pMarshalState, ObjectHandleOnStack.Create(ref managedHome), pNativeHome);
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MngdSafeArrayMarshaler_ConvertSpaceToNative")]
-        private static partial void ConvertSpaceToNative(IntPtr pMarshalState, ObjectHandleOnStack pManagedHome, IntPtr pNativeHome);
+        private static unsafe partial void ConvertSpaceToNative(IntPtr pMarshalState, ObjectHandleOnStack pManagedHome, IntPtr pNativeHome);
 
         internal static void ConvertContentsToNative(IntPtr pMarshalState, in object pManagedHome, IntPtr pNativeHome, object pOriginalManagedObject)
         {
             object managedHome = pManagedHome;
             object originalManagedObject = pOriginalManagedObject;
-            ConvertContentsToNative(pMarshalState, ObjectHandleOnStack.Create(ref managedHome), pNativeHome, ObjectHandleOnStack.Create(ref originalManagedObject));
+            // SAFETY: To be audited
+            unsafe
+            {
+                ConvertContentsToNative(pMarshalState, ObjectHandleOnStack.Create(ref managedHome), pNativeHome, ObjectHandleOnStack.Create(ref originalManagedObject));
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MngdSafeArrayMarshaler_ConvertContentsToNative")]
-        private static partial void ConvertContentsToNative(IntPtr pMarshalState, ObjectHandleOnStack pManagedHome, IntPtr pNativeHome, ObjectHandleOnStack pOriginalManagedObject);
+        private static unsafe partial void ConvertContentsToNative(IntPtr pMarshalState, ObjectHandleOnStack pManagedHome, IntPtr pNativeHome, ObjectHandleOnStack pOriginalManagedObject);
 
         internal static void ConvertSpaceToManaged(IntPtr pMarshalState, ref object? pManagedHome, IntPtr pNativeHome)
         {
             object? managedHome = null;
-            ConvertSpaceToManaged(pMarshalState, ObjectHandleOnStack.Create(ref managedHome), pNativeHome);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ConvertSpaceToManaged(pMarshalState, ObjectHandleOnStack.Create(ref managedHome), pNativeHome);
+            }
             pManagedHome = managedHome;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MngdSafeArrayMarshaler_ConvertSpaceToManaged")]
-        private static partial void ConvertSpaceToManaged(IntPtr pMarshalState, ObjectHandleOnStack pManagedHome, IntPtr pNativeHome);
+        private static unsafe partial void ConvertSpaceToManaged(IntPtr pMarshalState, ObjectHandleOnStack pManagedHome, IntPtr pNativeHome);
 
         internal static void ConvertContentsToManaged(IntPtr pMarshalState, in object pManagedHome, IntPtr pNativeHome)
         {
             object managedHome = pManagedHome;
-            ConvertContentsToManaged(pMarshalState, ObjectHandleOnStack.Create(ref managedHome), pNativeHome);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ConvertContentsToManaged(pMarshalState, ObjectHandleOnStack.Create(ref managedHome), pNativeHome);
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MngdSafeArrayMarshaler_ConvertContentsToManaged")]
-        private static partial void ConvertContentsToManaged(IntPtr pMarshalState, ObjectHandleOnStack pManagedHome, IntPtr pNativeHome);
+        private static unsafe partial void ConvertContentsToManaged(IntPtr pMarshalState, ObjectHandleOnStack pManagedHome, IntPtr pNativeHome);
 
 #pragma warning disable IDE0060 // Remove unused parameter. These APIs need to match a the shape of a "managed" marshaler.
         internal static void ClearNative(IntPtr pMarshalState, in object pManagedHome, IntPtr pNativeHome)
         {
-            ClearNative(pMarshalState, pNativeHome);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ClearNative(pMarshalState, pNativeHome);
+            }
         }
 #pragma warning restore IDE0060 // Remove unused parameter
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MngdSafeArrayMarshaler_ClearNative")]
-        private static partial void ClearNative(IntPtr pMarshalState, IntPtr pNativeHome);
+        private static unsafe partial void ClearNative(IntPtr pMarshalState, IntPtr pNativeHome);
     }  // class MngdSafeArrayMarshaler
 #endif // FEATURE_COMINTEROP
 
-    internal static unsafe partial class MngdRefCustomMarshaler
+    internal static partial class MngdRefCustomMarshaler
     {
         [UnmanagedCallersOnly]
-        internal static void ConvertContentsToNative(ICustomMarshaler* pMarshaler, object* pManagedHome, IntPtr* pNativeHome, Exception* pException)
+        internal static unsafe void ConvertContentsToNative(ICustomMarshaler* pMarshaler, object* pManagedHome, IntPtr* pNativeHome, Exception* pException)
         {
             try
             {
-                ConvertContentsToNative(*pMarshaler, in *pManagedHome, pNativeHome);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ConvertContentsToNative(*pMarshaler, in *pManagedHome, pNativeHome);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
-        internal static void ConvertContentsToNative(ICustomMarshaler marshaler, in object pManagedHome, IntPtr* pNativeHome)
+        internal static unsafe void ConvertContentsToNative(ICustomMarshaler marshaler, in object pManagedHome, IntPtr* pNativeHome)
         {
             // COMPAT: We never pass null to MarshalManagedToNative.
             if (pManagedHome is null)
             {
-                *pNativeHome = IntPtr.Zero;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pNativeHome = IntPtr.Zero;
+                }
                 return;
             }
 
-            *pNativeHome = marshaler.MarshalManagedToNative(pManagedHome);
+            // SAFETY: To be audited
+            unsafe
+            {
+                *pNativeHome = marshaler.MarshalManagedToNative(pManagedHome);
+            }
         }
 
         [UnmanagedCallersOnly]
-        internal static void ConvertContentsToManaged(ICustomMarshaler* pMarshaler, object* pManagedHome, IntPtr* pNativeHome, Exception* pException)
+        internal static unsafe void ConvertContentsToManaged(ICustomMarshaler* pMarshaler, object* pManagedHome, IntPtr* pNativeHome, Exception* pException)
         {
             try
             {
-                ConvertContentsToManaged(*pMarshaler, ref *pManagedHome, pNativeHome);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ConvertContentsToManaged(*pMarshaler, ref *pManagedHome, pNativeHome);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
-        internal static void ConvertContentsToManaged(ICustomMarshaler marshaler, ref object? pManagedHome, IntPtr* pNativeHome)
+        internal static unsafe void ConvertContentsToManaged(ICustomMarshaler marshaler, ref object? pManagedHome, IntPtr* pNativeHome)
         {
             // COMPAT: We never pass null to MarshalNativeToManaged.
-            if (*pNativeHome == IntPtr.Zero)
+            // SAFETY: To be audited
+            unsafe
             {
-                pManagedHome = null;
-                return;
+                if (*pNativeHome == IntPtr.Zero)
+                {
+                    pManagedHome = null;
+                    return;
+                }
             }
 
-            pManagedHome = marshaler.MarshalNativeToManaged(*pNativeHome);
+            // SAFETY: To be audited
+            unsafe
+            {
+                pManagedHome = marshaler.MarshalNativeToManaged(*pNativeHome);
+            }
         }
 
         [UnmanagedCallersOnly]
-        internal static void ClearNative(ICustomMarshaler* pMarshaler, object* pManagedHome, IntPtr* pNativeHome, Exception* pException)
+        internal static unsafe void ClearNative(ICustomMarshaler* pMarshaler, object* pManagedHome, IntPtr* pNativeHome, Exception* pException)
         {
             try
             {
-                ClearNative(*pMarshaler, ref *pManagedHome, pNativeHome);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ClearNative(*pMarshaler, ref *pManagedHome, pNativeHome);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
-        internal static void ClearNative(ICustomMarshaler marshaler, ref object _, IntPtr* pNativeHome)
+        internal static unsafe void ClearNative(ICustomMarshaler marshaler, ref object _, IntPtr* pNativeHome)
         {
             // COMPAT: We never pass null to CleanUpNativeData.
-            if (*pNativeHome == IntPtr.Zero)
+            // SAFETY: To be audited
+            unsafe
             {
-                return;
+                if (*pNativeHome == IntPtr.Zero)
+                {
+                    return;
+                }
             }
 
             try
             {
-                marshaler.CleanUpNativeData(*pNativeHome);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    marshaler.CleanUpNativeData(*pNativeHome);
+                }
             }
             catch
             {
@@ -837,19 +1066,27 @@ namespace System.StubHelpers
         }
 
         [UnmanagedCallersOnly]
-        internal static void ClearManaged(ICustomMarshaler* pMarshaler, object* pManagedHome, IntPtr* pNativeHome, Exception* pException)
+        internal static unsafe void ClearManaged(ICustomMarshaler* pMarshaler, object* pManagedHome, IntPtr* pNativeHome, Exception* pException)
         {
             try
             {
-                ClearManaged(*pMarshaler, in *pManagedHome, pNativeHome);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ClearManaged(*pMarshaler, in *pManagedHome, pNativeHome);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
-        internal static void ClearManaged(ICustomMarshaler marshaler, in object pManagedHome, IntPtr* _)
+        internal static unsafe void ClearManaged(ICustomMarshaler marshaler, in object pManagedHome, IntPtr* _)
         {
             // COMPAT: We never pass null to CleanUpManagedData.
             if (pManagedHome is null)
@@ -862,11 +1099,16 @@ namespace System.StubHelpers
 
         [UnmanagedCallersOnly]
         [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Custom marshaler GetInstance method is preserved by ILLink (see MarkCustomMarshalerGetInstance).")]
-        internal static void GetCustomMarshalerInstance(void* pMT, byte* pCookie, int cCookieBytes, object* pResult, Exception* pException)
+        internal static unsafe void GetCustomMarshalerInstance(void* pMT, byte* pCookie, int cCookieBytes, object* pResult, Exception* pException)
         {
             try
             {
-                RuntimeType marshalerType = RuntimeTypeHandle.GetRuntimeType((MethodTable*)pMT);
+                RuntimeType marshalerType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    marshalerType = RuntimeTypeHandle.GetRuntimeType((MethodTable*)pMT);
+                }
 
                 MethodInfo? method = marshalerType.GetMethod(
                     "GetInstance",
@@ -879,18 +1121,31 @@ namespace System.StubHelpers
                 }
 
                 var getInstance = method.CreateDelegate<Func<string, ICustomMarshaler>>();
-                string cookie = Text.Encoding.UTF8.GetString(new ReadOnlySpan<byte>(pCookie, cCookieBytes));
+                string cookie;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    cookie = Text.Encoding.UTF8.GetString(new ReadOnlySpan<byte>(pCookie, cCookieBytes));
+                }
                 object? result = getInstance(cookie);
                 if (result is null)
                 {
                     throw new ApplicationException(SR.Format(SR.CustomMarshaler_NullReturnForGetInstance, marshalerType.FullName));
                 }
 
-                *pResult = result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = result;
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
     }  // class MngdRefCustomMarshaler
@@ -913,14 +1168,25 @@ namespace System.StubHelpers
 
             public ArrayImplementation(bool isOut) { _isOut = isOut; }
 
-            public override unsafe IntPtr ConvertToNative(object managed, int dwFlags)
+            public override IntPtr ConvertToNative(object managed, int dwFlags)
             {
                 Array array = (Array)managed;
-                byte* pNative = TMarshaler.AllocateSpaceForUnmanaged(array);
+                byte* pNative;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pNative = TMarshaler.AllocateSpaceForUnmanaged(array);
+                }
                 try
                 {
                     if (IsIn(dwFlags))
-                        TMarshaler.ConvertContentsToUnmanaged(array, pNative, array.Length);
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            TMarshaler.ConvertContentsToUnmanaged(array, pNative, array.Length);
+                        }
+                    }
                 }
                 catch
                 {
@@ -931,11 +1197,15 @@ namespace System.StubHelpers
                 return (IntPtr)pNative;
             }
 
-            public override unsafe void ConvertToManaged(object managed, IntPtr native)
+            public override void ConvertToManaged(object managed, IntPtr native)
             {
                 if (!_isOut) return;
                 Array array = (Array)managed;
-                TMarshaler.ConvertContentsToManaged(array, (byte*)native, array.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    TMarshaler.ConvertContentsToManaged(array, (byte*)native, array.Length);
+                }
             }
 
             public override void ClearNative(IntPtr native)
@@ -947,7 +1217,7 @@ namespace System.StubHelpers
 
         private sealed class StringImplementation : AsAnyMarshalerImplementation
         {
-            public override unsafe IntPtr ConvertToNative(object managed, int dwFlags)
+            public override IntPtr ConvertToNative(object managed, int dwFlags)
             {
                 string str = (string)managed;
 
@@ -962,7 +1232,11 @@ namespace System.StubHelpers
 
                 int allocSize = (str.Length + 1) * 2;
                 IntPtr pNative = Marshal.AllocCoTaskMem(allocSize);
-                Buffer.Memmove(ref *(char*)pNative, ref str.GetRawStringData(), (nuint)str.Length + 1);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Buffer.Memmove(ref *(char*)pNative, ref str.GetRawStringData(), (nuint)str.Length + 1);
+                }
 
                 return pNative;
             }
@@ -988,7 +1262,7 @@ namespace System.StubHelpers
                 _isOut = isOut;
             }
 
-            public override unsafe IntPtr ConvertToNative(object managed, int dwFlags)
+            public override IntPtr ConvertToNative(object managed, int dwFlags)
             {
                 // Note that the following call will not throw exception if the type
                 // of managed is not marshalable. That's intentional because we
@@ -999,16 +1273,26 @@ namespace System.StubHelpers
 
                 if (IsIn(dwFlags))
                 {
-                    StubHelpers.LayoutTypeConvertToUnmanaged(managed, (byte*)pNative, ref _cleanupWorkList);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        StubHelpers.LayoutTypeConvertToUnmanaged(managed, (byte*)pNative, ref _cleanupWorkList);
+                    }
                 }
 
                 return pNative;
             }
 
-            public override unsafe void ConvertToManaged(object managed, IntPtr native)
+            public override void ConvertToManaged(object managed, IntPtr native)
             {
                 if (_isOut)
-                    StubHelpers.LayoutTypeConvertToManaged(managed, (byte*)native);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        StubHelpers.LayoutTypeConvertToManaged(managed, (byte*)native);
+                    }
+                }
             }
 
             public override void ClearNative(IntPtr native)
@@ -1028,7 +1312,7 @@ namespace System.StubHelpers
 
             public StringBuilderAnsiImplementation(bool isOut) { _isOut = isOut; }
 
-            public override unsafe IntPtr ConvertToNative(object managed, int dwFlags)
+            public override IntPtr ConvertToNative(object managed, int dwFlags)
             {
                 StringBuilder sb = (StringBuilder)managed;
 
@@ -1059,27 +1343,40 @@ namespace System.StubHelpers
                 IntPtr pNative = Marshal.AllocCoTaskMem(allocSize);
 
                 byte* ptr = (byte*)pNative;
-                *(ptr + allocSize - 3) = 0;
-                *(ptr + allocSize - 2) = 0;
-                *(ptr + allocSize - 1) = 0;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(ptr + allocSize - 3) = 0;
+                    *(ptr + allocSize - 2) = 0;
+                    *(ptr + allocSize - 1) = 0;
+                }
 
                 if (IsIn(dwFlags))
                 {
-                    int len = Marshal.StringToAnsiString(sb.ToString(),
-                        ptr, allocSize,
-                        IsBestFit(dwFlags),
-                        IsThrowOn(dwFlags));
+                    int len;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        len = Marshal.StringToAnsiString(sb.ToString(),
+                            ptr, allocSize,
+                            IsBestFit(dwFlags),
+                            IsThrowOn(dwFlags));
+                    }
                     Debug.Assert(len < allocSize, "Expected a length less than the allocated size");
                 }
 
                 return pNative;
             }
 
-            public override unsafe void ConvertToManaged(object managed, IntPtr native)
+            public override void ConvertToManaged(object managed, IntPtr native)
             {
                 if (!_isOut) return;
-                int length = native == IntPtr.Zero ? 0 : string.strlen((byte*)native);
-                ((StringBuilder)managed).ReplaceBufferAnsiInternal((sbyte*)native, length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    int length = native == IntPtr.Zero ? 0 : string.strlen((byte*)native);
+                    ((StringBuilder)managed).ReplaceBufferAnsiInternal((sbyte*)native, length);
+                }
             }
 
             public override void ClearNative(IntPtr native)
@@ -1095,7 +1392,7 @@ namespace System.StubHelpers
 
             public StringBuilderUnicodeImplementation(bool isOut) { _isOut = isOut; }
 
-            public override unsafe IntPtr ConvertToNative(object managed, int dwFlags)
+            public override IntPtr ConvertToNative(object managed, int dwFlags)
             {
                 StringBuilder sb = (StringBuilder)managed;
 
@@ -1113,26 +1410,38 @@ namespace System.StubHelpers
                 IntPtr pNative = Marshal.AllocCoTaskMem(allocSize);
 
                 byte* ptr = (byte*)pNative;
-                *(ptr + allocSize - 1) = 0;
-                *(ptr + allocSize - 2) = 0;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(ptr + allocSize - 1) = 0;
+                    *(ptr + allocSize - 2) = 0;
+                }
 
                 if (IsIn(dwFlags))
                 {
                     sb.InternalCopy(pNative, length);
 
                     int byteLen = length * 2;
-                    *(ptr + byteLen + 0) = 0;
-                    *(ptr + byteLen + 1) = 0;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *(ptr + byteLen + 0) = 0;
+                        *(ptr + byteLen + 1) = 0;
+                    }
                 }
 
                 return pNative;
             }
 
-            public override unsafe void ConvertToManaged(object managed, IntPtr native)
+            public override void ConvertToManaged(object managed, IntPtr native)
             {
                 if (!_isOut) return;
-                int length = native == IntPtr.Zero ? 0 : string.wcslen((char*)native);
-                ((StringBuilder)managed).ReplaceBufferInternal((char*)native, length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    int length = native == IntPtr.Zero ? 0 : string.wcslen((char*)native);
+                    ((StringBuilder)managed).ReplaceBufferInternal((char*)native, length);
+                }
             }
 
             public override void ClearNative(IntPtr native)
@@ -1265,7 +1574,11 @@ namespace System.StubHelpers
             Span<T> elements = new(ref Unsafe.As<byte, T>(ref MemoryMarshal.GetArrayDataReference(managedArray)), managedArray.Length);
             for (int i = 0; i < length; i++)
             {
-                TSelf.ConvertToManaged(ref elements[i], unmanaged);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    TSelf.ConvertToManaged(ref elements[i], unmanaged);
+                }
                 unmanaged += TSelf.UnmanagedSize;
             }
         }
@@ -1275,7 +1588,11 @@ namespace System.StubHelpers
             Span<T> elements = new(ref Unsafe.As<byte, T>(ref MemoryMarshal.GetArrayDataReference(managedArray)), managedArray.Length);
             for (int i = 0; i < length; i++)
             {
-                TSelf.ConvertToUnmanaged(ref elements[i], unmanaged);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    TSelf.ConvertToUnmanaged(ref elements[i], unmanaged);
+                }
                 unmanaged += TSelf.UnmanagedSize;
             }
         }
@@ -1284,7 +1601,11 @@ namespace System.StubHelpers
         {
             for (int i = 0; i < length; i++)
             {
-                TSelf.Free(unmanaged);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    TSelf.Free(unmanaged);
+                }
                 unmanaged += TSelf.UnmanagedSize;
             }
         }
@@ -1304,7 +1625,11 @@ namespace System.StubHelpers
                     throw new ArgumentException(SR.Argument_StructArrayTooLarge);
                 nuint nativeBytes = elementCount * elementSize;
                 byte* pNative = (byte*)Marshal.AllocCoTaskMem((int)nativeBytes);
-                NativeMemory.Clear(pNative, nativeBytes);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeMemory.Clear(pNative, nativeBytes);
+                }
                 return pNative;
             }
         }
@@ -1341,12 +1666,20 @@ namespace System.StubHelpers
     {
         static unsafe void IArrayMarshaler<T, BlittableArrayMarshaler<T>>.ConvertContentsToUnmanaged(Array managedArray, byte* unmanaged, int length)
         {
-            SpanHelpers.Memmove(ref *unmanaged, ref MemoryMarshal.GetArrayDataReference(managedArray), (nuint)length * (nuint)sizeof(T));
+            // SAFETY: To be audited
+            unsafe
+            {
+                SpanHelpers.Memmove(ref *unmanaged, ref MemoryMarshal.GetArrayDataReference(managedArray), (nuint)length * (nuint)sizeof(T));
+            }
         }
 
         static unsafe void IArrayMarshaler<T, BlittableArrayMarshaler<T>>.ConvertContentsToManaged(Array managedArray, byte* unmanaged, int length)
         {
-            SpanHelpers.Memmove(ref MemoryMarshal.GetArrayDataReference(managedArray), ref *unmanaged, (nuint)length * (nuint)sizeof(T));
+            // SAFETY: To be audited
+            unsafe
+            {
+                SpanHelpers.Memmove(ref MemoryMarshal.GetArrayDataReference(managedArray), ref *unmanaged, (nuint)length * (nuint)sizeof(T));
+            }
         }
 
         static unsafe void IArrayMarshaler<T, BlittableArrayMarshaler<T>>.FreeContents(byte* unmanaged, int length)
@@ -1365,7 +1698,11 @@ namespace System.StubHelpers
                 throw new ArgumentException(SR.Argument_StructArrayTooLarge);
             nuint nativeBytes = elementCount * elementSize;
             byte* pNative = (byte*)Marshal.AllocCoTaskMem((int)nativeBytes);
-            NativeMemory.Clear(pNative, nativeBytes);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeMemory.Clear(pNative, nativeBytes);
+            }
 
             return pNative;
         }
@@ -1379,21 +1716,33 @@ namespace System.StubHelpers
         }
     }
 
-    internal sealed unsafe class StructureMarshaler<T> : IArrayElementMarshaler<T, StructureMarshaler<T>> where T : notnull
+    internal sealed class StructureMarshaler<T> : IArrayElementMarshaler<T, StructureMarshaler<T>> where T : notnull
     {
         static unsafe void IArrayElementMarshaler<T, StructureMarshaler<T>>.ConvertToManaged(ref T managed, byte* unmanaged)
         {
-            ConvertToManaged(ref managed, unmanaged, ref Unsafe.NullRef<CleanupWorkListElement?>());
+            // SAFETY: To be audited
+            unsafe
+            {
+                ConvertToManaged(ref managed, unmanaged, ref Unsafe.NullRef<CleanupWorkListElement?>());
+            }
         }
 
         static unsafe void IArrayElementMarshaler<T, StructureMarshaler<T>>.ConvertToUnmanaged(ref T managed, byte* unmanaged)
         {
-            ConvertToUnmanaged(ref managed, unmanaged, ref Unsafe.NullRef<CleanupWorkListElement?>());
+            // SAFETY: To be audited
+            unsafe
+            {
+                ConvertToUnmanaged(ref managed, unmanaged, ref Unsafe.NullRef<CleanupWorkListElement?>());
+            }
         }
 
         static unsafe void IArrayElementMarshaler<T, StructureMarshaler<T>>.Free(byte* unmanaged)
         {
-            Free(ref Unsafe.NullRef<T>(), unmanaged, ref Unsafe.NullRef<CleanupWorkListElement?>());
+            // SAFETY: To be audited
+            unsafe
+            {
+                Free(ref Unsafe.NullRef<T>(), unmanaged, ref Unsafe.NullRef<CleanupWorkListElement?>());
+            }
         }
 
         static nuint IArrayElementMarshaler<T, StructureMarshaler<T>>.UnmanagedSize => (nuint)UnmanagedSize;
@@ -1426,46 +1775,68 @@ namespace System.StubHelpers
         {
             Debug.Assert(typeof(T).IsValueType, "StructureMarshaler can only be used for value types");
             RuntimeType type = (RuntimeType)typeof(T);
-            bool hasLayout = Marshal.HasLayout(new QCallTypeHandle(ref type), out bool isBlittable, out int _);
+            bool isBlittable;
+            bool hasLayout;
+            // SAFETY: To be audited
+            unsafe
+            {
+                hasLayout = Marshal.HasLayout(new QCallTypeHandle(ref type), out isBlittable, out int _);
+            }
             Debug.Assert(hasLayout, "Non-layout classes should not use the layout class marshaler.");
             Debug.Assert(isBlittable, "Non-blittable structs should have a custom IL body generated with the marshaling logic.");
         }
 
         [Intrinsic]
-        private static void ConvertToUnmanagedCore(ref T managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
+        private static unsafe void ConvertToUnmanagedCore(ref T managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
         {
             Validate();
-            SpanHelpers.Memmove(ref *unmanaged, ref Unsafe.As<T, byte>(ref managed), (nuint)sizeof(T));
+            // SAFETY: To be audited
+            unsafe
+            {
+                SpanHelpers.Memmove(ref *unmanaged, ref Unsafe.As<T, byte>(ref managed), (nuint)sizeof(T));
+            }
         }
 
-        public static void ConvertToUnmanaged(ref T managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
+        public static unsafe void ConvertToUnmanaged(ref T managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
         {
             try
             {
-                NativeMemory.Clear(unmanaged, (nuint)UnmanagedSize);
-                ConvertToUnmanagedCore(ref managed, unmanaged, ref cleanupWorkList);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeMemory.Clear(unmanaged, (nuint)UnmanagedSize);
+                    ConvertToUnmanagedCore(ref managed, unmanaged, ref cleanupWorkList);
+                }
             }
             catch (Exception)
             {
                 // If Free throws an exception (which it shouldn't as it can leak)
                 // let that exception supercede the exception from ConvertToUnmanagedCore.
-                Free(ref managed, unmanaged, ref cleanupWorkList);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Free(ref managed, unmanaged, ref cleanupWorkList);
+                }
                 throw;
             }
         }
 
         [Intrinsic]
-        public static void ConvertToManaged(ref T managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
+        public static unsafe void ConvertToManaged(ref T managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
         {
             Validate();
-            SpanHelpers.Memmove(ref Unsafe.As<T, byte>(ref managed), ref *unmanaged, (nuint)sizeof(T));
+            // SAFETY: To be audited
+            unsafe
+            {
+                SpanHelpers.Memmove(ref Unsafe.As<T, byte>(ref managed), ref *unmanaged, (nuint)sizeof(T));
+            }
         }
 
         // This is the managed fallback body for an intrinsic. The unused parameters are used by
         // the intrinsic expansion.
 #pragma warning disable IDE0060 // Remove unused parameter
         [Intrinsic]
-        private static void FreeCore(ref T managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
+        private static unsafe void FreeCore(ref T managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
         {
             Validate();
 
@@ -1473,26 +1844,30 @@ namespace System.StubHelpers
         }
 #pragma warning restore IDE0060 // Remove unused parameter
 
-        public static void Free(ref T managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
+        public static unsafe void Free(ref T managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
         {
             if (unmanaged != null)
             {
-                FreeCore(ref managed, unmanaged, ref cleanupWorkList);
-                NativeMemory.Clear(unmanaged, (nuint)UnmanagedSize);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FreeCore(ref managed, unmanaged, ref cleanupWorkList);
+                    NativeMemory.Clear(unmanaged, (nuint)UnmanagedSize);
+                }
             }
         }
     }
 
-    internal sealed unsafe class LayoutClassMarshaler<T> : IArrayElementMarshaler<T, LayoutClassMarshaler<T>> where T : notnull
+    internal sealed class LayoutClassMarshaler<T> : IArrayElementMarshaler<T, LayoutClassMarshaler<T>> where T : notnull
     {
         // We use a nested Methods class with properties that unwrap the TypeInitializationException
         // to ensure that users see a TypeLoadException if the type has a recursive native layout.
         // This also ensures that we don't leak internal implementation details about how we generate marshalling stubs.
         private static class Methods
         {
-            private static readonly delegate*<ref byte, byte*, ref CleanupWorkListElement?, void> _convertToUnmanaged;
-            private static readonly delegate*<ref byte, byte*, ref CleanupWorkListElement?, void> _convertToManaged;
-            private static readonly delegate*<ref byte, byte*, ref CleanupWorkListElement?, void> _free;
+            private static readonly unsafe delegate*<ref byte, byte*, ref CleanupWorkListElement?, void> _convertToUnmanaged;
+            private static readonly unsafe delegate*<ref byte, byte*, ref CleanupWorkListElement?, void> _convertToManaged;
+            private static readonly unsafe delegate*<ref byte, byte*, ref CleanupWorkListElement?, void> _free;
 
             private static readonly nuint s_unmanagedSize;
 
@@ -1500,51 +1875,108 @@ namespace System.StubHelpers
             static Methods()
             {
                 RuntimeTypeHandle th = typeof(T).TypeHandle;
-                bool hasLayout = Marshal.HasLayout(new QCallTypeHandle(ref th), out bool isBlittable, out int nativeSize);
+                bool isBlittable;
+                int nativeSize;
+                bool hasLayout;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    hasLayout = Marshal.HasLayout(new QCallTypeHandle(ref th), out isBlittable, out nativeSize);
+                }
                 Debug.Assert(hasLayout, "Non-layout classes should not use the layout class marshaler.");
                 s_unmanagedSize = (nuint)nativeSize;
                 if (isBlittable)
                 {
-                    _convertToUnmanaged = &BlittableConvertToUnmanaged;
-                    _convertToManaged = &BlittableConvertToManaged;
-                    _free = &BlittableFree;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _convertToUnmanaged = &BlittableConvertToUnmanaged;
+                        _convertToManaged = &BlittableConvertToManaged;
+                        _free = &BlittableFree;
+                    }
                 }
                 else
                 {
-                    StubHelpers.CreateLayoutClassMarshalStubs(new QCallTypeHandle(ref th), out _convertToUnmanaged, out _convertToManaged, out _free);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        StubHelpers.CreateLayoutClassMarshalStubs(new QCallTypeHandle(ref th), out _convertToUnmanaged, out _convertToManaged, out _free);
+                    }
                 }
             }
 #pragma warning restore CA1810
 
-            private static void BlittableConvertToUnmanaged(ref byte managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
+            private static unsafe void BlittableConvertToUnmanaged(ref byte managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
             {
-                SpanHelpers.Memmove(ref *unmanaged, ref managed, s_unmanagedSize);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SpanHelpers.Memmove(ref *unmanaged, ref managed, s_unmanagedSize);
+                }
             }
 
-            private static void BlittableConvertToManaged(ref byte managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
+            private static unsafe void BlittableConvertToManaged(ref byte managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
             {
-                SpanHelpers.Memmove(ref managed, ref *unmanaged, s_unmanagedSize);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SpanHelpers.Memmove(ref managed, ref *unmanaged, s_unmanagedSize);
+                }
             }
 
-            private static void BlittableFree(ref byte managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
+            private static unsafe void BlittableFree(ref byte managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
             {
                 // Nothing to do for blittable types.
             }
 
-            internal static delegate*<ref byte, byte*, ref CleanupWorkListElement?, void> ConvertToUnmanaged => _convertToUnmanaged;
+            internal static unsafe delegate*<ref byte, byte*, ref CleanupWorkListElement?, void> ConvertToUnmanaged
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return _convertToUnmanaged;
+                    }
+                }
+            }
 
-            internal static delegate*<ref byte, byte*, ref CleanupWorkListElement?, void> ConvertToManaged => _convertToManaged;
+            internal static unsafe delegate*<ref byte, byte*, ref CleanupWorkListElement?, void> ConvertToManaged
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return _convertToManaged;
+                    }
+                }
+            }
 
-            internal static delegate*<ref byte, byte*, ref CleanupWorkListElement?, void> Free => _free;
+            internal static unsafe delegate*<ref byte, byte*, ref CleanupWorkListElement?, void> Free
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return _free;
+                    }
+                }
+            }
 
             internal static nuint UnmanagedSize => s_unmanagedSize;
         }
 
-        private static void ConvertToUnmanagedCore(T managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
+        private static unsafe void ConvertToUnmanagedCore(T managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
         {
             try
             {
-                CallConvertToUnmanaged(ref managed.GetRawData(), unmanaged, ref cleanupWorkList);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    CallConvertToUnmanaged(ref managed.GetRawData(), unmanaged, ref cleanupWorkList);
+                }
             }
             catch (TypeInitializationException ex)
             {
@@ -1552,33 +1984,49 @@ namespace System.StubHelpers
             }
 
             [MethodImpl(MethodImplOptions.NoInlining)]
-            static void CallConvertToUnmanaged(ref byte managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
+            static unsafe void CallConvertToUnmanaged(ref byte managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
             {
-                Methods.ConvertToUnmanaged(ref managed, unmanaged, ref cleanupWorkList);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Methods.ConvertToUnmanaged(ref managed, unmanaged, ref cleanupWorkList);
+                }
             }
         }
 
-        public static void ConvertToUnmanaged(T managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
+        public static unsafe void ConvertToUnmanaged(T managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
         {
             try
             {
-                NativeMemory.Clear(unmanaged, UnmanagedSize);
-                ConvertToUnmanagedCore(managed, unmanaged, ref cleanupWorkList);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeMemory.Clear(unmanaged, UnmanagedSize);
+                    ConvertToUnmanagedCore(managed, unmanaged, ref cleanupWorkList);
+                }
             }
             catch (Exception)
             {
                 // If Free throws an exception (which it shouldn't as it can leak)
                 // let that exception supercede the exception from ConvertToUnmanagedCore.
-                Free(managed, unmanaged, ref cleanupWorkList);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Free(managed, unmanaged, ref cleanupWorkList);
+                }
                 throw;
             }
         }
 
-        public static void ConvertToManaged(T managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
+        public static unsafe void ConvertToManaged(T managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
         {
             try
             {
-                CallConvertToManaged(ref managed.GetRawData(), unmanaged, ref cleanupWorkList);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    CallConvertToManaged(ref managed.GetRawData(), unmanaged, ref cleanupWorkList);
+                }
             }
             catch (TypeInitializationException ex)
             {
@@ -1586,17 +2034,25 @@ namespace System.StubHelpers
             }
 
             [MethodImpl(MethodImplOptions.NoInlining)]
-            static void CallConvertToManaged(ref byte managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
+            static unsafe void CallConvertToManaged(ref byte managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
             {
-                Methods.ConvertToManaged(ref managed, unmanaged, ref cleanupWorkList);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Methods.ConvertToManaged(ref managed, unmanaged, ref cleanupWorkList);
+                }
             }
         }
 
-        private static void FreeCore(T? managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
+        private static unsafe void FreeCore(T? managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
         {
             try
             {
-                CallFree(managed, unmanaged, ref cleanupWorkList);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    CallFree(managed, unmanaged, ref cleanupWorkList);
+                }
             }
             catch (TypeInitializationException ex)
             {
@@ -1604,24 +2060,36 @@ namespace System.StubHelpers
             }
 
             [MethodImpl(MethodImplOptions.NoInlining)]
-            static void CallFree(T? managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
+            static unsafe void CallFree(T? managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
             {
                 if (managed is null)
                 {
-                    Methods.Free(ref Unsafe.NullRef<byte>(), unmanaged, ref cleanupWorkList);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Methods.Free(ref Unsafe.NullRef<byte>(), unmanaged, ref cleanupWorkList);
+                    }
                 }
                 else
                 {
-                    Methods.Free(ref managed.GetRawData(), unmanaged, ref cleanupWorkList);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Methods.Free(ref managed.GetRawData(), unmanaged, ref cleanupWorkList);
+                    }
                 }
             }
         }
-        public static void Free(T? managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
+        public static unsafe void Free(T? managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
         {
             if (unmanaged != null)
             {
-                FreeCore(managed, unmanaged, ref cleanupWorkList);
-                NativeMemory.Clear(unmanaged, UnmanagedSize);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FreeCore(managed, unmanaged, ref cleanupWorkList);
+                    NativeMemory.Clear(unmanaged, UnmanagedSize);
+                }
             }
         }
 
@@ -1645,50 +2113,78 @@ namespace System.StubHelpers
 
         static unsafe void IArrayElementMarshaler<T, LayoutClassMarshaler<T>>.ConvertToManaged(ref T managed, byte* unmanaged)
         {
-            ConvertToManaged(managed, unmanaged, ref Unsafe.NullRef<CleanupWorkListElement?>());
+            // SAFETY: To be audited
+            unsafe
+            {
+                ConvertToManaged(managed, unmanaged, ref Unsafe.NullRef<CleanupWorkListElement?>());
+            }
         }
 
         static unsafe void IArrayElementMarshaler<T, LayoutClassMarshaler<T>>.ConvertToUnmanaged(ref T managed, byte* unmanaged)
         {
-            ConvertToUnmanaged(managed, unmanaged, ref Unsafe.NullRef<CleanupWorkListElement?>());
+            // SAFETY: To be audited
+            unsafe
+            {
+                ConvertToUnmanaged(managed, unmanaged, ref Unsafe.NullRef<CleanupWorkListElement?>());
+            }
         }
 
         static unsafe void IArrayElementMarshaler<T, LayoutClassMarshaler<T>>.Free(byte* unmanaged)
         {
-            Free(default, unmanaged, ref Unsafe.NullRef<CleanupWorkListElement?>());
+            // SAFETY: To be audited
+            unsafe
+            {
+                Free(default, unmanaged, ref Unsafe.NullRef<CleanupWorkListElement?>());
+            }
         }
 
         static nuint IArrayElementMarshaler<T, LayoutClassMarshaler<T>>.UnmanagedSize => UnmanagedSize;
     }
 
     // Marshaller for layout classes and boxed structs.
-    internal static unsafe class BoxedLayoutTypeMarshaler<T> where T : notnull
+    internal static class BoxedLayoutTypeMarshaler<T> where T : notnull
     {
-        public static void ConvertToUnmanaged(object managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
+        public static unsafe void ConvertToUnmanaged(object managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
         {
             if (typeof(T).IsValueType)
             {
-                StructureMarshaler<T>.ConvertToUnmanaged(ref Unsafe.As<byte, T>(ref managed.GetRawData()), unmanaged, ref cleanupWorkList);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    StructureMarshaler<T>.ConvertToUnmanaged(ref Unsafe.As<byte, T>(ref managed.GetRawData()), unmanaged, ref cleanupWorkList);
+                }
             }
             else
             {
-                LayoutClassMarshaler<T>.ConvertToUnmanaged(Unsafe.As<object, T>(ref managed), unmanaged, ref cleanupWorkList);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    LayoutClassMarshaler<T>.ConvertToUnmanaged(Unsafe.As<object, T>(ref managed), unmanaged, ref cleanupWorkList);
+                }
             }
         }
 
-        public static void ConvertToManaged(object managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
+        public static unsafe void ConvertToManaged(object managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
         {
             if (typeof(T).IsValueType)
             {
-                StructureMarshaler<T>.ConvertToManaged(ref Unsafe.As<byte, T>(ref managed.GetRawData()), unmanaged, ref cleanupWorkList);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    StructureMarshaler<T>.ConvertToManaged(ref Unsafe.As<byte, T>(ref managed.GetRawData()), unmanaged, ref cleanupWorkList);
+                }
             }
             else
             {
-                LayoutClassMarshaler<T>.ConvertToManaged(Unsafe.As<object, T>(ref managed), unmanaged, ref cleanupWorkList);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    LayoutClassMarshaler<T>.ConvertToManaged(Unsafe.As<object, T>(ref managed), unmanaged, ref cleanupWorkList);
+                }
             }
         }
 
-        public static void Free(object? managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
+        public static unsafe void Free(object? managed, byte* unmanaged, ref CleanupWorkListElement? cleanupWorkList)
         {
             if (typeof(T).IsValueType)
             {
@@ -1699,11 +2195,19 @@ namespace System.StubHelpers
                     managedRef = ref managed.GetRawData();
                 }
 
-                StructureMarshaler<T>.Free(ref Unsafe.As<byte, T>(ref managedRef), unmanaged, ref cleanupWorkList);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    StructureMarshaler<T>.Free(ref Unsafe.As<byte, T>(ref managedRef), unmanaged, ref cleanupWorkList);
+                }
             }
             else
             {
-                LayoutClassMarshaler<T>.Free(Unsafe.As<object?, T?>(ref managed), unmanaged, ref cleanupWorkList);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    LayoutClassMarshaler<T>.Free(Unsafe.As<object?, T?>(ref managed), unmanaged, ref cleanupWorkList);
+                }
             }
         }
     }
@@ -1714,12 +2218,20 @@ namespace System.StubHelpers
         private const ushort VARIANT_FALSE = 0;
         public static unsafe void ConvertToUnmanaged(ref bool managed, byte* unmanaged)
         {
-            *(ushort*)unmanaged = managed ? VARIANT_TRUE : VARIANT_FALSE;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *(ushort*)unmanaged = managed ? VARIANT_TRUE : VARIANT_FALSE;
+            }
         }
 
         public static unsafe void ConvertToManaged(ref bool managed, byte* unmanaged)
         {
-            managed = (*(ushort*)unmanaged) != VARIANT_FALSE;
+            // SAFETY: To be audited
+            unsafe
+            {
+                managed = (*(ushort*)unmanaged) != VARIANT_FALSE;
+            }
         }
 
         public static unsafe void Free(byte* unmanaged)
@@ -1736,12 +2248,21 @@ namespace System.StubHelpers
         public static unsafe void ConvertToUnmanaged(ref bool managed, byte* unmanaged)
         {
             TUnmanaged value = managed ? TUnmanaged.One : TUnmanaged.Zero;
-            Unsafe.WriteUnaligned(unmanaged, value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Unsafe.WriteUnaligned(unmanaged, value);
+            }
         }
 
         public static unsafe void ConvertToManaged(ref bool managed, byte* unmanaged)
         {
-            TUnmanaged value = Unsafe.ReadUnaligned<TUnmanaged>(unmanaged);
+            TUnmanaged value;
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = Unsafe.ReadUnaligned<TUnmanaged>(unmanaged);
+            }
             managed = !value.Equals(TUnmanaged.Zero);
         }
 
@@ -1751,7 +2272,7 @@ namespace System.StubHelpers
             // Nothing to free for boolean values.
         }
 
-        static unsafe nuint IArrayElementMarshaler<bool, BoolMarshaler<TUnmanaged>>.UnmanagedSize => (nuint)sizeof(TUnmanaged);
+        static nuint IArrayElementMarshaler<bool, BoolMarshaler<TUnmanaged>>.UnmanagedSize => (nuint)sizeof(TUnmanaged);
     }
 
     internal sealed class LPWSTRMarshaler : IArrayElementMarshaler<string?, LPWSTRMarshaler>
@@ -1767,33 +2288,51 @@ namespace System.StubHelpers
                 string.InternalCopy(managed, native, allocSize);
             }
 
-            *(IntPtr*)unmanaged = native;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *(IntPtr*)unmanaged = native;
+            }
         }
 
         public static unsafe void ConvertToManaged(ref string? managed, byte* unmanaged)
         {
-            IntPtr native = *(IntPtr*)unmanaged;
+            IntPtr native;
+            // SAFETY: To be audited
+            unsafe
+            {
+                native = *(IntPtr*)unmanaged;
+            }
             if (native == IntPtr.Zero)
             {
                 managed = null;
             }
             else
             {
-                StubHelpers.CheckStringLength((uint)string.wcslen((char*)native));
-                managed = new string((char*)native);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    StubHelpers.CheckStringLength((uint)string.wcslen((char*)native));
+                    managed = new string((char*)native);
+                }
             }
         }
 
         public static unsafe void Free(byte* unmanaged)
         {
-            IntPtr pNativeHome = *(IntPtr*)unmanaged;
+            IntPtr pNativeHome;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pNativeHome = *(IntPtr*)unmanaged;
+            }
             if (pNativeHome != IntPtr.Zero)
             {
                 Marshal.FreeCoTaskMem(pNativeHome);
             }
         }
 
-        static unsafe nuint IArrayElementMarshaler<string?, LPWSTRMarshaler>.UnmanagedSize => (nuint)sizeof(IntPtr);
+        static nuint IArrayElementMarshaler<string?, LPWSTRMarshaler>.UnmanagedSize => (nuint)sizeof(IntPtr);
     }
 
     internal sealed class AnsiCharArrayMarshaler<TBestFit, TThrowOnUnmappable, TFixedBuffer> : IArrayMarshaler<char, AnsiCharArrayMarshaler<TBestFit, TThrowOnUnmappable, TFixedBuffer>>
@@ -1810,15 +2349,20 @@ namespace System.StubHelpers
 #if TARGET_WINDOWS
                 uint flags = TBestFit.Enabled ? 0 : Interop.Kernel32.WC_NO_BEST_FIT_CHARS;
                 Interop.BOOL defaultCharUsed = Interop.BOOL.FALSE;
-                int result = Interop.Kernel32.WideCharToMultiByte(
-                    Interop.Kernel32.CP_ACP,
-                    flags,
-                    pChars,
-                    length,
-                    unmanaged,
-                    byteCapacity,
-                    null,
-                    TThrowOnUnmappable.Enabled ? &defaultCharUsed : null);
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Kernel32.WideCharToMultiByte(
+                        Interop.Kernel32.CP_ACP,
+                        flags,
+                        pChars,
+                        length,
+                        unmanaged,
+                        byteCapacity,
+                        null,
+                        TThrowOnUnmappable.Enabled ? &defaultCharUsed : null);
+                }
 
                 if (result == 0 && length > 0)
                 {
@@ -1830,7 +2374,11 @@ namespace System.StubHelpers
                     throw new ArgumentException(SR.Interop_Marshal_Unmappable_Char);
                 }
 #else
-                Encoding.UTF8.GetBytes(pChars, length, unmanaged, byteCapacity);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Encoding.UTF8.GetBytes(pChars, length, unmanaged, byteCapacity);
+                }
 #endif
             }
 
@@ -1843,20 +2391,29 @@ namespace System.StubHelpers
             {
                 char* pChars = (char*)pCharBytes;
 #if TARGET_WINDOWS
-                int result = Interop.Kernel32.MultiByteToWideChar(
-                    Interop.Kernel32.CP_ACP,
-                    Interop.Kernel32.MB_PRECOMPOSED,
-                    unmanaged,
-                    length,
-                    pChars,
-                    length);
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Kernel32.MultiByteToWideChar(
+                        Interop.Kernel32.CP_ACP,
+                        Interop.Kernel32.MB_PRECOMPOSED,
+                        unmanaged,
+                        length,
+                        pChars,
+                        length);
+                }
 
                 if (result == 0 && length > 0)
                 {
                     Marshal.ThrowExceptionForHR(Marshal.GetHRForLastWin32Error());
                 }
 #else
-                Encoding.UTF8.GetChars(unmanaged, length, pChars, length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Encoding.UTF8.GetChars(unmanaged, length, pChars, length);
+                }
 #endif
             }
         }
@@ -1874,7 +2431,11 @@ namespace System.StubHelpers
 
             int allocSize = GetNativeBufferSize(managedArray.Length);
             byte* pNative = (byte*)Marshal.AllocCoTaskMem(allocSize);
-            NativeMemory.Clear(pNative, (nuint)allocSize);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeMemory.Clear(pNative, (nuint)allocSize);
+            }
             return pNative;
         }
 
@@ -1899,48 +2460,74 @@ namespace System.StubHelpers
         public static unsafe void ConvertToUnmanaged(ref string? managed, byte* unmanaged)
         {
             int flags = (TBestFit.Enabled ? 0xFF : 0) | (TThrowOnUnmappable.Enabled ? 0xFF00 : 0);
-            *(IntPtr*)unmanaged = CSTRMarshaler.ConvertToNative(flags, managed, IntPtr.Zero);
+            // SAFETY: To be audited
+            unsafe
+            {
+                *(IntPtr*)unmanaged = CSTRMarshaler.ConvertToNative(flags, managed, IntPtr.Zero);
+            }
         }
 
         public static unsafe void ConvertToManaged(ref string? managed, byte* unmanaged)
         {
-            managed = CSTRMarshaler.ConvertToManaged(*(IntPtr*)unmanaged);
+            // SAFETY: To be audited
+            unsafe
+            {
+                managed = CSTRMarshaler.ConvertToManaged(*(IntPtr*)unmanaged);
+            }
         }
 
         public static unsafe void Free(byte* unmanaged)
         {
-            IntPtr ptr = *(IntPtr*)unmanaged;
+            IntPtr ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = *(IntPtr*)unmanaged;
+            }
             if (ptr != IntPtr.Zero)
             {
                 Marshal.FreeCoTaskMem(ptr);
             }
         }
 
-        static unsafe nuint IArrayElementMarshaler<string?, LPSTRArrayElementMarshaler<TBestFit, TThrowOnUnmappable>>.UnmanagedSize => (nuint)sizeof(IntPtr);
+        static nuint IArrayElementMarshaler<string?, LPSTRArrayElementMarshaler<TBestFit, TThrowOnUnmappable>>.UnmanagedSize => (nuint)sizeof(IntPtr);
     }
 
     internal sealed class BSTRArrayElementMarshaler : IArrayElementMarshaler<string?, BSTRArrayElementMarshaler>
     {
         public static unsafe void ConvertToUnmanaged(ref string? managed, byte* unmanaged)
         {
-            *(IntPtr*)unmanaged = BSTRMarshaler.ConvertToNative(managed, IntPtr.Zero);
+            // SAFETY: To be audited
+            unsafe
+            {
+                *(IntPtr*)unmanaged = BSTRMarshaler.ConvertToNative(managed, IntPtr.Zero);
+            }
         }
 
         public static unsafe void ConvertToManaged(ref string? managed, byte* unmanaged)
         {
-            managed = BSTRMarshaler.ConvertToManaged(*(IntPtr*)unmanaged);
+            // SAFETY: To be audited
+            unsafe
+            {
+                managed = BSTRMarshaler.ConvertToManaged(*(IntPtr*)unmanaged);
+            }
         }
 
         public static unsafe void Free(byte* unmanaged)
         {
-            IntPtr bstr = *(IntPtr*)unmanaged;
+            IntPtr bstr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                bstr = *(IntPtr*)unmanaged;
+            }
             if (bstr != IntPtr.Zero)
             {
                 BSTRMarshaler.ClearNative(bstr);
             }
         }
 
-        static unsafe nuint IArrayElementMarshaler<string?, BSTRArrayElementMarshaler>.UnmanagedSize => (nuint)sizeof(IntPtr);
+        static nuint IArrayElementMarshaler<string?, BSTRArrayElementMarshaler>.UnmanagedSize => (nuint)sizeof(IntPtr);
     }
 
 #if FEATURE_COMINTEROP
@@ -1948,19 +2535,27 @@ namespace System.StubHelpers
     {
         public static unsafe void ConvertToUnmanaged(ref decimal managed, byte* unmanaged)
         {
-            *(Currency*)unmanaged = new Currency(managed);
+            // SAFETY: To be audited
+            unsafe
+            {
+                *(Currency*)unmanaged = new Currency(managed);
+            }
         }
 
         public static unsafe void ConvertToManaged(ref decimal managed, byte* unmanaged)
         {
-            managed = new decimal(*(Currency*)unmanaged);
+            // SAFETY: To be audited
+            unsafe
+            {
+                managed = new decimal(*(Currency*)unmanaged);
+            }
         }
 
         public static unsafe void Free(byte* unmanaged)
         {
         }
 
-        static unsafe nuint IArrayElementMarshaler<decimal, CurrencyArrayElementMarshaler>.UnmanagedSize => (nuint)sizeof(Currency);
+        static nuint IArrayElementMarshaler<decimal, CurrencyArrayElementMarshaler>.UnmanagedSize => (nuint)sizeof(Currency);
     }
 
     [SupportedOSPlatform("windows")]
@@ -1971,21 +2566,38 @@ namespace System.StubHelpers
         {
             if (managed is null)
             {
-                *(IntPtr*)unmanaged = IntPtr.Zero;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(IntPtr*)unmanaged = IntPtr.Zero;
+                }
             }
             else if (TIsDispatch.Enabled)
             {
-                *(IntPtr*)unmanaged = Marshal.GetIDispatchForObject(managed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(IntPtr*)unmanaged = Marshal.GetIDispatchForObject(managed);
+                }
             }
             else
             {
-                *(IntPtr*)unmanaged = Marshal.GetIUnknownForObject(managed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(IntPtr*)unmanaged = Marshal.GetIUnknownForObject(managed);
+                }
             }
         }
 
         public static unsafe void ConvertToManaged(ref object? managed, byte* unmanaged)
         {
-            IntPtr pUnk = *(IntPtr*)unmanaged;
+            IntPtr pUnk;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pUnk = *(IntPtr*)unmanaged;
+            }
             if (pUnk == IntPtr.Zero)
             {
                 managed = null;
@@ -1998,14 +2610,19 @@ namespace System.StubHelpers
 
         public static unsafe void Free(byte* unmanaged)
         {
-            IntPtr pUnk = *(IntPtr*)unmanaged;
+            IntPtr pUnk;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pUnk = *(IntPtr*)unmanaged;
+            }
             if (pUnk != IntPtr.Zero)
             {
                 Marshal.Release(pUnk);
             }
         }
 
-        static unsafe nuint IArrayElementMarshaler<object?, InterfaceArrayElementMarshaler<TIsDispatch>>.UnmanagedSize => (nuint)sizeof(IntPtr);
+        static nuint IArrayElementMarshaler<object?, InterfaceArrayElementMarshaler<TIsDispatch>>.UnmanagedSize => (nuint)sizeof(IntPtr);
     }
 
     [SupportedOSPlatform("windows")]
@@ -2016,17 +2633,30 @@ namespace System.StubHelpers
         {
             if (managed is null)
             {
-                *(IntPtr*)unmanaged = IntPtr.Zero;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(IntPtr*)unmanaged = IntPtr.Zero;
+                }
             }
             else
             {
-                *(IntPtr*)unmanaged = Marshal.GetComInterfaceForObject(managed, typeof(T));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(IntPtr*)unmanaged = Marshal.GetComInterfaceForObject(managed, typeof(T));
+                }
             }
         }
 
         public static unsafe void ConvertToManaged(ref T? managed, byte* unmanaged)
         {
-            IntPtr pUnk = *(IntPtr*)unmanaged;
+            IntPtr pUnk;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pUnk = *(IntPtr*)unmanaged;
+            }
             if (pUnk == IntPtr.Zero)
             {
                 managed = null;
@@ -2039,14 +2669,19 @@ namespace System.StubHelpers
 
         public static unsafe void Free(byte* unmanaged)
         {
-            IntPtr pUnk = *(IntPtr*)unmanaged;
+            IntPtr pUnk;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pUnk = *(IntPtr*)unmanaged;
+            }
             if (pUnk != IntPtr.Zero)
             {
                 Marshal.Release(pUnk);
             }
         }
 
-        static unsafe nuint IArrayElementMarshaler<T?, TypedInterfaceArrayElementMarshaler<T>>.UnmanagedSize => (nuint)sizeof(IntPtr);
+        static nuint IArrayElementMarshaler<T?, TypedInterfaceArrayElementMarshaler<T>>.UnmanagedSize => (nuint)sizeof(IntPtr);
     }
 
     [SupportedOSPlatform("windows")]
@@ -2058,17 +2693,30 @@ namespace System.StubHelpers
         {
             if (managed is null)
             {
-                *(IntPtr*)unmanaged = IntPtr.Zero;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(IntPtr*)unmanaged = IntPtr.Zero;
+                }
             }
             else
             {
-                *(IntPtr*)unmanaged = Marshal.GetComInterfaceForObject(managed, typeof(TInterface));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(IntPtr*)unmanaged = Marshal.GetComInterfaceForObject(managed, typeof(TInterface));
+                }
             }
         }
 
         public static unsafe void ConvertToManaged(ref TArrayElement? managed, byte* unmanaged)
         {
-            IntPtr pUnk = *(IntPtr*)unmanaged;
+            IntPtr pUnk;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pUnk = *(IntPtr*)unmanaged;
+            }
             if (pUnk == IntPtr.Zero)
             {
                 managed = null;
@@ -2081,14 +2729,19 @@ namespace System.StubHelpers
 
         public static unsafe void Free(byte* unmanaged)
         {
-            IntPtr pUnk = *(IntPtr*)unmanaged;
+            IntPtr pUnk;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pUnk = *(IntPtr*)unmanaged;
+            }
             if (pUnk != IntPtr.Zero)
             {
                 Marshal.Release(pUnk);
             }
         }
 
-        static unsafe nuint IArrayElementMarshaler<TArrayElement?, TypedClassInterfaceArrayElementMarshaler<TArrayElement, TInterface>>.UnmanagedSize => (nuint)sizeof(IntPtr);
+        static nuint IArrayElementMarshaler<TArrayElement?, TypedClassInterfaceArrayElementMarshaler<TArrayElement, TInterface>>.UnmanagedSize => (nuint)sizeof(IntPtr);
     }
 
     [SupportedOSPlatform("windows")]
@@ -2100,21 +2753,38 @@ namespace System.StubHelpers
         {
             if (managed is null)
             {
-                *(IntPtr*)unmanaged = IntPtr.Zero;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(IntPtr*)unmanaged = IntPtr.Zero;
+                }
             }
             else if (TIsDispatch.Enabled)
             {
-                *(IntPtr*)unmanaged = Marshal.GetIDispatchForObject(managed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(IntPtr*)unmanaged = Marshal.GetIDispatchForObject(managed);
+                }
             }
             else
             {
-                *(IntPtr*)unmanaged = Marshal.GetIUnknownForObject(managed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(IntPtr*)unmanaged = Marshal.GetIUnknownForObject(managed);
+                }
             }
         }
 
         public static unsafe void ConvertToManaged(ref TArrayElement? managed, byte* unmanaged)
         {
-            IntPtr pUnk = *(IntPtr*)unmanaged;
+            IntPtr pUnk;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pUnk = *(IntPtr*)unmanaged;
+            }
             if (pUnk == IntPtr.Zero)
             {
                 managed = null;
@@ -2127,14 +2797,19 @@ namespace System.StubHelpers
 
         public static unsafe void Free(byte* unmanaged)
         {
-            IntPtr pUnk = *(IntPtr*)unmanaged;
+            IntPtr pUnk;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pUnk = *(IntPtr*)unmanaged;
+            }
             if (pUnk != IntPtr.Zero)
             {
                 Marshal.Release(pUnk);
             }
         }
 
-        static unsafe nuint IArrayElementMarshaler<TArrayElement?, TypedClassArrayElementMarshaler<TArrayElement, TIsDispatch>>.UnmanagedSize => (nuint)sizeof(IntPtr);
+        static nuint IArrayElementMarshaler<TArrayElement?, TypedClassArrayElementMarshaler<TArrayElement, TIsDispatch>>.UnmanagedSize => (nuint)sizeof(IntPtr);
     }
 
     internal sealed class VariantArrayElementMarshaler<TNativeDataValid> : IArrayElementMarshaler<object?, VariantArrayElementMarshaler<TNativeDataValid>>
@@ -2146,7 +2821,11 @@ namespace System.StubHelpers
             {
                 // Native buffer is uninitialized — zero it so ConvertToNative
                 // doesn't see garbage VT_BYREF bits.
-                *(ComVariant*)unmanaged = default;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(ComVariant*)unmanaged = default;
+                }
                 ObjectMarshaler.ConvertToNative(managed!, (IntPtr)unmanaged);
             }
             else
@@ -2165,7 +2844,7 @@ namespace System.StubHelpers
             ObjectMarshaler.ClearNative((IntPtr)unmanaged);
         }
 
-        static unsafe nuint IArrayElementMarshaler<object?, VariantArrayElementMarshaler<TNativeDataValid>>.UnmanagedSize => (nuint)sizeof(ComVariant);
+        static nuint IArrayElementMarshaler<object?, VariantArrayElementMarshaler<TNativeDataValid>>.UnmanagedSize => (nuint)sizeof(ComVariant);
     }
 #endif // FEATURE_COMINTEROP
 
@@ -2260,7 +2939,7 @@ namespace System.StubHelpers
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "StubHelpers_ThrowInteropException")]
-        internal static partial void ThrowInteropException(int exceptionKind, int resID);
+        internal static unsafe partial void ThrowInteropException(int exceptionKind, int resID);
 
         internal static IntPtr AddToCleanupList(ref CleanupWorkListElement? pCleanupWorkList, SafeHandle handle)
         {
@@ -2317,7 +2996,7 @@ namespace System.StubHelpers
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "StubHelpers_CreateCustomMarshaler")]
-        internal static partial void CreateCustomMarshaler(IntPtr pMD, int paramToken, IntPtr hndManagedType, ObjectHandleOnStack customMarshaler);
+        internal static unsafe partial void CreateCustomMarshaler(IntPtr pMD, int paramToken, IntPtr hndManagedType, ObjectHandleOnStack customMarshaler);
 
 #if FEATURE_COMINTEROP
         [SupportedOSPlatform("windows")]
@@ -2329,11 +3008,19 @@ namespace System.StubHelpers
         {
             try
             {
-                *pResult = GetIEnumeratorToEnumVariantMarshaler();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = GetIEnumeratorToEnumVariantMarshaler();
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -2343,11 +3030,19 @@ namespace System.StubHelpers
         {
             try
             {
-                return (int)(*pObject).GetInterface(ref *pIid, out *ppObject);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (int)(*pObject).GetInterface(ref *pIid, out *ppObject);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
                 return 0;
             }
         }
@@ -2366,13 +3061,21 @@ namespace System.StubHelpers
             try
             {
                 // Construct the delegate before invoking the provider method.
-                delegateCtorMethodEntryPoint(*pDelegate, *pSubscriber, pEventMethodCodePtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    delegateCtorMethodEntryPoint(*pDelegate, *pSubscriber, pEventMethodCodePtr);
 
-                providerMethodEntryPoint(*pProvider, *pDelegate);
+                    providerMethodEntryPoint(*pProvider, *pDelegate);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 #endif
@@ -2388,7 +3091,11 @@ namespace System.StubHelpers
 #endif
 
             object? retVal = null;
-            CreateCustomMarshaler(pMD, paramToken, hndManagedType, ObjectHandleOnStack.Create(ref retVal));
+            // SAFETY: To be audited
+            unsafe
+            {
+                CreateCustomMarshaler(pMD, paramToken, hndManagedType, ObjectHandleOnStack.Create(ref retVal));
+            }
             return retVal!;
         }
 
@@ -2421,15 +3128,20 @@ namespace System.StubHelpers
 
 #if FEATURE_COMINTEROP
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern IntPtr GetCOMIPFromRCW(object objSrc, IntPtr pInterfaceMT, int comSlot, out IntPtr ppTarget);
+        private static extern unsafe IntPtr GetCOMIPFromRCW(object objSrc, IntPtr pInterfaceMT, int comSlot, out IntPtr ppTarget);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "StubHelpers_GetCOMIPFromRCWSlow")]
-        private static partial IntPtr GetCOMIPFromRCWSlow(ObjectHandleOnStack objSrc, IntPtr pInterfaceMT, int comSlot, out IntPtr ppTarget, [MarshalAs(UnmanagedType.Bool)] out bool pfNeedsRelease);
+        private static unsafe partial IntPtr GetCOMIPFromRCWSlow(ObjectHandleOnStack objSrc, IntPtr pInterfaceMT, int comSlot, out IntPtr ppTarget, [MarshalAs(UnmanagedType.Bool)] out bool pfNeedsRelease);
 
         internal static IntPtr GetCOMIPFromRCW(object objSrc, IntPtr pInterfaceMT, int comSlot, out IntPtr ppTarget, out bool pfNeedsRelease)
         {
-            IntPtr rcw = GetCOMIPFromRCW(objSrc, pInterfaceMT, comSlot, out ppTarget);
+            IntPtr rcw;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rcw = GetCOMIPFromRCW(objSrc, pInterfaceMT, comSlot, out ppTarget);
+            }
             if (rcw != IntPtr.Zero)
             {
                 pfNeedsRelease = false;
@@ -2442,7 +3154,13 @@ namespace System.StubHelpers
 
             [MethodImpl(MethodImplOptions.NoInlining)]
             static IntPtr GetCOMIPFromRCWWorker(object objSrc, IntPtr pInterfaceMT, int comSlot, out IntPtr ppTarget, out bool pfNeedsRelease)
-                => GetCOMIPFromRCWSlow(ObjectHandleOnStack.Create(ref objSrc), pInterfaceMT, comSlot, out ppTarget, out pfNeedsRelease);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetCOMIPFromRCWSlow(ObjectHandleOnStack.Create(ref objSrc), pInterfaceMT, comSlot, out ppTarget, out pfNeedsRelease);
+                }
+            }
         }
 #endif // FEATURE_COMINTEROP
 
@@ -2484,7 +3202,11 @@ namespace System.StubHelpers
             RuntimeType type = (RuntimeType)obj.GetType();
             Marshal.LayoutTypeMarshalerMethods methods = Marshal.LayoutTypeMarshalerMethods.GetMarshalMethodsForType(type);
 
-            methods.ConvertToUnmanaged(obj, pNative, ref pCleanupWorkList);
+            // SAFETY: To be audited
+            unsafe
+            {
+                methods.ConvertToUnmanaged(obj, pNative, ref pCleanupWorkList);
+            }
         }
 
         [UnmanagedCallersOnly]
@@ -2492,11 +3214,19 @@ namespace System.StubHelpers
         {
             try
             {
-                LayoutTypeConvertToUnmanaged(*obj, pNative, ref Unsafe.NullRef<CleanupWorkListElement?>());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    LayoutTypeConvertToUnmanaged(*obj, pNative, ref Unsafe.NullRef<CleanupWorkListElement?>());
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -2505,7 +3235,11 @@ namespace System.StubHelpers
             RuntimeType type = (RuntimeType)obj.GetType();
             Marshal.LayoutTypeMarshalerMethods methods = Marshal.LayoutTypeMarshalerMethods.GetMarshalMethodsForType(type);
 
-            methods.ConvertToManaged(obj, pNative);
+            // SAFETY: To be audited
+            unsafe
+            {
+                methods.ConvertToManaged(obj, pNative);
+            }
         }
 
         [UnmanagedCallersOnly]
@@ -2513,11 +3247,19 @@ namespace System.StubHelpers
         {
             try
             {
-                LayoutTypeConvertToManaged(*obj, pNative);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    LayoutTypeConvertToManaged(*obj, pNative);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -2537,14 +3279,22 @@ namespace System.StubHelpers
             where TMarshaler : IArrayMarshaler<T, TMarshaler>
         {
             ValidateArrayElementType<T>(managed);
-            TMarshaler.ConvertContentsToUnmanaged(managed, pNative, numElements);
+            // SAFETY: To be audited
+            unsafe
+            {
+                TMarshaler.ConvertContentsToUnmanaged(managed, pNative, numElements);
+            }
         }
 
         public static unsafe void ConvertArrayContentsToManaged<T, TMarshaler>(Array managed, byte* pNative, int numElements)
             where TMarshaler : IArrayMarshaler<T, TMarshaler>
         {
             ValidateArrayElementType<T>(managed);
-            TMarshaler.ConvertContentsToManaged(managed, pNative, numElements);
+            // SAFETY: To be audited
+            unsafe
+            {
+                TMarshaler.ConvertContentsToManaged(managed, pNative, numElements);
+            }
         }
 
         [UnmanagedCallersOnly]
@@ -2557,29 +3307,49 @@ namespace System.StubHelpers
         {
             try
             {
-                pConvertMethod(*pManagedArray, pNative, numElements);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pConvertMethod(*pManagedArray, pNative, numElements);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
         internal static unsafe void FreeArrayContents<T, TMarshaler>(byte* pNative, int length) where TMarshaler : IArrayMarshaler<T, TMarshaler>
         {
-            TMarshaler.FreeContents(pNative, length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                TMarshaler.FreeContents(pNative, length);
+            }
         }
 
         public static unsafe byte* ConvertArraySpaceToNative<T, TMarshaler>(Array? managed)
             where TMarshaler : IArrayMarshaler<T, TMarshaler>
         {
-            return TMarshaler.AllocateSpaceForUnmanaged(managed);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return TMarshaler.AllocateSpaceForUnmanaged(managed);
+            }
         }
 
         internal static unsafe Array? ConvertArraySpaceToManaged<T, TMarshaler>(byte* pNativeHome, int cElements)
             where TMarshaler : IArrayMarshaler<T, TMarshaler>
         {
-            return TMarshaler.AllocateSpaceForManaged(pNativeHome, cElements);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return TMarshaler.AllocateSpaceForManaged(pNativeHome, cElements);
+            }
         }
 
         internal static unsafe void ClearArrayNative<T, TMarshaler>(byte* pNativeHome, int cElements)
@@ -2587,7 +3357,11 @@ namespace System.StubHelpers
         {
             if (pNativeHome != null)
             {
-                FreeArrayContents<T, TMarshaler>(pNativeHome, cElements);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FreeArrayContents<T, TMarshaler>(pNativeHome, cElements);
+                }
                 Marshal.FreeCoTaskMem((IntPtr)pNativeHome);
             }
         }
@@ -2600,39 +3374,49 @@ namespace System.StubHelpers
 #if FEATURE_VARARGS
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint="StubHelpers_MarshalToManagedVaList")]
-        internal static partial void MarshalToManagedVaList(IntPtr va_list, IntPtr pArgIterator);
+        internal static unsafe partial void MarshalToManagedVaList(IntPtr va_list, IntPtr pArgIterator);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint="StubHelpers_MarshalToUnmanagedVaList")]
-        internal static partial void MarshalToUnmanagedVaList(IntPtr va_list, uint vaListSize, IntPtr pArgIterator);
+        internal static unsafe partial void MarshalToUnmanagedVaList(IntPtr va_list, uint vaListSize, IntPtr pArgIterator);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern uint CalcVaListSize(IntPtr va_list);
+        internal static extern unsafe uint CalcVaListSize(IntPtr va_list);
 #endif // FEATURE_VARARGS
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern void LogPinnedArgument(IntPtr localDesc, IntPtr nativeArg);
+        internal static extern unsafe void LogPinnedArgument(IntPtr localDesc, IntPtr nativeArg);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint="StubHelpers_ValidateObject")]
-        private static partial void ValidateObject(ObjectHandleOnStack obj, IntPtr pMD);
+        private static unsafe partial void ValidateObject(ObjectHandleOnStack obj, IntPtr pMD);
 
         internal static void ValidateObject(object obj, IntPtr pMD)
-            => ValidateObject(ObjectHandleOnStack.Create(ref obj), pMD);
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                ValidateObject(ObjectHandleOnStack.Create(ref obj), pMD);
+            }
+        }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint="StubHelpers_ValidateByref")]
-        internal static partial void ValidateByref(IntPtr byref, IntPtr pMD); // the byref is pinned so we can safely "cast" it to IntPtr
+        internal static unsafe partial void ValidateByref(IntPtr byref, IntPtr pMD); // the byref is pinned so we can safely "cast" it to IntPtr
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void MulticastDebuggerTraceHelper(object o, int count)
         {
-            MulticastDebuggerTraceHelperQCall(ObjectHandleOnStack.Create(ref o), count);
+            // SAFETY: To be audited
+            unsafe
+            {
+                MulticastDebuggerTraceHelperQCall(ObjectHandleOnStack.Create(ref o), count);
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint="StubHelpers_MulticastDebuggerTraceHelper")]
-        private static partial void MulticastDebuggerTraceHelperQCall(ObjectHandleOnStack obj, int count);
+        private static unsafe partial void MulticastDebuggerTraceHelperQCall(ObjectHandleOnStack obj, int count);
 
         [Intrinsic]
         internal static IntPtr NextCallReturnAddress() => throw new UnreachableException(); // Unconditionally expanded intrinsic
@@ -2646,13 +3430,21 @@ namespace System.StubHelpers
         {
             try
             {
-                *pResult = bUICulture
-                    ? Globalization.CultureInfo.CurrentUICulture
-                    : Globalization.CultureInfo.CurrentCulture;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = bUICulture
+                        ? Globalization.CultureInfo.CurrentUICulture
+                        : Globalization.CultureInfo.CurrentCulture;
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -2662,13 +3454,29 @@ namespace System.StubHelpers
             try
             {
                 if (bUICulture)
-                    Globalization.CultureInfo.CurrentUICulture = *pValue;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Globalization.CultureInfo.CurrentUICulture = *pValue;
+                    }
+                }
                 else
-                    Globalization.CultureInfo.CurrentCulture = *pValue;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Globalization.CultureInfo.CurrentCulture = *pValue;
+                    }
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -2678,11 +3486,19 @@ namespace System.StubHelpers
             try
             {
                 // Consider calling CultureInfo.GetCultureInfo that returns a cached instance to avoid this expensive creation.
-                *pResult = new Globalization.CultureInfo(culture);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = new Globalization.CultureInfo(culture);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
     }
@@ -2722,11 +3538,19 @@ namespace System.StubHelpers
         {
             try
             {
-                *pResult = ConvertToManaged(oleColor);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = ConvertToManaged(oleColor);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -2735,11 +3559,19 @@ namespace System.StubHelpers
         {
             try
             {
-                *pResult = ConvertToNative(*pSrcObj);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = ConvertToNative(*pSrcObj);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
     }

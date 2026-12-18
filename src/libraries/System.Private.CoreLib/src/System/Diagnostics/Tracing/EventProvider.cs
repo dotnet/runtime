@@ -247,140 +247,280 @@ namespace System.Diagnostics.Tracing
         --*/
         {
         Again:
-            dataDescriptor->Reserved = 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                dataDescriptor->Reserved = 0;
+            }
 
             string? sRet = data as string;
             byte[]? blobRet = null;
 
             if (sRet != null)
             {
-                dataDescriptor->Size = ((uint)sRet.Length + 1) * 2;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataDescriptor->Size = ((uint)sRet.Length + 1) * 2;
+                }
             }
             else if ((blobRet = data as byte[]) != null)
             {
                 // first store array length
-                *(int*)dataBuffer = blobRet.Length;
-                dataDescriptor->Ptr = (ulong)dataBuffer;
-                dataDescriptor->Size = 4;
-                totalEventSize += dataDescriptor->Size;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(int*)dataBuffer = blobRet.Length;
+                    dataDescriptor->Ptr = (ulong)dataBuffer;
+                    dataDescriptor->Size = 4;
+                    totalEventSize += dataDescriptor->Size;
 
-                // then the array parameters
-                dataDescriptor++;
-                dataBuffer += BasicTypeAllocationBufferSize;
-                dataDescriptor->Size = (uint)blobRet.Length;
+                    // then the array parameters
+                    dataDescriptor++;
+                    dataBuffer += BasicTypeAllocationBufferSize;
+                    dataDescriptor->Size = (uint)blobRet.Length;
+                }
             }
             else if (data is IntPtr)
             {
-                dataDescriptor->Size = (uint)sizeof(IntPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataDescriptor->Size = (uint)sizeof(IntPtr);
+                }
                 IntPtr* intptrPtr = (IntPtr*)dataBuffer;
-                *intptrPtr = (IntPtr)data;
-                dataDescriptor->Ptr = (ulong)intptrPtr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *intptrPtr = (IntPtr)data;
+                    dataDescriptor->Ptr = (ulong)intptrPtr;
+                }
             }
             else if (data is int)
             {
-                dataDescriptor->Size = (uint)sizeof(int);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataDescriptor->Size = (uint)sizeof(int);
+                }
                 int* intptr = (int*)dataBuffer;
-                *intptr = (int)data;
-                dataDescriptor->Ptr = (ulong)intptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *intptr = (int)data;
+                    dataDescriptor->Ptr = (ulong)intptr;
+                }
             }
             else if (data is long)
             {
-                dataDescriptor->Size = (uint)sizeof(long);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataDescriptor->Size = (uint)sizeof(long);
+                }
                 long* longptr = (long*)dataBuffer;
-                *longptr = (long)data;
-                dataDescriptor->Ptr = (ulong)longptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *longptr = (long)data;
+                    dataDescriptor->Ptr = (ulong)longptr;
+                }
             }
             else if (data is uint)
             {
-                dataDescriptor->Size = (uint)sizeof(uint);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataDescriptor->Size = (uint)sizeof(uint);
+                }
                 uint* uintptr = (uint*)dataBuffer;
-                *uintptr = (uint)data;
-                dataDescriptor->Ptr = (ulong)uintptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *uintptr = (uint)data;
+                    dataDescriptor->Ptr = (ulong)uintptr;
+                }
             }
             else if (data is ulong)
             {
-                dataDescriptor->Size = (uint)sizeof(ulong);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataDescriptor->Size = (uint)sizeof(ulong);
+                }
                 ulong* ulongptr = (ulong*)dataBuffer;
-                *ulongptr = (ulong)data;
-                dataDescriptor->Ptr = (ulong)ulongptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *ulongptr = (ulong)data;
+                    dataDescriptor->Ptr = (ulong)ulongptr;
+                }
             }
             else if (data is char)
             {
-                dataDescriptor->Size = (uint)sizeof(char);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataDescriptor->Size = (uint)sizeof(char);
+                }
                 char* charptr = (char*)dataBuffer;
-                *charptr = (char)data;
-                dataDescriptor->Ptr = (ulong)charptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *charptr = (char)data;
+                    dataDescriptor->Ptr = (ulong)charptr;
+                }
             }
             else if (data is byte)
             {
-                dataDescriptor->Size = (uint)sizeof(byte);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataDescriptor->Size = (uint)sizeof(byte);
+                }
                 byte* byteptr = (byte*)dataBuffer;
-                *byteptr = (byte)data;
-                dataDescriptor->Ptr = (ulong)byteptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *byteptr = (byte)data;
+                    dataDescriptor->Ptr = (ulong)byteptr;
+                }
             }
             else if (data is short)
             {
-                dataDescriptor->Size = (uint)sizeof(short);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataDescriptor->Size = (uint)sizeof(short);
+                }
                 short* shortptr = (short*)dataBuffer;
-                *shortptr = (short)data;
-                dataDescriptor->Ptr = (ulong)shortptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *shortptr = (short)data;
+                    dataDescriptor->Ptr = (ulong)shortptr;
+                }
             }
             else if (data is sbyte)
             {
-                dataDescriptor->Size = (uint)sizeof(sbyte);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataDescriptor->Size = (uint)sizeof(sbyte);
+                }
                 sbyte* sbyteptr = (sbyte*)dataBuffer;
-                *sbyteptr = (sbyte)data;
-                dataDescriptor->Ptr = (ulong)sbyteptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *sbyteptr = (sbyte)data;
+                    dataDescriptor->Ptr = (ulong)sbyteptr;
+                }
             }
             else if (data is ushort)
             {
-                dataDescriptor->Size = (uint)sizeof(ushort);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataDescriptor->Size = (uint)sizeof(ushort);
+                }
                 ushort* ushortptr = (ushort*)dataBuffer;
-                *ushortptr = (ushort)data;
-                dataDescriptor->Ptr = (ulong)ushortptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *ushortptr = (ushort)data;
+                    dataDescriptor->Ptr = (ulong)ushortptr;
+                }
             }
             else if (data is float)
             {
-                dataDescriptor->Size = (uint)sizeof(float);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataDescriptor->Size = (uint)sizeof(float);
+                }
                 float* floatptr = (float*)dataBuffer;
-                *floatptr = (float)data;
-                dataDescriptor->Ptr = (ulong)floatptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *floatptr = (float)data;
+                    dataDescriptor->Ptr = (ulong)floatptr;
+                }
             }
             else if (data is double)
             {
-                dataDescriptor->Size = (uint)sizeof(double);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataDescriptor->Size = (uint)sizeof(double);
+                }
                 double* doubleptr = (double*)dataBuffer;
-                *doubleptr = (double)data;
-                dataDescriptor->Ptr = (ulong)doubleptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *doubleptr = (double)data;
+                    dataDescriptor->Ptr = (ulong)doubleptr;
+                }
             }
             else if (data is bool)
             {
                 // WIN32 Bool is 4 bytes
-                dataDescriptor->Size = 4;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataDescriptor->Size = 4;
+                }
                 int* intptr = (int*)dataBuffer;
                 if ((bool)data)
                 {
-                    *intptr = 1;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *intptr = 1;
+                    }
                 }
                 else
                 {
-                    *intptr = 0;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *intptr = 0;
+                    }
                 }
-                dataDescriptor->Ptr = (ulong)intptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataDescriptor->Ptr = (ulong)intptr;
+                }
             }
             else if (data is Guid)
             {
-                dataDescriptor->Size = (uint)sizeof(Guid);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataDescriptor->Size = (uint)sizeof(Guid);
+                }
                 Guid* guidptr = (Guid*)dataBuffer;
-                *guidptr = (Guid)data;
-                dataDescriptor->Ptr = (ulong)guidptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *guidptr = (Guid)data;
+                    dataDescriptor->Ptr = (ulong)guidptr;
+                }
             }
             else if (data is decimal)
             {
-                dataDescriptor->Size = (uint)sizeof(decimal);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataDescriptor->Size = (uint)sizeof(decimal);
+                }
                 decimal* decimalptr = (decimal*)dataBuffer;
-                *decimalptr = (decimal)data;
-                dataDescriptor->Ptr = (ulong)decimalptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *decimalptr = (decimal)data;
+                    dataDescriptor->Ptr = (ulong)decimalptr;
+                }
             }
             else if (data is DateTime)
             {
@@ -390,10 +530,18 @@ namespace System.Diagnostics.Tracing
                 // To avoid getting an ArgumentOutOfRangeException we compare with 1/1/1601 DateTime ticks
                 if (((DateTime)data).Ticks > UTCMinTicks)
                     dateTimeTicks = ((DateTime)data).ToFileTimeUtc();
-                dataDescriptor->Size = (uint)sizeof(long);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataDescriptor->Size = (uint)sizeof(long);
+                }
                 long* longptr = (long*)dataBuffer;
-                *longptr = dateTimeTicks;
-                dataDescriptor->Ptr = (ulong)longptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *longptr = dateTimeTicks;
+                    dataDescriptor->Ptr = (ulong)longptr;
+                }
             }
             else
             {
@@ -418,10 +566,18 @@ namespace System.Diagnostics.Tracing
                     sRet = "";
                 else
                     sRet = data.ToString()!;
-                dataDescriptor->Size = ((uint)sRet.Length + 1) * 2;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataDescriptor->Size = ((uint)sRet.Length + 1) * 2;
+                }
             }
 
-            totalEventSize += dataDescriptor->Size;
+            // SAFETY: To be audited
+            unsafe
+            {
+                totalEventSize += dataDescriptor->Size;
+            }
 
             // advance buffers
             dataDescriptor++;
@@ -470,7 +626,13 @@ namespace System.Diagnostics.Tracing
 
             EventData* userData = stackalloc EventData[2 * argCount];
             for (int i = 0; i < 2 * argCount; i++)
-                userData[i] = default;
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    userData[i] = default;
+                }
+            }
 
             EventData* userDataPtr = userData;
             byte* dataBuffer = stackalloc byte[BasicTypeAllocationBufferSize * 2 * argCount]; // Assume 16 chars for non-string argument
@@ -487,7 +649,12 @@ namespace System.Diagnostics.Tracing
             {
                 if (eventPayload[index] != null)
                 {
-                    object? supportedRefObj = EncodeObject(ref eventPayload[index], ref userDataPtr, ref currentBuffer, ref totalEventSize);
+                    object? supportedRefObj;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        supportedRefObj = EncodeObject(ref eventPayload[index], ref userDataPtr, ref currentBuffer, ref totalEventSize);
+                    }
 
                     if (supportedRefObj != null)
                     {
@@ -558,38 +725,74 @@ namespace System.Diagnostics.Tracing
                     userDataPtr = userData;
                     if (dataRefObj[0] != null)
                     {
-                        userDataPtr[refObjPosition[0]].Ptr = (ulong)v0;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            userDataPtr[refObjPosition[0]].Ptr = (ulong)v0;
+                        }
                     }
                     if (dataRefObj[1] != null)
                     {
-                        userDataPtr[refObjPosition[1]].Ptr = (ulong)v1;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            userDataPtr[refObjPosition[1]].Ptr = (ulong)v1;
+                        }
                     }
                     if (dataRefObj[2] != null)
                     {
-                        userDataPtr[refObjPosition[2]].Ptr = (ulong)v2;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            userDataPtr[refObjPosition[2]].Ptr = (ulong)v2;
+                        }
                     }
                     if (dataRefObj[3] != null)
                     {
-                        userDataPtr[refObjPosition[3]].Ptr = (ulong)v3;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            userDataPtr[refObjPosition[3]].Ptr = (ulong)v3;
+                        }
                     }
                     if (dataRefObj[4] != null)
                     {
-                        userDataPtr[refObjPosition[4]].Ptr = (ulong)v4;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            userDataPtr[refObjPosition[4]].Ptr = (ulong)v4;
+                        }
                     }
                     if (dataRefObj[5] != null)
                     {
-                        userDataPtr[refObjPosition[5]].Ptr = (ulong)v5;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            userDataPtr[refObjPosition[5]].Ptr = (ulong)v5;
+                        }
                     }
                     if (dataRefObj[6] != null)
                     {
-                        userDataPtr[refObjPosition[6]].Ptr = (ulong)v6;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            userDataPtr[refObjPosition[6]].Ptr = (ulong)v6;
+                        }
                     }
                     if (dataRefObj[7] != null)
                     {
-                        userDataPtr[refObjPosition[7]].Ptr = (ulong)v7;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            userDataPtr[refObjPosition[7]].Ptr = (ulong)v7;
+                        }
                     }
 
-                    status = _eventProvider.EventWriteTransfer(in eventDescriptor, eventHandle, activityID, childActivityID, argCount, userData);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        status = _eventProvider.EventWriteTransfer(in eventDescriptor, eventHandle, activityID, childActivityID, argCount, userData);
+                    }
                 }
             }
             else
@@ -606,16 +809,32 @@ namespace System.Diagnostics.Tracing
                     if (dataRefObj[i] is string)
                     {
                         fixed (char* p = (string?)dataRefObj[i])
-                            userDataPtr[refObjPosition[i]].Ptr = (ulong)p;
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                userDataPtr[refObjPosition[i]].Ptr = (ulong)p;
+                            }
+                        }
                     }
                     else
                     {
                         fixed (byte* p = (byte[]?)dataRefObj[i])
-                            userDataPtr[refObjPosition[i]].Ptr = (ulong)p;
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                userDataPtr[refObjPosition[i]].Ptr = (ulong)p;
+                            }
+                        }
                     }
                 }
 
-                status = _eventProvider.EventWriteTransfer(in eventDescriptor, eventHandle, activityID, childActivityID, argCount, userData);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = _eventProvider.EventWriteTransfer(in eventDescriptor, eventHandle, activityID, childActivityID, argCount, userData);
+                }
 
                 for (int i = 0; i < refObjIndex; ++i)
                 {
@@ -665,7 +884,12 @@ namespace System.Diagnostics.Tracing
                                 (EventOpcode)eventDescriptor.Opcode == EventOpcode.Stop);
             }
 
-            WriteEventErrorCode status = _eventProvider.EventWriteTransfer(in eventDescriptor, eventHandle, activityID, childActivityID, dataCount, (EventData*)data);
+            WriteEventErrorCode status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = _eventProvider.EventWriteTransfer(in eventDescriptor, eventHandle, activityID, childActivityID, dataCount, (EventData*)data);
+            }
 
             if (status != 0)
             {
@@ -683,13 +907,18 @@ namespace System.Diagnostics.Tracing
             int dataCount,
             IntPtr data)
         {
-            WriteEventErrorCode status = _eventProvider.EventWriteTransfer(
-                in eventDescriptor,
-                eventHandle,
-                activityID,
-                relatedActivityID,
-                dataCount,
-                (EventData*)data);
+            WriteEventErrorCode status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = _eventProvider.EventWriteTransfer(
+                    in eventDescriptor,
+                    eventHandle,
+                    activityID,
+                    relatedActivityID,
+                    dataCount,
+                    (EventData*)data);
+            }
 
             if (status != WriteEventErrorCode.NoError)
             {
@@ -706,7 +935,11 @@ namespace System.Diagnostics.Tracing
             void* data,
             uint dataSize)
         {
-            return ((EtwEventProvider)_eventProvider).SetInformation(eventInfoClass, data, dataSize);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ((EtwEventProvider)_eventProvider).SetInformation(eventInfoClass, data, dataSize);
+            }
         }
 #endif
     }
@@ -785,7 +1018,11 @@ namespace System.Diagnostics.Tracing
                     }
                     else
                     {
-                        MarshalFilterData(filterData, out command, out filterDataBytes);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            MarshalFilterData(filterData, out command, out filterDataBytes);
+                        }
                     }
                     args = ParseFilterData(filterDataBytes);
                 }
@@ -805,13 +1042,17 @@ namespace System.Diagnostics.Tracing
 
             if (_this._eventProvider.TryGetTarget(out EventProvider? target))
             {
-                _this.ProviderCallback(target, null, isEnabled, level, matchAnyKeywords, matchAllKeywords, filterData);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _this.ProviderCallback(target, null, isEnabled, level, matchAnyKeywords, matchAllKeywords, filterData);
+                }
             }
         }
 
 
         // Register an event provider.
-        internal override unsafe void Register(Guid id, string name)
+        internal override void Register(Guid id, string name)
         {
             Debug.Assert(!_gcHandle.IsAllocated);
             _gcHandle = new GCHandle<EtwEventProvider>(this);
@@ -819,11 +1060,16 @@ namespace System.Diagnostics.Tracing
             long registrationHandle = 0;
             _providerId = id;
             Guid providerId = _providerId;
-            uint status = Interop.Advapi32.EventRegister(
-                &providerId,
-                &Callback,
-                (void*)GCHandle<EtwEventProvider>.ToIntPtr(_gcHandle),
-                &registrationHandle);
+            uint status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = Interop.Advapi32.EventRegister(
+                    &providerId,
+                    &Callback,
+                    (void*)GCHandle<EtwEventProvider>.ToIntPtr(_gcHandle),
+                    &registrationHandle);
+            }
             if (status != 0)
             {
                 _gcHandle.Dispose();
@@ -839,7 +1085,11 @@ namespace System.Diagnostics.Tracing
         {
             if (_registrationHandle != 0)
             {
-                Interop.Advapi32.EventUnregister(_registrationHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Advapi32.EventUnregister(_registrationHandle);
+                }
                 _registrationHandle = 0;
             }
 
@@ -855,13 +1105,18 @@ namespace System.Diagnostics.Tracing
             int userDataCount,
             EventProvider.EventData* userData)
         {
-            int error = Interop.Advapi32.EventWriteTransfer(
-                _registrationHandle,
-                in eventDescriptor,
-                activityId,
-                relatedActivityId,
-                userDataCount,
-                userData);
+            int error;
+            // SAFETY: To be audited
+            unsafe
+            {
+                error = Interop.Advapi32.EventWriteTransfer(
+                    _registrationHandle,
+                    in eventDescriptor,
+                    activityId,
+                    relatedActivityId,
+                    userDataCount,
+                    userData);
+            }
 
             return error switch
             {
@@ -884,11 +1139,15 @@ namespace System.Diagnostics.Tracing
             void* data,
             uint dataSize)
         {
-            return Interop.Advapi32.EventSetInformation(
-                _registrationHandle,
-                eventInfoClass,
-                data,
-                dataSize);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Advapi32.EventSetInformation(
+                    _registrationHandle,
+                    eventInfoClass,
+                    data,
+                    dataSize);
+            }
         }
 
         /// <summary>
@@ -1015,7 +1274,7 @@ namespace System.Diagnostics.Tracing
         /// for the current process ID, calling 'action' for each session, and passing it the
         /// ETW session and the 'AllKeywords' the session enabled for the current provider.
         /// </summary>
-        private unsafe void GetSessionInfo(SessionInfoCallback action, ref List<SessionInfo>? sessionList)
+        private void GetSessionInfo(SessionInfoCallback action, ref List<SessionInfo>? sessionList)
         {
             int buffSize = 256;     // An initial guess that probably works most of the time.
             byte* stackSpace = stackalloc byte[buffSize];
@@ -1028,8 +1287,12 @@ namespace System.Diagnostics.Tracing
 
                     fixed (Guid* provider = &_providerId)
                     {
-                        hr = Interop.Advapi32.EnumerateTraceGuidsEx(Interop.Advapi32.TRACE_QUERY_INFO_CLASS.TraceGuidQueryInfo,
-                            provider, sizeof(Guid), buffer, buffSize, out buffSize);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            hr = Interop.Advapi32.EnumerateTraceGuidsEx(Interop.Advapi32.TRACE_QUERY_INFO_CLASS.TraceGuidQueryInfo,
+                                provider, sizeof(Guid), buffer, buffSize, out buffSize);
+                        }
                     }
                     if (hr == 0)
                         break;
@@ -1040,36 +1303,57 @@ namespace System.Diagnostics.Tracing
                     {
                         byte* toFree = buffer;
                         buffer = null;
-                        NativeMemory.Free(toFree);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            NativeMemory.Free(toFree);
+                        }
                     }
-                    buffer = (byte*)NativeMemory.Alloc((nuint)buffSize);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        buffer = (byte*)NativeMemory.Alloc((nuint)buffSize);
+                    }
                 }
 
                 var providerInfos = (Interop.Advapi32.TRACE_GUID_INFO*)buffer;
-                var providerInstance = (Interop.Advapi32.TRACE_PROVIDER_INSTANCE_INFO*)&providerInfos[1];
+                Interop.Advapi32.TRACE_PROVIDER_INSTANCE_INFO* providerInstance;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    providerInstance = (Interop.Advapi32.TRACE_PROVIDER_INSTANCE_INFO*)&providerInfos[1];
+                }
                 int processId = unchecked((int)Interop.Kernel32.GetCurrentProcessId());
                 // iterate over the instances of the EventProvider in all processes
-                for (int i = 0; i < providerInfos->InstanceCount; i++)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (providerInstance->Pid == processId)
+                    for (int i = 0; i < providerInfos->InstanceCount; i++)
                     {
-                        var enabledInfos = (Interop.Advapi32.TRACE_ENABLE_INFO*)&providerInstance[1];
-                        // iterate over the list of active ETW sessions "listening" to the current provider
-                        for (int j = 0; j < providerInstance->EnableCount; j++)
-                            action(enabledInfos[j].LoggerId, enabledInfos[j].MatchAllKeyword, ref sessionList);
+                        if (providerInstance->Pid == processId)
+                        {
+                            var enabledInfos = (Interop.Advapi32.TRACE_ENABLE_INFO*)&providerInstance[1];
+                            // iterate over the list of active ETW sessions "listening" to the current provider
+                            for (int j = 0; j < providerInstance->EnableCount; j++)
+                                action(enabledInfos[j].LoggerId, enabledInfos[j].MatchAllKeyword, ref sessionList);
+                        }
+                        if (providerInstance->NextOffset == 0)
+                            break;
+                        Debug.Assert(0 <= providerInstance->NextOffset && providerInstance->NextOffset < buffSize);
+                        byte* structBase = (byte*)providerInstance;
+                        providerInstance = (Interop.Advapi32.TRACE_PROVIDER_INSTANCE_INFO*)&structBase[providerInstance->NextOffset];
                     }
-                    if (providerInstance->NextOffset == 0)
-                        break;
-                    Debug.Assert(0 <= providerInstance->NextOffset && providerInstance->NextOffset < buffSize);
-                    byte* structBase = (byte*)providerInstance;
-                    providerInstance = (Interop.Advapi32.TRACE_PROVIDER_INSTANCE_INFO*)&structBase[providerInstance->NextOffset];
                 }
             }
             finally
             {
                 if (buffer != null && buffer != stackSpace)
                 {
-                    NativeMemory.Free(buffer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeMemory.Free(buffer);
+                    }
                 }
             }
         }
@@ -1197,7 +1481,11 @@ namespace System.Diagnostics.Tracing
                 if (controlCode == Interop.Advapi32.EVENT_CONTROL_CODE_ENABLE_PROVIDER)
                 {
                     Enable(level, matchAnyKeywords, matchAllKeywords);
-                    HandleEnableNotification(target, additionalData, level, matchAnyKeywords, matchAllKeywords, filterData);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        HandleEnableNotification(target, additionalData, level, matchAnyKeywords, matchAllKeywords, filterData);
+                    }
                     return;
                 }
 
@@ -1269,12 +1557,16 @@ namespace System.Diagnostics.Tracing
             // ETW limited filter data to 1024 bytes but EventPipe doesn't. DiagnosticSourceEventSource
             // can legitimately use large filter data buffers to encode a large set of events and properties
             // that should be gathered so I am bumping the limit from 1K -> 100K.
-            if (filterData->Ptr != 0 && 0 < filterData->Size && filterData->Size <= 100 * 1024)
+            // SAFETY: To be audited
+            unsafe
             {
-                data = new byte[filterData->Size];
-                Marshal.Copy((IntPtr)(void*)filterData->Ptr, data, 0, data.Length);
+                if (filterData->Ptr != 0 && 0 < filterData->Size && filterData->Size <= 100 * 1024)
+                {
+                    data = new byte[filterData->Size];
+                    Marshal.Copy((IntPtr)(void*)filterData->Ptr, data, 0, data.Length);
+                }
+                command = (ControllerCommand)filterData->Type;
             }
-            command = (ControllerCommand)filterData->Type;
             return true;
         }
     }

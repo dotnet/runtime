@@ -8,7 +8,7 @@ internal static partial class Interop
 {
     internal static partial class Sys
     {
-        internal static unsafe bool IsMemberOfGroup(uint gid)
+        internal static bool IsMemberOfGroup(uint gid)
         {
             if (gid == GetEGid())
             {
@@ -27,7 +27,11 @@ internal static partial class Interop
                 int rv;
                 fixed (uint* pGroups = groups)
                 {
-                    rv = Interop.Sys.GetGroups(groups.Length, pGroups);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        rv = Interop.Sys.GetGroups(groups.Length, pGroups);
+                    }
                 }
 
                 if (rv >= 0)

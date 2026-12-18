@@ -73,12 +73,17 @@ namespace System.Runtime
             return value;
         }
 
-        private unsafe ThunksHeap()
+        private ThunksHeap()
         {
             _allocatedBlocks = new AllocatedBlock();
 
             IntPtr thunkStubsBlock = ThunkBlocks.GetNewThunksBlock();
-            IntPtr thunkDataBlock = RuntimeImports.RhpGetThunkDataBlockAddress(thunkStubsBlock);
+            IntPtr thunkDataBlock;
+            // SAFETY: To be audited
+            unsafe
+            {
+                thunkDataBlock = RuntimeImports.RhpGetThunkDataBlockAddress(thunkStubsBlock);
+            }
 
             // Address of the first thunk data cell should be at the beginning of the thunks data block (page-aligned)
             Debug.Assert(((nuint)(nint)thunkDataBlock % Constants.PageSize) == 0);
@@ -90,7 +95,7 @@ namespace System.Runtime
             _allocatedBlocks._blockBaseAddress = thunkStubsBlock;
         }
 
-        public static unsafe ThunksHeap CreateThunksHeap()
+        public static ThunksHeap CreateThunksHeap()
         {
             return new ThunksHeap();
         }
@@ -103,21 +108,25 @@ namespace System.Runtime
         //
         // Note: Expected to be called under lock
         //
-        private unsafe void ExpandHeap()
+        private void ExpandHeap()
         {
             AllocatedBlock newBlockInfo = new AllocatedBlock();
 
             IntPtr thunkStubsBlock = ThunkBlocks.GetNewThunksBlock();
-            IntPtr thunkDataBlock = RuntimeImports.RhpGetThunkDataBlockAddress(thunkStubsBlock);
+            // SAFETY: To be audited
+            unsafe
+            {
+                IntPtr thunkDataBlock = RuntimeImports.RhpGetThunkDataBlockAddress(thunkStubsBlock);
 
-            // Address of the first thunk data cell should be at the beginning of the thunks data block (page-aligned)
-            Debug.Assert(((nuint)(nint)thunkDataBlock % Constants.PageSize) == 0);
+                // Address of the first thunk data cell should be at the beginning of the thunks data block (page-aligned)
+                Debug.Assert(((nuint)(nint)thunkDataBlock % Constants.PageSize) == 0);
 
-            // Link the last entry in the old list to the first entry in the new list
-            *((IntPtr*)_lastThunkPtr) = thunkDataBlock;
+                // Link the last entry in the old list to the first entry in the new list
+                *((IntPtr*)_lastThunkPtr) = thunkDataBlock;
 
-            // Update the pointer to the last entry in the list
-            _lastThunkPtr = *((IntPtr*)_lastThunkPtr) + Constants.ThunkDataSize * (Constants.NumThunksPerBlock - 1);
+                // Update the pointer to the last entry in the list
+                _lastThunkPtr = *((IntPtr*)_lastThunkPtr) + Constants.ThunkDataSize * (Constants.NumThunksPerBlock - 1);
+            }
 
             newBlockInfo._blockBaseAddress = thunkStubsBlock;
             newBlockInfo._nextBlock = _allocatedBlocks;
@@ -125,7 +134,7 @@ namespace System.Runtime
             _allocatedBlocks = newBlockInfo;
         }
 
-        public unsafe IntPtr AllocateThunk()
+        public IntPtr AllocateThunk()
         {
             // TODO: optimize the implementation and make it lock-free
             // or at least change it to a per-heap lock instead of a global lock.
@@ -136,14 +145,23 @@ namespace System.Runtime
             lock (this)
             {
                 nextAvailableThunkPtr = _nextAvailableThunkPtr;
-                IntPtr nextNextAvailableThunkPtr = *((IntPtr*)(nextAvailableThunkPtr));
+                IntPtr nextNextAvailableThunkPtr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    nextNextAvailableThunkPtr = *((IntPtr*)(nextAvailableThunkPtr));
+                }
 
                 if (nextNextAvailableThunkPtr == IntPtr.Zero)
                 {
                     ExpandHeap();
 
                     nextAvailableThunkPtr = _nextAvailableThunkPtr;
-                    nextNextAvailableThunkPtr = *((IntPtr*)(nextAvailableThunkPtr));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        nextNextAvailableThunkPtr = *((IntPtr*)(nextAvailableThunkPtr));
+                    }
                     Debug.Assert(nextNextAvailableThunkPtr != IntPtr.Zero);
                 }
 
@@ -153,19 +171,28 @@ namespace System.Runtime
 
 #if DEBUG
             // Reset debug flag indicating the thunk is now in use
-            *((IntPtr*)(nextAvailableThunkPtr + IntPtr.Size)) = IntPtr.Zero;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *((IntPtr*)(nextAvailableThunkPtr + IntPtr.Size)) = IntPtr.Zero;
+            }
 #endif
 
             int thunkIndex = (int)(((nuint)(nint)nextAvailableThunkPtr) - ((nuint)(nint)nextAvailableThunkPtr & ~Constants.PageSizeMask));
             Debug.Assert((thunkIndex % Constants.ThunkDataSize) == 0);
             thunkIndex /= Constants.ThunkDataSize;
 
-            IntPtr thunkAddress = RuntimeImports.RhpGetThunkStubsBlockAddress(nextAvailableThunkPtr) + thunkIndex * Constants.ThunkCodeSize;
+            IntPtr thunkAddress;
+            // SAFETY: To be audited
+            unsafe
+            {
+                thunkAddress = RuntimeImports.RhpGetThunkStubsBlockAddress(nextAvailableThunkPtr) + thunkIndex * Constants.ThunkCodeSize;
+            }
 
             return SetThumbBit(thunkAddress);
         }
 
-        public unsafe void FreeThunk(IntPtr thunkAddress)
+        public void FreeThunk(IntPtr thunkAddress)
         {
             // TODO: optimize the implementation and make it lock-free
             // or at least change it to a per-heap lock instead of a global lock.
@@ -177,12 +204,20 @@ namespace System.Runtime
             Debug.Assert(IsThunkInHeap(thunkAddress));
 
             // Debug flag indicating the thunk is no longer used
-            *((IntPtr*)(dataAddress + IntPtr.Size)) = new IntPtr(-1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                *((IntPtr*)(dataAddress + IntPtr.Size)) = new IntPtr(-1);
+            }
 #endif
 
             lock (this)
             {
-                *((IntPtr*)(dataAddress)) = _nextAvailableThunkPtr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *((IntPtr*)(dataAddress)) = _nextAvailableThunkPtr;
+                }
                 _nextAvailableThunkPtr = dataAddress;
             }
         }
@@ -222,7 +257,12 @@ namespace System.Runtime
             int thunkIndex = (int)((thunkAddressValue - currentThunksBlockAddress) / (nuint)Constants.ThunkCodeSize);
 
             // Compute the address of the data block that corresponds to the current thunk
-            IntPtr thunkDataBlockAddress = RuntimeImports.RhpGetThunkDataBlockAddress((IntPtr)((nint)thunkAddressValue));
+            IntPtr thunkDataBlockAddress;
+            // SAFETY: To be audited
+            unsafe
+            {
+                thunkDataBlockAddress = RuntimeImports.RhpGetThunkDataBlockAddress((IntPtr)((nint)thunkAddressValue));
+            }
 
             return thunkDataBlockAddress + thunkIndex * Constants.ThunkDataSize;
         }
@@ -234,7 +274,7 @@ namespace System.Runtime
         /// address of a thunk that was not previously freed.
         /// </summary>
         /// <returns>True if the thunk's data was successfully retrieved.</returns>
-        public unsafe bool TryGetThunkData(IntPtr thunkAddress, out IntPtr context, out IntPtr target)
+        public bool TryGetThunkData(IntPtr thunkAddress, out IntPtr context, out IntPtr target)
         {
             context = IntPtr.Zero;
             target = IntPtr.Zero;
@@ -247,8 +287,12 @@ namespace System.Runtime
                 return false;
 
             // Update the data that will be used by the thunk that was allocated
-            context = *((IntPtr*)(dataAddress));
-            target = *((IntPtr*)(dataAddress + IntPtr.Size));
+            // SAFETY: To be audited
+            unsafe
+            {
+                context = *((IntPtr*)(dataAddress));
+                target = *((IntPtr*)(dataAddress + IntPtr.Size));
+            }
 
             return true;
         }
@@ -259,15 +303,19 @@ namespace System.Runtime
         /// valid thunk in use. The caller of this API is responsible for providing a valid
         /// address of a thunk that was not previously freed.
         /// </summary>
-        public unsafe void SetThunkData(IntPtr thunkAddress, IntPtr context, IntPtr target)
+        public void SetThunkData(IntPtr thunkAddress, IntPtr context, IntPtr target)
         {
             IntPtr dataAddress = TryGetThunkDataAddress(thunkAddress);
             Debug.Assert(dataAddress != IntPtr.Zero);
             Debug.Assert(IsThunkInHeap(thunkAddress));
 
             // Update the data that will be used by the thunk that was allocated
-            *((IntPtr*)(dataAddress)) = context;
-            *((IntPtr*)(dataAddress + IntPtr.Size)) = target;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *((IntPtr*)(dataAddress)) = context;
+                *((IntPtr*)(dataAddress + IntPtr.Size)) = target;
+            }
         }
     }
 
@@ -280,7 +328,7 @@ namespace System.Runtime
         private static int s_currentlyMappedThunkBlocksIndex = Constants.NumThunkBlocksPerMapping;
         private static Lock s_lock = new Lock(useTrivialWaits: true);
 
-        public static unsafe IntPtr GetNewThunksBlock()
+        public static IntPtr GetNewThunksBlock()
         {
             using Lock.Scope scope = s_lock.EnterScope();
 
@@ -299,7 +347,12 @@ namespace System.Runtime
             else
             {
                 nextThunksBlock = IntPtr.Zero;
-                int result = AllocateThunksMapping(&nextThunksBlock);
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = AllocateThunksMapping(&nextThunksBlock);
+                }
                 if (result == HResults.E_OUTOFMEMORY)
                     throw new OutOfMemoryException();
                 else if (result != HResults.S_OK)
@@ -321,18 +374,39 @@ namespace System.Runtime
 
             // Setup the thunks in the new block as a linked list of thunks.
             // Use the first data field of the thunk to build the linked list.
-            IntPtr dataAddress = RuntimeImports.RhpGetThunkDataBlockAddress(nextThunksBlock);
+            IntPtr dataAddress;
+            // SAFETY: To be audited
+            unsafe
+            {
+                dataAddress = RuntimeImports.RhpGetThunkDataBlockAddress(nextThunksBlock);
+            }
 
             for (int i = 0; i < Constants.NumThunksPerBlock; i++)
             {
                 if (i == (Constants.NumThunksPerBlock - 1))
-                    *((IntPtr*)(dataAddress)) = IntPtr.Zero;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *((IntPtr*)(dataAddress)) = IntPtr.Zero;
+                    }
+                }
                 else
-                    *((IntPtr*)(dataAddress)) = dataAddress + Constants.ThunkDataSize;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *((IntPtr*)(dataAddress)) = dataAddress + Constants.ThunkDataSize;
+                    }
+                }
 
 #if DEBUG
                 // Debug flag in the second data cell indicating the thunk is not used
-                *((IntPtr*)(dataAddress + IntPtr.Size)) = new IntPtr(-1);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *((IntPtr*)(dataAddress + IntPtr.Size)) = new IntPtr(-1);
+                }
 #endif
 
                 dataAddress += Constants.ThunkDataSize;

@@ -360,7 +360,7 @@ namespace System.Globalization
             return lengthA - lengthB;
         }
 
-        internal static unsafe int IndexOf(ReadOnlySpan<char> source, ReadOnlySpan<char> value)
+        internal static int IndexOf(ReadOnlySpan<char> source, ReadOnlySpan<char> value)
         {
             Debug.Assert(value.Length > 0);
             Debug.Assert(value.Length <= source.Length);
@@ -382,30 +382,42 @@ namespace System.Globalization
 
                     while (pVal <= pValueLimit)
                     {
-                        if (!char.IsHighSurrogate(*pVal) || pVal == pValueLimit)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            if (*pVal != *pSrc && ToUpper(*pVal) != ToUpper(*pSrc))
-                                break; // no match
+                            if (!char.IsHighSurrogate(*pVal) || pVal == pValueLimit)
+                            {
+                                if (*pVal != *pSrc && ToUpper(*pVal) != ToUpper(*pSrc))
+                                    break; // no match
 
-                            pVal++;
-                            pSrc++;
-                            continue;
+                                pVal++;
+                                pSrc++;
+                                continue;
+                            }
                         }
 
-                        if (char.IsHighSurrogate(*pSrc) && char.IsLowSurrogate(*(pSrc + 1)) && char.IsLowSurrogate(*(pVal + 1)))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            // Well formed surrogates
-                            // both the source and the Value have well-formed surrogates.
-                            if (!SurrogateCasing.Equal(*pSrc, *(pSrc + 1), *pVal, *(pVal + 1)))
-                                break; // no match
+                            if (char.IsHighSurrogate(*pSrc) && char.IsLowSurrogate(*(pSrc + 1)) && char.IsLowSurrogate(*(pVal + 1)))
+                            {
+                                // Well formed surrogates
+                                // both the source and the Value have well-formed surrogates.
+                                if (!SurrogateCasing.Equal(*pSrc, *(pSrc + 1), *pVal, *(pVal + 1)))
+                                    break; // no match
 
-                            pSrc += 2;
-                            pVal += 2;
-                            continue;
+                                pSrc += 2;
+                                pVal += 2;
+                                continue;
+                            }
                         }
 
-                        if (*pVal != *pSrc)
-                            break; // no match
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            if (*pVal != *pSrc)
+                                break; // no match
+                        }
 
                         pSrc++;
                         pVal++;
@@ -424,7 +436,7 @@ namespace System.Globalization
             }
         }
 
-        internal static unsafe int LastIndexOf(ReadOnlySpan<char> source, ReadOnlySpan<char> value)
+        internal static int LastIndexOf(ReadOnlySpan<char> source, ReadOnlySpan<char> value)
         {
             Debug.Assert(value.Length > 0);
             Debug.Assert(value.Length <= source.Length);
@@ -445,30 +457,42 @@ namespace System.Globalization
 
                     while (pVal <= pValueLimit)
                     {
-                        if (!char.IsHighSurrogate(*pVal) || pVal == pValueLimit)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            if (*pVal != *pSrc && ToUpper(*pVal) != ToUpper(*pSrc))
-                                break; // no match
+                            if (!char.IsHighSurrogate(*pVal) || pVal == pValueLimit)
+                            {
+                                if (*pVal != *pSrc && ToUpper(*pVal) != ToUpper(*pSrc))
+                                    break; // no match
 
-                            pVal++;
-                            pSrc++;
-                            continue;
+                                pVal++;
+                                pSrc++;
+                                continue;
+                            }
                         }
 
-                        if (char.IsHighSurrogate(*pSrc) && char.IsLowSurrogate(*(pSrc + 1)) && char.IsLowSurrogate(*(pVal + 1)))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            // Well formed surrogates
-                            // both the source and the Value have well-formed surrogates.
-                            if (!SurrogateCasing.Equal(*pSrc, *(pSrc + 1), *pVal, *(pVal + 1)))
-                                break; // no match
+                            if (char.IsHighSurrogate(*pSrc) && char.IsLowSurrogate(*(pSrc + 1)) && char.IsLowSurrogate(*(pVal + 1)))
+                            {
+                                // Well formed surrogates
+                                // both the source and the Value have well-formed surrogates.
+                                if (!SurrogateCasing.Equal(*pSrc, *(pSrc + 1), *pVal, *(pVal + 1)))
+                                    break; // no match
 
-                            pSrc += 2;
-                            pVal += 2;
-                            continue;
+                                pSrc += 2;
+                                pVal += 2;
+                                continue;
+                            }
                         }
 
-                        if (*pVal != *pSrc)
-                            break; // no match
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            if (*pVal != *pSrc)
+                                break; // no match
+                        }
 
                         pSrc++;
                         pVal++;
@@ -501,7 +525,7 @@ namespace System.Globalization
             return table;
         }
 
-        private static unsafe ushort[] InitOrdinalCasingPage(int pageNumber)
+        private static ushort[] InitOrdinalCasingPage(int pageNumber)
         {
             Debug.Assert(pageNumber >= 0 && pageNumber < 256);
 
@@ -509,7 +533,11 @@ namespace System.Globalization
             fixed (ushort* table = casingTable)
             {
                 char* pTable = (char*)table;
-                Interop.Globalization.InitOrdinalCasingPage(pageNumber, pTable);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Globalization.InitOrdinalCasingPage(pageNumber, pTable);
+                }
             }
             Volatile.Write(ref s_casingTable[pageNumber], casingTable);
             return casingTable;
@@ -532,7 +560,7 @@ namespace System.Globalization
             return table;
         }
 
-        private static unsafe ushort[] InitOrdinalLowerCasingPage(int pageNumber)
+        private static ushort[] InitOrdinalLowerCasingPage(int pageNumber)
         {
             Debug.Assert(pageNumber > 0 && pageNumber < 256);
 
@@ -540,7 +568,11 @@ namespace System.Globalization
             fixed (ushort* table = casingTable)
             {
                 char* pTable = (char*)table;
-                Interop.Globalization.InitOrdinalLowerCasingPage(pageNumber, pTable);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Globalization.InitOrdinalLowerCasingPage(pageNumber, pTable);
+                }
             }
 
             // If the page doesn't change any character, collapse it to the shared NoCasingPage to avoid

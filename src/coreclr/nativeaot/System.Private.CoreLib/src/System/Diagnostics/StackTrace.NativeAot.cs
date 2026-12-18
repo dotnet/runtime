@@ -17,10 +17,20 @@ namespace System.Diagnostics
         {
             const int SystemDiagnosticsStackDepth = 2;
 
-            int frameCount = -RuntimeImports.RhGetCurrentThreadStackTrace(Array.Empty<IntPtr>());
+            int frameCount;
+            // SAFETY: To be audited
+            unsafe
+            {
+                frameCount = -RuntimeImports.RhGetCurrentThreadStackTrace(Array.Empty<IntPtr>());
+            }
             Debug.Assert(frameCount >= 0);
             IntPtr[] stackTrace = new IntPtr[frameCount];
-            int trueFrameCount = RuntimeImports.RhGetCurrentThreadStackTrace(stackTrace);
+            int trueFrameCount;
+            // SAFETY: To be audited
+            unsafe
+            {
+                trueFrameCount = RuntimeImports.RhGetCurrentThreadStackTrace(stackTrace);
+            }
             Debug.Assert(trueFrameCount == frameCount);
             InitializeForIpAddressArray(stackTrace, skipFrames + SystemDiagnosticsStackDepth, frameCount, needFileInfo);
         }

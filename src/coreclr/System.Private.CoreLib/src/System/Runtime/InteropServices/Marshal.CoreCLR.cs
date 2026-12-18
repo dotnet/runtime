@@ -30,11 +30,17 @@ namespace System.Runtime.InteropServices
 #endif //FEATURE_COMINTEROP
 
         internal static int SizeOfHelper(RuntimeType t, [MarshalAs(UnmanagedType.Bool)] bool throwIfNotMarshalable)
-            => SizeOfHelper(new QCallTypeHandle(ref t), throwIfNotMarshalable);
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return SizeOfHelper(new QCallTypeHandle(ref t), throwIfNotMarshalable);
+            }
+        }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_SizeOfHelper")]
-        private static partial int SizeOfHelper(QCallTypeHandle t, [MarshalAs(UnmanagedType.Bool)] bool throwIfNotMarshalable);
+        private static unsafe partial int SizeOfHelper(QCallTypeHandle t, [MarshalAs(UnmanagedType.Bool)] bool throwIfNotMarshalable);
 
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070:UnrecognizedReflectionPattern",
             Justification = "Trimming doesn't affect types eligible for marshalling. Different exception for invalid inputs doesn't matter.")]
@@ -51,14 +57,19 @@ namespace System.Runtime.InteropServices
                 throw new ArgumentException(SR.Argument_MustBeRuntimeFieldInfo, nameof(fieldName));
             }
 
-            nint offset = OffsetOf(rtField.GetFieldDesc());
+            nint offset;
+            // SAFETY: To be audited
+            unsafe
+            {
+                offset = OffsetOf(rtField.GetFieldDesc());
+            }
             GC.KeepAlive(rtField);
             return offset;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_OffsetOf")]
-        private static partial nint OffsetOf(IntPtr pFD);
+        private static unsafe partial nint OffsetOf(IntPtr pFD);
 
         [EditorBrowsable(EditorBrowsableState.Never)]
         [Obsolete("ReadByte(Object, Int32) may be unavailable in future releases.")]
@@ -99,7 +110,7 @@ namespace System.Runtime.InteropServices
         /// It's quite slow and can return back dangling pointers. It's only there for backcompat.
         /// People should instead use the IntPtr overloads.
         /// </remarks>
-        private static unsafe T ReadValueSlow<T>(object ptr, int ofs, Func<IntPtr, int, T> readValueHelper)
+        private static T ReadValueSlow<T>(object ptr, int ofs, Func<IntPtr, int, T> readValueHelper)
         {
             // Compatibility: null input to these obsolete APIs throws AccessViolationException.
             if (ptr is null)
@@ -164,7 +175,7 @@ namespace System.Runtime.InteropServices
         /// value back. This is quite slow and can return back dangling pointers. It is
         /// only here for backcompat. People should instead use the IntPtr overloads.
         /// </summary>
-        private static unsafe void WriteValueSlow<T>(object ptr, int ofs, T val, Action<IntPtr, int, T> writeValueHelper)
+        private static void WriteValueSlow<T>(object ptr, int ofs, T val, Action<IntPtr, int, T> writeValueHelper)
         {
             // Compatibility: null input to these obsolete APIs throws AccessViolationException.
             if (ptr is null)
@@ -221,16 +232,20 @@ namespace System.Runtime.InteropServices
                 throw new ArgumentException(SR.Argument_MustBeRuntimeMethodInfo, nameof(m));
             }
 
-            Prelink(IRuntimeMethodInfo.GetValue(rmi));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Prelink(IRuntimeMethodInfo.GetValue(rmi));
+            }
             GC.KeepAlive(rmi);
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_Prelink")]
-        private static partial void Prelink(RuntimeMethodHandleInternal m);
+        private static unsafe partial void Prelink(RuntimeMethodHandleInternal m);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern /* struct _EXCEPTION_POINTERS* */ IntPtr GetExceptionPointers();
+        public static extern /* struct _EXCEPTION_POINTERS* */ unsafe IntPtr GetExceptionPointers();
 
         // SAFETY: Reads the current exception code.
         [EditorBrowsable(EditorBrowsableState.Never)]
@@ -244,9 +259,9 @@ namespace System.Runtime.InteropServices
             private static MemberInfo ConvertToManagedMethod => field ??= typeof(BoxedLayoutTypeMarshaler<>).GetMethod(nameof(BoxedLayoutTypeMarshaler<object>.ConvertToManaged), BindingFlags.Public | BindingFlags.Static)!;
             private static MemberInfo FreeMethod => field ??= typeof(BoxedLayoutTypeMarshaler<>).GetMethod(nameof(BoxedLayoutTypeMarshaler<object>.Free), BindingFlags.Public | BindingFlags.Static)!;
 
-            private unsafe delegate void ConvertToUnmanagedDelegate(object obj, byte* native, ref CleanupWorkListElement? cleanupWorkList);
-            private unsafe delegate void ConvertToManagedDelegate(object obj, byte* native, ref CleanupWorkListElement? cleanupWorkList);
-            private unsafe delegate void FreeDelegate(object? obj, byte* native, ref CleanupWorkListElement? cleanupWorkList);
+            private delegate void ConvertToUnmanagedDelegate(object obj, byte* native, ref CleanupWorkListElement? cleanupWorkList);
+            private delegate void ConvertToManagedDelegate(object obj, byte* native, ref CleanupWorkListElement? cleanupWorkList);
+            private delegate void FreeDelegate(object? obj, byte* native, ref CleanupWorkListElement? cleanupWorkList);
 
             private readonly ConvertToUnmanagedDelegate _convertToUnmanaged;
             private readonly ConvertToManagedDelegate _convertToManaged;
@@ -290,8 +305,13 @@ namespace System.Runtime.InteropServices
             [RequiresDynamicCode("Marshalling code for the object might not be available.")]
             public static LayoutTypeMarshalerMethods Create(RuntimeType type)
             {
-                if (!HasLayout(new QCallTypeHandle(ref type), out bool isBlittable, out _))
-                    throw new ArgumentException(SR.Argument_MustHaveLayoutOrBeBlittable, nameof(type));
+                bool isBlittable;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!HasLayout(new QCallTypeHandle(ref type), out isBlittable, out _))
+                        throw new ArgumentException(SR.Argument_MustHaveLayoutOrBeBlittable, nameof(type));
+                }
 
                 Type instantiatedMarshaler = typeof(BoxedLayoutTypeMarshaler<>).MakeGenericType([type]);
                 return new LayoutTypeMarshalerMethods(instantiatedMarshaler, isBlittable);
@@ -311,7 +331,7 @@ namespace System.Runtime.InteropServices
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_HasLayout")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool HasLayout(QCallTypeHandle t, [MarshalAs(UnmanagedType.Bool)] out bool isBlittable, out int nativeSize);
+        internal static unsafe partial bool HasLayout(QCallTypeHandle t, [MarshalAs(UnmanagedType.Bool)] out bool isBlittable, out int nativeSize);
 
         /// <summary>
         /// Marshals data from a structure class to a native memory block. If the
@@ -320,7 +340,7 @@ namespace System.Runtime.InteropServices
         /// </summary>
         [RequiresDynamicCode("Marshalling code for the object might not be available. Use the StructureToPtr<T> overload instead.")]
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static unsafe void StructureToPtr(object structure, IntPtr ptr, bool fDeleteOld)
+        public static void StructureToPtr(object structure, IntPtr ptr, bool fDeleteOld)
         {
             ArgumentNullException.ThrowIfNull(ptr);
             ArgumentNullException.ThrowIfNull(structure);
@@ -343,16 +363,24 @@ namespace System.Runtime.InteropServices
 
             if (fDeleteOld)
             {
-                methods.Free((byte*)ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    methods.Free((byte*)ptr);
+                }
             }
 
-            methods.ConvertToUnmanaged(structure, (byte*)ptr, ref Unsafe.NullRef<CleanupWorkListElement?>());
+            // SAFETY: To be audited
+            unsafe
+            {
+                methods.ConvertToUnmanaged(structure, (byte*)ptr, ref Unsafe.NullRef<CleanupWorkListElement?>());
+            }
         }
 
         /// <summary>
         /// Helper function to copy a pointer into a preallocated structure.
         /// </summary>
-        private static unsafe void PtrToStructureHelper(IntPtr ptr, object structure, bool allowValueClasses)
+        private static void PtrToStructureHelper(IntPtr ptr, object structure, bool allowValueClasses)
         {
             RuntimeType type = (RuntimeType)structure.GetType();
 
@@ -370,7 +398,11 @@ namespace System.Runtime.InteropServices
                 throw new ArgumentException(e.Message, nameof(structure), e);
             }
 
-            methods.ConvertToManaged(structure, (byte*)ptr);
+            // SAFETY: To be audited
+            unsafe
+            {
+                methods.ConvertToManaged(structure, (byte*)ptr);
+            }
         }
 
         /// <summary>
@@ -379,7 +411,7 @@ namespace System.Runtime.InteropServices
         /// </summary>
         [RequiresDynamicCode("Marshalling code for the object might not be available. Use the DestroyStructure<T> overload instead.")]
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static unsafe void DestroyStructure(IntPtr ptr, Type structuretype)
+        public static void DestroyStructure(IntPtr ptr, Type structuretype)
         {
             ArgumentNullException.ThrowIfNull(ptr);
             ArgumentNullException.ThrowIfNull(structuretype);
@@ -394,7 +426,11 @@ namespace System.Runtime.InteropServices
             {
                 LayoutTypeMarshalerMethods methods = LayoutTypeMarshalerMethods.GetMarshalMethodsForType(rt);
 
-                methods.Free((byte*)ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    methods.Free((byte*)ptr);
+                }
             }
             catch (ArgumentException)
             {
@@ -404,8 +440,14 @@ namespace System.Runtime.InteropServices
         }
 
         // Note: Callers are required to keep obj alive
-        internal static unsafe bool IsPinnable(object? obj)
-            => (obj == null) || !RuntimeHelpers.GetMethodTable(obj)->ContainsGCPointers;
+        internal static bool IsPinnable(object? obj)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (obj == null) || !RuntimeHelpers.GetMethodTable(obj)->ContainsGCPointers;
+            }
+        }
 
 #if TARGET_WINDOWS
         [FeatureSwitchDefinition("System.Runtime.InteropServices.BuiltInComInterop.IsSupported")]
@@ -429,7 +471,11 @@ namespace System.Runtime.InteropServices
 
             if (m is RuntimeModule rtModule)
             {
-                return GetHINSTANCE(new QCallModule(ref rtModule));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetHINSTANCE(new QCallModule(ref rtModule));
+                }
             }
 
             return (IntPtr)(-1);
@@ -437,20 +483,24 @@ namespace System.Runtime.InteropServices
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetHINSTANCE")]
-        private static partial IntPtr GetHINSTANCE(QCallModule m);
+        private static unsafe partial IntPtr GetHINSTANCE(QCallModule m);
 
 #endif // TARGET_WINDOWS
 
         internal static Exception GetExceptionForHRInternal(int errorCode, IntPtr errorInfo)
         {
             Exception? exception = null;
-            GetExceptionForHRInternal(errorCode, errorInfo, ObjectHandleOnStack.Create(ref exception));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetExceptionForHRInternal(errorCode, errorInfo, ObjectHandleOnStack.Create(ref exception));
+            }
             return exception!;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetExceptionForHR")]
-        private static partial void GetExceptionForHRInternal(int errorCode, IntPtr errorInfo, ObjectHandleOnStack exception);
+        private static unsafe partial void GetExceptionForHRInternal(int errorCode, IntPtr errorInfo, ObjectHandleOnStack exception);
 
 #if FEATURE_COMINTEROP
         /// <summary>
@@ -458,11 +508,17 @@ namespace System.Runtime.InteropServices
         /// up an IErrorInfo for the exception.
         /// </summary>
         public static int GetHRForException(Exception? e)
-            => GetHRForException(ObjectHandleOnStack.Create(ref e));
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetHRForException(ObjectHandleOnStack.Create(ref e));
+            }
+        }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetHRForException")]
-        private static partial int GetHRForException(ObjectHandleOnStack exception);
+        private static unsafe partial int GetHRForException(ObjectHandleOnStack exception);
 
         /// <summary>
         /// Given a managed object that wraps an ITypeInfo, return its name.
@@ -490,14 +546,18 @@ namespace System.Runtime.InteropServices
             // on the Activator.CreateInstance() call. GetTypeFromCLSID() merely wraps the data in a Type object without any validation.
 
             Type? type = null;
-            GetTypeFromCLSID(clsid, server, ObjectHandleOnStack.Create(ref type));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetTypeFromCLSID(clsid, server, ObjectHandleOnStack.Create(ref type));
+            }
             return type;
         }
 #pragma warning restore IDE0060
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetTypeFromCLSID", StringMarshalling = StringMarshalling.Utf16)]
-        private static partial void GetTypeFromCLSID(in Guid clsid, string? server, ObjectHandleOnStack retType);
+        private static unsafe partial void GetTypeFromCLSID(in Guid clsid, string? server, ObjectHandleOnStack retType);
 
         /// <summary>
         /// Return the IUnknown* for an Object if the current context is the one
@@ -508,12 +568,16 @@ namespace System.Runtime.InteropServices
         {
             ArgumentNullException.ThrowIfNull(o);
 
-            return GetIUnknownForObject(ObjectHandleOnStack.Create(ref o));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetIUnknownForObject(ObjectHandleOnStack.Create(ref o));
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetIUnknownForObject")]
-        private static partial IntPtr /* IUnknown* */ GetIUnknownForObject(ObjectHandleOnStack o);
+        private static unsafe partial IntPtr /* IUnknown* */ GetIUnknownForObject(ObjectHandleOnStack o);
 
         /// <summary>
         /// Return the IDispatch* for an Object.
@@ -523,12 +587,16 @@ namespace System.Runtime.InteropServices
         {
             ArgumentNullException.ThrowIfNull(o);
 
-            return GetIDispatchForObject(ObjectHandleOnStack.Create(ref o));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetIDispatchForObject(ObjectHandleOnStack.Create(ref o));
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetIDispatchForObject")]
-        private static partial IntPtr /* IDispatch* */ GetIDispatchForObject(ObjectHandleOnStack o);
+        private static unsafe partial IntPtr /* IDispatch* */ GetIDispatchForObject(ObjectHandleOnStack o);
 
         /// <summary>
         /// Return the IUnknown* representing the interface for the Object.
@@ -558,12 +626,16 @@ namespace System.Runtime.InteropServices
             if (T is not RuntimeType rt)
                 throw new ArgumentException(SR.Argument_MustBeRuntimeType, nameof(T));
 
-            return GetComInterfaceForObject(ObjectHandleOnStack.Create(ref o), new QCallTypeHandle(ref rt), fEnableCustomizedQueryInterface: mode == CustomQueryInterfaceMode.Allow);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetComInterfaceForObject(ObjectHandleOnStack.Create(ref o), new QCallTypeHandle(ref rt), fEnableCustomizedQueryInterface: mode == CustomQueryInterfaceMode.Allow);
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetComInterfaceForObject")]
-        private static partial IntPtr /* IUnknown* */ GetComInterfaceForObject(ObjectHandleOnStack o, QCallTypeHandle t, [MarshalAs(UnmanagedType.Bool)] bool fEnableCustomizedQueryInterface);
+        private static unsafe partial IntPtr /* IUnknown* */ GetComInterfaceForObject(ObjectHandleOnStack o, QCallTypeHandle t, [MarshalAs(UnmanagedType.Bool)] bool fEnableCustomizedQueryInterface);
 
         /// <summary>
         /// Return the managed object representing the IUnknown*
@@ -574,13 +646,17 @@ namespace System.Runtime.InteropServices
             ArgumentNullException.ThrowIfNull(pUnk);
 
             object? retObject = null;
-            GetObjectForIUnknown(pUnk, ObjectHandleOnStack.Create(ref retObject));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetObjectForIUnknown(pUnk, ObjectHandleOnStack.Create(ref retObject));
+            }
             return retObject!;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetObjectForIUnknown")]
-        private static partial void GetObjectForIUnknown(IntPtr /* IUnknown* */ pUnk, ObjectHandleOnStack retObject);
+        private static unsafe partial void GetObjectForIUnknown(IntPtr /* IUnknown* */ pUnk, ObjectHandleOnStack retObject);
 
         [SupportedOSPlatform("windows")]
         public static object GetUniqueObjectForIUnknown(IntPtr unknown)
@@ -588,7 +664,11 @@ namespace System.Runtime.InteropServices
             ArgumentNullException.ThrowIfNull(unknown);
 
             object? retObject = null;
-            GetUniqueObjectForIUnknown(unknown, ObjectHandleOnStack.Create(ref retObject));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetUniqueObjectForIUnknown(unknown, ObjectHandleOnStack.Create(ref retObject));
+            }
             return retObject!;
         }
 
@@ -600,7 +680,7 @@ namespace System.Runtime.InteropServices
         /// </summary>
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetUniqueObjectForIUnknown")]
-        private static partial void GetUniqueObjectForIUnknown(IntPtr unknown, ObjectHandleOnStack retObject);
+        private static unsafe partial void GetUniqueObjectForIUnknown(IntPtr unknown, ObjectHandleOnStack retObject);
 
         /// <summary>
         /// Return an Object for IUnknown, using the Type T.
@@ -616,13 +696,17 @@ namespace System.Runtime.InteropServices
                 throw new ArgumentException(SR.Argument_MustBeRuntimeType, nameof(t));
 
             object? retObject = null;
-            GetTypedObjectForIUnknown(pUnk, new QCallTypeHandle(ref rt), ObjectHandleOnStack.Create(ref retObject));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetTypedObjectForIUnknown(pUnk, new QCallTypeHandle(ref rt), ObjectHandleOnStack.Create(ref retObject));
+            }
             return retObject!;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetTypedObjectForIUnknown")]
-        private static partial void GetTypedObjectForIUnknown(IntPtr /* IUnknown* */ pUnk, QCallTypeHandle t, ObjectHandleOnStack retObject);
+        private static unsafe partial void GetTypedObjectForIUnknown(IntPtr /* IUnknown* */ pUnk, QCallTypeHandle t, ObjectHandleOnStack retObject);
 
         [SupportedOSPlatform("windows")]
         [EditorBrowsable(EditorBrowsableState.Never)]
@@ -636,12 +720,16 @@ namespace System.Runtime.InteropServices
             ArgumentNullException.ThrowIfNull(pOuter);
             ArgumentNullException.ThrowIfNull(o);
 
-            return CreateAggregatedObject(pOuter, ObjectHandleOnStack.Create(ref o));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateAggregatedObject(pOuter, ObjectHandleOnStack.Create(ref o));
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_CreateAggregatedObject")]
-        private static partial IntPtr CreateAggregatedObject(IntPtr pOuter, ObjectHandleOnStack o);
+        private static unsafe partial IntPtr CreateAggregatedObject(IntPtr pOuter, ObjectHandleOnStack o);
 
         [SupportedOSPlatform("windows")]
         public static IntPtr CreateAggregatedObject<T>(IntPtr pOuter, T o) where T : notnull
@@ -698,12 +786,16 @@ namespace System.Runtime.InteropServices
                 throw new ArgumentException(SR.Argument_ObjNotComObject, nameof(o));
             }
 
-            return ReleaseComObject(ObjectHandleOnStack.Create(ref co));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ReleaseComObject(ObjectHandleOnStack.Create(ref co));
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_ReleaseComObject")]
-        private static partial int ReleaseComObject(ObjectHandleOnStack o);
+        private static unsafe partial int ReleaseComObject(ObjectHandleOnStack o);
 
         /// <summary>
         /// Release the COM component and zombie this object.
@@ -723,13 +815,17 @@ namespace System.Runtime.InteropServices
                 throw new ArgumentException(SR.Argument_ObjNotComObject, nameof(o));
             }
 
-            FinalReleaseComObject(ObjectHandleOnStack.Create(ref co));
+            // SAFETY: To be audited
+            unsafe
+            {
+                FinalReleaseComObject(ObjectHandleOnStack.Create(ref co));
+            }
             return 0;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_FinalReleaseComObject")]
-        private static partial void FinalReleaseComObject(ObjectHandleOnStack o);
+        private static unsafe partial void FinalReleaseComObject(ObjectHandleOnStack o);
 
         [SupportedOSPlatform("windows")]
         public static object? GetComObjectData(object obj, object key)
@@ -850,13 +946,17 @@ namespace System.Runtime.InteropServices
                 throw new ArgumentException(SR.Argument_MustBeRuntimeType, nameof(t));
 
             object? retObject = null;
-            CreateWrapperOfTypeInternal(ObjectHandleOnStack.Create(ref o), new QCallTypeHandle(ref rt), ObjectHandleOnStack.Create(ref retObject));
+            // SAFETY: To be audited
+            unsafe
+            {
+                CreateWrapperOfTypeInternal(ObjectHandleOnStack.Create(ref o), new QCallTypeHandle(ref rt), ObjectHandleOnStack.Create(ref retObject));
+            }
             return retObject!;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_CreateWrapperOfType")]
-        private static partial void CreateWrapperOfTypeInternal(ObjectHandleOnStack o, QCallTypeHandle rt, ObjectHandleOnStack retObject);
+        private static unsafe partial void CreateWrapperOfTypeInternal(ObjectHandleOnStack o, QCallTypeHandle rt, ObjectHandleOnStack retObject);
 
         /// <summary>
         /// check if the type is visible from COM.
@@ -868,13 +968,17 @@ namespace System.Runtime.InteropServices
             if (t is not RuntimeType rt)
                 throw new ArgumentException(SR.Argument_MustBeRuntimeType, nameof(t));
 
-            return IsTypeVisibleFromCom(new QCallTypeHandle(ref rt));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return IsTypeVisibleFromCom(new QCallTypeHandle(ref rt));
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_IsTypeVisibleFromCom")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool IsTypeVisibleFromCom(QCallTypeHandle rt);
+        private static unsafe partial bool IsTypeVisibleFromCom(QCallTypeHandle rt);
 
         [SupportedOSPlatform("windows")]
         [EditorBrowsable(EditorBrowsableState.Never)]
@@ -887,12 +991,16 @@ namespace System.Runtime.InteropServices
 
             ArgumentNullException.ThrowIfNull(pDstNativeVariant);
 
-            GetNativeVariantForObject(ObjectHandleOnStack.Create(ref obj), pDstNativeVariant);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetNativeVariantForObject(ObjectHandleOnStack.Create(ref obj), pDstNativeVariant);
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetNativeVariantForObject")]
-        private static partial void GetNativeVariantForObject(ObjectHandleOnStack obj, /* VARIANT * */ IntPtr pDstNativeVariant);
+        private static unsafe partial void GetNativeVariantForObject(ObjectHandleOnStack obj, /* VARIANT * */ IntPtr pDstNativeVariant);
 
         [SupportedOSPlatform("windows")]
         [EditorBrowsable(EditorBrowsableState.Never)]
@@ -918,13 +1026,17 @@ namespace System.Runtime.InteropServices
             ArgumentNullException.ThrowIfNull(pSrcNativeVariant);
 
             object? retObject = null;
-            GetObjectForNativeVariant(pSrcNativeVariant, ObjectHandleOnStack.Create(ref retObject));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetObjectForNativeVariant(pSrcNativeVariant, ObjectHandleOnStack.Create(ref retObject));
+            }
             return retObject;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetObjectForNativeVariant")]
-        private static partial void GetObjectForNativeVariant(/* VARIANT * */ IntPtr pSrcNativeVariant, ObjectHandleOnStack retObject);
+        private static unsafe partial void GetObjectForNativeVariant(/* VARIANT * */ IntPtr pSrcNativeVariant, ObjectHandleOnStack retObject);
 
         [SupportedOSPlatform("windows")]
         [EditorBrowsable(EditorBrowsableState.Never)]
@@ -951,13 +1063,17 @@ namespace System.Runtime.InteropServices
             ArgumentOutOfRangeException.ThrowIfNegative(cVars);
 
             object?[]? retArray = null;
-            GetObjectsForNativeVariants(aSrcNativeVariant, cVars, ObjectHandleOnStack.Create(ref retArray));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetObjectsForNativeVariants(aSrcNativeVariant, cVars, ObjectHandleOnStack.Create(ref retArray));
+            }
             return retArray!;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetObjectsForNativeVariants")]
-        private static partial void GetObjectsForNativeVariants(/* VARIANT * */ IntPtr aSrcNativeVariant, int cVars, ObjectHandleOnStack retArray);
+        private static unsafe partial void GetObjectsForNativeVariants(/* VARIANT * */ IntPtr aSrcNativeVariant, int cVars, ObjectHandleOnStack retArray);
 
         [SupportedOSPlatform("windows")]
         [EditorBrowsable(EditorBrowsableState.Never)]
@@ -988,12 +1104,16 @@ namespace System.Runtime.InteropServices
             if (t is not RuntimeType rt)
                 throw new ArgumentException(SR.Argument_MustBeRuntimeType, nameof(t));
 
-            return GetStartComSlot(new QCallTypeHandle(ref rt));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetStartComSlot(new QCallTypeHandle(ref rt));
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetStartComSlot")]
-        private static partial int GetStartComSlot(QCallTypeHandle rt);
+        private static unsafe partial int GetStartComSlot(QCallTypeHandle rt);
 
         /// <summary>
         /// <para>Returns the last valid COM slot that GetMethodInfoForSlot will work on. </para>
@@ -1006,12 +1126,16 @@ namespace System.Runtime.InteropServices
             if (t is not RuntimeType rt)
                 throw new ArgumentException(SR.Argument_MustBeRuntimeType, nameof(t));
 
-            return GetEndComSlot(new QCallTypeHandle(ref rt));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetEndComSlot(new QCallTypeHandle(ref rt));
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetEndComSlot")]
-        private static partial int GetEndComSlot(QCallTypeHandle rt);
+        private static unsafe partial int GetEndComSlot(QCallTypeHandle rt);
 
         [RequiresUnreferencedCode("Built-in COM support is not trim compatible", Url = "https://aka.ms/dotnet-illink/com")]
         [SupportedOSPlatform("windows")]
@@ -1022,14 +1146,29 @@ namespace System.Runtime.InteropServices
                 throw new NotSupportedException(SR.NotSupported_COM);
             }
 
-            ThrowExceptionForHR(CreateBindCtx(0, out IntPtr bindctx));
+            IntPtr bindctx;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowExceptionForHR(CreateBindCtx(0, out bindctx));
+            }
 
             try
             {
-                ThrowExceptionForHR(MkParseDisplayName(bindctx, monikerName, out _, out IntPtr pmoniker));
+                IntPtr pmoniker;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ThrowExceptionForHR(MkParseDisplayName(bindctx, monikerName, out _, out pmoniker));
+                }
                 try
                 {
-                    ThrowExceptionForHR(BindMoniker(pmoniker, 0, in IID_IUnknown, out IntPtr ptr));
+                    IntPtr ptr;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ThrowExceptionForHR(BindMoniker(pmoniker, 0, in IID_IUnknown, out ptr));
+                    }
                     try
                     {
                         return GetObjectForIUnknown(ptr);
@@ -1050,46 +1189,58 @@ namespace System.Runtime.InteropServices
             }
         }
         [LibraryImport(Interop.Libraries.Ole32)]
-        private static partial int CreateBindCtx(uint reserved, out IntPtr ppbc);
+        private static unsafe partial int CreateBindCtx(uint reserved, out IntPtr ppbc);
 
         [LibraryImport(Interop.Libraries.Ole32)]
-        private static partial int MkParseDisplayName(IntPtr pbc, [MarshalAs(UnmanagedType.LPWStr)] string szUserName, out uint pchEaten, out IntPtr ppmk);
+        private static unsafe partial int MkParseDisplayName(IntPtr pbc, [MarshalAs(UnmanagedType.LPWStr)] string szUserName, out uint pchEaten, out IntPtr ppmk);
 
         [LibraryImport(Interop.Libraries.Ole32)]
-        private static partial int BindMoniker(IntPtr pmk, uint grfOpt, in Guid iidResult, out IntPtr ppvResult);
+        private static unsafe partial int BindMoniker(IntPtr pmk, uint grfOpt, in Guid iidResult, out IntPtr ppvResult);
 
         [SupportedOSPlatform("windows")]
         public static void ChangeWrapperHandleStrength(object otp, bool fIsWeak)
         {
             ArgumentNullException.ThrowIfNull(otp);
 
-            ChangeWrapperHandleStrength(ObjectHandleOnStack.Create(ref otp), fIsWeak);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ChangeWrapperHandleStrength(ObjectHandleOnStack.Create(ref otp), fIsWeak);
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_ChangeWrapperHandleStrength")]
-        private static partial void ChangeWrapperHandleStrength(ObjectHandleOnStack otp, [MarshalAs(UnmanagedType.Bool)] bool fIsWeak);
+        private static unsafe partial void ChangeWrapperHandleStrength(ObjectHandleOnStack otp, [MarshalAs(UnmanagedType.Bool)] bool fIsWeak);
 #endif // FEATURE_COMINTEROP
 
         internal static Delegate GetDelegateForFunctionPointerInternal(IntPtr ptr, RuntimeType t)
         {
             Delegate? retDelegate = null;
-            GetDelegateForFunctionPointerInternal(ptr, new QCallTypeHandle(ref t), ObjectHandleOnStack.Create(ref retDelegate));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetDelegateForFunctionPointerInternal(ptr, new QCallTypeHandle(ref t), ObjectHandleOnStack.Create(ref retDelegate));
+            }
             return retDelegate!;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetDelegateForFunctionPointer")]
-        private static partial void GetDelegateForFunctionPointerInternal(IntPtr ptr, QCallTypeHandle t, ObjectHandleOnStack retDelegate);
+        private static unsafe partial void GetDelegateForFunctionPointerInternal(IntPtr ptr, QCallTypeHandle t, ObjectHandleOnStack retDelegate);
 
         internal static IntPtr GetFunctionPointerForDelegateInternal(Delegate d)
         {
-            return GetFunctionPointerForDelegateInternal(ObjectHandleOnStack.Create(ref d));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetFunctionPointerForDelegateInternal(ObjectHandleOnStack.Create(ref d));
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetFunctionPointerForDelegate")]
-        private static partial IntPtr GetFunctionPointerForDelegateInternal(ObjectHandleOnStack d);
+        private static unsafe partial IntPtr GetFunctionPointerForDelegateInternal(ObjectHandleOnStack d);
 
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetIsInCooperativeGCModeFunctionPointer")]
         internal static unsafe partial delegate* unmanaged<int> GetIsInCooperativeGCModeFunctionPointer();

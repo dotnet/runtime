@@ -430,7 +430,7 @@ namespace System
         /// The zero-based index position of <paramref name="value"/> from the start of the current instance
         /// if that rune is found, or a negative value (e.g. -1) if it is not.
         /// </returns>
-        public unsafe int IndexOf(Rune value, int startIndex, int count, StringComparison comparisonType)
+        public int IndexOf(Rune value, int startIndex, int count, StringComparison comparisonType)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(startIndex);
             ArgumentOutOfRangeException.ThrowIfGreaterThan(startIndex, Length);
@@ -760,7 +760,7 @@ namespace System
         /// The zero-based index position of <paramref name="value"/> from the end of the current instance
         /// if that rune is found, or a negative value (e.g. -1) if it is not.
         /// </returns>
-        public unsafe int LastIndexOf(Rune value, int startIndex, int count, StringComparison comparisonType)
+        public int LastIndexOf(Rune value, int startIndex, int count, StringComparison comparisonType)
         {
             if (Length == 0)
             {

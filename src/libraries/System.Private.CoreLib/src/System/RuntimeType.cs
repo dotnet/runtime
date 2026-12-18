@@ -15,13 +15,33 @@ namespace System
     {
         public override Assembly Assembly => RuntimeTypeHandle.GetAssembly(this);
         public override Type? BaseType => GetBaseType();
-        public override bool IsGenericParameter => RuntimeTypeHandle.IsGenericVariable(this);
+        public override bool IsGenericParameter
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return RuntimeTypeHandle.IsGenericVariable(this);
+                }
+            }
+        }
         public override bool IsTypeDefinition => RuntimeTypeHandle.IsTypeDefinition(this);
         public override bool IsSecurityCritical => true;
         public override bool IsSecuritySafeCritical => false;
         public override bool IsSecurityTransparent => false;
         public override MemberTypes MemberType => (IsPublic || IsNotPublic) ? MemberTypes.TypeInfo : MemberTypes.NestedType;
-        public override int MetadataToken => RuntimeTypeHandle.GetToken(this);
+        public override int MetadataToken
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return RuntimeTypeHandle.GetToken(this);
+                }
+            }
+        }
         public override Module Module => GetRuntimeModule();
         public override Type? ReflectedType => DeclaringType;
         public override RuntimeTypeHandle TypeHandle
@@ -45,10 +65,21 @@ namespace System
             if (!IsArrayImpl())
                 throw new ArgumentException(SR.Argument_HasToBeArrayClass);
 
-            return RuntimeTypeHandle.GetArrayRank(this);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeTypeHandle.GetArrayRank(this);
+            }
         }
 
-        protected override TypeAttributes GetAttributeFlagsImpl() => RuntimeTypeHandle.GetAttributes(this);
+        protected override TypeAttributes GetAttributeFlagsImpl()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeTypeHandle.GetAttributes(this);
+            }
+        }
 
         public override object[] GetCustomAttributes(bool inherit)
         {
@@ -712,39 +743,43 @@ namespace System
             if (IsActualInterface)
                 return null;
 
-            if (RuntimeTypeHandle.IsGenericVariable(this))
+            // SAFETY: To be audited
+            unsafe
             {
-                Type[] constraints = GetGenericParameterConstraints();
-
-                RuntimeType baseType = (RuntimeType)typeof(object);
-
-                for (int i = 0; i < constraints.Length; i++)
+                if (RuntimeTypeHandle.IsGenericVariable(this))
                 {
-                    RuntimeType constraint = (RuntimeType)constraints[i];
+                    Type[] constraints = GetGenericParameterConstraints();
 
-                    if (constraint.IsActualInterface)
-                        continue;
+                    RuntimeType baseType = (RuntimeType)typeof(object);
 
-                    if (constraint.IsGenericParameter)
+                    for (int i = 0; i < constraints.Length; i++)
                     {
-                        GenericParameterAttributes special = constraint.GenericParameterAttributes;
+                        RuntimeType constraint = (RuntimeType)constraints[i];
 
-                        if ((special & GenericParameterAttributes.ReferenceTypeConstraint) == 0 &&
-                            (special & GenericParameterAttributes.NotNullableValueTypeConstraint) == 0)
+                        if (constraint.IsActualInterface)
                             continue;
+
+                        if (constraint.IsGenericParameter)
+                        {
+                            GenericParameterAttributes special = constraint.GenericParameterAttributes;
+
+                            if ((special & GenericParameterAttributes.ReferenceTypeConstraint) == 0 &&
+                                (special & GenericParameterAttributes.NotNullableValueTypeConstraint) == 0)
+                                continue;
+                        }
+
+                        baseType = constraint;
                     }
 
-                    baseType = constraint;
-                }
+                    if (baseType == typeof(object))
+                    {
+                        GenericParameterAttributes special = GenericParameterAttributes;
+                        if ((special & GenericParameterAttributes.NotNullableValueTypeConstraint) != 0)
+                            baseType = (RuntimeType)typeof(ValueType);
+                    }
 
-                if (baseType == typeof(object))
-                {
-                    GenericParameterAttributes special = GenericParameterAttributes;
-                    if ((special & GenericParameterAttributes.NotNullableValueTypeConstraint) != 0)
-                        baseType = (RuntimeType)typeof(ValueType);
+                    return baseType;
                 }
-
-                return baseType;
             }
 
             return GetParentType();

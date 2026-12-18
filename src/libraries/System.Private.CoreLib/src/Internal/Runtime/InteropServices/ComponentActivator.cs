@@ -51,7 +51,7 @@ namespace Internal.Runtime.InteropServices
         [UnsupportedOSPlatform("maccatalyst")]
         [UnsupportedOSPlatform("tvos")]
         [UnmanagedCallersOnly]
-        public static unsafe int LoadAssemblyAndGetFunctionPointer(IntPtr assemblyPathNative,
+        public static int LoadAssemblyAndGetFunctionPointer(IntPtr assemblyPathNative,
                                                                    IntPtr typeNameNative,
                                                                    IntPtr methodNameNative,
                                                                    IntPtr delegateTypeNative,
@@ -59,7 +59,13 @@ namespace Internal.Runtime.InteropServices
                                                                    IntPtr functionHandle)
         {
             if (functionHandle != IntPtr.Zero)
-                *(IntPtr*)functionHandle = 0;
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(IntPtr*)functionHandle = 0;
+                }
+            }
 
             if (!IsSupported)
                 return HostFeatureDisabled;
@@ -78,7 +84,11 @@ namespace Internal.Runtime.InteropServices
                 AssemblyLoadContext alc = ComponentLoadContextManager.Get(ComponentLoadContextManager.IsolatedContext, assemblyPath);
 
                 // Create the function pointer.
-                *(IntPtr*)functionHandle = InternalGetFunctionPointer(alc, typeName, methodName, delegateTypeNative);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(IntPtr*)functionHandle = InternalGetFunctionPointer(alc, typeName, methodName, delegateTypeNative);
+                }
             }
             catch (Exception e)
             {
@@ -157,14 +167,18 @@ namespace Internal.Runtime.InteropServices
                 ArgumentOutOfRangeException.ThrowIfEqual(loadContext, ComponentLoadContextManager.IsolatedContext);
                 ArgumentOutOfRangeException.ThrowIfNotEqual(reserved, IntPtr.Zero);
 
-                ReadOnlySpan<byte> assemblySpan = new ReadOnlySpan<byte>(assembly, (int)assemblyByteLength);
-                ReadOnlySpan<byte> symbolsSpan = default;
-                if (symbols != null && symbolsByteLength > 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    symbolsSpan = new ReadOnlySpan<byte>(symbols, (int)symbolsByteLength);
-                }
+                    ReadOnlySpan<byte> assemblySpan = new ReadOnlySpan<byte>(assembly, (int)assemblyByteLength);
+                    ReadOnlySpan<byte> symbolsSpan = default;
+                    if (symbols != null && symbolsByteLength > 0)
+                    {
+                        symbolsSpan = new ReadOnlySpan<byte>(symbols, (int)symbolsByteLength);
+                    }
 
-                LoadAssemblyBytesLocal(loadContext, assemblySpan, symbolsSpan);
+                    LoadAssemblyBytesLocal(loadContext, assemblySpan, symbolsSpan);
+                }
             }
             catch (Exception e)
             {
@@ -190,7 +204,7 @@ namespace Internal.Runtime.InteropServices
         /// <param name="functionHandle">Pointer where to store the function pointer result</param>
         [RequiresDynamicCode(NativeAOTIncompatibleWarningMessage)]
         [UnmanagedCallersOnly]
-        public static unsafe int GetFunctionPointer(IntPtr typeNameNative,
+        public static int GetFunctionPointer(IntPtr typeNameNative,
                                                     IntPtr methodNameNative,
                                                     IntPtr delegateTypeNative,
                                                     IntPtr loadContext,
@@ -198,7 +212,13 @@ namespace Internal.Runtime.InteropServices
                                                     IntPtr functionHandle)
         {
             if (functionHandle != IntPtr.Zero)
-                *(IntPtr*)functionHandle = 0;
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(IntPtr*)functionHandle = 0;
+                }
+            }
 
             if (!IsSupported)
             {
@@ -233,7 +253,11 @@ namespace Internal.Runtime.InteropServices
 #pragma warning disable IL2026 // suppressed in ILLink.Suppressions.LibraryBuild.xml
                 // Create the function pointer.
                 AssemblyLoadContext alc = ComponentLoadContextManager.Get(loadContext);
-                *(IntPtr*)functionHandle = InternalGetFunctionPointer(alc, typeName, methodName, delegateTypeNative);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(IntPtr*)functionHandle = InternalGetFunctionPointer(alc, typeName, methodName, delegateTypeNative);
+                }
 #pragma warning restore IL2026
             }
             catch (Exception e)

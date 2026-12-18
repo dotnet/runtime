@@ -9,7 +9,7 @@ using System.Text;
 
 namespace System
 {
-    internal unsafe struct CrashInfo
+    internal struct CrashInfo
     {
         /// <summary>
         /// The kind or reason of crash for the triage JSON
@@ -38,26 +38,40 @@ namespace System
         private int _reservedBuffer;
         private bool _isCommaNeeded;
         private readonly int _maxBufferSize;
-        private readonly byte* _bufferAddress;
+        private readonly unsafe byte* _bufferAddress;
 
         [FeatureSwitchDefinition("System.Diagnostics.CrashInfo.IsSupported")]
         internal static bool IsSupported => true;
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern byte* GetCrashInfoBuffer(out int cbMaxSize);
+        private static unsafe extern byte* GetCrashInfoBuffer(out int cbMaxSize);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern byte* GetRuntimeVersion(out int cbLength);
+        internal static unsafe extern byte* GetRuntimeVersion(out int cbLength);
 
         public CrashInfo()
         {
             _currentBufferIndex = 0;
             _reservedBuffer = 0;
             _isCommaNeeded = false;
-            _bufferAddress = GetCrashInfoBuffer(out _maxBufferSize);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _bufferAddress = GetCrashInfoBuffer(out _maxBufferSize);
+            }
         }
 
-        public IntPtr TriageBufferAddress => new IntPtr(_bufferAddress);
+        public IntPtr TriageBufferAddress
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new IntPtr(_bufferAddress);
+                }
+            }
+        }
 
         public int TriageBufferSize => _currentBufferIndex;
 
@@ -114,14 +128,22 @@ namespace System
 
             static void Dummy() { }
 
-            if (!WriteHexValue("runtime_base"u8, (ulong)RuntimeImports.RhGetOSModuleFromPointer((nint)(void*)(delegate*<void>)&Dummy)))
-                return false;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!WriteHexValue("runtime_base"u8, (ulong)RuntimeImports.RhGetOSModuleFromPointer((nint)(void*)(delegate*<void>)&Dummy)))
+                    return false;
+            }
 
             if (!WriteIntValue("runtime_type"u8, (int)RuntimeType.NativeAOT))
                 return false;
 
-            if (!WriteValue("runtime_version"u8, new ReadOnlySpan<byte>(GetRuntimeVersion(out int cbLength), cbLength)))
-                return false;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!WriteValue("runtime_version"u8, new ReadOnlySpan<byte>(GetRuntimeVersion(out int cbLength), cbLength)))
+                    return false;
+            }
 
             CrashReason crashReason = reason switch
             {
@@ -255,7 +277,12 @@ namespace System
             if (!WriteHexValue("ip"u8, (nuint)ip))
                 return false;
 
-            nint moduleBase = RuntimeImports.RhGetOSModuleFromPointer(ip);
+            nint moduleBase;
+            // SAFETY: To be audited
+            unsafe
+            {
+                moduleBase = RuntimeImports.RhGetOSModuleFromPointer(ip);
+            }
             if (moduleBase != nint.Zero)
             {
                 if (!WriteHexValue("module"u8, (nuint)moduleBase))
@@ -415,9 +442,13 @@ namespace System
             {
                 return default;
             }
-            byte* ptr = _bufferAddress + _currentBufferIndex;
-            _currentBufferIndex += size;
-            return new Span<byte>(ptr, size);
+            // SAFETY: To be audited
+            unsafe
+            {
+                byte* ptr = _bufferAddress + _currentBufferIndex;
+                _currentBufferIndex += size;
+                return new Span<byte>(ptr, size);
+            }
         }
     }
 }

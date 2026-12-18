@@ -7,16 +7,20 @@ using System.Threading.Tasks;
 
 namespace System.Runtime.CompilerServices
 {
-    internal sealed unsafe class RuntimeAsyncTaskContinuation : Continuation, IThreadPoolWorkItem
+    internal sealed class RuntimeAsyncTaskContinuation : Continuation, IThreadPoolWorkItem
     {
         internal Task? Task;
         internal Task? RuntimeAsyncTask;
-        private delegate*<Task, ref byte, void> _getResult;
+        private unsafe delegate*<Task, ref byte, void> _getResult;
         internal object? ContinuationContext;
 
         public RuntimeAsyncTaskContinuation()
         {
-            ResumeInfo = (ResumeInfo*)Unsafe.AsPointer(in TaskContinuationResume.ResumeInfo);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ResumeInfo = (ResumeInfo*)Unsafe.AsPointer(in TaskContinuationResume.ResumeInfo);
+            }
         }
 
         void IThreadPoolWorkItem.Execute()
@@ -112,19 +116,31 @@ namespace System.Runtime.CompilerServices
             Task task = Task;
             Task = null;
 
-            _getResult(task, ref returnValue);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _getResult(task, ref returnValue);
+            }
         }
 
         public void Initialize(Task task)
         {
             Task = task;
-            _getResult = &GetResult;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _getResult = &GetResult;
+            }
         }
 
         public void Initialize<T>(Task<T> task)
         {
             Task = task;
-            _getResult = &GetResult<T>;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _getResult = &GetResult<T>;
+            }
         }
 
         [StackTraceHidden]
@@ -146,11 +162,11 @@ namespace System.Runtime.CompilerServices
         private static class TaskContinuationResume
         {
             [FixedAddressValueType]
-            public static readonly ResumeInfo ResumeInfo = new ResumeInfo
+            public static readonly ResumeInfo ResumeInfo = /* SAFETY: To be audited */ unsafe(new ResumeInfo
             {
                 DiagnosticIP = null,
                 Resume = &ResumeTaskContinuation,
-            };
+            });
 
             [StackTraceHidden]
             private static Continuation? ResumeTaskContinuation(Continuation cont, ref byte result)

@@ -19,26 +19,46 @@ namespace Internal.IntrinsicSupport
 {
     internal static class EqualityComparerHelpers
     {
-        private static unsafe bool ImplementsIEquatable(RuntimeTypeHandle t)
+        private static bool ImplementsIEquatable(RuntimeTypeHandle t)
         {
-            MethodTable* objectType = t.ToMethodTable();
-            MethodTable* iequatableType = typeof(IEquatable<>).TypeHandle.ToMethodTable();
-            int interfaceCount = objectType->NumInterfaces;
+            MethodTable* objectType;
+            MethodTable* iequatableType;
+            int interfaceCount;
+            // SAFETY: To be audited
+            unsafe
+            {
+                objectType = t.ToMethodTable();
+                iequatableType = typeof(IEquatable<>).TypeHandle.ToMethodTable();
+                interfaceCount = objectType->NumInterfaces;
+            }
             for (int i = 0; i < interfaceCount; i++)
             {
-                MethodTable* interfaceType = objectType->InterfaceMap[i];
-
-                if (!interfaceType->IsGeneric)
-                    continue;
-
-                if (interfaceType->GenericDefinition == iequatableType)
+                MethodTable* interfaceType;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (interfaceType->GenericArity != 1)
-                        continue;
+                    interfaceType = objectType->InterfaceMap[i];
+                }
 
-                    if (interfaceType->GenericArguments[0] == objectType)
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!interfaceType->IsGeneric)
+                        continue;
+                }
+
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (interfaceType->GenericDefinition == iequatableType)
                     {
-                        return true;
+                        if (interfaceType->GenericArity != 1)
+                            continue;
+
+                        if (interfaceType->GenericArguments[0] == objectType)
+                        {
+                            return true;
+                        }
                     }
                 }
             }
@@ -46,14 +66,22 @@ namespace Internal.IntrinsicSupport
             return false;
         }
 
-        internal static unsafe bool IsEnum(RuntimeTypeHandle t)
+        internal static bool IsEnum(RuntimeTypeHandle t)
         {
-            return t.ToMethodTable()->IsEnum;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return t.ToMethodTable()->IsEnum;
+            }
         }
 
-        internal static unsafe bool IsString(RuntimeTypeHandle t)
+        internal static bool IsString(RuntimeTypeHandle t)
         {
-            return t.ToMethodTable()->IsString;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return t.ToMethodTable()->IsString;
+            }
         }
 
         // this function utilizes the template type loader to generate new

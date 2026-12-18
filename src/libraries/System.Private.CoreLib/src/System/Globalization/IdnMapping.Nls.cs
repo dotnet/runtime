@@ -9,7 +9,7 @@ namespace System.Globalization
 {
     public sealed partial class IdnMapping
     {
-        private unsafe string NlsGetAsciiCore(string unicodeString, int index, int count)
+        private string NlsGetAsciiCore(string unicodeString, int index, int count)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(GlobalizationMode.UseNls);
@@ -18,7 +18,12 @@ namespace System.Globalization
             uint flags = NlsFlags;
 
             // Determine the required length
-            int length = Interop.Normaliz.IdnToAscii(flags, unicode, count, Span<char>.Empty, 0);
+            int length;
+            // SAFETY: To be audited
+            unsafe
+            {
+                length = Interop.Normaliz.IdnToAscii(flags, unicode, count, Span<char>.Empty, 0);
+            }
             if (length == 0)
             {
                 ThrowForZeroLength(unicode: true);
@@ -43,7 +48,12 @@ namespace System.Globalization
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(GlobalizationMode.UseNls);
 
-            int length = Interop.Normaliz.IdnToAscii(flags, unicode, unicode.Length, output, output.Length);
+            int length;
+            // SAFETY: To be audited
+            unsafe
+            {
+                length = Interop.Normaliz.IdnToAscii(flags, unicode, unicode.Length, output, output.Length);
+            }
             if (length == 0)
             {
                 ThrowForZeroLength(unicode: true);
@@ -60,7 +70,12 @@ namespace System.Globalization
             uint flags = NlsFlags;
 
             // Determine the required length
-            int length = Interop.Normaliz.IdnToAscii(flags, unicode, unicode.Length, Span<char>.Empty, 0);
+            int length;
+            // SAFETY: To be audited
+            unsafe
+            {
+                length = Interop.Normaliz.IdnToAscii(flags, unicode, unicode.Length, Span<char>.Empty, 0);
+            }
             if (length == 0)
             {
                 ThrowForZeroLength(unicode: true);
@@ -73,7 +88,12 @@ namespace System.Globalization
             }
 
             // Do the conversion
-            int actualLength = Interop.Normaliz.IdnToAscii(flags, unicode, unicode.Length, destination, destination.Length);
+            int actualLength;
+            // SAFETY: To be audited
+            unsafe
+            {
+                actualLength = Interop.Normaliz.IdnToAscii(flags, unicode, unicode.Length, destination, destination.Length);
+            }
             if (actualLength == 0)
             {
                 ThrowForZeroLength(unicode: true);
@@ -83,7 +103,7 @@ namespace System.Globalization
             return true;
         }
 
-        private unsafe string NlsGetUnicodeCore(string asciiString, int index, int count)
+        private string NlsGetUnicodeCore(string asciiString, int index, int count)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(GlobalizationMode.UseNls);
@@ -92,7 +112,12 @@ namespace System.Globalization
             uint flags = NlsFlags;
 
             // Determine the required length
-            int length = Interop.Normaliz.IdnToUnicode(flags, ascii, count, Span<char>.Empty, 0);
+            int length;
+            // SAFETY: To be audited
+            unsafe
+            {
+                length = Interop.Normaliz.IdnToUnicode(flags, ascii, count, Span<char>.Empty, 0);
+            }
             if (length == 0)
             {
                 ThrowForZeroLength(unicode: false);
@@ -117,7 +142,12 @@ namespace System.Globalization
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(GlobalizationMode.UseNls);
 
-            int length = Interop.Normaliz.IdnToUnicode(flags, ascii, ascii.Length, output, output.Length);
+            int length;
+            // SAFETY: To be audited
+            unsafe
+            {
+                length = Interop.Normaliz.IdnToUnicode(flags, ascii, ascii.Length, output, output.Length);
+            }
             if (length == 0)
             {
                 ThrowForZeroLength(unicode: false);
@@ -134,7 +164,12 @@ namespace System.Globalization
             uint flags = NlsFlags;
 
             // Determine the required length
-            int length = Interop.Normaliz.IdnToUnicode(flags, ascii, ascii.Length, Span<char>.Empty, 0);
+            int length;
+            // SAFETY: To be audited
+            unsafe
+            {
+                length = Interop.Normaliz.IdnToUnicode(flags, ascii, ascii.Length, Span<char>.Empty, 0);
+            }
             if (length == 0)
             {
                 ThrowForZeroLength(unicode: false);
@@ -147,7 +182,12 @@ namespace System.Globalization
             }
 
             // Do the conversion
-            int actualLength = Interop.Normaliz.IdnToUnicode(flags, ascii, ascii.Length, destination, destination.Length);
+            int actualLength;
+            // SAFETY: To be audited
+            unsafe
+            {
+                actualLength = Interop.Normaliz.IdnToUnicode(flags, ascii, ascii.Length, destination, destination.Length);
+            }
             if (actualLength == 0)
             {
                 ThrowForZeroLength(unicode: false);

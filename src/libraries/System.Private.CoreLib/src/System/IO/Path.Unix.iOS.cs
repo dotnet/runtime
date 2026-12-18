@@ -9,8 +9,17 @@ namespace System.IO
     {
         private static string? s_defaultTempPath;
 
-        private static string DefaultTempPath =>
-            s_defaultTempPath ??= Interop.Sys.SearchPathTempDirectory() ??
-            throw new InvalidOperationException();
+        private static string DefaultTempPath
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return s_defaultTempPath ??= Interop.Sys.SearchPathTempDirectory() ??
+                throw new InvalidOperationException();
+                }
+            }
+        }
     }
 }

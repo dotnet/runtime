@@ -20,7 +20,7 @@ namespace System.Runtime.InteropServices.Marshalling
         MarshalMode.ManagedToUnmanagedIn,
         typeof(PointerArrayMarshaller<,>.ManagedToUnmanagedIn))]
     [ContiguousCollectionMarshaller]
-    public static unsafe class PointerArrayMarshaller<T, TUnmanagedElement>
+    public static class PointerArrayMarshaller<T, TUnmanagedElement>
         where T : unmanaged
         where TUnmanagedElement : unmanaged
     {
@@ -30,7 +30,7 @@ namespace System.Runtime.InteropServices.Marshalling
         /// <param name="managed">The managed array to marshal.</param>
         /// <param name="numElements">The unmanaged element count.</param>
         /// <returns>The unmanaged pointer to the allocated memory.</returns>
-        public static TUnmanagedElement* AllocateContainerForUnmanagedElements(T*[]? managed, out int numElements)
+        public static unsafe TUnmanagedElement* AllocateContainerForUnmanagedElements(T*[]? managed, out int numElements)
         {
             if (managed is null)
             {
@@ -50,7 +50,7 @@ namespace System.Runtime.InteropServices.Marshalling
         /// </summary>
         /// <param name="managed">The managed array to get a source for.</param>
         /// <returns>The <see cref="ReadOnlySpan{IntPtr}"/> containing the managed elements to marshal.</returns>
-        public static ReadOnlySpan<IntPtr> GetManagedValuesSource(T*[]? managed)
+        public static unsafe ReadOnlySpan<IntPtr> GetManagedValuesSource(T*[]? managed)
             => Unsafe.As<IntPtr[]>(managed);
 
         /// <summary>
@@ -59,12 +59,16 @@ namespace System.Runtime.InteropServices.Marshalling
         /// <param name="unmanaged">The unmanaged allocation to get a destination for.</param>
         /// <param name="numElements">The unmanaged element count.</param>
         /// <returns>The <see cref="Span{TUnmanagedElement}"/> of unmanaged elements.</returns>
-        public static Span<TUnmanagedElement> GetUnmanagedValuesDestination(TUnmanagedElement* unmanaged, int numElements)
+        public static unsafe Span<TUnmanagedElement> GetUnmanagedValuesDestination(TUnmanagedElement* unmanaged, int numElements)
         {
             if (unmanaged is null)
                 return [];
 
-            return new Span<TUnmanagedElement>(unmanaged, numElements);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new Span<TUnmanagedElement>(unmanaged, numElements);
+            }
         }
 
         /// <summary>
@@ -73,7 +77,7 @@ namespace System.Runtime.InteropServices.Marshalling
         /// <param name="unmanaged">The unmanaged array.</param>
         /// <param name="numElements">The unmanaged element count.</param>
         /// <returns>The managed array.</returns>
-        public static T*[]? AllocateContainerForManagedElements(TUnmanagedElement* unmanaged, int numElements)
+        public static unsafe T*[]? AllocateContainerForManagedElements(TUnmanagedElement* unmanaged, int numElements)
         {
             if (unmanaged is null)
                 return null;
@@ -86,7 +90,7 @@ namespace System.Runtime.InteropServices.Marshalling
         /// </summary>
         /// <param name="managed">The managed array to get a destination for.</param>
         /// <returns>The <see cref="Span{T}"/> of managed elements.</returns>
-        public static Span<IntPtr> GetManagedValuesDestination(T*[]? managed)
+        public static unsafe Span<IntPtr> GetManagedValuesDestination(T*[]? managed)
             => Unsafe.As<IntPtr[]>(managed);
 
         /// <summary>
@@ -95,19 +99,23 @@ namespace System.Runtime.InteropServices.Marshalling
         /// <param name="unmanagedValue">The unmanaged array to get a source for.</param>
         /// <param name="numElements">The unmanaged element count.</param>
         /// <returns>The <see cref="ReadOnlySpan{TUnmanagedElement}"/> containing the unmanaged elements to marshal.</returns>
-        public static ReadOnlySpan<TUnmanagedElement> GetUnmanagedValuesSource(TUnmanagedElement* unmanagedValue, int numElements)
+        public static unsafe ReadOnlySpan<TUnmanagedElement> GetUnmanagedValuesSource(TUnmanagedElement* unmanagedValue, int numElements)
         {
             if (unmanagedValue is null)
                 return [];
 
-            return new ReadOnlySpan<TUnmanagedElement>(unmanagedValue, numElements);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new ReadOnlySpan<TUnmanagedElement>(unmanagedValue, numElements);
+            }
         }
 
         /// <summary>
         /// Frees memory for the unmanaged array.
         /// </summary>
         /// <param name="unmanaged">The unmanaged array.</param>
-        public static void Free(TUnmanagedElement* unmanaged)
+        public static unsafe void Free(TUnmanagedElement* unmanaged)
             => Marshal.FreeCoTaskMem((IntPtr)unmanaged);
 
         /// <summary>
@@ -124,8 +132,8 @@ namespace System.Runtime.InteropServices.Marshalling
             // We'll keep the buffer size at a maximum of 512 bytes to avoid overflowing the stack.
             public static int BufferSize => 0x200 / sizeof(TUnmanagedElement);
 
-            private T*[]? _managedArray;
-            private TUnmanagedElement* _allocatedMemory;
+            private unsafe T*[]? _managedArray;
+            private unsafe TUnmanagedElement* _allocatedMemory;
             private Span<TUnmanagedElement> _span;
 
             /// <summary>
@@ -137,17 +145,21 @@ namespace System.Runtime.InteropServices.Marshalling
             /// The <paramref name="buffer"/> must not be movable - that is, it should not be
             /// on the managed heap or it should be pinned.
             /// </remarks>
-            public void FromManaged(T*[]? array, Span<TUnmanagedElement> buffer)
+            public unsafe void FromManaged(T*[]? array, Span<TUnmanagedElement> buffer)
             {
-                _allocatedMemory = null;
-                if (array is null)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    _managedArray = null;
-                    _span = default;
-                    return;
-                }
+                    _allocatedMemory = null;
+                    if (array is null)
+                    {
+                        _managedArray = null;
+                        _span = default;
+                        return;
+                    }
 
-                _managedArray = array;
+                    _managedArray = array;
+                }
 
                 // Always allocate at least one byte when the array is zero-length.
                 if (array.Length <= buffer.Length)
@@ -158,8 +170,12 @@ namespace System.Runtime.InteropServices.Marshalling
                 {
                     int bufferSize = checked(array.Length * sizeof(TUnmanagedElement));
                     int spaceToAllocate = Math.Max(bufferSize, 1);
-                    _allocatedMemory = (TUnmanagedElement*)NativeMemory.Alloc((nuint)spaceToAllocate);
-                    _span = new Span<TUnmanagedElement>(_allocatedMemory, array.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _allocatedMemory = (TUnmanagedElement*)NativeMemory.Alloc((nuint)spaceToAllocate);
+                        _span = new Span<TUnmanagedElement>(_allocatedMemory, array.Length);
+                    }
                 }
             }
 
@@ -167,7 +183,14 @@ namespace System.Runtime.InteropServices.Marshalling
             /// Returns a span that points to the memory where the managed values of the array are stored.
             /// </summary>
             /// <returns>A span over managed values of the array.</returns>
-            public ReadOnlySpan<IntPtr> GetManagedValuesSource() => Unsafe.As<IntPtr[]>(_managedArray);
+            public ReadOnlySpan<IntPtr> GetManagedValuesSource()
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Unsafe.As<IntPtr[]>(_managedArray);
+                }
+            }
 
             /// <summary>
             /// Returns a span that points to the memory where the unmanaged values of the array should be stored.
@@ -185,7 +208,7 @@ namespace System.Runtime.InteropServices.Marshalling
             /// Returns the unmanaged value representing the array.
             /// </summary>
             /// <returns>A pointer to the beginning of the unmanaged value.</returns>
-            public TUnmanagedElement* ToUnmanaged()
+            public unsafe TUnmanagedElement* ToUnmanaged()
             {
                 // Unsafe.AsPointer is safe since buffer must be pinned
                 return (TUnmanagedElement*)Unsafe.AsPointer(ref GetPinnableReference());
@@ -196,7 +219,11 @@ namespace System.Runtime.InteropServices.Marshalling
             /// </summary>
             public void Free()
             {
-                NativeMemory.Free(_allocatedMemory);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeMemory.Free(_allocatedMemory);
+                }
             }
 
             /// <summary>
@@ -204,7 +231,7 @@ namespace System.Runtime.InteropServices.Marshalling
             /// </summary>
             /// <param name="array">The managed array.</param>
             /// <returns>The reference that can be pinned and directly passed to unmanaged code.</returns>
-            public static ref byte GetPinnableReference(T*[]? array)
+            public static unsafe ref byte GetPinnableReference(T*[]? array)
             {
                 if (array is null)
                 {

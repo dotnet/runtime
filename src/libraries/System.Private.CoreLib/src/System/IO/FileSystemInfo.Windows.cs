@@ -23,7 +23,7 @@ namespace System.IO
         {
         }
 
-        internal static unsafe FileSystemInfo Create(string fullPath, ref FileSystemEntry findData)
+        internal static FileSystemInfo Create(string fullPath, ref FileSystemEntry findData)
         {
             FileSystemInfo info = findData.IsDirectory
                 ? (FileSystemInfo)new DirectoryInfo(fullPath, fileName: findData.FileName.ToString(), isNormalized: true)
@@ -31,7 +31,11 @@ namespace System.IO
 
             Debug.Assert(!PathInternal.IsPartiallyQualified(fullPath.AsSpan()), $"'{fullPath}' should be fully qualified when constructed from directory enumeration");
 
-            info.Init(findData._info);
+            // SAFETY: To be audited
+            unsafe
+            {
+                info.Init(findData._info);
+            }
             return info;
         }
 
@@ -39,12 +43,16 @@ namespace System.IO
 
         internal unsafe void Init(Interop.NtDll.FILE_FULL_DIR_INFORMATION* info)
         {
-            _data.dwFileAttributes = (int)info->FileAttributes;
-            _data.ftCreationTime = *((Interop.Kernel32.FILE_TIME*)&info->CreationTime);
-            _data.ftLastAccessTime = *((Interop.Kernel32.FILE_TIME*)&info->LastAccessTime);
-            _data.ftLastWriteTime = *((Interop.Kernel32.FILE_TIME*)&info->LastWriteTime);
-            _data.nFileSizeHigh = (uint)(info->EndOfFile >> 32);
-            _data.nFileSizeLow = (uint)info->EndOfFile;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _data.dwFileAttributes = (int)info->FileAttributes;
+                _data.ftCreationTime = *((Interop.Kernel32.FILE_TIME*)&info->CreationTime);
+                _data.ftLastAccessTime = *((Interop.Kernel32.FILE_TIME*)&info->LastAccessTime);
+                _data.ftLastWriteTime = *((Interop.Kernel32.FILE_TIME*)&info->LastWriteTime);
+                _data.nFileSizeHigh = (uint)(info->EndOfFile >> 32);
+                _data.nFileSizeLow = (uint)info->EndOfFile;
+            }
             _dataInitialized = 0;
         }
 

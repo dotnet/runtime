@@ -10,12 +10,12 @@ using RuntimeTypeCache = System.RuntimeType.RuntimeTypeCache;
 
 namespace System.Reflection
 {
-    internal sealed unsafe class RuntimePropertyInfo : PropertyInfo
+    internal sealed class RuntimePropertyInfo : PropertyInfo
     {
         #region Private Data Members
         private readonly int m_token;
         private string? m_name;
-        private readonly void* m_utf8name;
+        private readonly unsafe void* m_utf8name;
         private readonly PropertyAttributes m_flags;
         private readonly RuntimeTypeCache m_reflectedTypeCache;
         private readonly RuntimeMethodInfo? m_getterMethod;
@@ -42,7 +42,11 @@ namespace System.Reflection
             m_reflectedTypeCache = reflectedTypeCache;
             m_declaringType = declaredType;
 
-            scope.GetPropertyProps(tkProperty, out m_utf8name, out m_flags, out _);
+            // SAFETY: To be audited
+            unsafe
+            {
+                scope.GetPropertyProps(tkProperty, out m_utf8name, out m_flags, out _);
+            }
 
             Associates.AssignAssociates(scope, tkProperty, declaredType, reflectedTypeCache.GetRuntimeType(),
                 out _, out _, out _,
@@ -67,11 +71,15 @@ namespace System.Reflection
             {
                 if (m_signature == null)
                 {
-                    GetRuntimeModule().MetadataImport.GetPropertyProps(
-                        m_token, out _, out _, out ConstArray sig);
-                    GC.KeepAlive(this);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        GetRuntimeModule().MetadataImport.GetPropertyProps(
+                            m_token, out _, out _, out ConstArray sig);
+                        GC.KeepAlive(this);
 
-                    m_signature = new Signature(sig.Signature.ToPointer(), sig.Length, m_declaringType);
+                        m_signature = new Signature(sig.Signature.ToPointer(), sig.Length, m_declaringType);
+                    }
                 }
 
                 return m_signature;
@@ -167,7 +175,17 @@ namespace System.Reflection
 
         #region MemberInfo Overrides
         public override MemberTypes MemberType => MemberTypes.Property;
-        public override string Name => m_name ??= new MdUtf8String(m_utf8name).ToString();
+        public override string Name
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return m_name ??= new MdUtf8String(m_utf8name).ToString();
+                }
+            }
+        }
         public override Type? DeclaringType => m_declaringType;
 
         public sealed override bool HasSameMetadataDefinitionAs(MemberInfo other) => HasSameMetadataDefinitionAsCore<RuntimePropertyInfo>(other);

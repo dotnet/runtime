@@ -59,31 +59,31 @@ namespace System.Reflection.Emit
         #region Private Static FCalls
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeBuilder_SetParentType")]
-        private static partial void SetParentType(QCallModule module, int tdTypeDef, int tkParent);
+        private static unsafe partial void SetParentType(QCallModule module, int tdTypeDef, int tkParent);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeBuilder_AddInterfaceImpl")]
-        private static partial void AddInterfaceImpl(QCallModule module, int tdTypeDef, int tkInterface);
+        private static unsafe partial void AddInterfaceImpl(QCallModule module, int tdTypeDef, int tkInterface);
         #endregion
 
         #region Internal Static FCalls
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeBuilder_DefineMethod", StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial int DefineMethod(QCallModule module, int tkParent, string name, byte[] signature, int sigLength,
+        internal static unsafe partial int DefineMethod(QCallModule module, int tkParent, string name, byte[] signature, int sigLength,
             MethodAttributes attributes);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeBuilder_DefineMethodSpec")]
-        internal static partial int DefineMethodSpec(QCallModule module, int tkParent, byte[] signature, int sigLength);
+        internal static unsafe partial int DefineMethodSpec(QCallModule module, int tkParent, byte[] signature, int sigLength);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeBuilder_DefineField", StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial int DefineField(QCallModule module, int tkParent, string name, byte[] signature, int sigLength,
+        internal static unsafe partial int DefineField(QCallModule module, int tkParent, string name, byte[] signature, int sigLength,
             FieldAttributes attributes);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeBuilder_SetMethodIL")]
-        private static partial void SetMethodIL(QCallModule module, int tk, [MarshalAs(UnmanagedType.Bool)] bool isInitLocals,
+        private static unsafe partial void SetMethodIL(QCallModule module, int tk, [MarshalAs(UnmanagedType.Bool)] bool isInitLocals,
             byte[]? body, int bodyLength,
             byte[] LocalSig, int sigLength,
             int maxStackSize,
@@ -91,54 +91,58 @@ namespace System.Reflection.Emit
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeBuilder_DefineCustomAttribute")]
-        private static partial void DefineCustomAttribute(QCallModule module, int tkAssociate, int tkConstructor,
+        private static unsafe partial void DefineCustomAttribute(QCallModule module, int tkAssociate, int tkConstructor,
             ReadOnlySpan<byte> attr, int attrLength);
 
         internal static void DefineCustomAttribute(RuntimeModuleBuilder module, int tkAssociate, int tkConstructor,
             ReadOnlySpan<byte> attr)
         {
-            DefineCustomAttribute(new QCallModule(ref module), tkAssociate, tkConstructor,
-                attr, attr.Length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                DefineCustomAttribute(new QCallModule(ref module), tkAssociate, tkConstructor,
+                    attr, attr.Length);
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeBuilder_DefineProperty", StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial int DefineProperty(QCallModule module, int tkParent, string name, PropertyAttributes attributes,
+        internal static unsafe partial int DefineProperty(QCallModule module, int tkParent, string name, PropertyAttributes attributes,
             byte[] signature, int sigLength);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeBuilder_DefineEvent", StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial int DefineEvent(QCallModule module, int tkParent, string name, EventAttributes attributes, int tkEventType);
+        internal static unsafe partial int DefineEvent(QCallModule module, int tkParent, string name, EventAttributes attributes, int tkEventType);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeBuilder_DefineMethodSemantics")]
-        internal static partial void DefineMethodSemantics(QCallModule module, int tkAssociation,
+        internal static unsafe partial void DefineMethodSemantics(QCallModule module, int tkAssociation,
             MethodSemanticsAttributes semantics, int tkMethod);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeBuilder_DefineMethodImpl")]
-        internal static partial void DefineMethodImpl(QCallModule module, int tkType, int tkBody, int tkDecl);
+        internal static unsafe partial void DefineMethodImpl(QCallModule module, int tkType, int tkBody, int tkDecl);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeBuilder_SetMethodImpl")]
-        internal static partial void SetMethodImpl(QCallModule module, int tkMethod, MethodImplAttributes MethodImplAttributes);
+        internal static unsafe partial void SetMethodImpl(QCallModule module, int tkMethod, MethodImplAttributes MethodImplAttributes);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeBuilder_SetParamInfo", StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial int SetParamInfo(QCallModule module, int tkMethod, int iSequence,
+        internal static unsafe partial int SetParamInfo(QCallModule module, int tkMethod, int iSequence,
             ParameterAttributes iParamAttributes, string? strParamName);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeBuilder_GetTokenFromSig")]
-        internal static partial int GetTokenFromSig(QCallModule module, byte[] signature, int sigLength);
+        internal static unsafe partial int GetTokenFromSig(QCallModule module, byte[] signature, int sigLength);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeBuilder_SetFieldLayoutOffset")]
-        internal static partial void SetFieldLayoutOffset(QCallModule module, int fdToken, int iOffset);
+        internal static unsafe partial void SetFieldLayoutOffset(QCallModule module, int fdToken, int iOffset);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeBuilder_SetClassLayout")]
-        internal static partial void SetClassLayout(QCallModule module, int tk, PackingSize iPackingSize, int iTypeSize);
+        internal static unsafe partial void SetClassLayout(QCallModule module, int tk, PackingSize iPackingSize, int iTypeSize);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeBuilder_SetConstantValue")]
@@ -146,7 +150,7 @@ namespace System.Reflection.Emit
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeBuilder_SetPInvokeData", StringMarshalling = StringMarshalling.Utf16)]
-        private static partial void SetPInvokeData(QCallModule module, string DllName, string name, int token, int linkFlags);
+        private static unsafe partial void SetPInvokeData(QCallModule module, string DllName, string name, int token, int linkFlags);
 
         #endregion
         #region Internal\Private Static Members
@@ -195,7 +199,7 @@ namespace System.Reflection.Emit
             return false;
         }
 
-        internal static unsafe void SetConstantValue(RuntimeModuleBuilder module, int tk, Type destType, object? value)
+        internal static void SetConstantValue(RuntimeModuleBuilder module, int tk, Type destType, object? value)
         {
             // This is a helper function that is used by ParameterBuilder, PropertyBuilder,
             // and FieldBuilder to validate a default value and save it in the meta-data.
@@ -283,20 +287,36 @@ namespace System.Reflection.Emit
                     case CorElementType.ELEMENT_TYPE_U8:
                     case CorElementType.ELEMENT_TYPE_R8:
                         fixed (byte* pData = &value.GetRawData())
-                            SetConstantValue(new QCallModule(ref module), tk, (int)corType, pData);
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                SetConstantValue(new QCallModule(ref module), tk, (int)corType, pData);
+                            }
+                        }
                         break;
 
                     default:
                         if (type == typeof(string))
                         {
                             fixed (char* pString = (string)value)
-                                SetConstantValue(new QCallModule(ref module), tk, (int)CorElementType.ELEMENT_TYPE_STRING, pString);
+                            {
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    SetConstantValue(new QCallModule(ref module), tk, (int)CorElementType.ELEMENT_TYPE_STRING, pString);
+                                }
+                            }
                         }
                         else if (type == typeof(DateTime))
                         {
                             // date is a I8 representation
                             long ticks = ((DateTime)value).Ticks;
-                            SetConstantValue(new QCallModule(ref module), tk, (int)CorElementType.ELEMENT_TYPE_I8, &ticks);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                SetConstantValue(new QCallModule(ref module), tk, (int)CorElementType.ELEMENT_TYPE_I8, &ticks);
+                            }
                         }
                         else
                         {
@@ -311,7 +331,11 @@ namespace System.Reflection.Emit
                 // (See ECMA-335 II.15.4.1.4 "The .param directive" and II.22.9 "Constant" for details.)
                 // This is how the Roslyn compilers generally encode `default(TValueType)` default values.
 
-                SetConstantValue(new QCallModule(ref module), tk, (int)CorElementType.ELEMENT_TYPE_CLASS, null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SetConstantValue(new QCallModule(ref module), tk, (int)CorElementType.ELEMENT_TYPE_CLASS, null);
+                }
             }
         }
 
@@ -466,13 +490,23 @@ namespace System.Reflection.Emit
                 tkEnclosingType = enclosingType.m_tdType;
             }
 
-            m_tdType = DefineType(new QCallModule(ref module),
-                name, tkParent, m_iAttr, tkEnclosingType, interfaceTokens!);
+            // SAFETY: To be audited
+            unsafe
+            {
+                m_tdType = DefineType(new QCallModule(ref module),
+                    name, tkParent, m_iAttr, tkEnclosingType, interfaceTokens!);
+            }
 
             m_iPackingSize = iPackingSize;
             m_iTypeSize = iTypeSize;
             if ((m_iPackingSize != 0) || (m_iTypeSize != 0))
-                SetClassLayout(new QCallModule(ref module), m_tdType, m_iPackingSize, m_iTypeSize);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SetClassLayout(new QCallModule(ref module), m_tdType, m_iPackingSize, m_iTypeSize);
+                }
+            }
 
             m_module.AddType(FullName!, this);
         }
@@ -553,17 +587,17 @@ namespace System.Reflection.Emit
         #region FCalls
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeBuilder_DefineType", StringMarshalling = StringMarshalling.Utf16)]
-        private static partial int DefineType(QCallModule module,
+        private static unsafe partial int DefineType(QCallModule module,
             string fullname, int tkParent, TypeAttributes attributes, int tkEnclosingType, int[] interfaceTokens);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeBuilder_DefineGenericParam", StringMarshalling = StringMarshalling.Utf16)]
-        private static partial int DefineGenericParam(QCallModule module,
+        private static unsafe partial int DefineGenericParam(QCallModule module,
             string name, int tkParent, GenericParameterAttributes attributes, int position, int[] constraints);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeBuilder_TermCreateClass")]
-        private static partial void TermCreateClass(QCallModule module, int tk, ObjectHandleOnStack type);
+        private static unsafe partial void TermCreateClass(QCallModule module, int tk, ObjectHandleOnStack type);
         #endregion
 
         #region Internal Methods
@@ -1092,7 +1126,11 @@ namespace System.Reflection.Emit
                 int tkDecl = m_module.GetMethodMetadataToken(methodInfoDeclaration);
 
                 RuntimeModuleBuilder module = m_module;
-                DefineMethodImpl(new QCallModule(ref module), m_tdType, tkBody, tkDecl);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    DefineMethodImpl(new QCallModule(ref module), m_tdType, tkBody, tkDecl);
+                }
             }
         }
 
@@ -1199,11 +1237,15 @@ namespace System.Reflection.Emit
                 }
 
                 RuntimeModuleBuilder module = m_module;
-                SetPInvokeData(new QCallModule(ref module),
-                    dllName,
-                    entryName,
-                    token,
-                    linkFlags);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SetPInvokeData(new QCallModule(ref module),
+                        dllName,
+                        entryName,
+                        token,
+                        linkFlags);
+                }
 
                 method.SetToken(token);
 
@@ -1422,13 +1464,18 @@ namespace System.Reflection.Emit
 
                 RuntimeModuleBuilder module = m_module;
 
-                int prToken = DefineProperty(
-                    new QCallModule(ref module),
-                    m_tdType,
-                    name,
-                    attributes,
-                    sigBytes,
-                    sigLength);
+                int prToken;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    prToken = DefineProperty(
+                        new QCallModule(ref module),
+                        m_tdType,
+                        name,
+                        attributes,
+                        sigBytes,
+                        sigLength);
+                }
 
                 // create the property builder now.
                 return new RuntimePropertyBuilder(
@@ -1459,12 +1506,16 @@ namespace System.Reflection.Emit
 
                 // Internal helpers to define property records
                 RuntimeModuleBuilder module = m_module;
-                evToken = DefineEvent(
-                    new QCallModule(ref module),
-                    m_tdType,
-                    name,
-                    attributes,
-                    tkType);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    evToken = DefineEvent(
+                        new QCallModule(ref module),
+                        m_tdType,
+                        name,
+                        attributes,
+                        tkType);
+                }
 
                 // create the property builder now.
                 return new RuntimeEventBuilder(
@@ -1545,8 +1596,12 @@ namespace System.Reflection.Emit
                 }
 
                 int declMember = m_declMeth == null ? m_DeclaringType!.m_tdType : m_declMeth.MetadataToken;
-                m_tdType = DefineGenericParam(new QCallModule(ref module),
-                    m_strName!, declMember, m_genParamAttributes, m_genParamPos, constraints);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    m_tdType = DefineGenericParam(new QCallModule(ref module),
+                        m_strName!, declMember, m_genParamAttributes, m_genParamPos, constraints);
+                }
 
                 if (m_ca != null)
                 {
@@ -1565,7 +1620,11 @@ namespace System.Reflection.Emit
                 // Check for global typebuilder
                 if (((m_tdType & 0x00FFFFFF) != 0) && ((tkParent & 0x00FFFFFF) != 0))
                 {
-                    SetParentType(new QCallModule(ref module), m_tdType, tkParent);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        SetParentType(new QCallModule(ref module), m_tdType, tkParent);
+                    }
                 }
 
                 if (m_inst != null)
@@ -1635,10 +1694,14 @@ namespace System.Reflection.Emit
 
                 ExceptionHandler[]? exceptions = meth.GetExceptionHandlers();
 
-                SetMethodIL(new QCallModule(ref module), meth.MetadataToken, meth.InitLocals,
-                    body, (body != null) ? body.Length : 0,
-                    localSig, sigLength, maxStack,
-                    exceptions, (exceptions != null) ? exceptions.Length : 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SetMethodIL(new QCallModule(ref module), meth.MetadataToken, meth.InitLocals,
+                        body, (body != null) ? body.Length : 0,
+                        localSig, sigLength, maxStack,
+                        exceptions, (exceptions != null) ? exceptions.Length : 0);
+                }
 
                 if (m_module.ContainingAssemblyBuilder._access == AssemblyBuilderAccess.Run)
                 {
@@ -1652,7 +1715,11 @@ namespace System.Reflection.Emit
 
             // Terminate the process.
             RuntimeType? cls = null;
-            TermCreateClass(new QCallModule(ref module), m_tdType, ObjectHandleOnStack.Create(ref cls));
+            // SAFETY: To be audited
+            unsafe
+            {
+                TermCreateClass(new QCallModule(ref module), m_tdType, ObjectHandleOnStack.Create(ref cls));
+            }
 
             if (!m_isHiddenGlobalType)
             {
@@ -1713,7 +1780,11 @@ namespace System.Reflection.Emit
 
             int tkInterface = m_module.GetTypeTokenInternal(interfaceType);
             RuntimeModuleBuilder module = m_module;
-            AddInterfaceImpl(new QCallModule(ref module), m_tdType, tkInterface);
+            // SAFETY: To be audited
+            unsafe
+            {
+                AddInterfaceImpl(new QCallModule(ref module), m_tdType, tkInterface);
+            }
 
             m_typeInterfaces!.Add(interfaceType);
         }

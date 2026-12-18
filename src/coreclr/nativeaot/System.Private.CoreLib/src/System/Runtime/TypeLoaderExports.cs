@@ -97,11 +97,11 @@ namespace System.Runtime
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static unsafe IntPtr OpenInstanceMethodLookup(IntPtr openResolver, object obj)
+        internal static IntPtr OpenInstanceMethodLookup(IntPtr openResolver, object obj)
         {
-            if (!TryGetFromCache((IntPtr)obj.GetMethodTable(), openResolver, out var v))
+            if (!TryGetFromCache((IntPtr)/* SAFETY: To be audited */ unsafe(obj.GetMethodTable()), openResolver, out var v))
             {
-                v = CacheMiss((IntPtr)obj.GetMethodTable(), openResolver,
+                v = CacheMiss((IntPtr)/* SAFETY: To be audited */ unsafe(obj.GetMethodTable()), openResolver,
                         (IntPtr context, IntPtr signature, object contextObject, ref IntPtr auxResult)
                             => Internal.Runtime.CompilerServices.OpenMethodResolver.ResolveMethodWorker(signature, contextObject),
                         obj);
@@ -125,7 +125,7 @@ namespace System.Runtime
                 );
         }
 
-        private static unsafe Value CacheMiss(IntPtr context, IntPtr signature, RuntimeObjectFactory factory, object contextObject = null)
+        private static Value CacheMiss(IntPtr context, IntPtr signature, RuntimeObjectFactory factory, object contextObject = null)
         {
             //
             // Call into the type loader to compute the target
@@ -143,7 +143,7 @@ namespace System.Runtime
 
     internal delegate IntPtr RuntimeObjectFactory(IntPtr context, IntPtr signature, object contextObject, ref IntPtr auxResult);
 
-    internal static unsafe class RawCalliHelper
+    internal static class RawCalliHelper
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void CallDefaultStructConstructor(System.IntPtr pfn, ref byte data)
@@ -152,25 +152,51 @@ namespace System.Runtime
             // pointer call since it would not work for shared generic instance method.
             if (FunctionPointerOps.IsGenericMethodPointer(pfn))
             {
-                GenericMethodDescriptor* gmd = FunctionPointerOps.ConvertToGenericDescriptor(pfn);
-                ((delegate*<ref byte, IntPtr, void>)gmd->MethodFunctionPointer)(ref data, gmd->InstantiationArgument);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GenericMethodDescriptor* gmd = FunctionPointerOps.ConvertToGenericDescriptor(pfn);
+                    ((delegate*<ref byte, IntPtr, void>)gmd->MethodFunctionPointer)(ref data, gmd->InstantiationArgument);
+                }
             }
             else
             {
-                ((delegate*<ref byte, void>)pfn)(ref data);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ((delegate*<ref byte, void>)pfn)(ref data);
+                }
             }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static T Call<T>(System.IntPtr pfn, IntPtr arg)
-            => ((delegate*<IntPtr, T>)pfn)(arg);
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ((delegate*<IntPtr, T>)pfn)(arg);
+            }
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void Call(System.IntPtr pfn, object arg)
-            => ((delegate*<object, void>)pfn)(arg);
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                ((delegate*<object, void>)pfn)(arg);
+            }
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static ref byte Call(IntPtr pfn, void* arg1, ref byte arg2, ref byte arg3, void* arg4)
-            => ref ((delegate*<void*, ref byte, ref byte, void*, ref byte>)pfn)(arg1, ref arg2, ref arg3, arg4);
+        public static unsafe ref byte Call(IntPtr pfn, void* arg1, ref byte arg2, ref byte arg3, void* arg4)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ref ((delegate*<void*, ref byte, ref byte, void*, ref byte>)pfn)(arg1, ref arg2, ref arg3, arg4);
+            }
+        }
     }
 }

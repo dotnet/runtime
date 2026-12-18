@@ -10,17 +10,25 @@ namespace Internal.Runtime.CompilerHelpers
     /// </summary>
     internal static class LdTokenHelpers
     {
-        private static unsafe RuntimeMethodHandle GetRuntimeMethodHandle(IntPtr pHandleSignature)
+        private static RuntimeMethodHandle GetRuntimeMethodHandle(IntPtr pHandleSignature)
         {
             RuntimeMethodHandle returnValue;
-            *(IntPtr*)&returnValue = pHandleSignature;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *(IntPtr*)&returnValue = pHandleSignature;
+            }
             return returnValue;
         }
 
-        private static unsafe RuntimeFieldHandle GetRuntimeFieldHandle(IntPtr pHandleSignature)
+        private static RuntimeFieldHandle GetRuntimeFieldHandle(IntPtr pHandleSignature)
         {
             RuntimeFieldHandle returnValue;
-            *(IntPtr*)&returnValue = pHandleSignature;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *(IntPtr*)&returnValue = pHandleSignature;
+            }
             return returnValue;
         }
     }

@@ -12,7 +12,7 @@ namespace System.Runtime.InteropServices.Java
     [CLSCompliant(false)]
     [SupportedOSPlatform("android")]
     [StructLayout(LayoutKind.Sequential)]
-    public unsafe struct StronglyConnectedComponent
+    public struct StronglyConnectedComponent
     {
         /// <summary>
         /// Number of objects in each collection.

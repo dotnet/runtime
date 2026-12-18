@@ -11,7 +11,7 @@ namespace System
     {
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ComWeakRefToObject")]
-        private static partial void ComWeakRefToObject(IntPtr pComWeakRef, ObjectHandleOnStack retRcw);
+        private static unsafe partial void ComWeakRefToObject(IntPtr pComWeakRef, ObjectHandleOnStack retRcw);
 
         internal static object? ComWeakRefToObject(IntPtr pComWeakRef, object? context)
         {
@@ -20,7 +20,11 @@ namespace System
             {
                 // This wrapper was not created by ComWrappers, so we try to rehydrate using built-in COM.
                 object? retRcw = null;
-                ComWeakRefToObject(pComWeakRef, ObjectHandleOnStack.Create(ref retRcw));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ComWeakRefToObject(pComWeakRef, ObjectHandleOnStack.Create(ref retRcw));
+                }
                 return retRcw;
             }
 #endif // FEATURE_COMINTEROP
@@ -41,7 +45,7 @@ namespace System
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ObjectToComWeakRef")]
-        private static partial IntPtr ObjectToComWeakRef(ObjectHandleOnStack retRcw);
+        private static unsafe partial IntPtr ObjectToComWeakRef(ObjectHandleOnStack retRcw);
 
         internal static nint ObjectToComWeakRef(object target, out object? context)
         {
@@ -50,7 +54,11 @@ namespace System
             {
                 // This object is using built-in COM, so use built-in COM to create the weak reference.
                 context = null;
-                return ObjectToComWeakRef(ObjectHandleOnStack.Create(ref target));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ObjectToComWeakRef(ObjectHandleOnStack.Create(ref target));
+                }
             }
 #endif // FEATURE_COMINTEROP
 

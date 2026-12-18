@@ -48,9 +48,9 @@ namespace System.Threading
         private static extern unsafe delegate* unmanaged<nint, nint> GetThreadEntryPointAddress();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern IntPtr GetDefaultStackSize();
+        private static extern unsafe IntPtr GetDefaultStackSize();
 
-        private unsafe bool CreateThread(GCHandle<Thread> thisThreadHandle)
+        private bool CreateThread(GCHandle<Thread> thisThreadHandle)
         {
             // Create the Stop event before starting the thread to make sure
             // it is ready to be signaled at thread shutdown time.
@@ -61,12 +61,20 @@ namespace System.Threading
 
             if (stackSize <= 0)
             {
-                stackSize = GetDefaultStackSize();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    stackSize = GetDefaultStackSize();
+                }
             }
 
-            if (!Interop.Sys.CreateThread(stackSize, GetThreadEntryPointAddress(), GCHandle<Thread>.ToIntPtr(thisThreadHandle)))
+            // SAFETY: To be audited
+            unsafe
             {
-                return false;
+                if (!Interop.Sys.CreateThread(stackSize, GetThreadEntryPointAddress(), GCHandle<Thread>.ToIntPtr(thisThreadHandle)))
+                {
+                    return false;
+                }
             }
 
             // CoreCLR ignores OS errors while setting the priority, so do we

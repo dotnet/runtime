@@ -68,7 +68,12 @@ namespace System.Reflection
 
             if (isInherited)
             {
-                MethodAttributes methAttr = RuntimeMethodHandle.GetAttributes(associateMethodHandle);
+                MethodAttributes methAttr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    methAttr = RuntimeMethodHandle.GetAttributes(associateMethodHandle);
+                }
 
                 // ECMA MethodSemantics: "All methods for a given Property or Event shall have the same accessibility
                 // (ie the MemberAccessMask subfield of their Flags row) and cannot be CompilerControlled  [CLS]"
@@ -86,13 +91,23 @@ namespace System.Reflection
                 // the same or any property in the derived class.
                 if ((methAttr & MethodAttributes.Virtual) != 0)
                 {
-                    bool declaringTypeIsClass =
-                        (RuntimeTypeHandle.GetAttributes(declaredType) & TypeAttributes.ClassSemanticsMask) == TypeAttributes.Class;
+                    bool declaringTypeIsClass;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        declaringTypeIsClass =
+                            (RuntimeTypeHandle.GetAttributes(declaredType) & TypeAttributes.ClassSemanticsMask) == TypeAttributes.Class;
+                    }
 
                     // It makes no sense to search for a virtual override of a method declared on an interface.
                     if (declaringTypeIsClass)
                     {
-                        int slot = RuntimeMethodHandle.GetSlot(associateMethodHandle);
+                        int slot;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            slot = RuntimeMethodHandle.GetSlot(associateMethodHandle);
+                        }
 
                         // Find the override visible from the reflected type
                         associateMethodHandle = RuntimeTypeHandle.GetMethodAt(reflectedType, slot);
@@ -129,8 +144,12 @@ namespace System.Reflection
                 Attributes.ComposedOfNoPublicMembers |
                 Attributes.ComposedOfNoStaticMembers;
 
-            while (RuntimeTypeHandle.IsGenericVariable(reflectedType))
-                reflectedType = (RuntimeType)reflectedType.BaseType!;
+            // SAFETY: To be audited
+            unsafe
+            {
+                while (RuntimeTypeHandle.IsGenericVariable(reflectedType))
+                    reflectedType = (RuntimeType)reflectedType.BaseType!;
+            }
 
             bool isInherited = declaringType != reflectedType;
 

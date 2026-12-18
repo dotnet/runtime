@@ -42,7 +42,7 @@ namespace System.Text
             _fallbackBuffer?.Reset();
         }
 
-        public override unsafe int GetByteCount(char[] chars, int index, int count, bool flush)
+        public override int GetByteCount(char[] chars, int index, int count, bool flush)
         {
             ArgumentNullException.ThrowIfNull(chars);
 
@@ -57,7 +57,11 @@ namespace System.Text
             int result = -1;
             fixed (char* pChars = &MemoryMarshal.GetArrayDataReference(chars))
             {
-                result = GetByteCount(pChars + index, count, flush);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = GetByteCount(pChars + index, count, flush);
+                }
             }
             return result;
         }
@@ -71,10 +75,14 @@ namespace System.Text
             _mustFlush = flush;
             _throwOnOverflow = true;
             Debug.Assert(_encoding is not null);
-            return _encoding.GetByteCount(chars, count, this);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return _encoding.GetByteCount(chars, count, this);
+            }
         }
 
-        public override unsafe int GetBytes(char[] chars, int charIndex, int charCount,
+        public override int GetBytes(char[] chars, int charIndex, int charCount,
                                             byte[] bytes, int byteIndex, bool flush)
         {
             ArgumentNullException.ThrowIfNull(chars);
@@ -98,8 +106,12 @@ namespace System.Text
             fixed (byte* pBytes = &MemoryMarshal.GetArrayDataReference(bytes))
             {
                 // Remember that charCount is # to decode, not size of array.
-                return GetBytes(pChars + charIndex, charCount,
-                                pBytes + byteIndex, byteCount, flush);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetBytes(pChars + charIndex, charCount,
+                                    pBytes + byteIndex, byteCount, flush);
+                }
             }
         }
 
@@ -114,12 +126,16 @@ namespace System.Text
             _mustFlush = flush;
             _throwOnOverflow = true;
             Debug.Assert(_encoding is not null);
-            return _encoding.GetBytes(chars, charCount, bytes, byteCount, this);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return _encoding.GetBytes(chars, charCount, bytes, byteCount, this);
+            }
         }
 
         // This method is used when your output buffer might not be large enough for the entire result.
         // Just call the pointer version.  (This gets bytes)
-        public override unsafe void Convert(char[] chars, int charIndex, int charCount,
+        public override void Convert(char[] chars, int charIndex, int charCount,
                                             byte[] bytes, int byteIndex, int byteCount, bool flush,
                                             out int charsUsed, out int bytesUsed, out bool completed)
         {
@@ -144,8 +160,12 @@ namespace System.Text
             fixed (char* pChars = &MemoryMarshal.GetArrayDataReference(chars))
             fixed (byte* pBytes = &MemoryMarshal.GetArrayDataReference(bytes))
             {
-                Convert(pChars + charIndex, charCount, pBytes + byteIndex, byteCount, flush,
-                    out charsUsed, out bytesUsed, out completed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Convert(pChars + charIndex, charCount, pBytes + byteIndex, byteCount, flush,
+                        out charsUsed, out bytesUsed, out completed);
+                }
             }
         }
 
@@ -168,7 +188,11 @@ namespace System.Text
 
             // Do conversion
             Debug.Assert(_encoding is not null);
-            bytesUsed = _encoding.GetBytes(chars, charCount, bytes, byteCount, this);
+            // SAFETY: To be audited
+            unsafe
+            {
+                bytesUsed = _encoding.GetBytes(chars, charCount, bytes, byteCount, this);
+            }
             charsUsed = _charsUsed;
 
             // If the 'completed' out parameter is set to false, it means one of two things:

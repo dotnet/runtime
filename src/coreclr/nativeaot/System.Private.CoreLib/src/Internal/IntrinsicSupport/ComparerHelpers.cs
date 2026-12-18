@@ -16,33 +16,53 @@ namespace Internal.IntrinsicSupport
 {
     internal static class ComparerHelpers
     {
-        private static unsafe bool ImplementsIComparable(RuntimeTypeHandle t)
+        private static bool ImplementsIComparable(RuntimeTypeHandle t)
         {
-            MethodTable* objectType = t.ToMethodTable();
-            MethodTable* icomparableType = typeof(IComparable<>).TypeHandle.ToMethodTable();
-            int interfaceCount = objectType->NumInterfaces;
+            MethodTable* objectType;
+            MethodTable* icomparableType;
+            int interfaceCount;
+            // SAFETY: To be audited
+            unsafe
+            {
+                objectType = t.ToMethodTable();
+                icomparableType = typeof(IComparable<>).TypeHandle.ToMethodTable();
+                interfaceCount = objectType->NumInterfaces;
+            }
             for (int i = 0; i < interfaceCount; i++)
             {
-                MethodTable* interfaceType = objectType->InterfaceMap[i];
-
-                if (!interfaceType->IsGeneric)
-                    continue;
-
-                if (interfaceType->GenericDefinition == icomparableType)
+                MethodTable* interfaceType;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (interfaceType->GenericArity != 1)
-                        continue;
+                    interfaceType = objectType->InterfaceMap[i];
+                }
 
-                    if (objectType->IsValueType)
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!interfaceType->IsGeneric)
+                        continue;
+                }
+
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (interfaceType->GenericDefinition == icomparableType)
                     {
-                        if (interfaceType->GenericArguments[0] == objectType)
+                        if (interfaceType->GenericArity != 1)
+                            continue;
+
+                        if (objectType->IsValueType)
+                        {
+                            if (interfaceType->GenericArguments[0] == objectType)
+                            {
+                                return true;
+                            }
+                        }
+                        else if (RuntimeImports.AreTypesAssignable(objectType, interfaceType->GenericArguments[0]))
                         {
                             return true;
                         }
-                    }
-                    else if (RuntimeImports.AreTypesAssignable(objectType, interfaceType->GenericArguments[0]))
-                    {
-                        return true;
                     }
                 }
             }

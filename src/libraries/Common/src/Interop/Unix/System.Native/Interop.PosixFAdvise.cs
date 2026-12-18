@@ -30,6 +30,6 @@ internal static partial class Interop
         /// Returns 0 on success; otherwise, the error code is returned
         /// </returns>
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_PosixFAdvise", SetLastError = false /* this is explicitly called out in the man page */)]
-        internal static partial int PosixFAdvise(SafeFileHandle fd, long offset, long length, FileAdvice advice);
+        internal static unsafe partial int PosixFAdvise(SafeFileHandle fd, long offset, long length, FileAdvice advice);
     }
 }

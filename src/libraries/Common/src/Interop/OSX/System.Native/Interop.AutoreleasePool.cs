@@ -10,9 +10,9 @@ internal static partial class Interop
     internal static partial class Sys
     {
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_CreateAutoreleasePool")]
-        internal static partial IntPtr CreateAutoreleasePool();
+        internal static unsafe partial IntPtr CreateAutoreleasePool();
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_DrainAutoreleasePool")]
-        internal static partial void DrainAutoreleasePool(IntPtr ptr);
+        internal static unsafe partial void DrainAutoreleasePool(IntPtr ptr);
     }
 }

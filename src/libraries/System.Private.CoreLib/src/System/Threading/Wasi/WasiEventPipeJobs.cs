@@ -23,7 +23,7 @@ namespace System.Threading
 #endif
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "EventPipeInternal_WasiRunJobs")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool RunJobs();
+        private static unsafe partial bool RunJobs();
 
         internal static void Pump()
         {
@@ -40,9 +40,13 @@ namespace System.Threading
         {
             try
             {
-                while (RunJobs())
+                // SAFETY: To be audited
+                unsafe
                 {
-                    await Task.Delay(PumpIntervalMs).ConfigureAwait(false);
+                    while (RunJobs())
+                    {
+                        await Task.Delay(PumpIntervalMs).ConfigureAwait(false);
+                    }
                 }
             }
             finally

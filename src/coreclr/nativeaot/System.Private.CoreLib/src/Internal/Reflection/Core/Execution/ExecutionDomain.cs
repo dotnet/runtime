@@ -113,87 +113,99 @@ namespace Internal.Reflection.Core.Execution
 
             RuntimeTypeInfo runtimeTypeInfo;
 
-            if (pEEType->IsDefType)
+            // SAFETY: To be audited
+            unsafe
             {
-                if (pEEType->IsGeneric)
+                if (pEEType->IsDefType)
                 {
-                    runtimeTypeInfo = GetConstructedGenericTypeForHandle(pEEType);
+                    if (pEEType->IsGeneric)
+                    {
+                        runtimeTypeInfo = GetConstructedGenericTypeForHandle(pEEType);
+                    }
+                    else
+                    {
+                        runtimeTypeInfo = GetNamedTypeForHandle(new RuntimeTypeHandle(pEEType));
+                    }
+                }
+                else if (pEEType->IsArray)
+                {
+                    runtimeTypeInfo = RuntimeArrayTypeInfo.GetArrayTypeInfo(
+                        new RuntimeTypeHandle(pEEType->RelatedParameterType).GetRuntimeTypeInfoForRuntimeTypeHandle(),
+                        multiDim: !pEEType->IsSzArray, rank: pEEType->ArrayRank,
+                        precomputedTypeHandle: new RuntimeTypeHandle(pEEType));
+                }
+                else if (pEEType->IsPointer)
+                {
+                    runtimeTypeInfo = RuntimePointerTypeInfo.GetPointerTypeInfo(
+                        new RuntimeTypeHandle(pEEType->RelatedParameterType).GetRuntimeTypeInfoForRuntimeTypeHandle(),
+                        precomputedTypeHandle: new RuntimeTypeHandle(pEEType));
+                }
+                else if (pEEType->IsByRef)
+                {
+                    runtimeTypeInfo = RuntimeByRefTypeInfo.GetByRefTypeInfo(
+                        new RuntimeTypeHandle(pEEType->RelatedParameterType).GetRuntimeTypeInfoForRuntimeTypeHandle(),
+                        precomputedTypeHandle: new RuntimeTypeHandle(pEEType));
+                }
+                else if (pEEType->IsFunctionPointer)
+                {
+                    runtimeTypeInfo = GetFunctionPointerTypeForHandle(pEEType);
                 }
                 else
                 {
-                    runtimeTypeInfo = GetNamedTypeForHandle(new RuntimeTypeHandle(pEEType));
+                    Debug.Fail("Invalid RuntimeTypeHandle");
+                    throw new ArgumentException(SR.Arg_InvalidHandle);
                 }
-            }
-            else if (pEEType->IsArray)
-            {
-                runtimeTypeInfo = RuntimeArrayTypeInfo.GetArrayTypeInfo(
-                    new RuntimeTypeHandle(pEEType->RelatedParameterType).GetRuntimeTypeInfoForRuntimeTypeHandle(),
-                    multiDim: !pEEType->IsSzArray, rank: pEEType->ArrayRank,
-                    precomputedTypeHandle: new RuntimeTypeHandle(pEEType));
-            }
-            else if (pEEType->IsPointer)
-            {
-                runtimeTypeInfo = RuntimePointerTypeInfo.GetPointerTypeInfo(
-                    new RuntimeTypeHandle(pEEType->RelatedParameterType).GetRuntimeTypeInfoForRuntimeTypeHandle(),
-                    precomputedTypeHandle: new RuntimeTypeHandle(pEEType));
-            }
-            else if (pEEType->IsByRef)
-            {
-                runtimeTypeInfo = RuntimeByRefTypeInfo.GetByRefTypeInfo(
-                    new RuntimeTypeHandle(pEEType->RelatedParameterType).GetRuntimeTypeInfoForRuntimeTypeHandle(),
-                    precomputedTypeHandle: new RuntimeTypeHandle(pEEType));
-            }
-            else if (pEEType->IsFunctionPointer)
-            {
-                runtimeTypeInfo = GetFunctionPointerTypeForHandle(pEEType);
-            }
-            else
-            {
-                Debug.Fail("Invalid RuntimeTypeHandle");
-                throw new ArgumentException(SR.Arg_InvalidHandle);
             }
 
             return runtimeTypeInfo;
 
-            static RuntimeTypeInfo GetConstructedGenericTypeForHandle(MethodTable* pEEType)
+            static unsafe RuntimeTypeInfo GetConstructedGenericTypeForHandle(MethodTable* pEEType)
             {
-                RuntimeTypeInfo[] genericTypeArguments = new RuntimeTypeInfo[pEEType->GenericArity];
-                MethodTableList arguments = pEEType->GenericArguments;
-                for (int i = 0; i < genericTypeArguments.Length; i++)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    genericTypeArguments[i] = new RuntimeTypeHandle(arguments[i]).GetRuntimeTypeInfoForRuntimeTypeHandle();
-                }
+                    RuntimeTypeInfo[] genericTypeArguments = new RuntimeTypeInfo[pEEType->GenericArity];
+                    MethodTableList arguments = pEEType->GenericArguments;
+                    for (int i = 0; i < genericTypeArguments.Length; i++)
+                    {
+                        genericTypeArguments[i] = new RuntimeTypeHandle(arguments[i]).GetRuntimeTypeInfoForRuntimeTypeHandle();
+                    }
 
-                return RuntimeConstructedGenericTypeInfo.GetRuntimeConstructedGenericTypeInfo(
-                    new RuntimeTypeHandle(pEEType->GenericDefinition).GetRuntimeTypeInfoForRuntimeTypeHandle(),
-                    genericTypeArguments,
-                    precomputedTypeHandle: new RuntimeTypeHandle(pEEType));
+                    return RuntimeConstructedGenericTypeInfo.GetRuntimeConstructedGenericTypeInfo(
+                        new RuntimeTypeHandle(pEEType->GenericDefinition).GetRuntimeTypeInfoForRuntimeTypeHandle(),
+                        genericTypeArguments,
+                        precomputedTypeHandle: new RuntimeTypeHandle(pEEType));
+                }
             }
 
-            static RuntimeTypeInfo GetFunctionPointerTypeForHandle(MethodTable* pEEType)
+            static unsafe RuntimeTypeInfo GetFunctionPointerTypeForHandle(MethodTable* pEEType)
             {
                 RuntimeTypeInfo[] parameterTypes;
 
-                uint count = pEEType->NumFunctionPointerParameters;
-                if (count == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    parameterTypes = Array.Empty<RuntimeTypeInfo>();
-                }
-                else
-                {
-                    parameterTypes = new RuntimeTypeInfo[count];
-                    MethodTableList parameters = pEEType->FunctionPointerParameters;
-                    for (int i = 0; i < parameterTypes.Length; i++)
+                    uint count = pEEType->NumFunctionPointerParameters;
+                    if (count == 0)
                     {
-                        parameterTypes[i] = new RuntimeTypeHandle(parameters[i]).GetRuntimeTypeInfoForRuntimeTypeHandle();
+                        parameterTypes = Array.Empty<RuntimeTypeInfo>();
                     }
-                }
+                    else
+                    {
+                        parameterTypes = new RuntimeTypeInfo[count];
+                        MethodTableList parameters = pEEType->FunctionPointerParameters;
+                        for (int i = 0; i < parameterTypes.Length; i++)
+                        {
+                            parameterTypes[i] = new RuntimeTypeHandle(parameters[i]).GetRuntimeTypeInfoForRuntimeTypeHandle();
+                        }
+                    }
 
-                return RuntimeFunctionPointerTypeInfo.GetFunctionPointerTypeInfo(
-                    new RuntimeTypeHandle(pEEType->FunctionPointerReturnType).GetRuntimeTypeInfoForRuntimeTypeHandle(),
-                    parameterTypes,
-                    pEEType->IsUnmanagedFunctionPointer,
-                    precomputedTypeHandle: new RuntimeTypeHandle(pEEType));
+                    return RuntimeFunctionPointerTypeInfo.GetFunctionPointerTypeInfo(
+                        new RuntimeTypeHandle(pEEType->FunctionPointerReturnType).GetRuntimeTypeInfoForRuntimeTypeHandle(),
+                        parameterTypes,
+                        pEEType->IsUnmanagedFunctionPointer,
+                        precomputedTypeHandle: new RuntimeTypeHandle(pEEType));
+                }
             }
         }
     }

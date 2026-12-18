@@ -47,7 +47,7 @@ namespace System.Text
             return GetCharCount(bytes, index, count, false);
         }
 
-        public override unsafe int GetCharCount(byte[] bytes, int index, int count, bool flush)
+        public override int GetCharCount(byte[] bytes, int index, int count, bool flush)
         {
             ArgumentNullException.ThrowIfNull(bytes);
 
@@ -60,7 +60,13 @@ namespace System.Text
 
             // Just call pointer version
             fixed (byte* pBytes = &MemoryMarshal.GetArrayDataReference(bytes))
-                return GetCharCount(pBytes + index, count, flush);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetCharCount(pBytes + index, count, flush);
+                }
+            }
         }
 
         public override unsafe int GetCharCount(byte* bytes, int count, bool flush)
@@ -75,7 +81,11 @@ namespace System.Text
 
             // By default just call the encoding version, no flush by default
             Debug.Assert(_encoding is not null);
-            return _encoding.GetCharCount(bytes, count, this);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return _encoding.GetCharCount(bytes, count, this);
+            }
         }
 
         public override int GetChars(byte[] bytes, int byteIndex, int byteCount,
@@ -84,7 +94,7 @@ namespace System.Text
             return GetChars(bytes, byteIndex, byteCount, chars, charIndex, false);
         }
 
-        public override unsafe int GetChars(byte[] bytes, int byteIndex, int byteCount,
+        public override int GetChars(byte[] bytes, int byteIndex, int byteCount,
                                             char[] chars, int charIndex, bool flush)
         {
             ArgumentNullException.ThrowIfNull(bytes);
@@ -108,8 +118,12 @@ namespace System.Text
             fixed (char* pChars = &MemoryMarshal.GetArrayDataReference(chars))
             {
                 // Remember that charCount is # to decode, not size of array
-                return GetChars(pBytes + byteIndex, byteCount,
-                                pChars + charIndex, charCount, flush);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetChars(pBytes + byteIndex, byteCount,
+                                    pChars + charIndex, charCount, flush);
+                }
             }
         }
 
@@ -128,12 +142,16 @@ namespace System.Text
 
             // By default just call the encodings version
             Debug.Assert(_encoding is not null);
-            return _encoding.GetChars(bytes, byteCount, chars, charCount, this);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return _encoding.GetChars(bytes, byteCount, chars, charCount, this);
+            }
         }
 
         // This method is used when the output buffer might not be big enough.
         // Just call the pointer version.  (This gets chars)
-        public override unsafe void Convert(byte[] bytes, int byteIndex, int byteCount,
+        public override void Convert(byte[] bytes, int byteIndex, int byteCount,
                                             char[] chars, int charIndex, int charCount, bool flush,
                                             out int bytesUsed, out int charsUsed, out bool completed)
         {
@@ -158,8 +176,12 @@ namespace System.Text
             fixed (byte* pBytes = &MemoryMarshal.GetArrayDataReference(bytes))
             fixed (char* pChars = &MemoryMarshal.GetArrayDataReference(chars))
             {
-                Convert(pBytes + byteIndex, byteCount, pChars + charIndex, charCount, flush,
-                    out bytesUsed, out charsUsed, out completed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Convert(pBytes + byteIndex, byteCount, pChars + charIndex, charCount, flush,
+                        out bytesUsed, out charsUsed, out completed);
+                }
             }
         }
 
@@ -182,7 +204,11 @@ namespace System.Text
 
             // Do conversion
             Debug.Assert(_encoding is not null);
-            charsUsed = _encoding.GetChars(bytes, byteCount, chars, charCount, this);
+            // SAFETY: To be audited
+            unsafe
+            {
+                charsUsed = _encoding.GetChars(bytes, byteCount, chars, charCount, this);
+            }
             bytesUsed = _bytesUsed;
 
             // See comment in EncoderNLS.Convert for the details of the logic below.

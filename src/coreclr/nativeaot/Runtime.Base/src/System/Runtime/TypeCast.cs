@@ -67,7 +67,12 @@ namespace System.Runtime
         {
             if (obj != null)
             {
-                MethodTable* mt = obj.GetMethodTable();
+                MethodTable* mt;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    mt = obj.GetMethodTable();
+                }
                 if (mt != pTargetType)
                 {
                     CastResult result = s_castCache.TryGet((nuint)mt + (int)AssignmentVariation.BoxedSource, (nuint)pTargetType);
@@ -90,23 +95,42 @@ namespace System.Runtime
 
         slowPath:
             // fall through to the slow helper
-            return IsInstanceOfAny_NoCacheLookup(pTargetType, obj);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return IsInstanceOfAny_NoCacheLookup(pTargetType, obj);
+            }
         }
 
         public static unsafe object? IsInstanceOfInterface(MethodTable* pTargetType, object? obj)
         {
-            Debug.Assert(pTargetType->IsInterface);
-            Debug.Assert(!pTargetType->HasGenericVariance);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(pTargetType->IsInterface);
+                Debug.Assert(!pTargetType->HasGenericVariance);
+            }
 
             const int unrollSize = 4;
 
             if (obj != null)
             {
-                MethodTable* mt = obj.GetMethodTable();
-                nint interfaceCount = mt->NumInterfaces;
+                MethodTable* mt;
+                nint interfaceCount;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    mt = obj.GetMethodTable();
+                    interfaceCount = mt->NumInterfaces;
+                }
                 if (interfaceCount != 0)
                 {
-                    MethodTable** interfaceMap = mt->InterfaceMap;
+                    MethodTable** interfaceMap;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        interfaceMap = mt->InterfaceMap;
+                    }
                     if (interfaceCount < unrollSize)
                     {
                         // If not enough for unrolled, jmp straight to small loop
@@ -116,12 +140,16 @@ namespace System.Runtime
 
                     do
                     {
-                        if (interfaceMap[0] == pTargetType ||
-                            interfaceMap[1] == pTargetType ||
-                            interfaceMap[2] == pTargetType ||
-                            interfaceMap[3] == pTargetType)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            goto done;
+                            if (interfaceMap[0] == pTargetType ||
+                                interfaceMap[1] == pTargetType ||
+                                interfaceMap[2] == pTargetType ||
+                                interfaceMap[3] == pTargetType)
+                            {
+                                goto done;
+                            }
                         }
 
                         interfaceMap += unrollSize;
@@ -137,9 +165,13 @@ namespace System.Runtime
                 few:
                     do
                     {
-                        if (interfaceMap[0] == pTargetType)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            goto done;
+                            if (interfaceMap[0] == pTargetType)
+                            {
+                                goto done;
+                            }
                         }
 
                         // Assign next offset
@@ -154,9 +186,13 @@ namespace System.Runtime
                 // (and optimized the interface MethodTable away) and still have a type that
                 // is legitimately marked IDynamicInterfaceCastable (without having the MethodTable
                 // of IDynamicInterfaceCastable in the interface list).
-                if (mt->IsIDynamicInterfaceCastable)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    goto slowPath;
+                    if (mt->IsIDynamicInterfaceCastable)
+                    {
+                        goto slowPath;
+                    }
                 }
 
                 obj = null;
@@ -168,7 +204,11 @@ namespace System.Runtime
 
         slowPath:
 
-            return IsInstanceOfInterface_Helper(pTargetType, obj);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return IsInstanceOfInterface_Helper(pTargetType, obj);
+            }
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -176,36 +216,53 @@ namespace System.Runtime
         {
             // If object type implements IDynamicInterfaceCastable then there's one more way to check whether it implements
             // the interface.
-            if (!IsInstanceOfInterfaceViaIDynamicInterfaceCastable(pTargetType, obj, throwing: false))
-                obj = null;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!IsInstanceOfInterfaceViaIDynamicInterfaceCastable(pTargetType, obj, throwing: false))
+                    obj = null;
+            }
 
             return obj;
         }
 
         public static unsafe object? IsInstanceOfClass(MethodTable* pTargetType, object? obj)
         {
-            Debug.Assert(!pTargetType->IsParameterizedType, "IsInstanceOfClass called with parameterized MethodTable");
-            Debug.Assert(!pTargetType->IsFunctionPointer, "IsInstanceOfClass called with function pointer MethodTable");
-            Debug.Assert(!pTargetType->IsInterface, "IsInstanceOfClass called with interface MethodTable");
-            Debug.Assert(!pTargetType->HasGenericVariance, "IsInstanceOfClass with variant MethodTable");
-
-            if (obj == null || obj.GetMethodTable() == pTargetType)
-                return obj;
-
-            if (!obj.GetMethodTable()->IsCanonical)
+            // SAFETY: To be audited
+            unsafe
             {
-                // Arrays should be the only non-canonical types that can exist on GC heap
-                Debug.Assert(obj.GetMethodTable()->IsArray);
-
-                // arrays can be cast to System.Object or System.Array
-                if (WellKnownEETypes.IsValidArrayBaseType(pTargetType))
-                    goto done;
-
-                // They don't cast to any other class
-                goto fail;
+                Debug.Assert(!pTargetType->IsParameterizedType, "IsInstanceOfClass called with parameterized MethodTable");
+                Debug.Assert(!pTargetType->IsFunctionPointer, "IsInstanceOfClass called with function pointer MethodTable");
+                Debug.Assert(!pTargetType->IsInterface, "IsInstanceOfClass called with interface MethodTable");
+                Debug.Assert(!pTargetType->HasGenericVariance, "IsInstanceOfClass with variant MethodTable");
             }
 
-            MethodTable* mt = obj.GetMethodTable()->NonArrayBaseType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (obj == null || obj.GetMethodTable() == pTargetType)
+                    return obj;
+            }
+
+
+            MethodTable* mt;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!obj.GetMethodTable()->IsCanonical)
+                {
+                    // Arrays should be the only non-canonical types that can exist on GC heap
+                    Debug.Assert(obj.GetMethodTable()->IsArray);
+
+                    // arrays can be cast to System.Object or System.Array
+                    if (WellKnownEETypes.IsValidArrayBaseType(pTargetType))
+                        goto done;
+
+                    // They don't cast to any other class
+                    goto fail;
+                }
+                mt = obj.GetMethodTable()->NonArrayBaseType;
+            }
             for (; ; )
             {
                 if (mt == pTargetType)
@@ -214,28 +271,44 @@ namespace System.Runtime
                 if (mt == null)
                     break;
 
-                mt = mt->NonArrayBaseType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    mt = mt->NonArrayBaseType;
+                }
                 if (mt == pTargetType)
                     goto done;
 
                 if (mt == null)
                     break;
 
-                mt = mt->NonArrayBaseType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    mt = mt->NonArrayBaseType;
+                }
                 if (mt == pTargetType)
                     goto done;
 
                 if (mt == null)
                     break;
 
-                mt = mt->NonArrayBaseType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    mt = mt->NonArrayBaseType;
+                }
                 if (mt == pTargetType)
                     goto done;
 
                 if (mt == null)
                     break;
 
-                mt = mt->NonArrayBaseType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    mt = mt->NonArrayBaseType;
+                }
             }
 
         fail:
@@ -252,18 +325,27 @@ namespace System.Runtime
             if (obj == null)
                 return false;
 
-            MethodTable* pObjType = obj.GetMethodTable();
+            MethodTable* pObjType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pObjType = obj.GetMethodTable();
 
-            if (pObjType == pTargetType)
-                return true;
+                if (pObjType == pTargetType)
+                    return true;
 
-            // arrays can be cast to System.Object and System.Array
-            if (pObjType->IsArray)
-                return WellKnownEETypes.IsValidArrayBaseType(pTargetType);
+                // arrays can be cast to System.Object and System.Array
+                if (pObjType->IsArray)
+                    return WellKnownEETypes.IsValidArrayBaseType(pTargetType);
+            }
 
             while (true)
             {
-                pObjType = pObjType->NonArrayBaseType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pObjType = pObjType->NonArrayBaseType;
+                }
                 if (pObjType == null)
                     return false;
 
@@ -281,7 +363,12 @@ namespace System.Runtime
 
             if (obj != null)
             {
-                MethodTable* mt = obj.GetMethodTable();
+                MethodTable* mt;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    mt = obj.GetMethodTable();
+                }
                 if (mt != pTargetType)
                 {
                     result = s_castCache.TryGet((nuint)mt, (nuint)pTargetType);
@@ -296,29 +383,43 @@ namespace System.Runtime
 
         slowPath:
             // fall through to the slow helper
-            object objRet = CheckCastAny_NoCacheLookup(pTargetType, obj);
-            // Make sure that the fast helper have not lied
-            Debug.Assert(result != CastResult.CannotCast);
-            return objRet;
+            // SAFETY: To be audited
+            unsafe
+            {
+                object objRet = CheckCastAny_NoCacheLookup(pTargetType, obj);
+                // Make sure that the fast helper have not lied
+                Debug.Assert(result != CastResult.CannotCast);
+                return objRet;
+            }
         }
 
         public static unsafe object CheckCastInterface(MethodTable* pTargetType, object obj)
         {
-            Debug.Assert(pTargetType->IsInterface);
-            Debug.Assert(!pTargetType->HasGenericVariance);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(pTargetType->IsInterface);
+                Debug.Assert(!pTargetType->HasGenericVariance);
+            }
 
             const int unrollSize = 4;
 
             if (obj != null)
             {
-                MethodTable* mt = obj.GetMethodTable();
-                nint interfaceCount = mt->NumInterfaces;
-                if (interfaceCount == 0)
-                {
-                    goto slowPath;
-                }
+                nint interfaceCount;
 
-                MethodTable** interfaceMap = mt->InterfaceMap;
+                MethodTable** interfaceMap;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MethodTable* mt = obj.GetMethodTable();
+                    interfaceCount = mt->NumInterfaces;
+                    if (interfaceCount == 0)
+                    {
+                        goto slowPath;
+                    }
+                    interfaceMap = mt->InterfaceMap;
+                }
                 if (interfaceCount < unrollSize)
                 {
                     // If not enough for unrolled, jmp straight to small loop
@@ -328,12 +429,16 @@ namespace System.Runtime
 
                 do
                 {
-                    if (interfaceMap[0] == pTargetType ||
-                        interfaceMap[1] == pTargetType ||
-                        interfaceMap[2] == pTargetType ||
-                        interfaceMap[3] == pTargetType)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        goto done;
+                        if (interfaceMap[0] == pTargetType ||
+                            interfaceMap[1] == pTargetType ||
+                            interfaceMap[2] == pTargetType ||
+                            interfaceMap[3] == pTargetType)
+                        {
+                            goto done;
+                        }
                     }
 
                     // Assign next offset
@@ -350,9 +455,13 @@ namespace System.Runtime
             few:
                 do
                 {
-                    if (interfaceMap[0] == pTargetType)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        goto done;
+                        if (interfaceMap[0] == pTargetType)
+                        {
+                            goto done;
+                        }
                     }
 
                     // Assign next offset
@@ -368,7 +477,11 @@ namespace System.Runtime
 
         slowPath:
 
-            return CheckCastInterface_Helper(pTargetType, obj);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CheckCastInterface_Helper(pTargetType, obj);
+            }
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -376,81 +489,122 @@ namespace System.Runtime
         {
             // If object type implements IDynamicInterfaceCastable then there's one more way to check whether it implements
             // the interface.
-            if (obj.GetMethodTable()->IsIDynamicInterfaceCastable
-                && IsInstanceOfInterfaceViaIDynamicInterfaceCastable(pTargetType, obj, throwing: true))
+            // SAFETY: To be audited
+            unsafe
             {
-                return obj;
+                if (obj.GetMethodTable()->IsIDynamicInterfaceCastable
+                    && IsInstanceOfInterfaceViaIDynamicInterfaceCastable(pTargetType, obj, throwing: true))
+                {
+                    return obj;
+                }
             }
 
             // Throw the invalid cast exception defined by the classlib, using the input MethodTable* to find the
             // correct classlib.
-            return ThrowInvalidCastException(pTargetType);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ThrowInvalidCastException(pTargetType);
+            }
         }
 
         public static unsafe object CheckCastClass(MethodTable* pTargetType, object obj)
         {
-            Debug.Assert(!pTargetType->IsParameterizedType, "CheckCastClass called with parameterized MethodTable");
-            Debug.Assert(!pTargetType->IsFunctionPointer, "CheckCastClass called with function pointer MethodTable");
-            Debug.Assert(!pTargetType->IsInterface, "CheckCastClass called with interface MethodTable");
-            Debug.Assert(!pTargetType->HasGenericVariance, "CheckCastClass with variant MethodTable");
-
-            if (obj == null || obj.GetMethodTable() == pTargetType)
+            // SAFETY: To be audited
+            unsafe
             {
-                return obj;
+                Debug.Assert(!pTargetType->IsParameterizedType, "CheckCastClass called with parameterized MethodTable");
+                Debug.Assert(!pTargetType->IsFunctionPointer, "CheckCastClass called with function pointer MethodTable");
+                Debug.Assert(!pTargetType->IsInterface, "CheckCastClass called with interface MethodTable");
+                Debug.Assert(!pTargetType->HasGenericVariance, "CheckCastClass with variant MethodTable");
             }
 
-            return CheckCastClassSpecial(pTargetType, obj);
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (obj == null || obj.GetMethodTable() == pTargetType)
+                {
+                    return obj;
+                }
+            }
+
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CheckCastClassSpecial(pTargetType, obj);
+            }
         }
 
         // Optimized helper for classes. Assumes that the trivial cases
         // has been taken care of by the inlined check
         private static unsafe object CheckCastClassSpecial(MethodTable* pTargetType, object obj)
         {
-            Debug.Assert(!pTargetType->IsParameterizedType, "CheckCastClassSpecial called with parameterized MethodTable");
-            Debug.Assert(!pTargetType->IsFunctionPointer, "CheckCastClassSpecial called with function pointer MethodTable");
-            Debug.Assert(!pTargetType->IsInterface, "CheckCastClassSpecial called with interface MethodTable");
-            Debug.Assert(!pTargetType->HasGenericVariance, "CheckCastClassSpecial with variant MethodTable");
 
-            MethodTable* mt = obj.GetMethodTable();
-            Debug.Assert(mt != pTargetType, "The check for the trivial cases should be inlined by the JIT");
-
-            if (!mt->IsCanonical)
+            MethodTable* mt;
+            // SAFETY: To be audited
+            unsafe
             {
-                // Arrays should be the only non-canonical types that can exist on GC heap
-                Debug.Assert(mt->IsArray);
+                Debug.Assert(!pTargetType->IsParameterizedType, "CheckCastClassSpecial called with parameterized MethodTable");
+                Debug.Assert(!pTargetType->IsFunctionPointer, "CheckCastClassSpecial called with function pointer MethodTable");
+                Debug.Assert(!pTargetType->IsInterface, "CheckCastClassSpecial called with interface MethodTable");
+                Debug.Assert(!pTargetType->HasGenericVariance, "CheckCastClassSpecial with variant MethodTable");
+                mt = obj.GetMethodTable();
+                Debug.Assert(mt != pTargetType, "The check for the trivial cases should be inlined by the JIT");
 
-                // arrays can be cast to System.Object or System.Array
-                if (WellKnownEETypes.IsValidArrayBaseType(pTargetType))
-                    goto done;
+                if (!mt->IsCanonical)
+                {
+                    // Arrays should be the only non-canonical types that can exist on GC heap
+                    Debug.Assert(mt->IsArray);
 
-                // They don't cast to any other class
-                goto fail;
+                    // arrays can be cast to System.Object or System.Array
+                    if (WellKnownEETypes.IsValidArrayBaseType(pTargetType))
+                        goto done;
+
+                    // They don't cast to any other class
+                    goto fail;
+                }
             }
 
             for (; ; )
             {
-                mt = mt->NonArrayBaseType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    mt = mt->NonArrayBaseType;
+                }
                 if (mt == pTargetType)
                     goto done;
 
                 if (mt == null)
                     break;
 
-                mt = mt->NonArrayBaseType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    mt = mt->NonArrayBaseType;
+                }
                 if (mt == pTargetType)
                     goto done;
 
                 if (mt == null)
                     break;
 
-                mt = mt->NonArrayBaseType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    mt = mt->NonArrayBaseType;
+                }
                 if (mt == pTargetType)
                     goto done;
 
                 if (mt == null)
                     break;
 
-                mt = mt->NonArrayBaseType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    mt = mt->NonArrayBaseType;
+                }
                 if (mt == pTargetType)
                     goto done;
 
@@ -464,25 +618,37 @@ namespace System.Runtime
             return obj;
 
         fail:
-            return ThrowInvalidCastException(pTargetType);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ThrowInvalidCastException(pTargetType);
+            }
         }
 
         private static unsafe bool IsInstanceOfInterfaceViaIDynamicInterfaceCastable(MethodTable* pTargetType, object obj, bool throwing)
         {
-            return ((IDynamicInterfaceCastable)obj).IsInterfaceImplemented(new RuntimeTypeHandle(pTargetType), throwing);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ((IDynamicInterfaceCastable)obj).IsInterfaceImplemented(new RuntimeTypeHandle(pTargetType), throwing);
+            }
         }
 
         internal static unsafe bool IsDerived(MethodTable* pDerivedType, MethodTable* pBaseType)
         {
-            Debug.Assert(!pDerivedType->IsArray, "did not expect array type");
-            Debug.Assert(!pDerivedType->IsParameterizedType, "did not expect parameterType");
-            Debug.Assert(!pDerivedType->IsFunctionPointer, "did not expect function pointer");
-            Debug.Assert(!pBaseType->IsArray, "did not expect array type");
-            Debug.Assert(!pBaseType->IsInterface, "did not expect interface type");
-            Debug.Assert(!pBaseType->IsParameterizedType, "did not expect parameterType");
-            Debug.Assert(!pBaseType->IsFunctionPointer, "did not expect function pointer");
-            Debug.Assert(pBaseType->IsCanonical || pBaseType->IsGenericTypeDefinition, "unexpected MethodTable");
-            Debug.Assert(pDerivedType->IsCanonical || pDerivedType->IsGenericTypeDefinition, "unexpected MethodTable");
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(!pDerivedType->IsArray, "did not expect array type");
+                Debug.Assert(!pDerivedType->IsParameterizedType, "did not expect parameterType");
+                Debug.Assert(!pDerivedType->IsFunctionPointer, "did not expect function pointer");
+                Debug.Assert(!pBaseType->IsArray, "did not expect array type");
+                Debug.Assert(!pBaseType->IsInterface, "did not expect interface type");
+                Debug.Assert(!pBaseType->IsParameterizedType, "did not expect parameterType");
+                Debug.Assert(!pBaseType->IsFunctionPointer, "did not expect function pointer");
+                Debug.Assert(pBaseType->IsCanonical || pBaseType->IsGenericTypeDefinition, "unexpected MethodTable");
+                Debug.Assert(pDerivedType->IsCanonical || pDerivedType->IsGenericTypeDefinition, "unexpected MethodTable");
+            }
 
             // If a generic type definition reaches this function, then the function should return false unless the types are equivalent.
             // This works as the NonArrayBaseType of a GenericTypeDefinition is always null.
@@ -492,7 +658,11 @@ namespace System.Runtime
                 if (pDerivedType == pBaseType)
                     return true;
 
-                pDerivedType = pDerivedType->NonArrayBaseType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pDerivedType = pDerivedType->NonArrayBaseType;
+                }
             }
             while (pDerivedType != null);
 
@@ -501,76 +671,80 @@ namespace System.Runtime
 
         private static unsafe bool ImplementsInterface(MethodTable* pObjType, MethodTable* pTargetType, EETypePairList* pVisited)
         {
-            Debug.Assert(!pTargetType->IsParameterizedType, "did not expect parameterized type");
-            Debug.Assert(!pTargetType->IsFunctionPointer, "did not expect function pointer type");
-            Debug.Assert(pTargetType->IsInterface, "IsInstanceOfInterface called with non-interface MethodTable");
-
-            int numInterfaces = pObjType->NumInterfaces;
-            MethodTable** interfaceMap = pObjType->InterfaceMap;
-            for (int i = 0; i < numInterfaces; i++)
+            // SAFETY: To be audited
+            unsafe
             {
-                MethodTable* pInterfaceType = interfaceMap[i];
-                if (pInterfaceType == pTargetType)
-                {
-                    return true;
-                }
-            }
+                Debug.Assert(!pTargetType->IsParameterizedType, "did not expect parameterized type");
+                Debug.Assert(!pTargetType->IsFunctionPointer, "did not expect function pointer type");
+                Debug.Assert(pTargetType->IsInterface, "IsInstanceOfInterface called with non-interface MethodTable");
 
-            // We did not find the interface type in the list of supported interfaces. There's still one
-            // chance left: if the target interface is generic and one or more of its type parameters is co or
-            // contra variant then the object can still match if it implements a different instantiation of
-            // the interface with type compatible generic arguments.
-            //
-            // Interfaces which are only variant for arrays have the HasGenericVariance flag set even if they
-            // are not variant.
-            bool fArrayCovariance = pObjType->IsArray;
-            if (pTargetType->HasGenericVariance)
-            {
-                // Grab details about the instantiation of the target generic interface.
-                MethodTable* pTargetGenericType = pTargetType->GenericDefinition;
-                MethodTableList targetInstantiation = pTargetType->GenericArguments;
-                int targetArity = (int)pTargetType->GenericArity;
-                GenericVariance* pTargetVarianceInfo = pTargetType->GenericVariance;
-
-                Debug.Assert(pTargetVarianceInfo != null, "did not expect empty variance info");
-
-
+                int numInterfaces = pObjType->NumInterfaces;
+                MethodTable** interfaceMap = pObjType->InterfaceMap;
                 for (int i = 0; i < numInterfaces; i++)
                 {
                     MethodTable* pInterfaceType = interfaceMap[i];
-
-                    // We can ignore interfaces which are not also marked as having generic variance
-                    // unless we're dealing with array covariance.
-                    //
-                    // Interfaces which are only variant for arrays have the HasGenericVariance flag set even if they
-                    // are not variant.
-                    if (pInterfaceType->HasGenericVariance)
+                    if (pInterfaceType == pTargetType)
                     {
-                        MethodTable* pInterfaceGenericType = pInterfaceType->GenericDefinition;
+                        return true;
+                    }
+                }
 
-                        // If the generic types aren't the same then the types aren't compatible.
-                        if (pInterfaceGenericType != pTargetGenericType)
-                            continue;
+                // We did not find the interface type in the list of supported interfaces. There's still one
+                // chance left: if the target interface is generic and one or more of its type parameters is co or
+                // contra variant then the object can still match if it implements a different instantiation of
+                // the interface with type compatible generic arguments.
+                //
+                // Interfaces which are only variant for arrays have the HasGenericVariance flag set even if they
+                // are not variant.
+                bool fArrayCovariance = pObjType->IsArray;
+                if (pTargetType->HasGenericVariance)
+                {
+                    // Grab details about the instantiation of the target generic interface.
+                    MethodTable* pTargetGenericType = pTargetType->GenericDefinition;
+                    MethodTableList targetInstantiation = pTargetType->GenericArguments;
+                    int targetArity = (int)pTargetType->GenericArity;
+                    GenericVariance* pTargetVarianceInfo = pTargetType->GenericVariance;
 
-                        // Grab instantiation details for the candidate interface.
-                        MethodTableList interfaceInstantiation = pInterfaceType->GenericArguments;
-                        int interfaceArity = (int)pInterfaceType->GenericArity;
-                        GenericVariance* pInterfaceVarianceInfo = pInterfaceType->GenericVariance;
+                    Debug.Assert(pTargetVarianceInfo != null, "did not expect empty variance info");
 
-                        Debug.Assert(pInterfaceVarianceInfo != null, "did not expect empty variance info");
 
-                        // The types represent different instantiations of the same generic type. The
-                        // arity of both had better be the same.
-                        Debug.Assert(targetArity == interfaceArity, "arity mismatch between generic instantiations");
+                    for (int i = 0; i < numInterfaces; i++)
+                    {
+                        MethodTable* pInterfaceType = interfaceMap[i];
 
-                        // Compare the instantiations to see if they're compatible taking variance into account.
-                        if (TypeParametersAreCompatible(targetArity,
-                                                        interfaceInstantiation,
-                                                        targetInstantiation,
-                                                        pTargetVarianceInfo,
-                                                        fArrayCovariance,
-                                                        pVisited))
-                            return true;
+                        // We can ignore interfaces which are not also marked as having generic variance
+                        // unless we're dealing with array covariance.
+                        //
+                        // Interfaces which are only variant for arrays have the HasGenericVariance flag set even if they
+                        // are not variant.
+                        if (pInterfaceType->HasGenericVariance)
+                        {
+                            MethodTable* pInterfaceGenericType = pInterfaceType->GenericDefinition;
+
+                            // If the generic types aren't the same then the types aren't compatible.
+                            if (pInterfaceGenericType != pTargetGenericType)
+                                continue;
+
+                            // Grab instantiation details for the candidate interface.
+                            MethodTableList interfaceInstantiation = pInterfaceType->GenericArguments;
+                            int interfaceArity = (int)pInterfaceType->GenericArity;
+                            GenericVariance* pInterfaceVarianceInfo = pInterfaceType->GenericVariance;
+
+                            Debug.Assert(pInterfaceVarianceInfo != null, "did not expect empty variance info");
+
+                            // The types represent different instantiations of the same generic type. The
+                            // arity of both had better be the same.
+                            Debug.Assert(targetArity == interfaceArity, "arity mismatch between generic instantiations");
+
+                            // Compare the instantiations to see if they're compatible taking variance into account.
+                            if (TypeParametersAreCompatible(targetArity,
+                                                            interfaceInstantiation,
+                                                            targetInstantiation,
+                                                            pTargetVarianceInfo,
+                                                            fArrayCovariance,
+                                                            pVisited))
+                                return true;
+                        }
                     }
                 }
             }
@@ -581,23 +755,39 @@ namespace System.Runtime
         // Compare two types to see if they are compatible via generic variance.
         private static unsafe bool TypesAreCompatibleViaGenericVariance(MethodTable* pSourceType, MethodTable* pTargetType, EETypePairList* pVisited)
         {
-            MethodTable* pTargetGenericType = pTargetType->GenericDefinition;
-            MethodTable* pSourceGenericType = pSourceType->GenericDefinition;
+            MethodTable* pTargetGenericType;
+            MethodTable* pSourceGenericType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pTargetGenericType = pTargetType->GenericDefinition;
+                pSourceGenericType = pSourceType->GenericDefinition;
+            }
 
             // If the generic types aren't the same then the types aren't compatible.
             if (pSourceGenericType == pTargetGenericType)
             {
                 // Get generic instantiation metadata for both types.
 
-                MethodTableList targetInstantiation = pTargetType->GenericArguments;
-                int targetArity = (int)pTargetType->GenericArity;
-                GenericVariance* pTargetVarianceInfo = pTargetType->GenericVariance;
+                MethodTableList targetInstantiation;
+                int targetArity;
+                GenericVariance* pTargetVarianceInfo;
 
-                Debug.Assert(pTargetVarianceInfo != null, "did not expect empty variance info");
+                MethodTableList sourceInstantiation;
+                int sourceArity;
+                GenericVariance* pSourceVarianceInfo;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    targetInstantiation = pTargetType->GenericArguments;
+                    targetArity = (int)pTargetType->GenericArity;
+                    pTargetVarianceInfo = pTargetType->GenericVariance;
 
-                MethodTableList sourceInstantiation = pSourceType->GenericArguments;
-                int sourceArity = (int)pSourceType->GenericArity;
-                GenericVariance* pSourceVarianceInfo = pSourceType->GenericVariance;
+                    Debug.Assert(pTargetVarianceInfo != null, "did not expect empty variance info");
+                    sourceInstantiation = pSourceType->GenericArguments;
+                    sourceArity = (int)pSourceType->GenericArity;
+                    pSourceVarianceInfo = pSourceType->GenericVariance;
+                }
 
                 Debug.Assert(pSourceVarianceInfo != null, "did not expect empty variance info");
 
@@ -606,14 +796,18 @@ namespace System.Runtime
                 Debug.Assert(targetArity == sourceArity, "arity mismatch between generic instantiations");
 
                 // Compare the instantiations to see if they're compatible taking variance into account.
-                if (TypeParametersAreCompatible(targetArity,
-                                                sourceInstantiation,
-                                                targetInstantiation,
-                                                pTargetVarianceInfo,
-                                                false,
-                                                pVisited))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return true;
+                    if (TypeParametersAreCompatible(targetArity,
+                                                    sourceInstantiation,
+                                                    targetInstantiation,
+                                                    pTargetVarianceInfo,
+                                                    false,
+                                                    pVisited))
+                    {
+                        return true;
+                    }
                 }
             }
 
@@ -636,14 +830,26 @@ namespace System.Runtime
             // of type args.
             for (int i = 0; i < arity; i++)
             {
-                MethodTable* pTargetArgType = targetInstantiation[i];
-                MethodTable* pSourceArgType = sourceInstantiation[i];
+                MethodTable* pTargetArgType;
+                MethodTable* pSourceArgType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pTargetArgType = targetInstantiation[i];
+                    pSourceArgType = sourceInstantiation[i];
+                }
 
                 GenericVariance varType;
                 if (fForceCovariance)
                     varType = GenericVariance.ArrayCovariant;
                 else
-                    varType = pVarianceInfo[i];
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        varType = pVarianceInfo[i];
+                    }
+                }
 
                 switch (varType)
                 {
@@ -665,8 +871,12 @@ namespace System.Runtime
                         //   class Foo : ICovariant<Bar> is ICovariant<IBar>
                         //   class Foo : ICovariant<IBar> is ICovariant<Object>
 
-                        if (!AreTypesAssignableInternal(pSourceArgType, pTargetArgType, AssignmentVariation.Unboxed, pVisited))
-                            return false;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            if (!AreTypesAssignableInternal(pSourceArgType, pTargetArgType, AssignmentVariation.Unboxed, pVisited))
+                                return false;
+                        }
 
                         break;
 
@@ -680,8 +890,12 @@ namespace System.Runtime
 
                         // This call is just like the call for Covariance above except true is passed
                         // to the fAllowSizeEquivalence parameter to allow the int/uint matching to work
-                        if (!AreTypesAssignableInternal(pSourceArgType, pTargetArgType, AssignmentVariation.AllowSizeEquivalence, pVisited))
-                            return false;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            if (!AreTypesAssignableInternal(pSourceArgType, pTargetArgType, AssignmentVariation.AllowSizeEquivalence, pVisited))
+                                return false;
+                        }
 
                         break;
 
@@ -695,8 +909,12 @@ namespace System.Runtime
                         //   class Foo : IContravariant<IBar> is IContravariant<Bar>
                         //   class Foo : IContravariant<Object> is IContravariant<IBar>
 
-                        if (!AreTypesAssignableInternal(pTargetArgType, pSourceArgType, AssignmentVariation.Unboxed, pVisited))
-                            return false;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            if (!AreTypesAssignableInternal(pTargetArgType, pSourceArgType, AssignmentVariation.Unboxed, pVisited))
+                                return false;
+                        }
 
                         break;
 
@@ -710,42 +928,67 @@ namespace System.Runtime
         }
 
         [RuntimeExport("RhTypeCast_CheckArrayStore")]
-        public static unsafe void CheckArrayStore(object array, object obj)
+        public static void CheckArrayStore(object array, object obj)
         {
             if (array == null || obj == null)
             {
                 return;
             }
 
-            Debug.Assert(array.GetMethodTable()->IsArray, "first argument must be an array");
 
-            MethodTable* arrayElemType = array.GetMethodTable()->RelatedParameterType;
-            if (AreTypesAssignableInternal(obj.GetMethodTable(), arrayElemType, AssignmentVariation.BoxedSource, null))
-                return;
+            MethodTable* arrayElemType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(array.GetMethodTable()->IsArray, "first argument must be an array");
+                arrayElemType = array.GetMethodTable()->RelatedParameterType;
+            }
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (AreTypesAssignableInternal(obj.GetMethodTable(), arrayElemType, AssignmentVariation.BoxedSource, null))
+                    return;
+            }
 
             // If object type implements IDynamicInterfaceCastable then there's one more way to check whether it implements
             // the interface.
-            if (obj.GetMethodTable()->IsIDynamicInterfaceCastable && IsInstanceOfInterfaceViaIDynamicInterfaceCastable(arrayElemType, obj, throwing: false))
-                return;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (obj.GetMethodTable()->IsIDynamicInterfaceCastable && IsInstanceOfInterfaceViaIDynamicInterfaceCastable(arrayElemType, obj, throwing: false))
+                    return;
+            }
 
             // Throw the array type mismatch exception defined by the classlib, using the input array's MethodTable*
             // to find the correct classlib.
 
-            throw array.GetMethodTable()->GetClasslibException(ExceptionIDs.ArrayTypeMismatch);
+            // SAFETY: To be audited
+            unsafe
+            {
+                throw array.GetMethodTable()->GetClasslibException(ExceptionIDs.ArrayTypeMismatch);
+            }
         }
 
-        private static unsafe void ThrowIndexOutOfRangeException(object?[] array)
+        private static void ThrowIndexOutOfRangeException(object?[] array)
         {
             // Throw the index out of range exception defined by the classlib, using the input array's MethodTable*
             // to find the correct classlib.
-            throw array.GetMethodTable()->GetClasslibException(ExceptionIDs.IndexOutOfRange);
+            // SAFETY: To be audited
+            unsafe
+            {
+                throw array.GetMethodTable()->GetClasslibException(ExceptionIDs.IndexOutOfRange);
+            }
         }
 
-        private static unsafe void ThrowArrayMismatchException(object?[] array)
+        private static void ThrowArrayMismatchException(object?[] array)
         {
             // Throw the array type mismatch exception defined by the classlib, using the input array's MethodTable*
             // to find the correct classlib.
-            throw array.GetMethodTable()->GetClasslibException(ExceptionIDs.ArrayTypeMismatch);
+            // SAFETY: To be audited
+            unsafe
+            {
+                throw array.GetMethodTable()->GetClasslibException(ExceptionIDs.ArrayTypeMismatch);
+            }
         }
 
         //
@@ -753,7 +996,11 @@ namespace System.Runtime
         //
         public static unsafe ref object? LdelemaRef(object?[] array, nint index, MethodTable* elementType)
         {
-            Debug.Assert(array is null || array.GetMethodTable()->IsArray, "first argument must be an array");
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(array is null || array.GetMethodTable()->IsArray, "first argument must be an array");
+            }
 
 #if INPLACE_RUNTIME
             // This will throw NullReferenceException if obj is null.
@@ -774,7 +1021,12 @@ namespace System.Runtime
             ref object rawData = ref Unsafe.As<byte, object>(ref Unsafe.As<RawArrayData>(array).Data);
             ref object element = ref Unsafe.Add(ref rawData, index);
 #endif
-            MethodTable* arrayElemType = array.GetMethodTable()->RelatedParameterType;
+            MethodTable* arrayElemType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                arrayElemType = array.GetMethodTable()->RelatedParameterType;
+            }
 
             if (elementType != arrayElemType)
                 ThrowArrayMismatchException(array);
@@ -782,10 +1034,14 @@ namespace System.Runtime
             return ref element;
         }
 
-        public static unsafe void StelemRef(object?[] array, nint index, object? obj)
+        public static void StelemRef(object?[] array, nint index, object? obj)
         {
             // This is supported only on arrays
-            Debug.Assert(array is null || array.GetMethodTable()->IsArray, "first argument must be an array");
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(array is null || array.GetMethodTable()->IsArray, "first argument must be an array");
+            }
 
             // This will throw NullReferenceException if obj is null.
             if ((nuint)index >= (uint)array.Length)
@@ -794,13 +1050,22 @@ namespace System.Runtime
             Debug.Assert(index >= 0);
             ref object? element = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(array), index);
 
-            MethodTable* elementType = array.GetMethodTable()->RelatedParameterType;
+            MethodTable* elementType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                elementType = array.GetMethodTable()->RelatedParameterType;
+            }
 
             if (obj == null)
                 goto assigningNull;
 
-            if (elementType != obj.GetMethodTable())
-                goto notExactMatch;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (elementType != obj.GetMethodTable())
+                    goto notExactMatch;
+            }
 
         doWrite:
             RuntimeHelpers.WriteBarrier(ref element, obj);
@@ -813,34 +1078,60 @@ namespace System.Runtime
         notExactMatch:
 #if INPLACE_RUNTIME
             // This optimization only makes sense for inplace runtime where there's only one System.Object.
-            if (array.GetMethodTable() == MethodTable.Of<object[]>())
-                goto doWrite;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (array.GetMethodTable() == MethodTable.Of<object[]>())
+                    goto doWrite;
+            }
 #endif
 
-            StelemRef_Helper(ref element, elementType, obj);
+            // SAFETY: To be audited
+            unsafe
+            {
+                StelemRef_Helper(ref element, elementType, obj);
+            }
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static unsafe void StelemRef_Helper(ref object? element, MethodTable* elementType, object obj)
         {
-            CastResult result = s_castCache.TryGet((nuint)obj.GetMethodTable() + (int)AssignmentVariation.BoxedSource, (nuint)elementType);
+            CastResult result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = s_castCache.TryGet((nuint)obj.GetMethodTable() + (int)AssignmentVariation.BoxedSource, (nuint)elementType);
+            }
             if (result == CastResult.CanCast)
             {
                 RuntimeHelpers.WriteBarrier(ref element, obj);
                 return;
             }
 
-            StelemRef_Helper_NoCacheLookup(ref element, elementType, obj);
+            // SAFETY: To be audited
+            unsafe
+            {
+                StelemRef_Helper_NoCacheLookup(ref element, elementType, obj);
+            }
         }
 
         private static unsafe void StelemRef_Helper_NoCacheLookup(ref object? element, MethodTable* elementType, object obj)
         {
-            object? castedObj = IsInstanceOfAny_NoCacheLookup(elementType, obj);
+            object? castedObj;
+            // SAFETY: To be audited
+            unsafe
+            {
+                castedObj = IsInstanceOfAny_NoCacheLookup(elementType, obj);
+            }
             if (castedObj == null)
             {
                 // Throw the array type mismatch exception defined by the classlib, using the input array's
                 // MethodTable* to find the correct classlib.
-                throw elementType->GetClasslibException(ExceptionIDs.ArrayTypeMismatch);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    throw elementType->GetClasslibException(ExceptionIDs.ArrayTypeMismatch);
+                }
             }
 
             RuntimeHelpers.WriteBarrier(ref element, castedObj);
@@ -848,9 +1139,14 @@ namespace System.Runtime
 
         private static unsafe object IsInstanceOfArray(MethodTable* pTargetType, object obj)
         {
-            MethodTable* pObjType = obj.GetMethodTable();
+            MethodTable* pObjType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pObjType = obj.GetMethodTable();
 
-            Debug.Assert(pTargetType->IsArray, "IsInstanceOfArray called with non-array MethodTable");
+                Debug.Assert(pTargetType->IsArray, "IsInstanceOfArray called with non-array MethodTable");
+            }
 
             // if the types match, we are done
             if (pObjType == pTargetType)
@@ -859,26 +1155,38 @@ namespace System.Runtime
             }
 
             // if the object is not an array, we're done
-            if (!pObjType->IsArray)
+            // SAFETY: To be audited
+            unsafe
             {
-                return null;
-            }
-
-            // compare the array types structurally
-
-            if (pObjType->ParameterizedTypeShape != pTargetType->ParameterizedTypeShape)
-            {
-                // If the shapes are different, there's one more case to check for: Casting SzArray to MdArray rank 1.
-                if (!pObjType->IsSzArray || pTargetType->ArrayRank != 1)
+                if (!pObjType->IsArray)
                 {
                     return null;
                 }
             }
 
-            if (AreTypesAssignableInternal(pObjType->RelatedParameterType, pTargetType->RelatedParameterType,
-                AssignmentVariation.AllowSizeEquivalence, null))
+            // compare the array types structurally
+
+            // SAFETY: To be audited
+            unsafe
             {
-                return obj;
+                if (pObjType->ParameterizedTypeShape != pTargetType->ParameterizedTypeShape)
+                {
+                    // If the shapes are different, there's one more case to check for: Casting SzArray to MdArray rank 1.
+                    if (!pObjType->IsSzArray || pTargetType->ArrayRank != 1)
+                    {
+                        return null;
+                    }
+                }
+            }
+
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (AreTypesAssignableInternal(pObjType->RelatedParameterType, pTargetType->RelatedParameterType,
+                    AssignmentVariation.AllowSizeEquivalence, null))
+                {
+                    return obj;
+                }
             }
 
             return null;
@@ -886,14 +1194,23 @@ namespace System.Runtime
 
         private static unsafe object CheckCastArray(MethodTable* pTargetEEType, object obj)
         {
-            object result = IsInstanceOfArray(pTargetEEType, obj);
+            object result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = IsInstanceOfArray(pTargetEEType, obj);
+            }
 
             if (result == null)
             {
                 // Throw the invalid cast exception defined by the classlib, using the input MethodTable*
                 // to find the correct classlib.
 
-                return ThrowInvalidCastException(pTargetEEType);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ThrowInvalidCastException(pTargetEEType);
+                }
             }
 
             return result;
@@ -901,11 +1218,15 @@ namespace System.Runtime
 
         private static unsafe object IsInstanceOfVariantType(MethodTable* pTargetType, object obj)
         {
-            if (!AreTypesAssignableInternal(obj.GetMethodTable(), pTargetType, AssignmentVariation.BoxedSource, null)
-                && (!obj.GetMethodTable()->IsIDynamicInterfaceCastable
-                || !IsInstanceOfInterfaceViaIDynamicInterfaceCastable(pTargetType, obj, throwing: false)))
+            // SAFETY: To be audited
+            unsafe
             {
-                return null;
+                if (!AreTypesAssignableInternal(obj.GetMethodTable(), pTargetType, AssignmentVariation.BoxedSource, null)
+                    && (!obj.GetMethodTable()->IsIDynamicInterfaceCastable
+                    || !IsInstanceOfInterfaceViaIDynamicInterfaceCastable(pTargetType, obj, throwing: false)))
+                {
+                    return null;
+                }
             }
 
             return obj;
@@ -913,11 +1234,15 @@ namespace System.Runtime
 
         private static unsafe object CheckCastVariantType(MethodTable* pTargetType, object obj)
         {
-            if (!AreTypesAssignableInternal(obj.GetMethodTable(), pTargetType, AssignmentVariation.BoxedSource, null)
-                && (!obj.GetMethodTable()->IsIDynamicInterfaceCastable
-                || !IsInstanceOfInterfaceViaIDynamicInterfaceCastable(pTargetType, obj, throwing: true)))
+            // SAFETY: To be audited
+            unsafe
             {
-                return ThrowInvalidCastException(pTargetType);
+                if (!AreTypesAssignableInternal(obj.GetMethodTable(), pTargetType, AssignmentVariation.BoxedSource, null)
+                    && (!obj.GetMethodTable()->IsIDynamicInterfaceCastable
+                    || !IsInstanceOfInterfaceViaIDynamicInterfaceCastable(pTargetType, obj, throwing: true)))
+                {
+                    return ThrowInvalidCastException(pTargetType);
+                }
             }
 
             return obj;
@@ -925,7 +1250,11 @@ namespace System.Runtime
 
         internal static unsafe EETypeElementType GetNormalizedIntegralArrayElementType(MethodTable* type)
         {
-            return GetNormalizedIntegralArrayElementType(type->ElementType);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetNormalizedIntegralArrayElementType(type->ElementType);
+            }
         }
 
         internal static EETypeElementType GetNormalizedIntegralArrayElementType(EETypeElementType elementType)
@@ -946,31 +1275,51 @@ namespace System.Runtime
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static unsafe object ThrowInvalidCastException(MethodTable* pMT)
         {
-            throw pMT->GetClasslibException(ExceptionIDs.InvalidCast);
+            // SAFETY: To be audited
+            unsafe
+            {
+                throw pMT->GetClasslibException(ExceptionIDs.InvalidCast);
+            }
         }
 
-        internal unsafe struct EETypePairList
+        internal struct EETypePairList
         {
-            private MethodTable* _eetype1;
-            private MethodTable* _eetype2;
-            private EETypePairList* _next;
+            private unsafe MethodTable* _eetype1;
+            private unsafe MethodTable* _eetype2;
+            private unsafe EETypePairList* _next;
 
-            public EETypePairList(MethodTable* pEEType1, MethodTable* pEEType2, EETypePairList* pNext)
+            public unsafe EETypePairList(MethodTable* pEEType1, MethodTable* pEEType2, EETypePairList* pNext)
             {
-                _eetype1 = pEEType1;
-                _eetype2 = pEEType2;
-                _next = pNext;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _eetype1 = pEEType1;
+                    _eetype2 = pEEType2;
+                    _next = pNext;
+                }
             }
 
-            public static bool Exists(EETypePairList* pList, MethodTable* pEEType1, MethodTable* pEEType2)
+            public static unsafe bool Exists(EETypePairList* pList, MethodTable* pEEType1, MethodTable* pEEType2)
             {
                 while (pList != null)
                 {
-                    if (pList->_eetype1 == pEEType1 && pList->_eetype2 == pEEType2)
-                        return true;
-                    if (pList->_eetype1 == pEEType2 && pList->_eetype2 == pEEType1)
-                        return true;
-                    pList = pList->_next;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (pList->_eetype1 == pEEType1 && pList->_eetype2 == pEEType2)
+                            return true;
+                    }
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (pList->_eetype1 == pEEType2 && pList->_eetype2 == pEEType1)
+                            return true;
+                    }
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pList = pList->_next;
+                    }
                 }
                 return false;
             }
@@ -989,22 +1338,30 @@ namespace System.Runtime
             // in any way. Assignability of those types is handled by reflection logic.
             // Call this case out first and here so that these only somewhat filled in
             // types do not leak into the rest of the type casting logic.
-            if (pTargetType->IsGenericTypeDefinition || pSourceType->IsGenericTypeDefinition)
+            // SAFETY: To be audited
+            unsafe
             {
-                return false;
+                if (pTargetType->IsGenericTypeDefinition || pSourceType->IsGenericTypeDefinition)
+                {
+                    return false;
+                }
             }
 
             // Special case: T can be cast to Nullable<T> (where T is a value type). Call this case out here
             // since this is only applicable if T is boxed, which is not true for any other callers of
             // AreTypesAssignableInternal, so no sense making all the other paths pay the cost of the check.
-            if (pTargetType->IsNullable && pSourceType->IsValueType && !pSourceType->IsNullable)
+            // SAFETY: To be audited
+            unsafe
             {
-                MethodTable* pNullableType = pTargetType->NullableType;
+                if (pTargetType->IsNullable && pSourceType->IsValueType && !pSourceType->IsNullable)
+                {
+                    MethodTable* pNullableType = pTargetType->NullableType;
 
-                return pSourceType == pNullableType;
+                    return pSourceType == pNullableType;
+                }
+
+                return AreTypesAssignableInternal(pSourceType, pTargetType, AssignmentVariation.BoxedSource, null);
             }
-
-            return AreTypesAssignableInternal(pSourceType, pTargetType, AssignmentVariation.BoxedSource, null);
         }
 
         // Internal recursively callable version of the export method above.
@@ -1022,7 +1379,11 @@ namespace System.Runtime
                 return result == CastResult.CanCast;
             }
 
-            return CacheMiss(pSourceType, pTargetType, variation, pVisited);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CacheMiss(pSourceType, pTargetType, variation, pVisited);
+            }
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1031,23 +1392,36 @@ namespace System.Runtime
             //
             // First, check if we previously visited the input types pair, to avoid infinite recursions
             //
-            if (EETypePairList.Exists(pVisited, pSourceType, pTargetType))
-                return false;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (EETypePairList.Exists(pVisited, pSourceType, pTargetType))
+                    return false;
+            }
 
             //
             // Call into the type cast code to calculate the result
             //
-            EETypePairList newList = new EETypePairList(pSourceType, pTargetType, pVisited);
-            bool result = TypeCast.AreTypesAssignableInternalUncached(pSourceType, pTargetType, variation, &newList);
+            bool result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                EETypePairList newList = new EETypePairList(pSourceType, pTargetType, pVisited);
+                result = TypeCast.AreTypesAssignableInternalUncached(pSourceType, pTargetType, variation, &newList);
+            }
 
             //
             // Update the cache. We only consider type-based conversion rules here.
             // Therefore a negative result cannot rule out convertibility for IDynamicInterfaceCastable.
             //
-            if (result || !(pTargetType->IsInterface && pSourceType->IsIDynamicInterfaceCastable))
+            // SAFETY: To be audited
+            unsafe
             {
-                nuint sourceAndVariation = (nuint)pSourceType + (uint)variation;
-                s_castCache.TrySet(sourceAndVariation, (nuint)pTargetType, result);
+                if (result || !(pTargetType->IsInterface && pSourceType->IsIDynamicInterfaceCastable))
+                {
+                    nuint sourceAndVariation = (nuint)pSourceType + (uint)variation;
+                    s_castCache.TrySet(sourceAndVariation, (nuint)pTargetType, result);
+                }
             }
 
             return result;
@@ -1067,138 +1441,162 @@ namespace System.Runtime
             //
             // Handle cast to interface cases.
             //
-            if (pTargetType->IsInterface)
+            // SAFETY: To be audited
+            unsafe
             {
-                // Value types can only be cast to interfaces if they're boxed.
-                if (!fBoxedSource && pSourceType->IsValueType)
-                    return false;
-
-                if (ImplementsInterface(pSourceType, pTargetType, pVisited))
-                    return true;
-
-                // Are the types compatible due to generic variance?
-                if (pTargetType->HasGenericVariance && pSourceType->HasGenericVariance)
-                    return TypesAreCompatibleViaGenericVariance(pSourceType, pTargetType, pVisited);
-
-                return false;
-            }
-            if (pSourceType->IsInterface)
-            {
-                // The only non-interface type an interface can be cast to is Object.
-                return WellKnownEETypes.IsSystemObject(pTargetType);
-            }
-
-            //
-            // Handle cast to array or pointer cases.
-            //
-            if (pTargetType->IsParameterizedType)
-            {
-                if (pSourceType->IsParameterizedType
-                    && (pTargetType->ParameterizedTypeShape == pSourceType->ParameterizedTypeShape))
+                if (pTargetType->IsInterface)
                 {
-                    MethodTable* pSourceRelatedParameterType = pSourceType->RelatedParameterType;
-                    // Source type is also a parameterized type. Are the parameter types compatible?
-                    if (pSourceRelatedParameterType->IsPointer)
-                    {
-                        // If the parameter types are pointers, then only exact matches are correct.
-                        // As we've already compared equality at the start of this function,
-                        // return false as the exact match case has already been handled.
-                        // int** is not compatible with uint**, nor is int*[] oompatible with uint*[].
+                    // Value types can only be cast to interfaces if they're boxed.
+                    if (!fBoxedSource && pSourceType->IsValueType)
                         return false;
-                    }
-                    else if (pSourceRelatedParameterType->IsByRef)
-                    {
-                        // Only allow exact matches for ByRef types - same as pointers above. This should
-                        // be unreachable and it's only a defense in depth. ByRefs can't be parameters
-                        // of any parameterized type.
-                        return false;
-                    }
-                    else if (pSourceRelatedParameterType->IsFunctionPointer)
-                    {
-                        // If the parameter types are function pointers, then only exact matches are correct.
-                        // As we've already compared equality at the start of this function,
-                        // return false as the exact match case has already been handled.
-                        return false;
-                    }
-                    else
-                    {
-                        // Note that using AreTypesAssignableInternal with AssignmentVariation.AllowSizeEquivalence
-                        // here handles array covariance as well as IFoo[] -> Foo[] etc.  We are not using
-                        // AssignmentVariation.BoxedSource because int[] is not assignable to object[].
-                        return AreTypesAssignableInternal(pSourceType->RelatedParameterType,
-                            pTargetType->RelatedParameterType, AssignmentVariation.AllowSizeEquivalence, pVisited);
-                    }
+
+                    if (ImplementsInterface(pSourceType, pTargetType, pVisited))
+                        return true;
+
+                    // Are the types compatible due to generic variance?
+                    if (pTargetType->HasGenericVariance && pSourceType->HasGenericVariance)
+                        return TypesAreCompatibleViaGenericVariance(pSourceType, pTargetType, pVisited);
+
+                    return false;
+                }
+                if (pSourceType->IsInterface)
+                {
+                    // The only non-interface type an interface can be cast to is Object.
+                    return WellKnownEETypes.IsSystemObject(pTargetType);
                 }
 
-                // Can't cast a non-parameter type to a parameter type or a parameter type of different shape to a parameter type
-                return false;
+                //
+                // Handle cast to array or pointer cases.
+                //
+                if (pTargetType->IsParameterizedType)
+                {
+                    if (pSourceType->IsParameterizedType
+                        && (pTargetType->ParameterizedTypeShape == pSourceType->ParameterizedTypeShape))
+                    {
+                        MethodTable* pSourceRelatedParameterType = pSourceType->RelatedParameterType;
+                        // Source type is also a parameterized type. Are the parameter types compatible?
+                        if (pSourceRelatedParameterType->IsPointer)
+                        {
+                            // If the parameter types are pointers, then only exact matches are correct.
+                            // As we've already compared equality at the start of this function,
+                            // return false as the exact match case has already been handled.
+                            // int** is not compatible with uint**, nor is int*[] oompatible with uint*[].
+                            return false;
+                        }
+                        else if (pSourceRelatedParameterType->IsByRef)
+                        {
+                            // Only allow exact matches for ByRef types - same as pointers above. This should
+                            // be unreachable and it's only a defense in depth. ByRefs can't be parameters
+                            // of any parameterized type.
+                            return false;
+                        }
+                        else if (pSourceRelatedParameterType->IsFunctionPointer)
+                        {
+                            // If the parameter types are function pointers, then only exact matches are correct.
+                            // As we've already compared equality at the start of this function,
+                            // return false as the exact match case has already been handled.
+                            return false;
+                        }
+                        else
+                        {
+                            // Note that using AreTypesAssignableInternal with AssignmentVariation.AllowSizeEquivalence
+                            // here handles array covariance as well as IFoo[] -> Foo[] etc.  We are not using
+                            // AssignmentVariation.BoxedSource because int[] is not assignable to object[].
+                            return AreTypesAssignableInternal(pSourceType->RelatedParameterType,
+                                pTargetType->RelatedParameterType, AssignmentVariation.AllowSizeEquivalence, pVisited);
+                        }
+                    }
+
+                    // Can't cast a non-parameter type to a parameter type or a parameter type of different shape to a parameter type
+                    return false;
+                }
             }
 
-            if (pTargetType->IsFunctionPointer)
+            // SAFETY: To be audited
+            unsafe
             {
-                // Function pointers only cast if source and target are equivalent types.
-                return false;
+                if (pTargetType->IsFunctionPointer)
+                {
+                    // Function pointers only cast if source and target are equivalent types.
+                    return false;
+                }
             }
 
-            if (pSourceType->IsArray)
+            // SAFETY: To be audited
+            unsafe
             {
-                // Target type is not an array. But we can still cast arrays to Object or System.Array.
-                return WellKnownEETypes.IsValidArrayBaseType(pTargetType);
-            }
-            else if (pSourceType->IsParameterizedType)
-            {
-                return false;
-            }
-            else if (pSourceType->IsFunctionPointer)
-            {
-                return false;
+                if (pSourceType->IsArray)
+                {
+                    // Target type is not an array. But we can still cast arrays to Object or System.Array.
+                    return WellKnownEETypes.IsValidArrayBaseType(pTargetType);
+                }
+                else if (pSourceType->IsParameterizedType)
+                {
+                    return false;
+                }
+                else if (pSourceType->IsFunctionPointer)
+                {
+                    return false;
+                }
             }
 
             //
             // Handle cast to other (non-interface, non-array) cases.
             //
 
-            if (pSourceType->IsValueType)
+            // SAFETY: To be audited
+            unsafe
             {
-                // Certain value types of the same size are treated as equivalent when the comparison is
-                // between array element types (indicated by fAllowSizeEquivalence). These are integer types
-                // of the same size (e.g. int and uint) and the base type of enums vs all integer types of the
-                // same size.
-                if (fAllowSizeEquivalence && pTargetType->IsPrimitive)
+                if (pSourceType->IsValueType)
                 {
-                    if (GetNormalizedIntegralArrayElementType(pSourceType) == GetNormalizedIntegralArrayElementType(pTargetType))
-                        return true;
+                    // Certain value types of the same size are treated as equivalent when the comparison is
+                    // between array element types (indicated by fAllowSizeEquivalence). These are integer types
+                    // of the same size (e.g. int and uint) and the base type of enums vs all integer types of the
+                    // same size.
+                    if (fAllowSizeEquivalence && pTargetType->IsPrimitive)
+                    {
+                        if (GetNormalizedIntegralArrayElementType(pSourceType) == GetNormalizedIntegralArrayElementType(pTargetType))
+                            return true;
 
-                    // Non-identical value types aren't equivalent in any other case (since value types are
-                    // sealed).
-                    return false;
+                        // Non-identical value types aren't equivalent in any other case (since value types are
+                        // sealed).
+                        return false;
+                    }
+
+                    // If the source type is a value type but it's not boxed then we've run out of options: the types
+                    // are not identical, the target type isn't an interface and we're not allowed to check whether
+                    // the target type is a parent of this one since value types are sealed and thus the only matches
+                    // would be against Object, ValueType or Enum, all of which are reference types and not compatible
+                    // with non-boxed value types.
+                    if (!fBoxedSource)
+                        return false;
                 }
-
-                // If the source type is a value type but it's not boxed then we've run out of options: the types
-                // are not identical, the target type isn't an interface and we're not allowed to check whether
-                // the target type is a parent of this one since value types are sealed and thus the only matches
-                // would be against Object, ValueType or Enum, all of which are reference types and not compatible
-                // with non-boxed value types.
-                if (!fBoxedSource)
-                    return false;
             }
 
             // Sub case of casting between two instantiations of the same delegate type where one or more of
             // the type parameters have variance. Only interfaces and delegate types can have variance over
             // their type parameters and we know that neither type is an interface due to checks above.
-            if (pTargetType->HasGenericVariance && pSourceType->HasGenericVariance)
+            // SAFETY: To be audited
+            unsafe
             {
-                // We've dealt with the identical case at the start of this method. And the regular path below
-                // will handle casting to Object, Delegate and MulticastDelegate. Since we don't support
-                // deriving from user delegate classes any further all we have to check here is that the
-                // uninstantiated generic delegate definitions are the same and the type parameters are
-                // compatible.
-                return TypesAreCompatibleViaGenericVariance(pSourceType, pTargetType, pVisited);
+                if (pTargetType->HasGenericVariance && pSourceType->HasGenericVariance)
+                {
+                    // We've dealt with the identical case at the start of this method. And the regular path below
+                    // will handle casting to Object, Delegate and MulticastDelegate. Since we don't support
+                    // deriving from user delegate classes any further all we have to check here is that the
+                    // uninstantiated generic delegate definitions are the same and the type parameters are
+                    // compatible.
+                    return TypesAreCompatibleViaGenericVariance(pSourceType, pTargetType, pVisited);
+                }
             }
 
             // Is the source type derived from the target type?
-            if (IsDerived(pSourceType, pTargetType))
-                return true;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (IsDerived(pSourceType, pTargetType))
+                    return true;
+            }
 
             return false;
         }
@@ -1206,37 +1604,50 @@ namespace System.Runtime
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static unsafe object? IsInstanceOfAny_NoCacheLookup(MethodTable* pTargetType, object obj)
         {
-            MethodTable* pSourceType = obj.GetMethodTable();
+            MethodTable* pSourceType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pSourceType = obj.GetMethodTable();
+            }
             object? retObj;
-            if (pTargetType->IsArray)
+            // SAFETY: To be audited
+            unsafe
             {
-                retObj = IsInstanceOfArray(pTargetType, obj);
-            }
-            else if (pTargetType->HasGenericVariance)
-            {
-                retObj = IsInstanceOfVariantType(pTargetType, obj);
-            }
-            else if (pTargetType->IsInterface)
-            {
-                retObj = IsInstanceOfInterface(pTargetType, obj);
-            }
-            else if (pTargetType->IsParameterizedType || pTargetType->IsFunctionPointer)
-            {
-                // We handled arrays above so this is for pointers and byrefs only.
-                retObj = null;
-            }
-            else
-            {
-                retObj = IsInstanceOfClass(pTargetType, obj);
+                if (pTargetType->IsArray)
+                {
+                    retObj = IsInstanceOfArray(pTargetType, obj);
+                }
+                else if (pTargetType->HasGenericVariance)
+                {
+                    retObj = IsInstanceOfVariantType(pTargetType, obj);
+                }
+                else if (pTargetType->IsInterface)
+                {
+                    retObj = IsInstanceOfInterface(pTargetType, obj);
+                }
+                else if (pTargetType->IsParameterizedType || pTargetType->IsFunctionPointer)
+                {
+                    // We handled arrays above so this is for pointers and byrefs only.
+                    retObj = null;
+                }
+                else
+                {
+                    retObj = IsInstanceOfClass(pTargetType, obj);
+                }
             }
 
             //
             // Update the cache
             //
-            if (!pSourceType->IsIDynamicInterfaceCastable || !pTargetType->IsInterface)
+            // SAFETY: To be audited
+            unsafe
             {
-                nuint sourceAndVariation = (nuint)pSourceType + (uint)AssignmentVariation.BoxedSource;
-                s_castCache.TrySet(sourceAndVariation, (nuint)pTargetType, retObj != null);
+                if (!pSourceType->IsIDynamicInterfaceCastable || !pTargetType->IsInterface)
+                {
+                    nuint sourceAndVariation = (nuint)pSourceType + (uint)AssignmentVariation.BoxedSource;
+                    s_castCache.TrySet(sourceAndVariation, (nuint)pTargetType, retObj != null);
+                }
             }
 
             return retObj;
@@ -1245,37 +1656,46 @@ namespace System.Runtime
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static unsafe object CheckCastAny_NoCacheLookup(MethodTable* pTargetType, object obj)
         {
-            MethodTable* pSourceType = obj.GetMethodTable();
-            if (pTargetType->IsArray)
+            MethodTable* pSourceType;
+            // SAFETY: To be audited
+            unsafe
             {
-                obj = CheckCastArray(pTargetType, obj);
-            }
-            else if (pTargetType->HasGenericVariance)
-            {
-                obj = CheckCastVariantType(pTargetType, obj);
-            }
-            else if (pTargetType->IsInterface)
-            {
-                obj = CheckCastInterface(pTargetType, obj);
-            }
-            else if (pTargetType->IsParameterizedType || pTargetType->IsFunctionPointer)
-            {
-                // We handled arrays above so this is for pointers and byrefs only.
-                // Nothing can be a boxed instance of these.
-                return ThrowInvalidCastException(pTargetType);
-            }
-            else
-            {
-                obj = CheckCastClass(pTargetType, obj);
+                pSourceType = obj.GetMethodTable();
+                if (pTargetType->IsArray)
+                {
+                    obj = CheckCastArray(pTargetType, obj);
+                }
+                else if (pTargetType->HasGenericVariance)
+                {
+                    obj = CheckCastVariantType(pTargetType, obj);
+                }
+                else if (pTargetType->IsInterface)
+                {
+                    obj = CheckCastInterface(pTargetType, obj);
+                }
+                else if (pTargetType->IsParameterizedType || pTargetType->IsFunctionPointer)
+                {
+                    // We handled arrays above so this is for pointers and byrefs only.
+                    // Nothing can be a boxed instance of these.
+                    return ThrowInvalidCastException(pTargetType);
+                }
+                else
+                {
+                    obj = CheckCastClass(pTargetType, obj);
+                }
             }
 
             //
             // Update the cache
             //
-            if (!pSourceType->IsIDynamicInterfaceCastable || !pTargetType->IsInterface)
+            // SAFETY: To be audited
+            unsafe
             {
-                nuint sourceAndVariation = (nuint)pSourceType + (uint)AssignmentVariation.BoxedSource;
-                s_castCache.TrySet(sourceAndVariation, (nuint)pTargetType, true);
+                if (!pSourceType->IsIDynamicInterfaceCastable || !pTargetType->IsInterface)
+                {
+                    nuint sourceAndVariation = (nuint)pSourceType + (uint)AssignmentVariation.BoxedSource;
+                    s_castCache.TrySet(sourceAndVariation, (nuint)pTargetType, true);
+                }
             }
 
             return obj;

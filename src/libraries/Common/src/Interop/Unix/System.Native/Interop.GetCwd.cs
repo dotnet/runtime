@@ -13,11 +13,16 @@ internal static partial class Interop
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetCwd", SetLastError = true)]
         private static unsafe partial byte* GetCwd(byte* buffer, int bufferLength);
 
-        internal static unsafe string GetCwd()
+        internal static string GetCwd()
         {
             // First try to get the path into a buffer on the stack
             byte* stackBuf = stackalloc byte[DefaultPathBufferSize];
-            string? result = GetCwdHelper(stackBuf, DefaultPathBufferSize);
+            string? result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = GetCwdHelper(stackBuf, DefaultPathBufferSize);
+            }
             if (result != null)
             {
                 return result;
@@ -33,7 +38,11 @@ internal static partial class Interop
                 {
                     fixed (byte* ptr = &buf[0])
                     {
-                        result = GetCwdHelper(ptr, buf.Length);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = GetCwdHelper(ptr, buf.Length);
+                        }
                         if (result != null)
                         {
                             return result;
@@ -50,12 +59,21 @@ internal static partial class Interop
         private static unsafe string? GetCwdHelper(byte* ptr, int bufferSize)
         {
             // Call the real getcwd
-            byte* result = GetCwd(ptr, bufferSize);
+            byte* result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = GetCwd(ptr, bufferSize);
+            }
 
             // If it returned non-null, the null-terminated path is in the buffer
             if (result != null)
             {
-                return Utf8StringMarshaller.ConvertToManaged(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Utf8StringMarshaller.ConvertToManaged(ptr);
+                }
             }
 
             // Otherwise, if it failed due to the buffer being too small, return null;

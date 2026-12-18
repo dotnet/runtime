@@ -62,14 +62,18 @@ namespace System.Threading
         internal static Exception GetQCallSpecialException(nint status)
         {
             Exception? exception = null;
-            GetQCallSpecialException(status, ObjectHandleOnStack.Create(ref exception));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetQCallSpecialException(status, ObjectHandleOnStack.Create(ref exception));
+            }
             Debug.Assert(exception is not null);
             return exception;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_GetQCallSpecialException")]
-        private static partial void GetQCallSpecialException(nint status, ObjectHandleOnStack exception);
+        private static unsafe partial void GetQCallSpecialException(nint status, ObjectHandleOnStack exception);
 
         public int ManagedThreadId
         {
@@ -165,22 +169,30 @@ namespace System.Threading
 
         [SuppressGCTransition]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_GetThreadState")]
-        private static partial int GetThreadState(ThreadHandle t);
+        private static unsafe partial int GetThreadState(ThreadHandle t);
 
-        internal unsafe void SetWaitSleepJoinState()
+        internal void SetWaitSleepJoinState()
         {
             // This method is called when the thread is about to enter a wait, sleep, or join state.
             // It sets the state in the native layer to indicate that the thread is waiting.
-            NativeThread* nativeThread = GetNativeThreadForCurrentThread();
-            Interlocked.Or(ref nativeThread->m_State, NativeThread.ThreadState.TS_WaitSleepJoin);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeThread* nativeThread = GetNativeThreadForCurrentThread();
+                Interlocked.Or(ref nativeThread->m_State, NativeThread.ThreadState.TS_WaitSleepJoin);
+            }
         }
 
-        internal unsafe void ClearWaitSleepJoinState()
+        internal void ClearWaitSleepJoinState()
         {
             // This method is called when the thread is no longer in a wait, sleep, or join state.
             // It clears the state in the native layer to indicate that the thread is no longer waiting.
-            NativeThread* nativeThread = GetNativeThreadForCurrentThread();
-            Interlocked.And(ref nativeThread->m_State, ~NativeThread.ThreadState.TS_WaitSleepJoin);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeThread* nativeThread = GetNativeThreadForCurrentThread();
+                Interlocked.And(ref nativeThread->m_State, ~NativeThread.ThreadState.TS_WaitSleepJoin);
+            }
         }
 
         private void OnThreadExited()
@@ -202,11 +214,19 @@ namespace System.Threading
         {
             try
             {
-                pThread->OnThreadExited();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pThread->OnThreadExited();
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 

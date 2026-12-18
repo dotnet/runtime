@@ -26,12 +26,20 @@ namespace Internal.Runtime.CompilerHelpers
     {
         internal static unsafe byte* StringToAnsiString(string str, bool bestFit, bool throwOnUnmappableChar)
         {
-            return PInvokeMarshal.StringToAnsiString(str, bestFit, throwOnUnmappableChar);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return PInvokeMarshal.StringToAnsiString(str, bestFit, throwOnUnmappableChar);
+            }
         }
 
         public static unsafe string AnsiStringToString(byte* buffer)
         {
-            return PInvokeMarshal.AnsiStringToString(buffer);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return PInvokeMarshal.AnsiStringToString(buffer);
+            }
         }
 
         internal static unsafe void StringToByValAnsiString(string str, byte* pNative, int charCount, bool bestFit, bool throwOnUnmappableChar)
@@ -45,46 +53,66 @@ namespace Internal.Runtime.CompilerHelpers
 
                 fixed (char* pManaged = str)
                 {
-                    PInvokeMarshal.StringToAnsiString(pManaged, lenUnicode, pNative, /*terminateWithNull=*/true, bestFit, throwOnUnmappableChar);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        PInvokeMarshal.StringToAnsiString(pManaged, lenUnicode, pNative, /*terminateWithNull=*/true, bestFit, throwOnUnmappableChar);
+                    }
                 }
             }
             else
             {
-                (*pNative) = (byte)'\0';
+                // SAFETY: To be audited
+                unsafe
+                {
+                    (*pNative) = (byte)'\0';
+                }
             }
         }
 
         public static unsafe string ByValAnsiStringToString(byte* buffer, int length)
         {
-            int end = new ReadOnlySpan<byte>(buffer, length).IndexOf((byte)0);
-            if (end >= 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                length = end;
-            }
+                int end = new ReadOnlySpan<byte>(buffer, length).IndexOf((byte)0);
+                if (end >= 0)
+                {
+                    length = end;
+                }
 
-            return new string((sbyte*)buffer, 0, length);
+                return new string((sbyte*)buffer, 0, length);
+            }
         }
 
         internal static unsafe void StringToUnicodeFixedArray(string str, ushort* buffer, int length)
         {
             ReadOnlySpan<char> managed = str;
-            Span<char> native = new Span<char>((char*)buffer, length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Span<char> native = new Span<char>((char*)buffer, length);
 
-            int numChars = Math.Min(managed.Length, length - 1);
+                int numChars = Math.Min(managed.Length, length - 1);
 
-            managed.Slice(0, numChars).CopyTo(native);
-            native[numChars] = '\0';
+                managed.Slice(0, numChars).CopyTo(native);
+                native[numChars] = '\0';
+            }
         }
 
         internal static unsafe string UnicodeToStringFixedArray(ushort* buffer, int length)
         {
-            int end = new ReadOnlySpan<char>(buffer, length).IndexOf('\0');
-            if (end >= 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                length = end;
-            }
+                int end = new ReadOnlySpan<char>(buffer, length).IndexOf('\0');
+                if (end >= 0)
+                {
+                    length = end;
+                }
 
-            return new string((char*)buffer, 0, length);
+                return new string((char*)buffer, 0, length);
+            }
         }
 
         internal static unsafe char* StringToUnicodeBuffer(string str)
@@ -98,7 +126,11 @@ namespace Internal.Runtime.CompilerHelpers
             {
                 return null;
             }
-            return (byte*)CoTaskMemAllocAndZeroMemory(checked((sb.Capacity + 2) * Marshal.SystemMaxDBCSCharSize));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (byte*)CoTaskMemAllocAndZeroMemory(checked((sb.Capacity + 2) * Marshal.SystemMaxDBCSCharSize));
+            }
         }
 
         public static unsafe char* AllocMemoryForUnicodeStringBuilder(StringBuilder sb)
@@ -107,7 +139,11 @@ namespace Internal.Runtime.CompilerHelpers
             {
                 return null;
             }
-            return (char*)CoTaskMemAllocAndZeroMemory(checked((sb.Capacity + 2) * 2));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (char*)CoTaskMemAllocAndZeroMemory(checked((sb.Capacity + 2) * 2));
+            }
         }
 
         public static unsafe byte* AllocMemoryForAnsiCharArray(char[] chArray)
@@ -116,7 +152,11 @@ namespace Internal.Runtime.CompilerHelpers
             {
                 return null;
             }
-            return (byte*)CoTaskMemAllocAndZeroMemory(checked((chArray.Length + 2) * Marshal.SystemMaxDBCSCharSize));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (byte*)CoTaskMemAllocAndZeroMemory(checked((chArray.Length + 2) * Marshal.SystemMaxDBCSCharSize));
+            }
         }
 
         public static unsafe void AnsiStringToStringBuilder(byte* newBuffer, System.Text.StringBuilder stringBuilder)
@@ -124,7 +164,11 @@ namespace Internal.Runtime.CompilerHelpers
             if (stringBuilder == null)
                 return;
 
-            PInvokeMarshal.AnsiStringToStringBuilder(newBuffer, stringBuilder);
+            // SAFETY: To be audited
+            unsafe
+            {
+                PInvokeMarshal.AnsiStringToStringBuilder(newBuffer, stringBuilder);
+            }
         }
 
         public static unsafe void UnicodeStringToStringBuilder(ushort* newBuffer, System.Text.StringBuilder stringBuilder)
@@ -132,7 +176,11 @@ namespace Internal.Runtime.CompilerHelpers
             if (stringBuilder == null)
                 return;
 
-            PInvokeMarshal.UnicodeStringToStringBuilder(newBuffer, stringBuilder);
+            // SAFETY: To be audited
+            unsafe
+            {
+                PInvokeMarshal.UnicodeStringToStringBuilder(newBuffer, stringBuilder);
+            }
         }
 
         public static unsafe void StringBuilderToAnsiString(System.Text.StringBuilder stringBuilder, byte* pNative,
@@ -141,7 +189,11 @@ namespace Internal.Runtime.CompilerHelpers
             if (pNative == null)
                 return;
 
-            PInvokeMarshal.StringBuilderToAnsiString(stringBuilder, pNative, bestFit, throwOnUnmappableChar);
+            // SAFETY: To be audited
+            unsafe
+            {
+                PInvokeMarshal.StringBuilderToAnsiString(stringBuilder, pNative, bestFit, throwOnUnmappableChar);
+            }
         }
 
         public static unsafe void StringBuilderToUnicodeString(System.Text.StringBuilder stringBuilder, ushort* destination)
@@ -149,12 +201,20 @@ namespace Internal.Runtime.CompilerHelpers
             if (destination == null)
                 return;
 
-            PInvokeMarshal.StringBuilderToUnicodeString(stringBuilder, destination);
+            // SAFETY: To be audited
+            unsafe
+            {
+                PInvokeMarshal.StringBuilderToUnicodeString(stringBuilder, destination);
+            }
         }
 
         public static unsafe void WideCharArrayToAnsiCharArray(char[] managedArray, byte* pNative, bool bestFit, bool throwOnUnmappableChar)
         {
-            PInvokeMarshal.WideCharArrayToAnsiCharArray(managedArray, pNative, bestFit, throwOnUnmappableChar);
+            // SAFETY: To be audited
+            unsafe
+            {
+                PInvokeMarshal.WideCharArrayToAnsiCharArray(managedArray, pNative, bestFit, throwOnUnmappableChar);
+            }
         }
 
         /// <summary>
@@ -169,7 +229,11 @@ namespace Internal.Runtime.CompilerHelpers
         /// <param name="managedArray">Wide char array that has already been allocated.</param>
         public static unsafe void AnsiCharArrayToWideCharArray(byte* pNative, char[] managedArray)
         {
-            PInvokeMarshal.AnsiCharArrayToWideCharArray(pNative, managedArray);
+            // SAFETY: To be audited
+            unsafe
+            {
+                PInvokeMarshal.AnsiCharArrayToWideCharArray(pNative, managedArray);
+            }
         }
 
         /// <summary>
@@ -178,7 +242,7 @@ namespace Internal.Runtime.CompilerHelpers
         /// <param name="managedValue">single UNICODE wide char value</param>
         /// <param name="bestFit">Enable best-fit mapping behavior</param>
         /// <param name="throwOnUnmappableChar">Throw an exception on an unmappable Unicode character</param>
-        public static unsafe byte WideCharToAnsiChar(char managedValue, bool bestFit, bool throwOnUnmappableChar)
+        public static byte WideCharToAnsiChar(char managedValue, bool bestFit, bool throwOnUnmappableChar)
         {
             return PInvokeMarshal.WideCharToAnsiChar(managedValue, bestFit, throwOnUnmappableChar);
         }
@@ -187,7 +251,7 @@ namespace Internal.Runtime.CompilerHelpers
         /// Convert a single ANSI byte value to a single UNICODE wide char value, best fit.
         /// </summary>
         /// <param name="nativeValue">Single ANSI byte value.</param>
-        public static unsafe char AnsiCharToWideChar(byte nativeValue)
+        public static char AnsiCharToWideChar(byte nativeValue)
         {
             return PInvokeMarshal.AnsiCharToWideChar(nativeValue);
         }
@@ -230,9 +294,18 @@ namespace Internal.Runtime.CompilerHelpers
             int stringLength = s.Length;
             fixed (char* pStr = s)
             {
-                int nativeLength = PInvokeMarshal.GetByteCount(pStr, stringLength);
+                int nativeLength;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    nativeLength = PInvokeMarshal.GetByteCount(pStr, stringLength);
+                }
                 byte* bstr = (byte*)Marshal.AllocBSTRByteLen((uint)nativeLength);
-                PInvokeMarshal.ConvertWideCharToMultiByte(pStr, stringLength, bstr, nativeLength, bestFit: false, throwOnUnmappableChar: false);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    PInvokeMarshal.ConvertWideCharToMultiByte(pStr, stringLength, bstr, nativeLength, bestFit: false, throwOnUnmappableChar: false);
+                }
                 return bstr;
             }
         }
@@ -247,10 +320,14 @@ namespace Internal.Runtime.CompilerHelpers
 
         internal static unsafe IntPtr ResolvePInvoke(MethodFixupCell* pCell)
         {
-            if (pCell->Target != IntPtr.Zero)
-                return pCell->Target;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (pCell->Target != IntPtr.Zero)
+                    return pCell->Target;
 
-            return ResolvePInvokeSlow(pCell);
+                return ResolvePInvokeSlow(pCell);
+            }
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -258,48 +335,75 @@ namespace Internal.Runtime.CompilerHelpers
         {
             int lastSystemError = Marshal.GetLastSystemError();
 
-            ModuleFixupCell* pModuleCell = pCell->Module;
-            IntPtr hModule = pModuleCell->Handle;
-            if (hModule == IntPtr.Zero)
+            // SAFETY: To be audited
+            unsafe
             {
-                FixupModuleCell(pModuleCell);
-                hModule = pModuleCell->Handle;
+                ModuleFixupCell* pModuleCell = pCell->Module;
+                IntPtr hModule = pModuleCell->Handle;
+                if (hModule == IntPtr.Zero)
+                {
+                    FixupModuleCell(pModuleCell);
+                    hModule = pModuleCell->Handle;
+                }
+
+                FixupMethodCell(hModule, pCell);
+
+                Marshal.SetLastSystemError(lastSystemError);
+
+                return pCell->Target;
             }
-
-            FixupMethodCell(hModule, pCell);
-
-            Marshal.SetLastSystemError(lastSystemError);
-
-            return pCell->Target;
         }
 
-        internal static unsafe void FreeLibrary(IntPtr hModule)
+        internal static void FreeLibrary(IntPtr hModule)
         {
 #if TARGET_WINDOWS
-            Interop.Kernel32.FreeLibrary(hModule);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Kernel32.FreeLibrary(hModule);
+            }
 #else
-            Interop.Sys.FreeLibrary(hModule);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.FreeLibrary(hModule);
+            }
 #endif
         }
 
         private static unsafe string GetModuleName(ModuleFixupCell* pCell)
         {
-            byte* pModuleName = (byte*)pCell->ModuleName;
-            return Encoding.UTF8.GetString(pModuleName, string.strlen(pModuleName));
+            // SAFETY: To be audited
+            unsafe
+            {
+                byte* pModuleName = (byte*)pCell->ModuleName;
+                return Encoding.UTF8.GetString(pModuleName, string.strlen(pModuleName));
+            }
         }
 
         internal static unsafe void FixupModuleCell(ModuleFixupCell* pCell)
         {
-            string moduleName = GetModuleName(pCell);
-
-            uint dllImportSearchPath = (uint)DllImportSearchPath.AssemblyDirectory;
-            bool hasDllImportSearchPath = (pCell->DllImportSearchPathAndCookie & InteropDataConstants.HasDllImportSearchPath) != 0;
-            if (hasDllImportSearchPath)
+            string moduleName;
+            // SAFETY: To be audited
+            unsafe
             {
-                dllImportSearchPath = pCell->DllImportSearchPathAndCookie & ~InteropDataConstants.HasDllImportSearchPath;
+                moduleName = GetModuleName(pCell);
             }
 
-            Assembly callingAssembly = ReflectionAugments.GetAssemblyForHandle(new RuntimeTypeHandle(pCell->CallingAssemblyType));
+            uint dllImportSearchPath = (uint)DllImportSearchPath.AssemblyDirectory;
+            bool hasDllImportSearchPath;
+
+            Assembly callingAssembly;
+            // SAFETY: To be audited
+            unsafe
+            {
+                hasDllImportSearchPath = (pCell->DllImportSearchPathAndCookie & InteropDataConstants.HasDllImportSearchPath) != 0;
+                if (hasDllImportSearchPath)
+                {
+                    dllImportSearchPath = pCell->DllImportSearchPathAndCookie & ~InteropDataConstants.HasDllImportSearchPath;
+                }
+                callingAssembly = ReflectionAugments.GetAssemblyForHandle(new RuntimeTypeHandle(pCell->CallingAssemblyType));
+            }
 
             // First check if there's a NativeLibrary callback and call it to attempt the resolution
             IntPtr hModule = NativeLibrary.LoadLibraryCallbackStub(moduleName, callingAssembly, hasDllImportSearchPath, dllImportSearchPath);
@@ -331,7 +435,12 @@ namespace Internal.Runtime.CompilerHelpers
             }
 
             Debug.Assert(hModule != IntPtr.Zero);
-            var oldValue = Interlocked.CompareExchange(ref pCell->Handle, hModule, IntPtr.Zero);
+            nint oldValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                oldValue = Interlocked.CompareExchange(ref pCell->Handle, hModule, IntPtr.Zero);
+            }
             if (oldValue != IntPtr.Zero)
             {
                 // Some other thread won the race to fix it up.
@@ -341,59 +450,114 @@ namespace Internal.Runtime.CompilerHelpers
 
         internal static unsafe void FixupMethodCell(IntPtr hModule, MethodFixupCell* pCell)
         {
-            byte* methodName = (byte*)pCell->MethodName;
+            byte* methodName;
+            // SAFETY: To be audited
+            unsafe
+            {
+                methodName = (byte*)pCell->MethodName;
+            }
             IntPtr pTarget;
 
 #if FEATURE_OBJCMARSHAL
 #pragma warning disable CA1416
-            if (pCell->IsObjectiveCMessageSend && ObjectiveCMarshal.TryGetGlobalMessageSendCallback(pCell->ObjectiveCMessageSendFunction, out pTarget))
+            // SAFETY: To be audited
+            unsafe
             {
-                Debug.Assert(pTarget != IntPtr.Zero);
-                pCell->Target = pTarget;
-                return;
+                if (pCell->IsObjectiveCMessageSend && ObjectiveCMarshal.TryGetGlobalMessageSendCallback(pCell->ObjectiveCMessageSendFunction, out pTarget))
+                {
+                    Debug.Assert(pTarget != IntPtr.Zero);
+                    pCell->Target = pTarget;
+                    return;
+                }
             }
 #pragma warning restore CA1416
 #endif
 
 #if TARGET_WINDOWS
-            CharSet charSetMangling = pCell->CharSetMangling;
+            CharSet charSetMangling;
+            // SAFETY: To be audited
+            unsafe
+            {
+                charSetMangling = pCell->CharSetMangling;
+            }
             if (charSetMangling == 0)
             {
                 // Look for the user-provided entry point name only
-                pTarget = GetProcAddressWithMangling(hModule, methodName, pCell);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pTarget = GetProcAddressWithMangling(hModule, methodName, pCell);
+                }
             }
             else if (charSetMangling == CharSet.Ansi)
             {
                 // For ANSI, look for the user-provided entry point name first.
                 // If that does not exist, try the charset suffix.
-                pTarget = GetProcAddressWithMangling(hModule, methodName, pCell);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pTarget = GetProcAddressWithMangling(hModule, methodName, pCell);
+                }
                 if (pTarget == IntPtr.Zero)
-                    pTarget = GetProcAddressWithSuffix(hModule, methodName, (byte)'A', pCell);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pTarget = GetProcAddressWithSuffix(hModule, methodName, (byte)'A', pCell);
+                    }
+                }
             }
             else
             {
                 // For Unicode, look for the entry point name with the charset suffix first.
                 // The 'W' API takes precedence over the undecorated one.
-                pTarget = GetProcAddressWithSuffix(hModule, methodName, (byte)'W', pCell);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pTarget = GetProcAddressWithSuffix(hModule, methodName, (byte)'W', pCell);
+                }
                 if (pTarget == IntPtr.Zero)
-                    pTarget = GetProcAddressWithMangling(hModule, methodName, pCell);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pTarget = GetProcAddressWithMangling(hModule, methodName, pCell);
+                    }
+                }
             }
 #else
-            pTarget = Interop.Sys.GetProcAddress(hModule, methodName);
+            // SAFETY: To be audited
+            unsafe
+            {
+                pTarget = Interop.Sys.GetProcAddress(hModule, methodName);
+            }
 #endif
             if (pTarget == IntPtr.Zero)
             {
-                string entryPointName = Encoding.UTF8.GetString(methodName, string.strlen(methodName));
-                throw new EntryPointNotFoundException(SR.Format(SR.Arg_EntryPointNotFoundExceptionParameterized, entryPointName, GetModuleName(pCell->Module)));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    string entryPointName = Encoding.UTF8.GetString(methodName, string.strlen(methodName));
+                    throw new EntryPointNotFoundException(SR.Format(SR.Arg_EntryPointNotFoundExceptionParameterized, entryPointName, GetModuleName(pCell->Module)));
+                }
             }
 
-            pCell->Target = pTarget;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pCell->Target = pTarget;
+            }
         }
 
 #if TARGET_WINDOWS
         private static unsafe IntPtr GetProcAddressWithMangling(IntPtr hModule, byte* methodName, MethodFixupCell* pCell)
         {
-            IntPtr pMethod = Interop.Kernel32.GetProcAddress(hModule, methodName);
+            IntPtr pMethod;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pMethod = Interop.Kernel32.GetProcAddress(hModule, methodName);
+            }
 #if TARGET_X86
             if (pMethod == IntPtr.Zero && pCell->IsStdcall)
             {
@@ -419,15 +583,24 @@ namespace Internal.Runtime.CompilerHelpers
 
         private static unsafe IntPtr GetProcAddressWithSuffix(IntPtr hModule, byte* methodName, byte suffix, MethodFixupCell* pCell)
         {
-            int nameLength = string.strlen(methodName);
+            int nameLength;
+            // SAFETY: To be audited
+            unsafe
+            {
+                nameLength = string.strlen(methodName);
+            }
 
             // We need to add an extra byte for the suffix, and an extra byte for the null terminator
             byte* probedMethodName = stackalloc byte[nameLength + 2];
-            Unsafe.CopyBlock(probedMethodName, methodName, (uint)nameLength);
-            probedMethodName[nameLength] = suffix;
-            probedMethodName[nameLength + 1] = 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Unsafe.CopyBlock(probedMethodName, methodName, (uint)nameLength);
+                probedMethodName[nameLength] = suffix;
+                probedMethodName[nameLength + 1] = 0;
 
-            return GetProcAddressWithMangling(hModule, probedMethodName, pCell);
+                return GetProcAddressWithMangling(hModule, probedMethodName, pCell);
+            }
         }
 #endif
 
@@ -438,7 +611,11 @@ namespace Internal.Runtime.CompilerHelpers
             // Marshal.AllocCoTaskMem will throw OOMException if out of memory
             Debug.Assert(ptr != null);
 
-            NativeMemory.Clear(ptr, (uint)size);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeMemory.Clear(ptr, (uint)size);
+            }
             return ptr;
         }
 
@@ -508,14 +685,18 @@ namespace Internal.Runtime.CompilerHelpers
 
         [UnconditionalSuppressMessage("AotAnalysis", "IL3050:RequiresDynamicCode",
             Justification = "This API will be called from compiler generated code only.")]
-        internal static unsafe int AsAnyGetNativeSize(object o)
+        internal static int AsAnyGetNativeSize(object o)
         {
             // Array, string and StringBuilder are not implemented.
-            if (o.GetMethodTable()->IsArray ||
-                o is string ||
-                o is StringBuilder)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new PlatformNotSupportedException();
+                if (o.GetMethodTable()->IsArray ||
+                    o is string ||
+                    o is StringBuilder)
+                {
+                    throw new PlatformNotSupportedException();
+                }
             }
 
             // Assume that this is a type with layout.
@@ -524,27 +705,35 @@ namespace Internal.Runtime.CompilerHelpers
 
         [UnconditionalSuppressMessage("AotAnalysis", "IL3050:RequiresDynamicCode",
             Justification = "This API will be called from compiler generated code only.")]
-        internal static unsafe void AsAnyMarshalManagedToNative(object o, IntPtr address)
+        internal static void AsAnyMarshalManagedToNative(object o, IntPtr address)
         {
             // Array, string and StringBuilder are not implemented.
-            if (o.GetMethodTable()->IsArray ||
-                o is string ||
-                o is StringBuilder)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new PlatformNotSupportedException();
+                if (o.GetMethodTable()->IsArray ||
+                    o is string ||
+                    o is StringBuilder)
+                {
+                    throw new PlatformNotSupportedException();
+                }
             }
 
             Marshal.StructureToPtr(o, address, fDeleteOld: false);
         }
 
-        internal static unsafe void AsAnyMarshalNativeToManaged(IntPtr address, object o)
+        internal static void AsAnyMarshalNativeToManaged(IntPtr address, object o)
         {
             // Array, string and StringBuilder are not implemented.
-            if (o.GetMethodTable()->IsArray ||
-                o is string ||
-                o is StringBuilder)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new PlatformNotSupportedException();
+                if (o.GetMethodTable()->IsArray ||
+                    o is string ||
+                    o is StringBuilder)
+                {
+                    throw new PlatformNotSupportedException();
+                }
             }
 
             Marshal.PtrToStructureImpl(address, o);
@@ -552,20 +741,24 @@ namespace Internal.Runtime.CompilerHelpers
 
         [UnconditionalSuppressMessage("AotAnalysis", "IL3050:RequiresDynamicCode",
             Justification = "This API will be called from compiler generated code only.")]
-        internal static unsafe void AsAnyCleanupNative(IntPtr address, object o)
+        internal static void AsAnyCleanupNative(IntPtr address, object o)
         {
             // Array, string and StringBuilder are not implemented.
-            if (o.GetMethodTable()->IsArray ||
-                o is string ||
-                o is StringBuilder)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new PlatformNotSupportedException();
+                if (o.GetMethodTable()->IsArray ||
+                    o is string ||
+                    o is StringBuilder)
+                {
+                    throw new PlatformNotSupportedException();
+                }
             }
 
             Marshal.DestroyStructure(address, o.GetType());
         }
 
-        internal static unsafe object? VariantToObject(IntPtr pSrcNativeVariant)
+        internal static object? VariantToObject(IntPtr pSrcNativeVariant)
         {
             if (pSrcNativeVariant == IntPtr.Zero)
             {
@@ -581,7 +774,7 @@ namespace Internal.Runtime.CompilerHelpers
 #endif
         }
 
-        internal static unsafe void ConvertObjectToVariant(object? obj, IntPtr pDstNativeVariant)
+        internal static void ConvertObjectToVariant(object? obj, IntPtr pDstNativeVariant)
         {
 #if TARGET_WINDOWS
 #pragma warning disable CA1416
@@ -592,12 +785,16 @@ namespace Internal.Runtime.CompilerHelpers
 #endif
         }
 
-        internal static unsafe void CleanupVariant(IntPtr pDstNativeVariant)
+        internal static void CleanupVariant(IntPtr pDstNativeVariant)
         {
 #if TARGET_WINDOWS
 #pragma warning disable CA1416
             ComVariant* data = (ComVariant*)pDstNativeVariant;
-            data->Dispose();
+            // SAFETY: To be audited
+            unsafe
+            {
+                data->Dispose();
+            }
 #pragma warning restore CA1416
 #else
             throw new PlatformNotSupportedException(SR.PlatformNotSupported_ComInterop);
@@ -611,40 +808,53 @@ namespace Internal.Runtime.CompilerHelpers
                 throw new ApplicationException();
             }
 
-            if (!RuntimeImports.AreTypesAssignable(pMarshallerType.ToMethodTable(), MethodTable.Of<ICustomMarshaler>()))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new ApplicationException();
+                if (!RuntimeImports.AreTypesAssignable(pMarshallerType.ToMethodTable(), MethodTable.Of<ICustomMarshaler>()))
+                {
+                    throw new ApplicationException();
+                }
             }
 
-            var marshaller = CustomMarshallerTable.s_customMarshallersTable.GetOrAdd(new CustomMarshallerKey(pParameterType, pMarshallerType, cookie, getInstanceMethod));
+            object? marshaller;
+            // SAFETY: To be audited
+            unsafe
+            {
+                marshaller = CustomMarshallerTable.s_customMarshallersTable.GetOrAdd(new CustomMarshallerKey(pParameterType, pMarshallerType, cookie, getInstanceMethod));
+            }
             if (marshaller == null)
             {
                 throw new ApplicationException();
             }
 
-            if (!RuntimeImports.AreTypesAssignable(marshaller.GetMethodTable(), MethodTable.Of<ICustomMarshaler>()))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new ApplicationException();
+                if (!RuntimeImports.AreTypesAssignable(marshaller.GetMethodTable(), MethodTable.Of<ICustomMarshaler>()))
+                {
+                    throw new ApplicationException();
+                }
             }
 
             return marshaller;
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct ModuleFixupCell
+        internal struct ModuleFixupCell
         {
             public IntPtr Handle;
             public IntPtr ModuleName;
-            public MethodTable* CallingAssemblyType;
+            public unsafe MethodTable* CallingAssemblyType;
             public uint DllImportSearchPathAndCookie;
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct MethodFixupCell
+        internal struct MethodFixupCell
         {
             public IntPtr Target;
             public IntPtr MethodName;
-            public ModuleFixupCell* Module;
+            public unsafe ModuleFixupCell* Module;
             private uint Flags;
 
             public CharSet CharSetMangling => (CharSet)(Flags & MethodFixupCellFlagsConstants.CharSetMask);
@@ -657,9 +867,9 @@ namespace Internal.Runtime.CompilerHelpers
 #endif
         }
 
-        internal unsafe struct CustomMarshallerKey : IEquatable<CustomMarshallerKey>
+        internal struct CustomMarshallerKey : IEquatable<CustomMarshallerKey>
         {
-            public CustomMarshallerKey(RuntimeTypeHandle pParameterType, RuntimeTypeHandle pMarshallerType, string cookie, delegate*<string, object> getInstanceMethod)
+            public unsafe CustomMarshallerKey(RuntimeTypeHandle pParameterType, RuntimeTypeHandle pMarshallerType, string cookie, delegate*<string, object> getInstanceMethod)
             {
                 ParameterType = pParameterType;
                 MarshallerType = pMarshallerType;
@@ -670,7 +880,7 @@ namespace Internal.Runtime.CompilerHelpers
             public RuntimeTypeHandle ParameterType { get; }
             public RuntimeTypeHandle MarshallerType { get; }
             public string Cookie { get; }
-            public delegate*<string, object> GetInstanceMethod { get; }
+            public unsafe delegate*<string, object> GetInstanceMethod { get; }
 
             public override bool Equals(object obj)
             {
@@ -698,9 +908,13 @@ namespace Internal.Runtime.CompilerHelpers
         {
             internal static readonly CustomMarshallerTable s_customMarshallersTable = new CustomMarshallerTable();
 
-            protected override unsafe object Factory(CustomMarshallerKey key)
+            protected override object Factory(CustomMarshallerKey key)
             {
-                return key.GetInstanceMethod(key.Cookie);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return key.GetInstanceMethod(key.Cookie);
+                }
             }
         }
     }

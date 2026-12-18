@@ -221,7 +221,7 @@ namespace System
         /// <summary>
         /// This method performs the serialization of one Exception object into the returned byte[].
         /// </summary>
-        internal unsafe byte[] SerializeForDump()
+        internal byte[] SerializeForDump()
         {
             checked
             {
@@ -232,13 +232,21 @@ namespace System
                 fixed (byte* pBuffer = &buffer[0])
                 {
                     SERIALIZED_EXCEPTION_HEADER* pHeader = (SERIALIZED_EXCEPTION_HEADER*)pBuffer;
-                    pHeader->HResult = _HResult;
-                    pHeader->ExceptionEEType = (nint)this.GetMethodTable();
-                    pHeader->StackTraceElementCount = nStackTraceElements;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pHeader->HResult = _HResult;
+                        pHeader->ExceptionEEType = (nint)this.GetMethodTable();
+                        pHeader->StackTraceElementCount = nStackTraceElements;
+                    }
                     IntPtr* pStackTraceElements = (IntPtr*)(pBuffer + sizeof(SERIALIZED_EXCEPTION_HEADER));
                     for (int i = 0; i < nStackTraceElements; i++)
                     {
-                        pStackTraceElements[i] = _corDbgStackTrace[i];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pStackTraceElements[i] = _corDbgStackTrace[i];
+                        }
                     }
                 }
 

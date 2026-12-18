@@ -1056,7 +1056,7 @@ namespace System.Text
         /// </summary>
         /// <param name="value">The UTF-32-encoded code unit to append.</param>
         /// <returns>A reference to this instance after the append operation has completed.</returns>
-        public unsafe StringBuilder Append(Rune value)
+        public StringBuilder Append(Rune value)
         {
             // Convert value to span
             ReadOnlySpan<char> valueChars = value.AsSpan(stackalloc char[Rune.MaxUtf16CharsPerRune]);
@@ -1371,7 +1371,7 @@ namespace System.Text
         /// <param name="index">The position in this instance where insertion begins.</param>
         /// <param name="value">The value to insert.</param>
         /// <returns>A reference to this instance after the insert operation has completed.</returns>
-        public unsafe StringBuilder Insert(int index, Rune value)
+        public StringBuilder Insert(int index, Rune value)
         {
             // Convert value to span
             ReadOnlySpan<char> valueChars = value.AsSpan(stackalloc char[Rune.MaxUtf16CharsPerRune]);
@@ -1462,7 +1462,7 @@ namespace System.Text
             return this;
         }
 
-        private unsafe StringBuilder InsertSpanFormattable<T>(int index, T value) where T : ISpanFormattable
+        private StringBuilder InsertSpanFormattable<T>(int index, T value) where T : ISpanFormattable
         {
             Debug.Assert(typeof(T).Assembly.Equals(typeof(object).Assembly), "Implementation trusts the results of TryFormat because T is expected to be something known");
 
@@ -2126,7 +2126,7 @@ namespace System.Text
         /// If <paramref name="newValue"/> is empty, instances of <paramref name="oldValue"/>
         /// are removed from this builder.
         /// </remarks>
-        public unsafe StringBuilder Replace(ReadOnlySpan<char> oldValue, ReadOnlySpan<char> newValue, int startIndex, int count)
+        public StringBuilder Replace(ReadOnlySpan<char> oldValue, ReadOnlySpan<char> newValue, int startIndex, int count)
         {
             int currentLength = Length;
             if ((uint)startIndex > (uint)currentLength)
@@ -2319,7 +2319,7 @@ namespace System.Text
         /// A reference to this instance with <paramref name="oldRune"/> replaced by <paramref name="newRune"/> in the range
         /// from <paramref name="startIndex"/> to <paramref name="startIndex"/> + <paramref name="count"/> - 1.
         /// </returns>
-        public unsafe StringBuilder Replace(Rune oldRune, Rune newRune, int startIndex, int count)
+        public StringBuilder Replace(Rune oldRune, Rune newRune, int startIndex, int count)
         {
             // Convert oldRune to span
             ReadOnlySpan<char> oldChars = oldRune.AsSpan(stackalloc char[Rune.MaxUtf16CharsPerRune]);
@@ -2342,7 +2342,11 @@ namespace System.Text
             // We don't check null value as this case will throw null reference exception anyway
             ArgumentOutOfRangeException.ThrowIfNegative(valueCount);
 
-            Append(ref *value, valueCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Append(ref *value, valueCount);
+            }
             return this;
         }
 
@@ -3170,7 +3174,7 @@ namespace System.Text
             }
 
             /// <summary>Formats into temporary space and then appends the result into the StringBuilder.</summary>
-            private unsafe void AppendFormattedWithTempSpace<T>(T value, int alignment, string? format)
+            private void AppendFormattedWithTempSpace<T>(T value, int alignment, string? format)
             {
                 // It's expected that either there's not enough space in the current chunk to store this formatted value,
                 // or we have a non-0 alignment that could require padding inserted. So format into temporary space and

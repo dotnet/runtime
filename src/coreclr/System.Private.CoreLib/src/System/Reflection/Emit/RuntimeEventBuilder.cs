@@ -51,11 +51,15 @@ namespace System.Reflection.Emit
 
             m_type.ThrowIfCreated();
             RuntimeModuleBuilder module = m_module;
-            RuntimeTypeBuilder.DefineMethodSemantics(
-                new QCallModule(ref module),
-                m_evToken,
-                semantics,
-                mdBuilder.MetadataToken);
+            // SAFETY: To be audited
+            unsafe
+            {
+                RuntimeTypeBuilder.DefineMethodSemantics(
+                    new QCallModule(ref module),
+                    m_evToken,
+                    semantics,
+                    mdBuilder.MetadataToken);
+            }
         }
 
         protected override void SetAddOnMethodCore(MethodBuilder mdBuilder)

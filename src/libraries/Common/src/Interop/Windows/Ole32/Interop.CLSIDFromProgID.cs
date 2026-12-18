@@ -10,6 +10,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Ole32, StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial int CLSIDFromProgID(string lpszProgID, out Guid lpclsid);
+        internal static unsafe partial int CLSIDFromProgID(string lpszProgID, out Guid lpclsid);
     }
 }

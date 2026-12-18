@@ -22,7 +22,7 @@ namespace System.Globalization
 
         private const int StackAllocThreshold = 150;
 
-        private unsafe int CompareStringNative(scoped ReadOnlySpan<char> string1, scoped ReadOnlySpan<char> string2, CompareOptions options)
+        private int CompareStringNative(scoped ReadOnlySpan<char> string1, scoped ReadOnlySpan<char> string2, CompareOptions options)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(!GlobalizationMode.UseNls);
@@ -57,7 +57,12 @@ namespace System.Globalization
             fixed (char* pString1 = &MemoryMarshal.GetReference(string1))
             fixed (char* pString2 = &MemoryMarshal.GetReference(string2))
             {
-                int result = Interop.Globalization.CompareStringNative(m_name, m_name.Length, pString1, string1.Length, pString2, string2.Length, options);
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Globalization.CompareStringNative(m_name, m_name.Length, pString1, string1.Length, pString2, string2.Length, options);
+                }
                 Debug.Assert(result != (int)ErrorCodes.ERROR_COMPARISON_OPTIONS_NOT_FOUND);
                 return result;
             }
@@ -97,7 +102,11 @@ namespace System.Globalization
             fixed (char* pTarget = &MemoryMarshal.GetReference(target))
             fixed (char* pSource = &MemoryMarshal.GetReference(source))
             {
-                result = Interop.Globalization.IndexOfNative(m_name, m_name.Length, pTarget, target.Length, pSource, source.Length, options, fromBeginning);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Globalization.IndexOfNative(m_name, m_name.Length, pTarget, target.Length, pSource, source.Length, options, fromBeginning);
+                }
                 Debug.Assert(result.Location != (int)ErrorCodes.ERROR_COMPARISON_OPTIONS_NOT_FOUND);
                 if (result.Location == (int)ErrorCodes.ERROR_MIXED_COMPOSITION_NOT_FOUND)
                     throw new PlatformNotSupportedException(SR.PlatformNotSupported_HybridGlobalizationWithMixedCompositions);
@@ -111,7 +120,13 @@ namespace System.Globalization
             if (!ignoreSymbols || sourceBuffer.FilteredLength == 0 || nativeLocation < 0)
             {
                 if (matchLengthPtr != null)
-                    *matchLengthPtr = nativeLength;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *matchLengthPtr = nativeLength;
+                    }
+                }
                 return nativeLocation;
             }
 
@@ -144,12 +159,18 @@ namespace System.Globalization
             int originalLength = originalEnd - originalStart;
 
             if (matchLengthPtr != null)
-                *matchLengthPtr = originalLength;
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *matchLengthPtr = originalLength;
+                }
+            }
 
             return originalStart;
         }
 
-        private unsafe bool NativeStartsWith(scoped ReadOnlySpan<char> prefix, scoped ReadOnlySpan<char> source, CompareOptions options)
+        private bool NativeStartsWith(scoped ReadOnlySpan<char> prefix, scoped ReadOnlySpan<char> source, CompareOptions options)
         {
             AssertComparisonSupported(options);
 
@@ -179,13 +200,18 @@ namespace System.Globalization
             fixed (char* pPrefix = &MemoryMarshal.GetReference(prefix))
             fixed (char* pSource = &MemoryMarshal.GetReference(source))
             {
-                int result = Interop.Globalization.StartsWithNative(m_name, m_name.Length, pPrefix, prefix.Length, pSource, source.Length, options);
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Globalization.StartsWithNative(m_name, m_name.Length, pPrefix, prefix.Length, pSource, source.Length, options);
+                }
                 Debug.Assert(result != (int)ErrorCodes.ERROR_COMPARISON_OPTIONS_NOT_FOUND);
                 return result > 0;
             }
         }
 
-        private unsafe bool NativeEndsWith(scoped ReadOnlySpan<char> suffix, scoped ReadOnlySpan<char> source, CompareOptions options)
+        private bool NativeEndsWith(scoped ReadOnlySpan<char> suffix, scoped ReadOnlySpan<char> source, CompareOptions options)
         {
             AssertComparisonSupported(options);
 
@@ -215,7 +241,12 @@ namespace System.Globalization
             fixed (char* pSuffix = &MemoryMarshal.GetReference(suffix))
             fixed (char* pSource = &MemoryMarshal.GetReference(source))
             {
-                int result = Interop.Globalization.EndsWithNative(m_name, m_name.Length, pSuffix, suffix.Length, pSource, source.Length, options);
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Globalization.EndsWithNative(m_name, m_name.Length, pSuffix, suffix.Length, pSource, source.Length, options);
+                }
                 Debug.Assert(result != (int)ErrorCodes.ERROR_COMPARISON_OPTIONS_NOT_FOUND);
                 return result > 0;
             }

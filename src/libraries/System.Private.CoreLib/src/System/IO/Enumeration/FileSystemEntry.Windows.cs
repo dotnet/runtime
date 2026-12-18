@@ -7,22 +7,26 @@ using System.IO;
 namespace System.IO.Enumeration
 {
     /// <summary>Provides a lower level view of <see cref="FileSystemInfo" /> to help process and filter find results.</summary>
-    public unsafe ref partial struct FileSystemEntry
+    public ref partial struct FileSystemEntry
     {
-        internal static void Initialize(
+        internal static unsafe void Initialize(
             ref FileSystemEntry entry,
             Interop.NtDll.FILE_FULL_DIR_INFORMATION* info,
             ReadOnlySpan<char> directory,
             ReadOnlySpan<char> rootDirectory,
             ReadOnlySpan<char> originalRootDirectory)
         {
-            entry._info = info;
+            // SAFETY: To be audited
+            unsafe
+            {
+                entry._info = info;
+            }
             entry.Directory = directory;
             entry.RootDirectory = rootDirectory;
             entry.OriginalRootDirectory = originalRootDirectory;
         }
 
-        internal Interop.NtDll.FILE_FULL_DIR_INFORMATION* _info;
+        internal unsafe Interop.NtDll.FILE_FULL_DIR_INFORMATION* _info;
 
         /// <summary>Gets the full path of the directory this entry resides in.</summary>
         /// <value>The full path of this entry's directory.</value>
@@ -38,25 +42,85 @@ namespace System.IO.Enumeration
 
         /// <summary>Gets the file name for this entry.</summary>
         /// <value>This entry's file name.</value>
-        public ReadOnlySpan<char> FileName => _info->FileName;
+        public ReadOnlySpan<char> FileName
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _info->FileName;
+                }
+            }
+        }
 
         /// <summary>Gets the attributes for this entry.</summary>
         /// <value>The attributes for this entry.</value>
-        public FileAttributes Attributes => _info->FileAttributes;
+        public FileAttributes Attributes
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _info->FileAttributes;
+                }
+            }
+        }
 
         /// <summary>Gets the length of the file, in bytes.</summary>
         /// <value>The file length in bytes.</value>
-        public long Length => _info->EndOfFile;
+        public long Length
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _info->EndOfFile;
+                }
+            }
+        }
 
         /// <summary>Gets the creation time for the entry or the oldest available time stamp if the operating system does not support creation time stamps.</summary>
         /// <value>The creation time for the entry.</value>
-        public DateTimeOffset CreationTimeUtc => _info->CreationTime.ToDateTimeOffset();
+        public DateTimeOffset CreationTimeUtc
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _info->CreationTime.ToDateTimeOffset();
+                }
+            }
+        }
         /// <summary>Gets a datetime offset that represents the last access time in UTC.</summary>
         /// <value>The last access time in UTC.</value>
-        public DateTimeOffset LastAccessTimeUtc => _info->LastAccessTime.ToDateTimeOffset();
+        public DateTimeOffset LastAccessTimeUtc
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _info->LastAccessTime.ToDateTimeOffset();
+                }
+            }
+        }
         /// <summary>Gets a datetime offset that represents the last write time in UTC.</summary>
         /// <value>The last write time in UTC.</value>
-        public DateTimeOffset LastWriteTimeUtc => _info->LastWriteTime.ToDateTimeOffset();
+        public DateTimeOffset LastWriteTimeUtc
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _info->LastWriteTime.ToDateTimeOffset();
+                }
+            }
+        }
 
         /// <summary>Gets a value that indicates whether this entry is a directory.</summary>
         /// <value><see langword="true" /> if the entry is a directory; otherwise, <see langword="false" />.</value>

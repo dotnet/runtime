@@ -33,14 +33,24 @@ namespace System.Threading
 
         private static SafeWaitHandle GetOSHandleForCurrentThread()
         {
-            IntPtr currentProcHandle = Interop.Kernel32.GetCurrentProcess();
-            IntPtr currentThreadHandle = Interop.Kernel32.GetCurrentThread();
+            IntPtr currentProcHandle;
+            IntPtr currentThreadHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                currentProcHandle = Interop.Kernel32.GetCurrentProcess();
+                currentThreadHandle = Interop.Kernel32.GetCurrentThread();
+            }
             SafeWaitHandle threadHandle;
 
-            if (Interop.Kernel32.DuplicateHandle(currentProcHandle, currentThreadHandle, currentProcHandle,
-                out threadHandle, 0, false, Interop.Kernel32.DUPLICATE_SAME_ACCESS))
+            // SAFETY: To be audited
+            unsafe
             {
-                return threadHandle;
+                if (Interop.Kernel32.DuplicateHandle(currentProcHandle, currentThreadHandle, currentProcHandle,
+                    out threadHandle, 0, false, Interop.Kernel32.DUPLICATE_SAME_ACCESS))
+                {
+                    return threadHandle;
+                }
             }
 
             // Throw an ApplicationException for compatibility with CoreCLR. First save the error code.
@@ -110,13 +120,21 @@ namespace System.Threading
         private ThreadPriority GetPriorityLive()
         {
             Debug.Assert(!_osHandle.IsInvalid);
-            return MapFromOSPriority(Interop.Kernel32.GetThreadPriority(_osHandle));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return MapFromOSPriority(Interop.Kernel32.GetThreadPriority(_osHandle));
+            }
         }
 
         private bool SetPriorityLive(ThreadPriority priority)
         {
             Debug.Assert(!_osHandle.IsInvalid);
-            return Interop.Kernel32.SetThreadPriority(_osHandle, (int)MapToOSPriority(priority));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Kernel32.SetThreadPriority(_osHandle, (int)MapToOSPriority(priority));
+            }
         }
 
         [UnmanagedCallersOnly]
@@ -133,16 +151,20 @@ namespace System.Threading
         private static extern unsafe delegate* unmanaged<nint, uint> GetThreadEntryPointAddress();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern IntPtr GetDefaultStackSize();
+        private static extern unsafe IntPtr GetDefaultStackSize();
 
-        private unsafe bool CreateThread(GCHandle<Thread> thisThreadHandle)
+        private bool CreateThread(GCHandle<Thread> thisThreadHandle)
         {
             const int AllocationGranularity = 0x10000;  // 64 KiB
             int stackSize = _startHelper._maxStackSize;
 
             if (stackSize <= 0)
             {
-                stackSize = (int)GetDefaultStackSize();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    stackSize = (int)GetDefaultStackSize();
+                }
             }
 
             if ((0 < stackSize) && (stackSize < AllocationGranularity))
@@ -161,10 +183,14 @@ namespace System.Threading
                 stackSize = AllocationGranularity;
             }
 
-            _osHandle = Interop.Kernel32.CreateThread(IntPtr.Zero, (IntPtr)stackSize,
-                GetThreadEntryPointAddress(), GCHandle<Thread>.ToIntPtr(thisThreadHandle),
-                Interop.Kernel32.CREATE_SUSPENDED | Interop.Kernel32.STACK_SIZE_PARAM_IS_A_RESERVATION,
-                out _);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _osHandle = Interop.Kernel32.CreateThread(IntPtr.Zero, (IntPtr)stackSize,
+                    GetThreadEntryPointAddress(), GCHandle<Thread>.ToIntPtr(thisThreadHandle),
+                    Interop.Kernel32.CREATE_SUSPENDED | Interop.Kernel32.STACK_SIZE_PARAM_IS_A_RESERVATION,
+                    out _);
+            }
 
             if (_osHandle.IsInvalid)
             {
@@ -181,7 +207,11 @@ namespace System.Threading
                 Interrupt();
             }
 
-            Interop.Kernel32.ResumeThread(_osHandle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Kernel32.ResumeThread(_osHandle);
+            }
             return true;
         }
 
@@ -309,9 +339,14 @@ namespace System.Threading
             if ((t_comState & ComState.InitializedByUs) != 0)
                 return;
 
-            int hr = Interop.Ole32.CoInitializeEx(IntPtr.Zero,
-                (state == ApartmentState.STA) ? Interop.Ole32.COINIT_APARTMENTTHREADED
-                    : Interop.Ole32.COINIT_MULTITHREADED);
+            int hr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                hr = Interop.Ole32.CoInitializeEx(IntPtr.Zero,
+                    (state == ApartmentState.STA) ? Interop.Ole32.COINIT_APARTMENTTHREADED
+                        : Interop.Ole32.COINIT_MULTITHREADED);
+            }
             if (hr < 0)
             {
                 // RPC_E_CHANGED_MODE indicates this thread has been already initialized with a different
@@ -339,7 +374,11 @@ namespace System.Threading
             if ((t_comState & ComState.InitializedByUs) == 0)
                 return;
 
-            Interop.Ole32.CoUninitialize();
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Ole32.CoUninitialize();
+            }
 
             t_comState &= ~ComState.InitializedByUs;
         }
@@ -386,6 +425,7 @@ namespace System.Threading
                     return;
                 }
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     Interop.Kernel32.QueueUserAPC(GetInterruptApcCallback(), _osHandle, 0);
@@ -411,7 +451,11 @@ namespace System.Threading
         internal static unsafe int ReentrantWaitAny(bool alertable, int timeout, int count, IntPtr* handles)
         {
             Debug.Assert(ReentrantWaitsEnabled);
-            return CompatibleReentrantWaitAny(alertable, timeout, count, handles);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CompatibleReentrantWaitAny(alertable, timeout, count, handles);
+            }
         }
 
         // Wait for any object to be signalled, in a way that's compatible with the CLR's behavior in an STA.
@@ -429,7 +473,12 @@ namespace System.Threading
 
             Interop.APTTYPE aptType;
             Interop.APTTYPEQUALIFIER aptTypeQualifier;
-            int result = Interop.Ole32.CoGetApartmentType(out aptType, out aptTypeQualifier);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Ole32.CoGetApartmentType(out aptType, out aptTypeQualifier);
+            }
 
             ApartmentState state = ApartmentState.Unknown;
 

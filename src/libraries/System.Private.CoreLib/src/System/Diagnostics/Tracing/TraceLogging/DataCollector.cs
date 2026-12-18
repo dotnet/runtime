@@ -17,24 +17,24 @@ namespace System.Diagnostics.Tracing
     /// EventWrite. The instance must be Disabled before the arrays referenced
     /// by the pointers are freed or unpinned.
     /// </summary>
-    internal unsafe struct DataCollector
+    internal struct DataCollector
     {
         [ThreadStatic]
         internal static DataCollector ThreadInstance;
 
-        private byte* scratchEnd;
-        private EventSource.EventData* datasEnd;
-        private GCHandle* pinsEnd;
-        private EventSource.EventData* datasStart;
-        private byte* scratch;
-        private EventSource.EventData* datas;
-        private GCHandle* pins;
+        private unsafe byte* scratchEnd;
+        private unsafe EventSource.EventData* datasEnd;
+        private unsafe GCHandle* pinsEnd;
+        private unsafe EventSource.EventData* datasStart;
+        private unsafe byte* scratch;
+        private unsafe EventSource.EventData* datas;
+        private unsafe GCHandle* pins;
         private byte[]? buffer;
         private int bufferPos;
         private int bufferNesting;          // We may merge many fields int a single blob.   If we are doing this we increment this.
         private bool writingScalars;
 
-        internal void Enable(
+        internal unsafe void Enable(
             byte* scratch,
             int scratchSize,
             EventSource.EventData* datas,
@@ -42,13 +42,17 @@ namespace System.Diagnostics.Tracing
             GCHandle* pins,
             int pinCount)
         {
-            this.datasStart = datas;
-            this.scratchEnd = scratch + scratchSize;
-            this.datasEnd = datas + dataCount;
-            this.pinsEnd = pins + pinCount;
-            this.scratch = scratch;
-            this.datas = datas;
-            this.pins = pins;
+            // SAFETY: To be audited
+            unsafe
+            {
+                this.datasStart = datas;
+                this.scratchEnd = scratch + scratchSize;
+                this.datasEnd = datas + dataCount;
+                this.pinsEnd = pins + pinCount;
+                this.scratch = scratch;
+                this.datas = datas;
+                this.pins = pins;
+            }
             this.writingScalars = false;
         }
 
@@ -65,30 +69,51 @@ namespace System.Diagnostics.Tracing
         /// A pointer to the next unused data descriptor, or datasEnd if they were
         /// all used. (Descriptors may be unused if a string or array was null.)
         /// </returns>
-        internal EventSource.EventData* Finish()
+        internal unsafe EventSource.EventData* Finish()
         {
             this.ScalarsEnd();
-            return this.datas;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return this.datas;
+            }
         }
 
-        internal void AddScalar(void* value, int size)
+        internal unsafe void AddScalar(void* value, int size)
         {
             var pb = (byte*)value;
             if (this.bufferNesting == 0)
             {
-                byte* scratchOld = this.scratch;
-                byte* scratchNew = scratchOld + size;
-                if (this.scratchEnd < scratchNew)
+                byte* scratchOld;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new IndexOutOfRangeException(SR.EventSource_AddScalarOutOfRange);
+                    scratchOld = this.scratch;
+                }
+                byte* scratchNew = scratchOld + size;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (this.scratchEnd < scratchNew)
+                    {
+                        throw new IndexOutOfRangeException(SR.EventSource_AddScalarOutOfRange);
+                    }
                 }
 
                 this.ScalarsBegin();
-                this.scratch = scratchNew;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    this.scratch = scratchNew;
+                }
 
                 for (int i = 0; i != size; i++)
                 {
-                    scratchOld[i] = pb[i];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        scratchOld[i] = pb[i];
+                    }
                 }
             }
             else
@@ -100,7 +125,11 @@ namespace System.Diagnostics.Tracing
 
                 for (int i = 0; i != size; i++, oldPos++)
                 {
-                    this.buffer[oldPos] = pb[i];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        this.buffer[oldPos] = pb[i];
+                    }
                 }
             }
         }
@@ -117,7 +146,11 @@ namespace System.Diagnostics.Tracing
                 this.EnsureBuffer(size + 2);
             }
 
-            this.AddScalar(&size, 2);
+            // SAFETY: To be audited
+            unsafe
+            {
+                this.AddScalar(&size, 2);
+            }
 
             if (size != 0)
             {
@@ -197,7 +230,11 @@ namespace System.Diagnostics.Tracing
                 this.EnsureBuffer(size + 2);
             }
 
-            this.AddScalar(&length, 2);
+            // SAFETY: To be audited
+            unsafe
+            {
+                this.AddScalar(&length, 2);
+            }
 
             if (length != 0)
             {
@@ -309,37 +346,72 @@ namespace System.Diagnostics.Tracing
 
         private void PinArray(object? value, int size)
         {
-            GCHandle* pinsTemp = this.pins;
-            if (this.pinsEnd <= pinsTemp)
+            GCHandle* pinsTemp;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new IndexOutOfRangeException(SR.EventSource_PinArrayOutOfRange);
+                pinsTemp = this.pins;
+            }
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (this.pinsEnd <= pinsTemp)
+                {
+                    throw new IndexOutOfRangeException(SR.EventSource_PinArrayOutOfRange);
+                }
             }
 
-            EventSource.EventData* datasTemp = this.datas;
-            if (this.datasEnd <= datasTemp)
+            EventSource.EventData* datasTemp;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new IndexOutOfRangeException(SR.EventSource_DataDescriptorsOutOfRange);
+                datasTemp = this.datas;
+            }
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (this.datasEnd <= datasTemp)
+                {
+                    throw new IndexOutOfRangeException(SR.EventSource_DataDescriptorsOutOfRange);
+                }
             }
 
-            this.pins = pinsTemp + 1;
-            this.datas = datasTemp + 1;
+            // SAFETY: To be audited
+            unsafe
+            {
+                this.pins = pinsTemp + 1;
+                this.datas = datasTemp + 1;
 
-            *pinsTemp = GCHandle.Alloc(value, GCHandleType.Pinned);
-            datasTemp->DataPointer = pinsTemp->AddrOfPinnedObject();
-            datasTemp->m_Size = size;
+                *pinsTemp = GCHandle.Alloc(value, GCHandleType.Pinned);
+                datasTemp->DataPointer = pinsTemp->AddrOfPinnedObject();
+                datasTemp->m_Size = size;
+            }
         }
 
         private void ScalarsBegin()
         {
             if (!this.writingScalars)
             {
-                EventSource.EventData* datasTemp = this.datas;
-                if (this.datasEnd <= datasTemp)
+                EventSource.EventData* datasTemp;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new IndexOutOfRangeException(SR.EventSource_DataDescriptorsOutOfRange);
+                    datasTemp = this.datas;
+                }
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (this.datasEnd <= datasTemp)
+                    {
+                        throw new IndexOutOfRangeException(SR.EventSource_DataDescriptorsOutOfRange);
+                    }
                 }
 
-                datasTemp->DataPointer = (IntPtr)this.scratch;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    datasTemp->DataPointer = (IntPtr)this.scratch;
+                }
                 this.writingScalars = true;
             }
         }
@@ -348,9 +420,13 @@ namespace System.Diagnostics.Tracing
         {
             if (this.writingScalars)
             {
-                EventSource.EventData* datasTemp = this.datas;
-                datasTemp->m_Size = checked((int)(this.scratch - (byte*)datasTemp->m_Ptr));
-                this.datas = datasTemp + 1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    EventSource.EventData* datasTemp = this.datas;
+                    datasTemp->m_Size = checked((int)(this.scratch - (byte*)datasTemp->m_Ptr));
+                    this.datas = datasTemp + 1;
+                }
                 this.writingScalars = false;
             }
         }

@@ -9,17 +9,21 @@ using System.Threading;
 
 namespace System.Runtime.InteropServices
 {
-    internal readonly unsafe struct ReferenceTrackerHost
+    internal readonly struct ReferenceTrackerHost
     {
         [FixedAddressValueType]
         private static readonly ReferenceTrackerHost s_instance =
-            new((IReferenceTrackerHostVftbl*)Unsafe.AsPointer(in HostServices.Vftbl));
+            /* SAFETY: To be audited */ unsafe(new((IReferenceTrackerHostVftbl*)Unsafe.AsPointer(in HostServices.Vftbl)));
 
-        private readonly IReferenceTrackerHostVftbl* _vftbl;
+        private readonly unsafe IReferenceTrackerHostVftbl* _vftbl;
 
-        private ReferenceTrackerHost(IReferenceTrackerHostVftbl* vftbl)
+        private unsafe ReferenceTrackerHost(IReferenceTrackerHostVftbl* vftbl)
         {
-            _vftbl = vftbl;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _vftbl = vftbl;
+            }
         }
 
         // Called when an IReferenceTracker instance is found.
@@ -100,7 +104,11 @@ namespace System.Runtime.InteropServices
             {
                 using ComHolder identity = new ComHolder(ppv);
                 using ComHolder trackerTarget = new ComHolder(ComWrappers.GetOrCreateTrackerTarget(identity.Ptr));
-                return Marshal.QueryInterface(trackerTarget.Ptr, ComWrappers.IID_IReferenceTrackerTarget, out *ppNewReference);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.QueryInterface(trackerTarget.Ptr, ComWrappers.IID_IReferenceTrackerTarget, out *ppNewReference);
+                }
             }
             catch (Exception e)
             {
@@ -145,29 +153,33 @@ namespace System.Runtime.InteropServices
         internal static unsafe int IReferenceTrackerHost_QueryInterface(IntPtr pThis, Guid* guid, IntPtr* ppObject)
 #pragma warning restore CS3016
         {
-            if (*guid == ComWrappers.IID_IReferenceTrackerHost || *guid == ComWrappers.IID_IUnknown)
+            // SAFETY: To be audited
+            unsafe
             {
-                *ppObject = pThis;
-                Marshal.AddRef(pThis);
-                return HResults.S_OK;
-            }
-            else
-            {
-                return HResults.COR_E_INVALIDCAST;
+                if (*guid == ComWrappers.IID_IReferenceTrackerHost || *guid == ComWrappers.IID_IUnknown)
+                {
+                    *ppObject = pThis;
+                    Marshal.AddRef(pThis);
+                    return HResults.S_OK;
+                }
+                else
+                {
+                    return HResults.COR_E_INVALIDCAST;
+                }
             }
         }
 
-        private unsafe struct IReferenceTrackerHostVftbl
+        private struct IReferenceTrackerHostVftbl
         {
-            public delegate* unmanaged[MemberFunction]<IntPtr, Guid*, IntPtr*, int> QueryInterface;
-            public delegate* unmanaged[MemberFunction]<IntPtr, uint> AddRef;
-            public delegate* unmanaged[MemberFunction]<IntPtr, uint> Release;
-            public delegate* unmanaged[MemberFunction]<IntPtr, uint, int> DisconnectUnusedReferenceSources;
-            public delegate* unmanaged[MemberFunction]<IntPtr, int> ReleaseDisconnectedReferenceSources;
-            public delegate* unmanaged[MemberFunction]<IntPtr, int> NotifyEndOfReferenceTrackingOnThread;
-            public delegate* unmanaged[MemberFunction]<IntPtr, IntPtr, IntPtr*, int> GetTrackerTarget;
-            public delegate* unmanaged[MemberFunction]<IntPtr, long, int> AddMemoryPressure;
-            public delegate* unmanaged[MemberFunction]<IntPtr, long, int> RemoveMemoryPressure;
+            public unsafe delegate* unmanaged[MemberFunction]<IntPtr, Guid*, IntPtr*, int> QueryInterface;
+            public unsafe delegate* unmanaged[MemberFunction]<IntPtr, uint> AddRef;
+            public unsafe delegate* unmanaged[MemberFunction]<IntPtr, uint> Release;
+            public unsafe delegate* unmanaged[MemberFunction]<IntPtr, uint, int> DisconnectUnusedReferenceSources;
+            public unsafe delegate* unmanaged[MemberFunction]<IntPtr, int> ReleaseDisconnectedReferenceSources;
+            public unsafe delegate* unmanaged[MemberFunction]<IntPtr, int> NotifyEndOfReferenceTrackingOnThread;
+            public unsafe delegate* unmanaged[MemberFunction]<IntPtr, IntPtr, IntPtr*, int> GetTrackerTarget;
+            public unsafe delegate* unmanaged[MemberFunction]<IntPtr, long, int> AddMemoryPressure;
+            public unsafe delegate* unmanaged[MemberFunction]<IntPtr, long, int> RemoveMemoryPressure;
         }
 
         private static class HostServices
@@ -175,44 +187,64 @@ namespace System.Runtime.InteropServices
             [FixedAddressValueType]
             public static readonly IReferenceTrackerHostVftbl Vftbl;
 
-            static unsafe HostServices()
+            static HostServices()
             {
-                Vftbl.QueryInterface = &IReferenceTrackerHost_QueryInterface;
-                ComWrappers.GetUntrackedIUnknownImpl(out Vftbl.AddRef, out Vftbl.Release);
-                Vftbl.DisconnectUnusedReferenceSources = &IReferenceTrackerHost_DisconnectUnusedReferenceSources;
-                Vftbl.ReleaseDisconnectedReferenceSources = &IReferenceTrackerHost_ReleaseDisconnectedReferenceSources;
-                Vftbl.NotifyEndOfReferenceTrackingOnThread = &IReferenceTrackerHost_NotifyEndOfReferenceTrackingOnThread;
-                Vftbl.GetTrackerTarget = &IReferenceTrackerHost_GetTrackerTarget;
-                Vftbl.AddMemoryPressure = &IReferenceTrackerHost_AddMemoryPressure;
-                Vftbl.RemoveMemoryPressure = &IReferenceTrackerHost_RemoveMemoryPressure;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vftbl.QueryInterface = &IReferenceTrackerHost_QueryInterface;
+                    ComWrappers.GetUntrackedIUnknownImpl(out Vftbl.AddRef, out Vftbl.Release);
+                    Vftbl.DisconnectUnusedReferenceSources = &IReferenceTrackerHost_DisconnectUnusedReferenceSources;
+                    Vftbl.ReleaseDisconnectedReferenceSources = &IReferenceTrackerHost_ReleaseDisconnectedReferenceSources;
+                    Vftbl.NotifyEndOfReferenceTrackingOnThread = &IReferenceTrackerHost_NotifyEndOfReferenceTrackingOnThread;
+                    Vftbl.GetTrackerTarget = &IReferenceTrackerHost_GetTrackerTarget;
+                    Vftbl.AddMemoryPressure = &IReferenceTrackerHost_AddMemoryPressure;
+                    Vftbl.RemoveMemoryPressure = &IReferenceTrackerHost_RemoveMemoryPressure;
+                }
             }
         }
     }
 
     // Wrapper for IReferenceTrackerManager
-    internal static unsafe class IReferenceTrackerManager
+    internal static class IReferenceTrackerManager
     {
         // Used during GC callback
         public static int ReferenceTrackingStarted(IntPtr pThis)
         {
-            return (*(delegate* unmanaged<IntPtr, int>**)pThis)[3](pThis);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (*(delegate* unmanaged<IntPtr, int>**)pThis)[3](pThis);
+            }
         }
 
         // Used during GC callback
         public static int FindTrackerTargetsCompleted(IntPtr pThis, bool walkFailed)
         {
-            return (*(delegate* unmanaged<IntPtr, bool, int>**)pThis)[4](pThis, walkFailed);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (*(delegate* unmanaged<IntPtr, bool, int>**)pThis)[4](pThis, walkFailed);
+            }
         }
 
         // Used during GC callback
         public static int ReferenceTrackingCompleted(IntPtr pThis)
         {
-            return (*(delegate* unmanaged<IntPtr, int>**)pThis)[5](pThis);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (*(delegate* unmanaged<IntPtr, int>**)pThis)[5](pThis);
+            }
         }
 
         public static void SetReferenceTrackerHost(IntPtr pThis, IntPtr referenceTrackerHost)
         {
-            Marshal.ThrowExceptionForHR((*(delegate* unmanaged<IntPtr, IntPtr, int>**)pThis)[6](pThis, referenceTrackerHost));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.ThrowExceptionForHR((*(delegate* unmanaged<IntPtr, IntPtr, int>**)pThis)[6](pThis, referenceTrackerHost));
+            }
         }
     }
 }

@@ -48,25 +48,39 @@ namespace System.Runtime.Loader
                 var errorWriter = new Interop.HostPolicy.corehost_error_writer_fn(message => errorMessage.AppendLine(Marshal.PtrToStringAuto(message)));
 
                 IntPtr errorWriterPtr = Marshal.GetFunctionPointerForDelegate(errorWriter);
-                IntPtr previousErrorWriterPtr = Interop.HostPolicy.corehost_set_error_writer(errorWriterPtr);
+                IntPtr previousErrorWriterPtr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    previousErrorWriterPtr = Interop.HostPolicy.corehost_set_error_writer(errorWriterPtr);
+                }
 
                 try
                 {
                     // Call hostpolicy to do the actual work of finding .deps.json, parsing it and extracting
                     // information from it.
-                    returnCode = Interop.HostPolicy.corehost_resolve_component_dependencies(
-                        componentAssemblyPath,
-                        (assemblyPaths, nativeSearchPaths, resourceSearchPaths) =>
-                        {
-                            assemblyPathsList = Marshal.PtrToStringAuto(assemblyPaths);
-                            nativeSearchPathsList = Marshal.PtrToStringAuto(nativeSearchPaths);
-                            resourceSearchPathsList = Marshal.PtrToStringAuto(resourceSearchPaths);
-                        });
+                    Interop.HostPolicy.corehost_resolve_component_dependencies_result_fn result = (assemblyPaths, nativeSearchPaths, resourceSearchPaths) =>
+                    {
+                        assemblyPathsList = Marshal.PtrToStringAuto(assemblyPaths);
+                        nativeSearchPathsList = Marshal.PtrToStringAuto(nativeSearchPaths);
+                        resourceSearchPathsList = Marshal.PtrToStringAuto(resourceSearchPaths);
+                    };
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        returnCode = Interop.HostPolicy.corehost_resolve_component_dependencies(
+                            componentAssemblyPath,
+                            result);
+                    }
                 }
                 finally
                 {
                     // Reset the error write to the one used before
-                    Interop.HostPolicy.corehost_set_error_writer(previousErrorWriterPtr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.HostPolicy.corehost_set_error_writer(previousErrorWriterPtr);
+                    }
                     GC.KeepAlive(errorWriter);
                 }
             }

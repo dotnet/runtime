@@ -74,9 +74,13 @@ namespace System.Text
 
         // Internal Reset
         // For example, what if someone fails a conversion and wants to reset one of our fallback buffers?
-        internal unsafe void InternalReset()
+        internal void InternalReset()
         {
-            charStart = null;
+            // SAFETY: To be audited
+            unsafe
+            {
+                charStart = null;
+            }
             bFallingBack = false;
             iRecursionCount = 0;
             Reset();
@@ -86,8 +90,12 @@ namespace System.Text
         // This can't be part of the constructor because EncoderFallbacks would have to know how to implement these.
         internal unsafe void InternalInitialize(char* charStart, char* charEnd, EncoderNLS? encoder, bool setEncoder)
         {
-            this.charStart = charStart;
-            this.charEnd = charEnd;
+            // SAFETY: To be audited
+            unsafe
+            {
+                this.charStart = charStart;
+                this.charEnd = charEnd;
+            }
             this.encoder = encoder;
             this.setEncoder = setEncoder;
             this.bUsedEncoder = false;
@@ -296,48 +304,57 @@ namespace System.Text
         internal unsafe bool InternalFallback(char ch, ref char* chars)
         {
             // Shouldn't have null charStart
-            Debug.Assert(charStart != null,
-                "[EncoderFallback.InternalFallbackBuffer]Fallback buffer is not initialized");
 
             // Get our index, remember chars was preincremented to point at next char, so have to -1
-            int index = (int)(chars - charStart) - 1;
+            int index;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(charStart != null,
+                    "[EncoderFallback.InternalFallbackBuffer]Fallback buffer is not initialized");
+                index = (int)(chars - charStart) - 1;
+            }
 
             // See if it was a high surrogate
             if (char.IsHighSurrogate(ch))
             {
                 // See if there's a low surrogate to go with it
-                if (chars >= this.charEnd)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // Nothing left in input buffer
-                    // No input, return 0 if mustflush is false
-                    if (this.encoder != null && !this.encoder.MustFlush)
+                    if (chars >= this.charEnd)
                     {
-                        // Done, nothing to fallback
-                        if (this.setEncoder)
+                        // Nothing left in input buffer
+                        // No input, return 0 if mustflush is false
+                        if (this.encoder != null && !this.encoder.MustFlush)
                         {
-                            bUsedEncoder = true;
-                            this.encoder._charLeftOver = ch;
+                            // Done, nothing to fallback
+                            if (this.setEncoder)
+                            {
+                                bUsedEncoder = true;
+                                this.encoder._charLeftOver = ch;
+                            }
+                            bFallingBack = false;
+                            return false;
                         }
-                        bFallingBack = false;
-                        return false;
                     }
-                }
-                else
-                {
-                    // Might have a low surrogate
-                    char cNext = *chars;
-                    if (char.IsLowSurrogate(cNext))
+                    else
                     {
-                        // If already falling back then fail
-                        if (bFallingBack && iRecursionCount++ > iMaxRecursion)
-                            ThrowLastCharRecursive(char.ConvertToUtf32(ch, cNext));
+                        // Might have a low surrogate
+                        char cNext = *chars;
+                        if (char.IsLowSurrogate(cNext))
+                        {
+                            // If already falling back then fail
+                            if (bFallingBack && iRecursionCount++ > iMaxRecursion)
+                                ThrowLastCharRecursive(char.ConvertToUtf32(ch, cNext));
 
-                        // Next is a surrogate, add it as surrogate pair, and increment chars
-                        chars++;
-                        bFallingBack = Fallback(ch, cNext, index);
-                        return bFallingBack;
+                            // Next is a surrogate, add it as surrogate pair, and increment chars
+                            chars++;
+                            bFallingBack = Fallback(ch, cNext, index);
+                            return bFallingBack;
+                        }
+                        // Next isn't a low surrogate, just fallback the high surrogate
                     }
-                    // Next isn't a low surrogate, just fallback the high surrogate
                 }
             }
 

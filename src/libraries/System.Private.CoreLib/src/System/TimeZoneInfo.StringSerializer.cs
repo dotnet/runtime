@@ -56,7 +56,7 @@ namespace System
             /// <summary>
             /// Creates the custom serialized string representation of a TimeZoneInfo instance.
             /// </summary>
-            public static unsafe string GetSerializedString(TimeZoneInfo zone)
+            public static string GetSerializedString(TimeZoneInfo zone)
             {
                 var serializedText = new ValueStringBuilder(stackalloc char[InitialCapacityForString]);
 
@@ -457,7 +457,7 @@ namespace System
             /// Also <see cref="_state"/> is set to either <see cref="State.StartOfToken"/> or
             /// <see cref="State.EndOfLine"/> on exit.
             /// </summary>
-            private unsafe string GetNextStringValue()
+            private string GetNextStringValue()
             {
                 // first verify the internal state of the object
                 if (_state == State.EndOfLine)

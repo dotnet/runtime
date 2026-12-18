@@ -173,10 +173,14 @@ namespace System.Reflection
          */
         public static AssemblyName GetAssemblyName(string assemblyFile)
         {
-            return GetAssemblyNameInternal(null, assemblyFile);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetAssemblyNameInternal(null, assemblyFile);
+            }
 
             [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "GetAssemblyName")]
-            static extern AssemblyName GetAssemblyNameInternal(
+            static extern unsafe AssemblyName GetAssemblyNameInternal(
                 [UnsafeAccessorType("System.Reflection.Metadata.MetadataReader, System.Reflection.Metadata")] object? _,
                 string assemblyFile);
         }
@@ -295,7 +299,7 @@ namespace System.Reflection
         }
 
         // This implementation of Escape has been copied from UriHelper from System.Private.Uri and adapted to match AssemblyName's requirements.
-        internal static unsafe string EscapeCodeBase(string? codebase)
+        internal static string EscapeCodeBase(string? codebase)
         {
             if (codebase == null)
                 return string.Empty;

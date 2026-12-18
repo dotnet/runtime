@@ -9,6 +9,6 @@ internal static partial class Interop
     internal static partial class Sys
     {
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_SearchPath_TempDirectory", StringMarshalling = StringMarshalling.Utf8)]
-        internal static partial string SearchPathTempDirectory();
+        internal static unsafe partial string SearchPathTempDirectory();
     }
 }

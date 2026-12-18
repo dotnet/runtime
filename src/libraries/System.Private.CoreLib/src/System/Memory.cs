@@ -359,7 +359,7 @@ namespace System
         /// <exception cref="ArgumentException">
         /// An instance with nonprimitive (non-blittable) members cannot be pinned.
         /// </exception>
-        public unsafe MemoryHandle Pin()
+        public MemoryHandle Pin()
         {
             // Just like the Span property getter, we have special support for a mutable Memory<char>
             // that wraps an immutable String instance. This might happen if a caller creates an

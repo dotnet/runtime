@@ -11,6 +11,6 @@ internal static partial class Interop
         /// Returns the full path to the executable for the current process, resolving symbolic links.
         /// </summary>
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetProcessPath", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
-        internal static partial string? GetProcessPath();
+        internal static unsafe partial string? GetProcessPath();
     }
 }

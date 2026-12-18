@@ -26,69 +26,103 @@ namespace System.Runtime
             // in the class library is not low level enough to be callable when GC statics are not initialized yet.
             // Feel free to restructure once that's not a problem.
 #if DEBUG
-            bool isValid = !pEEType->IsGenericTypeDefinition &&
-                !pEEType->IsInterface &&
-                !pEEType->IsArray &&
-                !pEEType->IsString &&
-                !pEEType->IsPointer &&
-                !pEEType->IsFunctionPointer &&
-                !pEEType->IsByRefLike;
+            bool isValid;
+            // SAFETY: To be audited
+            unsafe
+            {
+                isValid = !pEEType->IsGenericTypeDefinition &&
+                    !pEEType->IsInterface &&
+                    !pEEType->IsArray &&
+                    !pEEType->IsString &&
+                    !pEEType->IsPointer &&
+                    !pEEType->IsFunctionPointer &&
+                    !pEEType->IsByRefLike;
+            }
             if (!isValid)
                 Debug.Assert(false);
 #endif
 
 #if FEATURE_64BIT_ALIGNMENT
-            if (pEEType->RequiresAlign8)
+            if (/* SAFETY: To be audited */ unsafe(pEEType->RequiresAlign8))
             {
-                if (pEEType->IsValueType)
-                    return InternalCalls.RhpNewFastMisalign(pEEType);
-                if (pEEType->IsFinalizable)
-                    return InternalCalls.RhpNewFinalizableAlign8(pEEType);
-                return InternalCalls.RhpNewFastAlign8(pEEType);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (pEEType->IsValueType)
+                        return InternalCalls.RhpNewFastMisalign(pEEType);
+                    if (pEEType->IsFinalizable)
+                        return InternalCalls.RhpNewFinalizableAlign8(pEEType);
+                    return InternalCalls.RhpNewFastAlign8(pEEType);
+                }
             }
             else
 #endif // FEATURE_64BIT_ALIGNMENT
             {
-                if (pEEType->IsFinalizable)
-                    return InternalCalls.RhpNewFinalizable(pEEType);
-                return InternalCalls.RhpNewFast(pEEType);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (pEEType->IsFinalizable)
+                        return InternalCalls.RhpNewFinalizable(pEEType);
+                    return InternalCalls.RhpNewFast(pEEType);
+                }
             }
         }
 
         [RuntimeExport("RhNewArray")]
         public static unsafe object RhNewArray(MethodTable* pEEType, nint length)
         {
-            Debug.Assert(pEEType->IsSzArray);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(pEEType->IsSzArray);
 
 #if FEATURE_64BIT_ALIGNMENT
-            MethodTable* pEEElementType = pEEType->RelatedParameterType;
-            if (pEEElementType->IsValueType && pEEElementType->RequiresAlign8)
-            {
-                return InternalCalls.RhpNewArrayFastAlign8(pEEType, length);
-            }
-            else
+                MethodTable* pEEElementType = pEEType->RelatedParameterType;
+                if (pEEElementType->IsValueType && pEEElementType->RequiresAlign8)
+                {
+                    return InternalCalls.RhpNewArrayFastAlign8(pEEType, length);
+                }
+                else
 #endif // FEATURE_64BIT_ALIGNMENT
-            {
-                return InternalCalls.RhpNewArrayFast(pEEType, length);
+                {
+                    return InternalCalls.RhpNewArrayFast(pEEType, length);
+                }
             }
         }
 
         [RuntimeExport("RhNewVariableSizeObject")]
         public static unsafe object RhNewVariableSizeObject(MethodTable* pEEType, int length)
         {
-            Debug.Assert(pEEType->IsArray || pEEType->IsString);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(pEEType->IsArray || pEEType->IsString);
+            }
 
             object array;
 #if FEATURE_64BIT_ALIGNMENT
-            MethodTable* pEEElementType = pEEType->RelatedParameterType;
-            if (pEEElementType->IsValueType && pEEElementType->RequiresAlign8)
+            MethodTable* pEEElementType;
+            // SAFETY: To be audited
+            unsafe
             {
-                RuntimeImports.RhAllocateNewArray(pEEType, (uint)length, (uint)GC_ALLOC_FLAGS.GC_ALLOC_ALIGN8, &array);
+                pEEElementType = pEEType->RelatedParameterType;
+            }
+            if (/* SAFETY: To be audited */ unsafe(pEEElementType->IsValueType && pEEElementType->RequiresAlign8))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    RuntimeImports.RhAllocateNewArray(pEEType, (uint)length, (uint)GC_ALLOC_FLAGS.GC_ALLOC_ALIGN8, &array);
+                }
             }
             else
 #endif // FEATURE_64BIT_ALIGNMENT
             {
-                RuntimeImports.RhAllocateNewArray(pEEType, (uint)length, (uint)GC_ALLOC_FLAGS.GC_ALLOC_NO_FLAGS, &array);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    RuntimeImports.RhAllocateNewArray(pEEType, (uint)length, (uint)GC_ALLOC_FLAGS.GC_ALLOC_NO_FLAGS, &array);
+                }
             }
 
             if (array == null)
@@ -101,21 +135,29 @@ namespace System.Runtime
         internal static unsafe IntPtr RhGetNewObjectHelper(MethodTable* pEEType)
         {
 #if FEATURE_64BIT_ALIGNMENT
-            if (pEEType->RequiresAlign8)
+            // SAFETY: To be audited
+            unsafe
             {
-                if (pEEType->IsFinalizable)
-                    return (IntPtr)(delegate*<MethodTable*, object>)&InternalCalls.RhpNewFinalizableAlign8;
-                else if (pEEType->IsValueType)            // returns true for enum types as well
-                    return (IntPtr)(delegate*<MethodTable*, object>)&InternalCalls.RhpNewFastMisalign;
-                else
-                    return (IntPtr)(delegate*<MethodTable*, object>)&InternalCalls.RhpNewFastAlign8;
+                if (pEEType->RequiresAlign8)
+                {
+                    if (pEEType->IsFinalizable)
+                        return (IntPtr)(delegate*<MethodTable*, object>)&InternalCalls.RhpNewFinalizableAlign8;
+                    else if (pEEType->IsValueType)            // returns true for enum types as well
+                        return (IntPtr)(delegate*<MethodTable*, object>)&InternalCalls.RhpNewFastMisalign;
+                    else
+                        return (IntPtr)(delegate*<MethodTable*, object>)&InternalCalls.RhpNewFastAlign8;
+                }
             }
 #endif // FEATURE_64BIT_ALIGNMENT
 
-            if (pEEType->IsFinalizable)
-                return (IntPtr)(delegate*<MethodTable*, object>)&InternalCalls.RhpNewFinalizable;
-            else
-                return (IntPtr)(delegate*<MethodTable*, object>)&InternalCalls.RhpNewFast;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (pEEType->IsFinalizable)
+                    return (IntPtr)(delegate*<MethodTable*, object>)&InternalCalls.RhpNewFinalizable;
+                else
+                    return (IntPtr)(delegate*<MethodTable*, object>)&InternalCalls.RhpNewFast;
+            }
         }
 
         public static unsafe object RhBox(MethodTable* pEEType, ref byte data)
@@ -126,43 +168,59 @@ namespace System.Runtime
             ref byte dataAdjustedForNullable = ref data;
 
             // Can box non-ByRefLike value types only (which also implies no finalizers).
-            Debug.Assert(pEEType->IsValueType && !pEEType->IsByRefLike && !pEEType->IsFinalizable);
-
-            // If we're boxing a Nullable<T> then either box the underlying T or return null (if the
-            // nullable's value is empty).
-            if (pEEType->IsNullable)
+            // SAFETY: To be audited
+            unsafe
             {
-                // The boolean which indicates whether the value is null comes first in the Nullable struct.
-                if (data == 0)
-                    return null;
+                Debug.Assert(pEEType->IsValueType && !pEEType->IsByRefLike && !pEEType->IsFinalizable);
 
-                // Switch type we're going to box to the Nullable<T> target type and advance the data pointer
-                // to the value embedded within the nullable.
-                dataAdjustedForNullable = ref Unsafe.Add(ref data, pEEType->NullableValueOffset);
-                pEEType = pEEType->NullableType;
+                // If we're boxing a Nullable<T> then either box the underlying T or return null (if the
+                // nullable's value is empty).
+                if (pEEType->IsNullable)
+                {
+                    // The boolean which indicates whether the value is null comes first in the Nullable struct.
+                    if (data == 0)
+                        return null;
+
+                    // Switch type we're going to box to the Nullable<T> target type and advance the data pointer
+                    // to the value embedded within the nullable.
+                    dataAdjustedForNullable = ref Unsafe.Add(ref data, pEEType->NullableValueOffset);
+                    pEEType = pEEType->NullableType;
+                }
             }
 
             object result;
 #if FEATURE_64BIT_ALIGNMENT
-            if (pEEType->RequiresAlign8)
+            if (/* SAFETY: To be audited */ unsafe(pEEType->RequiresAlign8))
             {
-                result = InternalCalls.RhpNewFastMisalign(pEEType);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = InternalCalls.RhpNewFastMisalign(pEEType);
+                }
             }
             else
 #endif // FEATURE_64BIT_ALIGNMENT
             {
-                result = InternalCalls.RhpNewFast(pEEType);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = InternalCalls.RhpNewFast(pEEType);
+                }
             }
 
             // Copy the unboxed value type data into the new object.
             // Perform any write barriers necessary for embedded reference fields.
-            if (pEEType->ContainsGCPointers)
+            // SAFETY: To be audited
+            unsafe
             {
-                InternalCalls.RhBulkMoveWithWriteBarrier(ref result.GetRawData(), ref dataAdjustedForNullable, pEEType->ValueTypeSize);
-            }
-            else
-            {
-                Unsafe.CopyBlock(ref result.GetRawData(), ref dataAdjustedForNullable, pEEType->ValueTypeSize);
+                if (pEEType->ContainsGCPointers)
+                {
+                    InternalCalls.RhBulkMoveWithWriteBarrier(ref result.GetRawData(), ref dataAdjustedForNullable, pEEType->ValueTypeSize);
+                }
+                else
+                {
+                    Unsafe.CopyBlock(ref result.GetRawData(), ref dataAdjustedForNullable, pEEType->ValueTypeSize);
+                }
             }
 
             return result;
@@ -171,13 +229,17 @@ namespace System.Runtime
         [RuntimeExport("RhBoxAny")]
         public static unsafe object RhBoxAny(ref byte data, MethodTable* pEEType)
         {
-            if (pEEType->IsValueType)
+            // SAFETY: To be audited
+            unsafe
             {
-                return RhBox(pEEType, ref data);
-            }
-            else
-            {
-                return Unsafe.As<byte, object>(ref data);
+                if (pEEType->IsValueType)
+                {
+                    return RhBox(pEEType, ref data);
+                }
+                else
+                {
+                    return Unsafe.As<byte, object>(ref data);
+                }
             }
         }
 
@@ -186,23 +248,27 @@ namespace System.Runtime
             if (pEEType == ptrUnboxToEEType)
                 return true;
 
-            if (pEEType->ElementType == ptrUnboxToEEType->ElementType)
+            // SAFETY: To be audited
+            unsafe
             {
-                // Enum's and primitive types should pass the UnboxAny exception cases
-                // if they have an exactly matching cor element type.
-                switch (ptrUnboxToEEType->ElementType)
+                if (pEEType->ElementType == ptrUnboxToEEType->ElementType)
                 {
-                    case EETypeElementType.Byte:
-                    case EETypeElementType.SByte:
-                    case EETypeElementType.Int16:
-                    case EETypeElementType.UInt16:
-                    case EETypeElementType.Int32:
-                    case EETypeElementType.UInt32:
-                    case EETypeElementType.Int64:
-                    case EETypeElementType.UInt64:
-                    case EETypeElementType.IntPtr:
-                    case EETypeElementType.UIntPtr:
-                        return true;
+                    // Enum's and primitive types should pass the UnboxAny exception cases
+                    // if they have an exactly matching cor element type.
+                    switch (ptrUnboxToEEType->ElementType)
+                    {
+                        case EETypeElementType.Byte:
+                        case EETypeElementType.SByte:
+                        case EETypeElementType.Int16:
+                        case EETypeElementType.UInt16:
+                        case EETypeElementType.Int32:
+                        case EETypeElementType.UInt32:
+                        case EETypeElementType.Int64:
+                        case EETypeElementType.UInt64:
+                        case EETypeElementType.IntPtr:
+                        case EETypeElementType.UIntPtr:
+                            return true;
+                    }
                 }
             }
 
@@ -214,30 +280,42 @@ namespace System.Runtime
         //
         public static unsafe ref byte RhUnbox2(MethodTable* pUnboxToEEType, object obj)
         {
-            if ((obj == null) || !UnboxAnyTypeCompare(obj.GetMethodTable(), pUnboxToEEType))
+            // SAFETY: To be audited
+            unsafe
             {
-                ExceptionIDs exID = obj == null ? ExceptionIDs.NullReference : ExceptionIDs.InvalidCast;
-                throw pUnboxToEEType->GetClasslibException(exID);
+                if ((obj == null) || !UnboxAnyTypeCompare(obj.GetMethodTable(), pUnboxToEEType))
+                {
+                    ExceptionIDs exID = obj == null ? ExceptionIDs.NullReference : ExceptionIDs.InvalidCast;
+                    throw pUnboxToEEType->GetClasslibException(exID);
+                }
             }
             return ref obj.GetRawData();
         }
 
         public static unsafe void RhUnboxNullable(ref byte data, MethodTable* pUnboxToEEType, object obj)
         {
-            if (obj != null && obj.GetMethodTable() != pUnboxToEEType->NullableType)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw pUnboxToEEType->GetClasslibException(ExceptionIDs.InvalidCast);
+                if (obj != null && obj.GetMethodTable() != pUnboxToEEType->NullableType)
+                {
+                    throw pUnboxToEEType->GetClasslibException(ExceptionIDs.InvalidCast);
+                }
+                RhUnbox(obj, ref data, pUnboxToEEType);
             }
-            RhUnbox(obj, ref data, pUnboxToEEType);
         }
 
         public static unsafe void RhUnboxTypeTest(MethodTable* pType, MethodTable* pBoxType)
         {
-            Debug.Assert(pType->IsValueType);
-
-            if (!UnboxAnyTypeCompare(pType, pBoxType))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw pType->GetClasslibException(ExceptionIDs.InvalidCast);
+                Debug.Assert(pType->IsValueType);
+
+                if (!UnboxAnyTypeCompare(pType, pBoxType))
+                {
+                    throw pType->GetClasslibException(ExceptionIDs.InvalidCast);
+                }
             }
         }
 
@@ -247,55 +325,74 @@ namespace System.Runtime
             // When unboxing to a Nullable the input object may be null.
             if (obj == null)
             {
-                Debug.Assert(pUnboxToEEType != null && pUnboxToEEType->IsNullable);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(pUnboxToEEType != null && pUnboxToEEType->IsNullable);
 
-                // Set HasValue to false and clear the value (in case there were GC references we wish to stop reporting).
-                InternalCalls.RhpGcSafeZeroMemory(
-                    ref data,
-                    pUnboxToEEType->ValueTypeSize);
+                    // Set HasValue to false and clear the value (in case there were GC references we wish to stop reporting).
+                    InternalCalls.RhpGcSafeZeroMemory(
+                        ref data,
+                        pUnboxToEEType->ValueTypeSize);
+                }
 
                 return;
             }
 
-            MethodTable* pEEType = obj.GetMethodTable();
-
-            // Can unbox value types only.
-            Debug.Assert(pEEType->IsValueType);
-
-            // A special case is that we can unbox a value type T into a Nullable<T>. It's the only case where
-            // pUnboxToEEType is useful.
-            Debug.Assert((pUnboxToEEType == null) || UnboxAnyTypeCompare(pEEType, pUnboxToEEType) || pUnboxToEEType->IsNullable);
-            if (pUnboxToEEType != null && pUnboxToEEType->IsNullable)
+            MethodTable* pEEType;
+            // SAFETY: To be audited
+            unsafe
             {
-                Debug.Assert(pUnboxToEEType->NullableType == pEEType);
+                pEEType = obj.GetMethodTable();
 
-                // Set the first field of the Nullable to true to indicate the value is present.
-                Unsafe.As<byte, bool>(ref data) = true;
+                // Can unbox value types only.
+                Debug.Assert(pEEType->IsValueType);
 
-                // Adjust the data pointer so that it points at the value field in the Nullable.
-                data = ref Unsafe.Add(ref data, pUnboxToEEType->NullableValueOffset);
+                // A special case is that we can unbox a value type T into a Nullable<T>. It's the only case where
+                // pUnboxToEEType is useful.
+                Debug.Assert((pUnboxToEEType == null) || UnboxAnyTypeCompare(pEEType, pUnboxToEEType) || pUnboxToEEType->IsNullable);
+                if (pUnboxToEEType != null && pUnboxToEEType->IsNullable)
+                {
+                    Debug.Assert(pUnboxToEEType->NullableType == pEEType);
+
+                    // Set the first field of the Nullable to true to indicate the value is present.
+                    Unsafe.As<byte, bool>(ref data) = true;
+
+                    // Adjust the data pointer so that it points at the value field in the Nullable.
+                    data = ref Unsafe.Add(ref data, pUnboxToEEType->NullableValueOffset);
+                }
             }
 
             ref byte fields = ref obj.GetRawData();
 
-            if (pEEType->ContainsGCPointers)
+            // SAFETY: To be audited
+            unsafe
             {
-                // Copy the boxed fields into the new location in a GC safe manner
-                InternalCalls.RhBulkMoveWithWriteBarrier(ref data, ref fields, pEEType->ValueTypeSize);
-            }
-            else
-            {
-                // Copy the boxed fields into the new location.
-                Unsafe.CopyBlock(ref data, ref fields, pEEType->ValueTypeSize);
+                if (pEEType->ContainsGCPointers)
+                {
+                    // Copy the boxed fields into the new location in a GC safe manner
+                    InternalCalls.RhBulkMoveWithWriteBarrier(ref data, ref fields, pEEType->ValueTypeSize);
+                }
+                else
+                {
+                    // Copy the boxed fields into the new location.
+                    Unsafe.CopyBlock(ref data, ref fields, pEEType->ValueTypeSize);
+                }
             }
         }
 
         [RuntimeExport("RhGetCurrentThreadStackTrace")]
         [MethodImpl(MethodImplOptions.NoInlining)] // Ensures that the RhGetCurrentThreadStackTrace frame is always present
-        public static unsafe int RhGetCurrentThreadStackTrace(IntPtr[] outputBuffer)
+        public static int RhGetCurrentThreadStackTrace(IntPtr[] outputBuffer)
         {
             fixed (IntPtr* pOutputBuffer = outputBuffer)
-                return RhpGetCurrentThreadStackTrace(pOutputBuffer, (uint)((outputBuffer != null) ? outputBuffer.Length : 0), new UIntPtr(&pOutputBuffer));
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return RhpGetCurrentThreadStackTrace(pOutputBuffer, (uint)((outputBuffer != null) ? outputBuffer.Length : 0), new UIntPtr(&pOutputBuffer));
+                }
+            }
         }
 
 #pragma warning disable SYSLIB1054 // Use DllImport here instead of LibraryImport because this file is used by Test.CoreLib.
@@ -323,7 +420,12 @@ namespace System.Runtime
 
             StackFrameIterator frameIter = default;
 
-            bool isValid = frameIter.Init(null);
+            bool isValid;
+            // SAFETY: To be audited
+            unsafe
+            {
+                isValid = frameIter.Init(null);
+            }
             Debug.Assert(isValid, "Missing RhGetCurrentThreadStackTrace frame");
 
             // Note that the while loop will skip RhGetCurrentThreadStackTrace frame
@@ -333,7 +435,13 @@ namespace System.Runtime
                     continue;
 
                 if (nFrames < outputBufferLength)
-                    pOutputBuffer[nFrames] = new IntPtr(frameIter.ControlPC);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pOutputBuffer[nFrames] = new IntPtr(frameIter.ControlPC);
+                    }
+                }
                 else
                     success = false;
 

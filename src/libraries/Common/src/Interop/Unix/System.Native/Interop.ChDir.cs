@@ -8,6 +8,6 @@ internal static partial class Interop
     internal static partial class Sys
     {
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_ChDir", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
-        internal static partial int ChDir(string path);
+        internal static unsafe partial int ChDir(string path);
     }
 }

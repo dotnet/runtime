@@ -25,11 +25,15 @@ namespace System
 
             // If we didn't get one, or if we got one but we're not supposed to verify it,
             // or if we're supposed to verify it and it passes verification, return the path.
-            if (path.Length == 0 ||
-                option == SpecialFolderOption.DoNotVerify ||
-                Interop.Sys.Access(path, Interop.Sys.AccessMode.R_OK) == 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                return path;
+                if (path.Length == 0 ||
+                    option == SpecialFolderOption.DoNotVerify ||
+                    Interop.Sys.Access(path, Interop.Sys.AccessMode.R_OK) == 0)
+                {
+                    return path;
+                }
             }
 
             // Failed verification.  If None, then we're supposed to return an empty string.
@@ -97,24 +101,52 @@ namespace System
 #if TARGET_OSX
                 case SpecialFolder.Desktop:
                 case SpecialFolder.DesktopDirectory:
-                    return Interop.Sys.SearchPath(NSSearchPathDirectory.NSDesktopDirectory);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Sys.SearchPath(NSSearchPathDirectory.NSDesktopDirectory);
+                    }
                 case SpecialFolder.ApplicationData:
                 case SpecialFolder.LocalApplicationData:
-                    return Interop.Sys.SearchPath(NSSearchPathDirectory.NSApplicationSupportDirectory);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Sys.SearchPath(NSSearchPathDirectory.NSApplicationSupportDirectory);
+                    }
                 case SpecialFolder.MyDocuments: // same value as Personal
-                    return Interop.Sys.SearchPath(NSSearchPathDirectory.NSDocumentDirectory);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Sys.SearchPath(NSSearchPathDirectory.NSDocumentDirectory);
+                    }
                 case SpecialFolder.MyMusic:
-                    return Interop.Sys.SearchPath(NSSearchPathDirectory.NSMusicDirectory);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Sys.SearchPath(NSSearchPathDirectory.NSMusicDirectory);
+                    }
                 case SpecialFolder.MyVideos:
-                    return Interop.Sys.SearchPath(NSSearchPathDirectory.NSMoviesDirectory);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Sys.SearchPath(NSSearchPathDirectory.NSMoviesDirectory);
+                    }
                 case SpecialFolder.MyPictures:
-                    return Interop.Sys.SearchPath(NSSearchPathDirectory.NSPicturesDirectory);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Sys.SearchPath(NSSearchPathDirectory.NSPicturesDirectory);
+                    }
                 case SpecialFolder.Fonts:
                     return Path.Combine(home, "Library", "Fonts");
                 case SpecialFolder.Favorites:
                     return Path.Combine(home, "Library", "Favorites");
                 case SpecialFolder.InternetCache:
-                    return Interop.Sys.SearchPath(NSSearchPathDirectory.NSCachesDirectory);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Sys.SearchPath(NSSearchPathDirectory.NSCachesDirectory);
+                    }
 #else
                 case SpecialFolder.Desktop:
                 case SpecialFolder.DesktopDirectory:
@@ -182,66 +214,70 @@ namespace System
             // For simplicity, we don't currently do that.  We can add it if/when necessary.
 
             string userDirsPath = Path.Combine(GetXdgConfig(homeDir), "user-dirs.dirs");
-            if (Interop.Sys.Access(userDirsPath, Interop.Sys.AccessMode.R_OK) == 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                try
+                if (Interop.Sys.Access(userDirsPath, Interop.Sys.AccessMode.R_OK) == 0)
                 {
-                    using (var reader = new StreamReader(userDirsPath))
+                    try
                     {
-                        string? line;
-                        while ((line = reader.ReadLine()) != null)
+                        using (var reader = new StreamReader(userDirsPath))
                         {
-                            // Example lines:
-                            // XDG_DESKTOP_DIR="$HOME/Desktop"
-                            // XDG_PICTURES_DIR = "/absolute/path"
-
-                            // Skip past whitespace at beginning of line
-                            int pos = 0;
-                            SkipWhitespace(line, ref pos);
-                            if (pos >= line.Length) continue;
-
-                            // Skip past requested key name
-                            if (!line.AsSpan(pos).StartsWith(key, StringComparison.Ordinal)) continue;
-                            pos += key.Length;
-
-                            // Skip past whitespace and past '='
-                            SkipWhitespace(line, ref pos);
-                            if (pos >= line.Length - 4 || line[pos] != '=') continue; // 4 for ="" and at least one char between quotes
-                            pos++; // skip past '='
-
-                            // Skip past whitespace and past first quote
-                            SkipWhitespace(line, ref pos);
-                            if (pos >= line.Length - 3 || line[pos] != '"') continue; // 3 for "" and at least one char between quotes
-                            pos++; // skip past opening '"'
-
-                            // Skip past relative prefix if one exists
-                            bool relativeToHome = false;
-                            const string RelativeToHomePrefix = "$HOME/";
-                            if (line.AsSpan(pos).StartsWith(RelativeToHomePrefix, StringComparison.Ordinal))
+                            string? line;
+                            while ((line = reader.ReadLine()) != null)
                             {
-                                relativeToHome = true;
-                                pos += RelativeToHomePrefix.Length;
-                            }
-                            else if (line[pos] != '/') // if not relative to home, must be absolute path
-                            {
-                                continue;
-                            }
+                                // Example lines:
+                                // XDG_DESKTOP_DIR="$HOME/Desktop"
+                                // XDG_PICTURES_DIR = "/absolute/path"
 
-                            // Find end of path
-                            int endPos = line.IndexOf('"', pos);
-                            if (endPos <= pos) continue;
+                                // Skip past whitespace at beginning of line
+                                int pos = 0;
+                                SkipWhitespace(line, ref pos);
+                                if (pos >= line.Length) continue;
 
-                            // Got what we need.  Now extract it.
-                            return relativeToHome ?
-                                Path.Join(homeDir, line.AsSpan(pos, endPos - pos)) :
-                                line.Substring(pos, endPos - pos);
+                                // Skip past requested key name
+                                if (!line.AsSpan(pos).StartsWith(key, StringComparison.Ordinal)) continue;
+                                pos += key.Length;
+
+                                // Skip past whitespace and past '='
+                                SkipWhitespace(line, ref pos);
+                                if (pos >= line.Length - 4 || line[pos] != '=') continue; // 4 for ="" and at least one char between quotes
+                                pos++; // skip past '='
+
+                                // Skip past whitespace and past first quote
+                                SkipWhitespace(line, ref pos);
+                                if (pos >= line.Length - 3 || line[pos] != '"') continue; // 3 for "" and at least one char between quotes
+                                pos++; // skip past opening '"'
+
+                                // Skip past relative prefix if one exists
+                                bool relativeToHome = false;
+                                const string RelativeToHomePrefix = "$HOME/";
+                                if (line.AsSpan(pos).StartsWith(RelativeToHomePrefix, StringComparison.Ordinal))
+                                {
+                                    relativeToHome = true;
+                                    pos += RelativeToHomePrefix.Length;
+                                }
+                                else if (line[pos] != '/') // if not relative to home, must be absolute path
+                                {
+                                    continue;
+                                }
+
+                                // Find end of path
+                                int endPos = line.IndexOf('"', pos);
+                                if (endPos <= pos) continue;
+
+                                // Got what we need.  Now extract it.
+                                return relativeToHome ?
+                                    Path.Join(homeDir, line.AsSpan(pos, endPos - pos)) :
+                                    line.Substring(pos, endPos - pos);
+                            }
                         }
                     }
-                }
-                catch (Exception exc)
-                {
-                    // assembly not found, file not found, errors reading file, etc. Just eat everything.
-                    Debug.Fail($"Failed reading {userDirsPath}: {exc}");
+                    catch (Exception exc)
+                    {
+                        // assembly not found, file not found, errors reading file, etc. Just eat everything.
+                        Debug.Fail($"Failed reading {userDirsPath}: {exc}");
+                    }
                 }
             }
 

@@ -69,7 +69,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace System.Runtime.InteropServices
 {
-    public abstract unsafe class SafeBuffer : SafeHandleZeroOrMinusOneIsInvalid
+    public abstract class SafeBuffer : SafeHandleZeroOrMinusOneIsInvalid
     {
         private nuint _numBytes;
 
@@ -147,7 +147,7 @@ namespace System.Runtime.InteropServices
         /// the pointer from within the SafeBuffer.  You must set
         /// pointer to null before calling this method.</param>
         [CLSCompliant(false)]
-        public void AcquirePointer(ref byte* pointer)
+        public unsafe void AcquirePointer(ref byte* pointer)
         {
             if (_numBytes == Uninitialized)
                 throw NotInitialized();
@@ -185,14 +185,22 @@ namespace System.Runtime.InteropServices
 
             uint sizeofT = SizeOf<T>();
             byte* ptr = (byte*)handle + byteOffset;
-            SpaceCheck(ptr, sizeofT);
+            // SAFETY: To be audited
+            unsafe
+            {
+                SpaceCheck(ptr, sizeofT);
+            }
 
             bool mustCallRelease = false;
             try
             {
                 DangerousAddRef(ref mustCallRelease);
 
-                return Unsafe.ReadUnaligned<T>(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Unsafe.ReadUnaligned<T>(ptr);
+                }
             }
             finally
             {
@@ -236,7 +244,11 @@ namespace System.Runtime.InteropServices
 
             uint alignedSizeofT = AlignedSizeOf<T>();
             byte* ptr = (byte*)handle + byteOffset;
-            SpaceCheck(ptr, checked((nuint)(alignedSizeofT * buffer.Length)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                SpaceCheck(ptr, checked((nuint)(alignedSizeofT * buffer.Length)));
+            }
 
             bool mustCallRelease = false;
             try
@@ -246,7 +258,11 @@ namespace System.Runtime.InteropServices
                 ref T structure = ref MemoryMarshal.GetReference(buffer);
                 for (int i = 0; i < buffer.Length; i++)
                 {
-                    Unsafe.Add(ref structure, (nint)(uint)i) = Unsafe.ReadUnaligned<T>(ptr + alignedSizeofT * (uint)i);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Unsafe.Add(ref structure, (nint)(uint)i) = Unsafe.ReadUnaligned<T>(ptr + alignedSizeofT * (uint)i);
+                    }
                 }
             }
             finally
@@ -272,14 +288,22 @@ namespace System.Runtime.InteropServices
 
             uint sizeofT = SizeOf<T>();
             byte* ptr = (byte*)handle + byteOffset;
-            SpaceCheck(ptr, sizeofT);
+            // SAFETY: To be audited
+            unsafe
+            {
+                SpaceCheck(ptr, sizeofT);
+            }
 
             bool mustCallRelease = false;
             try
             {
                 DangerousAddRef(ref mustCallRelease);
 
-                Unsafe.WriteUnaligned(ptr, value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Unsafe.WriteUnaligned(ptr, value);
+                }
             }
             finally
             {
@@ -325,7 +349,11 @@ namespace System.Runtime.InteropServices
 
             uint alignedSizeofT = AlignedSizeOf<T>();
             byte* ptr = (byte*)handle + byteOffset;
-            SpaceCheck(ptr, checked((nuint)(alignedSizeofT * data.Length)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                SpaceCheck(ptr, checked((nuint)(alignedSizeofT * data.Length)));
+            }
 
             bool mustCallRelease = false;
             try
@@ -335,7 +363,11 @@ namespace System.Runtime.InteropServices
                 ref T structure = ref MemoryMarshal.GetReference(data);
                 for (int i = 0; i < data.Length; i++)
                 {
-                    Unsafe.WriteUnaligned(ptr + alignedSizeofT * (uint)i, Unsafe.Add(ref structure, (nint)(uint)i));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Unsafe.WriteUnaligned(ptr + alignedSizeofT * (uint)i, Unsafe.Add(ref structure, (nint)(uint)i));
+                    }
                 }
             }
             finally
@@ -363,7 +395,7 @@ namespace System.Runtime.InteropServices
         /* No indexer.  The perf would be misleadingly bad.  People should use
          * AcquirePointer and ReleasePointer instead.  */
 
-        private void SpaceCheck(byte* ptr, nuint sizeInBytes)
+        private unsafe void SpaceCheck(byte* ptr, nuint sizeInBytes)
         {
             if (_numBytes < sizeInBytes)
                 NotEnoughRoom();

@@ -7,7 +7,13 @@ namespace System.Diagnostics.Tracing
     {
         private static Interop.Sys.ProcessCpuInformation s_cpuInfo;
 
-        internal static double GetCpuUsage() =>
-            Interop.Sys.GetCpuUtilization(ref s_cpuInfo) / Environment.ProcessorCount;
+        internal static double GetCpuUsage()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Sys.GetCpuUtilization(ref s_cpuInfo) / Environment.ProcessorCount;
+            }
+        }
     }
 }

@@ -81,12 +81,16 @@ internal static partial class Interop
             internal SYSTEMTIME DaylightDate;
             internal int DaylightBias;
 
-            internal unsafe TIME_ZONE_INFORMATION(in TIME_DYNAMIC_ZONE_INFORMATION dtzi)
+            internal TIME_ZONE_INFORMATION(in TIME_DYNAMIC_ZONE_INFORMATION dtzi)
             {
                 // The start of TIME_DYNAMIC_ZONE_INFORMATION has identical layout as TIME_ZONE_INFORMATION
-                fixed (TIME_ZONE_INFORMATION* pTo = &this)
-                fixed (TIME_DYNAMIC_ZONE_INFORMATION* pFrom = &dtzi)
-                    *pTo = *(TIME_ZONE_INFORMATION*)pFrom;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    fixed (TIME_ZONE_INFORMATION* pTo = &this)
+                    fixed (TIME_DYNAMIC_ZONE_INFORMATION* pFrom = &dtzi)
+                        *pTo = *(TIME_ZONE_INFORMATION*)pFrom;
+                }
             }
 
             internal string GetStandardName()
@@ -108,10 +112,10 @@ internal static partial class Interop
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, SetLastError = true)]
-        internal static partial uint GetDynamicTimeZoneInformation(out TIME_DYNAMIC_ZONE_INFORMATION pTimeZoneInformation);
+        internal static unsafe partial uint GetDynamicTimeZoneInformation(out TIME_DYNAMIC_ZONE_INFORMATION pTimeZoneInformation);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, SetLastError = true)]
-        internal static partial uint GetTimeZoneInformation(out TIME_ZONE_INFORMATION lpTimeZoneInformation);
+        internal static unsafe partial uint GetTimeZoneInformation(out TIME_ZONE_INFORMATION lpTimeZoneInformation);
     }
 }

@@ -455,7 +455,7 @@ namespace System.Collections.Generic
             }
         }
 
-        private static unsafe int PickPivotAndPartition(Span<T> keys)
+        private static int PickPivotAndPartition(Span<T> keys)
         {
             Debug.Assert(keys.Length >= Array.IntrosortSizeThreshold);
 

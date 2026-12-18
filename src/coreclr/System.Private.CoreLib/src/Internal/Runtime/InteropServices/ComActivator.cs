@@ -82,7 +82,7 @@ namespace Internal.Runtime.InteropServices
         public string TypeName;
         public IntPtr LoadContext;
 
-        public static unsafe ComActivationContext Create(ref ComActivationContextInternal cxtInt, IntPtr loadContext)
+        public static ComActivationContext Create(ref ComActivationContextInternal cxtInt, IntPtr loadContext)
         {
             if (!Marshal.IsBuiltInComSupported)
             {
@@ -243,7 +243,11 @@ namespace Internal.Runtime.InteropServices
                 throw new NotSupportedException(SR.NotSupported_COM);
 
 #pragma warning disable IL2026 // suppressed in ILLink.Suppressions.LibraryBuild.xml
-            return GetClassFactoryForTypeImpl(pCxtInt, ComponentLoadContextManager.IsolatedContext);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetClassFactoryForTypeImpl(pCxtInt, ComponentLoadContextManager.IsolatedContext);
+            }
 #pragma warning restore IL2026
         }
 
@@ -258,28 +262,43 @@ namespace Internal.Runtime.InteropServices
             if (!Marshal.IsBuiltInComSupported)
                 throw new NotSupportedException(SR.NotSupported_COM);
 
-            return GetClassFactoryForTypeLocal(pCxtInt, loadContext);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetClassFactoryForTypeLocal(pCxtInt, loadContext);
+            }
 
             // Use a local function for a targeted suppression of the requires unreferenced code warning
             [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
                 Justification = "The same feature switch applies to GetClassFactoryForTypeInternal and this function. We rely on the warning from GetClassFactoryForTypeInternal.")]
-            static int GetClassFactoryForTypeLocal(ComActivationContextInternal* pCxtInt, IntPtr loadContext) => GetClassFactoryForTypeImpl(pCxtInt, loadContext);
+            static unsafe int GetClassFactoryForTypeLocal(ComActivationContextInternal* pCxtInt, IntPtr loadContext)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetClassFactoryForTypeImpl(pCxtInt, loadContext);
+                }
+            }
         }
 
         [RequiresUnreferencedCode("Built-in COM support is not trim compatible", Url = "https://aka.ms/dotnet-illink/com")]
         private static unsafe int GetClassFactoryForTypeImpl(ComActivationContextInternal* pCxtInt, IntPtr loadContext)
         {
-            ref ComActivationContextInternal cxtInt = ref *pCxtInt;
-            try
+            // SAFETY: To be audited
+            unsafe
             {
-                var cxt = ComActivationContext.Create(ref cxtInt, loadContext);
-                object cf = GetClassFactoryForType(cxt);
-                IntPtr nativeIUnknown = Marshal.GetIUnknownForObject(cf);
-                Marshal.WriteIntPtr(cxtInt.ClassFactoryDest, nativeIUnknown);
-            }
-            catch (Exception e)
-            {
-                return e.HResult;
+                ref ComActivationContextInternal cxtInt = ref *pCxtInt;
+                try
+                {
+                    var cxt = ComActivationContext.Create(ref cxtInt, loadContext);
+                    object cf = GetClassFactoryForType(cxt);
+                    IntPtr nativeIUnknown = Marshal.GetIUnknownForObject(cf);
+                    Marshal.WriteIntPtr(cxtInt.ClassFactoryDest, nativeIUnknown);
+                }
+                catch (Exception e)
+                {
+                    return e.HResult;
+                }
             }
 
             return 0;
@@ -295,7 +314,11 @@ namespace Internal.Runtime.InteropServices
             if (!Marshal.IsBuiltInComSupported)
                 throw new NotSupportedException(SR.NotSupported_COM);
 
-            return RegisterClassForTypeImpl(pCxtInt, ComponentLoadContextManager.IsolatedContext);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RegisterClassForTypeImpl(pCxtInt, ComponentLoadContextManager.IsolatedContext);
+            }
         }
 
         /// <summary>
@@ -309,26 +332,34 @@ namespace Internal.Runtime.InteropServices
             if (!Marshal.IsBuiltInComSupported)
                 throw new NotSupportedException(SR.NotSupported_COM);
 
-            return RegisterClassForTypeImpl(pCxtInt, loadContext);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RegisterClassForTypeImpl(pCxtInt, loadContext);
+            }
         }
 
         private static unsafe int RegisterClassForTypeImpl(ComActivationContextInternal* pCxtInt, IntPtr loadContext)
         {
-            ref ComActivationContextInternal cxtInt = ref *pCxtInt;
-            if (cxtInt.InterfaceId != Guid.Empty
-                || cxtInt.ClassFactoryDest != IntPtr.Zero)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new ArgumentException(null, nameof(pCxtInt));
-            }
+                ref ComActivationContextInternal cxtInt = ref *pCxtInt;
+                if (cxtInt.InterfaceId != Guid.Empty
+                    || cxtInt.ClassFactoryDest != IntPtr.Zero)
+                {
+                    throw new ArgumentException(null, nameof(pCxtInt));
+                }
 
-            try
-            {
-                var cxt = ComActivationContext.Create(ref cxtInt, loadContext);
-                ClassRegistrationScenarioForTypeLocal(cxt, register: true);
-            }
-            catch (Exception e)
-            {
-                return e.HResult;
+                try
+                {
+                    var cxt = ComActivationContext.Create(ref cxtInt, loadContext);
+                    ClassRegistrationScenarioForTypeLocal(cxt, register: true);
+                }
+                catch (Exception e)
+                {
+                    return e.HResult;
+                }
             }
 
             return 0;
@@ -348,7 +379,11 @@ namespace Internal.Runtime.InteropServices
             if (!Marshal.IsBuiltInComSupported)
                 throw new NotSupportedException(SR.NotSupported_COM);
 
-            return UnregisterClassForTypeImpl(pCxtInt, ComponentLoadContextManager.IsolatedContext);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return UnregisterClassForTypeImpl(pCxtInt, ComponentLoadContextManager.IsolatedContext);
+            }
         }
 
         /// <summary>
@@ -362,26 +397,34 @@ namespace Internal.Runtime.InteropServices
             if (!Marshal.IsBuiltInComSupported)
                 throw new NotSupportedException(SR.NotSupported_COM);
 
-            return UnregisterClassForTypeImpl(pCxtInt, loadContext);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return UnregisterClassForTypeImpl(pCxtInt, loadContext);
+            }
         }
 
         private static unsafe int UnregisterClassForTypeImpl(ComActivationContextInternal* pCxtInt, IntPtr loadContext)
         {
-            ref ComActivationContextInternal cxtInt = ref *pCxtInt;
-            if (cxtInt.InterfaceId != Guid.Empty
-                || cxtInt.ClassFactoryDest != IntPtr.Zero)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new ArgumentException(null, nameof(pCxtInt));
-            }
+                ref ComActivationContextInternal cxtInt = ref *pCxtInt;
+                if (cxtInt.InterfaceId != Guid.Empty
+                    || cxtInt.ClassFactoryDest != IntPtr.Zero)
+                {
+                    throw new ArgumentException(null, nameof(pCxtInt));
+                }
 
-            try
-            {
-                var cxt = ComActivationContext.Create(ref cxtInt, loadContext);
-                ClassRegistrationScenarioForTypeLocal(cxt, register: false);
-            }
-            catch (Exception e)
-            {
-                return e.HResult;
+                try
+                {
+                    var cxt = ComActivationContext.Create(ref cxtInt, loadContext);
+                    ClassRegistrationScenarioForTypeLocal(cxt, register: false);
+                }
+                catch (Exception e)
+                {
+                    return e.HResult;
+                }
             }
 
             return 0;
@@ -661,21 +704,21 @@ namespace Internal.Runtime.InteropServices
         }
 
         [UnsafeAccessor(UnsafeAccessorKind.Method)]
-        private static extern void SetSavedLicenseKey(
+        private static extern unsafe void SetSavedLicenseKey(
             [UnsafeAccessorType(LicenseContextTypeName)] object licContext,
             Type type,
             string key);
 
         [UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Manually validated that the annotations are kept in sync.")]
         [UnsafeAccessor(UnsafeAccessorKind.StaticMethod)]
-        private static extern object? CreateWithContext(
+        private static extern unsafe object? CreateWithContext(
             [UnsafeAccessorType(LicenseManagerTypeName)] object? licManager,
             [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type type,
             [UnsafeAccessorType(LicenseContextTypeName)] object licContext
         );
 
         [UnsafeAccessor(UnsafeAccessorKind.StaticMethod)]
-        private static extern bool ValidateAndRetrieveLicenseDetails(
+        private static extern unsafe bool ValidateAndRetrieveLicenseDetails(
             [UnsafeAccessorType(LicenseInteropHelperTypeName)] object? licInteropHelper,
             [UnsafeAccessorType(LicenseContextTypeName)] object? licContext,
             Type type,
@@ -684,7 +727,7 @@ namespace Internal.Runtime.InteropServices
 
         [UnsafeAccessor(UnsafeAccessorKind.StaticMethod)]
         [return: UnsafeAccessorType(LicenseContextTypeName)]
-        private static extern object GetCurrentContextInfo(
+        private static extern unsafe object GetCurrentContextInfo(
             [UnsafeAccessorType(LicenseInteropHelperTypeName)] object? licInteropHelper,
             Type type,
             out bool isDesignTime,
@@ -692,23 +735,23 @@ namespace Internal.Runtime.InteropServices
 
         [UnsafeAccessor(UnsafeAccessorKind.StaticMethod)]
         [return: UnsafeAccessorType(CLRLicenseContextTypeName)]
-        private static extern object CreateDesignContext(
+        private static extern unsafe object CreateDesignContext(
             [UnsafeAccessorType(CLRLicenseContextTypeName)] object? context,
             Type type);
 
         [UnsafeAccessor(UnsafeAccessorKind.StaticMethod)]
         [return: UnsafeAccessorType(CLRLicenseContextTypeName)]
-        private static extern object CreateRuntimeContext(
+        private static extern unsafe object CreateRuntimeContext(
             [UnsafeAccessorType(CLRLicenseContextTypeName)] object? context,
             Type type,
             string? key);
 
         [UnsafeAccessor(UnsafeAccessorKind.Constructor)]
         [return:UnsafeAccessorType(LicInfoHelperLicenseContextTypeName)]
-        private static extern object CreateLicInfoHelperLicenseContext();
+        private static extern unsafe object CreateLicInfoHelperLicenseContext();
 
         [UnsafeAccessor(UnsafeAccessorKind.Method)]
-        private static extern bool Contains(
+        private static extern unsafe bool Contains(
             [UnsafeAccessorType(LicInfoHelperLicenseContextTypeName)] object? licInfoHelperContext,
             string assemblyName);
 
@@ -735,8 +778,15 @@ namespace Internal.Runtime.InteropServices
             runtimeKeyAvail = false;
             licVerified = false;
 
-            object licContext = CreateLicInfoHelperLicenseContext();
-            bool isValid = ValidateAndRetrieveLicenseDetails(null, licContext, type, out object? license, out _);
+            object licContext;
+            object? license;
+            bool isValid;
+            // SAFETY: To be audited
+            unsafe
+            {
+                licContext = CreateLicInfoHelperLicenseContext();
+                isValid = ValidateAndRetrieveLicenseDetails(null, licContext, type, out license, out _);
+            }
             if (!isValid)
             {
                 return;
@@ -753,7 +803,11 @@ namespace Internal.Runtime.InteropServices
                 licVerified = true;
             }
 
-            runtimeKeyAvail = Contains(licContext, type.AssemblyQualifiedName!);
+            // SAFETY: To be audited
+            unsafe
+            {
+                runtimeKeyAvail = Contains(licContext, type.AssemblyQualifiedName!);
+            }
         }
 
         // The CLR invokes this whenever a COM client invokes
@@ -767,9 +821,15 @@ namespace Internal.Runtime.InteropServices
             // like LicFileLicenseProvider that don't require the
             // instance to grant a key.
 
-            if (!ValidateAndRetrieveLicenseDetails(null, null, type, out object? license, out string? licenseKey))
+            object? license;
+            string? licenseKey;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new COMException(); // E_FAIL
+                if (!ValidateAndRetrieveLicenseDetails(null, null, type, out license, out licenseKey))
+                {
+                    throw new COMException(); // E_FAIL
+                }
             }
 
             ((IDisposable?)license)?.Dispose();
@@ -792,16 +852,28 @@ namespace Internal.Runtime.InteropServices
             object licContext;
             if (isDesignTime)
             {
-                licContext = CreateDesignContext(null, type);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    licContext = CreateDesignContext(null, type);
+                }
             }
             else
             {
-                licContext = CreateRuntimeContext(null, type, key);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    licContext = CreateRuntimeContext(null, type, key);
+                }
             }
 
             try
             {
-                return CreateWithContext(null, type, licContext)!;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return CreateWithContext(null, type, licContext)!;
+                }
             }
             catch (Exception exception) when (exception.GetType() == s_licenseExceptionType)
             {
@@ -815,15 +887,23 @@ namespace Internal.Runtime.InteropServices
         {
             try
             {
-                RuntimeType targetRcwTypeMaybe = RuntimeTypeHandle.GetRuntimeType(pMT);
-                object licContext = GetCurrentContextInfo(null, targetRcwTypeMaybe, out *pIsDesignTime, out string? key);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    RuntimeType targetRcwTypeMaybe = RuntimeTypeHandle.GetRuntimeType(pMT);
+                    object licContext = GetCurrentContextInfo(null, targetRcwTypeMaybe, out *pIsDesignTime, out string? key);
 
-                *pBstrKey = BStrStringMarshaller.ConvertToUnmanaged(key);
-                *pProxy = new LicenseInteropProxy(licContext, targetRcwTypeMaybe);
+                    *pBstrKey = BStrStringMarshaller.ConvertToUnmanaged(key);
+                    *pProxy = new LicenseInteropProxy(licContext, targetRcwTypeMaybe);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -836,15 +916,28 @@ namespace Internal.Runtime.InteropServices
         {
             try
             {
-                string? key = BStrStringMarshaller.ConvertToManaged(bstrKey);
+                string? key;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    key = BStrStringMarshaller.ConvertToManaged(bstrKey);
+                }
                 if (key is not null)
                 {
-                    SetSavedLicenseKey(pProxy->_licContext, pProxy->_targetRcwType, key);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        SetSavedLicenseKey(pProxy->_licContext, pProxy->_targetRcwType, key);
+                    }
                 }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
     }

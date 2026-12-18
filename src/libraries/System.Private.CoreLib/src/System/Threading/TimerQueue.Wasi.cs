@@ -65,7 +65,7 @@ namespace System.Threading
         }
 
         // shortest time of all TimerQueues
-        private static unsafe void SetNextTimer(long shortestDueTimeMs, long currentTimeMs)
+        private static void SetNextTimer(long shortestDueTimeMs, long currentTimeMs)
         {
             if (shortestDueTimeMs == long.MaxValue)
             {
@@ -79,7 +79,12 @@ namespace System.Threading
                 ulong shortestWaitMs = (ulong)Math.Max((long)(shortestDueTimeMs - currentTimeMs), 0);
 
                 // `SubscribeDuration` expects nanoseconds:
-                var pollable = MonotonicClockInterop.SubscribeDuration(shortestWaitMs * 1000 * 1000);
+                WasiPollWorld.wit.Imports.wasi.io.v0_2_8.IPollImports.Pollable? pollable;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pollable = MonotonicClockInterop.SubscribeDuration(shortestWaitMs * 1000 * 1000);
+                }
                 Task task = WasiEventLoop.RegisterWasiPollable(pollable, true, CancellationToken.None);
                 task.ContinueWith(TimerHandler, TaskScheduler.Default);
             }

@@ -113,7 +113,7 @@ namespace System
         public static extern safe double Sin(double a);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe (double Sin, double Cos) SinCos(double x)
+        public static (double Sin, double Cos) SinCos(double x)
         {
             if (RuntimeHelpers.IsKnownConstant(x))
             {
@@ -121,7 +121,11 @@ namespace System
             }
 
             double sin, cos;
-            SinCos(x, &sin, &cos);
+            // SAFETY: To be audited
+            unsafe
+            {
+                SinCos(x, &sin, &cos);
+            }
             return (sin, cos);
         }
 

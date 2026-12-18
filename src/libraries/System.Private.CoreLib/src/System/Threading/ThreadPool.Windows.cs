@@ -46,10 +46,16 @@ namespace System.Threading
 
         [CLSCompliant(false)]
         [SupportedOSPlatform("windows")]
-        public static unsafe bool UnsafeQueueNativeOverlapped(NativeOverlapped* overlapped) =>
-            ThreadPool.UseWindowsThreadPool ?
-            WindowsThreadPool.UnsafeQueueNativeOverlapped(overlapped) :
-            UnsafeQueueNativeOverlappedPortableCore(overlapped);
+        public static unsafe bool UnsafeQueueNativeOverlapped(NativeOverlapped* overlapped)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ThreadPool.UseWindowsThreadPool ?
+                WindowsThreadPool.UnsafeQueueNativeOverlapped(overlapped) :
+                UnsafeQueueNativeOverlappedPortableCore(overlapped);
+            }
+        }
 
         [Obsolete("ThreadPool.BindHandle(IntPtr) has been deprecated. Use ThreadPool.BindHandle(SafeHandle) instead.")]
         [SupportedOSPlatform("windows")]

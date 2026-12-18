@@ -187,7 +187,11 @@ namespace System.Reflection.Runtime.TypeInfos
         {
             protected sealed override Tuple<Guid> Factory(RuntimeNamedTypeInfo key)
             {
-                return new Tuple<Guid>(Guid.NewGuid());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new Tuple<Guid>(Guid.NewGuid());
+                }
             }
         }
     }

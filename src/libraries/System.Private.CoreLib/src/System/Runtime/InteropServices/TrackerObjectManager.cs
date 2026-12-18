@@ -26,14 +26,18 @@ namespace System.Runtime.InteropServices
 
             // Attempt to set the tracker instance.
             // If set, the ownership of referenceTrackerManager has been transferred
-            if (TryRegisterReferenceTrackerManager(referenceTrackerManager))
+            // SAFETY: To be audited
+            unsafe
             {
-                ReferenceTrackerHost.SetReferenceTrackerHost(referenceTrackerManager);
-                RegisterGCCallbacks();
-            }
-            else
-            {
-                Marshal.Release(referenceTrackerManager);
+                if (TryRegisterReferenceTrackerManager(referenceTrackerManager))
+                {
+                    ReferenceTrackerHost.SetReferenceTrackerHost(referenceTrackerManager);
+                    RegisterGCCallbacks();
+                }
+                else
+                {
+                    Marshal.Release(referenceTrackerManager);
+                }
             }
         }
 
@@ -109,7 +113,12 @@ namespace System.Runtime.InteropServices
         internal static IntPtr GetContextToken()
         {
 #if TARGET_WINDOWS
-            Interop.Ole32.CoGetContextToken(out IntPtr contextToken);
+            IntPtr contextToken;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Ole32.CoGetContextToken(out contextToken);
+            }
             return contextToken;
 #else
             return IntPtr.Zero;

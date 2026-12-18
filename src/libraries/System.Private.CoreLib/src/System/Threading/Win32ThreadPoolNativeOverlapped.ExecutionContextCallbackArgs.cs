@@ -5,11 +5,11 @@ namespace System.Threading
 {
     internal partial struct Win32ThreadPoolNativeOverlapped
     {
-        private sealed unsafe class ExecutionContextCallbackArgs
+        private sealed class ExecutionContextCallbackArgs
         {
             internal uint _errorCode;
             internal uint _bytesWritten;
-            internal Win32ThreadPoolNativeOverlapped* _overlapped;
+            internal unsafe Win32ThreadPoolNativeOverlapped* _overlapped;
             internal OverlappedData? _data;
         }
     }

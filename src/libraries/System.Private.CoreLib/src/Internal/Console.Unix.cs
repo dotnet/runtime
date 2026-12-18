@@ -24,7 +24,7 @@ namespace Internal
             }
         }
 
-        private static unsafe void WriteCore(string s, bool error)
+        private static void WriteCore(string s, bool error)
         {
             int byteCount = Encoding.UTF8.GetByteCount(s);
             Span<byte> bytes = (uint)byteCount < 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
@@ -33,9 +33,21 @@ namespace Internal
             fixed (byte* pBytes = bytes)
             {
                 if (error)
-                    Interop.Sys.LogError(pBytes, cbytes);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Sys.LogError(pBytes, cbytes);
+                    }
+                }
                 else
-                    Interop.Sys.Log(pBytes, cbytes);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Sys.Log(pBytes, cbytes);
+                    }
+                }
             }
         }
     }

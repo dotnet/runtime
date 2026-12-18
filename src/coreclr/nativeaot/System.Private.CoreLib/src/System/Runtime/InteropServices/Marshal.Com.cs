@@ -118,14 +118,18 @@ namespace System.Runtime.InteropServices
 
         [SupportedOSPlatform("windows")]
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static unsafe void GetNativeVariantForObject(object? obj, IntPtr pDstNativeVariant)
+        public static void GetNativeVariantForObject(object? obj, IntPtr pDstNativeVariant)
         {
             ArgumentNullException.ThrowIfNull(pDstNativeVariant);
 
             ComVariant* data = (ComVariant*)pDstNativeVariant;
             if (obj == null)
             {
-                *data = default;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *data = default;
+                }
                 return;
             }
 
@@ -133,130 +137,290 @@ namespace System.Runtime.InteropServices
             {
                 // Int and String most used types.
                 case int value:
-                    *data = ComVariant.Create(value);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.Create(value);
+                    }
                     break;
                 case string value:
-                    *data = ComVariant.Create(new BStrWrapper(value));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.Create(new BStrWrapper(value));
+                    }
                     break;
 
                 case bool value:
-                    *data = ComVariant.Create(value);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.Create(value);
+                    }
                     break;
                 case byte value:
-                    *data = ComVariant.Create(value);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.Create(value);
+                    }
                     break;
                 case sbyte value:
-                    *data = ComVariant.Create(value);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.Create(value);
+                    }
                     break;
                 case short value:
-                    *data = ComVariant.Create(value);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.Create(value);
+                    }
                     break;
                 case ushort value:
-                    *data = ComVariant.Create(value);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.Create(value);
+                    }
                     break;
                 case uint value:
-                    *data = ComVariant.Create(value);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.Create(value);
+                    }
                     break;
                 case long value:
-                    *data = ComVariant.Create(value);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.Create(value);
+                    }
                     break;
                 case ulong value:
-                    *data = ComVariant.Create(value);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.Create(value);
+                    }
                     break;
                 case float value:
-                    *data = ComVariant.Create(value);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.Create(value);
+                    }
                     break;
                 case double value:
-                    *data = ComVariant.Create(value);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.Create(value);
+                    }
                     break;
                 case DateTime value:
-                    *data = ComVariant.Create(value);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.Create(value);
+                    }
                     break;
                 case decimal value:
-                    *data = ComVariant.Create(value);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.Create(value);
+                    }
                     break;
                 case char value:
-                    *data = ComVariant.Create(value);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.Create(value);
+                    }
                     break;
                 case BStrWrapper value:
-                    *data = ComVariant.Create(value);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.Create(value);
+                    }
                     break;
                 case CurrencyWrapper value:
-                    *data = ComVariant.Create(value);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.Create(value);
+                    }
                     break;
                 case UnknownWrapper value:
-                    *data = ComVariant.CreateRaw(VarEnum.VT_UNKNOWN, GetIUnknownForObject(value.WrappedObject));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.CreateRaw(VarEnum.VT_UNKNOWN, GetIUnknownForObject(value.WrappedObject));
+                    }
                     break;
                 case DispatchWrapper value:
-                    *data = ComVariant.CreateRaw(VarEnum.VT_DISPATCH, GetIDispatchForObject(value.WrappedObject));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.CreateRaw(VarEnum.VT_DISPATCH, GetIDispatchForObject(value.WrappedObject));
+                    }
                     break;
                 case ErrorWrapper value:
-                    *data = ComVariant.Create(value);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.Create(value);
+                    }
                     break;
                 case VariantWrapper value:
                     throw new ArgumentException(null, nameof(obj));
                 case DBNull value:
-                    *data = ComVariant.Null;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.Null;
+                    }
                     break;
                 case Missing value:
-                    *data = ComVariant.CreateRaw(VarEnum.VT_ERROR, DISP_E_PARAMNOTFOUND);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.CreateRaw(VarEnum.VT_ERROR, DISP_E_PARAMNOTFOUND);
+                    }
                     break;
                 case IConvertible value:
                     switch (value.GetTypeCode())
                     {
                         case TypeCode.Empty:
-                            *data = default;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *data = default;
+                            }
                             break;
                         case TypeCode.Object:
-                            *data = ComVariant.CreateRaw(VarEnum.VT_UNKNOWN, GetIUnknownForObject(value));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *data = ComVariant.CreateRaw(VarEnum.VT_UNKNOWN, GetIUnknownForObject(value));
+                            }
                             break;
                         case TypeCode.DBNull:
-                            *data = ComVariant.Null;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *data = ComVariant.Null;
+                            }
                             break;
                         case TypeCode.Boolean:
-                            *data = ComVariant.Create(value.ToBoolean(null));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *data = ComVariant.Create(value.ToBoolean(null));
+                            }
                             break;
                         case TypeCode.Char:
-                            *data = ComVariant.Create(value.ToChar(null));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *data = ComVariant.Create(value.ToChar(null));
+                            }
                             break;
                         case TypeCode.SByte:
-                            *data = ComVariant.Create(value.ToSByte(null));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *data = ComVariant.Create(value.ToSByte(null));
+                            }
                             break;
                         case TypeCode.Byte:
-                            *data = ComVariant.Create(value.ToByte(null));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *data = ComVariant.Create(value.ToByte(null));
+                            }
                             break;
                         case TypeCode.Int16:
-                            *data = ComVariant.Create(value.ToInt16(null));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *data = ComVariant.Create(value.ToInt16(null));
+                            }
                             break;
                         case TypeCode.UInt16:
-                            *data = ComVariant.Create(value.ToUInt16(null));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *data = ComVariant.Create(value.ToUInt16(null));
+                            }
                             break;
                         case TypeCode.Int32:
-                            *data = ComVariant.Create(value.ToInt32(null));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *data = ComVariant.Create(value.ToInt32(null));
+                            }
                             break;
                         case TypeCode.UInt32:
-                            *data = ComVariant.Create(value.ToUInt32(null));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *data = ComVariant.Create(value.ToUInt32(null));
+                            }
                             break;
                         case TypeCode.Int64:
-                            *data = ComVariant.Create(value.ToInt64(null));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *data = ComVariant.Create(value.ToInt64(null));
+                            }
                             break;
                         case TypeCode.UInt64:
-                            *data = ComVariant.Create(value.ToUInt64(null));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *data = ComVariant.Create(value.ToUInt64(null));
+                            }
                             break;
                         case TypeCode.Single:
-                            *data = ComVariant.Create(value.ToSingle(null));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *data = ComVariant.Create(value.ToSingle(null));
+                            }
                             break;
                         case TypeCode.Double:
-                            *data = ComVariant.Create(value.ToDouble(null));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *data = ComVariant.Create(value.ToDouble(null));
+                            }
                             break;
                         case TypeCode.Decimal:
-                            *data = ComVariant.Create(value.ToDecimal(null));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *data = ComVariant.Create(value.ToDecimal(null));
+                            }
                             break;
                         case TypeCode.DateTime:
-                            *data = ComVariant.Create(value.ToDateTime(null));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *data = ComVariant.Create(value.ToDateTime(null));
+                            }
                             break;
                         case TypeCode.String:
-                            *data = ComVariant.Create(new BStrWrapper(value.ToString(null)));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *data = ComVariant.Create(new BStrWrapper(value.ToString(null)));
+                            }
                             break;
                         default:
                             throw new NotSupportedException();
@@ -272,7 +436,11 @@ namespace System.Runtime.InteropServices
                 case ValueType:
                     throw new NotSupportedException("VT_RECORD");
                 default:
-                    *data = ComVariant.CreateRaw(VarEnum.VT_UNKNOWN, GetIDispatchForObject(obj));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *data = ComVariant.CreateRaw(VarEnum.VT_UNKNOWN, GetIDispatchForObject(obj));
+                    }
                     break;
             }
         }
@@ -298,43 +466,47 @@ namespace System.Runtime.InteropServices
 
         [SupportedOSPlatform("windows")]
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public static unsafe object? GetObjectForNativeVariant(IntPtr pSrcNativeVariant)
+        public static object? GetObjectForNativeVariant(IntPtr pSrcNativeVariant)
         {
             ArgumentNullException.ThrowIfNull(pSrcNativeVariant);
 
             ComVariant* data = (ComVariant*)pSrcNativeVariant;
 
-            switch (data->VarType)
+            // SAFETY: To be audited
+            unsafe
             {
-                case VarEnum.VT_EMPTY:
-                    return null;
-                case VarEnum.VT_NULL:
-                    return DBNull.Value;
+                switch (data->VarType)
+                {
+                    case VarEnum.VT_EMPTY:
+                        return null;
+                    case VarEnum.VT_NULL:
+                        return DBNull.Value;
 
-                case VarEnum.VT_I1: return data->As<sbyte>();
-                case VarEnum.VT_I2: return data->As<short>();
-                case VarEnum.VT_I4: return data->As<int>();
-                case VarEnum.VT_I8: return data->As<long>();
-                case VarEnum.VT_UI1: return data->As<byte>();
-                case VarEnum.VT_UI2: return data->As<ushort>();
-                case VarEnum.VT_UI4: return data->As<uint>();
-                case VarEnum.VT_UI8: return data->As<ulong>();
-                case VarEnum.VT_INT: return data->As<int>();
-                case VarEnum.VT_UINT: return data->As<uint>();
-                case VarEnum.VT_BOOL: return data->As<bool>();
-                case VarEnum.VT_ERROR: return data->As<int>();
-                case VarEnum.VT_R4: return data->As<float>();
-                case VarEnum.VT_R8: return data->As<double>();
-                case VarEnum.VT_DECIMAL: return data->As<decimal>();
-                case VarEnum.VT_CY: return decimal.FromOACurrency(data->GetRawDataRef<long>());
-                case VarEnum.VT_DATE: return data->As<DateTime>();
-                case VarEnum.VT_BSTR: return PtrToStringBSTR(data->GetRawDataRef<nint>());
-                case VarEnum.VT_UNKNOWN: return GetObjectForIUnknown(data->GetRawDataRef<nint>());
-                case VarEnum.VT_DISPATCH: return GetObjectForIUnknown(data->GetRawDataRef<nint>());
+                    case VarEnum.VT_I1: return data->As<sbyte>();
+                    case VarEnum.VT_I2: return data->As<short>();
+                    case VarEnum.VT_I4: return data->As<int>();
+                    case VarEnum.VT_I8: return data->As<long>();
+                    case VarEnum.VT_UI1: return data->As<byte>();
+                    case VarEnum.VT_UI2: return data->As<ushort>();
+                    case VarEnum.VT_UI4: return data->As<uint>();
+                    case VarEnum.VT_UI8: return data->As<ulong>();
+                    case VarEnum.VT_INT: return data->As<int>();
+                    case VarEnum.VT_UINT: return data->As<uint>();
+                    case VarEnum.VT_BOOL: return data->As<bool>();
+                    case VarEnum.VT_ERROR: return data->As<int>();
+                    case VarEnum.VT_R4: return data->As<float>();
+                    case VarEnum.VT_R8: return data->As<double>();
+                    case VarEnum.VT_DECIMAL: return data->As<decimal>();
+                    case VarEnum.VT_CY: return decimal.FromOACurrency(data->GetRawDataRef<long>());
+                    case VarEnum.VT_DATE: return data->As<DateTime>();
+                    case VarEnum.VT_BSTR: return PtrToStringBSTR(data->GetRawDataRef<nint>());
+                    case VarEnum.VT_UNKNOWN: return GetObjectForIUnknown(data->GetRawDataRef<nint>());
+                    case VarEnum.VT_DISPATCH: return GetObjectForIUnknown(data->GetRawDataRef<nint>());
 
-                default:
-                    // Other VARIANT types not supported yet.
-                    throw new NotSupportedException();
+                    default:
+                        // Other VARIANT types not supported yet.
+                        throw new NotSupportedException();
+                }
             }
         }
 

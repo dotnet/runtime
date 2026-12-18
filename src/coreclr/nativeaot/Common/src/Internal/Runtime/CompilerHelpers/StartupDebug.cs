@@ -17,6 +17,7 @@ namespace Internal.Runtime.CompilerHelpers
         public static void Assert([DoesNotReturnIf(false)] bool condition)
         {
             if (!condition)
+                // SAFETY: To be audited
                 unsafe { *(int*)0 = 0; }
         }
     }

@@ -14,14 +14,14 @@ namespace System.Runtime.InteropServices.Marshalling
     [CLSCompliant(false)]
     [CustomMarshaller(typeof(string), MarshalMode.Default, typeof(BStrStringMarshaller))]
     [CustomMarshaller(typeof(string), MarshalMode.ManagedToUnmanagedIn, typeof(ManagedToUnmanagedIn))]
-    public static unsafe class BStrStringMarshaller
+    public static class BStrStringMarshaller
     {
         /// <summary>
         /// Converts a string to an unmanaged version.
         /// </summary>
         /// <param name="managed">A managed string to convert.</param>
         /// <returns>The converted unmanaged string.</returns>
-        public static ushort* ConvertToUnmanaged(string? managed)
+        public static unsafe ushort* ConvertToUnmanaged(string? managed)
             => (ushort*)Marshal.StringToBSTR(managed);
 
         /// <summary>
@@ -29,7 +29,7 @@ namespace System.Runtime.InteropServices.Marshalling
         /// </summary>
         /// <param name="unmanaged">An unmanaged string to convert.</param>
         /// <returns>The converted managed string.</returns>
-        public static string? ConvertToManaged(ushort* unmanaged)
+        public static unsafe string? ConvertToManaged(ushort* unmanaged)
         {
             if (unmanaged is null)
                 return null;
@@ -41,7 +41,7 @@ namespace System.Runtime.InteropServices.Marshalling
         /// Frees the memory for the unmanaged string.
         /// </summary>
         /// <param name="unmanaged">The memory allocated for the unmanaged string.</param>
-        public static void Free(ushort* unmanaged)
+        public static unsafe void Free(ushort* unmanaged)
             => Marshal.FreeBSTR((IntPtr)unmanaged);
 
         /// <summary>
@@ -54,7 +54,7 @@ namespace System.Runtime.InteropServices.Marshalling
             /// </summary>
             public static int BufferSize => 0x100;
 
-            private ushort* _ptrToFirstChar;
+            private unsafe ushort* _ptrToFirstChar;
             private bool _allocated;
 
             /// <summary>
@@ -68,7 +68,11 @@ namespace System.Runtime.InteropServices.Marshalling
 
                 if (managed is null)
                 {
-                    _ptrToFirstChar = null;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _ptrToFirstChar = null;
+                    }
                     return;
                 }
 
@@ -89,7 +93,11 @@ namespace System.Runtime.InteropServices.Marshalling
                     // Set length and update buffer target
                     // Unsafe.AsPointer is safe since buffer must be pinned
                     byte* pBuffer = (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(buffer));
-                    *((uint*)pBuffer) = (uint)lengthInBytes;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *((uint*)pBuffer) = (uint)lengthInBytes;
+                    }
                     ptrToFirstChar = (ushort*)(pBuffer + sizeof(uint));
                 }
 
@@ -97,16 +105,27 @@ namespace System.Runtime.InteropServices.Marshalling
                 Debug.Assert(lengthInBytes == Marshal.SysStringByteLen((IntPtr)ptrToFirstChar));
 
                 // Copy characters from the managed string
-                managed.CopyTo(new Span<char>(ptrToFirstChar, managed.Length));
-                ptrToFirstChar[managed.Length] = '\0'; // null-terminate
-                _ptrToFirstChar = ptrToFirstChar;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    managed.CopyTo(new Span<char>(ptrToFirstChar, managed.Length));
+                    ptrToFirstChar[managed.Length] = '\0'; // null-terminate
+                    _ptrToFirstChar = ptrToFirstChar;
+                }
             }
 
             /// <summary>
             /// Converts the current managed string to an unmanaged string.
             /// </summary>
             /// <returns>The converted unmanaged string.</returns>
-            public ushort* ToUnmanaged() => _ptrToFirstChar;
+            public unsafe ushort* ToUnmanaged()
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _ptrToFirstChar;
+                }
+            }
 
             /// <summary>
             /// Frees any allocated unmanaged string memory.
@@ -114,7 +133,13 @@ namespace System.Runtime.InteropServices.Marshalling
             public void Free()
             {
                 if (_allocated)
-                    BStrStringMarshaller.Free(_ptrToFirstChar);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        BStrStringMarshaller.Free(_ptrToFirstChar);
+                    }
+                }
             }
         }
     }

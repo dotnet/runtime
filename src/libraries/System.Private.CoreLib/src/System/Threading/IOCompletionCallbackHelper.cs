@@ -7,13 +7,13 @@ using System.Runtime.CompilerServices;
 
 namespace System.Threading
 {
-    internal sealed unsafe partial class IOCompletionCallbackHelper
+    internal sealed partial class IOCompletionCallbackHelper
     {
         private readonly IOCompletionCallback _ioCompletionCallback;
         private readonly ExecutionContext _executionContext;
         private uint _errorCode; // Error code
         private uint _numBytes; // No. of bytes transferred
-        private NativeOverlapped* _pNativeOverlapped;
+        private unsafe NativeOverlapped* _pNativeOverlapped;
 
         public IOCompletionCallbackHelper(IOCompletionCallback ioCompletionCallback, ExecutionContext executionContext)
         {
@@ -27,14 +27,23 @@ namespace System.Threading
         {
             IOCompletionCallbackHelper helper = (IOCompletionCallbackHelper)state!;
             Debug.Assert(helper != null, "IOCompletionCallbackHelper cannot be null");
-            helper._ioCompletionCallback(helper._errorCode, helper._numBytes, helper._pNativeOverlapped);
+            // SAFETY: To be audited
+            unsafe
+            {
+                helper._ioCompletionCallback(helper._errorCode, helper._numBytes, helper._pNativeOverlapped);
+            }
         }
 
-        public static void PerformSingleIOCompletionCallback(uint errorCode, uint numBytes, NativeOverlapped* pNativeOverlapped)
+        public static unsafe void PerformSingleIOCompletionCallback(uint errorCode, uint numBytes, NativeOverlapped* pNativeOverlapped)
         {
             Debug.Assert(pNativeOverlapped != null);
 
-            Overlapped overlapped = Overlapped.GetOverlappedFromNative(pNativeOverlapped);
+            Overlapped overlapped;
+            // SAFETY: To be audited
+            unsafe
+            {
+                overlapped = Overlapped.GetOverlappedFromNative(pNativeOverlapped);
+            }
             object? callback = overlapped._callback;
             if (callback is IOCompletionCallback iocb)
             {
@@ -54,7 +63,11 @@ namespace System.Threading
             var helper = (IOCompletionCallbackHelper)callback;
             helper._errorCode = errorCode;
             helper._numBytes = numBytes;
-            helper._pNativeOverlapped = pNativeOverlapped;
+            // SAFETY: To be audited
+            unsafe
+            {
+                helper._pNativeOverlapped = pNativeOverlapped;
+            }
             ExecutionContext.RunInternal(helper._executionContext, IOCompletionCallback_Context_Delegate, helper);
         }
     }

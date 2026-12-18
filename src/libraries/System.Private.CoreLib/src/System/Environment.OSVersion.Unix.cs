@@ -5,7 +5,14 @@ namespace System
 {
     public static partial class Environment
     {
-        private static OperatingSystem GetOSVersion() => GetOperatingSystem(Interop.Sys.GetUnixRelease());
+        private static OperatingSystem GetOSVersion()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetOperatingSystem(Interop.Sys.GetUnixRelease());
+            }
+        }
 
         // Tests exercise this method for corner cases via private reflection
         private static OperatingSystem GetOperatingSystem(string release)

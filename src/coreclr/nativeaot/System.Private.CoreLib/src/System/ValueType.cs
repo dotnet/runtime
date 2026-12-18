@@ -45,24 +45,41 @@ namespace System
             // Value types that don't override this method will use the fast path that looks at bytes, not fields.
             Debug.Assert(index == GetNumFields);
             mt = default;
-            return -(int)this.GetMethodTable()->ValueTypeSize;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return -(int)this.GetMethodTable()->ValueTypeSize;
+            }
         }
 
-        private unsafe int GetValueTypeSize(int numFields)
+        private int GetValueTypeSize(int numFields)
         {
             Debug.Assert(numFields < 0);
             int valueTypeSize = -numFields;
-            Debug.Assert(valueTypeSize <= (int)this.GetMethodTable()->ValueTypeSize);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(valueTypeSize <= (int)this.GetMethodTable()->ValueTypeSize);
+            }
 
             return valueTypeSize;
         }
 
-        public override unsafe bool Equals([NotNullWhen(true)] object? obj)
+        public override bool Equals([NotNullWhen(true)] object? obj)
         {
-            if (obj == null || obj.GetMethodTable() != this.GetMethodTable())
-                return false;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (obj == null || obj.GetMethodTable() != this.GetMethodTable())
+                    return false;
+            }
 
-            int numFields = __GetFieldHelper(GetNumFields, out _);
+            int numFields;
+            // SAFETY: To be audited
+            unsafe
+            {
+                numFields = __GetFieldHelper(GetNumFields, out _);
+            }
 
             ref byte thisRawData = ref this.GetRawData();
             ref byte thatRawData = ref obj.GetRawData();
@@ -70,7 +87,11 @@ namespace System
             if (numFields < 0)
             {
                 // Sanity check - if there are GC references, we should not be comparing bytes
-                Debug.Assert(!this.GetMethodTable()->ContainsGCPointers);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(!this.GetMethodTable()->ContainsGCPointers);
+                }
 
                 // Compare the memory
                 return SpanHelpers.SequenceEqual(ref thisRawData, ref thatRawData, GetValueTypeSize(numFields));
@@ -80,11 +101,17 @@ namespace System
                 // Foreach field, box and call the Equals method.
                 for (int i = 0; i < numFields; i++)
                 {
-                    int fieldOffset = __GetFieldHelper(i, out MethodTable* fieldType);
 
                     // Fetch the value of the field on both types
-                    object thisField = RuntimeImports.RhBoxAny(ref Unsafe.Add(ref thisRawData, fieldOffset), fieldType);
-                    object thatField = RuntimeImports.RhBoxAny(ref Unsafe.Add(ref thatRawData, fieldOffset), fieldType);
+                    object thisField;
+                    object thatField;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        int fieldOffset = __GetFieldHelper(i, out MethodTable* fieldType);
+                        thisField = RuntimeImports.RhBoxAny(ref Unsafe.Add(ref thisRawData, fieldOffset), fieldType);
+                        thatField = RuntimeImports.RhBoxAny(ref Unsafe.Add(ref thatRawData, fieldOffset), fieldType);
+                    }
 
                     // Compare the fields
                     if (thisField == null)
@@ -102,12 +129,17 @@ namespace System
             return true;
         }
 
-        public override unsafe int GetHashCode()
+        public override int GetHashCode()
         {
             HashCode hashCode = default;
-            hashCode.Add((IntPtr)this.GetMethodTable());
 
-            int numFields = __GetFieldHelper(GetNumFields, out _);
+            int numFields;
+            // SAFETY: To be audited
+            unsafe
+            {
+                hashCode.Add((IntPtr)this.GetMethodTable());
+                numFields = __GetFieldHelper(GetNumFields, out _);
+            }
 
             if (numFields < 0)
             {
@@ -124,63 +156,81 @@ namespace System
         private static unsafe ReadOnlySpan<byte> GetSpanForField(MethodTable* type, ref byte data)
         {
             // Sanity check - if there are GC references, we should not be hashing bytes
-            Debug.Assert(!type->ContainsGCPointers);
-            return new ReadOnlySpan<byte>(ref data, (int)type->ValueTypeSize);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(!type->ContainsGCPointers);
+                return new ReadOnlySpan<byte>(ref data, (int)type->ValueTypeSize);
+            }
         }
 
-        private unsafe void RegularGetValueTypeHashCode(ref HashCode hashCode, ref byte data, int numFields)
+        private void RegularGetValueTypeHashCode(ref HashCode hashCode, ref byte data, int numFields)
         {
             // We only take the hashcode for the first non-null field. That's what the CLR does.
             for (int i = 0; i < numFields; i++)
             {
-                int fieldOffset = __GetFieldHelper(i, out MethodTable* fieldType);
+                MethodTable* fieldType;
+                int fieldOffset;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    fieldOffset = __GetFieldHelper(i, out fieldType);
+                }
                 ref byte fieldData = ref Unsafe.Add(ref data, fieldOffset);
 
-                Debug.Assert(!fieldType->IsPointer && !fieldType->IsFunctionPointer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(!fieldType->IsPointer && !fieldType->IsFunctionPointer);
+                }
 
-                if (fieldType->ElementType == EETypeElementType.Single)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    hashCode.Add(Unsafe.As<byte, float>(ref fieldData));
-                }
-                else if (fieldType->ElementType == EETypeElementType.Double)
-                {
-                    hashCode.Add(Unsafe.As<byte, double>(ref fieldData));
-                }
-                else if (fieldType->IsPrimitive)
-                {
-                    hashCode.AddBytes(GetSpanForField(fieldType, ref fieldData));
-                }
-                else if (fieldType->IsValueType)
-                {
-                    // We have no option but to box since this value type could have
-                    // GC pointers (we could find out if we want though), or fields of type Double/Single (we can't
-                    // really find out). Double/Single have weird requirements around -0.0 and +0.0.
-                    // If this boxing becomes a problem, we could build a piece of infrastructure that determines the slot
-                    // of __GetFieldHelper, decodes the unboxing stub pointed to by the slot to the real target
-                    // (we already have that part), and calls the entrypoint that expects a byref `this`, and use the
-                    // data to decide between calling fast or regular hashcode helper.
-                    var fieldValue = (ValueType)RuntimeExports.RhBox(fieldType, ref fieldData);
-                    if (fieldValue != null)
+                    if (fieldType->ElementType == EETypeElementType.Single)
                     {
-                        hashCode.Add(fieldValue);
+                        hashCode.Add(Unsafe.As<byte, float>(ref fieldData));
+                    }
+                    else if (fieldType->ElementType == EETypeElementType.Double)
+                    {
+                        hashCode.Add(Unsafe.As<byte, double>(ref fieldData));
+                    }
+                    else if (fieldType->IsPrimitive)
+                    {
+                        hashCode.AddBytes(GetSpanForField(fieldType, ref fieldData));
+                    }
+                    else if (fieldType->IsValueType)
+                    {
+                        // We have no option but to box since this value type could have
+                        // GC pointers (we could find out if we want though), or fields of type Double/Single (we can't
+                        // really find out). Double/Single have weird requirements around -0.0 and +0.0.
+                        // If this boxing becomes a problem, we could build a piece of infrastructure that determines the slot
+                        // of __GetFieldHelper, decodes the unboxing stub pointed to by the slot to the real target
+                        // (we already have that part), and calls the entrypoint that expects a byref `this`, and use the
+                        // data to decide between calling fast or regular hashcode helper.
+                        var fieldValue = (ValueType)RuntimeExports.RhBox(fieldType, ref fieldData);
+                        if (fieldValue != null)
+                        {
+                            hashCode.Add(fieldValue);
+                        }
+                        else
+                        {
+                            // nullable type with no value, try next
+                            continue;
+                        }
                     }
                     else
                     {
-                        // nullable type with no value, try next
-                        continue;
-                    }
-                }
-                else
-                {
-                    object fieldValue = Unsafe.As<byte, object>(ref fieldData);
-                    if (fieldValue != null)
-                    {
-                        hashCode.Add(fieldValue);
-                    }
-                    else
-                    {
-                        // null object reference, try next
-                        continue;
+                        object fieldValue = Unsafe.As<byte, object>(ref fieldData);
+                        if (fieldValue != null)
+                        {
+                            hashCode.Add(fieldValue);
+                        }
+                        else
+                        {
+                            // null object reference, try next
+                            continue;
+                        }
                     }
                 }
                 break;

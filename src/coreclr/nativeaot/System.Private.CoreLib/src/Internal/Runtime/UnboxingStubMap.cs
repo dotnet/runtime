@@ -13,7 +13,7 @@ namespace Internal.Runtime
     /// Maps unboxing stubs to their targets on platforms where we can't decode the stub instructions (WASM).
     /// The data comes from the <see cref="ReflectionMapBlob.UnboxingStubMap"/> blob emitted by the compiler.
     /// </summary>
-    internal static unsafe class UnboxingStubMap
+    internal static class UnboxingStubMap
     {
         private sealed class Map
         {
@@ -51,10 +51,14 @@ namespace Internal.Runtime
             ReadOnlySpan<TypeManagerHandle> modules = RuntimeAugments.GetLoadedModules();
             foreach (TypeManagerHandle module in modules)
             {
-                if (TryGetBlob(module, out uint* pBlob))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    simpleCount += (int)pBlob[0];
-                    instantiatingCount += (int)pBlob[1];
+                    if (TryGetBlob(module, out uint* pBlob))
+                    {
+                        simpleCount += (int)pBlob[0];
+                        instantiatingCount += (int)pBlob[1];
+                    }
                 }
             }
 
@@ -68,24 +72,43 @@ namespace Internal.Runtime
                 int instantiatingIndex = simpleCount;
                 foreach (TypeManagerHandle module in modules)
                 {
-                    if (!TryGetBlob(module, out uint* pBlob))
-                        continue;
+                    uint* pBlob;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!TryGetBlob(module, out pBlob))
+                            continue;
+                    }
 
-                    uint moduleSimpleCount = pBlob[0];
-                    uint moduleInstantiatingCount = pBlob[1];
+                    uint moduleSimpleCount;
+                    uint moduleInstantiatingCount;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        moduleSimpleCount = pBlob[0];
+                        moduleInstantiatingCount = pBlob[1];
+                    }
                     int* pPairs = (int*)(pBlob + 2);
 
                     for (uint i = 0; i < moduleSimpleCount; i++, pPairs += 2)
                     {
-                        map.Keys[simpleIndex] = (IntPtr)pPairs[0];
-                        map.Values[simpleIndex] = (IntPtr)pPairs[1];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            map.Keys[simpleIndex] = (IntPtr)pPairs[0];
+                            map.Values[simpleIndex] = (IntPtr)pPairs[1];
+                        }
                         simpleIndex++;
                     }
 
                     for (uint i = 0; i < moduleInstantiatingCount; i++, pPairs += 2)
                     {
-                        map.Keys[instantiatingIndex] = (IntPtr)pPairs[0];
-                        map.Values[instantiatingIndex] = (IntPtr)pPairs[1];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            map.Keys[instantiatingIndex] = (IntPtr)pPairs[0];
+                            map.Values[instantiatingIndex] = (IntPtr)pPairs[1];
+                        }
                         instantiatingIndex++;
                     }
                 }
@@ -97,15 +120,19 @@ namespace Internal.Runtime
             return Interlocked.CompareExchange(ref s_map, map, null) ?? map;
         }
 
-        private static bool TryGetBlob(TypeManagerHandle module, out uint* pBlob)
+        private static unsafe bool TryGetBlob(TypeManagerHandle module, out uint* pBlob)
         {
             byte* pbBlob;
             uint cbBlob;
-            if (RuntimeImports.RhFindBlob(module, (uint)ReflectionMapBlob.UnboxingStubMap, &pbBlob, &cbBlob)
-                && cbBlob >= 2 * sizeof(uint))
+            // SAFETY: To be audited
+            unsafe
             {
-                pBlob = (uint*)pbBlob;
-                return true;
+                if (RuntimeImports.RhFindBlob(module, (uint)ReflectionMapBlob.UnboxingStubMap, &pbBlob, &cbBlob)
+                    && cbBlob >= 2 * sizeof(uint))
+                {
+                    pBlob = (uint*)pbBlob;
+                    return true;
+                }
             }
 
             pBlob = null;

@@ -74,10 +74,16 @@ namespace System.Threading
             return new ThreadPoolBoundHandle(handle);
         }
 
-        private unsafe NativeOverlapped* AllocateNativeOverlapped(IOCompletionCallback callback, object? state, object? pinData, bool flowExecutionContext) =>
-            ThreadPool.UseWindowsThreadPool ?
-            AllocateNativeOverlappedWindowsThreadPool(callback, state, pinData, flowExecutionContext) :
-            AllocateNativeOverlappedPortableCore(callback, state, pinData, flowExecutionContext);
+        private unsafe NativeOverlapped* AllocateNativeOverlapped(IOCompletionCallback callback, object? state, object? pinData, bool flowExecutionContext)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ThreadPool.UseWindowsThreadPool ?
+                AllocateNativeOverlappedWindowsThreadPool(callback, state, pinData, flowExecutionContext) :
+                AllocateNativeOverlappedPortableCore(callback, state, pinData, flowExecutionContext);
+            }
+        }
 
         /// <summary>
         ///     Returns a <see cref="ThreadPoolBoundHandle"/> for the specific handle,
@@ -163,8 +169,14 @@ namespace System.Threading
         ///     This method was called after the <see cref="ThreadPoolBoundHandle"/> was disposed.
         /// </exception>
         [CLSCompliant(false)]
-        public unsafe NativeOverlapped* AllocateNativeOverlapped(IOCompletionCallback callback, object? state, object? pinData) =>
-            AllocateNativeOverlapped(callback, state, pinData, flowExecutionContext: true);
+        public unsafe NativeOverlapped* AllocateNativeOverlapped(IOCompletionCallback callback, object? state, object? pinData)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return AllocateNativeOverlapped(callback, state, pinData, flowExecutionContext: true);
+            }
+        }
 
         /// <summary>
         ///     Returns an unmanaged pointer to a <see cref="NativeOverlapped"/> structure, specifying
@@ -211,8 +223,14 @@ namespace System.Threading
         ///     This method was called after the <see cref="ThreadPoolBoundHandle"/> was disposed.
         /// </exception>
         [CLSCompliant(false)]
-        public unsafe NativeOverlapped* UnsafeAllocateNativeOverlapped(IOCompletionCallback callback, object? state, object? pinData) =>
-            AllocateNativeOverlapped(callback, state, pinData, flowExecutionContext: false);
+        public unsafe NativeOverlapped* UnsafeAllocateNativeOverlapped(IOCompletionCallback callback, object? state, object? pinData)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return AllocateNativeOverlapped(callback, state, pinData, flowExecutionContext: false);
+            }
+        }
 
         /// <summary>
         ///     Returns an unmanaged pointer to a <see cref="NativeOverlapped"/> structure, using the callback,
@@ -243,10 +261,16 @@ namespace System.Threading
         /// </exception>
         /// <seealso cref="PreAllocatedOverlapped"/>
         [CLSCompliant(false)]
-        public unsafe NativeOverlapped* AllocateNativeOverlapped(PreAllocatedOverlapped preAllocated) =>
-            ThreadPool.UseWindowsThreadPool ?
-            AllocateNativeOverlappedWindowsThreadPool(preAllocated) :
-            AllocateNativeOverlappedPortableCore(preAllocated);
+        public unsafe NativeOverlapped* AllocateNativeOverlapped(PreAllocatedOverlapped preAllocated)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ThreadPool.UseWindowsThreadPool ?
+                AllocateNativeOverlappedWindowsThreadPool(preAllocated) :
+                AllocateNativeOverlappedPortableCore(preAllocated);
+            }
+        }
 
         /// <summary>
         ///     Frees the unmanaged memory associated with a <see cref="NativeOverlapped"/> structure
@@ -276,11 +300,19 @@ namespace System.Threading
         {
             if (ThreadPool.UseWindowsThreadPool)
             {
-                FreeNativeOverlappedWindowsThreadPool(overlapped);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FreeNativeOverlappedWindowsThreadPool(overlapped);
+                }
             }
             else
             {
-                FreeNativeOverlappedPortableCore(overlapped);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FreeNativeOverlappedPortableCore(overlapped);
+                }
             }
         }
 
@@ -301,10 +333,16 @@ namespace System.Threading
         ///     <paramref name="overlapped"/> is <see langword="null"/>.
         /// </exception>
         [CLSCompliant(false)]
-        public static unsafe object? GetNativeOverlappedState(NativeOverlapped* overlapped) =>
-            ThreadPool.UseWindowsThreadPool ?
-            GetNativeOverlappedStateWindowsThreadPool(overlapped) :
-            GetNativeOverlappedStatePortableCore(overlapped);
+        public static unsafe object? GetNativeOverlappedState(NativeOverlapped* overlapped)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ThreadPool.UseWindowsThreadPool ?
+                GetNativeOverlappedStateWindowsThreadPool(overlapped) :
+                GetNativeOverlappedStatePortableCore(overlapped);
+            }
+        }
 
         public void Dispose()
         {

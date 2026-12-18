@@ -22,7 +22,7 @@ namespace System.Runtime.InteropServices
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TrackerObjectManager_TryRegisterReferenceTrackerManager")]
         [SuppressGCTransition]
         [return: MarshalAs(UnmanagedType.U1)]
-        private static partial bool TryRegisterReferenceTrackerManager(IntPtr referenceTrackerManager);
+        private static unsafe partial bool TryRegisterReferenceTrackerManager(IntPtr referenceTrackerManager);
 
         internal static bool IsGlobalPeggingEnabled
             => IsGlobalPeggingEnabledInternal();
@@ -38,11 +38,15 @@ namespace System.Runtime.InteropServices
             // CoreCLR doesn't have GC callbacks, but we do need to register the GC handle set with the runtime for enumeration
             // during GC.
             GCHandleSet handleSet = s_referenceTrackerNativeObjectWrapperCache;
-            RegisterNativeObjectWrapperCache(ObjectHandleOnStack.Create(ref handleSet));
+            // SAFETY: To be audited
+            unsafe
+            {
+                RegisterNativeObjectWrapperCache(ObjectHandleOnStack.Create(ref handleSet));
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TrackerObjectManager_RegisterNativeObjectWrapperCache")]
-        private static partial void RegisterNativeObjectWrapperCache(ObjectHandleOnStack nativeObjectWrapperCache);
+        private static unsafe partial void RegisterNativeObjectWrapperCache(ObjectHandleOnStack nativeObjectWrapperCache);
     }
 }

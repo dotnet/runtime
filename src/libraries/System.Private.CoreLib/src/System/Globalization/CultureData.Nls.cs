@@ -14,26 +14,39 @@ namespace System.Globalization
     {
         // Wrappers around the GetLocaleInfoEx APIs which handle marshalling the returned
         // data as either and Int or string.
-        internal static unsafe string? GetLocaleInfoEx(string localeName, uint field)
+        internal static string? GetLocaleInfoEx(string localeName, uint field)
         {
             // REVIEW: Determine the maximum size for the buffer
             const int BUFFER_SIZE = 530;
 
             char* pBuffer = stackalloc char[BUFFER_SIZE];
-            int resultCode = GetLocaleInfoEx(localeName, field, pBuffer, BUFFER_SIZE);
+            int resultCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                resultCode = GetLocaleInfoEx(localeName, field, pBuffer, BUFFER_SIZE);
+            }
             if (resultCode > 0)
             {
-                return new string(pBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new string(pBuffer);
+                }
             }
 
             return null;
         }
 
-        internal static unsafe int GetLocaleInfoExInt(string localeName, uint field)
+        internal static int GetLocaleInfoExInt(string localeName, uint field)
         {
             field |= Interop.Kernel32.LOCALE_RETURN_NUMBER;
             int value = 0;
-            GetLocaleInfoEx(localeName, field, (char*)&value, sizeof(int));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetLocaleInfoEx(localeName, field, (char*)&value, sizeof(int));
+            }
             return value;
         }
 
@@ -41,7 +54,11 @@ namespace System.Globalization
         {
             Debug.Assert(!GlobalizationMode.Invariant);
 
-            return Interop.Kernel32.GetLocaleInfoEx(lpLocaleName, lcType, lpLCData, cchData);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Kernel32.GetLocaleInfoEx(lpLocaleName, lcType, lpLCData, cchData);
+            }
         }
 
         private string NlsGetLocaleInfo(LocaleStringData type)
@@ -121,6 +138,7 @@ namespace System.Globalization
             context.cultureName = null;
             context.regionName = regionName;
 
+            // SAFETY: To be audited
             unsafe
             {
                 Interop.Kernel32.EnumSystemLocalesEx(&EnumSystemLocalesProc, Interop.Kernel32.LOCALE_SPECIFICDATA | Interop.Kernel32.LOCALE_SUPPLEMENTAL, &context, IntPtr.Zero);
@@ -350,12 +368,21 @@ namespace System.Globalization
             EnumLocaleData* context = (EnumLocaleData*)contextHandle;
             try
             {
-                string cultureName = new string(lpLocaleString);
-                string? regionName = GetLocaleInfoEx(cultureName, Interop.Kernel32.LOCALE_SISO3166CTRYNAME);
-                if (regionName != null && regionName.Equals(context->regionName, StringComparison.OrdinalIgnoreCase))
+                string cultureName;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    context->cultureName = cultureName;
-                    return Interop.BOOL.FALSE; // we found a match, then stop the enumeration
+                    cultureName = new string(lpLocaleString);
+                }
+                string? regionName = GetLocaleInfoEx(cultureName, Interop.Kernel32.LOCALE_SISO3166CTRYNAME);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (regionName != null && regionName.Equals(context->regionName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        context->cultureName = cultureName;
+                        return Interop.BOOL.FALSE; // we found a match, then stop the enumeration
+                    }
                 }
 
                 return Interop.BOOL.TRUE;
@@ -372,7 +399,11 @@ namespace System.Globalization
         {
             try
             {
-                ((EnumData*)contextHandle)->strings.Add(new string(lpLocaleString));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ((EnumData*)contextHandle)->strings.Add(new string(lpLocaleString));
+                }
                 return Interop.BOOL.TRUE;
             }
             catch (Exception)
@@ -393,7 +424,11 @@ namespace System.Globalization
         {
             try
             {
-                ((EnumData*)lParam)->strings.Add(new string(lpTimeFormatString));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ((EnumData*)lParam)->strings.Add(new string(lpTimeFormatString));
+                }
                 return Interop.BOOL.TRUE;
             }
             catch (Exception)
@@ -402,13 +437,17 @@ namespace System.Globalization
             }
         }
 
-        private static unsafe string[]? nativeEnumTimeFormats(string localeName, uint dwFlags, bool useUserOverride)
+        private static string[]? nativeEnumTimeFormats(string localeName, uint dwFlags, bool useUserOverride)
         {
             EnumData data = default;
             data.strings = new List<string>();
 
             // Now call the enumeration API. Work is done by our callback function
-            Interop.Kernel32.EnumTimeFormatsEx(&EnumTimeCallback, localeName, dwFlags, &data);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Kernel32.EnumTimeFormatsEx(&EnumTimeCallback, localeName, dwFlags, &data);
+            }
 
             if (data.strings.Count > 0)
             {
@@ -446,7 +485,11 @@ namespace System.Globalization
         {
             Debug.Assert(!GlobalizationMode.Invariant);
 
-            return Interop.Kernel32.LocaleNameToLCID(cultureName, Interop.Kernel32.LOCALE_ALLOW_NEUTRAL_NAMES);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Kernel32.LocaleNameToLCID(cultureName, Interop.Kernel32.LOCALE_ALLOW_NEUTRAL_NAMES);
+            }
         }
 
         private string NlsGetThreeLetterWindowsLanguageName(string cultureName)
@@ -492,6 +535,7 @@ namespace System.Globalization
             EnumData context = default;
             context.strings = new List<string>();
 
+            // SAFETY: To be audited
             unsafe
             {
                 Interop.Kernel32.EnumSystemLocalesEx(&EnumAllSystemLocalesProc, flags, &context, IntPtr.Zero);
@@ -520,6 +564,7 @@ namespace System.Globalization
                 EnumData context = default;
                 context.strings = new List<string>();
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     Interop.Kernel32.EnumSystemLocalesEx(&EnumAllSystemLocalesProc, Interop.Kernel32.LOCALE_REPLACEMENT, &context, IntPtr.Zero);

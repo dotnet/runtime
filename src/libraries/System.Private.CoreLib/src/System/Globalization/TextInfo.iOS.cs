@@ -15,9 +15,21 @@ namespace System.Globalization
             int result;
 
             if (HasEmptyCultureName)
-                result = Interop.Globalization.ChangeCaseInvariantNative(src, srcLen, dstBuffer, dstBufferCapacity, toUpper);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Globalization.ChangeCaseInvariantNative(src, srcLen, dstBuffer, dstBufferCapacity, toUpper);
+                }
+            }
             else
-                result = Interop.Globalization.ChangeCaseNative(_cultureName, _cultureName.Length, src, srcLen, dstBuffer, dstBufferCapacity, toUpper);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Globalization.ChangeCaseNative(_cultureName, _cultureName.Length, src, srcLen, dstBuffer, dstBufferCapacity, toUpper);
+                }
+            }
 
             if (result != (int)Interop.Globalization.ResultCode.Success)
                 throw new Exception(result == (int)Interop.Globalization.ResultCode.InvalidCodePoint ? "Invalid code point while case changing" :

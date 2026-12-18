@@ -15,7 +15,7 @@ namespace System
         private readonly StringBuilder _description = new StringBuilder();
         private bool _bufferFull;
 
-        public unsafe EventReporter(RhFailFastReason eventType)
+        public EventReporter(RhFailFastReason eventType)
         {
             _eventType = eventType;
 
@@ -36,8 +36,12 @@ namespace System
 
             _description.Append("CoreCLR Version: ");
 
-            byte* utf8version = CrashInfo.GetRuntimeVersion(out int cbLength);
-            _description.AppendLine(new string((sbyte*)utf8version));
+            // SAFETY: To be audited
+            unsafe
+            {
+                byte* utf8version = CrashInfo.GetRuntimeVersion(out int cbLength);
+                _description.AppendLine(new string((sbyte*)utf8version));
+            }
 
             switch (_eventType)
             {
@@ -154,21 +158,25 @@ namespace System
             }
         }
 
-        private static unsafe void ClrReportEvent(string eventSource, short type, ushort category, uint eventId, string message)
+        private static void ClrReportEvent(string eventSource, short type, ushort category, uint eventId, string message)
         {
-            IntPtr handle = Interop.Advapi32.RegisterEventSource(
-                null, // uses local computer
-                eventSource);
-
-            if (handle == IntPtr.Zero)
-                return;
-
-            fixed (char* pMessage = message)
+            // SAFETY: To be audited
+            unsafe
             {
-                Interop.Advapi32.ReportEvent(handle, type, category, eventId, null, 1, 0, (nint)(&pMessage), null);
-            }
+                IntPtr handle = Interop.Advapi32.RegisterEventSource(
+                    null, // uses local computer
+                    eventSource);
 
-            Interop.Advapi32.DeregisterEventSource(handle);
+                if (handle == IntPtr.Zero)
+                    return;
+
+                fixed (char* pMessage = message)
+                {
+                    Interop.Advapi32.ReportEvent(handle, type, category, eventId, null, 1, 0, (nint)(&pMessage), null);
+                }
+
+                Interop.Advapi32.DeregisterEventSource(handle);
+            }
         }
 
         private static byte s_once;

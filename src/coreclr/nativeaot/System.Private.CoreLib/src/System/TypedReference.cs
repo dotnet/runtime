@@ -43,17 +43,26 @@ namespace System
             return value._typeHandle;
         }
 
-        public static unsafe object ToObject(TypedReference value)
+        public static object ToObject(TypedReference value)
         {
             RuntimeTypeHandle handle = value._typeHandle;
 
             if (handle.IsNull)
                 ThrowHelper.ThrowArgumentException_ArgumentNull_TypedRefType();
 
-            MethodTable* mt = handle.ToMethodTable();
-            if (mt->IsPointer || mt->IsFunctionPointer)
+            MethodTable* mt;
+            // SAFETY: To be audited
+            unsafe
             {
-                handle = typeof(UIntPtr).TypeHandle;
+                mt = handle.ToMethodTable();
+            }
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (mt->IsPointer || mt->IsFunctionPointer)
+                {
+                    handle = typeof(UIntPtr).TypeHandle;
+                }
             }
 
             return RuntimeHelpers.Box(ref value.Value, handle);

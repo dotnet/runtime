@@ -29,7 +29,7 @@ namespace System.Runtime.Intrinsics
     [DebuggerDisplay("{DisplayString,nq}")]
     [DebuggerTypeProxy(typeof(Vector256DebugView<>))]
     [StructLayout(LayoutKind.Sequential, Size = Vector256.Size)]
-    public readonly unsafe struct Vector256<T> : ISimdVector<Vector256<T>, T>
+    public readonly struct Vector256<T> : ISimdVector<Vector256<T>, T>
     {
         // SAFETY: Overlaps no other field.
         internal readonly safe Vector128<T> _lower;
@@ -435,7 +435,7 @@ namespace System.Runtime.Intrinsics
         /// <exception cref="NotSupportedException">The type of the vector (<typeparamref name="T" />) is not supported.</exception>
         public override string ToString() => ToString("G", CultureInfo.InvariantCulture);
 
-        private unsafe string ToString([StringSyntax(StringSyntaxAttribute.NumericFormat)] string? format, IFormatProvider? formatProvider)
+        private string ToString([StringSyntax(StringSyntaxAttribute.NumericFormat)] string? format, IFormatProvider? formatProvider)
         {
             ThrowHelper.ThrowForUnsupportedIntrinsicsVector256BaseType<T>();
 
@@ -716,15 +716,36 @@ namespace System.Runtime.Intrinsics
 
         /// <inheritdoc cref="ISimdVector{TSelf, T}.Load(T*)" />
         [Intrinsic]
-        static Vector256<T> ISimdVector<Vector256<T>, T>.Load(T* source) => Vector256.Load(source);
+        static unsafe Vector256<T> ISimdVector<Vector256<T>, T>.Load(T* source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Vector256.Load(source);
+            }
+        }
 
         /// <inheritdoc cref="ISimdVector{TSelf, T}.LoadAligned(T*)" />
         [Intrinsic]
-        static Vector256<T> ISimdVector<Vector256<T>, T>.LoadAligned(T* source) => Vector256.LoadAligned(source);
+        static unsafe Vector256<T> ISimdVector<Vector256<T>, T>.LoadAligned(T* source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Vector256.LoadAligned(source);
+            }
+        }
 
         /// <inheritdoc cref="ISimdVector{TSelf, T}.LoadAlignedNonTemporal(T*)" />
         [Intrinsic]
-        static Vector256<T> ISimdVector<Vector256<T>, T>.LoadAlignedNonTemporal(T* source) => Vector256.LoadAlignedNonTemporal(source);
+        static unsafe Vector256<T> ISimdVector<Vector256<T>, T>.LoadAlignedNonTemporal(T* source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Vector256.LoadAlignedNonTemporal(source);
+            }
+        }
 
         /// <inheritdoc cref="ISimdVector{TSelf, T}.LoadUnsafe(ref readonly T)" />
         [Intrinsic]
@@ -824,15 +845,36 @@ namespace System.Runtime.Intrinsics
 
         /// <inheritdoc cref="ISimdVector{TSelf, T}.Store(TSelf, T*)" />
         [Intrinsic]
-        static void ISimdVector<Vector256<T>, T>.Store(Vector256<T> source, T* destination) => source.Store(destination);
+        static unsafe void ISimdVector<Vector256<T>, T>.Store(Vector256<T> source, T* destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                source.Store(destination);
+            }
+        }
 
         /// <inheritdoc cref="ISimdVector{TSelf, T}.StoreAligned(TSelf, T*)" />
         [Intrinsic]
-        static void ISimdVector<Vector256<T>, T>.StoreAligned(Vector256<T> source, T* destination) => source.StoreAligned(destination);
+        static unsafe void ISimdVector<Vector256<T>, T>.StoreAligned(Vector256<T> source, T* destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                source.StoreAligned(destination);
+            }
+        }
 
         /// <inheritdoc cref="ISimdVector{TSelf, T}.StoreAlignedNonTemporal(TSelf, T*)" />
         [Intrinsic]
-        static void ISimdVector<Vector256<T>, T>.StoreAlignedNonTemporal(Vector256<T> source, T* destination) => source.StoreAlignedNonTemporal(destination);
+        static unsafe void ISimdVector<Vector256<T>, T>.StoreAlignedNonTemporal(Vector256<T> source, T* destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                source.StoreAlignedNonTemporal(destination);
+            }
+        }
 
         /// <inheritdoc cref="ISimdVector{TSelf, T}.StoreUnsafe(TSelf, ref T)" />
         [Intrinsic]

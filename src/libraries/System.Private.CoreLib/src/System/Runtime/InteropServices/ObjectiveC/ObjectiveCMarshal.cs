@@ -35,7 +35,7 @@ namespace System.Runtime.InteropServices.ObjectiveC
         /// to manage. The handler must not return and is expected to propagate the exception (for example, throw a native exception)
         /// into the native environment or fail fast.
         /// </remarks>
-        public unsafe delegate delegate* unmanaged<IntPtr, void> UnhandledExceptionPropagationHandler(
+        public delegate delegate* unmanaged<IntPtr, void> UnhandledExceptionPropagationHandler(
             Exception exception,
             RuntimeMethodHandle lastMethod,
             out IntPtr context);
@@ -75,13 +75,17 @@ namespace System.Runtime.InteropServices.ObjectiveC
             ArgumentNullException.ThrowIfNull(trackedObjectEnteredFinalization);
             ArgumentNullException.ThrowIfNull(unhandledExceptionPropagationHandler);
 
-            if (s_unhandledExceptionPropagationHandler != null
-                || !TryInitializeReferenceTracker(
-                    beginEndCallback,
-                    isReferencedCallback,
-                    trackedObjectEnteredFinalization))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new InvalidOperationException(SR.InvalidOperation_ReinitializeObjectiveCMarshal);
+                if (s_unhandledExceptionPropagationHandler != null
+                    || !TryInitializeReferenceTracker(
+                        beginEndCallback,
+                        isReferencedCallback,
+                        trackedObjectEnteredFinalization))
+                {
+                    throw new InvalidOperationException(SR.InvalidOperation_ReinitializeObjectiveCMarshal);
+                }
             }
             s_initialized = true;
             s_unhandledExceptionPropagationHandler = unhandledExceptionPropagationHandler;
@@ -167,6 +171,7 @@ namespace System.Runtime.InteropServices.ObjectiveC
             trackerInfo.EnsureInitialized(obj);
             trackerInfo.GetTaggedMemory(out int memInSizeT, out IntPtr mem);
 
+            // SAFETY: To be audited
             unsafe
             {
                 return new Span<IntPtr>(mem.ToPointer(), memInSizeT);
@@ -216,8 +221,12 @@ namespace System.Runtime.InteropServices.ObjectiveC
             if (msgSendFunction < MessageSendFunction.MsgSend || msgSendFunction > MessageSendFunction.MsgSendSuperStret)
                 throw new ArgumentOutOfRangeException(nameof(msgSendFunction));
 
-            if (!TrySetGlobalMessageSendCallback(msgSendFunction, func))
-                throw new InvalidOperationException(SR.InvalidOperation_ResetGlobalObjectiveCMsgSend);
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!TrySetGlobalMessageSendCallback(msgSendFunction, func))
+                    throw new InvalidOperationException(SR.InvalidOperation_ResetGlobalObjectiveCMsgSend);
+            }
         }
 
         internal sealed class ObjcTrackingInformation
@@ -227,9 +236,13 @@ namespace System.Runtime.InteropServices.ObjectiveC
             internal IntPtr _memory;
             private IntPtr _longWeakHandle;
 
-            public unsafe ObjcTrackingInformation()
+            public ObjcTrackingInformation()
             {
-                _memory = (IntPtr)NativeMemory.AllocZeroed(TAGGED_MEMORY_SIZE_IN_POINTERS * (nuint)IntPtr.Size);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _memory = (IntPtr)NativeMemory.AllocZeroed(TAGGED_MEMORY_SIZE_IN_POINTERS * (nuint)IntPtr.Size);
+                }
             }
 
             public void GetTaggedMemory(out int memInSizeT, out IntPtr mem)
@@ -248,11 +261,15 @@ namespace System.Runtime.InteropServices.ObjectiveC
                 IntPtr newHandle = GCHandle.AllocHandle(o, GCHandleType.WeakTrackResurrection);
                 if (Interlocked.CompareExchange(ref _longWeakHandle, newHandle, IntPtr.Zero) != IntPtr.Zero)
                 {
-                    GCHandle.FreeHandle(newHandle);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        GCHandle.FreeHandle(newHandle);
+                    }
                 }
             }
 
-            unsafe ~ObjcTrackingInformation()
+            ~ObjcTrackingInformation()
             {
                 IntPtr longWeakHandle = Volatile.Read(ref _longWeakHandle);
                 if (longWeakHandle != IntPtr.Zero && GCHandle.GetTarget(longWeakHandle) != null)
@@ -264,13 +281,21 @@ namespace System.Runtime.InteropServices.ObjectiveC
                 IntPtr memory = Interlocked.Exchange(ref _memory, IntPtr.Zero);
                 if (memory != IntPtr.Zero)
                 {
-                    NativeMemory.Free((void*)memory);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeMemory.Free((void*)memory);
+                    }
                 }
 
                 longWeakHandle = Interlocked.Exchange(ref _longWeakHandle, IntPtr.Zero);
                 if (longWeakHandle != IntPtr.Zero)
                 {
-                    GCHandle.FreeHandle(longWeakHandle);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        GCHandle.FreeHandle(longWeakHandle);
+                    }
                 }
             }
         }

@@ -612,9 +612,13 @@ namespace System.Diagnostics.Tracing
 #endif // FEATURE_PERFTRACING
 #if TARGET_WINDOWS
             // Set the activity id via ETW.
-            Interop.Advapi32.EventActivityIdControl(
-                Interop.Advapi32.ActivityControl.EVENT_ACTIVITY_CTRL_SET_ID,
-                ref activityId);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Advapi32.EventActivityIdControl(
+                    Interop.Advapi32.ActivityControl.EVENT_ACTIVITY_CTRL_SET_ID,
+                    ref activityId);
+            }
 #endif // TARGET_WINDOWS
         }
 
@@ -634,9 +638,13 @@ namespace System.Diagnostics.Tracing
                 // errors. Note we can't access m_throwOnWrites because this is a static method.
                 Guid retVal = default;
 #if TARGET_WINDOWS
-                Interop.Advapi32.EventActivityIdControl(
-                    Interop.Advapi32.ActivityControl.EVENT_ACTIVITY_CTRL_GET_ID,
-                    ref retVal);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Advapi32.EventActivityIdControl(
+                        Interop.Advapi32.ActivityControl.EVENT_ACTIVITY_CTRL_GET_ID,
+                        ref retVal);
+                }
 #elif FEATURE_PERFTRACING
                 EventPipeEventProvider.EventActivityIdControl(
                     Interop.Advapi32.ActivityControl.EVENT_ACTIVITY_CTRL_GET_ID,
@@ -688,9 +696,13 @@ namespace System.Diagnostics.Tracing
 #endif // FEATURE_PERFTRACING && TARGET_WINDOWS
 
 #if TARGET_WINDOWS
-            Interop.Advapi32.EventActivityIdControl(
-                Interop.Advapi32.ActivityControl.EVENT_ACTIVITY_CTRL_GET_SET_ID,
-                    ref oldActivityThatWillContinue);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Advapi32.EventActivityIdControl(
+                    Interop.Advapi32.ActivityControl.EVENT_ACTIVITY_CTRL_GET_SET_ID,
+                        ref oldActivityThatWillContinue);
+            }
 #endif // TARGET_WINDOWS
 
             // We don't call the activityDying callback here because the caller has declared that
@@ -762,7 +774,7 @@ namespace System.Diagnostics.Tracing
 #if FEATURE_PERFTRACING
         // Generate the serialized blobs that describe events for all strongly typed events (that is events that define strongly
         // typed event methods. Dynamically defined events (that use Write) hare defined on the fly and are handled elsewhere.
-        private unsafe void DefineEventPipeEvents()
+        private void DefineEventPipeEvents()
         {
             // If the EventSource is set to emit all events as TraceLogging events, skip this initialization.
             // Events will be defined when they are emitted for the first time.
@@ -793,14 +805,19 @@ namespace System.Diagnostics.Tracing
 
                 fixed (byte *pMetadata = metadata)
                 {
-                    IntPtr eventHandle = m_eventPipeProvider._eventProvider.DefineEventHandle(
-                        eventID,
-                        eventName,
-                        keywords,
-                        eventVersion,
-                        level,
-                        pMetadata,
-                        metadataLength);
+                    IntPtr eventHandle;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        eventHandle = m_eventPipeProvider._eventProvider.DefineEventHandle(
+                            eventID,
+                            eventName,
+                            keywords,
+                            eventVersion,
+                            level,
+                            pMetadata,
+                            metadataLength);
+                    }
 
                     Debug.Assert(eventHandle != IntPtr.Zero);
                     eventMetadata.EventHandle = eventHandle;
@@ -818,128 +835,28 @@ namespace System.Diagnostics.Tracing
         // optimized for common signatures (no args)
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
                    Justification = EventSourceSuppressMessage)]
-        protected unsafe void WriteEvent(int eventId)
+        protected void WriteEvent(int eventId)
         {
-            WriteEventCore(eventId, 0, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                WriteEventCore(eventId, 0, null);
+            }
         }
 
         // optimized for common signatures (ints)
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
                    Justification = EventSourceSuppressMessage)]
-        protected unsafe void WriteEvent(int eventId, int arg1)
+        protected void WriteEvent(int eventId, int arg1)
         {
             if (IsEnabled())
             {
                 EventData* descrs = stackalloc EventData[1];
-                descrs[0].DataPointer = (IntPtr)(&arg1);
-                descrs[0].Size = 4;
-                descrs[0].Reserved = 0;
-                WriteEventCore(eventId, 1, descrs);
-            }
-        }
-
-        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
-                   Justification = EventSourceSuppressMessage)]
-        protected unsafe void WriteEvent(int eventId, int arg1, int arg2)
-        {
-            if (IsEnabled())
-            {
-                EventData* descrs = stackalloc EventData[2];
-                descrs[0].DataPointer = (IntPtr)(&arg1);
-                descrs[0].Size = 4;
-                descrs[0].Reserved = 0;
-                descrs[1].DataPointer = (IntPtr)(&arg2);
-                descrs[1].Size = 4;
-                descrs[1].Reserved = 0;
-                WriteEventCore(eventId, 2, descrs);
-            }
-        }
-
-        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
-                   Justification = EventSourceSuppressMessage)]
-        protected unsafe void WriteEvent(int eventId, int arg1, int arg2, int arg3)
-        {
-            if (IsEnabled())
-            {
-                EventData* descrs = stackalloc EventData[3];
-                descrs[0].DataPointer = (IntPtr)(&arg1);
-                descrs[0].Size = 4;
-                descrs[0].Reserved = 0;
-                descrs[1].DataPointer = (IntPtr)(&arg2);
-                descrs[1].Size = 4;
-                descrs[1].Reserved = 0;
-                descrs[2].DataPointer = (IntPtr)(&arg3);
-                descrs[2].Size = 4;
-                descrs[2].Reserved = 0;
-                WriteEventCore(eventId, 3, descrs);
-            }
-        }
-
-        // optimized for common signatures (longs)
-        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
-                   Justification = EventSourceSuppressMessage)]
-        protected unsafe void WriteEvent(int eventId, long arg1)
-        {
-            if (IsEnabled())
-            {
-                EventData* descrs = stackalloc EventData[1];
-                descrs[0].DataPointer = (IntPtr)(&arg1);
-                descrs[0].Size = 8;
-                descrs[0].Reserved = 0;
-                WriteEventCore(eventId, 1, descrs);
-            }
-        }
-
-        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
-                   Justification = EventSourceSuppressMessage)]
-        protected unsafe void WriteEvent(int eventId, long arg1, long arg2)
-        {
-            if (IsEnabled())
-            {
-                EventData* descrs = stackalloc EventData[2];
-                descrs[0].DataPointer = (IntPtr)(&arg1);
-                descrs[0].Size = 8;
-                descrs[0].Reserved = 0;
-                descrs[1].DataPointer = (IntPtr)(&arg2);
-                descrs[1].Size = 8;
-                descrs[1].Reserved = 0;
-                WriteEventCore(eventId, 2, descrs);
-            }
-        }
-
-        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
-                   Justification = EventSourceSuppressMessage)]
-        protected unsafe void WriteEvent(int eventId, long arg1, long arg2, long arg3)
-        {
-            if (IsEnabled())
-            {
-                EventData* descrs = stackalloc EventData[3];
-                descrs[0].DataPointer = (IntPtr)(&arg1);
-                descrs[0].Size = 8;
-                descrs[0].Reserved = 0;
-                descrs[1].DataPointer = (IntPtr)(&arg2);
-                descrs[1].Size = 8;
-                descrs[1].Reserved = 0;
-                descrs[2].DataPointer = (IntPtr)(&arg3);
-                descrs[2].Size = 8;
-                descrs[2].Reserved = 0;
-                WriteEventCore(eventId, 3, descrs);
-            }
-        }
-
-        // optimized for common signatures (strings)
-        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
-                   Justification = EventSourceSuppressMessage)]
-        protected unsafe void WriteEvent(int eventId, string? arg1)
-        {
-            if (IsEnabled())
-            {
-                arg1 ??= "";
-                fixed (char* string1Bytes = arg1)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    EventData* descrs = stackalloc EventData[1];
-                    descrs[0].DataPointer = (IntPtr)string1Bytes;
-                    descrs[0].Size = ((arg1.Length + 1) * 2);
+                    descrs[0].DataPointer = (IntPtr)(&arg1);
+                    descrs[0].Size = 4;
                     descrs[0].Reserved = 0;
                     WriteEventCore(eventId, 1, descrs);
                 }
@@ -948,68 +865,16 @@ namespace System.Diagnostics.Tracing
 
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
                    Justification = EventSourceSuppressMessage)]
-        protected unsafe void WriteEvent(int eventId, string? arg1, string? arg2)
+        protected void WriteEvent(int eventId, int arg1, int arg2)
         {
             if (IsEnabled())
             {
-                arg1 ??= "";
-                arg2 ??= "";
-                fixed (char* string1Bytes = arg1)
-                fixed (char* string2Bytes = arg2)
+                EventData* descrs = stackalloc EventData[2];
+                // SAFETY: To be audited
+                unsafe
                 {
-                    EventData* descrs = stackalloc EventData[2];
-                    descrs[0].DataPointer = (IntPtr)string1Bytes;
-                    descrs[0].Size = ((arg1.Length + 1) * 2);
-                    descrs[0].Reserved = 0;
-                    descrs[1].DataPointer = (IntPtr)string2Bytes;
-                    descrs[1].Size = ((arg2.Length + 1) * 2);
-                    descrs[1].Reserved = 0;
-                    WriteEventCore(eventId, 2, descrs);
-                }
-            }
-        }
-
-        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
-                   Justification = EventSourceSuppressMessage)]
-        protected unsafe void WriteEvent(int eventId, string? arg1, string? arg2, string? arg3)
-        {
-            if (IsEnabled())
-            {
-                arg1 ??= "";
-                arg2 ??= "";
-                arg3 ??= "";
-                fixed (char* string1Bytes = arg1)
-                fixed (char* string2Bytes = arg2)
-                fixed (char* string3Bytes = arg3)
-                {
-                    EventData* descrs = stackalloc EventData[3];
-                    descrs[0].DataPointer = (IntPtr)string1Bytes;
-                    descrs[0].Size = ((arg1.Length + 1) * 2);
-                    descrs[0].Reserved = 0;
-                    descrs[1].DataPointer = (IntPtr)string2Bytes;
-                    descrs[1].Size = ((arg2.Length + 1) * 2);
-                    descrs[1].Reserved = 0;
-                    descrs[2].DataPointer = (IntPtr)string3Bytes;
-                    descrs[2].Size = ((arg3.Length + 1) * 2);
-                    descrs[2].Reserved = 0;
-                    WriteEventCore(eventId, 3, descrs);
-                }
-            }
-        }
-
-        // optimized for common signatures (string and ints)
-        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
-                   Justification = EventSourceSuppressMessage)]
-        protected unsafe void WriteEvent(int eventId, string? arg1, int arg2)
-        {
-            if (IsEnabled())
-            {
-                arg1 ??= "";
-                fixed (char* string1Bytes = arg1)
-                {
-                    EventData* descrs = stackalloc EventData[2];
-                    descrs[0].DataPointer = (IntPtr)string1Bytes;
-                    descrs[0].Size = ((arg1.Length + 1) * 2);
+                    descrs[0].DataPointer = (IntPtr)(&arg1);
+                    descrs[0].Size = 4;
                     descrs[0].Reserved = 0;
                     descrs[1].DataPointer = (IntPtr)(&arg2);
                     descrs[1].Size = 4;
@@ -1021,16 +886,16 @@ namespace System.Diagnostics.Tracing
 
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
                    Justification = EventSourceSuppressMessage)]
-        protected unsafe void WriteEvent(int eventId, string? arg1, int arg2, int arg3)
+        protected void WriteEvent(int eventId, int arg1, int arg2, int arg3)
         {
             if (IsEnabled())
             {
-                arg1 ??= "";
-                fixed (char* string1Bytes = arg1)
+                EventData* descrs = stackalloc EventData[3];
+                // SAFETY: To be audited
+                unsafe
                 {
-                    EventData* descrs = stackalloc EventData[3];
-                    descrs[0].DataPointer = (IntPtr)string1Bytes;
-                    descrs[0].Size = ((arg1.Length + 1) * 2);
+                    descrs[0].DataPointer = (IntPtr)(&arg1);
+                    descrs[0].Size = 4;
                     descrs[0].Reserved = 0;
                     descrs[1].DataPointer = (IntPtr)(&arg2);
                     descrs[1].Size = 4;
@@ -1043,19 +908,37 @@ namespace System.Diagnostics.Tracing
             }
         }
 
-        // optimized for common signatures (string and longs)
+        // optimized for common signatures (longs)
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
                    Justification = EventSourceSuppressMessage)]
-        protected unsafe void WriteEvent(int eventId, string? arg1, long arg2)
+        protected void WriteEvent(int eventId, long arg1)
         {
             if (IsEnabled())
             {
-                arg1 ??= "";
-                fixed (char* string1Bytes = arg1)
+                EventData* descrs = stackalloc EventData[1];
+                // SAFETY: To be audited
+                unsafe
                 {
-                    EventData* descrs = stackalloc EventData[2];
-                    descrs[0].DataPointer = (IntPtr)string1Bytes;
-                    descrs[0].Size = ((arg1.Length + 1) * 2);
+                    descrs[0].DataPointer = (IntPtr)(&arg1);
+                    descrs[0].Size = 8;
+                    descrs[0].Reserved = 0;
+                    WriteEventCore(eventId, 1, descrs);
+                }
+            }
+        }
+
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
+                   Justification = EventSourceSuppressMessage)]
+        protected void WriteEvent(int eventId, long arg1, long arg2)
+        {
+            if (IsEnabled())
+            {
+                EventData* descrs = stackalloc EventData[2];
+                // SAFETY: To be audited
+                unsafe
+                {
+                    descrs[0].DataPointer = (IntPtr)(&arg1);
+                    descrs[0].Size = 8;
                     descrs[0].Reserved = 0;
                     descrs[1].DataPointer = (IntPtr)(&arg2);
                     descrs[1].Size = 8;
@@ -1065,78 +948,73 @@ namespace System.Diagnostics.Tracing
             }
         }
 
-        // optimized for common signatures (long and string)
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
                    Justification = EventSourceSuppressMessage)]
-        protected unsafe void WriteEvent(int eventId, long arg1, string? arg2)
+        protected void WriteEvent(int eventId, long arg1, long arg2, long arg3)
         {
             if (IsEnabled())
             {
-                arg2 ??= "";
-                fixed (char* string2Bytes = arg2)
+                EventData* descrs = stackalloc EventData[3];
+                // SAFETY: To be audited
+                unsafe
                 {
-                    EventData* descrs = stackalloc EventData[2];
                     descrs[0].DataPointer = (IntPtr)(&arg1);
                     descrs[0].Size = 8;
                     descrs[0].Reserved = 0;
-                    descrs[1].DataPointer = (IntPtr)string2Bytes;
-                    descrs[1].Size = ((arg2.Length + 1) * 2);
+                    descrs[1].DataPointer = (IntPtr)(&arg2);
+                    descrs[1].Size = 8;
                     descrs[1].Reserved = 0;
-                    WriteEventCore(eventId, 2, descrs);
+                    descrs[2].DataPointer = (IntPtr)(&arg3);
+                    descrs[2].Size = 8;
+                    descrs[2].Reserved = 0;
+                    WriteEventCore(eventId, 3, descrs);
                 }
             }
         }
 
-        // optimized for common signatures (int and string)
+        // optimized for common signatures (strings)
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
                    Justification = EventSourceSuppressMessage)]
-        protected unsafe void WriteEvent(int eventId, int arg1, string? arg2)
+        protected void WriteEvent(int eventId, string? arg1)
         {
             if (IsEnabled())
             {
+                arg1 ??= "";
+                fixed (char* string1Bytes = arg1)
+                {
+                    EventData* descrs = stackalloc EventData[1];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        descrs[0].DataPointer = (IntPtr)string1Bytes;
+                        descrs[0].Size = ((arg1.Length + 1) * 2);
+                        descrs[0].Reserved = 0;
+                        WriteEventCore(eventId, 1, descrs);
+                    }
+                }
+            }
+        }
+
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
+                   Justification = EventSourceSuppressMessage)]
+        protected void WriteEvent(int eventId, string? arg1, string? arg2)
+        {
+            if (IsEnabled())
+            {
+                arg1 ??= "";
                 arg2 ??= "";
+                fixed (char* string1Bytes = arg1)
                 fixed (char* string2Bytes = arg2)
                 {
                     EventData* descrs = stackalloc EventData[2];
-                    descrs[0].DataPointer = (IntPtr)(&arg1);
-                    descrs[0].Size = 4;
-                    descrs[0].Reserved = 0;
-                    descrs[1].DataPointer = (IntPtr)string2Bytes;
-                    descrs[1].Size = ((arg2.Length + 1) * 2);
-                    descrs[1].Reserved = 0;
-                    WriteEventCore(eventId, 2, descrs);
-                }
-            }
-        }
-
-        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
-                   Justification = EventSourceSuppressMessage)]
-        protected unsafe void WriteEvent(int eventId, byte[]? arg1)
-        {
-            if (IsEnabled())
-            {
-                EventData* descrs = stackalloc EventData[2];
-                if (arg1 == null || arg1.Length == 0)
-                {
-                    int blobSize = 0;
-                    descrs[0].DataPointer = (IntPtr)(&blobSize);
-                    descrs[0].Size = 4;
-                    descrs[0].Reserved = 0;
-                    descrs[1].DataPointer = (IntPtr)(&blobSize); // valid address instead of empty content
-                    descrs[1].Size = 0;
-                    descrs[1].Reserved = 0;
-                    WriteEventCore(eventId, 2, descrs);
-                }
-                else
-                {
-                    int blobSize = arg1.Length;
-                    fixed (byte* blob = &arg1[0])
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        descrs[0].DataPointer = (IntPtr)(&blobSize);
-                        descrs[0].Size = 4;
+                        descrs[0].DataPointer = (IntPtr)string1Bytes;
+                        descrs[0].Size = ((arg1.Length + 1) * 2);
                         descrs[0].Reserved = 0;
-                        descrs[1].DataPointer = (IntPtr)blob;
-                        descrs[1].Size = blobSize;
+                        descrs[1].DataPointer = (IntPtr)string2Bytes;
+                        descrs[1].Size = ((arg2.Length + 1) * 2);
                         descrs[1].Reserved = 0;
                         WriteEventCore(eventId, 2, descrs);
                     }
@@ -1146,35 +1024,29 @@ namespace System.Diagnostics.Tracing
 
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
                    Justification = EventSourceSuppressMessage)]
-        protected unsafe void WriteEvent(int eventId, long arg1, byte[]? arg2)
+        protected void WriteEvent(int eventId, string? arg1, string? arg2, string? arg3)
         {
             if (IsEnabled())
             {
-                EventData* descrs = stackalloc EventData[3];
-                descrs[0].DataPointer = (IntPtr)(&arg1);
-                descrs[0].Size = 8;
-                descrs[0].Reserved = 0;
-                if (arg2 == null || arg2.Length == 0)
+                arg1 ??= "";
+                arg2 ??= "";
+                arg3 ??= "";
+                fixed (char* string1Bytes = arg1)
+                fixed (char* string2Bytes = arg2)
+                fixed (char* string3Bytes = arg3)
                 {
-                    int blobSize = 0;
-                    descrs[1].DataPointer = (IntPtr)(&blobSize);
-                    descrs[1].Size = 4;
-                    descrs[1].Reserved = 0;
-                    descrs[2].DataPointer = (IntPtr)(&blobSize); // valid address instead of empty contents
-                    descrs[2].Size = 0;
-                    descrs[2].Reserved = 0;
-                    WriteEventCore(eventId, 3, descrs);
-                }
-                else
-                {
-                    int blobSize = arg2.Length;
-                    fixed (byte* blob = &arg2[0])
+                    EventData* descrs = stackalloc EventData[3];
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        descrs[1].DataPointer = (IntPtr)(&blobSize);
-                        descrs[1].Size = 4;
+                        descrs[0].DataPointer = (IntPtr)string1Bytes;
+                        descrs[0].Size = ((arg1.Length + 1) * 2);
+                        descrs[0].Reserved = 0;
+                        descrs[1].DataPointer = (IntPtr)string2Bytes;
+                        descrs[1].Size = ((arg2.Length + 1) * 2);
                         descrs[1].Reserved = 0;
-                        descrs[2].DataPointer = (IntPtr)blob;
-                        descrs[2].Size = blobSize;
+                        descrs[2].DataPointer = (IntPtr)string3Bytes;
+                        descrs[2].Size = ((arg3.Length + 1) * 2);
                         descrs[2].Reserved = 0;
                         WriteEventCore(eventId, 3, descrs);
                     }
@@ -1182,8 +1054,240 @@ namespace System.Diagnostics.Tracing
             }
         }
 
+        // optimized for common signatures (string and ints)
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
+                   Justification = EventSourceSuppressMessage)]
+        protected void WriteEvent(int eventId, string? arg1, int arg2)
+        {
+            if (IsEnabled())
+            {
+                arg1 ??= "";
+                fixed (char* string1Bytes = arg1)
+                {
+                    EventData* descrs = stackalloc EventData[2];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        descrs[0].DataPointer = (IntPtr)string1Bytes;
+                        descrs[0].Size = ((arg1.Length + 1) * 2);
+                        descrs[0].Reserved = 0;
+                        descrs[1].DataPointer = (IntPtr)(&arg2);
+                        descrs[1].Size = 4;
+                        descrs[1].Reserved = 0;
+                        WriteEventCore(eventId, 2, descrs);
+                    }
+                }
+            }
+        }
+
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
+                   Justification = EventSourceSuppressMessage)]
+        protected void WriteEvent(int eventId, string? arg1, int arg2, int arg3)
+        {
+            if (IsEnabled())
+            {
+                arg1 ??= "";
+                fixed (char* string1Bytes = arg1)
+                {
+                    EventData* descrs = stackalloc EventData[3];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        descrs[0].DataPointer = (IntPtr)string1Bytes;
+                        descrs[0].Size = ((arg1.Length + 1) * 2);
+                        descrs[0].Reserved = 0;
+                        descrs[1].DataPointer = (IntPtr)(&arg2);
+                        descrs[1].Size = 4;
+                        descrs[1].Reserved = 0;
+                        descrs[2].DataPointer = (IntPtr)(&arg3);
+                        descrs[2].Size = 4;
+                        descrs[2].Reserved = 0;
+                        WriteEventCore(eventId, 3, descrs);
+                    }
+                }
+            }
+        }
+
+        // optimized for common signatures (string and longs)
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
+                   Justification = EventSourceSuppressMessage)]
+        protected void WriteEvent(int eventId, string? arg1, long arg2)
+        {
+            if (IsEnabled())
+            {
+                arg1 ??= "";
+                fixed (char* string1Bytes = arg1)
+                {
+                    EventData* descrs = stackalloc EventData[2];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        descrs[0].DataPointer = (IntPtr)string1Bytes;
+                        descrs[0].Size = ((arg1.Length + 1) * 2);
+                        descrs[0].Reserved = 0;
+                        descrs[1].DataPointer = (IntPtr)(&arg2);
+                        descrs[1].Size = 8;
+                        descrs[1].Reserved = 0;
+                        WriteEventCore(eventId, 2, descrs);
+                    }
+                }
+            }
+        }
+
+        // optimized for common signatures (long and string)
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
+                   Justification = EventSourceSuppressMessage)]
+        protected void WriteEvent(int eventId, long arg1, string? arg2)
+        {
+            if (IsEnabled())
+            {
+                arg2 ??= "";
+                fixed (char* string2Bytes = arg2)
+                {
+                    EventData* descrs = stackalloc EventData[2];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        descrs[0].DataPointer = (IntPtr)(&arg1);
+                        descrs[0].Size = 8;
+                        descrs[0].Reserved = 0;
+                        descrs[1].DataPointer = (IntPtr)string2Bytes;
+                        descrs[1].Size = ((arg2.Length + 1) * 2);
+                        descrs[1].Reserved = 0;
+                        WriteEventCore(eventId, 2, descrs);
+                    }
+                }
+            }
+        }
+
+        // optimized for common signatures (int and string)
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
+                   Justification = EventSourceSuppressMessage)]
+        protected void WriteEvent(int eventId, int arg1, string? arg2)
+        {
+            if (IsEnabled())
+            {
+                arg2 ??= "";
+                fixed (char* string2Bytes = arg2)
+                {
+                    EventData* descrs = stackalloc EventData[2];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        descrs[0].DataPointer = (IntPtr)(&arg1);
+                        descrs[0].Size = 4;
+                        descrs[0].Reserved = 0;
+                        descrs[1].DataPointer = (IntPtr)string2Bytes;
+                        descrs[1].Size = ((arg2.Length + 1) * 2);
+                        descrs[1].Reserved = 0;
+                        WriteEventCore(eventId, 2, descrs);
+                    }
+                }
+            }
+        }
+
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
+                   Justification = EventSourceSuppressMessage)]
+        protected void WriteEvent(int eventId, byte[]? arg1)
+        {
+            if (IsEnabled())
+            {
+                EventData* descrs = stackalloc EventData[2];
+                if (arg1 == null || arg1.Length == 0)
+                {
+                    int blobSize = 0;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        descrs[0].DataPointer = (IntPtr)(&blobSize);
+                        descrs[0].Size = 4;
+                        descrs[0].Reserved = 0;
+                        descrs[1].DataPointer = (IntPtr)(&blobSize); // valid address instead of empty content
+                        descrs[1].Size = 0;
+                        descrs[1].Reserved = 0;
+                        WriteEventCore(eventId, 2, descrs);
+                    }
+                }
+                else
+                {
+                    int blobSize = arg1.Length;
+                    fixed (byte* blob = &arg1[0])
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            descrs[0].DataPointer = (IntPtr)(&blobSize);
+                            descrs[0].Size = 4;
+                            descrs[0].Reserved = 0;
+                            descrs[1].DataPointer = (IntPtr)blob;
+                            descrs[1].Size = blobSize;
+                            descrs[1].Reserved = 0;
+                            WriteEventCore(eventId, 2, descrs);
+                        }
+                    }
+                }
+            }
+        }
+
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
+                   Justification = EventSourceSuppressMessage)]
+        protected void WriteEvent(int eventId, long arg1, byte[]? arg2)
+        {
+            if (IsEnabled())
+            {
+                EventData* descrs = stackalloc EventData[3];
+                // SAFETY: To be audited
+                unsafe
+                {
+                    descrs[0].DataPointer = (IntPtr)(&arg1);
+                    descrs[0].Size = 8;
+                    descrs[0].Reserved = 0;
+                }
+                if (arg2 == null || arg2.Length == 0)
+                {
+                    int blobSize = 0;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        descrs[1].DataPointer = (IntPtr)(&blobSize);
+                        descrs[1].Size = 4;
+                        descrs[1].Reserved = 0;
+                        descrs[2].DataPointer = (IntPtr)(&blobSize); // valid address instead of empty contents
+                        descrs[2].Size = 0;
+                        descrs[2].Reserved = 0;
+                        WriteEventCore(eventId, 3, descrs);
+                    }
+                }
+                else
+                {
+                    int blobSize = arg2.Length;
+                    fixed (byte* blob = &arg2[0])
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            descrs[1].DataPointer = (IntPtr)(&blobSize);
+                            descrs[1].Size = 4;
+                            descrs[1].Reserved = 0;
+                            descrs[2].DataPointer = (IntPtr)blob;
+                            descrs[2].Size = blobSize;
+                            descrs[2].Reserved = 0;
+                            WriteEventCore(eventId, 3, descrs);
+                        }
+                    }
+                }
+            }
+        }
+
         // Returns the object as a IntPtr - safe when only used for logging
-        internal static unsafe nint ObjectIDForEvents(object? o) => *(nint*)&o;
+        internal static nint ObjectIDForEvents(object? o)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return *(nint*)&o;
+            }
+        }
 
 #pragma warning restore 1591
 
@@ -1242,7 +1346,7 @@ namespace System.Diagnostics.Tracing
             /// Address where the one argument lives (if this points to managed memory you must ensure the
             /// managed object is pinned.
             /// </summary>
-            public unsafe IntPtr DataPointer
+            public IntPtr DataPointer
             {
                 get => (IntPtr)(void*)m_Ptr;
                 set => m_Ptr = unchecked((ulong)(void*)value);
@@ -1325,7 +1429,11 @@ namespace System.Diagnostics.Tracing
         [CLSCompliant(false)]
         protected unsafe void WriteEventCore(int eventId, int eventDataCount, EventData* data)
         {
-            WriteEventWithRelatedActivityIdCore(eventId, null, eventDataCount, data);
+            // SAFETY: To be audited
+            unsafe
+            {
+                WriteEventWithRelatedActivityIdCore(eventId, null, eventDataCount, data);
+            }
         }
 
         /// <summary>
@@ -1392,11 +1500,19 @@ namespace System.Diagnostics.Tracing
 
                     if (!SelfDescribingEvents)
                     {
-                        if (metadata.EnabledForETW && !m_etwProvider.WriteEvent(ref metadata.Descriptor, metadata.EventHandle, pActivityId, relatedActivityId, eventDataCount, (IntPtr)data))
-                            ThrowEventSourceException(metadata.Name);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            if (metadata.EnabledForETW && !m_etwProvider.WriteEvent(ref metadata.Descriptor, metadata.EventHandle, pActivityId, relatedActivityId, eventDataCount, (IntPtr)data))
+                                ThrowEventSourceException(metadata.Name);
+                        }
 #if FEATURE_PERFTRACING
-                        if (metadata.EnabledForEventPipe && !m_eventPipeProvider.WriteEvent(ref metadata.Descriptor, metadata.EventHandle, pActivityId, relatedActivityId, eventDataCount, (IntPtr)data))
-                            ThrowEventSourceException(metadata.Name);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            if (metadata.EnabledForEventPipe && !m_eventPipeProvider.WriteEvent(ref metadata.Descriptor, metadata.EventHandle, pActivityId, relatedActivityId, eventDataCount, (IntPtr)data))
+                                ThrowEventSourceException(metadata.Name);
+                        }
 #endif // FEATURE_PERFTRACING
                     }
                     else if (metadata.EnabledForETW
@@ -1412,14 +1528,22 @@ namespace System.Diagnostics.Tracing
                             Opcode = (EventOpcode)metadata.Descriptor.Opcode
                         };
 
-                        WriteMultiMerge(metadata.Name, ref opt, metadata.TraceLoggingEventTypes, pActivityId, relatedActivityId, data);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            WriteMultiMerge(metadata.Name, ref opt, metadata.TraceLoggingEventTypes, pActivityId, relatedActivityId, data);
+                        }
                     }
 
                     if (m_Dispatchers != null && metadata.EnabledForAnyListener)
                     {
                         {
-                            var eventCallbackArgs = new EventWrittenEventArgs(this, eventId, pActivityId, relatedActivityId);
-                            WriteToAllListeners(eventCallbackArgs, eventDataCount, data);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                var eventCallbackArgs = new EventWrittenEventArgs(this, eventId, pActivityId, relatedActivityId);
+                                WriteToAllListeners(eventCallbackArgs, eventDataCount, data);
+                            }
                         }
                     }
                 }
@@ -1452,6 +1576,7 @@ namespace System.Diagnostics.Tracing
             {
                 argValues[i] = args[i].Value;
             }
+            // SAFETY: To be audited
             unsafe
             {
                 WriteEventVarargs(eventId, null, argValues);
@@ -1470,9 +1595,13 @@ namespace System.Diagnostics.Tracing
                     Justification = "EnsureDescriptorsInitialized's use of GetType preserves this method which " +
                                     "requires unreferenced code, but EnsureDescriptorsInitialized does not access this member and is safe to call.")]
         [RequiresUnreferencedCode(EventSourceRequiresUnreferenceMessage)]
-        protected unsafe void WriteEvent(int eventId, params object?[] args)
+        protected void WriteEvent(int eventId, params object?[] args)
         {
-            WriteEventVarargs(eventId, null, args);
+            // SAFETY: To be audited
+            unsafe
+            {
+                WriteEventVarargs(eventId, null, args);
+            }
         }
 
         /// <summary>
@@ -1487,9 +1616,13 @@ namespace System.Diagnostics.Tracing
                     Justification = "EnsureDescriptorsInitialized's use of GetType preserves this method which " +
                                     "requires unreferenced code, but EnsureDescriptorsInitialized does not access this member and is safe to call.")]
         [RequiresUnreferencedCode(EventSourceRequiresUnreferenceMessage)]
-        protected unsafe void WriteEventWithRelatedActivityId(int eventId, Guid relatedActivityId, params object?[] args)
+        protected void WriteEventWithRelatedActivityId(int eventId, Guid relatedActivityId, params object?[] args)
         {
-            WriteEventVarargs(eventId, &relatedActivityId, args);
+            // SAFETY: To be audited
+            unsafe
+            {
+                WriteEventVarargs(eventId, &relatedActivityId, args);
+            }
         }
 
 #endregion
@@ -1577,17 +1710,25 @@ namespace System.Diagnostics.Tracing
             IntPtr data)
         {
             bool allAreNull = m_etwProvider == null;
-            if (m_etwProvider != null
-                && !m_etwProvider.WriteEventRaw(ref eventDescriptor, eventHandle, activityID, relatedActivityID, dataCount, data))
+            // SAFETY: To be audited
+            unsafe
             {
-                ThrowEventSourceException(eventName);
+                if (m_etwProvider != null
+                    && !m_etwProvider.WriteEventRaw(ref eventDescriptor, eventHandle, activityID, relatedActivityID, dataCount, data))
+                {
+                    ThrowEventSourceException(eventName);
+                }
             }
 #if FEATURE_PERFTRACING
             allAreNull &= (m_eventPipeProvider == null);
-            if (m_eventPipeProvider != null
-                && !m_eventPipeProvider.WriteEventRaw(ref eventDescriptor, eventHandle, activityID, relatedActivityID, dataCount, data))
+            // SAFETY: To be audited
+            unsafe
             {
-                ThrowEventSourceException(eventName);
+                if (m_eventPipeProvider != null
+                    && !m_eventPipeProvider.WriteEventRaw(ref eventDescriptor, eventHandle, activityID, relatedActivityID, dataCount, data))
+                {
+                    ThrowEventSourceException(eventName);
+                }
             }
 #endif // FEATURE_PERFTRACING
             if (allAreNull)
@@ -1647,7 +1788,7 @@ namespace System.Diagnostics.Tracing
         /// "Log", such an exception would become a cached exception for the initialization of the static
         /// member, and any future access to the "Log" would throw the cached exception).
         /// </summary>
-        private unsafe void Initialize(Guid eventSourceGuid, string eventSourceName, string[]? traits)
+        private void Initialize(Guid eventSourceGuid, string eventSourceName, string[]? traits)
         {
             try
             {
@@ -1693,10 +1834,14 @@ namespace System.Diagnostics.Tracing
                     var providerMetadata = ProviderMetadata;
                     fixed (byte* pMetadata = providerMetadata)
                     {
-                        etwProvider.SetInformation(
-                            Interop.Advapi32.EVENT_INFO_CLASS.SetTraits,
-                            pMetadata,
-                            (uint)providerMetadata.Length);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            etwProvider.SetInformation(
+                                Interop.Advapi32.EVENT_INFO_CLASS.SetTraits,
+                                pMetadata,
+                                (uint)providerMetadata.Length);
+                        }
                     }
     #endif // TARGET_WINDOWS
                 }
@@ -1762,7 +1907,7 @@ namespace System.Diagnostics.Tracing
             return eventSourceType.Name;
         }
 
-        private static unsafe Guid GenerateGuidFromName(string name)
+        private static Guid GenerateGuidFromName(string name)
         {
             ReadOnlySpan<byte> namespaceBytes =
             [
@@ -1788,163 +1933,172 @@ namespace System.Diagnostics.Tracing
         {
             for (int i = 0; i < decodedObjects.Length; i++, data++)
             {
-                IntPtr dataPointer = data->DataPointer;
+                IntPtr dataPointer;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataPointer = data->DataPointer;
+                }
                 Type dataType = parameterTypes[i];
                 object? decoded;
 
-                if (dataType == typeof(string))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    goto String;
-                }
-                else if (dataType == typeof(int))
-                {
-                    Debug.Assert(data->Size == 4);
-                    decoded = *(int*)dataPointer;
-                }
-                else
-                {
-                    TypeCode typeCode = Type.GetTypeCode(dataType);
-                    int size = data->Size;
-
-                    if (size == 4)
+                    if (dataType == typeof(string))
                     {
-                        if ((uint)(typeCode - TypeCode.SByte) <= TypeCode.Int32 - TypeCode.SByte)
-                        {
-                            Debug.Assert(dataType.IsEnum);
-                            // Enums less than 4 bytes in size should be treated as int.
-                            decoded = *(int*)dataPointer;
-                        }
-                        else if (typeCode == TypeCode.UInt32)
-                        {
-                            decoded = *(uint*)dataPointer;
-                        }
-                        else if (typeCode == TypeCode.Single)
-                        {
-                            decoded = *(float*)dataPointer;
-                        }
-                        else if (typeCode == TypeCode.Boolean)
-                        {
-                            // The manifest defines a bool as a 32bit type (WIN32 BOOL), not 1 bit as CLR Does.
-                            decoded = *(int*)dataPointer == 1;
-                        }
-                        else if (dataType == typeof(byte[]))
-                        {
-                            // byte[] are written to EventData* as an int followed by a blob
-                            Debug.Assert(*(int*)dataPointer == (data + 1)->Size);
-                            data++;
-                            goto BytePtr;
-                        }
-                        else if (IntPtr.Size == 4 && dataType == typeof(IntPtr))
-                        {
-                            decoded = *(IntPtr*)dataPointer;
-                        }
-                        else
-                        {
-                            goto Unknown;
-                        }
+                        goto String;
                     }
-                    else if (size <= 2)
+                    else if (dataType == typeof(int))
                     {
-                        Debug.Assert(!dataType.IsEnum);
-                        if (typeCode == TypeCode.Byte)
-                        {
-                            Debug.Assert(size == 1);
-                            decoded = *(byte*)dataPointer;
-                        }
-                        else if (typeCode == TypeCode.SByte)
-                        {
-                            Debug.Assert(size == 1);
-                            decoded = *(sbyte*)dataPointer;
-                        }
-                        else if (typeCode == TypeCode.Int16)
-                        {
-                            Debug.Assert(size == 2);
-                            decoded = *(short*)dataPointer;
-                        }
-                        else if (typeCode == TypeCode.UInt16)
-                        {
-                            Debug.Assert(size == 2);
-                            decoded = *(ushort*)dataPointer;
-                        }
-                        else if (typeCode == TypeCode.Char)
-                        {
-                            Debug.Assert(size == 2);
-                            decoded = *(char*)dataPointer;
-                        }
-                        else
-                        {
-                            goto Unknown;
-                        }
-                    }
-                    else if (size == 8)
-                    {
-                        if (typeCode == TypeCode.Int64)
-                        {
-                            decoded = *(long*)dataPointer;
-                        }
-                        else if (typeCode == TypeCode.UInt64)
-                        {
-                            decoded = *(ulong*)dataPointer;
-                        }
-                        else if (typeCode == TypeCode.Double)
-                        {
-                            decoded = *(double*)dataPointer;
-                        }
-                        else if (typeCode == TypeCode.DateTime)
-                        {
-                            decoded = DateTime.FromFileTimeUtc(*(long*)dataPointer);
-                        }
-                        else if (IntPtr.Size == 8 && dataType == typeof(IntPtr))
-                        {
-                            decoded = *(IntPtr*)dataPointer;
-                        }
-                        else
-                        {
-                            goto Unknown;
-                        }
-                    }
-                    else if (typeCode == TypeCode.Decimal)
-                    {
-                        Debug.Assert(size == 16);
-                        decoded = *(decimal*)dataPointer;
-                    }
-                    else if (dataType == typeof(Guid))
-                    {
-                        Debug.Assert(size == 16);
-                        decoded = *(Guid*)dataPointer;
+                        Debug.Assert(data->Size == 4);
+                        decoded = *(int*)dataPointer;
                     }
                     else
                     {
-                        goto Unknown;
+                        TypeCode typeCode = Type.GetTypeCode(dataType);
+                        int size = data->Size;
+
+                        if (size == 4)
+                        {
+                            if ((uint)(typeCode - TypeCode.SByte) <= TypeCode.Int32 - TypeCode.SByte)
+                            {
+                                Debug.Assert(dataType.IsEnum);
+                                // Enums less than 4 bytes in size should be treated as int.
+                                decoded = *(int*)dataPointer;
+                            }
+                            else if (typeCode == TypeCode.UInt32)
+                            {
+                                decoded = *(uint*)dataPointer;
+                            }
+                            else if (typeCode == TypeCode.Single)
+                            {
+                                decoded = *(float*)dataPointer;
+                            }
+                            else if (typeCode == TypeCode.Boolean)
+                            {
+                                // The manifest defines a bool as a 32bit type (WIN32 BOOL), not 1 bit as CLR Does.
+                                decoded = *(int*)dataPointer == 1;
+                            }
+                            else if (dataType == typeof(byte[]))
+                            {
+                                // byte[] are written to EventData* as an int followed by a blob
+                                Debug.Assert(*(int*)dataPointer == (data + 1)->Size);
+                                data++;
+                                goto BytePtr;
+                            }
+                            else if (IntPtr.Size == 4 && dataType == typeof(IntPtr))
+                            {
+                                decoded = *(IntPtr*)dataPointer;
+                            }
+                            else
+                            {
+                                goto Unknown;
+                            }
+                        }
+                        else if (size <= 2)
+                        {
+                            Debug.Assert(!dataType.IsEnum);
+                            if (typeCode == TypeCode.Byte)
+                            {
+                                Debug.Assert(size == 1);
+                                decoded = *(byte*)dataPointer;
+                            }
+                            else if (typeCode == TypeCode.SByte)
+                            {
+                                Debug.Assert(size == 1);
+                                decoded = *(sbyte*)dataPointer;
+                            }
+                            else if (typeCode == TypeCode.Int16)
+                            {
+                                Debug.Assert(size == 2);
+                                decoded = *(short*)dataPointer;
+                            }
+                            else if (typeCode == TypeCode.UInt16)
+                            {
+                                Debug.Assert(size == 2);
+                                decoded = *(ushort*)dataPointer;
+                            }
+                            else if (typeCode == TypeCode.Char)
+                            {
+                                Debug.Assert(size == 2);
+                                decoded = *(char*)dataPointer;
+                            }
+                            else
+                            {
+                                goto Unknown;
+                            }
+                        }
+                        else if (size == 8)
+                        {
+                            if (typeCode == TypeCode.Int64)
+                            {
+                                decoded = *(long*)dataPointer;
+                            }
+                            else if (typeCode == TypeCode.UInt64)
+                            {
+                                decoded = *(ulong*)dataPointer;
+                            }
+                            else if (typeCode == TypeCode.Double)
+                            {
+                                decoded = *(double*)dataPointer;
+                            }
+                            else if (typeCode == TypeCode.DateTime)
+                            {
+                                decoded = DateTime.FromFileTimeUtc(*(long*)dataPointer);
+                            }
+                            else if (IntPtr.Size == 8 && dataType == typeof(IntPtr))
+                            {
+                                decoded = *(IntPtr*)dataPointer;
+                            }
+                            else
+                            {
+                                goto Unknown;
+                            }
+                        }
+                        else if (typeCode == TypeCode.Decimal)
+                        {
+                            Debug.Assert(size == 16);
+                            decoded = *(decimal*)dataPointer;
+                        }
+                        else if (dataType == typeof(Guid))
+                        {
+                            Debug.Assert(size == 16);
+                            decoded = *(Guid*)dataPointer;
+                        }
+                        else
+                        {
+                            goto Unknown;
+                        }
                     }
-                }
 
-                goto Store;
+                    goto Store;
 
-            Unknown:
-                if (dataType != typeof(byte*))
-                {
-                    // Everything else is marshaled as a string.
-                    goto String;
-                }
+                Unknown:
+                    if (dataType != typeof(byte*))
+                    {
+                        // Everything else is marshaled as a string.
+                        goto String;
+                    }
 
-            BytePtr:
-                if (data->Size == 0)
-                {
-                    decoded = Array.Empty<byte>();
-                }
-                else
-                {
-                    var blob = new byte[data->Size];
-                    Marshal.Copy(data->DataPointer, blob, 0, blob.Length);
-                    decoded = blob;
-                }
-                goto Store;
+                BytePtr:
+                    if (data->Size == 0)
+                    {
+                        decoded = Array.Empty<byte>();
+                    }
+                    else
+                    {
+                        var blob = new byte[data->Size];
+                        Marshal.Copy(data->DataPointer, blob, 0, blob.Length);
+                        decoded = blob;
+                    }
+                    goto Store;
 
-            String:
-                // ETW strings are NULL-terminated, so marshal everything up to the first null in the string.
-                AssertValidString(data);
-                decoded = dataPointer == IntPtr.Zero ? null : new string((char*)dataPointer, 0, (data->Size >> 1) - 1);
+                String:
+                    // ETW strings are NULL-terminated, so marshal everything up to the first null in the string.
+                    AssertValidString(data);
+                    decoded = dataPointer == IntPtr.Zero ? null : new string((char*)dataPointer, 0, (data->Size >> 1) - 1);
+                }
 
             Store:
                 decodedObjects[i] = decoded;
@@ -1954,14 +2108,18 @@ namespace System.Diagnostics.Tracing
         [Conditional("DEBUG")]
         private static unsafe void AssertValidString(EventData* data)
         {
-            Debug.Assert(data->Size >= 0 && data->Size % 2 == 0, "String size should be even");
-            char* charPointer = (char*)data->DataPointer;
-            int charLength = data->Size / 2 - 1;
-            for (int i = 0; i < charLength; i++)
+            // SAFETY: To be audited
+            unsafe
             {
-                Debug.Assert(*(charPointer + i) != 0, "String may not contain null chars");
+                Debug.Assert(data->Size >= 0 && data->Size % 2 == 0, "String size should be even");
+                char* charPointer = (char*)data->DataPointer;
+                int charLength = data->Size / 2 - 1;
+                for (int i = 0; i < charLength; i++)
+                {
+                    Debug.Assert(*(charPointer + i) != 0, "String may not contain null chars");
+                }
+                Debug.Assert(*(charPointer + charLength) == 0, "String must be null terminated");
             }
-            Debug.Assert(*(charPointer + charLength) == 0, "String must be null terminated");
         }
 
         // Finds the Dispatcher (which holds the filtering state), for a given dispatcher for the current
@@ -2035,11 +2193,19 @@ namespace System.Diagnostics.Tracing
 
                     if (!SelfDescribingEvents)
                     {
-                        if (metadata.EnabledForETW && !m_etwProvider.WriteEvent(ref metadata.Descriptor, metadata.EventHandle, pActivityId, childActivityID, args))
-                            ThrowEventSourceException(metadata.Name);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            if (metadata.EnabledForETW && !m_etwProvider.WriteEvent(ref metadata.Descriptor, metadata.EventHandle, pActivityId, childActivityID, args))
+                                ThrowEventSourceException(metadata.Name);
+                        }
 #if FEATURE_PERFTRACING
-                        if (metadata.EnabledForEventPipe && !m_eventPipeProvider.WriteEvent(ref metadata.Descriptor, metadata.EventHandle, pActivityId, childActivityID, args))
-                            ThrowEventSourceException(metadata.Name);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            if (metadata.EnabledForEventPipe && !m_eventPipeProvider.WriteEvent(ref metadata.Descriptor, metadata.EventHandle, pActivityId, childActivityID, args))
+                                ThrowEventSourceException(metadata.Name);
+                        }
 #endif // FEATURE_PERFTRACING
                     }
                     else if (metadata.EnabledForETW
@@ -2056,7 +2222,11 @@ namespace System.Diagnostics.Tracing
                             Opcode = (EventOpcode)metadata.Descriptor.Opcode
                         };
 
-                        WriteMultiMerge(metadata.Name, ref opt, metadata.TraceLoggingEventTypes, pActivityId, childActivityID, args);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            WriteMultiMerge(metadata.Name, ref opt, metadata.TraceLoggingEventTypes, pActivityId, childActivityID, args);
+                        }
                     }
 
                     if (m_Dispatchers != null && metadata.EnabledForAnyListener)
@@ -2067,10 +2237,15 @@ namespace System.Diagnostics.Tracing
                             args = SerializeEventArgs(eventId, args);
                         }
 
-                        var eventCallbackArgs = new EventWrittenEventArgs(this, eventId, pActivityId, childActivityID)
+                        EventWrittenEventArgs? eventCallbackArgs;
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            Payload = new ReadOnlyCollection<object?>(args)
-                        };
+                            eventCallbackArgs = new EventWrittenEventArgs(this, eventId, pActivityId, childActivityID)
+                            {
+                                Payload = new ReadOnlyCollection<object?>(args)
+                            };
+                        }
 
                         DispatchToAllListeners(eventCallbackArgs);
                     }
@@ -2165,22 +2340,34 @@ namespace System.Diagnostics.Tracing
                 {
                     for (int i = 0; i < args.Length; i++, data++)
                     {
-                        AssertValidString(data);
-                        IntPtr dataPointer = data->DataPointer;
-                        args[i] = dataPointer == IntPtr.Zero ? null : new string((char*)dataPointer, 0, (data->Size >> 1) - 1);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            AssertValidString(data);
+                            IntPtr dataPointer = data->DataPointer;
+                            args[i] = dataPointer == IntPtr.Zero ? null : new string((char*)dataPointer, 0, (data->Size >> 1) - 1);
+                        }
                     }
                 }
                 else if (metadata.AllParametersAreInt32)
                 {
                     for (int i = 0; i < args.Length; i++, data++)
                     {
-                        Debug.Assert(data->Size == 4);
-                        args[i] = *(int*)data->DataPointer;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Debug.Assert(data->Size == 4);
+                            args[i] = *(int*)data->DataPointer;
+                        }
                     }
                 }
                 else
                 {
-                    DecodeObjects(args, metadata.ParameterTypes, data);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        DecodeObjects(args, metadata.ParameterTypes, data);
+                    }
                 }
 
                 eventCallbackArgs.Payload = new ReadOnlyCollection<object?>(args);
@@ -2223,7 +2410,7 @@ namespace System.Diagnostics.Tracing
         // ETW and EventPipe providers. It is not a general purpose API, it will
         // log the message with Level=LogAlways and Keywords=All to make sure whoever
         // is listening gets the message.
-        private unsafe void WriteEventString(string msgString)
+        private void WriteEventString(string msgString)
         {
             bool allAreNull = m_etwProvider == null;
 #if FEATURE_PERFTRACING
@@ -2251,7 +2438,11 @@ namespace System.Diagnostics.Tracing
                     new TraceLoggingEventTypes(EventName, EventTags.None, new Type[] { typeof(string) });
 
                 var tlet = GetTrimSafeTraceLoggingEventTypes();
-                WriteMultiMergeInner(EventName, ref opt, tlet, null, null, msgString);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    WriteMultiMergeInner(EventName, ref opt, tlet, null, null, msgString);
+                }
             }
             else
             {
@@ -2274,7 +2465,11 @@ namespace System.Diagnostics.Tracing
                     data.Ptr = (ulong)msgStringPtr;
                     data.Size = (uint)(2 * (msgString.Length + 1));
                     data.Reserved = 0;
-                    m_etwProvider?.WriteEvent(ref descr, IntPtr.Zero, null, null, 1, (IntPtr)((void*)&data));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        m_etwProvider?.WriteEvent(ref descr, IntPtr.Zero, null, null, 1, (IntPtr)((void*)&data));
+                    }
 #if FEATURE_PERFTRACING
                     if (m_eventPipeProvider != null)
                     {
@@ -2297,14 +2492,22 @@ namespace System.Diagnostics.Tracing
 
                                     fixed (byte* pMetadata = metadata)
                                     {
-                                        m_writeEventStringEventHandle = m_eventPipeProvider._eventProvider.DefineEventHandle(0, eventName, keywords, 0, (uint)level,
-                                                                            pMetadata, metadataLength);
+                                        // SAFETY: To be audited
+                                        unsafe
+                                        {
+                                            m_writeEventStringEventHandle = m_eventPipeProvider._eventProvider.DefineEventHandle(0, eventName, keywords, 0, (uint)level,
+                                                                                pMetadata, metadataLength);
+                                        }
                                     }
                                 }
                             }
                         }
 
-                        m_eventPipeProvider.WriteEvent(ref descr, m_writeEventStringEventHandle, null, null, 1, (IntPtr)((void*)&data));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            m_eventPipeProvider.WriteEvent(ref descr, m_writeEventStringEventHandle, null, null, 1, (IntPtr)((void*)&data));
+                        }
                     }
 #endif // FEATURE_PERFTRACING
                 }
@@ -2926,7 +3129,7 @@ namespace System.Diagnostics.Tracing
 
         // Send out the ETW manifest XML out to ETW
         // Today, we only send the manifest to ETW, custom listeners don't get it.
-        private unsafe void SendManifest(byte[]? rawManifest)
+        private void SendManifest(byte[]? rawManifest)
         {
             if (rawManifest == null)
             {
@@ -2951,42 +3154,58 @@ namespace System.Diagnostics.Tracing
 
                 EventProvider.EventData* dataDescrs = stackalloc EventProvider.EventData[2];
 
-                dataDescrs[0].Ptr = (ulong)&envelope;
-                dataDescrs[0].Size = (uint)sizeof(ManifestEnvelope);
-                dataDescrs[0].Reserved = 0;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataDescrs[0].Ptr = (ulong)&envelope;
+                    dataDescrs[0].Size = (uint)sizeof(ManifestEnvelope);
+                    dataDescrs[0].Reserved = 0;
 
-                dataDescrs[1].Ptr = (ulong)dataPtr;
-                dataDescrs[1].Reserved = 0;
+                    dataDescrs[1].Ptr = (ulong)dataPtr;
+                    dataDescrs[1].Reserved = 0;
+                }
 
                 int chunkSize = ManifestEnvelope.MaxChunkSize;
                 TRY_AGAIN_WITH_SMALLER_CHUNK_SIZE:
                 envelope.TotalChunks = (ushort)((dataLeft + (chunkSize - 1)) / chunkSize);
                 while (dataLeft > 0)
                 {
-                    dataDescrs[1].Size = (uint)Math.Min(dataLeft, chunkSize);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        dataDescrs[1].Size = (uint)Math.Min(dataLeft, chunkSize);
+                    }
                     if (m_etwProvider != null)
                     {
-                        if (!m_etwProvider.WriteEvent(ref manifestDescr, IntPtr.Zero, null, null, 2, (IntPtr)dataDescrs))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            // Turns out that if users set the BufferSize to something less than 64K then WriteEvent
-                            // can fail.   If we get this failure on the first chunk try again with something smaller
-                            // The smallest BufferSize is 1K so if we get to 256 (to account for envelope overhead), we can give up making it smaller.
-                            if (EventProvider.GetLastWriteEventError() == EventProvider.WriteEventErrorCode.EventTooBig)
+                            if (!m_etwProvider.WriteEvent(ref manifestDescr, IntPtr.Zero, null, null, 2, (IntPtr)dataDescrs))
                             {
-                                if (envelope.ChunkNumber == 0 && chunkSize > 256)
+                                // Turns out that if users set the BufferSize to something less than 64K then WriteEvent
+                                // can fail.   If we get this failure on the first chunk try again with something smaller
+                                // The smallest BufferSize is 1K so if we get to 256 (to account for envelope overhead), we can give up making it smaller.
+                                if (EventProvider.GetLastWriteEventError() == EventProvider.WriteEventErrorCode.EventTooBig)
                                 {
-                                    chunkSize /= 2;
-                                    goto TRY_AGAIN_WITH_SMALLER_CHUNK_SIZE;
+                                    if (envelope.ChunkNumber == 0 && chunkSize > 256)
+                                    {
+                                        chunkSize /= 2;
+                                        goto TRY_AGAIN_WITH_SMALLER_CHUNK_SIZE;
+                                    }
                                 }
-                            }
 
-                            if (ThrowOnEventWriteErrors)
-                                ThrowEventSourceException("SendManifest");
-                            break;
+                                if (ThrowOnEventWriteErrors)
+                                    ThrowEventSourceException("SendManifest");
+                                break;
+                            }
                         }
                     }
                     dataLeft -= chunkSize;
-                    dataDescrs[1].Ptr += (uint)chunkSize;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        dataDescrs[1].Ptr += (uint)chunkSize;
+                    }
                     envelope.ChunkNumber++;
 
                     // For large manifests we want to not overflow any receiver's buffer. Most manifests will fit within
@@ -3782,7 +4001,11 @@ namespace System.Diagnostics.Tracing
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 #endif
@@ -3802,17 +4025,21 @@ namespace System.Diagnostics.Tracing
 
         internal static EventSource? GetMetricsEventSource()
         {
-            return GetInstance(null) as EventSource;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetInstance(null) as EventSource;
+            }
 
             [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "GetInstance")]
             [return: UnsafeAccessorType("System.Diagnostics.Metrics.MetricsEventSource, System.Diagnostics.DiagnosticSource")]
-            static extern object GetInstance(
+            static extern unsafe object GetInstance(
                 [UnsafeAccessorType("System.Diagnostics.Metrics.MetricsEventSource, System.Diagnostics.DiagnosticSource")] object? _);
         }
 
         // Pre-registration creates and registers an EventProvider prior to the EventSource being constructed.
         // If a tracing session is started using the provider then the EventSource will be constructed on demand.
-        internal static unsafe void PreregisterEventProviders(Guid id, string name, Func<EventSource?> eventSourceFactory)
+        internal static void PreregisterEventProviders(Guid id, string name, Func<EventSource?> eventSourceFactory)
         {
             // NOTE: Pre-registration has some minor limitations and variations to normal EventSource behavior:
             // 1. Instead of delivering OnEventCommand callbacks during the EventSource constructor it may deliver them after
@@ -3836,10 +4063,14 @@ namespace System.Diagnostics.Tracing
                 byte[] providerMetadata = Statics.MetadataForString(name, 0, 0, 0);
                 fixed (byte* pMetadata = providerMetadata)
                 {
-                    etwProvider.SetInformation(
-                        Interop.Advapi32.EVENT_INFO_CLASS.SetTraits,
-                        pMetadata,
-                        (uint)providerMetadata.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        etwProvider.SetInformation(
+                            Interop.Advapi32.EVENT_INFO_CLASS.SetTraits,
+                            pMetadata,
+                            (uint)providerMetadata.Length);
+                    }
                 }
 #endif // TARGET_WINDOWS
                 lock (s_preregisteredEtwProviders)
@@ -4182,12 +4413,20 @@ namespace System.Diagnostics.Tracing
         {
             if (pActivityID != null)
             {
-                _activityId = *pActivityID;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _activityId = *pActivityID;
+                }
             }
 
             if (pChildActivityID != null)
             {
-                MoreInfo.RelatedActivityId = *pChildActivityID;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MoreInfo.RelatedActivityId = *pChildActivityID;
+                }
             }
         }
 

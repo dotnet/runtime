@@ -94,12 +94,20 @@ namespace System.Globalization
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
             if (GlobalizationMode.Hybrid)
             {
-                count = Interop.Globalization.GetCalendarsNative(localeName, calendars, calendars.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    count = Interop.Globalization.GetCalendarsNative(localeName, calendars, calendars.Length);
+                }
             }
             else
 #endif
             {
-                count = Interop.Globalization.GetCalendars(localeName, calendars, calendars.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    count = Interop.Globalization.GetCalendars(localeName, calendars, calendars.Length);
+                }
             }
 
             // ensure there is at least 1 calendar returned
@@ -120,7 +128,7 @@ namespace System.Globalization
 
         // PAL Layer ends here
 
-        private static unsafe bool GetCalendarInfo(string localeName, CalendarId calendarId, CalendarDataType dataType, out string? calendarString)
+        private static bool GetCalendarInfo(string localeName, CalendarId calendarId, CalendarDataType dataType, out string? calendarString)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
 
@@ -129,7 +137,11 @@ namespace System.Globalization
                 {
                     fixed (char* bufferPtr = buffer)
                     {
-                        return Interop.Globalization.GetCalendarInfo(locale, id, type, bufferPtr, buffer.Length);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return Interop.Globalization.GetCalendarInfo(locale, id, type, bufferPtr, buffer.Length);
+                        }
                     }
                 },
                 localeName,
@@ -138,14 +150,19 @@ namespace System.Globalization
                 out calendarString);
         }
 
-        private static unsafe bool EnumDatePatterns(string localeName, CalendarId calendarId, CalendarDataType dataType, out string[]? datePatterns)
+        private static bool EnumDatePatterns(string localeName, CalendarId calendarId, CalendarDataType dataType, out string[]? datePatterns)
         {
             datePatterns = null;
 
             IcuEnumCalendarsData callbackContext = default;
             callbackContext.Results = new List<string>();
             callbackContext.DisallowDuplicates = true;
-            bool result = EnumCalendarInfo(localeName, calendarId, dataType, &callbackContext);
+            bool result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = EnumCalendarInfo(localeName, calendarId, dataType, &callbackContext);
+            }
             if (result)
             {
                 List<string> datePatternsList = callbackContext.Results;
@@ -168,7 +185,7 @@ namespace System.Globalization
         // And will ensure the original pattern still exist in the list.
         // doing that will have the short date pattern format the year as 4-digit number and not just 2-digit number.
         // Example: June 5, 2018 will be formatted to something like 6/5/2018 instead of 6/5/18 fro en-US culture.
-        private static unsafe void FixDefaultShortDatePattern(List<string> shortDatePatterns)
+        private static void FixDefaultShortDatePattern(List<string> shortDatePatterns)
         {
             if (shortDatePatterns.Count == 0)
                 return;
@@ -259,7 +276,7 @@ namespace System.Globalization
         /// see Date Field Symbol Table in http://userguide.icu-project.org/formatparse/datetime
         /// and https://msdn.microsoft.com/en-us/library/8kb3ddd4(v=vs.110).aspx
         /// </remarks>
-        private static unsafe string NormalizeDatePattern(string input)
+        private static string NormalizeDatePattern(string input)
         {
             var destination = input.Length < 128 ?
                 new ValueStringBuilder(stackalloc char[128]) :
@@ -365,13 +382,18 @@ namespace System.Globalization
             return index - startIndex;
         }
 
-        private static unsafe bool EnumMonthNames(string localeName, CalendarId calendarId, CalendarDataType dataType, out string[]? monthNames, ref string? leapHebrewMonthName)
+        private static bool EnumMonthNames(string localeName, CalendarId calendarId, CalendarDataType dataType, out string[]? monthNames, ref string? leapHebrewMonthName)
         {
             monthNames = null;
 
             IcuEnumCalendarsData callbackContext = default;
             callbackContext.Results = new List<string>();
-            bool result = EnumCalendarInfo(localeName, calendarId, dataType, &callbackContext);
+            bool result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = EnumCalendarInfo(localeName, calendarId, dataType, &callbackContext);
+            }
             if (result)
             {
                 // the month-name arrays are expected to have 13 elements.  If ICU only returns 12, add an
@@ -412,13 +434,18 @@ namespace System.Globalization
             return result;
         }
 
-        internal static unsafe bool EnumCalendarInfo(string localeName, CalendarId calendarId, CalendarDataType dataType, out string[]? calendarData)
+        internal static bool EnumCalendarInfo(string localeName, CalendarId calendarId, CalendarDataType dataType, out string[]? calendarData)
         {
             calendarData = null;
 
             IcuEnumCalendarsData callbackContext = default;
             callbackContext.Results = new List<string>();
-            bool result = EnumCalendarInfo(localeName, calendarId, dataType, &callbackContext);
+            bool result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = EnumCalendarInfo(localeName, calendarId, dataType, &callbackContext);
+            }
             if (result)
             {
                 calendarData = callbackContext.Results.ToArray();
@@ -430,10 +457,18 @@ namespace System.Globalization
         private static unsafe bool EnumCalendarInfo(string localeName, CalendarId calendarId, CalendarDataType dataType, IcuEnumCalendarsData* callbackContext)
         {
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
-            callbackContext->Results.AddRange(GetCalendarInfoNative(localeName, calendarId, dataType).Split("||"));
-            return callbackContext->Results.Count > 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                callbackContext->Results.AddRange(GetCalendarInfoNative(localeName, calendarId, dataType).Split("||"));
+                return callbackContext->Results.Count > 0;
+            }
 #else
-            return Interop.Globalization.EnumCalendarInfo(&EnumCalendarInfoCallback, localeName, calendarId, dataType, (IntPtr)callbackContext);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Globalization.EnumCalendarInfo(&EnumCalendarInfoCallback, localeName, calendarId, dataType, (IntPtr)callbackContext);
+            }
 #endif
         }
 
@@ -442,22 +477,26 @@ namespace System.Globalization
         {
             try
             {
-                ReadOnlySpan<char> calendarStringSpan = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(calendarStringPtr);
-                IcuEnumCalendarsData* callbackContext = (IcuEnumCalendarsData*)context;
-
-                if (callbackContext->DisallowDuplicates)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    foreach (string existingResult in callbackContext->Results)
+                    ReadOnlySpan<char> calendarStringSpan = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(calendarStringPtr);
+                    IcuEnumCalendarsData* callbackContext = (IcuEnumCalendarsData*)context;
+
+                    if (callbackContext->DisallowDuplicates)
                     {
-                        if (calendarStringSpan.SequenceEqual(existingResult))
+                        foreach (string existingResult in callbackContext->Results)
                         {
-                            // the value is already in the results, so don't add it again
-                            return;
+                            if (calendarStringSpan.SequenceEqual(existingResult))
+                            {
+                                // the value is already in the results, so don't add it again
+                                return;
+                            }
                         }
                     }
-                }
 
-                callbackContext->Results.Add(calendarStringSpan.ToString());
+                    callbackContext->Results.Add(calendarStringSpan.ToString());
+                }
             }
             catch (Exception e)
             {

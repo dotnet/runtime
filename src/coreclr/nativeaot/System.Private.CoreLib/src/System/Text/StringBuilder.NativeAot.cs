@@ -31,13 +31,22 @@ namespace System.Text
         /// </summary>
         internal unsafe void ReplaceBuffer(char* newBuffer)
         {
-            int len = string.wcslen(newBuffer);
+            int len;
+            // SAFETY: To be audited
+            unsafe
+            {
+                len = string.wcslen(newBuffer);
+            }
 
             // the '+1' is for back-compat with desktop CLR in terms of length calculation because desktop
             // CLR had '\0'
             char[] chunkChars = new char[GetAllocationLength(len + 1)];
 
-            new ReadOnlySpan<char>(newBuffer, len).CopyTo(chunkChars);
+            // SAFETY: To be audited
+            unsafe
+            {
+                new ReadOnlySpan<char>(newBuffer, len).CopyTo(chunkChars);
+            }
 
             ReplaceBufferInternal(chunkChars, len);
         }

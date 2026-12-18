@@ -30,7 +30,7 @@ namespace System.Diagnostics.Tracing
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
 #endif
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "EventPipeInternal_Disable")]
-        internal static partial void Disable(ulong sessionID);
+        internal static unsafe partial void Disable(ulong sessionID);
 
         //
         // These PInvokes are used by EventSource to interact with the EventPipe.
@@ -53,19 +53,19 @@ namespace System.Diagnostics.Tracing
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
 #endif
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "EventPipeInternal_GetProvider", StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial IntPtr GetProvider(string providerName);
+        internal static unsafe partial IntPtr GetProvider(string providerName);
 
 #if CORECLR
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
 #endif
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "EventPipeInternal_DeleteProvider")]
-        internal static partial void DeleteProvider(IntPtr provHandle);
+        internal static unsafe partial void DeleteProvider(IntPtr provHandle);
 
 #if CORECLR
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
 #endif
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "EventPipeInternal_EventActivityIdControl")]
-        internal static partial int EventActivityIdControl(uint controlCode, ref Guid activityId);
+        internal static unsafe partial int EventActivityIdControl(uint controlCode, ref Guid activityId);
 
 #if CORECLR
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]

@@ -80,12 +80,16 @@ namespace System.Threading
         public static long CompletedWorkItemCount => 0;
 
         [DynamicDependency("BackgroundJobHandler")] // https://github.com/dotnet/runtime/issues/101434
-        internal static unsafe void EnsureWorkerRequested()
+        internal static void EnsureWorkerRequested()
         {
             if (_callbackQueued)
                 return;
             _callbackQueued = true;
-            SystemJS_ScheduleBackgroundJob();
+            // SAFETY: To be audited
+            unsafe
+            {
+                SystemJS_ScheduleBackgroundJob();
+            }
         }
 
         internal static void NotifyWorkItemProgress()
@@ -137,8 +141,14 @@ namespace System.Threading
             }
         }
 
-        private static unsafe void NativeOverlappedCallback(nint overlappedPtr) =>
-            IOCompletionCallbackHelper.PerformSingleIOCompletionCallback(0, 0, (NativeOverlapped*)overlappedPtr);
+        private static void NativeOverlappedCallback(nint overlappedPtr)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                IOCompletionCallbackHelper.PerformSingleIOCompletionCallback(0, 0, (NativeOverlapped*)overlappedPtr);
+            }
+        }
 
         [CLSCompliant(false)]
         [SupportedOSPlatform("windows")]
@@ -150,7 +160,11 @@ namespace System.Threading
             }
 
             // OS doesn't signal handle, so do it here
-            overlapped->InternalLow = (IntPtr)0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                overlapped->InternalLow = (IntPtr)0;
+            }
             // Both types of callbacks are executed on the same thread pool
             return UnsafeQueueUserWorkItem(NativeOverlappedCallback, (nint)overlapped, preferLocal: false);
         }

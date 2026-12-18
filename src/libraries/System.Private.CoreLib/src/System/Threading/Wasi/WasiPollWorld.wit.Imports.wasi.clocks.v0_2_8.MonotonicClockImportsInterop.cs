@@ -11,25 +11,25 @@ namespace WasiPollWorld.wit.Imports.wasi.clocks.v0_2_8
         public static class NowWasmInterop
         {
             [global::System.Runtime.InteropServices.DllImportAttribute("wasi:clocks/monotonic-clock@0.2.8", EntryPoint = "now"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-            public static extern long wasmImportNow();
+            public static extern unsafe long wasmImportNow();
         }
 
         public static class ResolutionWasmInterop
         {
             [global::System.Runtime.InteropServices.DllImportAttribute("wasi:clocks/monotonic-clock@0.2.8", EntryPoint = "resolution"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-            public static extern long wasmImportResolution();
+            public static extern unsafe long wasmImportResolution();
         }
 
         public static class SubscribeInstantWasmInterop
         {
             [global::System.Runtime.InteropServices.DllImportAttribute("wasi:clocks/monotonic-clock@0.2.8", EntryPoint = "subscribe-instant"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-            public static extern int wasmImportSubscribeInstant(long p0);
+            public static extern unsafe int wasmImportSubscribeInstant(long p0);
         }
 
         public static class SubscribeDurationWasmInterop
         {
             [global::System.Runtime.InteropServices.DllImportAttribute("wasi:clocks/monotonic-clock@0.2.8", EntryPoint = "subscribe-duration"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-            public static extern int wasmImportSubscribeDuration(long p0);
+            public static extern unsafe int wasmImportSubscribeDuration(long p0);
         }
 
     }

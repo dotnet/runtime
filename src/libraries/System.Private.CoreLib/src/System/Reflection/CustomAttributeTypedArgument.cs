@@ -34,7 +34,7 @@ namespace System.Reflection
 
         public override string ToString() => ToString(false);
 
-        internal unsafe string ToString(bool typed)
+        internal string ToString(bool typed)
         {
             if (_argumentType is null)
                 return base.ToString()!;

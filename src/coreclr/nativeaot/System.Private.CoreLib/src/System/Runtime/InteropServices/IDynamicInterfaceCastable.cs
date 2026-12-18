@@ -14,28 +14,42 @@ using Debug = System.Diagnostics.Debug;
 
 namespace System.Runtime.InteropServices
 {
-    public unsafe partial interface IDynamicInterfaceCastable
+    public partial interface IDynamicInterfaceCastable
     {
         private static readonly object s_thunkPoolHeap = RuntimeAugments.CreateThunksHeap();
 
-        internal static nint GetDynamicInterfaceImplementation(IDynamicInterfaceCastable instance, MethodTable* interfaceType, ushort slot)
+        internal static unsafe nint GetDynamicInterfaceImplementation(IDynamicInterfaceCastable instance, MethodTable* interfaceType, ushort slot)
         {
-            RuntimeTypeHandle handle = instance.GetInterfaceImplementation(new RuntimeTypeHandle(interfaceType));
-            MethodTable* implType = handle.ToMethodTable();
-            if (implType == null)
+            MethodTable* implType;
+            // SAFETY: To be audited
+            unsafe
             {
-                ThrowInvalidCastException(instance, interfaceType);
-            }
-            if (!implType->IsInterface)
-            {
-                ThrowInvalidOperationException(implType);
+                RuntimeTypeHandle handle = instance.GetInterfaceImplementation(new RuntimeTypeHandle(interfaceType));
+                implType = handle.ToMethodTable();
+                if (implType == null)
+                {
+                    ThrowInvalidCastException(instance, interfaceType);
+                }
+                if (!implType->IsInterface)
+                {
+                    ThrowInvalidOperationException(implType);
+                }
             }
 
             MethodTable* genericContext = null;
-            nint result = RuntimeImports.RhResolveDynamicInterfaceCastableDispatchOnType(implType, interfaceType, slot, &genericContext);
+            nint result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = RuntimeImports.RhResolveDynamicInterfaceCastableDispatchOnType(implType, interfaceType, slot, &genericContext);
+            }
             if (result == nint.Zero)
             {
-                GetInterfaceImplementationFailure(instance, interfaceType, implType);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GetInterfaceImplementationFailure(instance, interfaceType, implType);
+                }
             }
 
             if (genericContext != null)
@@ -57,34 +71,56 @@ namespace System.Runtime.InteropServices
             return result;
         }
 
-        private static void ThrowInvalidCastException(object instance, MethodTable* interfaceType)
+        private static unsafe void ThrowInvalidCastException(object instance, MethodTable* interfaceType)
         {
-            throw new InvalidCastException(SR.Format(SR.InvalidCast_FromTo, instance.GetType(), Type.GetTypeFromMethodTable(interfaceType)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                throw new InvalidCastException(SR.Format(SR.InvalidCast_FromTo, instance.GetType(), Type.GetTypeFromMethodTable(interfaceType)));
+            }
         }
 
-        private static void ThrowInvalidOperationException(MethodTable* resolvedImplType)
+        private static unsafe void ThrowInvalidOperationException(MethodTable* resolvedImplType)
         {
-            throw new InvalidOperationException(SR.Format(SR.IDynamicInterfaceCastable_NotInterface, Type.GetTypeFromMethodTable(resolvedImplType)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                throw new InvalidOperationException(SR.Format(SR.IDynamicInterfaceCastable_NotInterface, Type.GetTypeFromMethodTable(resolvedImplType)));
+            }
         }
 
-        private static void GetInterfaceImplementationFailure(object instance, MethodTable* interfaceType, MethodTable* resolvedImplType)
+        private static unsafe void GetInterfaceImplementationFailure(object instance, MethodTable* interfaceType, MethodTable* resolvedImplType)
         {
-            if (resolvedImplType->DispatchMap == null)
-                throw new InvalidOperationException(SR.Format(SR.IDynamicInterfaceCastable_MissingImplementationAttribute, Type.GetTypeFromMethodTable(resolvedImplType), nameof(DynamicInterfaceCastableImplementationAttribute)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (resolvedImplType->DispatchMap == null)
+                    throw new InvalidOperationException(SR.Format(SR.IDynamicInterfaceCastable_MissingImplementationAttribute, Type.GetTypeFromMethodTable(resolvedImplType), nameof(DynamicInterfaceCastableImplementationAttribute)));
+            }
 
             bool implementsInterface = false;
-            var interfaces = resolvedImplType->InterfaceMap;
-            for (int i = 0; i < resolvedImplType->NumInterfaces; i++)
+            // SAFETY: To be audited
+            unsafe
             {
-                if (interfaces[i] == interfaceType)
+                var interfaces = resolvedImplType->InterfaceMap;
+                for (int i = 0; i < resolvedImplType->NumInterfaces; i++)
                 {
-                    implementsInterface = true;
-                    break;
+                    if (interfaces[i] == interfaceType)
+                    {
+                        implementsInterface = true;
+                        break;
+                    }
                 }
             }
 
             if (!implementsInterface)
-                throw new InvalidOperationException(SR.Format(SR.IDynamicInterfaceCastable_DoesNotImplementRequested, Type.GetTypeFromMethodTable(resolvedImplType), Type.GetTypeFromMethodTable(interfaceType)));
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    throw new InvalidOperationException(SR.Format(SR.IDynamicInterfaceCastable_DoesNotImplementRequested, Type.GetTypeFromMethodTable(resolvedImplType), Type.GetTypeFromMethodTable(interfaceType)));
+                }
+            }
 
             throw new EntryPointNotFoundException();
         }

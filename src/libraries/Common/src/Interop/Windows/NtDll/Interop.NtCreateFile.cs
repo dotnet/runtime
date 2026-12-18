@@ -58,24 +58,29 @@ internal static partial class Interop
 
                 IntPtr handle;
                 IO_STATUS_BLOCK statusBlock;
-                uint status = NtCreateFile(
-                    &handle,
-                    desiredAccess,
-                    &attributes,
-                    &statusBlock,
-                    AllocationSize: preallocationSize,
-                    fileAttributes,
-                    shareAccess,
-                    createDisposition,
-                    createOptions,
-                    eaBuffer,
-                    eaLength);
+                uint status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = NtCreateFile(
+                        &handle,
+                        desiredAccess,
+                        &attributes,
+                        &statusBlock,
+                        AllocationSize: preallocationSize,
+                        fileAttributes,
+                        shareAccess,
+                        createDisposition,
+                        createOptions,
+                        eaBuffer,
+                        eaLength);
+                }
 
                 return (status, handle);
             }
         }
 
-        internal static unsafe (uint status, IntPtr handle) NtCreateFile(ReadOnlySpan<char> path, FileMode mode, FileAccess access, FileShare share, FileOptions options, long preallocationSize)
+        internal static (uint status, IntPtr handle) NtCreateFile(ReadOnlySpan<char> path, FileMode mode, FileAccess access, FileShare share, FileOptions options, long preallocationSize)
         {
             // For mitigating local elevation of privilege attack through named pipes
             // make sure we always call NtCreateFile with SECURITY_ANONYMOUS so that the
@@ -85,17 +90,21 @@ internal static partial class Interop
                 ContextTrackingMode.Static,
                 effectiveOnly: false);
 
-            return CreateFile(
-                path: path,
-                rootDirectory: IntPtr.Zero,
-                createDisposition: GetCreateDisposition(mode),
-                desiredAccess: GetDesiredAccess(access, mode, options),
-                shareAccess: GetShareAccess(share),
-                fileAttributes: GetFileAttributes(options),
-                createOptions: GetCreateOptions(options),
-                objectAttributes: GetObjectAttributes(share),
-                preallocationSize: &preallocationSize,
-                securityQualityOfService: &securityQualityOfService);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateFile(
+                    path: path,
+                    rootDirectory: IntPtr.Zero,
+                    createDisposition: GetCreateDisposition(mode),
+                    desiredAccess: GetDesiredAccess(access, mode, options),
+                    shareAccess: GetShareAccess(share),
+                    fileAttributes: GetFileAttributes(options),
+                    createOptions: GetCreateOptions(options),
+                    objectAttributes: GetObjectAttributes(share),
+                    preallocationSize: &preallocationSize,
+                    securityQualityOfService: &securityQualityOfService);
+            }
         }
 
         private static CreateDisposition GetCreateDisposition(FileMode mode)

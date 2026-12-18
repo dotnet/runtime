@@ -313,7 +313,7 @@ namespace System
         /// </summary>
         /// <param name="value">The number to convert.</param>
         /// <returns>An array of bytes with length 2.</returns>
-        public static unsafe byte[] GetBytes(BFloat16 value)
+        public static byte[] GetBytes(BFloat16 value)
         {
             byte[] bytes = new byte[sizeof(BFloat16)];
             bool success = TryWriteBytes(bytes, value);
@@ -327,7 +327,7 @@ namespace System
         /// <param name="destination">When this method returns, the bytes representing the converted <see cref="BFloat16"/> value.</param>
         /// <param name="value">The <see cref="BFloat16"/> value to convert.</param>
         /// <returns><see langword="true"/> if the conversion was successful; <see langword="false"/> otherwise.</returns>
-        public static unsafe bool TryWriteBytes(Span<byte> destination, BFloat16 value)
+        public static bool TryWriteBytes(Span<byte> destination, BFloat16 value)
         {
             if (destination.Length < sizeof(BFloat16))
                 return false;
@@ -341,7 +341,7 @@ namespace System
         /// </summary>
         /// <param name="value">The number to convert.</param>
         /// <returns>An array of bytes with length 2.</returns>
-        public static unsafe byte[] GetBytes(Half value)
+        public static byte[] GetBytes(Half value)
         {
             byte[] bytes = new byte[sizeof(Half)];
             bool success = TryWriteBytes(bytes, value);
@@ -355,7 +355,7 @@ namespace System
         /// <param name="destination">When this method returns, the bytes representing the converted half-precision floating-point value.</param>
         /// <param name="value">The half-precision floating-point value to convert.</param>
         /// <returns><see langword="true"/> if the conversion was successful; <see langword="false"/> otherwise.</returns>
-        public static unsafe bool TryWriteBytes(Span<byte> destination, Half value)
+        public static bool TryWriteBytes(Span<byte> destination, Half value)
         {
             if (destination.Length < sizeof(Half))
                 return false;
@@ -739,7 +739,7 @@ namespace System
         /// <returns>A <see cref="BFloat16"/> value representing the converted bytes.</returns>
         /// <exception cref="ArgumentOutOfRangeException">The length of <paramref name="value"/> is less than 2.</exception>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe BFloat16 ToBFloat16(ReadOnlySpan<byte> value)
+        public static BFloat16 ToBFloat16(ReadOnlySpan<byte> value)
         {
             if (value.Length < sizeof(BFloat16))
                 ThrowHelper.ThrowArgumentOutOfRangeException(ExceptionArgument.value);
@@ -764,7 +764,7 @@ namespace System
         /// <returns>A half-precision floating-point value representing the converted bytes.</returns>
         /// <exception cref="ArgumentOutOfRangeException">The length of <paramref name="value"/> is less than 2.</exception>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe Half ToHalf(ReadOnlySpan<byte> value)
+        public static Half ToHalf(ReadOnlySpan<byte> value)
         {
             if (value.Length < sizeof(Half))
                 ThrowHelper.ThrowArgumentOutOfRangeException(ExceptionArgument.value);

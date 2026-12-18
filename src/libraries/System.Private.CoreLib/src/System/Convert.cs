@@ -2294,7 +2294,7 @@ namespace System
 
         private static void ThrowInvalidBase() => throw new ArgumentException(SR.Arg_InvalidBase);
 
-        private static unsafe string ToOctalString(ulong value)
+        private static string ToOctalString(ulong value)
         {
             Span<char> chars = stackalloc char[22]; // max length of a ulong in octal
 
@@ -2802,7 +2802,11 @@ namespace System
             }
             ArgumentOutOfRangeException.ThrowIfGreaterThan(bytes.Length, int.MaxValue / 2, nameof(bytes));
 
-            return HexConverter.ToString(bytes, HexConverter.Casing.Upper);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return HexConverter.ToString(bytes, HexConverter.Casing.Upper);
+            }
         }
 
         /// <summary>Converts a span of 8-bit unsigned integers to its equivalent span representation that is encoded with uppercase hex characters.</summary>
@@ -2897,7 +2901,11 @@ namespace System
             }
             ArgumentOutOfRangeException.ThrowIfGreaterThan(bytes.Length, int.MaxValue / 2, nameof(bytes));
 
-            return HexConverter.ToString(bytes, HexConverter.Casing.Lower);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return HexConverter.ToString(bytes, HexConverter.Casing.Lower);
+            }
         }
 
         /// <summary>Converts a span of 8-bit unsigned integers to its equivalent span representation that is encoded with lowercase hex characters.</summary>

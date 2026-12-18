@@ -8,9 +8,9 @@ namespace System.Buffers
     /// <summary>
     /// A handle for the memory.
     /// </summary>
-    public unsafe struct MemoryHandle : IDisposable
+    public struct MemoryHandle : IDisposable
     {
-        private void* _pointer;
+        private unsafe void* _pointer;
         private GCHandle _handle;
         private IPinnable? _pinnable;
 
@@ -24,7 +24,11 @@ namespace System.Buffers
         [CLSCompliant(false)]
         public MemoryHandle(void* pointer, GCHandle handle = default, IPinnable? pinnable = default)
         {
-            _pointer = pointer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _pointer = pointer;
+            }
             _handle = handle;
             _pinnable = pinnable;
         }
@@ -34,7 +38,17 @@ namespace System.Buffers
         /// </summary>
         /// <safety>Returns the stored pointer value to already-pinned memory; obtaining the address performs no dereference.</safety>
         [CLSCompliant(false)]
-        public void* Pointer => _pointer;
+        public void* Pointer
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _pointer;
+                }
+            }
+        }
 
         /// <summary>
         /// Frees the pinned handle and releases IPinnable.
@@ -52,7 +66,11 @@ namespace System.Buffers
                 _pinnable = null;
             }
 
-            _pointer = null;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _pointer = null;
+            }
         }
     }
 }

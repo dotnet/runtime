@@ -18,7 +18,12 @@ namespace System.Runtime.InteropServices
             try
             {
                 int result = 0;
-                PropertyInfo property = *pMemberInfo;
+                PropertyInfo property;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    property = *pMemberInfo;
+                }
                 if (property.CanRead)
                 {
                     result |= DispatchExPropertyCanRead;
@@ -33,7 +38,11 @@ namespace System.Runtime.InteropServices
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
                 return 0;
             }
         }
@@ -43,11 +52,19 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                *pResult = pParameterInfo->Name;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = pParameterInfo->Name;
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -56,11 +73,19 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                *pResult = pMemberInfo->Name;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = pMemberInfo->Name;
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -69,11 +94,19 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                return (int)pMemberInfo->MemberType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (int)pMemberInfo->MemberType;
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
                 return 0;
             }
         }
@@ -83,11 +116,19 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                *pResult = pMemberInfo->IsDefined(*pAttributeType, inherit: false);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = pMemberInfo->IsDefined(*pAttributeType, inherit: false);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -96,18 +137,26 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                ParameterInfo[]? parameters = *pMemberInfo switch
+                // SAFETY: To be audited
+                unsafe
                 {
-                    MethodBase methodBase => methodBase.GetParameters(),
-                    PropertyInfo propertyInfo => propertyInfo.GetIndexParameters(),
-                    _ => null,
-                };
+                    ParameterInfo[]? parameters = *pMemberInfo switch
+                    {
+                        MethodBase methodBase => methodBase.GetParameters(),
+                        PropertyInfo propertyInfo => propertyInfo.GetIndexParameters(),
+                        _ => null,
+                    };
 
-                *pResult = parameters;
+                    *pResult = parameters;
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -116,12 +165,20 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                *pToken = pPropertyInfo->MetadataToken;
-                *pModule = (RuntimeModule)pPropertyInfo->Module;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pToken = pPropertyInfo->MetadataToken;
+                    *pModule = (RuntimeModule)pPropertyInfo->Module;
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -130,12 +187,20 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                MethodInfo? accessor = getter ? pPropertyInfo->GetGetMethod(nonPublic) : pPropertyInfo->GetSetMethod(nonPublic);
-                *pResult = accessor?.MethodHandle.Value ?? IntPtr.Zero;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MethodInfo? accessor = getter ? pPropertyInfo->GetGetMethod(nonPublic) : pPropertyInfo->GetSetMethod(nonPublic);
+                    *pResult = accessor?.MethodHandle.Value ?? IntPtr.Zero;
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -144,11 +209,19 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                *pResult = pFieldInfo->GetValue(*pTarget);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = pFieldInfo->GetValue(*pTarget);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -157,16 +230,24 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                pFieldInfo->SetValue(
-                    *pTarget,
-                    *pValue,
-                    (BindingFlags)invokeAttr,
-                    *pBinder,
-                    *pCulture);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pFieldInfo->SetValue(
+                        *pTarget,
+                        *pValue,
+                        (BindingFlags)invokeAttr,
+                        *pBinder,
+                        *pCulture);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -175,16 +256,24 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                *pResult = pPropertyInfo->GetValue(
-                    *pTarget,
-                    (BindingFlags)invokeAttr,
-                    *pBinder,
-                    *pIndexArgs,
-                    *pCulture);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = pPropertyInfo->GetValue(
+                        *pTarget,
+                        (BindingFlags)invokeAttr,
+                        *pBinder,
+                        *pIndexArgs,
+                        *pCulture);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -193,17 +282,25 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                pPropertyInfo->SetValue(
-                    *pTarget,
-                    *pValue,
-                    (BindingFlags)invokeAttr,
-                    *pBinder,
-                    *pIndexArgs,
-                    *pCulture);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pPropertyInfo->SetValue(
+                        *pTarget,
+                        *pValue,
+                        (BindingFlags)invokeAttr,
+                        *pBinder,
+                        *pIndexArgs,
+                        *pCulture);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -212,16 +309,24 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                *pResult = pMemberInfo->Invoke(
-                    *pTarget,
-                    (BindingFlags)invokeAttr,
-                    *pBinder,
-                    *pArgs,
-                    *pCulture);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = pMemberInfo->Invoke(
+                        *pTarget,
+                        (BindingFlags)invokeAttr,
+                        *pBinder,
+                        *pArgs,
+                        *pCulture);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -231,19 +336,27 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                *pResult = pReflectionObject->InvokeMember(
-                    *pName,
-                    (BindingFlags)invokeAttr,
-                    *pBinder,
-                    *pTarget,
-                    *pArgs,
-                    *pModifiers,
-                    *pCulture,
-                    *pNamedParams);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = pReflectionObject->InvokeMember(
+                        *pName,
+                        (BindingFlags)invokeAttr,
+                        *pBinder,
+                        *pTarget,
+                        *pArgs,
+                        *pModifiers,
+                        *pCulture,
+                        *pNamedParams);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -253,11 +366,19 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                *pResult = pReflectionObject->GetProperties((BindingFlags)bindingFlags);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = pReflectionObject->GetProperties((BindingFlags)bindingFlags);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -267,11 +388,19 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                *pResult = pReflectionObject->GetFields((BindingFlags)bindingFlags);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = pReflectionObject->GetFields((BindingFlags)bindingFlags);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -281,11 +410,19 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                *pResult = pReflectionObject->GetMethods((BindingFlags)bindingFlags);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = pReflectionObject->GetMethods((BindingFlags)bindingFlags);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -294,11 +431,19 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                *pResult = pExceptionObject->InnerException;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = pExceptionObject->InnerException;
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
     }

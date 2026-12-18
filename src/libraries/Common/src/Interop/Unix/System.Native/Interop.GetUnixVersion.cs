@@ -12,7 +12,7 @@ internal static partial class Interop
     internal static partial class Sys
     {
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetUnixVersion", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
-        private static partial int GetUnixVersion(byte[] version, ref int capacity);
+        private static unsafe partial int GetUnixVersion(byte[] version, ref int capacity);
 
         internal static string GetUnixVersion()
         {
@@ -21,14 +21,23 @@ internal static partial class Interop
             int capacity = _UTSNAME_LENGTH + 1; // +1 for null terminator
             var version = new byte[capacity];
 
-            bool success = GetUnixVersion(version, ref capacity) == 0;
+            bool success;
+            // SAFETY: To be audited
+            unsafe
+            {
+                success = GetUnixVersion(version, ref capacity) == 0;
+            }
             if (!success)
             {
                 // Check if the function failed due to insufficient buffer.
                 if (capacity > version.Length)
                 {
                     version = new byte[capacity];
-                    success = GetUnixVersion(version, ref capacity) == 0;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        success = GetUnixVersion(version, ref capacity) == 0;
+                    }
                 }
             }
 
@@ -38,6 +47,7 @@ internal static partial class Interop
             }
 
             Debug.Assert(Array.IndexOf<byte>(version, 0) >= 0);
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* ptr = version)

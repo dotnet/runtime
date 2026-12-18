@@ -63,7 +63,7 @@ namespace System.Diagnostics.Tracing
             return GenerateMetadata(eventId, eventName, (long)keywords, (uint)level, version, opcode, eventParams);
         }
 
-        internal unsafe byte[]? GenerateMetadata(
+        internal byte[]? GenerateMetadata(
             int eventId,
             string eventName,
             long keywords,
@@ -147,30 +147,46 @@ namespace System.Diagnostics.Tracing
                 {
                     uint offset = 0;
 
-                    WriteToBuffer(pMetadata, totalMetadataLength, ref offset, (uint)eventId);
-                    fixed (char* pEventName = eventName)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        WriteToBuffer(pMetadata, totalMetadataLength, ref offset, (byte*)pEventName, ((uint)eventName.Length + 1) * 2);
+                        WriteToBuffer(pMetadata, totalMetadataLength, ref offset, (uint)eventId);
+                        fixed (char* pEventName = eventName)
+                        {
+                            WriteToBuffer(pMetadata, totalMetadataLength, ref offset, (byte*)pEventName, ((uint)eventName.Length + 1) * 2);
+                        }
+                        WriteToBuffer(pMetadata, totalMetadataLength, ref offset, keywords);
+                        WriteToBuffer(pMetadata, totalMetadataLength, ref offset, version);
+                        WriteToBuffer(pMetadata, totalMetadataLength, ref offset, level);
                     }
-                    WriteToBuffer(pMetadata, totalMetadataLength, ref offset, keywords);
-                    WriteToBuffer(pMetadata, totalMetadataLength, ref offset, version);
-                    WriteToBuffer(pMetadata, totalMetadataLength, ref offset, level);
 
                     if (hasV2ParameterTypes)
                     {
                         // If we have unsupported types, the V1 metadata must be empty. Write 0 count of params.
-                        WriteToBuffer(pMetadata, totalMetadataLength, ref offset, 0);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            WriteToBuffer(pMetadata, totalMetadataLength, ref offset, 0);
+                        }
                     }
                     else
                     {
                         // Without unsupported V1 types we can write all the params now.
-                        WriteToBuffer(pMetadata, totalMetadataLength, ref offset, (uint)parameters.Length);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            WriteToBuffer(pMetadata, totalMetadataLength, ref offset, (uint)parameters.Length);
+                        }
                         foreach (var parameter in parameters)
                         {
-                            if (!parameter.GenerateMetadata(pMetadata, ref offset, totalMetadataLength))
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                // If we fail to generate metadata for any parameter, we should return the "default" metadata without any parameters
-                                return GenerateMetadata(eventId, eventName, keywords, level, version, opcode, []);
+                                if (!parameter.GenerateMetadata(pMetadata, ref offset, totalMetadataLength))
+                                {
+                                    // If we fail to generate metadata for any parameter, we should return the "default" metadata without any parameters
+                                    return GenerateMetadata(eventId, eventName, keywords, level, version, opcode, []);
+                                }
                             }
                         }
                     }
@@ -180,27 +196,39 @@ namespace System.Diagnostics.Tracing
                     if (opcode != EventOpcode.Info)
                     {
                         // Size of opcode
-                        WriteToBuffer(pMetadata, totalMetadataLength, ref offset, 1);
-                        WriteToBuffer(pMetadata, totalMetadataLength, ref offset, (byte)MetadataTag.Opcode);
-                        WriteToBuffer(pMetadata, totalMetadataLength, ref offset, (byte)opcode);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            WriteToBuffer(pMetadata, totalMetadataLength, ref offset, 1);
+                            WriteToBuffer(pMetadata, totalMetadataLength, ref offset, (byte)MetadataTag.Opcode);
+                            WriteToBuffer(pMetadata, totalMetadataLength, ref offset, (byte)opcode);
+                        }
                     }
 
                     if (hasV2ParameterTypes)
                     {
                         // Write the V2 supported metadata now
                         // Starting with the size of the V2 payload
-                        WriteToBuffer(pMetadata, totalMetadataLength, ref offset, v2MetadataLength);
-                        // Now the tag to identify it as a V2 parameter payload
-                        WriteToBuffer(pMetadata, totalMetadataLength, ref offset, (byte)MetadataTag.ParameterPayload);
-                        // Then the count of parameters
-                        WriteToBuffer(pMetadata, totalMetadataLength, ref offset, (uint)parameters.Length);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            WriteToBuffer(pMetadata, totalMetadataLength, ref offset, v2MetadataLength);
+                            // Now the tag to identify it as a V2 parameter payload
+                            WriteToBuffer(pMetadata, totalMetadataLength, ref offset, (byte)MetadataTag.ParameterPayload);
+                            // Then the count of parameters
+                            WriteToBuffer(pMetadata, totalMetadataLength, ref offset, (uint)parameters.Length);
+                        }
                         // Finally the parameters themselves
                         foreach (var parameter in parameters)
                         {
-                            if (!parameter.GenerateMetadataV2(pMetadata, ref offset, totalMetadataLength))
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                // If we fail to generate metadata for any parameter, we should return the "default" metadata without any parameters
-                                return GenerateMetadata(eventId, eventName, keywords, level, version, opcode, []);
+                                if (!parameter.GenerateMetadataV2(pMetadata, ref offset, totalMetadataLength))
+                                {
+                                    // If we fail to generate metadata for any parameter, we should return the "default" metadata without any parameters
+                                    return GenerateMetadata(eventId, eventName, keywords, level, version, opcode, []);
+                                }
                             }
                         }
                     }
@@ -226,7 +254,11 @@ namespace System.Diagnostics.Tracing
             Debug.Assert(bufferLength >= (offset + srcLength));
             for (int i = 0; i < srcLength; i++)
             {
-                *(byte*)(buffer + offset + i) = *(byte*)(src + i);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(byte*)(buffer + offset + i) = *(byte*)(src + i);
+                }
             }
             offset += srcLength;
         }
@@ -234,7 +266,11 @@ namespace System.Diagnostics.Tracing
         internal static unsafe void WriteToBuffer<T>(byte* buffer, uint bufferLength, ref uint offset, T value) where T : unmanaged
         {
             Debug.Assert(bufferLength >= (offset + sizeof(T)));
-            *(T*)(buffer + offset) = value;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *(T*)(buffer + offset) = value;
+            }
             offset += (uint)sizeof(T);
         }
     }
@@ -262,7 +298,11 @@ namespace System.Diagnostics.Tracing
                 //     Number of properties         : 4 bytes
                 //     Property description 0...N
                 //     Nested struct property name  : NULL-terminated string.
-                EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)TypeCode.Object);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)TypeCode.Object);
+                }
 
                 if (TypeInfo is not InvokeTypeInfo invokeTypeInfo)
                 {
@@ -274,34 +314,58 @@ namespace System.Diagnostics.Tracing
                 if (properties != null)
                 {
                     // Write the count of serializable properties.
-                    EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)properties.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)properties.Length);
+                    }
 
                     foreach (PropertyAnalysis prop in properties)
                     {
-                        if (!GenerateMetadataForProperty(prop, pMetadataBlob, ref offset, blobSize))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            return false;
+                            if (!GenerateMetadataForProperty(prop, pMetadataBlob, ref offset, blobSize))
+                            {
+                                return false;
+                            }
                         }
                     }
                 }
                 else
                 {
                     // This struct has zero serializable properties so we just write the property count.
-                    EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)0);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)0);
+                    }
                 }
 
                 // Top-level structs don't have a property name, but for simplicity we write a NULL-char to represent the name.
-                EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, '\0');
+                // SAFETY: To be audited
+                unsafe
+                {
+                    EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, '\0');
+                }
             }
             else
             {
                 // Write parameter type.
-                EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)typeCode);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)typeCode);
+                }
 
                 // Write parameter name.
                 fixed (char* pParameterName = ParameterName)
                 {
-                    EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (byte*)pParameterName, ((uint)ParameterName.Length + 1) * 2);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (byte*)pParameterName, ((uint)ParameterName.Length + 1) * 2);
+                    }
                 }
             }
             return true;
@@ -320,33 +384,53 @@ namespace System.Diagnostics.Tracing
                 //     Number of properties         : 4 bytes
                 //     Property description 0...N
                 //     Nested struct property name  : NULL-terminated string.
-                EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)TypeCode.Object);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)TypeCode.Object);
+                }
 
                 // Get the set of properties to be serialized.
                 PropertyAnalysis[]? properties = invokeTypeInfo.properties;
                 if (properties != null)
                 {
                     // Write the count of serializable properties.
-                    EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)properties.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)properties.Length);
+                    }
 
                     foreach (PropertyAnalysis prop in properties)
                     {
-                        if (!GenerateMetadataForProperty(prop, pMetadataBlob, ref offset, blobSize))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            return false;
+                            if (!GenerateMetadataForProperty(prop, pMetadataBlob, ref offset, blobSize))
+                            {
+                                return false;
+                            }
                         }
                     }
                 }
                 else
                 {
                     // This struct has zero serializable properties so we just write the property count.
-                    EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)0);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)0);
+                    }
                 }
 
                 // Write the property name.
                 fixed (char* pPropertyName = property.name)
                 {
-                    EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (byte*)pPropertyName, ((uint)property.name.Length + 1) * 2);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (byte*)pPropertyName, ((uint)property.name.Length + 1) * 2);
+                    }
                 }
             }
             else
@@ -363,12 +447,20 @@ namespace System.Diagnostics.Tracing
                 }
 
                 // Write the type code.
-                EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)typeCode);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)typeCode);
+                }
 
                 // Write the property name.
                 fixed (char* pPropertyName = property.name)
                 {
-                    EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (byte*)pPropertyName, ((uint)property.name.Length + 1) * 2);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (byte*)pPropertyName, ((uint)property.name.Length + 1) * 2);
+                    }
                 }
             }
             return true;
@@ -378,7 +470,11 @@ namespace System.Diagnostics.Tracing
         {
             if (TypeInfo == null)
                 return false;
-            return GenerateMetadataForNamedTypeV2(ParameterName, TypeInfo, pMetadataBlob, ref offset, blobSize);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GenerateMetadataForNamedTypeV2(ParameterName, TypeInfo, pMetadataBlob, ref offset, blobSize);
+            }
         }
 
         private static unsafe bool GenerateMetadataForNamedTypeV2(string name, TraceLoggingTypeInfo typeInfo, byte* pMetadataBlob, ref uint offset, uint blobSize)
@@ -390,15 +486,19 @@ namespace System.Diagnostics.Tracing
                 return false;
             }
 
-            EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, length);
-
-            // Write the property name.
-            fixed (char *pPropertyName = name)
+            // SAFETY: To be audited
+            unsafe
             {
-                EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (byte*)pPropertyName, ((uint)name.Length + 1) * 2);
-            }
+                EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, length);
 
-            return GenerateMetadataForTypeV2(typeInfo, pMetadataBlob, ref offset, blobSize);
+                // Write the property name.
+                fixed (char *pPropertyName = name)
+                {
+                    EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (byte*)pPropertyName, ((uint)name.Length + 1) * 2);
+                }
+
+                return GenerateMetadataForTypeV2(typeInfo, pMetadataBlob, ref offset, blobSize);
+            }
         }
 
         private static unsafe bool GenerateMetadataForTypeV2(TraceLoggingTypeInfo? typeInfo, byte* pMetadataBlob, ref uint offset, uint blobSize)
@@ -413,27 +513,43 @@ namespace System.Diagnostics.Tracing
                 //     TypeCode.Object              : 4 bytes
                 //     Number of properties         : 4 bytes
                 //     Property description 0...N
-                EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)TypeCode.Object);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)TypeCode.Object);
+                }
 
                 // Get the set of properties to be serialized.
                 PropertyAnalysis[]? properties = invokeTypeInfo.properties;
                 if (properties != null)
                 {
                     // Write the count of serializable properties.
-                    EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)properties.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)properties.Length);
+                    }
 
                     foreach (PropertyAnalysis prop in properties)
                     {
-                        if (!GenerateMetadataForNamedTypeV2(prop.name, prop.typeInfo, pMetadataBlob, ref offset, blobSize))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            return false;
+                            if (!GenerateMetadataForNamedTypeV2(prop.name, prop.typeInfo, pMetadataBlob, ref offset, blobSize))
+                            {
+                                return false;
+                            }
                         }
                     }
                 }
                 else
                 {
                     // This struct has zero serializable properties so we just write the property count.
-                    EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)0);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)0);
+                    }
                 }
             }
             else if (typeInfo is EnumerableTypeInfo enumerableTypeInfo)
@@ -441,8 +557,12 @@ namespace System.Diagnostics.Tracing
                 // Each enumerable is serialized as:
                 //     TypeCode.Array               : 4 bytes
                 //     ElementType                  : N bytes
-                EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, EventPipeTypeCodeArray);
-                GenerateMetadataForTypeV2(enumerableTypeInfo.ElementInfo, pMetadataBlob, ref offset, blobSize);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, EventPipeTypeCodeArray);
+                    GenerateMetadataForTypeV2(enumerableTypeInfo.ElementInfo, pMetadataBlob, ref offset, blobSize);
+                }
             }
             else if (typeInfo is ScalarArrayTypeInfo arrayTypeInfo)
             {
@@ -460,8 +580,12 @@ namespace System.Diagnostics.Tracing
                     return false;
                 }
 
-                EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, EventPipeTypeCodeArray);
-                GenerateMetadataForTypeV2(elementTypeInfo, pMetadataBlob, ref offset, blobSize);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, EventPipeTypeCodeArray);
+                    GenerateMetadataForTypeV2(elementTypeInfo, pMetadataBlob, ref offset, blobSize);
+                }
             }
             else
             {
@@ -476,7 +600,11 @@ namespace System.Diagnostics.Tracing
                 }
 
                 // Write the type code.
-                EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)typeCode);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    EventPipeMetadataGenerator.WriteToBuffer(pMetadataBlob, blobSize, ref offset, (uint)typeCode);
+                }
             }
             return true;
         }

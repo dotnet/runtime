@@ -9,12 +9,16 @@ using System.Runtime.InteropServices;
 namespace Internal.Runtime
 {
     // Extensions to MethodTable that are specific to the use in the CoreLib.
-    internal unsafe partial struct MethodTable
+    internal partial struct MethodTable
     {
 #pragma warning disable CA1822
-        internal MethodTable* GetArrayEEType()
+        internal unsafe MethodTable* GetArrayEEType()
         {
-            return MethodTable.Of<Array>();
+            // SAFETY: To be audited
+            unsafe
+            {
+                return MethodTable.Of<Array>();
+            }
         }
 
         internal Exception GetClasslibException(ExceptionIDs id)
@@ -23,7 +27,7 @@ namespace Internal.Runtime
         }
 #pragma warning restore CA1822
 
-        internal static bool AreSameType(MethodTable* mt1, MethodTable* mt2)
+        internal static unsafe bool AreSameType(MethodTable* mt1, MethodTable* mt2)
         {
             return mt1 == mt2;
         }
@@ -37,7 +41,11 @@ namespace Internal.Runtime
 
                 // Generic type definitions that return true for IsPrimitive are type definitions of generic enums.
                 // Otherwise check the base type.
-                return IsPrimitive && (IsGenericTypeDefinition || NonArrayBaseType != MethodTable.Of<ValueType>());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return IsPrimitive && (IsGenericTypeDefinition || NonArrayBaseType != MethodTable.Of<ValueType>());
+                }
             }
         }
 
@@ -46,8 +54,12 @@ namespace Internal.Runtime
         {
             get
             {
-                return (ElementType is > EETypeElementType.Void and < EETypeElementType.ValueType)
-                    && NonArrayBaseType == MethodTable.Of<ValueType>();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (ElementType is > EETypeElementType.Void and < EETypeElementType.ValueType)
+                        && NonArrayBaseType == MethodTable.Of<ValueType>();
+                }
             }
         }
     }

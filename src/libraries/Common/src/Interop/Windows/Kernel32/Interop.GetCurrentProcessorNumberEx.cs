@@ -19,6 +19,6 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32)]
         [SuppressGCTransition]
-        internal static partial uint GetCurrentProcessorNumberEx(out PROCESSOR_NUMBER ProcNumber);
+        internal static unsafe partial uint GetCurrentProcessorNumberEx(out PROCESSOR_NUMBER ProcNumber);
     }
 }

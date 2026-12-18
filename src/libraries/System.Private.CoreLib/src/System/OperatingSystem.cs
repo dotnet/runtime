@@ -89,7 +89,7 @@ namespace System
 
         public override string ToString() => VersionString;
 
-        public unsafe string VersionString
+        public string VersionString
         {
             get
             {

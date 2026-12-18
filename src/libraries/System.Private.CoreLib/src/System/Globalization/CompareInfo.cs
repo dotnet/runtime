@@ -159,7 +159,7 @@ namespace System.Globalization
         /// <see langword="true"/> if <paramref name="value"/> is a sortable Unicode scalar
         /// value; otherwise, <see langword="false"/>.
         /// </returns>
-        public static unsafe bool IsSortable(Rune value)
+        public static bool IsSortable(Rune value)
         {
             Span<char> valueAsUtf16 = stackalloc char[Rune.MaxUtf16CharsPerRune];
             int charCount = value.EncodeToUtf16(valueAsUtf16);
@@ -525,7 +525,7 @@ namespace System.Globalization
         /// <exception cref="ArgumentException">
         /// <paramref name="options"/> contains an unsupported combination of flags.
         /// </exception>
-        public unsafe bool IsPrefix(ReadOnlySpan<char> source, ReadOnlySpan<char> prefix, CompareOptions options = CompareOptions.None)
+        public bool IsPrefix(ReadOnlySpan<char> source, ReadOnlySpan<char> prefix, CompareOptions options = CompareOptions.None)
         {
             // The empty string is trivially a prefix of every other string. For compat with
             // earlier versions of the Framework we'll early-exit here before validating the
@@ -544,7 +544,11 @@ namespace System.Globalization
 
                 if (!GlobalizationMode.Invariant)
                 {
-                    return StartsWithCore(source, prefix, options, matchLengthPtr: null);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return StartsWithCore(source, prefix, options, matchLengthPtr: null);
+                    }
                 }
 
                 if ((options & CompareOptions.IgnoreCase) == 0)
@@ -597,7 +601,7 @@ namespace System.Globalization
         /// take a <paramref name="matchLength"/> argument. Call this overload only if you require
         /// the match length information.
         /// </remarks>
-        public unsafe bool IsPrefix(ReadOnlySpan<char> source, ReadOnlySpan<char> prefix, CompareOptions options, out int matchLength)
+        public bool IsPrefix(ReadOnlySpan<char> source, ReadOnlySpan<char> prefix, CompareOptions options, out int matchLength)
         {
             bool matched;
 
@@ -620,17 +624,27 @@ namespace System.Globalization
                 }
 #endif
                 int tempMatchLength = 0;
-                matched = StartsWithCore(source, prefix, options, &tempMatchLength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    matched = StartsWithCore(source, prefix, options, &tempMatchLength);
+                }
                 matchLength = tempMatchLength;
             }
 
             return matched;
         }
 
-        private unsafe bool StartsWithCore(ReadOnlySpan<char> source, ReadOnlySpan<char> prefix, CompareOptions options, int* matchLengthPtr) =>
-            GlobalizationMode.UseNls ?
-                NlsStartsWith(source, prefix, options, matchLengthPtr) :
-                IcuStartsWith(source, prefix, options, matchLengthPtr);
+        private unsafe bool StartsWithCore(ReadOnlySpan<char> source, ReadOnlySpan<char> prefix, CompareOptions options, int* matchLengthPtr)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GlobalizationMode.UseNls ?
+                    NlsStartsWith(source, prefix, options, matchLengthPtr) :
+                    IcuStartsWith(source, prefix, options, matchLengthPtr);
+            }
+        }
 
         public bool IsPrefix(string source, string prefix)
         {
@@ -668,7 +682,7 @@ namespace System.Globalization
         /// <exception cref="ArgumentException">
         /// <paramref name="options"/> contains an unsupported combination of flags.
         /// </exception>
-        public unsafe bool IsSuffix(ReadOnlySpan<char> source, ReadOnlySpan<char> suffix, CompareOptions options = CompareOptions.None)
+        public bool IsSuffix(ReadOnlySpan<char> source, ReadOnlySpan<char> suffix, CompareOptions options = CompareOptions.None)
         {
             // The empty string is trivially a suffix of every other string. For compat with
             // earlier versions of the Framework we'll early-exit here before validating the
@@ -687,7 +701,11 @@ namespace System.Globalization
 
                 if (!GlobalizationMode.Invariant)
                 {
-                    return EndsWithCore(source, suffix, options, matchLengthPtr: null);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return EndsWithCore(source, suffix, options, matchLengthPtr: null);
+                    }
                 }
 
                 if ((options & CompareOptions.IgnoreCase) == 0)
@@ -740,7 +758,7 @@ namespace System.Globalization
         /// take a <paramref name="matchLength"/> argument. Call this overload only if you require
         /// the match length information.
         /// </remarks>
-        public unsafe bool IsSuffix(ReadOnlySpan<char> source, ReadOnlySpan<char> suffix, CompareOptions options, out int matchLength)
+        public bool IsSuffix(ReadOnlySpan<char> source, ReadOnlySpan<char> suffix, CompareOptions options, out int matchLength)
         {
             bool matched;
 
@@ -763,7 +781,11 @@ namespace System.Globalization
                 }
 #endif
                 int tempMatchLength = 0;
-                matched = EndsWithCore(source, suffix, options, &tempMatchLength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    matched = EndsWithCore(source, suffix, options, &tempMatchLength);
+                }
                 matchLength = tempMatchLength;
             }
 
@@ -775,10 +797,16 @@ namespace System.Globalization
             return IsSuffix(source, suffix, CompareOptions.None);
         }
 
-        private unsafe bool EndsWithCore(ReadOnlySpan<char> source, ReadOnlySpan<char> suffix, CompareOptions options, int* matchLengthPtr) =>
-            GlobalizationMode.UseNls ?
-                NlsEndsWith(source, suffix, options, matchLengthPtr) :
-                IcuEndsWith(source, suffix, options, matchLengthPtr);
+        private unsafe bool EndsWithCore(ReadOnlySpan<char> source, ReadOnlySpan<char> suffix, CompareOptions options, int* matchLengthPtr)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GlobalizationMode.UseNls ?
+                    NlsEndsWith(source, suffix, options, matchLengthPtr) :
+                    IcuEndsWith(source, suffix, options, matchLengthPtr);
+            }
+        }
 
         /// <summary>
         /// Returns the first index where value is found in string.  The
@@ -940,7 +968,7 @@ namespace System.Globalization
         /// <exception cref="ArgumentException">
         /// <paramref name="options"/> contains an unsupported combination of flags.
         /// </exception>
-        public unsafe int IndexOf(ReadOnlySpan<char> source, ReadOnlySpan<char> value, CompareOptions options = CompareOptions.None)
+        public int IndexOf(ReadOnlySpan<char> source, ReadOnlySpan<char> value, CompareOptions options = CompareOptions.None)
         {
             if ((options & ValidIndexMaskOffFlags) == 0)
             {
@@ -956,7 +984,11 @@ namespace System.Globalization
                     }
                     else
                     {
-                        return IndexOfCore(source, value, options, matchLengthPtr: null, fromBeginning: true);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return IndexOfCore(source, value, options, matchLengthPtr: null, fromBeginning: true);
+                        }
                     }
                 }
 
@@ -1010,10 +1042,15 @@ namespace System.Globalization
         /// take a <paramref name="matchLength"/> argument. Call this overload only if you require
         /// the match length information.
         /// </remarks>
-        public unsafe int IndexOf(ReadOnlySpan<char> source, ReadOnlySpan<char> value, CompareOptions options, out int matchLength)
+        public int IndexOf(ReadOnlySpan<char> source, ReadOnlySpan<char> value, CompareOptions options, out int matchLength)
         {
             int tempMatchLength;
-            int retVal = IndexOf(source, value, &tempMatchLength, options, fromBeginning: true);
+            int retVal;
+            // SAFETY: To be audited
+            unsafe
+            {
+                retVal = IndexOf(source, value, &tempMatchLength, options, fromBeginning: true);
+            }
             matchLength = tempMatchLength;
             return retVal;
         }
@@ -1031,7 +1068,7 @@ namespace System.Globalization
         /// <exception cref="ArgumentException">
         /// <paramref name="options"/> contains an unsupported combination of flags.
         /// </exception>
-        public unsafe int IndexOf(ReadOnlySpan<char> source, Rune value, CompareOptions options = CompareOptions.None)
+        public int IndexOf(ReadOnlySpan<char> source, Rune value, CompareOptions options = CompareOptions.None)
         {
             Span<char> valueAsUtf16 = stackalloc char[Rune.MaxUtf16CharsPerRune];
             int charCount = value.EncodeToUtf16(valueAsUtf16);
@@ -1046,7 +1083,11 @@ namespace System.Globalization
         private unsafe int IndexOf(ReadOnlySpan<char> source, ReadOnlySpan<char> value, int* matchLengthPtr, CompareOptions options, bool fromBeginning)
         {
             Debug.Assert(matchLengthPtr != null);
-            *matchLengthPtr = 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *matchLengthPtr = 0;
+            }
 
             int retVal = 0;
 
@@ -1065,7 +1106,11 @@ namespace System.Globalization
                     }
                     else
                     {
-                        return IndexOfCore(source, value, options, matchLengthPtr, fromBeginning);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return IndexOfCore(source, value, options, matchLengthPtr, fromBeginning);
+                        }
                     }
                 }
 
@@ -1103,15 +1148,25 @@ namespace System.Globalization
 
             if (retVal >= 0)
             {
-                *matchLengthPtr = value.Length;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *matchLengthPtr = value.Length;
+                }
             }
             return retVal;
         }
 
-        private unsafe int IndexOfCore(ReadOnlySpan<char> source, ReadOnlySpan<char> target, CompareOptions options, int* matchLengthPtr, bool fromBeginning) =>
-            GlobalizationMode.UseNls ?
-                NlsIndexOfCore(source, target, options, matchLengthPtr, fromBeginning) :
-                IcuIndexOfCore(source, target, options, matchLengthPtr, fromBeginning);
+        private unsafe int IndexOfCore(ReadOnlySpan<char> source, ReadOnlySpan<char> target, CompareOptions options, int* matchLengthPtr, bool fromBeginning)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GlobalizationMode.UseNls ?
+                    NlsIndexOfCore(source, target, options, matchLengthPtr, fromBeginning) :
+                    IcuIndexOfCore(source, target, options, matchLengthPtr, fromBeginning);
+            }
+        }
 
         /// <summary>
         /// Returns the last index where value is found in string.  The
@@ -1314,7 +1369,7 @@ namespace System.Globalization
         /// <exception cref="ArgumentException">
         /// <paramref name="options"/> contains an unsupported combination of flags.
         /// </exception>
-        public unsafe int LastIndexOf(ReadOnlySpan<char> source, ReadOnlySpan<char> value, CompareOptions options = CompareOptions.None)
+        public int LastIndexOf(ReadOnlySpan<char> source, ReadOnlySpan<char> value, CompareOptions options = CompareOptions.None)
         {
             if ((options & ValidIndexMaskOffFlags) == 0)
             {
@@ -1330,7 +1385,11 @@ namespace System.Globalization
                     }
                     else
                     {
-                        return IndexOfCore(source, value, options, matchLengthPtr: null, fromBeginning: false);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return IndexOfCore(source, value, options, matchLengthPtr: null, fromBeginning: false);
+                        }
                     }
                 }
 
@@ -1382,10 +1441,15 @@ namespace System.Globalization
         /// take a <paramref name="matchLength"/> argument. Call this overload only if you require
         /// the match length information.
         /// </remarks>
-        public unsafe int LastIndexOf(ReadOnlySpan<char> source, ReadOnlySpan<char> value, CompareOptions options, out int matchLength)
+        public int LastIndexOf(ReadOnlySpan<char> source, ReadOnlySpan<char> value, CompareOptions options, out int matchLength)
         {
             int tempMatchLength;
-            int retVal = IndexOf(source, value, &tempMatchLength, options, fromBeginning: false);
+            int retVal;
+            // SAFETY: To be audited
+            unsafe
+            {
+                retVal = IndexOf(source, value, &tempMatchLength, options, fromBeginning: false);
+            }
             matchLength = tempMatchLength;
             return retVal;
         }
@@ -1403,7 +1467,7 @@ namespace System.Globalization
         /// <exception cref="ArgumentException">
         /// <paramref name="options"/> contains an unsupported combination of flags.
         /// </exception>
-        public unsafe int LastIndexOf(ReadOnlySpan<char> source, Rune value, CompareOptions options = CompareOptions.None)
+        public int LastIndexOf(ReadOnlySpan<char> source, Rune value, CompareOptions options = CompareOptions.None)
         {
             Span<char> valueAsUtf16 = stackalloc char[Rune.MaxUtf16CharsPerRune];
             int charCount = value.EncodeToUtf16(valueAsUtf16);

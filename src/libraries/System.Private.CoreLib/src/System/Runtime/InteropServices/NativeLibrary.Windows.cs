@@ -19,7 +19,11 @@ namespace System.Runtime.InteropServices
             {
                 if (((uint)flags & 0xFFFFFF00) != 0)
                 {
-                    hmod = Interop.Kernel32.LoadLibraryEx(libraryName, IntPtr.Zero, (int)((uint)flags & 0xFFFFFF00));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        hmod = Interop.Kernel32.LoadLibraryEx(libraryName, IntPtr.Zero, (int)((uint)flags & 0xFFFFFF00));
+                    }
                     if (hmod != IntPtr.Zero)
                     {
                         return hmod;
@@ -33,7 +37,11 @@ namespace System.Runtime.InteropServices
                     }
                 }
 
-                hmod = Interop.Kernel32.LoadLibraryEx(libraryName, IntPtr.Zero, flags & 0xFF);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    hmod = Interop.Kernel32.LoadLibraryEx(libraryName, IntPtr.Zero, flags & 0xFF);
+                }
                 if (hmod == IntPtr.Zero)
                 {
                     errorTracker.TrackErrorCode(Marshal.GetLastPInvokeError());
@@ -47,14 +55,23 @@ namespace System.Runtime.InteropServices
         {
             Debug.Assert(handle != IntPtr.Zero);
 
-            bool result = Interop.Kernel32.FreeLibrary(handle);
+            bool result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Kernel32.FreeLibrary(handle);
+            }
             if (!result)
                 throw new InvalidOperationException();
         }
 
-        private static unsafe IntPtr GetSymbolOrNull(IntPtr handle, string symbolName)
+        private static IntPtr GetSymbolOrNull(IntPtr handle, string symbolName)
         {
-            return Interop.Kernel32.GetProcAddress(handle, symbolName);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Kernel32.GetProcAddress(handle, symbolName);
+            }
         }
 
         // Preserving good error info from DllImport-driven LoadLibrary is tricky because we keep loading from different places

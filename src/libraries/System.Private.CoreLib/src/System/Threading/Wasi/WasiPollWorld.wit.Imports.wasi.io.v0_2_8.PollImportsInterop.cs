@@ -14,13 +14,13 @@ namespace WasiPollWorld.wit.Imports.wasi.io.v0_2_8
             public static class ReadyWasmInterop
             {
                 [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/poll@0.2.8", EntryPoint = "[method]pollable.ready"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-                public static extern int wasmImportReady(int p0);
+                public static extern unsafe int wasmImportReady(int p0);
             }
 
             public static class BlockWasmInterop
             {
                 [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/poll@0.2.8", EntryPoint = "[method]pollable.block"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-                public static extern void wasmImportBlock(int p0);
+                public static extern unsafe void wasmImportBlock(int p0);
             }
 
         }
@@ -28,7 +28,7 @@ namespace WasiPollWorld.wit.Imports.wasi.io.v0_2_8
         public static class PollWasmInterop
         {
             [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/poll@0.2.8", EntryPoint = "poll"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-            public static extern void wasmImportPoll(nint p0, int p1, nint p2);
+            public static extern unsafe void wasmImportPoll(nint p0, int p1, nint p2);
         }
 
     }

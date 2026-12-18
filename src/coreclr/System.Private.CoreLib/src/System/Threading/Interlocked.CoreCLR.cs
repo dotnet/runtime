@@ -57,12 +57,16 @@ namespace System.Threading
 #else
             if (Unsafe.IsNullRef(ref location1))
                 ThrowHelper.ThrowNullReferenceException();
-            return Exchange32(ref location1, value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Exchange32(ref location1, value);
+            }
 #endif
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int Exchange32(ref int location1, int value);
+        private static extern unsafe int Exchange32(ref int location1, int value);
 
         /// <summary>Sets a 64-bit signed integer to a specified value and returns the original value, as an atomic operation.</summary>
         /// <param name="location1">The variable to set to the specified value.</param>
@@ -78,12 +82,16 @@ namespace System.Threading
 #else
             if (Unsafe.IsNullRef(ref location1))
                 ThrowHelper.ThrowNullReferenceException();
-            return Exchange64(ref location1, value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Exchange64(ref location1, value);
+            }
 #endif
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern long Exchange64(ref long location1, long value);
+        private static extern unsafe long Exchange64(ref long location1, long value);
 
         /// <summary>Sets an object to the specified value and returns a reference to the original object, as an atomic operation.</summary>
         /// <param name="location1">The variable to set to the specified value.</param>
@@ -97,12 +105,16 @@ namespace System.Threading
         {
             if (Unsafe.IsNullRef(ref location1))
                 ThrowHelper.ThrowNullReferenceException();
-            return ExchangeObject(ref location1, value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ExchangeObject(ref location1, value);
+            }
         }
 
         [return: NotNullIfNotNull(nameof(location1))]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern object? ExchangeObject([NotNullIfNotNull(nameof(value))] ref object? location1, object? value);
+        private static extern unsafe object? ExchangeObject([NotNullIfNotNull(nameof(value))] ref object? location1, object? value);
 #endregion
 
         #region CompareExchange
@@ -121,12 +133,16 @@ namespace System.Threading
 #else
             if (Unsafe.IsNullRef(ref location1))
                 ThrowHelper.ThrowNullReferenceException();
-            return CompareExchange32(ref location1, value, comparand);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CompareExchange32(ref location1, value, comparand);
+            }
 #endif
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int CompareExchange32(ref int location1, int value, int comparand);
+        private static extern unsafe int CompareExchange32(ref int location1, int value, int comparand);
 
         // This is used internally in cases where having a managed
         // ref to the location is unsafe (Ex: it is the object header of a pinned object).
@@ -138,10 +154,18 @@ namespace System.Threading
         internal static unsafe int CompareExchange(int* location1, int value, int comparand)
         {
 #if TARGET_X86 || TARGET_AMD64 || TARGET_ARM64 || TARGET_RISCV64
-            return CompareExchange(location1, value, comparand); // Must expand intrinsic
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CompareExchange(location1, value, comparand); // Must expand intrinsic
+            }
 #else
             Debug.Assert(location1 != null);
-            return CompareExchange32Pointer(location1, value, comparand);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CompareExchange32Pointer(location1, value, comparand);
+            }
 #endif
         }
 
@@ -163,12 +187,16 @@ namespace System.Threading
 #else
             if (Unsafe.IsNullRef(ref location1))
                 ThrowHelper.ThrowNullReferenceException();
-            return CompareExchange64(ref location1, value, comparand);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CompareExchange64(ref location1, value, comparand);
+            }
 #endif
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern long CompareExchange64(ref long location1, long value, long comparand);
+        private static extern unsafe long CompareExchange64(ref long location1, long value, long comparand);
 
         /// <summary>Compares two objects for reference equality and, if they are equal, replaces the first object.</summary>
         /// <param name="location1">The destination object that is compared by reference with <paramref name="comparand"/> and possibly replaced.</param>
@@ -183,12 +211,16 @@ namespace System.Threading
         {
             if (Unsafe.IsNullRef(ref location1))
                 ThrowHelper.ThrowNullReferenceException();
-            return CompareExchangeObject(ref location1, value, comparand);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CompareExchangeObject(ref location1, value, comparand);
+            }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         [return: NotNullIfNotNull(nameof(location1))]
-        private static extern object? CompareExchangeObject(ref object? location1, object? value, object? comparand);
+        private static extern unsafe object? CompareExchangeObject(ref object? location1, object? value, object? comparand);
         #endregion
 
         #region Add
@@ -217,12 +249,16 @@ namespace System.Threading
 #else
             if (Unsafe.IsNullRef(ref location1))
                 ThrowHelper.ThrowNullReferenceException();
-            return ExchangeAdd32(ref location1, value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ExchangeAdd32(ref location1, value);
+            }
 #endif
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int ExchangeAdd32(ref int location1, int value);
+        private static extern unsafe int ExchangeAdd32(ref int location1, int value);
 
         [Intrinsic]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -233,12 +269,16 @@ namespace System.Threading
 #else
             if (Unsafe.IsNullRef(ref location1))
                 ThrowHelper.ThrowNullReferenceException();
-            return ExchangeAdd64(ref location1, value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ExchangeAdd64(ref location1, value);
+            }
 #endif
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern long ExchangeAdd64(ref long location1, long value);
+        private static extern unsafe long ExchangeAdd64(ref long location1, long value);
         #endregion
 
         #region Read

@@ -16,7 +16,13 @@ namespace System.IO
         // Checks if the given path is available for use.
         private static bool ExistsCore(string fullPath, out bool isDirectory)
         {
-            bool result = Interop.Sys.LStat(fullPath, out Interop.Sys.FileStatus fileInfo) == Interop.Errors.ERROR_SUCCESS;
+            Interop.Sys.FileStatus fileInfo;
+            bool result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Sys.LStat(fullPath, out fileInfo) == Interop.Errors.ERROR_SUCCESS;
+            }
             isDirectory = result && (fileInfo.Mode & Interop.Sys.FileTypes.S_IFMT) == Interop.Sys.FileTypes.S_IFDIR;
 
             return result;
@@ -92,7 +98,7 @@ namespace System.IO
                 path + PathInternal.DirectorySeparatorChar;
         }
 
-        public static unsafe string GetTempFileName()
+        public static string GetTempFileName()
         {
             const int SuffixByteLength = 4; // ".tmp"
             ReadOnlySpan<byte> fileTemplate = "tmpXXXXXX.tmp"u8;
@@ -112,8 +118,12 @@ namespace System.IO
             fixed (byte* pPath = path)
             {
                 // if this returns ENOENT it's because TMPDIR doesn't exist, so isDirError:true
-                IntPtr fd = Interop.CheckIo(Interop.Sys.MksTemps(pPath, SuffixByteLength), tempPath, isDirError: true);
-                Interop.Sys.Close(fd); // ignore any errors from close; nothing to do if cleanup isn't possible
+                // SAFETY: To be audited
+                unsafe
+                {
+                    IntPtr fd = Interop.CheckIo(Interop.Sys.MksTemps(pPath, SuffixByteLength), tempPath, isDirError: true);
+                    Interop.Sys.Close(fd); // ignore any errors from close; nothing to do if cleanup isn't possible
+                }
             }
 
             // 'path' is now the name of the file

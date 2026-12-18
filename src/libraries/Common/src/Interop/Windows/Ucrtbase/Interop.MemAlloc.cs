@@ -7,43 +7,43 @@ using System.Runtime.CompilerServices;
 
 internal static partial class Interop
 {
-    internal static unsafe partial class Ucrtbase
+    internal static partial class Ucrtbase
     {
 #pragma warning disable CS3016 // Arrays as attribute arguments is not CLS-compliant
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Ucrtbase)]
         [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-        internal static partial void* _aligned_malloc(nuint size, nuint alignment);
+        internal static unsafe partial void* _aligned_malloc(nuint size, nuint alignment);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Ucrtbase)]
         [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-        internal static partial void _aligned_free(void* ptr);
+        internal static unsafe partial void _aligned_free(void* ptr);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Ucrtbase)]
         [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-        internal static partial void* _aligned_realloc(void* ptr, nuint size, nuint alignment);
+        internal static unsafe partial void* _aligned_realloc(void* ptr, nuint size, nuint alignment);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Ucrtbase)]
         [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-        internal static partial void* calloc(nuint num, nuint size);
+        internal static unsafe partial void* calloc(nuint num, nuint size);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Ucrtbase)]
         [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-        internal static partial void free(void* ptr);
+        internal static unsafe partial void free(void* ptr);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Ucrtbase)]
         [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-        internal static partial void* malloc(nuint size);
+        internal static unsafe partial void* malloc(nuint size);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Ucrtbase)]
         [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-        internal static partial void* realloc(void* ptr, nuint new_size);
+        internal static unsafe partial void* realloc(void* ptr, nuint new_size);
 #pragma warning restore CS3016 // Arrays as attribute arguments is not CLS-compliant
     }
 }

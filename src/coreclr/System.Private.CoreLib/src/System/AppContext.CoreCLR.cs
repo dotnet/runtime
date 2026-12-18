@@ -19,13 +19,17 @@ namespace System
         private static bool TryGetHostPropertyValue(string name, out string? value)
         {
             value = null;
-            return TryGetHostPropertyValue(name, new StringHandleOnStack(ref value));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return TryGetHostPropertyValue(name, new StringHandleOnStack(ref value));
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AppContext_TryGetHostPropertyValue", StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool TryGetHostPropertyValue(string name, StringHandleOnStack retValue);
+        private static unsafe partial bool TryGetHostPropertyValue(string name, StringHandleOnStack retValue);
 
         [UnmanagedCallersOnly]
         private static unsafe void OnProcessExit(Exception* pException)
@@ -36,7 +40,11 @@ namespace System
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -45,7 +53,11 @@ namespace System
         {
             try
             {
-                OnUnhandledException(*pException);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    OnUnhandledException(*pException);
+                }
             }
             catch
             {
@@ -58,7 +70,11 @@ namespace System
         {
             try
             {
-                OnFirstChanceException(*pException);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    OnFirstChanceException(*pException);
+                }
             }
             catch
             {
@@ -67,10 +83,16 @@ namespace System
         }
 
         static partial void SetFirstChanceExceptionHandler()
-            => SetFirstChanceExceptionHandlerInternal();
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                SetFirstChanceExceptionHandlerInternal();
+            }
+        }
 
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AppContext_SetFirstChanceExceptionHandler")]
         [SuppressGCTransition]
-        private static partial void SetFirstChanceExceptionHandlerInternal();
+        private static unsafe partial void SetFirstChanceExceptionHandlerInternal();
     }
 }

@@ -27,9 +27,13 @@ namespace System.Threading
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern unsafe void SetThreadExitCallback(delegate* unmanaged<void> pCallback);
 
-        static unsafe partial void RegisterThreadExitCallback()
+        static partial void RegisterThreadExitCallback()
         {
-            SetThreadExitCallback(&OnThreadExit);
+            // SAFETY: To be audited
+            unsafe
+            {
+                SetThreadExitCallback(&OnThreadExit);
+            }
         }
 
         partial void StartCore()

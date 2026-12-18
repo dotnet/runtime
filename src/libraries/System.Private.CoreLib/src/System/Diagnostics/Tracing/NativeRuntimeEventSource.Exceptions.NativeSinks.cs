@@ -18,7 +18,11 @@ namespace System.Diagnostics.Tracing
             {
                 return;
             }
-            LogExceptionThrown(ExceptionType, ExceptionMessage, ExceptionEIP, ExceptionHRESULT, ExceptionFlags, ClrInstanceID);
+            // SAFETY: To be audited
+            unsafe
+            {
+                LogExceptionThrown(ExceptionType, ExceptionMessage, ExceptionEIP, ExceptionHRESULT, ExceptionFlags, ClrInstanceID);
+            }
 #else
             // QCall not implemented elsewhere
             throw new NotImplementedException();

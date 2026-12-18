@@ -16,12 +16,12 @@ using System.Runtime.Intrinsics.X86;
 
 namespace System.Text.Unicode
 {
-    internal static unsafe partial class Utf8Utility
+    internal static partial class Utf8Utility
     {
         // On method return, pInputBufferRemaining and pOutputBufferRemaining will both point to where
         // the next byte would have been consumed from / the next char would have been written to.
         // inputLength in bytes, outputCharsRemaining in chars.
-        public static OperationStatus TranscodeToUtf16(byte* pInputBuffer, int inputLength, char* pOutputBuffer, int outputCharsRemaining, out byte* pInputBufferRemaining, out char* pOutputBufferRemaining)
+        public static unsafe OperationStatus TranscodeToUtf16(byte* pInputBuffer, int inputLength, char* pOutputBuffer, int outputCharsRemaining, out byte* pInputBufferRemaining, out char* pOutputBufferRemaining)
         {
             Debug.Assert(inputLength >= 0, "Input length must not be negative.");
             Debug.Assert(pInputBuffer != null || inputLength == 0, "Input length must be zero if input buffer pointer is null.");
@@ -31,7 +31,12 @@ namespace System.Text.Unicode
 
             // First, try vectorized conversion.
             {
-                nuint numElementsConverted = Ascii.WidenAsciiToUtf16(pInputBuffer, pOutputBuffer, (uint)Math.Min(inputLength, outputCharsRemaining));
+                nuint numElementsConverted;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    numElementsConverted = Ascii.WidenAsciiToUtf16(pInputBuffer, pOutputBuffer, (uint)Math.Min(inputLength, outputCharsRemaining));
+                }
 
                 pInputBuffer += numElementsConverted;
                 pOutputBuffer += numElementsConverted;
@@ -68,7 +73,12 @@ namespace System.Text.Unicode
             {
                 // Read 32 bits at a time. This is enough to hold any possible UTF8-encoded scalar.
 
-                uint thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                uint thisDWord;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                }
 
             AfterReadDWord:
 
@@ -87,7 +97,11 @@ namespace System.Text.Unicode
                         goto ProcessRemainingBytesSlow; // running out of space, but may be able to write some data
                     }
 
-                    Ascii.WidenFourAsciiBytesToUtf16AndWriteToBuffer(ref *pOutputBuffer, thisDWord);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Ascii.WidenFourAsciiBytesToUtf16AndWriteToBuffer(ref *pOutputBuffer, thisDWord);
+                    }
                     pInputBuffer += 4;
                     pOutputBuffer += 4;
                     outputCharsRemaining -= 4;
@@ -95,7 +109,12 @@ namespace System.Text.Unicode
                     // If we saw a sequence of all ASCII, there's a good chance a significant amount of following data is also ASCII.
                     // Below is basically unrolled loops with poor man's vectorization.
 
-                    uint remainingInputBytes = (uint)(void*)Unsafe.ByteOffset(ref *pInputBuffer, ref *pFinalPosWhereCanReadDWordFromInputBuffer) + 4;
+                    uint remainingInputBytes;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        remainingInputBytes = (uint)(void*)Unsafe.ByteOffset(ref *pInputBuffer, ref *pFinalPosWhereCanReadDWordFromInputBuffer) + 4;
+                    }
                     uint maxIters = Math.Min(remainingInputBytes, (uint)outputCharsRemaining) / (2 * sizeof(uint));
                     uint secondDWord;
                     int i;
@@ -103,18 +122,22 @@ namespace System.Text.Unicode
                     {
                         // Reading two DWORDs in parallel benchmarked faster than reading a single QWORD.
 
-                        thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
-                        secondDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer + sizeof(uint));
-
-                        if (!Ascii.AllBytesInUInt32AreAscii(thisDWord | secondDWord))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            goto LoopTerminatedEarlyDueToNonAsciiData;
+                            thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                            secondDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer + sizeof(uint));
+
+                            if (!Ascii.AllBytesInUInt32AreAscii(thisDWord | secondDWord))
+                            {
+                                goto LoopTerminatedEarlyDueToNonAsciiData;
+                            }
+
+                            pInputBuffer += 8;
+
+                            Ascii.WidenFourAsciiBytesToUtf16AndWriteToBuffer(ref pOutputBuffer[0], thisDWord);
+                            Ascii.WidenFourAsciiBytesToUtf16AndWriteToBuffer(ref pOutputBuffer[4], secondDWord);
                         }
-
-                        pInputBuffer += 8;
-
-                        Ascii.WidenFourAsciiBytesToUtf16AndWriteToBuffer(ref pOutputBuffer[0], thisDWord);
-                        Ascii.WidenFourAsciiBytesToUtf16AndWriteToBuffer(ref pOutputBuffer[4], secondDWord);
 
                         pOutputBuffer += 8;
                     }
@@ -129,7 +152,11 @@ namespace System.Text.Unicode
                     {
                         // The first DWORD contained all-ASCII bytes, so expand it.
 
-                        Ascii.WidenFourAsciiBytesToUtf16AndWriteToBuffer(ref *pOutputBuffer, thisDWord);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Ascii.WidenFourAsciiBytesToUtf16AndWriteToBuffer(ref *pOutputBuffer, thisDWord);
+                        }
 
                         // continue the outer loop from the second DWORD
 
@@ -166,19 +193,31 @@ namespace System.Text.Unicode
                         uint thisDWordLittleEndian = ToLittleEndian(thisDWord);
 
                         nuint adjustment = 1;
-                        pOutputBuffer[0] = (char)(byte)thisDWordLittleEndian;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pOutputBuffer[0] = (char)(byte)thisDWordLittleEndian;
+                        }
 
                         if (UInt32SecondByteIsAscii(thisDWord))
                         {
                             adjustment++;
                             thisDWordLittleEndian >>= 8;
-                            pOutputBuffer[1] = (char)(byte)thisDWordLittleEndian;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                pOutputBuffer[1] = (char)(byte)thisDWordLittleEndian;
+                            }
 
                             if (UInt32ThirdByteIsAscii(thisDWord))
                             {
                                 adjustment++;
                                 thisDWordLittleEndian >>= 8;
-                                pOutputBuffer[2] = (char)(byte)thisDWordLittleEndian;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pOutputBuffer[2] = (char)(byte)thisDWordLittleEndian;
+                                }
                             }
                         }
 
@@ -199,7 +238,11 @@ namespace System.Text.Unicode
                         uint thisDWordLittleEndian = ToLittleEndian(thisDWord);
 
                         pInputBuffer++;
-                        *pOutputBuffer++ = (char)(byte)thisDWordLittleEndian;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *pOutputBuffer++ = (char)(byte)thisDWordLittleEndian;
+                        }
                         outputCharsRemaining--;
 
                         if (UInt32SecondByteIsAscii(thisDWord))
@@ -211,7 +254,11 @@ namespace System.Text.Unicode
 
                             pInputBuffer++;
                             thisDWordLittleEndian >>= 8;
-                            *pOutputBuffer++ = (char)(byte)thisDWordLittleEndian;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *pOutputBuffer++ = (char)(byte)thisDWordLittleEndian;
+                            }
 
                             // We can perform a small optimization here. We know at this point that
                             // the output buffer is fully consumed (we read two ASCII bytes and wrote
@@ -244,7 +291,11 @@ namespace System.Text.Unicode
                     {
                         // The input buffer at the current offset contains a non-ASCII byte.
                         // Read an entire DWORD and fall through to multi-byte consumption logic.
-                        thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                        }
                     }
                 }
 
@@ -288,7 +339,11 @@ namespace System.Text.Unicode
                             goto ProcessRemainingBytesSlow; // running out of output buffer
                         }
 
-                        Unsafe.WriteUnaligned(pOutputBuffer, ExtractTwoCharsPackedFromTwoAdjacentTwoByteSequences(thisDWord));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Unsafe.WriteUnaligned(pOutputBuffer, ExtractTwoCharsPackedFromTwoAdjacentTwoByteSequences(thisDWord));
+                        }
 
                         pInputBuffer += 4;
                         pOutputBuffer += 2;
@@ -299,7 +354,11 @@ namespace System.Text.Unicode
                             // Optimization: If we read a long run of two-byte sequences, the next sequence is probably
                             // also two bytes. Check for that first before going back to the beginning of the loop.
 
-                            thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                            }
 
                             if (BitConverter.IsLittleEndian)
                             {
@@ -347,18 +406,30 @@ namespace System.Text.Unicode
                                 goto ProcessRemainingBytesSlow; // running out of output buffer
                             }
 
-                            pOutputBuffer[0] = (char)charToWrite;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                pOutputBuffer[0] = (char)charToWrite;
+                            }
                             if (BitConverter.IsLittleEndian)
                             {
                                 thisDWord >>= 16;
-                                pOutputBuffer[1] = (char)(byte)thisDWord;
-                                thisDWord >>= 8;
-                                pOutputBuffer[2] = (char)thisDWord;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pOutputBuffer[1] = (char)(byte)thisDWord;
+                                    thisDWord >>= 8;
+                                    pOutputBuffer[2] = (char)thisDWord;
+                                }
                             }
                             else
                             {
-                                pOutputBuffer[2] = (char)(byte)thisDWord;
-                                pOutputBuffer[1] = (char)(byte)(thisDWord >> 8);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pOutputBuffer[2] = (char)(byte)thisDWord;
+                                    pOutputBuffer[1] = (char)(byte)(thisDWord >> 8);
+                                }
                             }
                             pInputBuffer += 4;
                             pOutputBuffer += 3;
@@ -373,8 +444,12 @@ namespace System.Text.Unicode
                                 goto ProcessRemainingBytesSlow; // running out of output buffer
                             }
 
-                            pOutputBuffer[0] = (char)charToWrite;
-                            pOutputBuffer[1] = (char)(byte)(thisDWord >> (BitConverter.IsLittleEndian ? 16 : 8));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                pOutputBuffer[0] = (char)charToWrite;
+                                pOutputBuffer[1] = (char)(byte)(thisDWord >> (BitConverter.IsLittleEndian ? 16 : 8));
+                            }
                             pInputBuffer += 3;
                             pOutputBuffer += 2;
                             outputCharsRemaining -= 2;
@@ -388,7 +463,11 @@ namespace System.Text.Unicode
                             }
                             else
                             {
-                                thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                                }
                                 goto BeforeProcessTwoByteSequence;
                             }
                         }
@@ -400,7 +479,11 @@ namespace System.Text.Unicode
                             goto ProcessRemainingBytesSlow; // running out of output buffer
                         }
 
-                        pOutputBuffer[0] = (char)charToWrite;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pOutputBuffer[0] = (char)charToWrite;
+                        }
                         pInputBuffer += 2;
                         pOutputBuffer++;
                         outputCharsRemaining--;
@@ -411,7 +494,11 @@ namespace System.Text.Unicode
                         }
                         else
                         {
-                            thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                            }
                             goto BeforeProcessThreeByteSequence; // we know the next byte isn't ASCII, and it's not the start of a 2-byte sequence (this was checked above)
                         }
                     }
@@ -486,30 +573,34 @@ namespace System.Text.Unicode
                             // the final place where we can safely perform a DWORD read, and we want to probe whether it's
                             // safe to read a DWORD beginning at address &pInputBuffer[3].
 
-                            if (outputCharsRemaining > 1 && (nint)(void*)Unsafe.ByteOffset(ref *pInputBuffer, ref *pFinalPosWhereCanReadDWordFromInputBuffer) >= 3)
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                // We're going to attempt to read a second 3-byte sequence and write them both out one after the other.
-                                // We need to check the continuation bit mask on the remaining two bytes (and we may as well check the leading
-                                // byte mask again since it's free), then perform overlong + surrogate checks. If the overlong or surrogate
-                                // checks fail, we'll fall through to the remainder of the logic which will transcode the original valid
-                                // 3-byte UTF-8 sequence we read; and on the next iteration of the loop the validation routine will run again,
-                                // fail, and redirect control flow to the error handling logic at the very end of this method.
-
-                                uint secondDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer + 3);
-
-                                if (UInt32BeginsWithUtf8ThreeByteMask(secondDWord)
-                                    && ((secondDWord & 0x0000_200Fu) != 0)
-                                    && (((secondDWord - 0x0000_200Du) & 0x0000_200Fu) != 0))
+                                if (outputCharsRemaining > 1 && (nint)(void*)Unsafe.ByteOffset(ref *pInputBuffer, ref *pFinalPosWhereCanReadDWordFromInputBuffer) >= 3)
                                 {
-                                    pOutputBuffer[0] = (char)ExtractCharFromFirstThreeByteSequence(thisDWord);
-                                    pOutputBuffer[1] = (char)ExtractCharFromFirstThreeByteSequence(secondDWord);
-                                    pInputBuffer += 6;
-                                    pOutputBuffer += 2;
-                                    outputCharsRemaining -= 2;
+                                    // We're going to attempt to read a second 3-byte sequence and write them both out one after the other.
+                                    // We need to check the continuation bit mask on the remaining two bytes (and we may as well check the leading
+                                    // byte mask again since it's free), then perform overlong + surrogate checks. If the overlong or surrogate
+                                    // checks fail, we'll fall through to the remainder of the logic which will transcode the original valid
+                                    // 3-byte UTF-8 sequence we read; and on the next iteration of the loop the validation routine will run again,
+                                    // fail, and redirect control flow to the error handling logic at the very end of this method.
 
-                                    // Drain any ASCII data following the second three-byte sequence.
+                                    uint secondDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer + 3);
 
-                                    goto CheckForAsciiByteAfterThreeByteSequence;
+                                    if (UInt32BeginsWithUtf8ThreeByteMask(secondDWord)
+                                        && ((secondDWord & 0x0000_200Fu) != 0)
+                                        && (((secondDWord - 0x0000_200Du) & 0x0000_200Fu) != 0))
+                                    {
+                                        pOutputBuffer[0] = (char)ExtractCharFromFirstThreeByteSequence(thisDWord);
+                                        pOutputBuffer[1] = (char)ExtractCharFromFirstThreeByteSequence(secondDWord);
+                                        pInputBuffer += 6;
+                                        pOutputBuffer += 2;
+                                        outputCharsRemaining -= 2;
+
+                                        // Drain any ASCII data following the second three-byte sequence.
+
+                                        goto CheckForAsciiByteAfterThreeByteSequence;
+                                    }
                                 }
                             }
                         }
@@ -517,7 +608,11 @@ namespace System.Text.Unicode
 
                     // Couldn't extract 2x three-byte sequences together, just do this one by itself.
 
-                    *pOutputBuffer = (char)ExtractCharFromFirstThreeByteSequence(thisDWord);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *pOutputBuffer = (char)ExtractCharFromFirstThreeByteSequence(thisDWord);
+                    }
                     pInputBuffer += 3;
                     pOutputBuffer++;
                     outputCharsRemaining--;
@@ -537,11 +632,19 @@ namespace System.Text.Unicode
 
                         if (BitConverter.IsLittleEndian)
                         {
-                            *pOutputBuffer = (char)(thisDWord >> 24);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *pOutputBuffer = (char)(thisDWord >> 24);
+                            }
                         }
                         else
                         {
-                            *pOutputBuffer = (char)(byte)thisDWord;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *pOutputBuffer = (char)(byte)thisDWord;
+                            }
                         }
 
                         pInputBuffer++;
@@ -551,7 +654,11 @@ namespace System.Text.Unicode
 
                     if (pInputBuffer <= pFinalPosWhereCanReadDWordFromInputBuffer)
                     {
-                        thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                        }
 
                         // Optimization: A three-byte character could indicate CJK text, which makes it likely
                         // that the character following this one is also CJK. We'll check for a three-byte sequence
@@ -628,7 +735,11 @@ namespace System.Text.Unicode
                         goto OutputBufferTooSmall;
                     }
 
-                    Unsafe.WriteUnaligned(pOutputBuffer, ExtractCharsFromFourByteSequence(thisDWord));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Unsafe.WriteUnaligned(pOutputBuffer, ExtractCharsFromFourByteSequence(thisDWord));
+                    }
 
                     pInputBuffer += 4;
                     pOutputBuffer += 2;
@@ -639,12 +750,21 @@ namespace System.Text.Unicode
             } while (pInputBuffer <= pFinalPosWhereCanReadDWordFromInputBuffer);
 
         ProcessRemainingBytesSlow:
-            inputLength = (int)(void*)Unsafe.ByteOffset(ref *pInputBuffer, ref *pFinalPosWhereCanReadDWordFromInputBuffer) + 4;
+            // SAFETY: To be audited
+            unsafe
+            {
+                inputLength = (int)(void*)Unsafe.ByteOffset(ref *pInputBuffer, ref *pFinalPosWhereCanReadDWordFromInputBuffer) + 4;
+            }
 
         ProcessInputOfLessThanDWordSize:
             while (inputLength > 0)
             {
-                uint firstByte = pInputBuffer[0];
+                uint firstByte;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    firstByte = pInputBuffer[0];
+                }
                 if (firstByte <= 0x7Fu)
                 {
                     if (outputCharsRemaining == 0)
@@ -653,7 +773,11 @@ namespace System.Text.Unicode
                     }
 
                     // 1-byte (ASCII) case
-                    *pOutputBuffer = (char)firstByte;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *pOutputBuffer = (char)firstByte;
+                    }
 
                     pInputBuffer++;
                     pOutputBuffer++;
@@ -673,7 +797,12 @@ namespace System.Text.Unicode
                         goto InputBufferTooSmall; // out of data
                     }
 
-                    uint secondByte = pInputBuffer[1];
+                    uint secondByte;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        secondByte = pInputBuffer[1];
+                    }
                     if (!IsLowByteUtf8ContinuationByte(secondByte))
                     {
                         goto Error; // 2-byte marker not followed by continuation byte
@@ -685,7 +814,11 @@ namespace System.Text.Unicode
                     }
 
                     uint asChar = (firstByte << 6) + secondByte + ((0xC2u - 0xC0u) << 6) - 0x80u; // remove UTF-8 markers from scalar
-                    *pOutputBuffer = (char)asChar;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *pOutputBuffer = (char)asChar;
+                    }
 
                     pInputBuffer += 2;
                     pOutputBuffer++;
@@ -698,8 +831,14 @@ namespace System.Text.Unicode
                     // Potentially a 3-byte sequence?
                     if (inputLength >= 3)
                     {
-                        uint secondByte = pInputBuffer[1];
-                        uint thirdByte = pInputBuffer[2];
+                        uint secondByte;
+                        uint thirdByte;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            secondByte = pInputBuffer[1];
+                            thirdByte = pInputBuffer[2];
+                        }
                         if (!IsLowByteUtf8ContinuationByte(secondByte) || !IsLowByteUtf8ContinuationByte(thirdByte))
                         {
                             goto Error; // 3-byte marker not followed by 2 continuation bytes
@@ -731,7 +870,11 @@ namespace System.Text.Unicode
                         partialChar += 0xD800; // undo "move to beginning of UTF-16 surrogate code point range" from earlier, fold it with later adds
                         partialChar -= 0x80u; // remove third byte continuation marker
 
-                        *pOutputBuffer = (char)partialChar;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *pOutputBuffer = (char)partialChar;
+                        }
 
                         pInputBuffer += 3;
                         pOutputBuffer++;
@@ -741,7 +884,12 @@ namespace System.Text.Unicode
                     }
                     else if (inputLength >= 2)
                     {
-                        uint secondByte = pInputBuffer[1];
+                        uint secondByte;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            secondByte = pInputBuffer[1];
+                        }
                         if (!IsLowByteUtf8ContinuationByte(secondByte))
                         {
                             goto Error; // 3-byte marker not followed by continuation byte
@@ -772,7 +920,12 @@ namespace System.Text.Unicode
                         goto InputBufferTooSmall; // ran out of data
                     }
 
-                    uint nextByte = pInputBuffer[1];
+                    uint nextByte;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        nextByte = pInputBuffer[1];
+                    }
                     if (!IsLowByteUtf8ContinuationByte(nextByte))
                     {
                         goto Error; // 4-byte marker not followed by a continuation byte
@@ -789,9 +942,13 @@ namespace System.Text.Unicode
                         goto InputBufferTooSmall; // ran out of data
                     }
 
-                    if (!IsLowByteUtf8ContinuationByte(pInputBuffer[2]))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        goto Error; // third byte in 4-byte sequence not a continuation byte
+                        if (!IsLowByteUtf8ContinuationByte(pInputBuffer[2]))
+                        {
+                            goto Error; // third byte in 4-byte sequence not a continuation byte
+                        }
                     }
 
                     if (inputLength < 4)
@@ -799,9 +956,13 @@ namespace System.Text.Unicode
                         goto InputBufferTooSmall; // ran out of data
                     }
 
-                    if (!IsLowByteUtf8ContinuationByte(pInputBuffer[3]))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        goto Error; // fourth byte in 4-byte sequence not a continuation byte
+                        if (!IsLowByteUtf8ContinuationByte(pInputBuffer[3]))
+                        {
+                            goto Error; // fourth byte in 4-byte sequence not a continuation byte
+                        }
                     }
 
                     // If we read a valid astral scalar value, the only way we could've fallen down this code path
@@ -839,7 +1000,7 @@ namespace System.Text.Unicode
         // On method return, pInputBufferRemaining and pOutputBufferRemaining will both point to where
         // the next char would have been consumed from / the next byte would have been written to.
         // inputLength in chars, outputBytesRemaining in bytes.
-        public static OperationStatus TranscodeToUtf8(char* pInputBuffer, int inputLength, byte* pOutputBuffer, int outputBytesRemaining, out char* pInputBufferRemaining, out byte* pOutputBufferRemaining)
+        public static unsafe OperationStatus TranscodeToUtf8(char* pInputBuffer, int inputLength, byte* pOutputBuffer, int outputBytesRemaining, out char* pInputBufferRemaining, out byte* pOutputBufferRemaining)
         {
             const int CharsPerDWord = sizeof(uint) / sizeof(char);
 
@@ -852,7 +1013,12 @@ namespace System.Text.Unicode
             // First, try vectorized conversion.
 
             {
-                nuint numElementsConverted = Ascii.NarrowUtf16ToAscii(pInputBuffer, pOutputBuffer, (uint)Math.Min(inputLength, outputBytesRemaining));
+                nuint numElementsConverted;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    numElementsConverted = Ascii.NarrowUtf16ToAscii(pInputBuffer, pOutputBuffer, (uint)Math.Min(inputLength, outputBytesRemaining));
+                }
 
                 pInputBuffer += numElementsConverted;
                 pOutputBuffer += numElementsConverted;
@@ -904,7 +1070,11 @@ namespace System.Text.Unicode
             {
                 // Read 32 bits at a time. This is enough to hold any possible UTF16-encoded scalar.
 
-                thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                }
 
             AfterReadDWord:
 
@@ -932,7 +1102,11 @@ namespace System.Text.Unicode
                     // (Same logic works regardless of endianness.)
                     uint valueToWrite = thisDWord | (thisDWord >> 8);
 
-                    Unsafe.WriteUnaligned(pOutputBuffer, (ushort)valueToWrite);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Unsafe.WriteUnaligned(pOutputBuffer, (ushort)valueToWrite);
+                    }
 
                     pInputBuffer += 2;
                     pOutputBuffer += 2;
@@ -958,7 +1132,11 @@ namespace System.Text.Unicode
                             // Luckily, this is a nop and will be elided by the JIT
                             Unsafe.SkipInit(out nonAsciiUtf16DataMask);
 
-                            utf16Data = Unsafe.ReadUnaligned<Vector128<short>>(pInputBuffer);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                utf16Data = Unsafe.ReadUnaligned<Vector128<short>>(pInputBuffer);
+                            }
 
                             if (AdvSimd.Arm64.IsSupported)
                             {
@@ -971,7 +1149,11 @@ namespace System.Text.Unicode
                                 }
 
                                 Vector64<byte> lower = AdvSimd.ExtractNarrowingSaturateUnsignedLower(utf16Data);
-                                AdvSimd.Store(pOutputBuffer, lower);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    AdvSimd.Store(pOutputBuffer, lower);
+                                }
                             }
                             else if (Sse41.IsSupported)
                             {
@@ -981,7 +1163,11 @@ namespace System.Text.Unicode
                                 }
 
                                 // narrow and write
-                                Sse2.StoreScalar((ulong*)pOutputBuffer /* unaligned */, Sse2.PackUnsignedSaturate(utf16Data, utf16Data).AsUInt64());
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Sse2.StoreScalar((ulong*)pOutputBuffer /* unaligned */, Sse2.PackUnsignedSaturate(utf16Data, utf16Data).AsUInt64());
+                                }
                             }
                             else if (PackedSimd.IsSupported)
                             {
@@ -992,7 +1178,11 @@ namespace System.Text.Unicode
 
                                 // narrow and write low 8 bytes
                                 Vector128<byte> narrowed = PackedSimd.ConvertNarrowingSaturateUnsigned(utf16Data, utf16Data);
-                                Unsafe.WriteUnaligned<ulong>(pOutputBuffer, narrowed.AsUInt64().ToScalar());
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Unsafe.WriteUnaligned<ulong>(pOutputBuffer, narrowed.AsUInt64().ToScalar());
+                                }
                             }
                             else
                             {
@@ -1010,7 +1200,11 @@ namespace System.Text.Unicode
 
                         if ((minElementsRemaining & 4) != 0)
                         {
-                            possibleNonAsciiQWord = Unsafe.ReadUnaligned<ulong>(pInputBuffer);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                possibleNonAsciiQWord = Unsafe.ReadUnaligned<ulong>(pInputBuffer);
+                            }
                             if (!Utf16Utility.AllCharsInUInt64AreAscii(possibleNonAsciiQWord))
                             {
                                 goto LoopTerminatedDueToNonAsciiDataInPossibleNonAsciiQWordLocal;
@@ -1021,16 +1215,28 @@ namespace System.Text.Unicode
                             if (AdvSimd.IsSupported)
                             {
                                 Vector64<byte> lower = AdvSimd.ExtractNarrowingSaturateUnsignedLower(utf16Data);
-                                AdvSimd.StoreSelectedScalar((uint*)pOutputBuffer, lower.AsUInt32(), 0);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    AdvSimd.StoreSelectedScalar((uint*)pOutputBuffer, lower.AsUInt32(), 0);
+                                }
                             }
                             else if (Sse2.IsSupported)
                             {
-                                Unsafe.WriteUnaligned(pOutputBuffer, Sse2.ConvertToUInt32(Sse2.PackUnsignedSaturate(utf16Data, utf16Data).AsUInt32()));
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Unsafe.WriteUnaligned(pOutputBuffer, Sse2.ConvertToUInt32(Sse2.PackUnsignedSaturate(utf16Data, utf16Data).AsUInt32()));
+                                }
                             }
                             else if (PackedSimd.IsSupported)
                             {
                                 Vector128<byte> narrowed = PackedSimd.ConvertNarrowingSaturateUnsigned(utf16Data, utf16Data);
-                                Unsafe.WriteUnaligned<uint>(pOutputBuffer, narrowed.AsUInt32().ToScalar());
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Unsafe.WriteUnaligned<uint>(pOutputBuffer, narrowed.AsUInt32().ToScalar());
+                                }
                             }
                             else
                             {
@@ -1069,16 +1275,28 @@ namespace System.Text.Unicode
                             if (AdvSimd.IsSupported)
                             {
                                 Vector64<byte> lower = AdvSimd.ExtractNarrowingSaturateUnsignedLower(utf16Data);
-                                AdvSimd.StoreSelectedScalar((uint*)pOutputBuffer, lower.AsUInt32(), 0);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    AdvSimd.StoreSelectedScalar((uint*)pOutputBuffer, lower.AsUInt32(), 0);
+                                }
                             }
                             else if (Sse2.IsSupported)
                             {
-                                Unsafe.WriteUnaligned(pOutputBuffer, Sse2.ConvertToUInt32(Sse2.PackUnsignedSaturate(utf16Data, utf16Data).AsUInt32()));
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Unsafe.WriteUnaligned(pOutputBuffer, Sse2.ConvertToUInt32(Sse2.PackUnsignedSaturate(utf16Data, utf16Data).AsUInt32()));
+                                }
                             }
                             else if (PackedSimd.IsSupported)
                             {
                                 Vector128<byte> narrowed = PackedSimd.ConvertNarrowingSaturateUnsigned(utf16Data, utf16Data);
-                                Unsafe.WriteUnaligned<uint>(pOutputBuffer, narrowed.AsUInt32().ToScalar());
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Unsafe.WriteUnaligned<uint>(pOutputBuffer, narrowed.AsUInt32().ToScalar());
+                                }
                             }
                             else
                             {
@@ -1099,7 +1317,11 @@ namespace System.Text.Unicode
                         if (Utf16Utility.AllCharsInUInt32AreAscii(thisDWord))
                         {
                             // [ 00000000 0bbbbbbb | 00000000 0aaaaaaa ] -> [ 00000000 0bbbbbbb | 0bbbbbbb 0aaaaaaa ]
-                            Unsafe.WriteUnaligned(pOutputBuffer, (ushort)(thisDWord | (thisDWord >> 8)));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Unsafe.WriteUnaligned(pOutputBuffer, (ushort)(thisDWord | (thisDWord >> 8)));
+                            }
                             pInputBuffer += 2;
                             pOutputBuffer += 2;
                             outputBytesRemaining -= 2;
@@ -1117,18 +1339,22 @@ namespace System.Text.Unicode
                         int i;
                         for (i = 0; (uint)i < maxIters; i++)
                         {
-                            thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
-                            secondDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer + 2);
-
-                            if (!Utf16Utility.AllCharsInUInt32AreAscii(thisDWord | secondDWord))
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                goto LoopTerminatedDueToNonAsciiData;
-                            }
+                                thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                                secondDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer + 2);
 
-                            // [ 00000000 0bbbbbbb | 00000000 0aaaaaaa ] -> [ 00000000 0bbbbbbb | 0bbbbbbb 0aaaaaaa ]
-                            // (Same logic works regardless of endianness.)
-                            Unsafe.WriteUnaligned(pOutputBuffer, (ushort)(thisDWord | (thisDWord >> 8)));
-                            Unsafe.WriteUnaligned(pOutputBuffer + 2, (ushort)(secondDWord | (secondDWord >> 8)));
+                                if (!Utf16Utility.AllCharsInUInt32AreAscii(thisDWord | secondDWord))
+                                {
+                                    goto LoopTerminatedDueToNonAsciiData;
+                                }
+
+                                // [ 00000000 0bbbbbbb | 00000000 0aaaaaaa ] -> [ 00000000 0bbbbbbb | 0bbbbbbb 0aaaaaaa ]
+                                // (Same logic works regardless of endianness.)
+                                Unsafe.WriteUnaligned(pOutputBuffer, (ushort)(thisDWord | (thisDWord >> 8)));
+                                Unsafe.WriteUnaligned(pOutputBuffer + 2, (ushort)(secondDWord | (secondDWord >> 8)));
+                            }
 
                             pInputBuffer += 4;
                             pOutputBuffer += 4;
@@ -1148,7 +1374,11 @@ namespace System.Text.Unicode
                         {
                             // [ 00000000 0bbbbbbb | 00000000 0aaaaaaa ] -> [ 00000000 0bbbbbbb | 0bbbbbbb 0aaaaaaa ]
                             // (Same logic works regardless of endianness.)
-                            Unsafe.WriteUnaligned(pOutputBuffer, (ushort)(thisDWord | (thisDWord >> 8)));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Unsafe.WriteUnaligned(pOutputBuffer, (ushort)(thisDWord | (thisDWord >> 8)));
+                            }
                             pInputBuffer += 2;
                             pOutputBuffer += 2;
                             outputBytesRemaining -= 2;
@@ -1175,11 +1405,19 @@ namespace System.Text.Unicode
 
                     if (BitConverter.IsLittleEndian)
                     {
-                        pOutputBuffer[0] = (byte)thisDWord; // extract [ ## ## 00 AA ]
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pOutputBuffer[0] = (byte)thisDWord; // extract [ ## ## 00 AA ]
+                        }
                     }
                     else
                     {
-                        pOutputBuffer[0] = (byte)(thisDWord >> 16); // extract [ 00 AA ## ## ]
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pOutputBuffer[0] = (byte)(thisDWord >> 16); // extract [ 00 AA ## ## ]
+                        }
                     }
 
                     pInputBuffer++;
@@ -1194,7 +1432,11 @@ namespace System.Text.Unicode
                     {
                         // The input buffer at the current offset contains a non-ASCII char.
                         // Read an entire DWORD and fall through to non-ASCII consumption logic.
-                        thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                        }
                     }
                 }
 
@@ -1216,7 +1458,11 @@ namespace System.Text.Unicode
                             goto ProcessOneCharFromCurrentDWordAndFinish; // running out of output buffer
                         }
 
-                        Unsafe.WriteUnaligned(pOutputBuffer, ExtractTwoUtf8TwoByteSequencesFromTwoPackedUtf16Chars(thisDWord));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Unsafe.WriteUnaligned(pOutputBuffer, ExtractTwoUtf8TwoByteSequencesFromTwoPackedUtf16Chars(thisDWord));
+                        }
 
                         pInputBuffer += 2;
                         pOutputBuffer += 4;
@@ -1231,7 +1477,11 @@ namespace System.Text.Unicode
                             // Optimization: If we read a long run of two-byte sequences, the next sequence is probably
                             // also two bytes. Check for that first before going back to the beginning of the loop.
 
-                            thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                            }
 
                             if (IsFirstCharTwoUtf8Bytes(thisDWord))
                             {
@@ -1250,7 +1500,11 @@ namespace System.Text.Unicode
                         goto OutputBufferTooSmall;
                     }
 
-                    Unsafe.WriteUnaligned(pOutputBuffer, (ushort)ExtractUtf8TwoByteSequenceFromFirstUtf16Char(thisDWord));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Unsafe.WriteUnaligned(pOutputBuffer, (ushort)ExtractUtf8TwoByteSequenceFromFirstUtf16Char(thisDWord));
+                    }
 
                     // The buffer contains a 2-byte sequence followed by 2 bytes that aren't a 2-byte sequence.
                     // Unlikely that a 3-byte sequence would follow a 2-byte sequence, so perhaps remaining
@@ -1264,7 +1518,11 @@ namespace System.Text.Unicode
                             {
                                 thisDWord >>= 16;
                             }
-                            pOutputBuffer[2] = (byte)thisDWord;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                pOutputBuffer[2] = (byte)thisDWord;
+                            }
 
                             pInputBuffer += 2;
                             pOutputBuffer += 3;
@@ -1291,7 +1549,11 @@ namespace System.Text.Unicode
                         }
                         else
                         {
-                            thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                            }
                             goto BeforeProcessThreeByteSequence; // we know the next byte isn't ASCII, and it's not the start of a 2-byte sequence (this was checked above)
                         }
                     }
@@ -1316,7 +1578,11 @@ namespace System.Text.Unicode
                                 goto ConsumeSingleThreeByteRun; // not enough space - try consuming as much as we can
                             }
 
-                            WriteTwoUtf16CharsAsTwoUtf8ThreeByteSequences(ref *pOutputBuffer, thisDWord);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                WriteTwoUtf16CharsAsTwoUtf8ThreeByteSequences(ref *pOutputBuffer, thisDWord);
+                            }
 
                             pInputBuffer += 2;
                             pOutputBuffer += 6;
@@ -1330,7 +1596,11 @@ namespace System.Text.Unicode
                             }
                             else
                             {
-                                thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                                }
 
                                 if (IsFirstCharAtLeastThreeUtf8Bytes(thisDWord))
                                 {
@@ -1352,7 +1622,11 @@ namespace System.Text.Unicode
                         goto OutputBufferTooSmall;
                     }
 
-                    WriteFirstUtf16CharAsUtf8ThreeByteSequence(ref *pOutputBuffer, thisDWord);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        WriteFirstUtf16CharAsUtf8ThreeByteSequence(ref *pOutputBuffer, thisDWord);
+                    }
 
                     pInputBuffer++;
                     pOutputBuffer += 3;
@@ -1371,11 +1645,19 @@ namespace System.Text.Unicode
 
                         if (BitConverter.IsLittleEndian)
                         {
-                            *pOutputBuffer = (byte)(thisDWord >> 16);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *pOutputBuffer = (byte)(thisDWord >> 16);
+                            }
                         }
                         else
                         {
-                            *pOutputBuffer = (byte)(thisDWord);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *pOutputBuffer = (byte)(thisDWord);
+                            }
                         }
 
                         pInputBuffer++;
@@ -1388,7 +1670,11 @@ namespace System.Text.Unicode
                         }
                         else
                         {
-                            thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                            }
 
                             if (IsFirstCharAtLeastThreeUtf8Bytes(thisDWord))
                             {
@@ -1408,7 +1694,11 @@ namespace System.Text.Unicode
                     }
                     else
                     {
-                        thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                        }
                         goto AfterReadDWordSkipAllCharsAsciiCheck; // we just checked above that this value isn't ASCII
                     }
                 }
@@ -1422,7 +1712,11 @@ namespace System.Text.Unicode
                         goto OutputBufferTooSmall;
                     }
 
-                    Unsafe.WriteUnaligned(pOutputBuffer, ExtractFourUtf8BytesFromSurrogatePair(thisDWord));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Unsafe.WriteUnaligned(pOutputBuffer, ExtractFourUtf8BytesFromSurrogatePair(thisDWord));
+                    }
 
                     pInputBuffer += 2;
                     pOutputBuffer += 4;
@@ -1445,7 +1739,12 @@ namespace System.Text.Unicode
                 goto InputBufferFullyConsumed;
             }
 
-            uint thisChar = *pInputBuffer;
+            uint thisChar;
+            // SAFETY: To be audited
+            unsafe
+            {
+                thisChar = *pInputBuffer;
+            }
             goto ProcessFinalChar;
 
         ProcessOneCharFromCurrentDWordAndFinish:
@@ -1468,7 +1767,11 @@ namespace System.Text.Unicode
                     }
 
                     // 1-byte (ASCII) case
-                    *pOutputBuffer = (byte)thisChar;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *pOutputBuffer = (byte)thisChar;
+                    }
 
                     pInputBuffer++;
                     pOutputBuffer++;
@@ -1481,8 +1784,12 @@ namespace System.Text.Unicode
                     }
 
                     // 2-byte case
-                    pOutputBuffer[1] = (byte)((thisChar & 0x3Fu) | unchecked((uint)(sbyte)0x80)); // [ 10xxxxxx ]
-                    pOutputBuffer[0] = (byte)((thisChar >> 6) | unchecked((uint)(sbyte)0xC0)); // [ 110yyyyy ]
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pOutputBuffer[1] = (byte)((thisChar & 0x3Fu) | unchecked((uint)(sbyte)0x80)); // [ 10xxxxxx ]
+                        pOutputBuffer[0] = (byte)((thisChar >> 6) | unchecked((uint)(sbyte)0xC0)); // [ 110yyyyy ]
+                    }
 
                     pInputBuffer++;
                     pOutputBuffer += 2;
@@ -1495,9 +1802,13 @@ namespace System.Text.Unicode
                     }
 
                     // 3-byte case
-                    pOutputBuffer[2] = (byte)((thisChar & 0x3Fu) | unchecked((uint)(sbyte)0x80)); // [ 10xxxxxx ]
-                    pOutputBuffer[1] = (byte)(((thisChar >> 6) & 0x3Fu) | unchecked((uint)(sbyte)0x80)); // [ 10yyyyyy ]
-                    pOutputBuffer[0] = (byte)((thisChar >> 12) | unchecked((uint)(sbyte)0xE0)); // [ 1110zzzz ]
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pOutputBuffer[2] = (byte)((thisChar & 0x3Fu) | unchecked((uint)(sbyte)0x80)); // [ 10xxxxxx ]
+                        pOutputBuffer[1] = (byte)(((thisChar >> 6) & 0x3Fu) | unchecked((uint)(sbyte)0x80)); // [ 10yyyyyy ]
+                        pOutputBuffer[0] = (byte)((thisChar >> 12) | unchecked((uint)(sbyte)0xE0)); // [ 1110zzzz ]
+                    }
 
                     pInputBuffer++;
                     pOutputBuffer += 3;

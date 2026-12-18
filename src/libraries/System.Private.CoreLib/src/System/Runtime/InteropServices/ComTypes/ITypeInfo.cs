@@ -155,9 +155,9 @@ namespace System.Runtime.InteropServices.ComTypes
         public struct DESCUNION
         {
             [FieldOffset(0)]
-            public IDLDESC idldesc;
+            public unsafe IDLDESC idldesc;
             [FieldOffset(0)]
-            public PARAMDESC paramdesc;
+            public unsafe PARAMDESC paramdesc;
         }
         public DESCUNION desc;
     }
@@ -182,9 +182,9 @@ namespace System.Runtime.InteropServices.ComTypes
         public struct DESCUNION
         {
             [FieldOffset(0)]
-            public int oInst;
+            public unsafe int oInst;
             [FieldOffset(0)]
-            public IntPtr lpvarValue;
+            public unsafe IntPtr lpvarValue;
         }
 
         public DESCUNION desc;

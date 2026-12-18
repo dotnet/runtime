@@ -17,15 +17,23 @@ namespace Internal.Runtime.CompilerHelpers
     {
         public static unsafe MethodTable* GetOrdinalInterface(MethodTable* pType, ushort interfaceIndex)
         {
-            Debug.Assert(interfaceIndex < pType->NumInterfaces);
-            return pType->InterfaceMap[interfaceIndex];
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(interfaceIndex < pType->NumInterfaces);
+                return pType->InterfaceMap[interfaceIndex];
+            }
         }
 
         public static unsafe MethodTable* GetClassHandleFromMethodParam(IntPtr pDictionary)
         {
             bool success = RuntimeAugments.TypeLoaderCallbacks.TryGetOwningTypeForMethodDictionary(pDictionary, out RuntimeTypeHandle th);
             Debug.Assert(success);
-            return th.ToMethodTable();
+            // SAFETY: To be audited
+            unsafe
+            {
+                return th.ToMethodTable();
+            }
         }
     }
 }

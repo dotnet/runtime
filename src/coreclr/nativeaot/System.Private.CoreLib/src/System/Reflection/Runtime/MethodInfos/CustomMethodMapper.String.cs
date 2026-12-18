@@ -23,6 +23,7 @@ namespace System.Reflection.Runtime.MethodInfos
 
                         Type type = typeof(string);
 
+                        // SAFETY: To be audited
                         unsafe
                         {
                             map.AddConstructor(type, new Type[] { typeof(char), typeof(int) },

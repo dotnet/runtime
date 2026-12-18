@@ -195,7 +195,7 @@ namespace System.Threading
 
         protected abstract void ReleaseLockCore(bool abandoning);
 
-        internal static unsafe SharedMemoryProcessDataHeader<NamedMutexProcessDataBase>? CreateOrOpen(string name, bool isUserScope, bool createIfNotExist, bool acquireLockIfCreated, out bool created)
+        internal static SharedMemoryProcessDataHeader<NamedMutexProcessDataBase>? CreateOrOpen(string name, bool isUserScope, bool createIfNotExist, bool acquireLockIfCreated, out bool created)
         {
             if (acquireLockIfCreated)
             {
@@ -229,7 +229,11 @@ namespace System.Threading
                     {
                         try
                         {
-                            InitializeSharedData(SharedMemoryProcessDataHeader<NamedMutexProcessDataBase>.GetDataPointer(processDataHeader));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                InitializeSharedData(SharedMemoryProcessDataHeader<NamedMutexProcessDataBase>.GetDataPointer(processDataHeader));
+                            }
                         }
                         catch
                         {
@@ -280,19 +284,27 @@ namespace System.Threading
         {
             if (UsePThreadMutexes)
             {
-                if (Interop.Sys.LowLevelCrossProcessMutex_Init(v) != 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
-                    throw Interop.GetExceptionForIoErrno(errorInfo, SR.Arg_FailedToInitializePThreadMutex);
+                    if (Interop.Sys.LowLevelCrossProcessMutex_Init(v) != 0)
+                    {
+                        Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
+                        throw Interop.GetExceptionForIoErrno(errorInfo, SR.Arg_FailedToInitializePThreadMutex);
+                    }
                 }
             }
             else
             {
                 NamedMutexProcessDataNoPThreads.SharedData* sharedData = (NamedMutexProcessDataNoPThreads.SharedData*)v;
-                sharedData->LockOwnerProcessId = InvalidProcessId;
-                sharedData->LockOwnerThreadId = InvalidThreadId;
-                sharedData->IsAbandoned = false;
-                sharedData->TimedWaiterCount = 0;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    sharedData->LockOwnerProcessId = InvalidProcessId;
+                    sharedData->LockOwnerThreadId = InvalidThreadId;
+                    sharedData->IsAbandoned = false;
+                    sharedData->TimedWaiterCount = 0;
+                }
             }
         }
 
@@ -338,35 +350,64 @@ namespace System.Threading
         }
     }
 
-    internal sealed unsafe class NamedMutexProcessDataWithPThreads(SharedMemoryProcessDataHeader<NamedMutexProcessDataBase> processDataHeader) : NamedMutexProcessDataBase(processDataHeader)
+    internal sealed class NamedMutexProcessDataWithPThreads(SharedMemoryProcessDataHeader<NamedMutexProcessDataBase> processDataHeader) : NamedMutexProcessDataBase(processDataHeader)
     {
         public static nuint SharedDataSize { get; } = (nuint)Interop.Sys.LowLevelCrossProcessMutex_Size();
-        private readonly void* _sharedData = SharedMemoryProcessDataHeader<NamedMutexProcessDataBase>.GetDataPointer(processDataHeader);
+        private readonly unsafe void* _sharedData = /* SAFETY: To be audited */ unsafe(SharedMemoryProcessDataHeader<NamedMutexProcessDataBase>.GetDataPointer(processDataHeader));
 
         protected override bool IsLockOwnedByThreadInThisProcess(Thread thread)
         {
-            Interop.Sys.LowLevelCrossProcessMutex_GetOwnerProcessAndThreadId(_sharedData, out uint ownerProcessId, out ulong ownerThreadId);
+            uint ownerProcessId;
+            ulong ownerThreadId;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.LowLevelCrossProcessMutex_GetOwnerProcessAndThreadId(_sharedData, out ownerProcessId, out ownerThreadId);
+            }
             return ownerProcessId == (uint)Environment.ProcessId &&
                    ownerThreadId == (uint)thread.ManagedThreadId;
         }
 
         protected override void SetLockOwnerToCurrentThread()
         {
-            Interop.Sys.LowLevelCrossProcessMutex_SetOwnerProcessAndThreadId(
-                _sharedData,
-                (uint)Environment.ProcessId,
-                (uint)Thread.CurrentThread.ManagedThreadId);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.LowLevelCrossProcessMutex_SetOwnerProcessAndThreadId(
+                    _sharedData,
+                    (uint)Environment.ProcessId,
+                    (uint)Thread.CurrentThread.ManagedThreadId);
+            }
         }
 
         protected override bool IsAbandoned
         {
-            get => Interop.Sys.LowLevelCrossProcessMutex_IsAbandoned(_sharedData);
-            set => Interop.Sys.LowLevelCrossProcessMutex_SetAbandoned(_sharedData, value);
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Sys.LowLevelCrossProcessMutex_IsAbandoned(_sharedData);
+                }
+            }
+            set
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.LowLevelCrossProcessMutex_SetAbandoned(_sharedData, value);
+                }
+            }
         }
 
         protected override MutexTryAcquireLockResult AcquireLockCore(int timeoutMilliseconds)
         {
-            Interop.Error lockResult = (Interop.Error)Interop.Sys.LowLevelCrossProcessMutex_Acquire(_sharedData, timeoutMilliseconds);
+            Interop.Error lockResult;
+            // SAFETY: To be audited
+            unsafe
+            {
+                lockResult = (Interop.Error)Interop.Sys.LowLevelCrossProcessMutex_Acquire(_sharedData, timeoutMilliseconds);
+            }
 
             MutexTryAcquireLockResult result = lockResult switch
             {
@@ -407,7 +448,11 @@ namespace System.Threading
                 finally
                 {
                     // The lock is released upon acquiring a recursive lock from the thread that already owns the lock
-                    Interop.Sys.LowLevelCrossProcessMutex_Release(_sharedData);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Sys.LowLevelCrossProcessMutex_Release(_sharedData);
+                    }
                 }
             }
 
@@ -417,12 +462,16 @@ namespace System.Threading
         protected override void ReleaseLockCore(bool abandoning)
         {
             Debug.Assert(_lockCount == 0);
-            Interop.Sys.LowLevelCrossProcessMutex_SetOwnerProcessAndThreadId(
-                _sharedData,
-                InvalidProcessId,
-                InvalidThreadId);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.LowLevelCrossProcessMutex_SetOwnerProcessAndThreadId(
+                    _sharedData,
+                    InvalidProcessId,
+                    InvalidThreadId);
 
-            Interop.Sys.LowLevelCrossProcessMutex_Release(_sharedData);
+                Interop.Sys.LowLevelCrossProcessMutex_Release(_sharedData);
+            }
         }
 
         public override void Close(bool releaseSharedData)
@@ -432,26 +481,34 @@ namespace System.Threading
             if (releaseSharedData)
             {
                 // Release the pthread mutex.
-                Interop.Sys.LowLevelCrossProcessMutex_Destroy(_sharedData);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.LowLevelCrossProcessMutex_Destroy(_sharedData);
+                }
             }
         }
     }
 
-    internal sealed unsafe class NamedMutexProcessDataNoPThreads : NamedMutexProcessDataBase
+    internal sealed class NamedMutexProcessDataNoPThreads : NamedMutexProcessDataBase
     {
         private const string SharedMemoryLockFilesDirectoryName = "lockfiles";
 
         private readonly Mutex _processLevelMutex = new Mutex(initiallyOwned: false);
         private readonly SafeFileHandle _sharedLockFileHandle;
 
-        private readonly SharedData* _sharedData;
+        private readonly unsafe SharedData* _sharedData;
 
         public NamedMutexProcessDataNoPThreads(
             SharedMemoryProcessDataHeader<NamedMutexProcessDataBase> processDataHeader,
             SafeFileHandle runtimeDirectoryHandle,
             bool created) : base(processDataHeader)
         {
-            _sharedData = (SharedData*)SharedMemoryProcessDataHeader<NamedMutexProcessDataBase>.GetDataPointer(processDataHeader);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _sharedData = (SharedData*)SharedMemoryProcessDataHeader<NamedMutexProcessDataBase>.GetDataPointer(processDataHeader);
+            }
             string lockFilesDirectoryPath = Path.Combine(
                 SharedMemoryHelpers.GetSharedFilesSystemPath(Id),
                 SharedMemoryHelpers.GetRuntimeDirectoryName(Id),
@@ -484,32 +541,48 @@ namespace System.Threading
 
         protected override bool IsLockOwnedByThreadInThisProcess(Thread thread)
         {
-            return _sharedData->LockOwnerProcessId == (uint)Environment.ProcessId &&
-                   _sharedData->LockOwnerThreadId == (uint)thread.ManagedThreadId;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return _sharedData->LockOwnerProcessId == (uint)Environment.ProcessId &&
+                       _sharedData->LockOwnerThreadId == (uint)thread.ManagedThreadId;
+            }
         }
 
         protected override void SetLockOwnerToCurrentThread()
         {
-            _sharedData->LockOwnerProcessId = (uint)Environment.ProcessId;
-            _sharedData->LockOwnerThreadId = (uint)Thread.CurrentThread.ManagedThreadId;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _sharedData->LockOwnerProcessId = (uint)Environment.ProcessId;
+                _sharedData->LockOwnerThreadId = (uint)Thread.CurrentThread.ManagedThreadId;
+            }
         }
 
         private bool IsLockOwnedByAnyThread
         {
             get
             {
-                return _sharedData->LockOwnerProcessId != InvalidProcessId &&
-                       _sharedData->LockOwnerThreadId != InvalidThreadId;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _sharedData->LockOwnerProcessId != InvalidProcessId &&
+                           _sharedData->LockOwnerThreadId != InvalidThreadId;
+                }
             }
         }
 
         protected override void ReleaseLockCore(bool abandoning)
         {
             Debug.Assert(_lockCount == 0);
-            _sharedData->LockOwnerProcessId = InvalidProcessId;
-            _sharedData->LockOwnerThreadId = InvalidThreadId;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _sharedData->LockOwnerProcessId = InvalidProcessId;
+                _sharedData->LockOwnerThreadId = InvalidThreadId;
 
-            Interop.Sys.FLock(_sharedLockFileHandle, Interop.Sys.LockOperations.LOCK_UN);
+                Interop.Sys.FLock(_sharedLockFileHandle, Interop.Sys.LockOperations.LOCK_UN);
+            }
             if (!abandoning)
             {
                 // We're going to abandon this mutex, so don't release it.
@@ -520,8 +593,22 @@ namespace System.Threading
 
         protected override bool IsAbandoned
         {
-            get => _sharedData->IsAbandoned;
-            set => _sharedData->IsAbandoned = value;
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _sharedData->IsAbandoned;
+                }
+            }
+            set
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _sharedData->IsAbandoned = value;
+                }
+            }
         }
 
         public override void Close(bool releaseSharedData)
@@ -532,7 +619,7 @@ namespace System.Threading
             _processLevelMutex.Dispose();
         }
 
-        protected override unsafe MutexTryAcquireLockResult AcquireLockCore(int timeoutMilliseconds)
+        protected override MutexTryAcquireLockResult AcquireLockCore(int timeoutMilliseconds)
         {
             int startTime = 0;
             if (timeoutMilliseconds > 0)
@@ -573,14 +660,18 @@ namespace System.Threading
                 {
                     case -1:
                         bool acquiredLock = false;
-                        while (_sharedData->TimedWaiterCount > 0)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            if (SharedMemoryHelpers.TryAcquireFileLock(_sharedLockFileHandle, nonBlocking: true))
+                            while (_sharedData->TimedWaiterCount > 0)
                             {
-                                acquiredLock = true;
-                                break;
+                                if (SharedMemoryHelpers.TryAcquireFileLock(_sharedLockFileHandle, nonBlocking: true))
+                                {
+                                    acquiredLock = true;
+                                    break;
+                                }
+                                Thread.Sleep(PollLoopMaximumSleepMilliseconds);
                             }
-                            Thread.Sleep(PollLoopMaximumSleepMilliseconds);
                         }
 
                         if (acquiredLock)
@@ -606,7 +697,11 @@ namespace System.Threading
 
                         // The timed waiter count is shared between processes, so it must be updated atomically and must be
                         // decremented on every exit path, including exceptions such as ThreadInterruptedException from the sleep.
-                        _sharedData->IncrementTimedWaiterCount();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            _sharedData->IncrementTimedWaiterCount();
+                        }
                         try
                         {
                             do
@@ -624,7 +719,11 @@ namespace System.Threading
                         }
                         finally
                         {
-                            _sharedData->DecrementTimedWaiterCount();
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                _sharedData->DecrementTimedWaiterCount();
+                            }
                         }
                         break;
                     }

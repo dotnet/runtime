@@ -98,7 +98,7 @@ namespace System.Runtime.InteropServices
             return Marshal.QueryInterface(wrapper.ExternalComObject, IID_IUnknown, out unknown) == HResults.S_OK;
         }
 
-        public static unsafe bool TryGetObject(IntPtr unknown, [NotNullWhen(true)] out object? obj)
+        public static bool TryGetObject(IntPtr unknown, [NotNullWhen(true)] out object? obj)
         {
             obj = null;
             if (unknown == IntPtr.Zero)
@@ -106,14 +106,27 @@ namespace System.Runtime.InteropServices
                 return false;
             }
 
-            ComInterfaceDispatch* comInterfaceDispatch = TryGetComInterfaceDispatch(unknown);
-            if (comInterfaceDispatch == null ||
-                ComInterfaceDispatch.ToManagedObjectWrapper(comInterfaceDispatch)->MarkedToDestroy)
+            ComInterfaceDispatch* comInterfaceDispatch;
+            // SAFETY: To be audited
+            unsafe
             {
-                return false;
+                comInterfaceDispatch = TryGetComInterfaceDispatch(unknown);
+            }
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (comInterfaceDispatch == null ||
+                    ComInterfaceDispatch.ToManagedObjectWrapper(comInterfaceDispatch)->MarkedToDestroy)
+                {
+                    return false;
+                }
             }
 
-            obj = ComInterfaceDispatch.GetInstance<object>(comInterfaceDispatch);
+            // SAFETY: To be audited
+            unsafe
+            {
+                obj = ComInterfaceDispatch.GetInstance<object>(comInterfaceDispatch);
+            }
             return true;
         }
 
@@ -132,18 +145,26 @@ namespace System.Runtime.InteropServices
             /// <returns>Instance of type associated with dispatched function call.</returns>
             public static unsafe T GetInstance<T>(ComInterfaceDispatch* dispatchPtr) where T : class
             {
-                ManagedObjectWrapper* comInstance = ToManagedObjectWrapper(dispatchPtr);
-                return Unsafe.As<T>(comInstance->Holder!.WrappedObject);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ManagedObjectWrapper* comInstance = ToManagedObjectWrapper(dispatchPtr);
+                    return Unsafe.As<T>(comInstance->Holder!.WrappedObject);
+                }
             }
 
             internal static unsafe ManagedObjectWrapper* ToManagedObjectWrapper(ComInterfaceDispatch* dispatchPtr)
             {
                 InternalComInterfaceDispatch* dispatch = (InternalComInterfaceDispatch*)unchecked((nuint)dispatchPtr & (nuint)InternalComInterfaceDispatch.DispatchAlignmentMask);
-                return dispatch->_thisPtr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return dispatch->_thisPtr;
+                }
             }
         }
 
-        internal unsafe struct InternalComInterfaceDispatch
+        internal struct InternalComInterfaceDispatch
         {
 #if TARGET_64BIT
             internal const int DispatchAlignment = 64;
@@ -154,7 +175,7 @@ namespace System.Runtime.InteropServices
 #endif
             internal const ulong DispatchAlignmentMask = unchecked((ulong)~(InternalComInterfaceDispatch.DispatchAlignment - 1));
 
-            internal ManagedObjectWrapper* _thisPtr;
+            internal unsafe ManagedObjectWrapper* _thisPtr;
 
             public DispatchTable Vtables;
 
@@ -194,15 +215,15 @@ namespace System.Runtime.InteropServices
             InternalMask = IsPegged | IsComActivated | LacksICustomQueryInterface,
         }
 
-        internal unsafe struct ManagedObjectWrapper
+        internal struct ManagedObjectWrapper
         {
             public volatile IntPtr HolderHandle; // This is GC Handle
             public ulong RefCount;
 
             internal CreateComInterfaceFlagsEx Flags;
             public int UserDefinedCount;
-            public ComInterfaceEntry* UserDefined;
-            internal InternalComInterfaceDispatch* Dispatches;
+            public unsafe ComInterfaceEntry* UserDefined;
+            internal unsafe InternalComInterfaceDispatch* Dispatches;
 
             public bool IsRooted
             {
@@ -378,7 +399,11 @@ namespace System.Runtime.InteropServices
                     IntPtr handle = Interlocked.Exchange(ref HolderHandle, IntPtr.Zero);
                     if (handle != IntPtr.Zero)
                     {
-                        GCHandle.FreeHandle(handle);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            GCHandle.FreeHandle(handle);
+                        }
                     }
                     return true;
                 }
@@ -390,9 +415,13 @@ namespace System.Runtime.InteropServices
 
             private IntPtr GetDispatchPointerAtIndex(int index)
             {
-                InternalComInterfaceDispatch* dispatch = &Dispatches[index / InternalComInterfaceDispatch.NumEntriesInDispatchTable];
-                IntPtr* vtables = (IntPtr*)(void*)&dispatch->Vtables;
-                return (IntPtr)(&vtables[index % InternalComInterfaceDispatch.NumEntriesInDispatchTable]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InternalComInterfaceDispatch* dispatch = &Dispatches[index / InternalComInterfaceDispatch.NumEntriesInDispatchTable];
+                    IntPtr* vtables = (IntPtr*)(void*)&dispatch->Vtables;
+                    return (IntPtr)(&vtables[index % InternalComInterfaceDispatch.NumEntriesInDispatchTable]);
+                }
             }
 
             private IntPtr AsRuntimeDefined(in Guid riid)
@@ -434,9 +463,13 @@ namespace System.Runtime.InteropServices
             {
                 for (int i = 0; i < UserDefinedCount; ++i)
                 {
-                    if (UserDefined[i].IID == riid)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        return GetDispatchPointerAtIndex(i);
+                        if (UserDefined[i].IID == riid)
+                        {
+                            return GetDispatchPointerAtIndex(i);
+                        }
                     }
                 }
 
@@ -475,75 +508,128 @@ namespace System.Runtime.InteropServices
             }
         }
 
-        internal sealed unsafe partial class ManagedObjectWrapperHolder
+        internal sealed partial class ManagedObjectWrapperHolder
         {
             static ManagedObjectWrapperHolder()
             {
-                RegisterIsRootedCallback();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    RegisterIsRootedCallback();
+                }
             }
 
             private readonly ManagedObjectWrapperReleaser _releaser;
             private readonly object _wrappedObject;
 
-            private readonly ManagedObjectWrapper* _wrapper;
+            private readonly unsafe ManagedObjectWrapper* _wrapper;
 
-            public ManagedObjectWrapperHolder(ManagedObjectWrapper* wrapper, object wrappedObject)
+            public unsafe ManagedObjectWrapperHolder(ManagedObjectWrapper* wrapper, object wrappedObject)
             {
-                _wrapper = wrapper;
-                _wrappedObject = wrappedObject;
-                _releaser = new ManagedObjectWrapperReleaser(wrapper);
-                _wrapper->HolderHandle = GCHandle.AllocRefCountedHandle(this);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _wrapper = wrapper;
+                    _wrappedObject = wrappedObject;
+                    _releaser = new ManagedObjectWrapperReleaser(wrapper);
+                    _wrapper->HolderHandle = GCHandle.AllocRefCountedHandle(this);
+                }
             }
 
-            public IntPtr ComIp => _wrapper->As(in ComWrappers.IID_IUnknown);
+            public IntPtr ComIp
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return _wrapper->As(in ComWrappers.IID_IUnknown);
+                    }
+                }
+            }
 
             public object WrappedObject => _wrappedObject;
 
-            public uint AddRef() => _wrapper->AddRef();
+            public uint AddRef()
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _wrapper->AddRef();
+                }
+            }
 
-            public bool IsActivated => _wrapper->Flags.HasFlag(CreateComInterfaceFlagsEx.IsComActivated);
+            public bool IsActivated
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return _wrapper->Flags.HasFlag(CreateComInterfaceFlagsEx.IsComActivated);
+                    }
+                }
+            }
 
-            internal ManagedObjectWrapper* Wrapper => _wrapper;
+            internal unsafe ManagedObjectWrapper* Wrapper
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return _wrapper;
+                    }
+                }
+            }
         }
 
-        internal sealed unsafe class ManagedObjectWrapperReleaser
+        internal sealed class ManagedObjectWrapperReleaser
         {
-            private ManagedObjectWrapper* _wrapper;
+            private unsafe ManagedObjectWrapper* _wrapper;
 
-            public ManagedObjectWrapperReleaser(ManagedObjectWrapper* wrapper)
+            public unsafe ManagedObjectWrapperReleaser(ManagedObjectWrapper* wrapper)
             {
-                _wrapper = wrapper;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _wrapper = wrapper;
+                }
             }
 
             ~ManagedObjectWrapperReleaser()
             {
-                IntPtr refCountedHandle = _wrapper->HolderHandle;
-                if (refCountedHandle != IntPtr.Zero && GCHandle.GetTarget(refCountedHandle) != null)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // The ManagedObjectWrapperHolder has not been fully collected, so it is still
-                    // potentially reachable via the Conditional Weak Table.
-                    // Keep ourselves alive in case the wrapped object is resurrected.
-                    GC.ReRegisterForFinalize(this);
-                    return;
-                }
+                    IntPtr refCountedHandle = _wrapper->HolderHandle;
+                    if (refCountedHandle != IntPtr.Zero && GCHandle.GetTarget(refCountedHandle) != null)
+                    {
+                        // The ManagedObjectWrapperHolder has not been fully collected, so it is still
+                        // potentially reachable via the Conditional Weak Table.
+                        // Keep ourselves alive in case the wrapped object is resurrected.
+                        GC.ReRegisterForFinalize(this);
+                        return;
+                    }
 
-                // Release GC handle created when MOW was built.
-                if (_wrapper->Destroy())
-                {
-                    NativeMemory.AlignedFree(_wrapper);
-                    _wrapper = null;
-                }
-                else
-                {
-                    // There are still outstanding references on the COM side.
-                    // This case should only be hit when an outstanding
-                    // tracker refcount exists from AddRefFromReferenceTracker.
-                    GC.ReRegisterForFinalize(this);
+                    // Release GC handle created when MOW was built.
+                    if (_wrapper->Destroy())
+                    {
+                        NativeMemory.AlignedFree(_wrapper);
+                        _wrapper = null;
+                    }
+                    else
+                    {
+                        // There are still outstanding references on the COM side.
+                        // This case should only be hit when an outstanding
+                        // tracker refcount exists from AddRefFromReferenceTracker.
+                        GC.ReRegisterForFinalize(this);
+                    }
                 }
             }
         }
 
-        internal unsafe class NativeObjectWrapper
+        internal class NativeObjectWrapper
         {
             private ComWrappers _comWrappers;
             private IntPtr _externalComObject;
@@ -559,7 +645,11 @@ namespace System.Runtime.InteropServices
                 // Registering the weak reference support callbacks to enable
                 // consulting ComWrappers when weak references are created
                 // for RCWs.
-                ComAwareWeakReference.InitializeCallbacks(&ComWeakRefToObject, &PossiblyComObject, &ObjectToComWeakRef);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ComAwareWeakReference.InitializeCallbacks(&ComWeakRefToObject, &PossiblyComObject, &ObjectToComWeakRef);
+                }
             }
 
             public static NativeObjectWrapper Create(
@@ -626,7 +716,11 @@ namespace System.Runtime.InteropServices
                 // indicate this external object isn't rooted. In the event the
                 // object is passed out to native code an AddRef() must be called
                 // based on COM convention and will "fix" the count.
-                _aggregatedManagedObjectWrapper = flags.HasFlag(CreateObjectFlags.Aggregation) && TryGetComInterfaceDispatch(_externalComObject) != null;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _aggregatedManagedObjectWrapper = flags.HasFlag(CreateObjectFlags.Aggregation) && TryGetComInterfaceDispatch(_externalComObject) != null;
+                }
                 if (_aggregatedManagedObjectWrapper)
                 {
                     Marshal.Release(externalComObject);
@@ -819,14 +913,18 @@ namespace System.Runtime.InteropServices
         /// this <see cref="ComWrappers" /> instance, the previously created COM interface will be returned.
         /// If not, a new one will be created.
         /// </remarks>
-        public unsafe IntPtr GetOrCreateComInterfaceForObject(object instance, CreateComInterfaceFlags flags)
+        public IntPtr GetOrCreateComInterfaceForObject(object instance, CreateComInterfaceFlags flags)
         {
             ArgumentNullException.ThrowIfNull(instance);
 
             ManagedObjectWrapperHolder managedObjectWrapper = _managedObjectWrapperTable.GetOrAdd(instance, static (c, state) =>
             {
-                ManagedObjectWrapper* value = state.ComWrappers.CreateManagedObjectWrapper(c, state.Flags);
-                return new ManagedObjectWrapperHolder(value, c);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ManagedObjectWrapper* value = state.ComWrappers.CreateManagedObjectWrapper(c, state.Flags);
+                    return new ManagedObjectWrapperHolder(value, c);
+                }
             }, new CreateManagedObjectWrapperState(this, flags));
 
             managedObjectWrapper.AddRef();
@@ -899,7 +997,13 @@ namespace System.Runtime.InteropServices
 
         private unsafe ManagedObjectWrapper* CreateManagedObjectWrapper(object instance, CreateComInterfaceFlags flags)
         {
-            ComInterfaceEntry* userDefined = ComputeVtables(instance, flags, out int userDefinedCount);
+            int userDefinedCount;
+            ComInterfaceEntry* userDefined;
+            // SAFETY: To be audited
+            unsafe
+            {
+                userDefined = ComputeVtables(instance, flags, out userDefinedCount);
+            }
             if ((userDefined == null && userDefinedCount != 0) || userDefinedCount < 0)
             {
                 throw new ArgumentException();
@@ -941,35 +1045,48 @@ namespace System.Runtime.InteropServices
             nuint dispatchSectionSize = (nuint)totalDefinedCount * (nuint)sizeof(void*) + (nuint)numSections * (nuint)sizeof(void*);
 
             // Allocate memory for the ManagedObjectWrapper with the correct alignment for our dispatch tables.
-            IntPtr wrapperMem = (IntPtr)NativeMemory.AlignedAlloc(
-                headerSize + dispatchSectionSize,
-                InternalComInterfaceDispatch.DispatchAlignment);
+            IntPtr wrapperMem;
+            // SAFETY: To be audited
+            unsafe
+            {
+                wrapperMem = (IntPtr)NativeMemory.AlignedAlloc(
+                    headerSize + dispatchSectionSize,
+                    InternalComInterfaceDispatch.DispatchAlignment);
+            }
 
             // Dispatches follow the ManagedObjectWrapper.
             InternalComInterfaceDispatch* pDispatches = (InternalComInterfaceDispatch*)((nuint)wrapperMem + headerSize);
-            Span<InternalComInterfaceDispatch> dispatches = new Span<InternalComInterfaceDispatch>(pDispatches, numSections);
-            for (int i = 0; i < dispatches.Length; i++)
+            // SAFETY: To be audited
+            unsafe
             {
-                dispatches[i]._thisPtr = (ManagedObjectWrapper*)wrapperMem;
-                Span<IntPtr> dispatchVtables = dispatches[i].Vtables;
-                for (int j = 0; j < dispatchVtables.Length; j++)
+                Span<InternalComInterfaceDispatch> dispatches = new Span<InternalComInterfaceDispatch>(pDispatches, numSections);
+                for (int i = 0; i < dispatches.Length; i++)
                 {
-                    int index = i * dispatchVtables.Length + j;
-                    if (index >= totalDefinedCount)
+                    dispatches[i]._thisPtr = (ManagedObjectWrapper*)wrapperMem;
+                    Span<IntPtr> dispatchVtables = dispatches[i].Vtables;
+                    for (int j = 0; j < dispatchVtables.Length; j++)
                     {
-                        break;
+                        int index = i * dispatchVtables.Length + j;
+                        if (index >= totalDefinedCount)
+                        {
+                            break;
+                        }
+                        dispatchVtables[j] = (index < userDefinedCount) ? userDefined[index].Vtable : runtimeDefinedVtable[index - userDefinedCount];
                     }
-                    dispatchVtables[j] = (index < userDefinedCount) ? userDefined[index].Vtable : runtimeDefinedVtable[index - userDefinedCount];
                 }
             }
 
             ManagedObjectWrapper* mow = (ManagedObjectWrapper*)wrapperMem;
-            mow->HolderHandle = IntPtr.Zero;
-            mow->RefCount = 0;
-            mow->UserDefinedCount = userDefinedCount;
-            mow->UserDefined = userDefined;
-            mow->Flags = (CreateComInterfaceFlagsEx)flags;
-            mow->Dispatches = pDispatches;
+            // SAFETY: To be audited
+            unsafe
+            {
+                mow->HolderHandle = IntPtr.Zero;
+                mow->RefCount = 0;
+                mow->UserDefinedCount = userDefinedCount;
+                mow->UserDefined = userDefined;
+                mow->Flags = (CreateComInterfaceFlagsEx)flags;
+                mow->Dispatches = pDispatches;
+            }
             return mow;
         }
 
@@ -1060,23 +1177,32 @@ namespace System.Runtime.InteropServices
         {
             // If the first Vtable entry is part of a ManagedObjectWrapper impl,
             // we know how to interpret the IUnknown.
-            IntPtr knownQI = ((IntPtr*)((IntPtr*)comObject)[0])[0];
-            if (knownQI != ((IntPtr*)DefaultIUnknownVftblPtr)[0]
-                && knownQI != ((IntPtr*)DefaultIReferenceTrackerTargetVftblPtr)[0])
+            IntPtr knownQI;
+            // SAFETY: To be audited
+            unsafe
             {
-                // It is possible the user has defined their own IUnknown impl so
-                // we fallback to the tagged interface approach to be sure.
-                if (0 != Marshal.QueryInterface(comObject, IID_TaggedImpl, out nint implMaybe))
+                knownQI = ((IntPtr*)((IntPtr*)comObject)[0])[0];
+            }
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (knownQI != ((IntPtr*)DefaultIUnknownVftblPtr)[0]
+                    && knownQI != ((IntPtr*)DefaultIReferenceTrackerTargetVftblPtr)[0])
                 {
-                    return null;
-                }
+                    // It is possible the user has defined their own IUnknown impl so
+                    // we fallback to the tagged interface approach to be sure.
+                    if (0 != Marshal.QueryInterface(comObject, IID_TaggedImpl, out nint implMaybe))
+                    {
+                        return null;
+                    }
 
-                IntPtr currentVersion = GetTaggedImplCurrentVersion();
-                int hr = ((delegate* unmanaged[MemberFunction]<IntPtr, IntPtr, int>)(*(*(void***)implMaybe + 3 /* ITaggedImpl.IsCurrentVersion slot */)))(implMaybe, currentVersion);
-                Marshal.Release(implMaybe);
-                if (hr != 0)
-                {
-                    return null;
+                    IntPtr currentVersion = GetTaggedImplCurrentVersion();
+                    int hr = ((delegate* unmanaged[MemberFunction]<IntPtr, IntPtr, int>)(*(*(void***)implMaybe + 3 /* ITaggedImpl.IsCurrentVersion slot */)))(implMaybe, currentVersion);
+                    Marshal.Release(implMaybe);
+                    if (hr != 0)
+                    {
+                        return null;
+                    }
                 }
             }
 
@@ -1151,7 +1277,7 @@ namespace System.Runtime.InteropServices
         /// <param name="userState">A state object provided by the user for creating the object, otherwise <see cref="NoUserState.Instance" />.</param>
         /// <returns>Returns <c>true</c> if a managed object could be retrieved/created, <c>false</c> otherwise</returns>
         /// <param name="retValue">The managed object associated with the supplied external COM object or <c>null</c> if it could not be created.</param>
-        private unsafe bool TryGetOrCreateObjectForComInstanceInternal(
+        private bool TryGetOrCreateObjectForComInstanceInternal(
             IntPtr externalComObject,
             IntPtr innerMaybe,
             CreateObjectFlags flags,
@@ -1212,7 +1338,12 @@ namespace System.Runtime.InteropServices
                 // ComWrappers instance, and use it if it is.
                 if (flags.HasFlag(CreateObjectFlags.Unwrap))
                 {
-                    ComInterfaceDispatch* comInterfaceDispatch = TryGetComInterfaceDispatch(identity);
+                    ComInterfaceDispatch* comInterfaceDispatch;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        comInterfaceDispatch = TryGetComInterfaceDispatch(identity);
+                    }
                     if (comInterfaceDispatch != null)
                     {
                         // If we found a managed object wrapper in this ComWrappers instance
@@ -1224,7 +1355,12 @@ namespace System.Runtime.InteropServices
                         // managed object wrappers for A created with C1 and C2 respectively.
                         // If we are asked to create an EOC for B1 with the unwrap flag on the C2 ComWrappers instance,
                         // we will create a new wrapper. In this scenario, we'll only unwrap B2.
-                        object unwrapped = ComInterfaceDispatch.GetInstance<object>(comInterfaceDispatch);
+                        object unwrapped;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            unwrapped = ComInterfaceDispatch.GetInstance<object>(comInterfaceDispatch);
+                        }
                         if (_managedObjectWrapperTable.TryGetValue(unwrapped, out ManagedObjectWrapperHolder? unwrappedWrapperInThisContext))
                         {
                             // The unwrapped object has a CCW in this context. Compare with identity
@@ -1417,7 +1553,7 @@ namespace System.Runtime.InteropServices
             /// </summary>
             /// <param name="comPointer">The com instance to get the bucket for.</param>
             /// <returns>The bucket owning the entries for <paramref name="comPointer"/>.</returns>
-            private unsafe ref readonly Bucket GetBucket(IntPtr comPointer)
+            private ref readonly Bucket GetBucket(IntPtr comPointer)
             {
                 Bucket[] buckets = _buckets;
 
@@ -1740,12 +1876,17 @@ namespace System.Runtime.InteropServices
             return s_globalInstanceForMarshalling.GetOrCreateComInterfaceForObject(instance, CreateComInterfaceFlags.TrackerSupport);
         }
 
-        internal static unsafe IntPtr ComInterfaceForObject(object instance, Guid targetIID)
+        internal static IntPtr ComInterfaceForObject(object instance, Guid targetIID)
         {
             IntPtr unknownPtr = ComInterfaceForObject(instance);
             IntPtr comObjectInterface;
-            ManagedObjectWrapper* wrapper = ComInterfaceDispatch.ToManagedObjectWrapper((ComInterfaceDispatch*)unknownPtr);
-            int resultCode = wrapper->QueryInterface(in targetIID, out comObjectInterface);
+            int resultCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ManagedObjectWrapper* wrapper = ComInterfaceDispatch.ToManagedObjectWrapper((ComInterfaceDispatch*)unknownPtr);
+                resultCode = wrapper->QueryInterface(in targetIID, out comObjectInterface);
+            }
             // We no longer need IUnknownPtr, release reference
             Marshal.Release(unknownPtr);
             if (resultCode != 0)
@@ -1778,22 +1919,30 @@ namespace System.Runtime.InteropServices
         }
 
         // Wrapper for IWeakReference
-        private static unsafe class IWeakReference
+        private static class IWeakReference
         {
             public static int Resolve(IntPtr pThis, Guid guid, out IntPtr inspectable)
             {
-                fixed (IntPtr* inspectablePtr = &inspectable)
-                    return (*(delegate* unmanaged[MemberFunction]<IntPtr, Guid*, IntPtr*, int>**)pThis)[3](pThis, &guid, inspectablePtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    fixed (IntPtr* inspectablePtr = &inspectable)
+                        return (*(delegate* unmanaged[MemberFunction]<IntPtr, Guid*, IntPtr*, int>**)pThis)[3](pThis, &guid, inspectablePtr);
+                }
             }
         }
 
         // Wrapper for IWeakReferenceSource
-        private static unsafe class IWeakReferenceSource
+        private static class IWeakReferenceSource
         {
             public static int GetWeakReference(IntPtr pThis, out IntPtr weakReference)
             {
-                fixed (IntPtr* weakReferencePtr = &weakReference)
-                    return (*(delegate* unmanaged[MemberFunction]<IntPtr, IntPtr*, int>**)pThis)[3](pThis, weakReferencePtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    fixed (IntPtr* weakReferencePtr = &weakReference)
+                        return (*(delegate* unmanaged[MemberFunction]<IntPtr, IntPtr*, int>**)pThis)[3](pThis, weakReferencePtr);
+                }
             }
         }
 

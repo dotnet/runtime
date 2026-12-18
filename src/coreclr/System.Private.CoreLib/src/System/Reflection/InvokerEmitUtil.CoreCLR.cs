@@ -9,11 +9,11 @@ namespace System.Reflection
 {
     internal static partial class InvokerEmitUtil
     {
-        internal unsafe delegate object? InvokeFunc_Debugger(Debugger.FunctionEvaluation evaluation, void** storage);
+        internal delegate object? InvokeFunc_Debugger(Debugger.FunctionEvaluation evaluation, void** storage);
 
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2060:MakeGenericMethod",
             Justification = "Debugger function evaluation is inherently executing dynamic code and unreferenced code.")]
-        internal static unsafe InvokeFunc_Debugger CreateInvokeDelegate_Debugger(MethodBase method)
+        internal static InvokeFunc_Debugger CreateInvokeDelegate_Debugger(MethodBase method)
         {
             Debug.Assert(!method.ContainsGenericParameters);
             Type? declaringType = method.DeclaringType;

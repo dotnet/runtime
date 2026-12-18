@@ -554,6 +554,7 @@ namespace System.Text
             ArgumentOutOfRangeException.ThrowIfNegative(count);
             ArgumentOutOfRangeException.ThrowIfGreaterThan(index, s.Length - count);
 
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (char* pChar = s)
@@ -573,16 +574,25 @@ namespace System.Text
             ArgumentNullException.ThrowIfNull(chars);
             ArgumentOutOfRangeException.ThrowIfNegative(count);
 
-            char[] arrChar = new ReadOnlySpan<char>(chars, count).ToArray();
+            char[] arrChar;
+            // SAFETY: To be audited
+            unsafe
+            {
+                arrChar = new ReadOnlySpan<char>(chars, count).ToArray();
+            }
 
             return GetByteCount(arrChar, 0, count);
         }
 
-        public virtual unsafe int GetByteCount(ReadOnlySpan<char> chars)
+        public virtual int GetByteCount(ReadOnlySpan<char> chars)
         {
             fixed (char* charsPtr = &MemoryMarshal.GetNonNullPinnableReference(chars))
             {
-                return GetByteCount(charsPtr, chars.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetByteCount(charsPtr, chars.Length);
+                }
             }
         }
 
@@ -642,6 +652,7 @@ namespace System.Text
             ArgumentOutOfRangeException.ThrowIfNegative(count);
             ArgumentOutOfRangeException.ThrowIfGreaterThan(index, s.Length - count);
 
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (char* pChar = s)
@@ -700,7 +711,12 @@ namespace System.Text
             ArgumentOutOfRangeException.ThrowIfNegative(byteCount);
 
             // Get the char array to convert
-            char[] arrChar = new ReadOnlySpan<char>(chars, charCount).ToArray();
+            char[] arrChar;
+            // SAFETY: To be audited
+            unsafe
+            {
+                arrChar = new ReadOnlySpan<char>(chars, charCount).ToArray();
+            }
 
             // Get the byte array to fill
             byte[] arrByte = new byte[byteCount];
@@ -719,17 +735,25 @@ namespace System.Text
                 byteCount = result;
 
             // Copy the data, don't overrun our array!
-            new ReadOnlySpan<byte>(arrByte, 0, byteCount).CopyTo(new Span<byte>(bytes, byteCount));
+            // SAFETY: To be audited
+            unsafe
+            {
+                new ReadOnlySpan<byte>(arrByte, 0, byteCount).CopyTo(new Span<byte>(bytes, byteCount));
+            }
 
             return byteCount;
         }
 
-        public virtual unsafe int GetBytes(ReadOnlySpan<char> chars, Span<byte> bytes)
+        public virtual int GetBytes(ReadOnlySpan<char> chars, Span<byte> bytes)
         {
             fixed (char* charsPtr = &MemoryMarshal.GetNonNullPinnableReference(chars))
             fixed (byte* bytesPtr = &MemoryMarshal.GetNonNullPinnableReference(bytes))
             {
-                return GetBytes(charsPtr, chars.Length, bytesPtr, bytes.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetBytes(charsPtr, chars.Length, bytesPtr, bytes.Length);
+                }
             }
         }
 
@@ -775,16 +799,25 @@ namespace System.Text
 
             ArgumentOutOfRangeException.ThrowIfNegative(count);
 
-            byte[] arrByte = new ReadOnlySpan<byte>(bytes, count).ToArray();
+            byte[] arrByte;
+            // SAFETY: To be audited
+            unsafe
+            {
+                arrByte = new ReadOnlySpan<byte>(bytes, count).ToArray();
+            }
 
             return GetCharCount(arrByte, 0, count);
         }
 
-        public virtual unsafe int GetCharCount(ReadOnlySpan<byte> bytes)
+        public virtual int GetCharCount(ReadOnlySpan<byte> bytes)
         {
             fixed (byte* bytesPtr = &MemoryMarshal.GetNonNullPinnableReference(bytes))
             {
-                return GetCharCount(bytesPtr, bytes.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetCharCount(bytesPtr, bytes.Length);
+                }
             }
         }
 
@@ -849,7 +882,12 @@ namespace System.Text
             ArgumentOutOfRangeException.ThrowIfNegative(charCount);
 
             // Get the byte array to convert
-            byte[] arrByte = new ReadOnlySpan<byte>(bytes, byteCount).ToArray();
+            byte[] arrByte;
+            // SAFETY: To be audited
+            unsafe
+            {
+                arrByte = new ReadOnlySpan<byte>(bytes, byteCount).ToArray();
+            }
 
             // Get the char array to fill
             char[] arrChar = new char[charCount];
@@ -868,17 +906,25 @@ namespace System.Text
                 charCount = result;
 
             // Copy the data, don't overrun our array!
-            new ReadOnlySpan<char>(arrChar, 0, charCount).CopyTo(new Span<char>(chars, charCount));
+            // SAFETY: To be audited
+            unsafe
+            {
+                new ReadOnlySpan<char>(arrChar, 0, charCount).CopyTo(new Span<char>(chars, charCount));
+            }
 
             return charCount;
         }
 
-        public virtual unsafe int GetChars(ReadOnlySpan<byte> bytes, Span<char> chars)
+        public virtual int GetChars(ReadOnlySpan<byte> bytes, Span<char> chars)
         {
             fixed (byte* bytesPtr = &MemoryMarshal.GetNonNullPinnableReference(bytes))
             fixed (char* charsPtr = &MemoryMarshal.GetNonNullPinnableReference(chars))
             {
-                return GetChars(bytesPtr, bytes.Length, charsPtr, chars.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetChars(bytesPtr, bytes.Length, charsPtr, chars.Length);
+                }
             }
         }
 
@@ -907,14 +953,22 @@ namespace System.Text
 
             ArgumentOutOfRangeException.ThrowIfNegative(byteCount);
 
-            return string.CreateStringFromEncoding(bytes, byteCount, this);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return string.CreateStringFromEncoding(bytes, byteCount, this);
+            }
         }
 
-        public unsafe string GetString(ReadOnlySpan<byte> bytes)
+        public string GetString(ReadOnlySpan<byte> bytes)
         {
             fixed (byte* bytesPtr = &MemoryMarshal.GetNonNullPinnableReference(bytes))
             {
-                return string.CreateStringFromEncoding(bytesPtr, bytes.Length, this);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return string.CreateStringFromEncoding(bytesPtr, bytes.Length, this);
+                }
             }
         }
 
@@ -1162,8 +1216,14 @@ namespace System.Text
             public override int GetByteCount(char[] chars, int index, int count, bool flush) =>
                 _encoding.GetByteCount(chars, index, count);
 
-            public override unsafe int GetByteCount(char* chars, int count, bool flush) =>
-                _encoding.GetByteCount(chars, count);
+            public override unsafe int GetByteCount(char* chars, int count, bool flush)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _encoding.GetByteCount(chars, count);
+                }
+            }
 
             // Encodes a range of characters in a character array into a range of bytes
             // in a byte array. The method encodes charCount characters from
@@ -1190,8 +1250,14 @@ namespace System.Text
                 _encoding.GetBytes(chars, charIndex, charCount, bytes, byteIndex);
 
             public override unsafe int GetBytes(char* chars, int charCount,
-                                                byte* bytes, int byteCount, bool flush) =>
-                _encoding.GetBytes(chars, charCount, bytes, byteCount);
+                                                byte* bytes, int byteCount, bool flush)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _encoding.GetBytes(chars, charCount, bytes, byteCount);
+                }
+            }
         }
 
         internal sealed class DefaultDecoder : Decoder
@@ -1216,9 +1282,15 @@ namespace System.Text
             public override int GetCharCount(byte[] bytes, int index, int count, bool flush) =>
                 _encoding.GetCharCount(bytes, index, count);
 
-            public override unsafe int GetCharCount(byte* bytes, int count, bool flush) =>
-                // By default just call the encoding version, no flush by default
-                _encoding.GetCharCount(bytes, count);
+            public override unsafe int GetCharCount(byte* bytes, int count, bool flush)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    // By default just call the encoding version, no flush by default
+                    return _encoding.GetCharCount(bytes, count);
+                }
+            }
 
             // Decodes a range of bytes in a byte array into a range of characters
             // in a character array. The method decodes byteCount bytes from
@@ -1246,9 +1318,15 @@ namespace System.Text
                 _encoding.GetChars(bytes, byteIndex, byteCount, chars, charIndex);
 
             public override unsafe int GetChars(byte* bytes, int byteCount,
-                                                char* chars, int charCount, bool flush) =>
-                // By default just call the encoding's version
-                _encoding.GetChars(bytes, byteCount, chars, charCount);
+                                                char* chars, int charCount, bool flush)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    // By default just call the encoding's version
+                    return _encoding.GetChars(bytes, byteCount, chars, charCount);
+                }
+            }
         }
 
         internal sealed class EncodingCharBuffer
@@ -1270,38 +1348,46 @@ namespace System.Text
                 _enc = enc;
                 _decoder = decoder;
 
-                _chars = charStart;
-                _charStart = charStart;
-                _charEnd = charStart + charCount;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _chars = charStart;
+                    _charStart = charStart;
+                    _charEnd = charStart + charCount;
 
-                _byteStart = byteStart;
-                _bytes = byteStart;
-                _byteEnd = byteStart + byteCount;
+                    _byteStart = byteStart;
+                    _bytes = byteStart;
+                    _byteEnd = byteStart + byteCount;
 
-                _fallbackBuffer = _decoder is null ?
-                    enc.DecoderFallback.CreateFallbackBuffer() :
-                    _decoder.FallbackBuffer;
+                    _fallbackBuffer = _decoder is null ?
+                        enc.DecoderFallback.CreateFallbackBuffer() :
+                        _decoder.FallbackBuffer;
 
-                // If we're getting chars or getting char count we don't expect to have
-                // to remember fallbacks between calls (so it should be empty)
-                Debug.Assert(_fallbackBuffer.Remaining == 0,
-                    "[Encoding.EncodingCharBuffer.EncodingCharBuffer]Expected empty fallback buffer for getchars/charcount");
-                _fallbackBuffer.InternalInitialize(_bytes, _charEnd);
+                    // If we're getting chars or getting char count we don't expect to have
+                    // to remember fallbacks between calls (so it should be empty)
+                    Debug.Assert(_fallbackBuffer.Remaining == 0,
+                        "[Encoding.EncodingCharBuffer.EncodingCharBuffer]Expected empty fallback buffer for getchars/charcount");
+                    _fallbackBuffer.InternalInitialize(_bytes, _charEnd);
+                }
             }
 
-            internal unsafe bool AddChar(char ch, int numBytes)
+            internal bool AddChar(char ch, int numBytes)
             {
-                if (_chars is not null)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (_chars >= _charEnd)
+                    if (_chars is not null)
                     {
-                        // Throw maybe
-                        _bytes -= numBytes;                                        // Didn't encode these bytes
-                        _enc.ThrowCharsOverflow(_decoder, _chars == _charStart);    // Throw?
-                        return false;                                           // No throw, but no store either
-                    }
+                        if (_chars >= _charEnd)
+                        {
+                            // Throw maybe
+                            _bytes -= numBytes;                                        // Didn't encode these bytes
+                            _enc.ThrowCharsOverflow(_decoder, _chars == _charStart);    // Throw?
+                            return false;                                           // No throw, but no store either
+                        }
 
-                    *(_chars++) = ch;
+                        *(_chars++) = ch;
+                    }
                 }
                 _charCountResult++;
                 return true;
@@ -1309,40 +1395,87 @@ namespace System.Text
 
             internal bool AddChar(char ch) => AddChar(ch, 1);
 
-            internal unsafe bool AddChar(char ch1, char ch2, int numBytes)
+            internal bool AddChar(char ch1, char ch2, int numBytes)
             {
                 // Need room for 2 chars
-                if (_chars >= _charEnd - 1)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // Throw maybe
-                    _bytes -= numBytes;                                        // Didn't encode these bytes
-                    _enc.ThrowCharsOverflow(_decoder, _chars == _charStart);    // Throw?
-                    return false;                                           // No throw, but no store either
+                    if (_chars >= _charEnd - 1)
+                    {
+                        // Throw maybe
+                        _bytes -= numBytes;                                        // Didn't encode these bytes
+                        _enc.ThrowCharsOverflow(_decoder, _chars == _charStart);    // Throw?
+                        return false;                                           // No throw, but no store either
+                    }
                 }
                 return AddChar(ch1, numBytes) && AddChar(ch2, numBytes);
             }
 
-            internal unsafe void AdjustBytes(int count)
+            internal void AdjustBytes(int count)
             {
-                _bytes += count;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _bytes += count;
+                }
             }
 
-            internal unsafe bool MoreData => _bytes < _byteEnd;
+            internal bool MoreData
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return _bytes < _byteEnd;
+                    }
+                }
+            }
 
             // Do we have count more bytes?
-            internal unsafe bool EvenMoreData(int count) => _bytes <= _byteEnd - count;
+            internal bool EvenMoreData(int count)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _bytes <= _byteEnd - count;
+                }
+            }
 
             // GetNextByte shouldn't be called unless the caller's already checked more data or even more data,
             // but we'll double check just to make sure.
-            internal unsafe byte GetNextByte()
+            internal byte GetNextByte()
             {
-                Debug.Assert(_bytes < _byteEnd, "[EncodingCharBuffer.GetNextByte]Expected more date");
-                if (_bytes >= _byteEnd)
-                    return 0;
-                return *(_bytes++);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(_bytes < _byteEnd, "[EncodingCharBuffer.GetNextByte]Expected more date");
+                }
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (_bytes >= _byteEnd)
+                        return 0;
+                }
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return *(_bytes++);
+                }
             }
 
-            internal unsafe int BytesUsed => (int)(_bytes - _byteStart);
+            internal int BytesUsed
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return (int)(_bytes - _byteStart);
+                    }
+                }
+            }
 
             internal bool Fallback(byte fallbackByte)
             {
@@ -1371,25 +1504,29 @@ namespace System.Text
                 return Fallback(byteBuffer);
             }
 
-            internal unsafe bool Fallback(byte[] byteBuffer)
+            internal bool Fallback(byte[] byteBuffer)
             {
                 // Do the fallback and add the data.
-                if (_chars is not null)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    char* pTemp = _chars;
-                    if (!_fallbackBuffer.InternalFallback(byteBuffer, _bytes, ref _chars))
+                    if (_chars is not null)
                     {
-                        // Throw maybe
-                        _bytes -= byteBuffer.Length;                             // Didn't use how many ever bytes we're falling back
-                        _fallbackBuffer.InternalReset();                         // We didn't use this fallback.
-                        _enc.ThrowCharsOverflow(_decoder, _chars == _charStart);    // Throw?
-                        return false;                                           // No throw, but no store either
+                        char* pTemp = _chars;
+                        if (!_fallbackBuffer.InternalFallback(byteBuffer, _bytes, ref _chars))
+                        {
+                            // Throw maybe
+                            _bytes -= byteBuffer.Length;                             // Didn't use how many ever bytes we're falling back
+                            _fallbackBuffer.InternalReset();                         // We didn't use this fallback.
+                            _enc.ThrowCharsOverflow(_decoder, _chars == _charStart);    // Throw?
+                            return false;                                           // No throw, but no store either
+                        }
+                        _charCountResult += unchecked((int)(_chars - pTemp));
                     }
-                    _charCountResult += unchecked((int)(_chars - pTemp));
-                }
-                else
-                {
-                    _charCountResult += _fallbackBuffer.InternalFallback(byteBuffer, _bytes);
+                    else
+                    {
+                        _charCountResult += _fallbackBuffer.InternalFallback(byteBuffer, _bytes);
+                    }
                 }
 
                 return true;
@@ -1417,43 +1554,51 @@ namespace System.Text
                 _enc = inEncoding;
                 _encoder = inEncoder;
 
-                _charStart = inCharStart;
-                _chars = inCharStart;
-                _charEnd = inCharStart + inCharCount;
-
-                _bytes = inByteStart;
-                _byteStart = inByteStart;
-                _byteEnd = inByteStart + inByteCount;
-
-                if (_encoder is null)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    this.fallbackBuffer = _enc.EncoderFallback.CreateFallbackBuffer();
+                    _charStart = inCharStart;
+                    _chars = inCharStart;
+                    _charEnd = inCharStart + inCharCount;
+
+                    _bytes = inByteStart;
+                    _byteStart = inByteStart;
+                    _byteEnd = inByteStart + inByteCount;
+
+                    if (_encoder is null)
+                    {
+                        this.fallbackBuffer = _enc.EncoderFallback.CreateFallbackBuffer();
+                    }
+                    else
+                    {
+                        this.fallbackBuffer = _encoder.FallbackBuffer;
+                        // If we're not converting we must not have data in our fallback buffer
+                        if (_encoder._throwOnOverflow && _encoder.InternalHasFallbackBuffer &&
+                            this.fallbackBuffer.Remaining > 0)
+                            throw new ArgumentException(SR.Format(SR.Argument_EncoderFallbackNotEmpty,
+                                _encoder.Encoding.EncodingName, _encoder.Fallback!.GetType()));
+                    }
+                    fallbackBuffer.InternalInitialize(_chars, _charEnd, _encoder, _bytes is not null);
                 }
-                else
-                {
-                    this.fallbackBuffer = _encoder.FallbackBuffer;
-                    // If we're not converting we must not have data in our fallback buffer
-                    if (_encoder._throwOnOverflow && _encoder.InternalHasFallbackBuffer &&
-                        this.fallbackBuffer.Remaining > 0)
-                        throw new ArgumentException(SR.Format(SR.Argument_EncoderFallbackNotEmpty,
-                            _encoder.Encoding.EncodingName, _encoder.Fallback!.GetType()));
-                }
-                fallbackBuffer.InternalInitialize(_chars, _charEnd, _encoder, _bytes is not null);
             }
 
-            internal unsafe bool AddByte(byte b, int moreBytesExpected)
+            internal bool AddByte(byte b, int moreBytesExpected)
             {
                 Debug.Assert(moreBytesExpected >= 0, "[EncodingByteBuffer.AddByte]expected non-negative moreBytesExpected");
-                if (_bytes is not null)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (_bytes >= _byteEnd - moreBytesExpected)
+                    if (_bytes is not null)
                     {
-                        // Throw maybe.  Check which buffer to back up (only matters if Converting)
-                        this.MovePrevious(true);            // Throw if necessary
-                        return false;                       // No throw, but no store either
-                    }
+                        if (_bytes >= _byteEnd - moreBytesExpected)
+                        {
+                            // Throw maybe.  Check which buffer to back up (only matters if Converting)
+                            this.MovePrevious(true);            // Throw if necessary
+                            return false;                       // No throw, but no store either
+                        }
 
-                    *(_bytes++) = b;
+                        *(_bytes++) = b;
+                    }
                 }
                 _byteCountResult++;
                 return true;
@@ -1479,34 +1624,57 @@ namespace System.Text
                 AddByte(b3, 1) &&
                 AddByte(b4, 0);
 
-            internal unsafe void MovePrevious(bool bThrow)
+            internal void MovePrevious(bool bThrow)
             {
                 if (fallbackBuffer.bFallingBack)
                     fallbackBuffer.MovePrevious();                      // don't use last fallback
                 else
                 {
-                    Debug.Assert(_chars > _charStart ||
-                        (bThrow && (_bytes == _byteStart)),
-                        "[EncodingByteBuffer.MovePrevious]expected previous data or throw");
-                    if (_chars > _charStart)
-                        _chars--;                                        // don't use last char
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Debug.Assert(_chars > _charStart ||
+                            (bThrow && (_bytes == _byteStart)),
+                            "[EncodingByteBuffer.MovePrevious]expected previous data or throw");
+                        if (_chars > _charStart)
+                            _chars--;                                        // don't use last char
+                    }
                 }
 
                 if (bThrow)
-                    _enc.ThrowBytesOverflow(_encoder, _bytes == _byteStart);    // Throw? (and reset fallback if not converting)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _enc.ThrowBytesOverflow(_encoder, _bytes == _byteStart);    // Throw? (and reset fallback if not converting)
+                    }
+                }
             }
 
-            internal unsafe bool Fallback(char charFallback)
+            internal bool Fallback(char charFallback)
             {
                 // Do the fallback
-                return fallbackBuffer.InternalFallback(charFallback, ref _chars);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return fallbackBuffer.InternalFallback(charFallback, ref _chars);
+                }
             }
 
-            internal unsafe bool MoreData =>
-                // See if fallbackBuffer is not empty or if there's data left in chars buffer.
-                (fallbackBuffer.Remaining > 0) || (_chars < _charEnd);
+            internal bool MoreData
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        // See if fallbackBuffer is not empty or if there's data left in chars buffer.
+                        return (fallbackBuffer.Remaining > 0) || (_chars < _charEnd);
+                    }
+                }
+            }
 
-            internal unsafe char GetNextChar()
+            internal char GetNextChar()
             {
                 // See if there's something in our fallback buffer
                 char cReturn = fallbackBuffer.InternalGetNextChar();
@@ -1514,14 +1682,28 @@ namespace System.Text
                 // Nothing in the fallback buffer, return our normal data.
                 if (cReturn == 0)
                 {
-                    if (_chars < _charEnd)
-                        cReturn = *(_chars++);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (_chars < _charEnd)
+                            cReturn = *(_chars++);
+                    }
                 }
 
                 return cReturn;
             }
 
-            internal unsafe int CharsUsed => (int)(_chars - _charStart);
+            internal int CharsUsed
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return (int)(_chars - _charStart);
+                    }
+                }
+            }
 
             internal int Count => _byteCountResult;
         }

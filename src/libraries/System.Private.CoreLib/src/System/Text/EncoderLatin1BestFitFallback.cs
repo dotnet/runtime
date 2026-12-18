@@ -111,10 +111,14 @@ namespace System.Text
         public override int Remaining => (_iCount > 0) ? _iCount : 0;
 
         // Clear the buffer
-        public override unsafe void Reset()
+        public override void Reset()
         {
             _iCount = -1;
-            charStart = null;
+            // SAFETY: To be audited
+            unsafe
+            {
+                charStart = null;
+            }
             bFallingBack = false;
         }
 

@@ -8,7 +8,7 @@ using RuntimeTypeCache = System.RuntimeType.RuntimeTypeCache;
 
 namespace System.Reflection
 {
-    internal sealed unsafe class MdFieldInfo : RuntimeFieldInfo
+    internal sealed class MdFieldInfo : RuntimeFieldInfo
     {
         #region Private Data Members
         private readonly int m_tkField;
@@ -114,8 +114,12 @@ namespace System.Reflection
                 {
                     ConstArray fieldMarshal = GetRuntimeModule().MetadataImport.GetSigOfFieldDef(m_tkField);
 
-                    m_fieldType = new Signature(fieldMarshal.Signature.ToPointer(),
-                        (int)fieldMarshal.Length, m_declaringType).FieldType;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        m_fieldType = new Signature(fieldMarshal.Signature.ToPointer(),
+                            (int)fieldMarshal.Length, m_declaringType).FieldType;
+                    }
                 }
 
                 return m_fieldType;

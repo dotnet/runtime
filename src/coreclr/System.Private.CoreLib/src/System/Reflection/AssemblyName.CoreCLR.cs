@@ -12,7 +12,7 @@ namespace System.Reflection
     //
     // Unmanaged view of AssemblyNameParser.AssemblyNameParts used to interop with the VM
     //
-    internal unsafe struct NativeAssemblyNameParts
+    internal struct NativeAssemblyNameParts
     {
         /// <safety>Holds only a pointer value addressing a character buffer; reading or writing the field never dereferences it, so field access alone cannot read or write that buffer (any dereference requires an unsafe context).</safety>
         public char* _pName;
@@ -69,33 +69,37 @@ namespace System.Reflection
         internal unsafe AssemblyName(NativeAssemblyNameParts* pParts)
             : this()
         {
-            if (pParts->_pName != null)
+            // SAFETY: To be audited
+            unsafe
             {
-                _name = new string(pParts->_pName);
-            }
-
-            if (pParts->_pCultureName != null)
-            {
-                _cultureInfo = new CultureInfo(new string(pParts->_pCultureName));
-            }
-
-            if (pParts->_pPublicKeyOrToken != null)
-            {
-                byte[] publicKeyOrToken = new ReadOnlySpan<byte>(pParts->_pPublicKeyOrToken, pParts->_cbPublicKeyOrToken).ToArray();
-
-                if ((pParts->_flags & AssemblyNameFlags.PublicKey) != 0)
+                if (pParts->_pName != null)
                 {
-                    _publicKey = publicKeyOrToken;
+                    _name = new string(pParts->_pName);
                 }
-                else
+
+                if (pParts->_pCultureName != null)
                 {
-                    _publicKeyToken = publicKeyOrToken;
+                    _cultureInfo = new CultureInfo(new string(pParts->_pCultureName));
                 }
+
+                if (pParts->_pPublicKeyOrToken != null)
+                {
+                    byte[] publicKeyOrToken = new ReadOnlySpan<byte>(pParts->_pPublicKeyOrToken, pParts->_cbPublicKeyOrToken).ToArray();
+
+                    if ((pParts->_flags & AssemblyNameFlags.PublicKey) != 0)
+                    {
+                        _publicKey = publicKeyOrToken;
+                    }
+                    else
+                    {
+                        _publicKeyToken = publicKeyOrToken;
+                    }
+                }
+
+                _version = pParts->GetVersion();
+
+                _flags = pParts->_flags;
             }
-
-            _version = pParts->GetVersion();
-
-            _flags = pParts->_flags;
         }
 
         internal byte[]? RawPublicKey => _publicKey;
@@ -153,7 +157,12 @@ namespace System.Reflection
         {
             try
             {
-                AssemblyNameParser.AssemblyNameParts parts = AssemblyNameParser.Parse(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pAssemblyName));
+                AssemblyNameParser.AssemblyNameParts parts;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    parts = AssemblyNameParser.Parse(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pAssemblyName));
+                }
 
                 fixed (char* pName = parts._name)
                 fixed (char* pCultureName = parts._cultureName)
@@ -170,12 +179,20 @@ namespace System.Reflection
 
                     nameParts.SetVersion(parts._version, defaultValue: ushort.MaxValue);
 
-                    InitializeAssemblySpec(&nameParts, pAssemblySpec);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InitializeAssemblySpec(&nameParts, pAssemblySpec);
+                    }
                 }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -184,11 +201,19 @@ namespace System.Reflection
         {
             try
             {
-                *pResult = new AssemblyName(pParts);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = new AssemblyName(pParts);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 

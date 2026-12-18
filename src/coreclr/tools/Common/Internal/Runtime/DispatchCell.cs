@@ -22,7 +22,7 @@ namespace System.Runtime
 #if SYSTEM_PRIVATE_CORELIB
     [StructLayout(LayoutKind.Sequential)]
     [CLSCompliant(false)]
-    public unsafe struct DynamicDispatchCell
+    public struct DynamicDispatchCell
     {
         private const nint GvmTypeFlag = 1;
 
@@ -31,18 +31,18 @@ namespace System.Runtime
 
         public bool IsGvmDispatchCell => ((nint)_associatedTypeAndFlag & GvmTypeFlag) != 0;
 
-        public DynamicInterfaceDispatchCell* AsInterfaceDispatchCell()
+        public unsafe DynamicInterfaceDispatchCell* AsInterfaceDispatchCell()
         {
             return (DynamicInterfaceDispatchCell*)Unsafe.AsPointer(ref this);
         }
 
-        public DynamicGvmDispatchCell* AsGvmDispatchCell()
+        public unsafe DynamicGvmDispatchCell* AsGvmDispatchCell()
         {
             return (DynamicGvmDispatchCell*)Unsafe.AsPointer(ref this);
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        public unsafe struct DynamicInterfaceDispatchCell
+        public struct DynamicInterfaceDispatchCell
         {
             public DynamicDispatchCell DispatchCell;
             public nint Slot;
@@ -63,12 +63,12 @@ namespace System.Runtime
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        public unsafe struct DynamicGvmDispatchCell
+        public struct DynamicGvmDispatchCell
         {
             public DynamicDispatchCell DispatchCell;
             private MethodHandle _handle;
             private bool _isAsyncVariant;
-            public void* Instantiation;
+            public unsafe void* Instantiation;
 
             public nint OwningType
             {

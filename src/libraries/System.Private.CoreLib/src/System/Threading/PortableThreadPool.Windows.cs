@@ -14,8 +14,14 @@ namespace System.Threading
             {
                 get
                 {
-                    bool success =
-                        Interop.Kernel32.GetThreadIOPendingFlag(Interop.Kernel32.GetCurrentThread(), out Interop.BOOL isIOPending);
+                    Interop.BOOL isIOPending;
+                    bool success;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        success =
+                            Interop.Kernel32.GetThreadIOPendingFlag(Interop.Kernel32.GetCurrentThread(), out isIOPending);
+                    }
                     Debug.Assert(success);
                     return !success || isIOPending != Interop.BOOL.FALSE;
                 }
@@ -32,9 +38,16 @@ namespace System.Threading
             {
                 get
                 {
-                    if (!Interop.Kernel32.GetSystemTimes(out long idleTime, out long kernelTime, out long userTime))
+                    long idleTime;
+                    long kernelTime;
+                    long userTime;
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        return 0;
+                        if (!Interop.Kernel32.GetSystemTimes(out idleTime, out kernelTime, out userTime))
+                        {
+                            return 0;
+                        }
                     }
 
                     long cpuTotalTime = ((long)userTime - _userTime) + ((long)kernelTime - _kernelTime);

@@ -19,10 +19,17 @@ namespace System
         private static string CurrentDirectoryCore
         {
             get => Interop.Sys.GetCwd();
-            set => Interop.CheckIo(Interop.Sys.ChDir(value), value, isDirError: true);
+            set
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.CheckIo(Interop.Sys.ChDir(value), value, isDirError: true);
+                }
+            }
         }
 
-        private static unsafe string ExpandEnvironmentVariablesCore(string name)
+        private static string ExpandEnvironmentVariablesCore(string name)
         {
             var result = new ValueStringBuilder(stackalloc char[128]);
 
@@ -61,7 +68,12 @@ namespace System
         /// <summary>Invoke <see cref="Interop.Sys.SysConf"/>, throwing if it fails.</summary>
         private static int CheckedSysConf(Interop.Sys.SysConfName name)
         {
-            long result = Interop.Sys.SysConf(name);
+            long result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Sys.SysConf(name);
+            }
             if (result == -1)
             {
                 Interop.ErrorInfo errno = Interop.Sys.GetLastErrorInfo();
@@ -85,7 +97,11 @@ namespace System
             get
             {
                 Interop.Sys.ProcessCpuInformation cpuInfo = default;
-                Interop.Sys.GetCpuUtilization(ref cpuInfo);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.GetCpuUtilization(ref cpuInfo);
+                }
 
                 // Division by 100 is to convert the nanoseconds to 100-nanoseconds to match .NET time units (100-nanoseconds).
                 ulong userTime100Nanoseconds = Math.Min(cpuInfo.lastRecordedUserTime / 100, (ulong)long.MaxValue);
@@ -99,9 +115,15 @@ namespace System
         /// <value>A 64-bit signed integer containing the amount of time in milliseconds that has passed since the last time the computer was started.</value>
         public static long TickCount64 => Interop.Sys.GetLowResolutionTimestamp();
 
-        private static unsafe string[] GetCommandLineArgsNative()
+        private static string[] GetCommandLineArgsNative()
         {
-            byte** nativeArgv = Interop.Sys.GetCommandLine(out int argc);
+            int argc;
+            byte** nativeArgv;
+            // SAFETY: To be audited
+            unsafe
+            {
+                nativeArgv = Interop.Sys.GetCommandLine(out argc);
+            }
             try
             {
                 if (argc <= 0)
@@ -113,14 +135,22 @@ namespace System
                 string[] args = new string[argc];
                 for (int i = 0; i < argc; i++)
                 {
-                    args[i] = Utf8StringMarshaller.ConvertToManaged(nativeArgv[i]) ?? string.Empty;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        args[i] = Utf8StringMarshaller.ConvertToManaged(nativeArgv[i]) ?? string.Empty;
+                    }
                 }
 
                 return args;
             }
             finally
             {
-                NativeMemory.Free(nativeArgv);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeMemory.Free(nativeArgv);
+                }
             }
         }
     }

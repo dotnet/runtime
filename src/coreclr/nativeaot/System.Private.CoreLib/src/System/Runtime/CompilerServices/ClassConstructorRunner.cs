@@ -32,47 +32,66 @@ namespace System.Runtime.CompilerServices
 
         private static unsafe object CheckStaticClassConstructionReturnGCStaticBase(StaticClassConstructionContext* context, object gcStaticBase)
         {
-            EnsureClassConstructorRun(context);
+            // SAFETY: To be audited
+            unsafe
+            {
+                EnsureClassConstructorRun(context);
+            }
             return gcStaticBase;
         }
 
         private static unsafe IntPtr CheckStaticClassConstructionReturnNonGCStaticBase(StaticClassConstructionContext* context, IntPtr nonGcStaticBase)
         {
-            EnsureClassConstructorRun(context);
+            // SAFETY: To be audited
+            unsafe
+            {
+                EnsureClassConstructorRun(context);
+            }
             return nonGcStaticBase;
         }
 
 #if FEATURE_MULTITHREADING
         private static unsafe object CheckStaticClassConstructionReturnThreadStaticBase(TypeManagerSlot* pModuleData, int typeTlsIndex, StaticClassConstructionContext* context)
         {
-            object threadStaticBase = ThreadStatics.GetThreadStaticBaseForType(pModuleData, typeTlsIndex);
-            if (context->cctorMethodAddress != 0)
-                EnsureClassConstructorRun(context);
+            object threadStaticBase;
+            // SAFETY: To be audited
+            unsafe
+            {
+                threadStaticBase = ThreadStatics.GetThreadStaticBaseForType(pModuleData, typeTlsIndex);
+                if (context->cctorMethodAddress != 0)
+                    EnsureClassConstructorRun(context);
+            }
             return threadStaticBase;
         }
 #endif
 
         public static unsafe void EnsureClassConstructorRun(StaticClassConstructionContext* pContext)
         {
-            IntPtr pfnCctor = pContext->cctorMethodAddress;
-            NoisyLog("EnsureClassConstructorRun, context={0}, thread={1}", pContext, CurrentManagedThreadId);
+            IntPtr pfnCctor;
 
-            // If we were called from JIT helper, this check is redundant but harmless. This is in case someone within classlib
-            // (cough, Reflection) needs to call this explicitly.
-            if (pfnCctor == 0)
+            CctorHandle cctor;
+            // SAFETY: To be audited
+            unsafe
             {
-                NoisyLog("Cctor already run, context={0}, thread={1}", pContext, CurrentManagedThreadId);
-                return;
-            }
+                pfnCctor = pContext->cctorMethodAddress;
+                NoisyLog("EnsureClassConstructorRun, context={0}, thread={1}", pContext, CurrentManagedThreadId);
 
-            CctorHandle cctor = Cctor.GetCctor(pContext);
+                // If we were called from JIT helper, this check is redundant but harmless. This is in case someone within classlib
+                // (cough, Reflection) needs to call this explicitly.
+                if (pfnCctor == 0)
+                {
+                    NoisyLog("Cctor already run, context={0}, thread={1}", pContext, CurrentManagedThreadId);
+                    return;
+                }
+                cctor = Cctor.GetCctor(pContext);
+            }
             Cctor[] cctors = cctor.Array;
             int cctorIndex = cctor.Index;
             try
             {
                 Lock cctorLock = cctors[cctorIndex].Lock;
 #if FEATURE_MULTITHREADING
-                if (DeadlockAwareAcquire(cctor, pContext))
+                if (/* SAFETY: To be audited */ unsafe(DeadlockAwareAcquire(cctor, pContext)))
 #else
                 // An active constructor can only be reached recursively on the sole thread.
                 if (!cctorLock.IsHeldByCurrentThread && cctorLock.TryEnter())
@@ -81,36 +100,48 @@ namespace System.Runtime.CompilerServices
                     int currentManagedThreadId = CurrentManagedThreadId;
                     try
                     {
-                        NoisyLog("Acquired cctor lock, context={0}, thread={1}", pContext, currentManagedThreadId);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            NoisyLog("Acquired cctor lock, context={0}, thread={1}", pContext, currentManagedThreadId);
+                        }
 
                         cctors[cctorIndex].HoldingThread = currentManagedThreadId;
-                        if (pContext->cctorMethodAddress != 0)  // Check again in case some thread raced us while we were acquiring the lock.
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            TypeInitializationException priorException = cctors[cctorIndex].Exception;
-                            if (priorException != null)
-                                throw priorException;
-                            try
+                            if (pContext->cctorMethodAddress != 0)  // Check again in case some thread raced us while we were acquiring the lock.
                             {
-                                NoisyLog("Calling cctor, context={0}, thread={1}", pContext, currentManagedThreadId);
+                                TypeInitializationException priorException = cctors[cctorIndex].Exception;
+                                if (priorException != null)
+                                    throw priorException;
+                                try
+                                {
+                                    NoisyLog("Calling cctor, context={0}, thread={1}", pContext, currentManagedThreadId);
 
-                                ((delegate*<void>)pfnCctor)();
+                                    ((delegate*<void>)pfnCctor)();
 
-                                NoisyLog("Set type inited, context={0}, thread={1}", pContext, currentManagedThreadId);
+                                    NoisyLog("Set type inited, context={0}, thread={1}", pContext, currentManagedThreadId);
 
-                                pContext->cctorMethodAddress = 0;
-                            }
-                            catch (Exception e)
-                            {
-                                TypeInitializationException wrappedException = new TypeInitializationException(null, SR.TypeInitialization_Type_NoTypeAvailable, e);
-                                cctors[cctorIndex].Exception = wrappedException;
-                                throw wrappedException;
+                                    pContext->cctorMethodAddress = 0;
+                                }
+                                catch (Exception e)
+                                {
+                                    TypeInitializationException wrappedException = new TypeInitializationException(null, SR.TypeInitialization_Type_NoTypeAvailable, e);
+                                    cctors[cctorIndex].Exception = wrappedException;
+                                    throw wrappedException;
+                                }
                             }
                         }
                     }
                     finally
                     {
                         cctors[cctorIndex].HoldingThread = ManagedThreadIdNone;
-                        NoisyLog("Releasing cctor lock, context={0}, thread={1}", pContext, currentManagedThreadId);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            NoisyLog("Releasing cctor lock, context={0}, thread={1}", pContext, currentManagedThreadId);
+                        }
 
                         cctorLock.Exit();
                     }
@@ -125,7 +156,11 @@ namespace System.Runtime.CompilerServices
             {
                 Cctor.Release(cctor);
             }
-            NoisyLog("EnsureClassConstructorRun complete, context={0}, thread={1}", pContext, CurrentManagedThreadId);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NoisyLog("EnsureClassConstructorRun complete, context={0}, thread={1}", pContext, CurrentManagedThreadId);
+            }
         }
 
 #if FEATURE_MULTITHREADING
@@ -183,8 +218,12 @@ namespace System.Runtime.CompilerServices
                             if (holdingThread == currentManagedThreadId)
                             {
                                 // Deadlock detected.  We will break the guarantee and return without running the .cctor.
-                                DebugLog("A class constructor was skipped due to class constructor cycle. context={0}, thread={1}",
-                                    pContext, currentManagedThreadId);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    DebugLog("A class constructor was skipped due to class constructor cycle. context={0}, thread={1}",
+                                        pContext, currentManagedThreadId);
+                                }
 
                                 // We are maintaining an invariant that the BlockingRecords never show a cycle because,
                                 // before we add a record, we first check for a cycle.  As a result, once we've said
@@ -225,7 +264,11 @@ namespace System.Runtime.CompilerServices
                         // respect to other updates to the BlockingRecords.
                         if (unmarkCookie == -1)
                         {
-                            NoisyLog("Mark thread blocked, context={0}, thread={1}", pContext, currentManagedThreadId);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                NoisyLog("Mark thread blocked, context={0}, thread={1}", pContext, currentManagedThreadId);
+                            }
 
                             unmarkCookie = BlockingRecord.MarkThreadAsBlocked(currentManagedThreadId, cctor);
                         }
@@ -243,7 +286,11 @@ namespace System.Runtime.CompilerServices
             {
                 if (unmarkCookie != -1)
                 {
-                    NoisyLog("Unmark thread blocked, context={0}, thread={1}", pContext, currentManagedThreadId);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NoisyLog("Unmark thread blocked, context={0}, thread={1}", pContext, currentManagedThreadId);
+                    }
                     BlockingRecord.UnmarkThreadAsBlocked(unmarkCookie);
                 }
             }
@@ -255,18 +302,18 @@ namespace System.Runtime.CompilerServices
         // the class constructor has been successfully initialized, we reclaim this structure. The structure is long-
         // lived only if the class constructor threw an exception.
         //==============================================================================================================
-        private unsafe struct Cctor
+        private struct Cctor
         {
             public Lock Lock;
             public TypeInitializationException Exception;
             public int HoldingThread;
             private int _refCount;
-            private StaticClassConstructionContext* _pContext;
+            private unsafe StaticClassConstructionContext* _pContext;
 
             //==========================================================================================================
             // Gets the Cctor entry associated with a specific class constructor context (creating it if necessary.)
             //==========================================================================================================
-            public static CctorHandle GetCctor(StaticClassConstructionContext* pContext)
+            public static unsafe CctorHandle GetCctor(StaticClassConstructionContext* pContext)
             {
 #if DEBUG
                 const int Grow = 2;
@@ -287,11 +334,15 @@ namespace System.Runtime.CompilerServices
                             Cctor[] segment = s_cctorArrays[cctorIndex];
                             for (int i = 0; i < segment.Length; i++)
                             {
-                                if (segment[i]._pContext == pContext)
+                                // SAFETY: To be audited
+                                unsafe
                                 {
-                                    resultArray = segment;
-                                    resultIndex = i;
-                                    break;
+                                    if (segment[i]._pContext == pContext)
+                                    {
+                                        resultArray = segment;
+                                        resultIndex = i;
+                                        break;
+                                    }
                                 }
                             }
                             if (resultArray != null)
@@ -306,11 +357,15 @@ namespace System.Runtime.CompilerServices
                             Cctor[] segment = s_cctorArrays[cctorIndex];
                             for (int i = 0; i < segment.Length; i++)
                             {
-                                if (segment[i]._pContext == default(StaticClassConstructionContext*))
+                                // SAFETY: To be audited
+                                unsafe
                                 {
-                                    resultArray = segment;
-                                    resultIndex = i;
-                                    break;
+                                    if (segment[i]._pContext == default(StaticClassConstructionContext*))
+                                    {
+                                        resultArray = segment;
+                                        resultIndex = i;
+                                        break;
+                                    }
                                 }
                             }
                             if (resultArray != null)
@@ -331,8 +386,12 @@ namespace System.Runtime.CompilerServices
                             resultIndex = 0;
                         }
 
-                        Debug.Assert(resultArray[resultIndex]._pContext == default(StaticClassConstructionContext*));
-                        resultArray[resultIndex]._pContext = pContext;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Debug.Assert(resultArray[resultIndex]._pContext == default(StaticClassConstructionContext*));
+                            resultArray[resultIndex]._pContext = pContext;
+                        }
                         resultArray[resultIndex].Lock = new Lock(useTrivialWaits: true);
                         s_count++;
                     }
@@ -525,7 +584,7 @@ namespace System.Runtime.CompilerServices
 
             return unchecked((char)('a' + (u - 10)));
         }
-        public static unsafe string ToHexStringUnsignedLong(ulong u, bool zeroPrepad, int numChars)
+        public static string ToHexStringUnsignedLong(ulong u, bool zeroPrepad, int numChars)
         {
             char[] chars = new char[numChars];
 
@@ -543,7 +602,11 @@ namespace System.Runtime.CompilerServices
             string str;
             fixed (char* p = &chars[i])
             {
-                str = new string(p, 0, numChars - i);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    str = new string(p, 0, numChars - i);
+                }
             }
             return str;
         }

@@ -157,11 +157,15 @@ namespace System
         [Intrinsic]
         private static unsafe double ModF(double x, double* intptr)
         {
-            return RuntimeImports.modf(x, intptr);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeImports.modf(x, intptr);
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe (double Sin, double Cos) SinCos(double x)
+        public static (double Sin, double Cos) SinCos(double x)
         {
             if (RuntimeHelpers.IsKnownConstant(x))
             {
@@ -169,7 +173,11 @@ namespace System
             }
 
             double sin, cos;
-            RuntimeImports.sincos(x, &sin, &cos);
+            // SAFETY: To be audited
+            unsafe
+            {
+                RuntimeImports.sincos(x, &sin, &cos);
+            }
             return (sin, cos);
         }
     }

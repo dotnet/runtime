@@ -13,46 +13,74 @@ using System.Runtime.CompilerServices;
 namespace Internal.NativeFormat
 {
     // Minimal functionality that is low level enough for use in the managed runtime.
-    internal unsafe partial struct NativePrimitiveDecoder
+    internal partial struct NativePrimitiveDecoder
     {
-        public static byte ReadUInt8(ref byte* stream)
+        public static unsafe byte ReadUInt8(ref byte* stream)
         {
-            byte result = *(stream); // Assumes little endian and unaligned access
+            byte result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = *(stream); // Assumes little endian and unaligned access
+            }
             stream++;
             return result;
         }
 
-        public static ushort ReadUInt16(ref byte* stream)
+        public static unsafe ushort ReadUInt16(ref byte* stream)
         {
-            ushort result = Unsafe.ReadUnaligned<ushort>(stream); // Assumes little endian and unaligned access
+            ushort result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Unsafe.ReadUnaligned<ushort>(stream); // Assumes little endian and unaligned access
+            }
             stream += 2;
             return result;
         }
 
-        public static uint ReadUInt32(ref byte* stream)
+        public static unsafe uint ReadUInt32(ref byte* stream)
         {
-            uint result = Unsafe.ReadUnaligned<uint>(stream); // Assumes little endian and unaligned access
+            uint result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Unsafe.ReadUnaligned<uint>(stream); // Assumes little endian and unaligned access
+            }
             stream += 4;
             return result;
         }
 
-        public static ulong ReadUInt64(ref byte* stream)
+        public static unsafe ulong ReadUInt64(ref byte* stream)
         {
-            ulong result = Unsafe.ReadUnaligned<ulong>(stream); // Assumes little endian and unaligned access
+            ulong result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Unsafe.ReadUnaligned<ulong>(stream); // Assumes little endian and unaligned access
+            }
             stream += 8;
             return result;
         }
 
         public static unsafe float ReadFloat(ref byte* stream)
         {
-            uint value = ReadUInt32(ref stream);
-            return *(float*)(&value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                uint value = ReadUInt32(ref stream);
+                return *(float*)(&value);
+            }
         }
 
-        public static double ReadDouble(ref byte* stream)
+        public static unsafe double ReadDouble(ref byte* stream)
         {
-            ulong value = ReadUInt64(ref stream);
-            return *(double*)(&value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ulong value = ReadUInt64(ref stream);
+                return *(double*)(&value);
+            }
         }
 
         public static uint GetUnsignedEncodingSize(uint value)
@@ -64,11 +92,16 @@ namespace Internal.NativeFormat
             return 5;
         }
 
-        public static uint DecodeUnsigned(ref byte* stream)
+        public static unsafe uint DecodeUnsigned(ref byte* stream)
         {
             uint value = 0;
 
-            uint val = *stream;
+            uint val;
+            // SAFETY: To be audited
+            unsafe
+            {
+                val = *stream;
+            }
             if ((val & 1) == 0)
             {
                 value = (val >> 1);
@@ -76,29 +109,45 @@ namespace Internal.NativeFormat
             }
             else if ((val & 2) == 0)
             {
-                value = (val >> 2) |
-                      (((uint)*(stream + 1)) << 6);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = (val >> 2) |
+                          (((uint)*(stream + 1)) << 6);
+                }
                 stream += 2;
             }
             else if ((val & 4) == 0)
             {
-                value = (val >> 3) |
-                      (((uint)*(stream + 1)) << 5) |
-                      (((uint)*(stream + 2)) << 13);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = (val >> 3) |
+                          (((uint)*(stream + 1)) << 5) |
+                          (((uint)*(stream + 2)) << 13);
+                }
                 stream += 3;
             }
             else if ((val & 8) == 0)
             {
-                value = (val >> 4) |
-                      (((uint)*(stream + 1)) << 4) |
-                      (((uint)*(stream + 2)) << 12) |
-                      (((uint)*(stream + 3)) << 20);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = (val >> 4) |
+                          (((uint)*(stream + 1)) << 4) |
+                          (((uint)*(stream + 2)) << 12) |
+                          (((uint)*(stream + 3)) << 20);
+                }
                 stream += 4;
             }
             else if ((val & 16) == 0)
             {
                 stream += 1;
-                value = ReadUInt32(ref stream);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = ReadUInt32(ref stream);
+                }
             }
             else
             {
@@ -109,11 +158,16 @@ namespace Internal.NativeFormat
             return value;
         }
 
-        public static int DecodeSigned(ref byte* stream)
+        public static unsafe int DecodeSigned(ref byte* stream)
         {
             int value = 0;
 
-            int val = *(stream);
+            int val;
+            // SAFETY: To be audited
+            unsafe
+            {
+                val = *(stream);
+            }
             if ((val & 1) == 0)
             {
                 value = ((sbyte)val) >> 1;
@@ -121,29 +175,45 @@ namespace Internal.NativeFormat
             }
             else if ((val & 2) == 0)
             {
-                value = (val >> 2) |
-                      (((int)*(sbyte*)(stream + 1)) << 6);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = (val >> 2) |
+                          (((int)*(sbyte*)(stream + 1)) << 6);
+                }
                 stream += 2;
             }
             else if ((val & 4) == 0)
             {
-                value = (val >> 3) |
-                      (((int)*(stream + 1)) << 5) |
-                      (((int)*(sbyte*)(stream + 2)) << 13);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = (val >> 3) |
+                          (((int)*(stream + 1)) << 5) |
+                          (((int)*(sbyte*)(stream + 2)) << 13);
+                }
                 stream += 3;
             }
             else if ((val & 8) == 0)
             {
-                value = (val >> 4) |
-                      (((int)*(stream + 1)) << 4) |
-                      (((int)*(stream + 2)) << 12) |
-                      (((int)*(sbyte*)(stream + 3)) << 20);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = (val >> 4) |
+                          (((int)*(stream + 1)) << 4) |
+                          (((int)*(stream + 2)) << 12) |
+                          (((int)*(sbyte*)(stream + 3)) << 20);
+                }
                 stream += 4;
             }
             else if ((val & 16) == 0)
             {
                 stream += 1;
-                value = (int)ReadUInt32(ref stream);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = (int)ReadUInt32(ref stream);
+                }
             }
             else
             {
@@ -154,19 +224,32 @@ namespace Internal.NativeFormat
             return value;
         }
 
-        public static ulong DecodeUnsignedLong(ref byte* stream)
+        public static unsafe ulong DecodeUnsignedLong(ref byte* stream)
         {
             ulong value = 0;
 
-            byte val = *stream;
+            byte val;
+            // SAFETY: To be audited
+            unsafe
+            {
+                val = *stream;
+            }
             if ((val & 31) != 31)
             {
-                value = DecodeUnsigned(ref stream);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = DecodeUnsigned(ref stream);
+                }
             }
             else if ((val & 32) == 0)
             {
                 stream += 1;
-                value = ReadUInt64(ref stream);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = ReadUInt64(ref stream);
+                }
             }
             else
             {
@@ -177,19 +260,32 @@ namespace Internal.NativeFormat
             return value;
         }
 
-        public static long DecodeSignedLong(ref byte* stream)
+        public static unsafe long DecodeSignedLong(ref byte* stream)
         {
             long value = 0;
 
-            byte val = *stream;
+            byte val;
+            // SAFETY: To be audited
+            unsafe
+            {
+                val = *stream;
+            }
             if ((val & 31) != 31)
             {
-                value = DecodeSigned(ref stream);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = DecodeSigned(ref stream);
+                }
             }
             else if ((val & 32) == 0)
             {
                 stream += 1;
-                value = (long)ReadUInt64(ref stream);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = (long)ReadUInt64(ref stream);
+                }
             }
             else
             {

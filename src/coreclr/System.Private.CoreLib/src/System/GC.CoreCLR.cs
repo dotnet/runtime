@@ -62,7 +62,7 @@ namespace System
     public static partial class GC
     {
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern void GetMemoryInfo(GCMemoryInfoData data, int kind);
+        private static extern unsafe void GetMemoryInfo(GCMemoryInfoData data, int kind);
 
         /// <summary>Gets garbage collection memory information.</summary>
         /// <returns>An object that contains information about the garbage collector's memory usage.</returns>
@@ -83,7 +83,11 @@ namespace System
             }
 
             var data = new GCMemoryInfoData();
-            GetMemoryInfo(data, (int)kind);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetMemoryInfo(data, (int)kind);
+            }
             return new GCMemoryInfo(data);
         }
 
@@ -110,7 +114,7 @@ namespace System
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GC_AllocateNewArray")]
-        private static partial void AllocateNewArray(IntPtr typeHandlePtr, int length, GC_ALLOC_FLAGS flags, ObjectHandleOnStack ret);
+        private static unsafe partial void AllocateNewArray(IntPtr typeHandlePtr, int length, GC_ALLOC_FLAGS flags, ObjectHandleOnStack ret);
 
         // SAFETY: Reads GC statistics.
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
@@ -168,11 +172,15 @@ namespace System
         public static int GetGeneration(object obj)
         {
             ArgumentNullException.ThrowIfNull(obj);
-            return GetObjectGeneration(obj);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetObjectGeneration(obj);
+            }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int GetObjectGeneration(object obj);
+        private static extern unsafe int GetObjectGeneration(object obj);
 
         // Forces a collection of all generations from 0 through Generation.
         //
@@ -186,7 +194,11 @@ namespace System
         public static void Collect()
         {
             // -1 says to GC all generations.
-            CollectCore(-1, (int)InternalGCCollectionMode.Blocking, lowMemoryPressure: false);
+            // SAFETY: To be audited
+            unsafe
+            {
+                CollectCore(-1, (int)InternalGCCollectionMode.Blocking, lowMemoryPressure: false);
+            }
         }
 
         public static void Collect(int generation, GCCollectionMode mode)
@@ -251,13 +263,21 @@ namespace System
                 iInternalModes |= (int)InternalGCCollectionMode.NonBlocking;
             }
 
-            CollectCore(generation, (int)iInternalModes, lowMemoryPressure);
+            // SAFETY: To be audited
+            unsafe
+            {
+                CollectCore(generation, (int)iInternalModes, lowMemoryPressure);
+            }
         }
 
         public static int CollectionCount(int generation)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(generation);
-            return _CollectionCount(generation, 0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return _CollectionCount(generation, 0);
+            }
         }
 
         // This method DOES NOT DO ANYTHING in and of itself.  It's used to
@@ -323,7 +343,7 @@ namespace System
         private static unsafe partial void* GetNextFinalizeableObject(ObjectHandleOnStack target);
 
         [UnmanagedCallersOnly]
-        private static unsafe uint RunFinalizers()
+        private static uint RunFinalizers()
         {
             Thread currentThread = Thread.CurrentThread;
 
@@ -331,13 +351,22 @@ namespace System
             while (true)
             {
                 object? target = null;
-                void* fptr = GetNextFinalizeableObject(ObjectHandleOnStack.Create(ref target));
+                void* fptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    fptr = GetNextFinalizeableObject(ObjectHandleOnStack.Create(ref target));
+                }
                 if (fptr == null)
                     break;
 
                 try
                 {
-                    ((delegate*<object, void>)fptr)(target!);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ((delegate*<object, void>)fptr)(target!);
+                    }
                 }
                 catch (Exception ex) when (ExceptionHandling.IsHandledByGlobalHandler(ex))
                 {
@@ -365,16 +394,20 @@ namespace System
         // Indicates that the system should not call the Finalize() method on
         // an object that would normally require this call.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern void SuppressFinalizeInternal(object o);
+        private static extern unsafe void SuppressFinalizeInternal(object o);
 
-        public static unsafe void SuppressFinalize(object obj)
+        public static void SuppressFinalize(object obj)
         {
             ArgumentNullException.ThrowIfNull(obj);
 
-            MethodTable* pMT = RuntimeHelpers.GetMethodTable(obj);
-            if (pMT->HasFinalizer)
+            // SAFETY: To be audited
+            unsafe
             {
-                SuppressFinalizeInternal(obj);
+                MethodTable* pMT = RuntimeHelpers.GetMethodTable(obj);
+                if (pMT->HasFinalizer)
+                {
+                    SuppressFinalizeInternal(obj);
+                }
             }
         }
 
@@ -384,16 +417,20 @@ namespace System
         // needs to resurrect itself or an object that it references.
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GC_ReRegisterForFinalize")]
-        private static partial void ReRegisterForFinalize(ObjectHandleOnStack o);
+        private static unsafe partial void ReRegisterForFinalize(ObjectHandleOnStack o);
 
-        public static unsafe void ReRegisterForFinalize(object obj)
+        public static void ReRegisterForFinalize(object obj)
         {
             ArgumentNullException.ThrowIfNull(obj);
 
-            MethodTable* pMT = RuntimeHelpers.GetMethodTable(obj);
-            if (pMT->HasFinalizer)
+            // SAFETY: To be audited
+            unsafe
             {
-                ReRegisterForFinalize(ObjectHandleOnStack.Create(ref obj));
+                MethodTable* pMT = RuntimeHelpers.GetMethodTable(obj);
+                if (pMT->HasFinalizer)
+                {
+                    ReRegisterForFinalize(ObjectHandleOnStack.Create(ref obj));
+                }
             }
 
             // GC.KeepAlive(obj) not required. pMT kept alive via ObjectHandleOnStack
@@ -429,11 +466,11 @@ namespace System
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GC_RegisterFrozenSegment")]
-        private static partial IntPtr _RegisterFrozenSegment(IntPtr sectionAddress, nint sectionSize);
+        private static unsafe partial IntPtr _RegisterFrozenSegment(IntPtr sectionAddress, nint sectionSize);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GC_UnregisterFrozenSegment")]
-        private static partial void _UnregisterFrozenSegment(IntPtr segmentHandle);
+        private static unsafe partial void _UnregisterFrozenSegment(IntPtr segmentHandle);
 
         // SAFETY: Reads GC statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
@@ -557,7 +594,12 @@ namespace System
                 ArgumentOutOfRangeException.ThrowIfGreaterThan(lohSize, totalSize);
             }
 
-            StartNoGCRegionStatus status = (StartNoGCRegionStatus)StartNoGCRegion(totalSize, hasLohSize, lohSize, disallowFullBlockingGC);
+            StartNoGCRegionStatus status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = (StartNoGCRegionStatus)StartNoGCRegion(totalSize, hasLohSize, lohSize, disallowFullBlockingGC);
+            }
             switch (status)
             {
                 case StartNoGCRegionStatus.NotEnoughMemory:
@@ -603,11 +645,11 @@ namespace System
                 throw new InvalidOperationException(SR.InvalidOperationException_NoGCRegionAllocationExceeded);
         }
 
-        private unsafe struct NoGCRegionCallbackFinalizerWorkItem
+        private struct NoGCRegionCallbackFinalizerWorkItem
         {
             // FinalizerWorkItem
-            public NoGCRegionCallbackFinalizerWorkItem* next;
-            public delegate* unmanaged<NoGCRegionCallbackFinalizerWorkItem*, void> callback;
+            public unsafe NoGCRegionCallbackFinalizerWorkItem* next;
+            public unsafe delegate* unmanaged<NoGCRegionCallbackFinalizerWorkItem*, void> callback;
 
             public bool scheduled;
             public bool abandoned;
@@ -639,7 +681,7 @@ namespace System
         /// <para>-or-</para>
         /// <para>The operation to withold memory for the callback failed.</para>
         /// </exception>
-        public static unsafe void RegisterNoGCRegionCallback(long totalSize, Action callback)
+        public static void RegisterNoGCRegionCallback(long totalSize, Action callback)
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(totalSize);
             ArgumentNullException.ThrowIfNull(callback);
@@ -647,11 +689,16 @@ namespace System
             NoGCRegionCallbackFinalizerWorkItem* pWorkItem = null;
             try
             {
-                pWorkItem = (NoGCRegionCallbackFinalizerWorkItem*)NativeMemory.AllocZeroed((nuint)sizeof(NoGCRegionCallbackFinalizerWorkItem));
-                pWorkItem->action = new GCHandle<Action>(callback);
-                pWorkItem->callback = &Callback;
 
-                EnableNoGCRegionCallbackStatus status = (EnableNoGCRegionCallbackStatus)EnableNoGCRegionCallback(pWorkItem, totalSize);
+                EnableNoGCRegionCallbackStatus status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pWorkItem = (NoGCRegionCallbackFinalizerWorkItem*)NativeMemory.AllocZeroed((nuint)sizeof(NoGCRegionCallbackFinalizerWorkItem));
+                    pWorkItem->action = new GCHandle<Action>(callback);
+                    pWorkItem->callback = &Callback;
+                    status = (EnableNoGCRegionCallbackStatus)EnableNoGCRegionCallback(pWorkItem, totalSize);
+                }
                 if (status != EnableNoGCRegionCallbackStatus.Success)
                 {
                     switch (status)
@@ -670,22 +717,36 @@ namespace System
             finally
             {
                 if (pWorkItem != null)
-                    Free(pWorkItem);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Free(pWorkItem);
+                    }
+                }
             }
 
             [UnmanagedCallersOnly]
-            static void Callback(NoGCRegionCallbackFinalizerWorkItem* pWorkItem)
+            static unsafe void Callback(NoGCRegionCallbackFinalizerWorkItem* pWorkItem)
             {
-                Debug.Assert(pWorkItem->scheduled);
-                if (!pWorkItem->abandoned)
-                    pWorkItem->action.Target();
-                Free(pWorkItem);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(pWorkItem->scheduled);
+                    if (!pWorkItem->abandoned)
+                        pWorkItem->action.Target();
+                    Free(pWorkItem);
+                }
             }
 
-            static void Free(NoGCRegionCallbackFinalizerWorkItem* pWorkItem)
+            static unsafe void Free(NoGCRegionCallbackFinalizerWorkItem* pWorkItem)
             {
-                pWorkItem->action.Dispose();
-                NativeMemory.Free(pWorkItem);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pWorkItem->action.Dispose();
+                    NativeMemory.Free(pWorkItem);
+                }
             }
         }
 
@@ -706,7 +767,7 @@ namespace System
         /// <param name="length">Specifies the length of the array.</param>
         /// <param name="pinned">Specifies whether the allocated array must be pinned.</param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)] // forced to ensure no perf drop for small memory buffers (hot path)
-        public static unsafe T[] AllocateUninitializedArray<T>(int length, bool pinned = false) // T[] rather than T?[] to match `new T[length]` behavior
+        public static T[] AllocateUninitializedArray<T>(int length, bool pinned = false) // T[] rather than T?[] to match `new T[length]` behavior
         {
             if (!pinned)
             {
@@ -738,7 +799,11 @@ namespace System
                 }
 
                 T[]? result = null;
-                AllocateNewArray(RuntimeTypeHandle.ToIntPtr(typeof(T[]).TypeHandle), length, flags, ObjectHandleOnStack.Create(ref result));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AllocateNewArray(RuntimeTypeHandle.ToIntPtr(typeof(T[]).TypeHandle), length, flags, ObjectHandleOnStack.Create(ref result));
+                }
                 return result!;
             }
         }
@@ -759,7 +824,11 @@ namespace System
             }
 
             T[]? result = null;
-            AllocateNewArray(RuntimeTypeHandle.ToIntPtr(typeof(T[]).TypeHandle), length, flags, ObjectHandleOnStack.Create(ref result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                AllocateNewArray(RuntimeTypeHandle.ToIntPtr(typeof(T[]).TypeHandle), length, flags, ObjectHandleOnStack.Create(ref result));
+            }
             return result!;
         }
 
@@ -794,11 +863,21 @@ namespace System
             Debug.Assert(name != null);
             Debug.Assert(configurationContext != null);
 
-            ref GCConfigurationContext context = ref Unsafe.As<byte, GCConfigurationContext>(ref *(byte*)configurationContext);
-            Debug.Assert(context.Configurations != null);
-            Dictionary<string, object> configurationDictionary = context.Configurations;
+            Dictionary<string, object> configurationDictionary;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref GCConfigurationContext context = ref Unsafe.As<byte, GCConfigurationContext>(ref *(byte*)configurationContext);
+                Debug.Assert(context.Configurations != null);
+                configurationDictionary = context.Configurations;
+            }
 
-            string nameAsString = Utf8StringMarshaller.ConvertToManaged(name)!;
+            string nameAsString;
+            // SAFETY: To be audited
+            unsafe
+            {
+                nameAsString = Utf8StringMarshaller.ConvertToManaged(name)!;
+            }
             switch (type)
             {
                 case GCConfigurationType.Int64:
@@ -807,7 +886,12 @@ namespace System
 
                 case GCConfigurationType.StringUtf8:
                     {
-                        string? dataAsString = Utf8StringMarshaller.ConvertToManaged((byte*)data);
+                        string? dataAsString;
+                    // SAFETY: To be audited
+                    unsafe
+                        {
+                            dataAsString = Utf8StringMarshaller.ConvertToManaged((byte*)data);
+                        }
                         configurationDictionary[nameAsString] = dataAsString ?? string.Empty;
                         break;
                     }
@@ -823,14 +907,18 @@ namespace System
         /// For example for the "GCHeapCount" configuration, if the user supplies a value higher than the number of CPUs, the configuration that will be used is that of the number of CPUs.
         /// </summary>
         /// <returns> A Read Only Dictionary with configuration names and values of the configuration as the keys and values of the dictionary, respectively.</returns>
-        public static unsafe IReadOnlyDictionary<string, object> GetConfigurationVariables()
+        public static IReadOnlyDictionary<string, object> GetConfigurationVariables()
         {
             GCConfigurationContext context = new GCConfigurationContext
             {
                 Configurations = new Dictionary<string, object>()
             };
 
-            EnumerateConfigurationValues(&context, &ConfigCallback);
+            // SAFETY: To be audited
+            unsafe
+            {
+                EnumerateConfigurationValues(&context, &ConfigCallback);
+            }
             return context.Configurations!;
         }
 
@@ -899,7 +987,12 @@ namespace System
                 HeapHardLimitLOHPercent = heapHardLimitLOHPercent,
                 HeapHardLimitPOHPercent = heapHardLimitPOHPercent,
             };
-            RefreshMemoryStatus status = (RefreshMemoryStatus)_RefreshMemoryLimit(heapHardLimitInfo);
+            RefreshMemoryStatus status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = (RefreshMemoryStatus)_RefreshMemoryLimit(heapHardLimitInfo);
+            }
             switch (status)
             {
                 case RefreshMemoryStatus.HardLimitTooLow:
@@ -912,7 +1005,7 @@ namespace System
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GC_RefreshMemoryLimit")]
-        internal static partial int _RefreshMemoryLimit(GCHeapHardLimitInfo heapHardLimitInfo);
+        internal static unsafe partial int _RefreshMemoryLimit(GCHeapHardLimitInfo heapHardLimitInfo);
 
         internal struct GCHeapHardLimitInfo
         {

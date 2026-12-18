@@ -10,14 +10,18 @@ internal static partial class Interop
     internal static partial class Globalization
     {
         [LibraryImport(Libraries.GlobalizationNative, EntryPoint = "GlobalizationNative_GetCalendars", StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial int GetCalendars(string localeName, CalendarId[] calendars, int calendarsCapacity);
+        internal static unsafe partial int GetCalendars(string localeName, CalendarId[] calendars, int calendarsCapacity);
 
         [LibraryImport(Libraries.GlobalizationNative, EntryPoint = "GlobalizationNative_GetCalendarInfo", StringMarshalling = StringMarshalling.Utf16)]
         internal static unsafe partial ResultCode GetCalendarInfo(string localeName, CalendarId calendarId, CalendarDataType calendarDataType, char* result, int resultCapacity);
 
         internal static unsafe bool EnumCalendarInfo(delegate* unmanaged<char*, IntPtr, void> callback, string localeName, CalendarId calendarId, CalendarDataType calendarDataType, IntPtr context)
         {
-            return EnumCalendarInfo((IntPtr)callback, localeName, calendarId, calendarDataType, context);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return EnumCalendarInfo((IntPtr)callback, localeName, calendarId, calendarDataType, context);
+            }
         }
 
         [LibraryImport(Libraries.GlobalizationNative, EntryPoint = "GlobalizationNative_EnumCalendarInfo", StringMarshalling = StringMarshalling.Utf16)]
@@ -27,10 +31,10 @@ internal static partial class Interop
         private static unsafe partial bool EnumCalendarInfo(IntPtr callback, string localeName, CalendarId calendarId, CalendarDataType calendarDataType, IntPtr context);
 
         [LibraryImport(Libraries.GlobalizationNative, EntryPoint = "GlobalizationNative_GetLatestJapaneseEra")]
-        internal static partial int GetLatestJapaneseEra();
+        internal static unsafe partial int GetLatestJapaneseEra();
 
         [LibraryImport(Libraries.GlobalizationNative, EntryPoint = "GlobalizationNative_GetJapaneseEraStartDate")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool GetJapaneseEraStartDate(int era, out int startYear, out int startMonth, out int startDay);
+        internal static unsafe partial bool GetJapaneseEraStartDate(int era, out int startYear, out int startMonth, out int startDay);
     }
 }

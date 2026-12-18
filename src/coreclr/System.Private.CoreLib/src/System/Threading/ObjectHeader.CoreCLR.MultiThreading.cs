@@ -53,7 +53,7 @@ namespace System.Threading
         // recursive acquisition, contention and lost races are rarer and less performance sensitive,
         // so they are handled out of line in TryAcquireUncommon to keep this inlined fast path small.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe bool TryAcquireThinLock(object obj, int millisecondsTimeout = 0)
+        public static bool TryAcquireThinLock(object obj, int millisecondsTimeout = 0)
         {
             ArgumentNullException.ThrowIfNull(obj);
 
@@ -63,8 +63,13 @@ namespace System.Threading
             int oldBits;
             fixed (nint* ppMethodTable = &obj.GetMethodTableRef())
             {
-                int* pHeader = GetHeaderPtr(ppMethodTable);
-                oldBits = *pHeader;
+                int* pHeader;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pHeader = GetHeaderPtr(ppMethodTable);
+                    oldBits = *pHeader;
+                }
 
                 // Common case: the header is clean. Take it by storing our thread id with a single CAS.
                 if (oldBits == 0)
@@ -75,9 +80,13 @@ namespace System.Threading
                     int currentThreadID = ManagedThreadId.Current;
                     if ((uint)currentThreadID <= (uint)SBLK_MASK_LOCK_THREADID)
                     {
-                        if (Interlocked.CompareExchange(pHeader, currentThreadID, oldBits) == oldBits)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            return true;
+                            if (Interlocked.CompareExchange(pHeader, currentThreadID, oldBits) == oldBits)
+                            {
+                                return true;
+                            }
                         }
                     }
                 }
@@ -108,7 +117,7 @@ namespace System.Threading
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe void AcquireThinLock(object obj)
+        public static void AcquireThinLock(object obj)
         {
             ArgumentNullException.ThrowIfNull(obj);
 
@@ -118,8 +127,13 @@ namespace System.Threading
             int oldBits;
             fixed (nint* ppMethodTable = &obj.GetMethodTableRef())
             {
-                int* pHeader = GetHeaderPtr(ppMethodTable);
-                oldBits = *pHeader;
+                int* pHeader;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pHeader = GetHeaderPtr(ppMethodTable);
+                    oldBits = *pHeader;
+                }
 
                 // Common case: the header is clean. Take it by storing our thread id with a single CAS.
                 if (oldBits == 0)
@@ -132,9 +146,13 @@ namespace System.Threading
                     int currentThreadID = ManagedThreadId.Current;
                     if ((uint)currentThreadID <= (uint)SBLK_MASK_LOCK_THREADID)
                     {
-                        if (Interlocked.CompareExchange(pHeader, currentThreadID, oldBits) == oldBits)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            return;
+                            if (Interlocked.CompareExchange(pHeader, currentThreadID, oldBits) == oldBits)
+                            {
+                                return;
+                            }
                         }
                     }
                 }
@@ -155,7 +173,7 @@ namespace System.Threading
         // single attempt (e.g. Monitor.TryEnter) pass isOneShot: true to succeed only if the lock is
         // currently unowned.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static unsafe HeaderLockResult TryAcquireUncommon(object obj, bool isOneShot)
+        private static HeaderLockResult TryAcquireUncommon(object obj, bool isOneShot)
         {
             // A one-shot acquire does not spin while the lock is owned by another thread, but it still
             // retries the rare CAS failures below where the lock is not owned by somebody else: a caller
@@ -176,13 +194,23 @@ namespace System.Threading
             {
                 fixed (nint* ppMethodTable = &obj.GetMethodTableRef())
                 {
-                    int* pHeader = GetHeaderPtr(ppMethodTable);
+                    int* pHeader;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pHeader = GetHeaderPtr(ppMethodTable);
+                    }
 
                     // rare retries when lock is not owned by somebody else.
                     // these do not count as iterations and do not spinwait.
                     while (true)
                     {
-                        int oldBits = *pHeader;
+                        int oldBits;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            oldBits = *pHeader;
+                        }
 
                         // If has a hash code, syncblock, or is in the process of upgrading,
                         // we cannot use a thin-lock.
@@ -197,9 +225,13 @@ namespace System.Threading
                             int newBits = oldBits + SBLK_LOCK_RECLEVEL_INC;
                             if ((newBits & SBLK_MASK_LOCK_RECLEVEL) != 0)
                             {
-                                if (Interlocked.CompareExchange(pHeader, newBits, oldBits) == oldBits)
+                                // SAFETY: To be audited
+                                unsafe
                                 {
-                                    return HeaderLockResult.Success;
+                                    if (Interlocked.CompareExchange(pHeader, newBits, oldBits) == oldBits)
+                                    {
+                                        return HeaderLockResult.Success;
+                                    }
                                 }
 
                                 // rare contention on owned lock,
@@ -217,9 +249,13 @@ namespace System.Threading
                         else if ((oldBits & SBLK_MASK_LOCK_THREADID) == 0)
                         {
                             int newBits = oldBits | currentThreadID;
-                            if (Interlocked.CompareExchange(pHeader, newBits, oldBits) == oldBits)
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                return HeaderLockResult.Success;
+                                if (Interlocked.CompareExchange(pHeader, newBits, oldBits) == oldBits)
+                                {
+                                    return HeaderLockResult.Success;
+                                }
                             }
 
                             // Someone else touched the bits. Try again.
@@ -244,19 +280,29 @@ namespace System.Threading
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe void Release(object obj)
+        public static void Release(object obj)
         {
             Debug.Assert(obj != null);
 
             fixed (nint* ppMethodTable = &obj.GetMethodTableRef())
             {
-                int* pHeader = GetHeaderPtr(ppMethodTable);
+                int* pHeader;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pHeader = GetHeaderPtr(ppMethodTable);
+                }
 
                 // We may need to retry if we own the lock but the CAS races with another thread
                 // touching unrelated header bits.
                 while (true)
                 {
-                    int oldBits = *pHeader;
+                    int oldBits;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        oldBits = *pHeader;
+                    }
                     // is the lock thin?
                     if ((oldBits & (BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX | BIT_SBLK_SPIN_LOCK)) == 0)
                     {
@@ -272,9 +318,13 @@ namespace System.Threading
                                 oldBits - SBLK_LOCK_RECLEVEL_INC :
                                 oldBits & ~SBLK_MASK_LOCK_THREADID;
 
-                            if (Interlocked.CompareExchange(pHeader, newBits, oldBits) == oldBits)
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                return;
+                                if (Interlocked.CompareExchange(pHeader, newBits, oldBits) == oldBits)
+                                {
+                                    return;
+                                }
                             }
 
                             // rare contention on owned thin lock,

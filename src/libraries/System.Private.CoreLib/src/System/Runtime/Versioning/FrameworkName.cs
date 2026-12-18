@@ -106,7 +106,7 @@ namespace System.Runtime.Versioning
         //  - The identifier and version is required, profile is optional
         //  - Only three components are allowed.
         //  - The version string must be in the System.Version format; an optional "v" or "V" prefix is allowed
-        public unsafe FrameworkName(string frameworkName)
+        public FrameworkName(string frameworkName)
         {
             ArgumentException.ThrowIfNullOrEmpty(frameworkName);
 

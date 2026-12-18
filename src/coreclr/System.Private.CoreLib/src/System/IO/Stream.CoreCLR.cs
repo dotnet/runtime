@@ -7,39 +7,61 @@ using System.Runtime.InteropServices;
 
 namespace System.IO
 {
-    public abstract unsafe partial class Stream
+    public abstract partial class Stream
     {
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Stream_HasOverriddenSlow")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool HasOverriddenSlow(MethodTable* pMT, [MarshalAs(UnmanagedType.Bool)] bool isRead);
+        private static unsafe partial bool HasOverriddenSlow(MethodTable* pMT, [MarshalAs(UnmanagedType.Bool)] bool isRead);
 
         private bool HasOverriddenBeginEndRead()
         {
-            MethodTable* pMT = RuntimeHelpers.GetMethodTable(this);
-            bool res = pMT->AuxiliaryData->HasCheckedStreamOverride
-                ? pMT->AuxiliaryData->IsStreamOverriddenRead
-                : HasOverriddenReadSlow(pMT);
+            bool res;
+            // SAFETY: To be audited
+            unsafe
+            {
+                MethodTable* pMT = RuntimeHelpers.GetMethodTable(this);
+                res = pMT->AuxiliaryData->HasCheckedStreamOverride
+                    ? pMT->AuxiliaryData->IsStreamOverriddenRead
+                    : HasOverriddenReadSlow(pMT);
+            }
             GC.KeepAlive(this);
             return res;
 
             [MethodImpl(MethodImplOptions.NoInlining)]
-            static bool HasOverriddenReadSlow(MethodTable* pMT)
-                => HasOverriddenSlow(pMT, isRead: true);
+            static unsafe bool HasOverriddenReadSlow(MethodTable* pMT)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return HasOverriddenSlow(pMT, isRead: true);
+                }
+            }
         }
 
         private bool HasOverriddenBeginEndWrite()
         {
-            MethodTable* pMT = RuntimeHelpers.GetMethodTable(this);
-            bool res = pMT->AuxiliaryData->HasCheckedStreamOverride
-                ? pMT->AuxiliaryData->IsStreamOverriddenWrite
-                : HasOverriddenWriteSlow(pMT);
+            bool res;
+            // SAFETY: To be audited
+            unsafe
+            {
+                MethodTable* pMT = RuntimeHelpers.GetMethodTable(this);
+                res = pMT->AuxiliaryData->HasCheckedStreamOverride
+                    ? pMT->AuxiliaryData->IsStreamOverriddenWrite
+                    : HasOverriddenWriteSlow(pMT);
+            }
             GC.KeepAlive(this);
             return res;
 
             [MethodImpl(MethodImplOptions.NoInlining)]
-            static bool HasOverriddenWriteSlow(MethodTable* pMT)
-                => HasOverriddenSlow(pMT, isRead: false);
+            static unsafe bool HasOverriddenWriteSlow(MethodTable* pMT)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return HasOverriddenSlow(pMT, isRead: false);
+                }
+            }
         }
     }
 }

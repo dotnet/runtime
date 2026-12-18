@@ -17,7 +17,7 @@ namespace System.Buffers.Text
     // Vector128 version based on https://github.com/aklomp/base64/tree/e516d769a2a432c08404f1981e73b431566057be/lib/arch/ssse3
     internal static partial class Base64Helper
     {
-        internal static unsafe OperationStatus EncodeTo<TBase64Encoder, T>(TBase64Encoder encoder, ReadOnlySpan<byte> source,
+        internal static OperationStatus EncodeTo<TBase64Encoder, T>(TBase64Encoder encoder, ReadOnlySpan<byte> source,
             Span<T> destination, out int bytesConsumed, out int bytesWritten, bool isFinalBlock = true)
             where TBase64Encoder : IBase64Encoder<T>
             where T : unmanaged
@@ -47,7 +47,11 @@ namespace System.Buffers.Text
                     byte* end = srcMax - 64;
                     if (Vector512.IsHardwareAccelerated && Avx512Vbmi.IsSupported && (end >= src))
                     {
-                        Avx512Encode(encoder, ref src, ref dest, end, maxSrcLength, destLength, srcBytes, destBytes);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Avx512Encode(encoder, ref src, ref dest, end, maxSrcLength, destLength, srcBytes, destBytes);
+                        }
 
                         if (src == srcEnd)
                             goto DoneExit;
@@ -56,7 +60,11 @@ namespace System.Buffers.Text
                     end = srcMax - 32;
                     if (Avx2.IsSupported && (end >= src))
                     {
-                        Avx2Encode(encoder, ref src, ref dest, end, maxSrcLength, destLength, srcBytes, destBytes);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Avx2Encode(encoder, ref src, ref dest, end, maxSrcLength, destLength, srcBytes, destBytes);
+                        }
 
                         if (src == srcEnd)
                             goto DoneExit;
@@ -65,7 +73,11 @@ namespace System.Buffers.Text
                     end = srcMax - 48;
                     if (AdvSimd.Arm64.IsSupported && (end >= src))
                     {
-                        AdvSimdEncode(encoder, ref src, ref dest, end, maxSrcLength, destLength, srcBytes, destBytes);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            AdvSimdEncode(encoder, ref src, ref dest, end, maxSrcLength, destLength, srcBytes, destBytes);
+                        }
 
                         if (src == srcEnd)
                             goto DoneExit;
@@ -74,7 +86,11 @@ namespace System.Buffers.Text
                     end = srcMax - 16;
                     if ((Ssse3.IsSupported || AdvSimd.Arm64.IsSupported || PackedSimd.IsSupported) && BitConverter.IsLittleEndian && (end >= src))
                     {
-                        Vector128Encode(encoder, ref src, ref dest, end, maxSrcLength, destLength, srcBytes, destBytes);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Vector128Encode(encoder, ref src, ref dest, end, maxSrcLength, destLength, srcBytes, destBytes);
+                        }
 
                         if (src == srcEnd)
                             goto DoneExit;
@@ -86,7 +102,11 @@ namespace System.Buffers.Text
                 srcMax -= 2;
                 while (src < srcMax)
                 {
-                    encoder.EncodeThreeAndWrite(src, dest, ref encodingMap);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        encoder.EncodeThreeAndWrite(src, dest, ref encodingMap);
+                    }
                     src += 3;
                     dest += 4;
                 }
@@ -104,13 +124,21 @@ namespace System.Buffers.Text
 
                 if (src + 1 == srcEnd)
                 {
-                    encoder.EncodeOneOptionallyPadTwo(src, dest, ref encodingMap);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        encoder.EncodeOneOptionallyPadTwo(src, dest, ref encodingMap);
+                    }
                     src += 1;
                     dest += encoder.IncrementPadTwo;
                 }
                 else if (src + 2 == srcEnd)
                 {
-                    encoder.EncodeTwoOptionallyPadOne(src, dest, ref encodingMap);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        encoder.EncodeTwoOptionallyPadOne(src, dest, ref encodingMap);
+                    }
                     src += 2;
                     dest += encoder.IncrementPadOne;
                 }
@@ -161,13 +189,18 @@ namespace System.Buffers.Text
             Vector512<ushort> shiftAC = Vector512.Create((uint)0x0006000a).AsUInt16();
             Vector512<ushort> shiftBB = Vector512.Create((uint)0x00080004).AsUInt16();
 
-            AssertRead<Vector256<sbyte>>(src, srcStart, sourceLength);
 
             // This algorithm requires AVX512VBMI support.
             // Vbmi was first introduced in CannonLake and is available from IceLake on.
 
             // str = [...|PONM|LKJI|HGFE|DCBA]
-            Vector512<sbyte> str = Vector512.Load(src).AsSByte();
+            Vector512<sbyte> str;
+            // SAFETY: To be audited
+            unsafe
+            {
+                AssertRead<Vector256<sbyte>>(src, srcStart, sourceLength);
+                str = Vector512.Load(src).AsSByte();
+            }
 
             while (true)
             {
@@ -192,7 +225,11 @@ namespace System.Buffers.Text
                 // Step 2: Now we have the indices calculated. Next step is to use these indices to translate.
                 str = Avx512Vbmi.PermuteVar64x8(vbmiLookup, str);
 
-                encoder.StoreVector512ToDestination(dest, destStart, destLength, str.AsByte());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    encoder.StoreVector512ToDestination(dest, destStart, destLength, str.AsByte());
+                }
 
                 src += 48;
                 dest += 64;
@@ -200,8 +237,12 @@ namespace System.Buffers.Text
                 if (src > srcEnd)
                     break;
 
-                AssertRead<Vector512<sbyte>>(src, srcStart, sourceLength);
-                str = Vector512.Load(src).AsSByte();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertRead<Vector512<sbyte>>(src, srcStart, sourceLength);
+                    str = Vector512.Load(src).AsSByte();
+                }
             }
 
             srcBytes = src;
@@ -258,8 +299,13 @@ namespace System.Buffers.Text
             T* dest = destBytes;
 
             // first load is done at c-0 not to get a segfault
-            AssertRead<Vector256<sbyte>>(src, srcStart, sourceLength);
-            Vector256<sbyte> str = Avx.LoadVector256(src).AsSByte();
+            Vector256<sbyte> str;
+            // SAFETY: To be audited
+            unsafe
+            {
+                AssertRead<Vector256<sbyte>>(src, srcStart, sourceLength);
+                str = Avx.LoadVector256(src).AsSByte();
+            }
 
             // shift by 4 bytes, as required by Reshuffle
             str = Avx2.PermuteVar8x32(str.AsInt32(), Vector256.Create(
@@ -363,7 +409,11 @@ namespace System.Buffers.Text
                 // Add offsets to input values:
                 str += Avx2.Shuffle(lut, tmp);
 
-                encoder.StoreVector256ToDestination(dest, destStart, destLength, str.AsByte());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    encoder.StoreVector256ToDestination(dest, destStart, destLength, str.AsByte());
+                }
 
                 src += 24;
                 dest += 32;
@@ -372,8 +422,12 @@ namespace System.Buffers.Text
                     break;
 
                 // Load at src-4, as required by Reshuffle (already shifted by -4)
-                AssertRead<Vector256<sbyte>>(src, srcStart, sourceLength);
-                str = Avx.LoadVector256(src).AsSByte();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertRead<Vector256<sbyte>>(src, srcStart, sourceLength);
+                    str = Avx.LoadVector256(src).AsSByte();
+                }
             }
 
             srcBytes = src + 4;
@@ -405,8 +459,12 @@ namespace System.Buffers.Text
             do
             {
                 // Load 48 bytes and deinterleave:
-                AssertRead<Vector128<byte>>(src, srcStart, sourceLength);
-                (str1, str2, str3) = AdvSimd.Arm64.Load3xVector128AndUnzip(src);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertRead<Vector128<byte>>(src, srcStart, sourceLength);
+                    (str1, str2, str3) = AdvSimd.Arm64.Load3xVector128AndUnzip(src);
+                }
 
                 // Divide bits of three input bytes over four output bytes:
                 res1 = str1 >>> 2;
@@ -429,7 +487,11 @@ namespace System.Buffers.Text
                 res4 = AdvSimd.Arm64.VectorTableLookup((tblEnc1, tblEnc2, tblEnc3, tblEnc4), res4);
 
                 // Interleave and store result:
-                encoder.StoreArmVector128x4ToDestination(dest, destStart, destLength, res1, res2, res3, res4);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    encoder.StoreArmVector128x4ToDestination(dest, destStart, destLength, res1, res2, res3, res4);
+                }
 
                 src += 48;
                 dest += 64;
@@ -471,8 +533,13 @@ namespace System.Buffers.Text
             //while (remaining >= 16)
             do
             {
-                AssertRead<Vector128<sbyte>>(src, srcStart, sourceLength);
-                Vector128<byte> str = Vector128.LoadUnsafe(ref *src);
+                Vector128<byte> str;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertRead<Vector128<sbyte>>(src, srcStart, sourceLength);
+                    str = Vector128.LoadUnsafe(ref *src);
+                }
 
                 // Reshuffle
                 str = SimdShuffle(str, shuffleVec, mask8F);
@@ -577,7 +644,11 @@ namespace System.Buffers.Text
                 // Add offsets to input values:
                 str += SimdShuffle(lut, tmp.AsByte(), mask8F);
 
-                encoder.StoreVector128ToDestination(dest, destStart, destLength, str);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    encoder.StoreVector128ToDestination(dest, destStart, destLength, str);
+                }
 
                 src += 12;
                 dest += 16;
@@ -589,7 +660,7 @@ namespace System.Buffers.Text
         }
 #endif
 
-        internal static unsafe OperationStatus EncodeToUtf8InPlace<TBase64Encoder>(TBase64Encoder encoder, Span<byte> buffer, int dataLength, out int bytesWritten)
+        internal static OperationStatus EncodeToUtf8InPlace<TBase64Encoder>(TBase64Encoder encoder, Span<byte> buffer, int dataLength, out int bytesWritten)
             where TBase64Encoder : IBase64Encoder<byte>
         {
             if (buffer.IsEmpty)
@@ -618,11 +689,19 @@ namespace System.Buffers.Text
                 {
                     if (leftover == 1)
                     {
-                        encoder.EncodeOneOptionallyPadTwo(bufferBytes + sourceIndex, bufferBytes + destinationIndex, ref encodingMap);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            encoder.EncodeOneOptionallyPadTwo(bufferBytes + sourceIndex, bufferBytes + destinationIndex, ref encodingMap);
+                        }
                     }
                     else
                     {
-                        encoder.EncodeTwoOptionallyPadOne(bufferBytes + sourceIndex, bufferBytes + destinationIndex, ref encodingMap);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            encoder.EncodeTwoOptionallyPadOne(bufferBytes + sourceIndex, bufferBytes + destinationIndex, ref encodingMap);
+                        }
                     }
 
                     destinationIndex -= 4;
@@ -631,8 +710,12 @@ namespace System.Buffers.Text
                 sourceIndex -= 3;
                 while ((int)sourceIndex >= 0)
                 {
-                    uint result = Encode(bufferBytes + sourceIndex, ref encodingMap);
-                    Unsafe.WriteUnaligned(bufferBytes + destinationIndex, result);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        uint result = Encode(bufferBytes + sourceIndex, ref encodingMap);
+                        Unsafe.WriteUnaligned(bufferBytes + destinationIndex, result);
+                    }
                     destinationIndex -= 4;
                     sourceIndex -= 3;
                 }
@@ -645,9 +728,16 @@ namespace System.Buffers.Text
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static unsafe uint Encode(byte* threeBytes, ref byte encodingMap)
         {
-            uint t0 = threeBytes[0];
-            uint t1 = threeBytes[1];
-            uint t2 = threeBytes[2];
+            uint t0;
+            uint t1;
+            uint t2;
+            // SAFETY: To be audited
+            unsafe
+            {
+                t0 = threeBytes[0];
+                t1 = threeBytes[1];
+                t2 = threeBytes[2];
+            }
 
             uint i = (t0 << 16) | (t1 << 8) | t2;
 
@@ -675,7 +765,12 @@ namespace System.Buffers.Text
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe void EncodeOneOptionallyPadTwo(byte* oneByte, ushort* dest, ref byte encodingMap)
         {
-            uint t0 = oneByte[0];
+            uint t0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                t0 = oneByte[0];
+            }
 
             uint i = t0 << 8;
 
@@ -693,14 +788,24 @@ namespace System.Buffers.Text
                 result = ((i0 << 16) | i1);
             }
 
-            Unsafe.WriteUnaligned(dest, result);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Unsafe.WriteUnaligned(dest, result);
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe void EncodeTwoOptionallyPadOne(byte* twoBytes, ushort* dest, ref byte encodingMap)
         {
-            uint t0 = twoBytes[0];
-            uint t1 = twoBytes[1];
+            uint t0;
+            uint t1;
+            // SAFETY: To be audited
+            unsafe
+            {
+                t0 = twoBytes[0];
+                t1 = twoBytes[1];
+            }
 
             uint i = (t0 << 16) | (t1 << 8);
 
@@ -708,9 +813,13 @@ namespace System.Buffers.Text
             ushort i1 = Unsafe.Add(ref encodingMap, (IntPtr)((i >> 12) & 0x3F));
             ushort i2 = Unsafe.Add(ref encodingMap, (IntPtr)((i >> 6) & 0x3F));
 
-            dest[0] = i0;
-            dest[1] = i1;
-            dest[2] = i2;
+            // SAFETY: To be audited
+            unsafe
+            {
+                dest[0] = i0;
+                dest[1] = i1;
+                dest[2] = i2;
+            }
         }
 
         internal const uint EncodingPad = '='; // '=', for padding
@@ -745,7 +854,12 @@ namespace System.Buffers.Text
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public unsafe void EncodeOneOptionallyPadTwo(byte* oneByte, byte* dest, ref byte encodingMap)
             {
-                uint t0 = oneByte[0];
+                uint t0;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    t0 = oneByte[0];
+                }
 
                 uint i = t0 << 8;
 
@@ -753,14 +867,24 @@ namespace System.Buffers.Text
                 uint i1 = Unsafe.Add(ref encodingMap, (IntPtr)((i >> 4) & 0x3F));
 
                 uint result = ConstructResult(i0, i1, EncodingPad, EncodingPad);
-                Unsafe.WriteUnaligned(dest, result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Unsafe.WriteUnaligned(dest, result);
+                }
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public unsafe void EncodeTwoOptionallyPadOne(byte* twoBytes, byte* dest, ref byte encodingMap)
             {
-                uint t0 = twoBytes[0];
-                uint t1 = twoBytes[1];
+                uint t0;
+                uint t1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    t0 = twoBytes[0];
+                    t1 = twoBytes[1];
+                }
 
                 uint i = (t0 << 16) | (t1 << 8);
 
@@ -769,30 +893,46 @@ namespace System.Buffers.Text
                 uint i2 = Unsafe.Add(ref encodingMap, (IntPtr)((i >> 6) & 0x3F));
 
                 uint result = ConstructResult(i0, i1, i2, EncodingPad);
-                Unsafe.WriteUnaligned(dest, result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Unsafe.WriteUnaligned(dest, result);
+                }
             }
 
 #if NET
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public unsafe void StoreVector512ToDestination(byte* dest, byte* destStart, int destLength, Vector512<byte> str)
             {
-                AssertWrite<Vector512<sbyte>>(dest, destStart, destLength);
-                str.Store(dest);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertWrite<Vector512<sbyte>>(dest, destStart, destLength);
+                    str.Store(dest);
+                }
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             [CompExactlyDependsOn(typeof(Avx2))]
             public unsafe void StoreVector256ToDestination(byte* dest, byte* destStart, int destLength, Vector256<byte> str)
             {
-                AssertWrite<Vector256<sbyte>>(dest, destStart, destLength);
-                Avx.Store(dest, str.AsByte());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertWrite<Vector256<sbyte>>(dest, destStart, destLength);
+                    Avx.Store(dest, str.AsByte());
+                }
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public unsafe void StoreVector128ToDestination(byte* dest, byte* destStart, int destLength, Vector128<byte> str)
             {
-                AssertWrite<Vector128<sbyte>>(dest, destStart, destLength);
-                str.Store(dest);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertWrite<Vector128<sbyte>>(dest, destStart, destLength);
+                    str.Store(dest);
+                }
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -800,16 +940,24 @@ namespace System.Buffers.Text
             public unsafe void StoreArmVector128x4ToDestination(byte* dest, byte* destStart, int destLength,
                 Vector128<byte> res1, Vector128<byte> res2, Vector128<byte> res3, Vector128<byte> res4)
             {
-                AssertWrite<Vector128<byte>>(dest, destStart, destLength);
-                AdvSimd.Arm64.StoreVectorAndZip(dest, (res1, res2, res3, res4));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertWrite<Vector128<byte>>(dest, destStart, destLength);
+                    AdvSimd.Arm64.StoreVectorAndZip(dest, (res1, res2, res3, res4));
+                }
             }
 #endif // NET
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public unsafe void EncodeThreeAndWrite(byte* threeBytes, byte* destination, ref byte encodingMap)
             {
-                uint result = Encode(threeBytes, ref encodingMap);
-                Unsafe.WriteUnaligned(destination, result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    uint result = Encode(threeBytes, ref encodingMap);
+                    Unsafe.WriteUnaligned(destination, result);
+                }
             }
         }
 
@@ -839,44 +987,64 @@ namespace System.Buffers.Text
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public unsafe void EncodeOneOptionallyPadTwo(byte* oneByte, ushort* dest, ref byte encodingMap)
             {
-                Base64Helper.EncodeOneOptionallyPadTwo(oneByte, dest, ref encodingMap);
-                dest[2] = (ushort)EncodingPad;
-                dest[3] = (ushort)EncodingPad;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Base64Helper.EncodeOneOptionallyPadTwo(oneByte, dest, ref encodingMap);
+                    dest[2] = (ushort)EncodingPad;
+                    dest[3] = (ushort)EncodingPad;
+                }
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public unsafe void EncodeTwoOptionallyPadOne(byte* twoBytes, ushort* dest, ref byte encodingMap)
             {
-                Base64Helper.EncodeTwoOptionallyPadOne(twoBytes, dest, ref encodingMap);
-                dest[3] = (ushort)EncodingPad;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Base64Helper.EncodeTwoOptionallyPadOne(twoBytes, dest, ref encodingMap);
+                    dest[3] = (ushort)EncodingPad;
+                }
             }
 
 #if NET
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public unsafe void StoreVector512ToDestination(ushort* dest, ushort* destStart, int destLength, Vector512<byte> str)
             {
-                AssertWrite<Vector512<short>>(dest, destStart, destLength);
-                (Vector512<ushort> utf16LowVector, Vector512<ushort> utf16HighVector) = Vector512.Widen(str);
-                utf16LowVector.Store(dest);
-                utf16HighVector.Store(dest + 32);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertWrite<Vector512<short>>(dest, destStart, destLength);
+                    (Vector512<ushort> utf16LowVector, Vector512<ushort> utf16HighVector) = Vector512.Widen(str);
+                    utf16LowVector.Store(dest);
+                    utf16HighVector.Store(dest + 32);
+                }
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public unsafe void StoreVector256ToDestination(ushort* dest, ushort* destStart, int destLength, Vector256<byte> str)
             {
-                AssertWrite<Vector256<short>>(dest, destStart, destLength);
-                (Vector256<ushort> utf16LowVector, Vector256<ushort> utf16HighVector) = Vector256.Widen(str);
-                utf16LowVector.Store(dest);
-                utf16HighVector.Store(dest + 16);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertWrite<Vector256<short>>(dest, destStart, destLength);
+                    (Vector256<ushort> utf16LowVector, Vector256<ushort> utf16HighVector) = Vector256.Widen(str);
+                    utf16LowVector.Store(dest);
+                    utf16HighVector.Store(dest + 16);
+                }
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public unsafe void StoreVector128ToDestination(ushort* dest, ushort* destStart, int destLength, Vector128<byte> str)
             {
-                AssertWrite<Vector128<short>>(dest, destStart, destLength);
-                (Vector128<ushort> utf16LowVector, Vector128<ushort> utf16HighVector) = Vector128.Widen(str);
-                utf16LowVector.Store(dest);
-                utf16HighVector.Store(dest + 8);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertWrite<Vector128<short>>(dest, destStart, destLength);
+                    (Vector128<ushort> utf16LowVector, Vector128<ushort> utf16HighVector) = Vector128.Widen(str);
+                    utf16LowVector.Store(dest);
+                    utf16HighVector.Store(dest + 8);
+                }
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -884,22 +1052,37 @@ namespace System.Buffers.Text
             public unsafe void StoreArmVector128x4ToDestination(ushort* dest, ushort* destStart, int destLength,
                 Vector128<byte> res1, Vector128<byte> res2, Vector128<byte> res3, Vector128<byte> res4)
             {
-                AssertWrite<Vector128<short>>(dest, destStart, destLength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertWrite<Vector128<short>>(dest, destStart, destLength);
+                }
                 (Vector128<ushort> utf16LowVector1, Vector128<ushort> utf16HighVector1) = Vector128.Widen(res1);
                 (Vector128<ushort> utf16LowVector2, Vector128<ushort> utf16HighVector2) = Vector128.Widen(res2);
                 (Vector128<ushort> utf16LowVector3, Vector128<ushort> utf16HighVector3) = Vector128.Widen(res3);
                 (Vector128<ushort> utf16LowVector4, Vector128<ushort> utf16HighVector4) = Vector128.Widen(res4);
-                AdvSimd.Arm64.StoreVectorAndZip(dest, (utf16LowVector1, utf16LowVector2, utf16LowVector3, utf16LowVector4));
-                AdvSimd.Arm64.StoreVectorAndZip(dest + 32, (utf16HighVector1, utf16HighVector2, utf16HighVector3, utf16HighVector4));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AdvSimd.Arm64.StoreVectorAndZip(dest, (utf16LowVector1, utf16LowVector2, utf16LowVector3, utf16LowVector4));
+                    AdvSimd.Arm64.StoreVectorAndZip(dest + 32, (utf16HighVector1, utf16HighVector2, utf16HighVector3, utf16HighVector4));
+                }
             }
 #endif // NET
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public unsafe void EncodeThreeAndWrite(byte* threeBytes, ushort* destination, ref byte encodingMap)
             {
-                uint t0 = threeBytes[0];
-                uint t1 = threeBytes[1];
-                uint t2 = threeBytes[2];
+                uint t0;
+                uint t1;
+                uint t2;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    t0 = threeBytes[0];
+                    t1 = threeBytes[1];
+                    t2 = threeBytes[2];
+                }
 
                 uint i = (t0 << 16) | (t1 << 8) | t2;
 
@@ -918,7 +1101,11 @@ namespace System.Buffers.Text
                     result = (i0 << 48) | (i1 << 32) | (i2 << 16) | i3;
                 }
 
-                Unsafe.WriteUnaligned(destination, result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Unsafe.WriteUnaligned(destination, result);
+                }
             }
         }
     }

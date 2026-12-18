@@ -20,17 +20,23 @@ namespace System
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Variant_ConvertValueTypeToRecord")]
-        private static partial void ConvertValueTypeToRecord(ObjectHandleOnStack obj, out ComVariant pOle);
+        private static unsafe partial void ConvertValueTypeToRecord(ObjectHandleOnStack obj, out ComVariant pOle);
 
         internal static ComVariant GetIUnknownOrIDispatchFromObject(object? obj)
         {
-            IntPtr pUnk = GetIUnknownOrIDispatchForObject(ObjectHandleOnStack.Create(ref obj), out bool isIDispatch);
+            bool isIDispatch;
+            IntPtr pUnk;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pUnk = GetIUnknownOrIDispatchForObject(ObjectHandleOnStack.Create(ref obj), out isIDispatch);
+            }
             return ComVariant.CreateRaw(isIDispatch ? VarEnum.VT_DISPATCH : VarEnum.VT_UNKNOWN, pUnk);
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_GetIUnknownOrIDispatchForObject")]
-        private static partial IntPtr GetIUnknownOrIDispatchForObject(ObjectHandleOnStack o, [MarshalAs(UnmanagedType.Bool)] out bool isIDispatch);
+        private static unsafe partial IntPtr GetIUnknownOrIDispatchForObject(ObjectHandleOnStack o, [MarshalAs(UnmanagedType.Bool)] out bool isIDispatch);
 
         private static object? GetObjectFromIUnknown(IntPtr pUnk)
         {
@@ -172,7 +178,11 @@ namespace System
                 // Enums handled by IConvertible case
 
                 case ValueType:
-                    ConvertValueTypeToRecord(ObjectHandleOnStack.Create(ref o), out pOle);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ConvertValueTypeToRecord(ObjectHandleOnStack.Create(ref o), out pOle);
+                    }
                     break;
 
                 // SafeHandle's or CriticalHandle's cannot be stored in VARIANT's.
@@ -199,16 +209,24 @@ namespace System
         {
             try
             {
-                MarshalHelperConvertObjectToVariant(*pObject, out *pOle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MarshalHelperConvertObjectToVariant(*pObject, out *pOle);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
         // Helper code for marshaling VARIANTS to managed objects
-        internal static unsafe object? MarshalHelperConvertVariantToObject(ref readonly ComVariant pOle)
+        internal static object? MarshalHelperConvertVariantToObject(ref readonly ComVariant pOle)
         {
             // Invalid and common types are handled at native side
             Debug.Assert((pOle.VarType & VarEnum.VT_ARRAY) == 0, "Array should be handled at native side.");
@@ -221,66 +239,115 @@ namespace System
                     return pOle.As<int>();
                 case VarEnum.VT_BYREF | VarEnum.VT_I4:
                 case VarEnum.VT_BYREF | VarEnum.VT_INT:
-                    return *(int*)pOle.GetRawDataRef<IntPtr>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(int*)pOle.GetRawDataRef<IntPtr>();
+                    }
 
                 case VarEnum.VT_UI4:
                 case VarEnum.VT_UINT:
                     return pOle.As<uint>();
                 case VarEnum.VT_BYREF | VarEnum.VT_UI4:
                 case VarEnum.VT_BYREF | VarEnum.VT_UINT:
-                    return *(uint*)pOle.GetRawDataRef<IntPtr>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(uint*)pOle.GetRawDataRef<IntPtr>();
+                    }
 
                 case VarEnum.VT_I1:
                     return pOle.As<sbyte>();
                 case VarEnum.VT_BYREF | VarEnum.VT_I1:
-                    return *(sbyte*)pOle.GetRawDataRef<IntPtr>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(sbyte*)pOle.GetRawDataRef<IntPtr>();
+                    }
 
                 case VarEnum.VT_UI1:
                     return pOle.As<byte>();
                 case VarEnum.VT_BYREF | VarEnum.VT_UI1:
-                    return *(byte*)pOle.GetRawDataRef<IntPtr>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(byte*)pOle.GetRawDataRef<IntPtr>();
+                    }
 
                 case VarEnum.VT_I2:
                     return pOle.As<short>();
                 case VarEnum.VT_BYREF | VarEnum.VT_I2:
-                    return *(short*)pOle.GetRawDataRef<IntPtr>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(short*)pOle.GetRawDataRef<IntPtr>();
+                    }
 
                 case VarEnum.VT_UI2:
                     return pOle.As<ushort>();
                 case VarEnum.VT_BYREF | VarEnum.VT_UI2:
-                    return *(ushort*)pOle.GetRawDataRef<IntPtr>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(ushort*)pOle.GetRawDataRef<IntPtr>();
+                    }
 
                 case VarEnum.VT_I8:
                     return pOle.As<long>();
                 case VarEnum.VT_BYREF | VarEnum.VT_I8:
-                    return *(long*)pOle.GetRawDataRef<IntPtr>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(long*)pOle.GetRawDataRef<IntPtr>();
+                    }
 
                 case VarEnum.VT_UI8:
                     return pOle.As<ulong>();
                 case VarEnum.VT_BYREF | VarEnum.VT_UI8:
-                    return *(ulong*)pOle.GetRawDataRef<IntPtr>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(ulong*)pOle.GetRawDataRef<IntPtr>();
+                    }
 
                 case VarEnum.VT_R4:
                     return pOle.As<float>();
                 case VarEnum.VT_BYREF | VarEnum.VT_R4:
-                    return *(float*)pOle.GetRawDataRef<IntPtr>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(float*)pOle.GetRawDataRef<IntPtr>();
+                    }
 
                 case VarEnum.VT_R8:
                     return pOle.As<double>();
                 case VarEnum.VT_BYREF | VarEnum.VT_R8:
-                    return *(double*)pOle.GetRawDataRef<IntPtr>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(double*)pOle.GetRawDataRef<IntPtr>();
+                    }
 
                 case VarEnum.VT_BOOL:
                     return pOle.As<bool>();
                 case VarEnum.VT_BYREF | VarEnum.VT_BOOL:
                     // VARIANT_BOOL is 2 bytes
-                    return *(short*)pOle.GetRawDataRef<IntPtr>() != 0;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(short*)pOle.GetRawDataRef<IntPtr>() != 0;
+                    }
 
                 case VarEnum.VT_BSTR:
                     return pOle.As<string>();
 
                 case VarEnum.VT_BYREF | VarEnum.VT_BSTR:
-                    IntPtr bstr = *(IntPtr*)pOle.GetRawDataRef<IntPtr>();
+                    IntPtr bstr;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        bstr = *(IntPtr*)pOle.GetRawDataRef<IntPtr>();
+                    }
                     return bstr == IntPtr.Zero ? null : Marshal.PtrToStringBSTR(bstr);
 
                 case VarEnum.VT_EMPTY:
@@ -300,30 +367,51 @@ namespace System
                 case VarEnum.VT_DATE:
                     return pOle.As<DateTime>();
                 case VarEnum.VT_BYREF | VarEnum.VT_DATE:
-                    return DateTime.FromOADate(*(double*)pOle.GetRawDataRef<IntPtr>());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return DateTime.FromOADate(*(double*)pOle.GetRawDataRef<IntPtr>());
+                    }
 
                 case VarEnum.VT_DECIMAL:
                     return pOle.As<decimal>();
                 case VarEnum.VT_BYREF | VarEnum.VT_DECIMAL:
-                    return *(decimal*)pOle.GetRawDataRef<IntPtr>();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(decimal*)pOle.GetRawDataRef<IntPtr>();
+                    }
 
                 case VarEnum.VT_CY:
                     return decimal.FromOACurrency(pOle.GetRawDataRef<long>());
                 case VarEnum.VT_BYREF | VarEnum.VT_CY:
-                    return decimal.FromOACurrency(*(long*)pOle.GetRawDataRef<IntPtr>());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return decimal.FromOACurrency(*(long*)pOle.GetRawDataRef<IntPtr>());
+                    }
 
                 case VarEnum.VT_UNKNOWN:
                 case VarEnum.VT_DISPATCH:
                     return GetObjectFromIUnknown(pOle.GetRawDataRef<IntPtr>());
                 case VarEnum.VT_BYREF | VarEnum.VT_UNKNOWN:
                 case VarEnum.VT_BYREF | VarEnum.VT_DISPATCH:
-                    return GetObjectFromIUnknown(*(IntPtr*)pOle.GetRawDataRef<IntPtr>());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return GetObjectFromIUnknown(*(IntPtr*)pOle.GetRawDataRef<IntPtr>());
+                    }
 
                 case VarEnum.VT_ERROR:
                     int error = pOle.GetRawDataRef<int>();
                     return error == HResults.DISP_E_PARAMNOTFOUND ? Missing.Value : error;
                 case VarEnum.VT_BYREF | VarEnum.VT_ERROR:
-                    int refError = *(int*)pOle.GetRawDataRef<IntPtr>();
+                    int refError;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        refError = *(int*)pOle.GetRawDataRef<IntPtr>();
+                    }
                     return refError == HResults.DISP_E_PARAMNOTFOUND ? Missing.Value : refError;
 
                 case VarEnum.VT_VOID:
@@ -340,11 +428,19 @@ namespace System
         {
             try
             {
-                *pResult = MarshalHelperConvertVariantToObject(in *pOle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = MarshalHelperConvertVariantToObject(in *pOle);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -430,11 +526,19 @@ namespace System
         {
             try
             {
-                MarshalHelperCastVariant(*pValue!, vt, out *pOle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MarshalHelperCastVariant(*pValue!, vt, out *pOle);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
     }

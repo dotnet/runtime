@@ -8,21 +8,36 @@ internal interface IMonotonicClockImports {
 
     internal static unsafe ulong Now()
     {
-        var result =  MonotonicClockImportsInterop.NowWasmInterop.wasmImportNow();
+        long result;
+        // SAFETY: To be audited
+        unsafe
+        {
+            result =  MonotonicClockImportsInterop.NowWasmInterop.wasmImportNow();
+        }
         return unchecked((ulong)(result));
 
     }
 
     internal static unsafe ulong Resolution()
     {
-        var result =  MonotonicClockImportsInterop.ResolutionWasmInterop.wasmImportResolution();
+        long result;
+        // SAFETY: To be audited
+        unsafe
+        {
+            result =  MonotonicClockImportsInterop.ResolutionWasmInterop.wasmImportResolution();
+        }
         return unchecked((ulong)(result));
 
     }
 
     internal static unsafe global::WasiPollWorld.wit.Imports.wasi.io.v0_2_8.IPollImports.Pollable SubscribeInstant(ulong when)
     {
-        var result =  MonotonicClockImportsInterop.SubscribeInstantWasmInterop.wasmImportSubscribeInstant(unchecked((long)(when)));
+        int result;
+        // SAFETY: To be audited
+        unsafe
+        {
+            result =  MonotonicClockImportsInterop.SubscribeInstantWasmInterop.wasmImportSubscribeInstant(unchecked((long)(when)));
+        }
         var resource = new global::WasiPollWorld.wit.Imports.wasi.io.v0_2_8.IPollImports.Pollable(new global::WasiPollWorld.wit.Imports.wasi.io.v0_2_8.IPollImports.Pollable.THandle(result));
         return resource;
 
@@ -30,7 +45,12 @@ internal interface IMonotonicClockImports {
 
     internal static unsafe global::WasiPollWorld.wit.Imports.wasi.io.v0_2_8.IPollImports.Pollable SubscribeDuration(ulong when)
     {
-        var result =  MonotonicClockImportsInterop.SubscribeDurationWasmInterop.wasmImportSubscribeDuration(unchecked((long)(when)));
+        int result;
+        // SAFETY: To be audited
+        unsafe
+        {
+            result =  MonotonicClockImportsInterop.SubscribeDurationWasmInterop.wasmImportSubscribeDuration(unchecked((long)(when)));
+        }
         var resource = new global::WasiPollWorld.wit.Imports.wasi.io.v0_2_8.IPollImports.Pollable(new global::WasiPollWorld.wit.Imports.wasi.io.v0_2_8.IPollImports.Pollable.THandle(result));
         return resource;
 

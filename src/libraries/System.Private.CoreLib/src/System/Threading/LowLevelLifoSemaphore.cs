@@ -307,7 +307,11 @@ namespace System.Threading
                 // result in woken thread preempting already working threads.
                 // GetCurrentThread() returns a pseudo-handle (-2) that is valid
                 // only on the calling thread and does not need to be closed.
-                Interop.Kernel32.SetThreadPriorityBoost(Interop.Kernel32.GetCurrentThread(), bDisablePriorityBoost: true);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Kernel32.SetThreadPriorityBoost(Interop.Kernel32.GetCurrentThread(), bDisablePriorityBoost: true);
+                }
 #endif
 
                 try
@@ -331,7 +335,11 @@ namespace System.Threading
                 {
 #if TARGET_WINDOWS
                     // restore the default.
-                    Interop.Kernel32.SetThreadPriorityBoost(Interop.Kernel32.GetCurrentThread(), bDisablePriorityBoost: false);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Kernel32.SetThreadPriorityBoost(Interop.Kernel32.GetCurrentThread(), bDisablePriorityBoost: false);
+                    }
 #endif
                 }
             }

@@ -11,25 +11,36 @@ namespace System
     public static partial class AppContext
     {
         // Reading these slots must not trigger AppContext's static constructor.
-        private static unsafe class ExceptionCallbacks
+        private static class ExceptionCallbacks
         {
-            internal static volatile delegate*<object, void> s_firstChanceException;
-            internal static volatile delegate*<object, void> s_unhandledException;
+            internal static volatile unsafe delegate*<object, void> s_firstChanceException;
+            internal static volatile unsafe delegate*<object, void> s_unhandledException;
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern unsafe uint GetKnobValues(out byte** keyArray, out byte** valueArray);
 
-        private static unsafe Dictionary<string, object?> InitializeDataStore()
+        private static Dictionary<string, object?> InitializeDataStore()
         {
-            uint count = GetKnobValues(out byte** keys, out byte** values);
+            byte** keys;
+            byte** values;
+            uint count;
+            // SAFETY: To be audited
+            unsafe
+            {
+                count = GetKnobValues(out keys, out values);
+            }
 
             var dataStore = new Dictionary<string, object?>((int)count);
             for (int i = 0; i < count; i++)
             {
-                dataStore.Add(
-                    Encoding.UTF8.GetString(keys[i], string.strlen(keys[i])),
-                    Encoding.UTF8.GetString(values[i], string.strlen(values[i])));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dataStore.Add(
+                        Encoding.UTF8.GetString(keys[i], string.strlen(keys[i])),
+                        Encoding.UTF8.GetString(values[i], string.strlen(values[i])));
+                }
             }
 
             return dataStore;
@@ -37,6 +48,7 @@ namespace System
 
         static partial void SetFirstChanceExceptionHandler()
         {
+            // SAFETY: To be audited
             unsafe
             {
                 ExceptionCallbacks.s_firstChanceException = &Callback;
@@ -47,6 +59,7 @@ namespace System
 
         static partial void SetUnhandledExceptionHandler()
         {
+            // SAFETY: To be audited
             unsafe
             {
                 ExceptionCallbacks.s_unhandledException = &OnUnhandledExceptionCore;
@@ -54,21 +67,43 @@ namespace System
         }
 
         [RuntimeExport("OnFirstChanceException")]
-        internal static unsafe void OnFirstChanceException(object e)
+        internal static void OnFirstChanceException(object e)
         {
-            delegate*<object, void> callback = ExceptionCallbacks.s_firstChanceException;
+            delegate*<object, void> callback;
+            // SAFETY: To be audited
+            unsafe
+            {
+                callback = ExceptionCallbacks.s_firstChanceException;
+            }
             if (callback != null)
-                callback(e);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    callback(e);
+                }
+            }
         }
 
         [RuntimeExport("OnUnhandledException")]
-        internal static unsafe void OnUnhandledException(object e)
+        internal static void OnUnhandledException(object e)
         {
             RuntimeExceptionHelpers.SerializeCrashInfo(RhFailFastReason.UnhandledException, (e as Exception)?.Message, e as Exception);
 
-            delegate*<object, void> callback = ExceptionCallbacks.s_unhandledException;
+            delegate*<object, void> callback;
+            // SAFETY: To be audited
+            unsafe
+            {
+                callback = ExceptionCallbacks.s_unhandledException;
+            }
             if (callback != null)
-                callback(e);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    callback(e);
+                }
+            }
         }
     }
 }

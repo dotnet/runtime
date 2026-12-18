@@ -12,7 +12,11 @@ namespace Internal
         [MethodImplAttribute(MethodImplOptions.NoInlining)]
         public static void Write(string s)
         {
-            WriteCore(Interop.Kernel32.GetStdHandle(Interop.Kernel32.HandleTypes.STD_OUTPUT_HANDLE), s);
+            // SAFETY: To be audited
+            unsafe
+            {
+                WriteCore(Interop.Kernel32.GetStdHandle(Interop.Kernel32.HandleTypes.STD_OUTPUT_HANDLE), s);
+            }
         }
 
         public static partial class Error
@@ -20,11 +24,15 @@ namespace Internal
             [MethodImplAttribute(MethodImplOptions.NoInlining)]
             public static void Write(string s)
             {
-                WriteCore(Interop.Kernel32.GetStdHandle(Interop.Kernel32.HandleTypes.STD_ERROR_HANDLE), s);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    WriteCore(Interop.Kernel32.GetStdHandle(Interop.Kernel32.HandleTypes.STD_ERROR_HANDLE), s);
+                }
             }
         }
 
-        private static unsafe void WriteCore(IntPtr handle, string s)
+        private static void WriteCore(IntPtr handle, string s)
         {
             int bufferSize = checked(s.Length * 4);
             Span<byte> bytes = (uint)bufferSize < 1024 ? stackalloc byte[bufferSize] : new byte[bufferSize];
@@ -33,14 +41,22 @@ namespace Internal
             fixed (char* pChars = s)
             fixed (byte* pBytes = bytes)
             {
-                cbytes = Interop.Kernel32.WideCharToMultiByte(
-                    Interop.Kernel32.GetConsoleOutputCP(),
-                    0, pChars, s.Length, pBytes, bytes.Length, null, null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    cbytes = Interop.Kernel32.WideCharToMultiByte(
+                        Interop.Kernel32.GetConsoleOutputCP(),
+                        0, pChars, s.Length, pBytes, bytes.Length, null, null);
+                }
             }
 
             fixed (byte* pBytes = bytes)
             {
-                Interop.Kernel32.WriteFile(handle, pBytes, cbytes, out _, IntPtr.Zero);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Kernel32.WriteFile(handle, pBytes, cbytes, out _, IntPtr.Zero);
+                }
             }
         }
     }

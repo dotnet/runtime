@@ -24,12 +24,17 @@ namespace System
         private static extern unsafe string FastAllocateString(MethodTable *pMT, nint length);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static unsafe string FastAllocateString(nint length)
+        internal static string FastAllocateString(nint length)
         {
             // We allocate one extra char as an interop convenience so that our strings are null-
             // terminated, however, we don't pass the extra +1 to the string allocation because the base
             // size of this object includes the _firstChar field.
-            string newStr = FastAllocateString(MethodTable.Of<string>(), length);
+            string newStr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                newStr = FastAllocateString(MethodTable.Of<string>(), length);
+            }
             Debug.Assert(newStr._stringLength == length);
             return newStr;
         }

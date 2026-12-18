@@ -11,7 +11,7 @@ using EETypeElementType = Internal.Runtime.EETypeElementType;
 
 namespace System
 {
-    internal static unsafe class InvokeUtils
+    internal static class InvokeUtils
     {
         //
         // Various reflection scenarios (Array.SetValue(), reflection Invoke, delegate DynamicInvoke and FieldInfo.Set()) perform
@@ -40,57 +40,86 @@ namespace System
             SetFieldDirect,      // Throws ArgumentException - other than that, like DynamicInvoke except that enums and integers cannot be intermingled, and null cannot substitute for default(valuetype).
         }
 
-        internal static object? CheckArgument(object? srcObject, MethodTable* dstEEType, CheckArgumentSemantics semantics, BinderBundle? binderBundle)
+        internal static unsafe object? CheckArgument(object? srcObject, MethodTable* dstEEType, CheckArgumentSemantics semantics, BinderBundle? binderBundle)
         {
-            return CheckArgument(srcObject, dstEEType, semantics, binderBundle, out _);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CheckArgument(srcObject, dstEEType, semantics, binderBundle, out _);
+            }
         }
 
-        internal static object? CheckArgument(object? srcObject, MethodTable* dstEEType, CheckArgumentSemantics semantics, BinderBundle? binderBundle, out bool copyBack)
+        internal static unsafe object? CheckArgument(object? srcObject, MethodTable* dstEEType, CheckArgumentSemantics semantics, BinderBundle? binderBundle, out bool copyBack)
         {
             copyBack = false;
 
             // Methods with ByRefLike types in signatures should be filtered out earlier
-            Debug.Assert(!dstEEType->IsByRefLike);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(!dstEEType->IsByRefLike);
+            }
 
             if (srcObject == null)
             {
                 // null -> default(T)
-                if (dstEEType->IsPointer)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return default(IntPtr);
-                }
-                else if (dstEEType->IsValueType && !dstEEType->IsNullable)
-                {
-                    if (semantics == CheckArgumentSemantics.SetFieldDirect)
-                        throw CreateChangeTypeException(MethodTable.Of<object>(), dstEEType, semantics);
-                    return Runtime.RuntimeImports.RhNewObject(dstEEType);
-                }
-                else
-                {
-                    return null;
+                    if (dstEEType->IsPointer)
+                    {
+                        return default(IntPtr);
+                    }
+                    else if (dstEEType->IsValueType && !dstEEType->IsNullable)
+                    {
+                        if (semantics == CheckArgumentSemantics.SetFieldDirect)
+                            throw CreateChangeTypeException(MethodTable.Of<object>(), dstEEType, semantics);
+                        return Runtime.RuntimeImports.RhNewObject(dstEEType);
+                    }
+                    else
+                    {
+                        return null;
+                    }
                 }
             }
             else
             {
-                if (IsArgumentAssignable(srcObject, dstEEType))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return srcObject;
+                    if (IsArgumentAssignable(srcObject, dstEEType))
+                    {
+                        return srcObject;
+                    }
                 }
 
-                return CheckArgumentConversions(srcObject, dstEEType, semantics, binderBundle, out copyBack);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return CheckArgumentConversions(srcObject, dstEEType, semantics, binderBundle, out copyBack);
+                }
             }
         }
 
-        internal static object? CheckArgumentConversions(object srcObject, MethodTable* dstEEType, CheckArgumentSemantics semantics, BinderBundle? binderBundle)
+        internal static unsafe object? CheckArgumentConversions(object srcObject, MethodTable* dstEEType, CheckArgumentSemantics semantics, BinderBundle? binderBundle)
         {
-            return CheckArgumentConversions(srcObject, dstEEType, semantics, binderBundle, out _);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CheckArgumentConversions(srcObject, dstEEType, semantics, binderBundle, out _);
+            }
         }
 
-        internal static object? CheckArgumentConversions(object srcObject, MethodTable* dstEEType, CheckArgumentSemantics semantics, BinderBundle? binderBundle, out bool copyBack)
+        internal static unsafe object? CheckArgumentConversions(object srcObject, MethodTable* dstEEType, CheckArgumentSemantics semantics, BinderBundle? binderBundle, out bool copyBack)
         {
             object? dstObject;
             copyBack = false;
-            Exception exception = ConvertOrWidenPrimitivesEnumsAndPointersIfPossible(srcObject, dstEEType, semantics, out dstObject);
+            Exception exception;
+            // SAFETY: To be audited
+            unsafe
+            {
+                exception = ConvertOrWidenPrimitivesEnumsAndPointersIfPossible(srcObject, dstEEType, semantics, out dstObject);
+            }
             if (exception == null)
                 return dstObject;
 
@@ -98,70 +127,105 @@ namespace System
                 throw exception;
 
             // Our normal coercion rules could not convert the passed in argument but we were supplied a custom binder. See if it can do it.
-            Type exactDstType = Type.GetTypeFromHandle(new RuntimeTypeHandle(dstEEType))!;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Type exactDstType = Type.GetTypeFromHandle(new RuntimeTypeHandle(dstEEType))!;
 
-            srcObject = binderBundle.ChangeType(srcObject, exactDstType);
-            copyBack = srcObject is not null && IsArgumentAssignable(srcObject, dstEEType);
+                srcObject = binderBundle.ChangeType(srcObject, exactDstType);
+                copyBack = srcObject is not null && IsArgumentAssignable(srcObject, dstEEType);
 
-            // For compat with desktop, the result of the binder call gets processed through the default rules again.
-            return CheckArgument(srcObject, dstEEType, semantics, binderBundle: null);
+                // For compat with desktop, the result of the binder call gets processed through the default rules again.
+                return CheckArgument(srcObject, dstEEType, semantics, binderBundle: null);
+            }
         }
 
-        private static bool IsArgumentAssignable(object srcObject, MethodTable* dstEEType)
+        private static unsafe bool IsArgumentAssignable(object srcObject, MethodTable* dstEEType)
         {
-            MethodTable* srcEEType = srcObject.GetMethodTable();
-            return srcEEType == dstEEType ||
-                RuntimeImports.AreTypesAssignable(srcEEType, dstEEType) ||
-                (dstEEType->IsInterface && srcObject is Runtime.InteropServices.IDynamicInterfaceCastable castable
-                    && castable.IsInterfaceImplemented(new RuntimeTypeHandle(dstEEType), throwIfNotImplemented: false));
+            // SAFETY: To be audited
+            unsafe
+            {
+                MethodTable* srcEEType = srcObject.GetMethodTable();
+                return srcEEType == dstEEType ||
+                    RuntimeImports.AreTypesAssignable(srcEEType, dstEEType) ||
+                    (dstEEType->IsInterface && srcObject is Runtime.InteropServices.IDynamicInterfaceCastable castable
+                        && castable.IsInterfaceImplemented(new RuntimeTypeHandle(dstEEType), throwIfNotImplemented: false));
+            }
         }
 
         // Special coersion rules for primitives, enums and pointer.
-        private static Exception ConvertOrWidenPrimitivesEnumsAndPointersIfPossible(object srcObject, MethodTable* dstEEType, CheckArgumentSemantics semantics, out object? dstObject)
+        private static unsafe Exception ConvertOrWidenPrimitivesEnumsAndPointersIfPossible(object srcObject, MethodTable* dstEEType, CheckArgumentSemantics semantics, out object? dstObject)
         {
-            MethodTable* srcEEType = srcObject.GetMethodTable();
-
-            if (semantics == CheckArgumentSemantics.SetFieldDirect && (srcEEType->IsEnum || dstEEType->IsEnum))
+            MethodTable* srcEEType;
+            // SAFETY: To be audited
+            unsafe
             {
-                dstObject = null;
-                return CreateChangeTypeException(srcEEType, dstEEType, semantics);
-            }
+                srcEEType = srcObject.GetMethodTable();
 
-            if (dstEEType->IsPointer || dstEEType->IsFunctionPointer)
-            {
-                Exception exception = ConvertPointerIfPossible(srcObject, dstEEType, semantics, out object dstPtr);
-                if (exception != null)
+                if (semantics == CheckArgumentSemantics.SetFieldDirect && (srcEEType->IsEnum || dstEEType->IsEnum))
                 {
                     dstObject = null;
-                    return exception;
+                    return CreateChangeTypeException(srcEEType, dstEEType, semantics);
                 }
-                dstObject = dstPtr;
-                return null;
             }
 
-            if (!(srcEEType->IsPrimitive && dstEEType->IsPrimitive))
+            // SAFETY: To be audited
+            unsafe
             {
-                dstObject = null;
-                return CreateChangeTypeException(srcEEType, dstEEType, semantics);
+                if (dstEEType->IsPointer || dstEEType->IsFunctionPointer)
+                {
+                    Exception exception = ConvertPointerIfPossible(srcObject, dstEEType, semantics, out object dstPtr);
+                    if (exception != null)
+                    {
+                        dstObject = null;
+                        return exception;
+                    }
+                    dstObject = dstPtr;
+                    return null;
+                }
             }
 
-            EETypeElementType dstElementType = dstEEType->ElementType;
-            EETypeElementType srcElementType = srcEEType->ElementType;
+
+            EETypeElementType dstElementType;
+            EETypeElementType srcElementType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!(srcEEType->IsPrimitive && dstEEType->IsPrimitive))
+                {
+                    dstObject = null;
+                    return CreateChangeTypeException(srcEEType, dstEEType, semantics);
+                }
+                dstElementType = dstEEType->ElementType;
+                srcElementType = srcEEType->ElementType;
+            }
 
             if (dstElementType == srcElementType)
             {
                 // Rebox the value if the EETypeElementTypes match
-                dstObject = RuntimeExports.RhBox(dstEEType, ref srcObject.GetRawData());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dstObject = RuntimeExports.RhBox(dstEEType, ref srcObject.GetRawData());
+                }
             }
             else
             {
                 if (!CanPrimitiveWiden(dstElementType, srcElementType))
                 {
                     dstObject = null;
-                    return CreateChangeTypeArgumentException(srcEEType, dstEEType);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return CreateChangeTypeArgumentException(srcEEType, dstEEType);
+                    }
                 }
 
-                dstObject = RuntimeImports.RhNewObject(dstEEType);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dstObject = RuntimeImports.RhNewObject(dstEEType);
+                }
                 PrimitiveWiden(ref srcObject.GetRawData(), ref dstObject.GetRawData(), srcElementType, dstElementType);
             }
             return null;
@@ -390,7 +454,7 @@ namespace System
             return (primitiveAttributes[(int)srcType & 0xF] & mask) != 0;
         }
 
-        private static Exception ConvertPointerIfPossible(object srcObject, MethodTable* dstEEType, CheckArgumentSemantics semantics, out object dstPtr)
+        private static unsafe Exception ConvertPointerIfPossible(object srcObject, MethodTable* dstEEType, CheckArgumentSemantics semantics, out object dstPtr)
         {
             if (srcObject is IntPtr or UIntPtr)
             {
@@ -400,24 +464,36 @@ namespace System
 
             if (srcObject is Pointer srcPointer)
             {
-                if (dstEEType == typeof(void*).TypeHandle.ToMethodTable() || RuntimeImports.AreTypesAssignable(pSourceType: srcPointer.PointerType.TypeHandle.ToMethodTable(), pTargetType: dstEEType))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    dstPtr = (IntPtr)srcPointer.Value;
-                    return null;
+                    if (dstEEType == typeof(void*).TypeHandle.ToMethodTable() || RuntimeImports.AreTypesAssignable(pSourceType: srcPointer.PointerType.TypeHandle.ToMethodTable(), pTargetType: dstEEType))
+                    {
+                        dstPtr = (IntPtr)srcPointer.Value;
+                        return null;
+                    }
                 }
             }
 
             dstPtr = null;
-            return CreateChangeTypeException(srcObject.GetMethodTable(), dstEEType, semantics);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateChangeTypeException(srcObject.GetMethodTable(), dstEEType, semantics);
+            }
         }
 
-        private static Exception CreateChangeTypeException(MethodTable* srcEEType, MethodTable* dstEEType, CheckArgumentSemantics semantics)
+        private static unsafe Exception CreateChangeTypeException(MethodTable* srcEEType, MethodTable* dstEEType, CheckArgumentSemantics semantics)
         {
             switch (semantics)
             {
                 case CheckArgumentSemantics.DynamicInvoke:
                 case CheckArgumentSemantics.SetFieldDirect:
-                    return CreateChangeTypeArgumentException(srcEEType, dstEEType);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return CreateChangeTypeArgumentException(srcEEType, dstEEType);
+                    }
                 case CheckArgumentSemantics.ArraySet:
                     return CreateChangeTypeInvalidCastException();
                 default:
@@ -426,12 +502,16 @@ namespace System
             }
         }
 
-        internal static ArgumentException CreateChangeTypeArgumentException(MethodTable* srcEEType, MethodTable* dstEEType, bool destinationIsByRef = false)
+        internal static unsafe ArgumentException CreateChangeTypeArgumentException(MethodTable* srcEEType, MethodTable* dstEEType, bool destinationIsByRef = false)
         {
-            object? destinationTypeName = Type.GetTypeFromHandle(new RuntimeTypeHandle(dstEEType));
-            if (destinationIsByRef)
-                destinationTypeName += "&";
-            return new ArgumentException(SR.Format(SR.Arg_ObjObjEx, Type.GetTypeFromHandle(new RuntimeTypeHandle(srcEEType)), destinationTypeName));
+            // SAFETY: To be audited
+            unsafe
+            {
+                object? destinationTypeName = Type.GetTypeFromHandle(new RuntimeTypeHandle(dstEEType));
+                if (destinationIsByRef)
+                    destinationTypeName += "&";
+                return new ArgumentException(SR.Format(SR.Arg_ObjObjEx, Type.GetTypeFromHandle(new RuntimeTypeHandle(srcEEType)), destinationTypeName));
+            }
         }
 
         private static InvalidCastException CreateChangeTypeInvalidCastException()

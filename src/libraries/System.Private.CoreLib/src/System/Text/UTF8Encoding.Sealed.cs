@@ -52,7 +52,7 @@ namespace System.Text
                 }
             }
 
-            private unsafe byte[] GetBytesForSmallInput(string s)
+            private byte[] GetBytesForSmallInput(string s)
             {
                 Debug.Assert(s != null);
                 Debug.Assert(s.Length <= MaxSmallInputElementCount);
@@ -64,11 +64,19 @@ namespace System.Text
 
                 fixed (char* pSource = s)
                 {
-                    bytesWritten = GetBytesCommon(pSource, sourceLength, pDestination, MaxSmallInputElementCount * MaxUtf8BytesPerChar);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        bytesWritten = GetBytesCommon(pSource, sourceLength, pDestination, MaxSmallInputElementCount * MaxUtf8BytesPerChar);
+                    }
                     Debug.Assert(0 <= bytesWritten && bytesWritten <= s.Length * MaxUtf8BytesPerChar);
                 }
 
-                return new Span<byte>(ref *pDestination, bytesWritten).ToArray(); // this overload of Span ctor doesn't validate length
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new Span<byte>(ref *pDestination, bytesWritten).ToArray(); // this overload of Span ctor doesn't validate length
+                }
             }
 
             public override int GetMaxByteCount(int charCount)
@@ -130,7 +138,7 @@ namespace System.Text
                 }
             }
 
-            private unsafe string GetStringForSmallInput(byte[] bytes)
+            private string GetStringForSmallInput(byte[] bytes)
             {
                 Debug.Assert(bytes != null);
                 Debug.Assert(bytes.Length <= MaxSmallInputElementCount);
@@ -142,11 +150,19 @@ namespace System.Text
 
                 fixed (byte* pSource = bytes)
                 {
-                    charsWritten = GetCharsCommon(pSource, sourceLength, pDestination, MaxSmallInputElementCount);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        charsWritten = GetCharsCommon(pSource, sourceLength, pDestination, MaxSmallInputElementCount);
+                    }
                     Debug.Assert(0 <= charsWritten && charsWritten <= sourceLength); // should never have more output chars than input bytes
                 }
 
-                return new string(new ReadOnlySpan<char>(ref *pDestination, charsWritten)); // this overload of ROS ctor doesn't validate length
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new string(new ReadOnlySpan<char>(ref *pDestination, charsWritten)); // this overload of ROS ctor doesn't validate length
+                }
             }
 
             /// <inheritdoc/>
@@ -158,15 +174,19 @@ namespace System.Text
             /// <summary>Same as Encoding.UTF8.TryGetBytes, except with refs, returning the number of bytes written (or -1 if the operation fails), and optimized for a constant input.</summary>
             [MethodImpl(MethodImplOptions.NoInlining)]
             [Intrinsic] // Can be unrolled by JIT
-            internal static unsafe int ReadUtf8(ref char input, int inputLength, ref byte output, int outputLength)
+            internal static int ReadUtf8(ref char input, int inputLength, ref byte output, int outputLength)
             {
                 fixed (char* pInput = &input)
                 fixed (byte* pOutput = &output)
                 {
-                    return s_default.GetBytesCommon(
-                        pInput, inputLength,
-                        pOutput, outputLength,
-                        throwForDestinationOverflow: false);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return s_default.GetBytesCommon(
+                            pInput, inputLength,
+                            pOutput, outputLength,
+                            throwForDestinationOverflow: false);
+                    }
                 }
             }
         }

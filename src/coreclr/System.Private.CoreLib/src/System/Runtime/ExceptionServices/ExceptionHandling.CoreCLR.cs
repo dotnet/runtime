@@ -7,6 +7,7 @@ namespace System.Runtime.ExceptionServices
     {
         public static partial Exception? GetCurrentException()
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return EH.GetCurrentException(InternalCalls.RhpGetCurrentExInfo()) as Exception;

@@ -22,7 +22,7 @@ namespace System.Runtime.InteropServices.Swift
     /// </remarks>
     [CLSCompliant(false)]
     [Intrinsic]
-    public readonly unsafe struct SwiftSelf
+    public readonly struct SwiftSelf
     {
         /// <summary>
         /// Creates a new instance of the SwiftSelf struct with the specified pointer value.
@@ -94,7 +94,7 @@ namespace System.Runtime.InteropServices.Swift
     /// </remarks>
     [CLSCompliant(false)]
     [Intrinsic]
-    public readonly unsafe struct SwiftError
+    public readonly struct SwiftError
     {
         /// <summary>
         /// Creates a new instance of the SwiftError struct with the specified pointer value.
@@ -131,7 +131,7 @@ namespace System.Runtime.InteropServices.Swift
     /// </remarks>
     [CLSCompliant(false)]
     [Intrinsic]
-    public readonly unsafe struct SwiftIndirectResult
+    public readonly struct SwiftIndirectResult
     {
         /// <summary>
         /// Creates a new instance of the SwiftIndirectResult struct with the specified pointer value.

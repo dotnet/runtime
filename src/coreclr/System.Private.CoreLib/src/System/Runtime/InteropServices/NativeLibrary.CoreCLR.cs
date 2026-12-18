@@ -12,18 +12,22 @@ namespace System.Runtime.InteropServices
         internal static IntPtr LoadLibraryByName(string libraryName, Assembly assembly, DllImportSearchPath? searchPath, bool throwOnError)
         {
             RuntimeAssembly rtAsm = (RuntimeAssembly)assembly;
-            return LoadByName(libraryName,
-                              new QCallAssembly(ref rtAsm),
-                              searchPath.HasValue,
-                              (uint)searchPath.GetValueOrDefault(),
-                              throwOnError);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadByName(libraryName,
+                                  new QCallAssembly(ref rtAsm),
+                                  searchPath.HasValue,
+                                  (uint)searchPath.GetValueOrDefault(),
+                                  throwOnError);
+            }
         }
 
         /// External functions that implement the NativeLibrary interface
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "NativeLibrary_LoadByName", StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial IntPtr LoadByName(string libraryName, QCallAssembly callingAssembly,
+        internal static unsafe partial IntPtr LoadByName(string libraryName, QCallAssembly callingAssembly,
                                                  [MarshalAs(UnmanagedType.Bool)] bool hasDllImportSearchPathFlag, uint dllImportSearchPathFlag,
                                                  [MarshalAs(UnmanagedType.Bool)] bool throwOnError);
 
@@ -32,11 +36,19 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                return LoadLibraryCallbackStub(new string(pLibraryName), *pAssembly, hasDllImportSearchPathFlags, dllImportSearchPathFlags);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return LoadLibraryCallbackStub(new string(pLibraryName), *pAssembly, hasDllImportSearchPathFlags, dllImportSearchPathFlags);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
                 return default;
             }
         }

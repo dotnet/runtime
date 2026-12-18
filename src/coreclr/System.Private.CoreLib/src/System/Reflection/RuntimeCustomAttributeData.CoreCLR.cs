@@ -124,7 +124,7 @@ namespace System.Reflection
         }
     }
 
-    internal static unsafe partial class RuntimeCustomAttribute
+    internal static partial class RuntimeCustomAttribute
     {
         internal static bool IsAttributeDefined(RuntimeModule decoratedModule, int decoratedMetadataToken, int attributeCtorToken)
         {
@@ -282,10 +282,15 @@ namespace System.Reflection
 
             RuntimeTypeHandle attributeTypeHandle = attributeType.TypeHandle;
 
-            bool result = RuntimeMethodHandle.IsCAVisibleFromDecoratedType(new QCallTypeHandle(ref attributeTypeHandle),
-                                                                    ctorWithParameters is not null ? IRuntimeMethodInfo.GetValue(ctorWithParameters) : RuntimeMethodHandleInternal.EmptyHandle,
-                                                                    new QCallTypeHandle(ref parentTypeHandle),
-                                                                    new QCallModule(ref decoratedModule)) != Interop.BOOL.FALSE;
+            bool result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = RuntimeMethodHandle.IsCAVisibleFromDecoratedType(new QCallTypeHandle(ref attributeTypeHandle),
+                                                                        ctorWithParameters is not null ? IRuntimeMethodInfo.GetValue(ctorWithParameters) : RuntimeMethodHandleInternal.EmptyHandle,
+                                                                        new QCallTypeHandle(ref parentTypeHandle),
+                                                                        new QCallModule(ref decoratedModule)) != Interop.BOOL.FALSE;
+            }
 
             GC.KeepAlive(ctorWithParameters);
             return result;
@@ -293,7 +298,7 @@ namespace System.Reflection
 
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "CustomAttribute_ParseAttributeUsageAttribute")]
         [SuppressGCTransition]
-        private static partial int ParseAttributeUsageAttribute(
+        private static unsafe partial int ParseAttributeUsageAttribute(
             IntPtr pData,
             int cData,
             int* pTargets,
@@ -309,7 +314,12 @@ namespace System.Reflection
             int attrTargetsLocal = 0;
             int allowMultipleLocal = 0;
             int inheritedLocal = 0;
-            int result = ParseAttributeUsageAttribute(blob.Signature, blob.Length, &attrTargetsLocal, &allowMultipleLocal, &inheritedLocal);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = ParseAttributeUsageAttribute(blob.Signature, blob.Length, &attrTargetsLocal, &allowMultipleLocal, &inheritedLocal);
+            }
             attrTargets = (AttributeTargets)attrTargetsLocal;
             allowMultiple = allowMultipleLocal != 0;
             inherited = inheritedLocal != 0;

@@ -15,7 +15,7 @@ using System.Runtime.Intrinsics.X86;
 
 namespace System.Text.Unicode
 {
-    internal static unsafe partial class Utf8Utility
+    internal static partial class Utf8Utility
     {
         // Returns &inputBuffer[inputLength] if the input buffer is valid.
         /// <summary>
@@ -25,13 +25,18 @@ namespace System.Text.Unicode
         /// <remarks>
         /// Returns a pointer to the end of <paramref name="pInputBuffer"/> if the buffer is well-formed.
         /// </remarks>
-        public static byte* GetPointerToFirstInvalidByte(byte* pInputBuffer, int inputLength, out int utf16CodeUnitCountAdjustment, out int scalarCountAdjustment)
+        public static unsafe byte* GetPointerToFirstInvalidByte(byte* pInputBuffer, int inputLength, out int utf16CodeUnitCountAdjustment, out int scalarCountAdjustment)
         {
             Debug.Assert(inputLength >= 0, "Input length must not be negative.");
             Debug.Assert(pInputBuffer != null || inputLength == 0, "Input length must be zero if input buffer pointer is null.");
 
             // First, try to drain off as many ASCII bytes as we can from the beginning.
-            nuint numAsciiBytesCounted = Ascii.GetIndexOfFirstNonAsciiByte(pInputBuffer, (uint)inputLength);
+            nuint numAsciiBytesCounted;
+            // SAFETY: To be audited
+            unsafe
+            {
+                numAsciiBytesCounted = Ascii.GetIndexOfFirstNonAsciiByte(pInputBuffer, (uint)inputLength);
+            }
             pInputBuffer += numAsciiBytesCounted;
 
             // Quick check - did we just end up consuming the entire input buffer?
@@ -73,7 +78,12 @@ namespace System.Text.Unicode
             {
                 // Read 32 bits at a time. This is enough to hold any possible UTF8-encoded scalar.
 
-                uint thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                uint thisDWord;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                }
 
             AfterReadDWord:
 
@@ -97,139 +107,143 @@ namespace System.Text.Unicode
                     // n.b. Since we incremented pInputBuffer above the below subtraction may result in a negative value,
                     // hence using nint instead of nuint.
 
-                    if ((nint)(void*)Unsafe.ByteOffset(ref *pInputBuffer, ref *pFinalPosWhereCanReadDWordFromInputBuffer) >= 4 * sizeof(uint))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        // We want reads in the inner loop to be aligned. So let's perform a quick
-                        // ASCII check of the next 32 bits (4 bytes) now, and if that succeeds bump
-                        // the read pointer up to the next aligned address.
-
-                        thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
-                        if (!Ascii.AllBytesInUInt32AreAscii(thisDWord))
+                        if ((nint)(void*)Unsafe.ByteOffset(ref *pInputBuffer, ref *pFinalPosWhereCanReadDWordFromInputBuffer) >= 4 * sizeof(uint))
                         {
+                            // We want reads in the inner loop to be aligned. So let's perform a quick
+                            // ASCII check of the next 32 bits (4 bytes) now, and if that succeeds bump
+                            // the read pointer up to the next aligned address.
+
+                            thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                            if (!Ascii.AllBytesInUInt32AreAscii(thisDWord))
+                            {
+                                goto AfterReadDWordSkipAllBytesAsciiCheck;
+                            }
+
+                            pInputBuffer = (byte*)((nuint)(pInputBuffer + 4) & ~(nuint)3);
+
+                            // At this point, the input buffer offset points to an aligned DWORD. We also know that there's
+                            // enough room to read at least four DWORDs from the buffer. (Heed the comment a few lines above:
+                            // the original 'if' check confirmed that there were 5 DWORDs before the alignment check, and
+                            // the alignment check consumes at most a single DWORD.)
+
+                            byte* pInputBufferFinalPosAtWhichCanSafelyLoop = pFinalPosWhereCanReadDWordFromInputBuffer - 3 * sizeof(uint); // can safely read 4 DWORDs here
+
+                            // pInputBuffer is 32-bit aligned but not necessary 128-bit aligned, so we're
+                            // going to perform an unaligned load. We don't necessarily care about aligning
+                            // this because we pessimistically assume we'll encounter non-ASCII data at some
+                            // point in the not-too-distant future (otherwise we would've stayed entirely
+                            // within the all-ASCII vectorized code at the entry to this method).
+#if NET
+                            nuint trailingZeroCount;
+                            if (AdvSimd.Arm64.IsSupported && BitConverter.IsLittleEndian)
+                            {
+                                // declare bitMask128 inside of the AdvSimd.Arm64.IsSupported check
+                                // so it gets removed on non-Arm64 builds.
+                                Vector128<byte> bitMask128 = BitConverter.IsLittleEndian ?
+                                    Vector128.Create((ushort)0x1001).AsByte() :
+                                    Vector128.Create((ushort)0x0110).AsByte();
+                                do
+                                {
+                                    ulong mask = GetNonAsciiBytes(AdvSimd.LoadVector128(pInputBuffer), bitMask128);
+                                    if (mask != 0)
+                                    {
+                                        trailingZeroCount = (nuint)BitOperations.TrailingZeroCount(mask) >> 2;
+                                        goto LoopTerminatedEarlyDueToNonAsciiData;
+                                    }
+
+                                    pInputBuffer += 4 * sizeof(uint); // consumed 4 DWORDs
+                                } while (pInputBuffer <= pInputBufferFinalPosAtWhichCanSafelyLoop);
+                            }
+                            else
+#endif
+                            {
+                                do
+                                {
+#if NET
+                                    if (Sse2.IsSupported)
+                                    {
+                                        uint mask = (uint)Sse2.MoveMask(Sse2.LoadVector128(pInputBuffer));
+                                        if (mask != 0)
+                                        {
+                                            trailingZeroCount = (nuint)BitOperations.TrailingZeroCount(mask);
+                                            goto LoopTerminatedEarlyDueToNonAsciiData;
+                                        }
+                                    }
+                                    else if (PackedSimd.IsSupported)
+                                    {
+                                        uint mask = Vector128.LoadUnsafe(ref *pInputBuffer).ExtractMostSignificantBits();
+                                        if (mask != 0)
+                                        {
+                                            trailingZeroCount = (nuint)BitOperations.TrailingZeroCount(mask);
+                                            goto LoopTerminatedEarlyDueToNonAsciiData;
+                                        }
+                                    }
+                                    else
+#endif
+                                    {
+                                        if (!Ascii.AllBytesInUInt32AreAscii(((uint*)pInputBuffer)[0] | ((uint*)pInputBuffer)[1]))
+                                        {
+                                            goto LoopTerminatedEarlyDueToNonAsciiDataInFirstPair;
+                                        }
+
+                                        if (!Ascii.AllBytesInUInt32AreAscii(((uint*)pInputBuffer)[2] | ((uint*)pInputBuffer)[3]))
+                                        {
+                                            goto LoopTerminatedEarlyDueToNonAsciiDataInSecondPair;
+                                        }
+                                    }
+
+                                    pInputBuffer += 4 * sizeof(uint); // consumed 4 DWORDs
+                                } while (pInputBuffer <= pInputBufferFinalPosAtWhichCanSafelyLoop);
+                            }
+
+                            continue; // need to perform a bounds check because we might be running out of data
+
+#if NET
+                        LoopTerminatedEarlyDueToNonAsciiData:
+                            // x86 and Wasm can only be little endian, while ARM can be big or little endian,
+                            // so if we reached this label we need to check the LE-restricted combinations as well.
+                            Debug.Assert((AdvSimd.Arm64.IsSupported && BitConverter.IsLittleEndian) || Sse2.IsSupported || PackedSimd.IsSupported);
+
+
+                            // The 'mask' value will have a 0 bit for each ASCII byte we saw and a 1 bit
+                            // for each non-ASCII byte we saw. trailingZeroCount will count the number of ASCII bytes,
+                            // bump our input counter by that amount, and resume processing from the
+                            // "the first byte is no longer ASCII" portion of the main loop.
+                            // We should not expect a total number of zeroes equal or larger than 16.
+                            Debug.Assert(trailingZeroCount < 16);
+
+                            pInputBuffer += trailingZeroCount;
+                            if (pInputBuffer > pFinalPosWhereCanReadDWordFromInputBuffer)
+                            {
+                                goto ProcessRemainingBytesSlow;
+                            }
+
+                            thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer); // no longer guaranteed to be aligned
+                            goto BeforeProcessTwoByteSequence;
+#endif
+
+                        LoopTerminatedEarlyDueToNonAsciiDataInSecondPair:
+
+                            pInputBuffer += 2 * sizeof(uint); // consumed 2 DWORDs
+
+                        LoopTerminatedEarlyDueToNonAsciiDataInFirstPair:
+
+                            // We know that there's *at least* two DWORDs of data remaining in the buffer.
+                            // We also know that one of them (or both of them) contains non-ASCII data somewhere.
+                            // Let's perform a quick check here to bypass the logic at the beginning of the main loop.
+
+                            thisDWord = *(uint*)pInputBuffer; // still aligned here
+                            if (Ascii.AllBytesInUInt32AreAscii(thisDWord))
+                            {
+                                pInputBuffer += sizeof(uint); // consumed 1 more DWORD
+                                thisDWord = *(uint*)pInputBuffer; // still aligned here
+                            }
+
                             goto AfterReadDWordSkipAllBytesAsciiCheck;
                         }
-
-                        pInputBuffer = (byte*)((nuint)(pInputBuffer + 4) & ~(nuint)3);
-
-                        // At this point, the input buffer offset points to an aligned DWORD. We also know that there's
-                        // enough room to read at least four DWORDs from the buffer. (Heed the comment a few lines above:
-                        // the original 'if' check confirmed that there were 5 DWORDs before the alignment check, and
-                        // the alignment check consumes at most a single DWORD.)
-
-                        byte* pInputBufferFinalPosAtWhichCanSafelyLoop = pFinalPosWhereCanReadDWordFromInputBuffer - 3 * sizeof(uint); // can safely read 4 DWORDs here
-
-                        // pInputBuffer is 32-bit aligned but not necessary 128-bit aligned, so we're
-                        // going to perform an unaligned load. We don't necessarily care about aligning
-                        // this because we pessimistically assume we'll encounter non-ASCII data at some
-                        // point in the not-too-distant future (otherwise we would've stayed entirely
-                        // within the all-ASCII vectorized code at the entry to this method).
-#if NET
-                        nuint trailingZeroCount;
-                        if (AdvSimd.Arm64.IsSupported && BitConverter.IsLittleEndian)
-                        {
-                            // declare bitMask128 inside of the AdvSimd.Arm64.IsSupported check
-                            // so it gets removed on non-Arm64 builds.
-                            Vector128<byte> bitMask128 = BitConverter.IsLittleEndian ?
-                                Vector128.Create((ushort)0x1001).AsByte() :
-                                Vector128.Create((ushort)0x0110).AsByte();
-                            do
-                            {
-                                ulong mask = GetNonAsciiBytes(AdvSimd.LoadVector128(pInputBuffer), bitMask128);
-                                if (mask != 0)
-                                {
-                                    trailingZeroCount = (nuint)BitOperations.TrailingZeroCount(mask) >> 2;
-                                    goto LoopTerminatedEarlyDueToNonAsciiData;
-                                }
-
-                                pInputBuffer += 4 * sizeof(uint); // consumed 4 DWORDs
-                            } while (pInputBuffer <= pInputBufferFinalPosAtWhichCanSafelyLoop);
-                        }
-                        else
-#endif
-                        {
-                            do
-                            {
-#if NET
-                                if (Sse2.IsSupported)
-                                {
-                                    uint mask = (uint)Sse2.MoveMask(Sse2.LoadVector128(pInputBuffer));
-                                    if (mask != 0)
-                                    {
-                                        trailingZeroCount = (nuint)BitOperations.TrailingZeroCount(mask);
-                                        goto LoopTerminatedEarlyDueToNonAsciiData;
-                                    }
-                                }
-                                else if (PackedSimd.IsSupported)
-                                {
-                                    uint mask = Vector128.LoadUnsafe(ref *pInputBuffer).ExtractMostSignificantBits();
-                                    if (mask != 0)
-                                    {
-                                        trailingZeroCount = (nuint)BitOperations.TrailingZeroCount(mask);
-                                        goto LoopTerminatedEarlyDueToNonAsciiData;
-                                    }
-                                }
-                                else
-#endif
-                                {
-                                    if (!Ascii.AllBytesInUInt32AreAscii(((uint*)pInputBuffer)[0] | ((uint*)pInputBuffer)[1]))
-                                    {
-                                        goto LoopTerminatedEarlyDueToNonAsciiDataInFirstPair;
-                                    }
-
-                                    if (!Ascii.AllBytesInUInt32AreAscii(((uint*)pInputBuffer)[2] | ((uint*)pInputBuffer)[3]))
-                                    {
-                                        goto LoopTerminatedEarlyDueToNonAsciiDataInSecondPair;
-                                    }
-                                }
-
-                                pInputBuffer += 4 * sizeof(uint); // consumed 4 DWORDs
-                            } while (pInputBuffer <= pInputBufferFinalPosAtWhichCanSafelyLoop);
-                        }
-
-                        continue; // need to perform a bounds check because we might be running out of data
-
-#if NET
-                    LoopTerminatedEarlyDueToNonAsciiData:
-                        // x86 and Wasm can only be little endian, while ARM can be big or little endian,
-                        // so if we reached this label we need to check the LE-restricted combinations as well.
-                        Debug.Assert((AdvSimd.Arm64.IsSupported && BitConverter.IsLittleEndian) || Sse2.IsSupported || PackedSimd.IsSupported);
-
-
-                        // The 'mask' value will have a 0 bit for each ASCII byte we saw and a 1 bit
-                        // for each non-ASCII byte we saw. trailingZeroCount will count the number of ASCII bytes,
-                        // bump our input counter by that amount, and resume processing from the
-                        // "the first byte is no longer ASCII" portion of the main loop.
-                        // We should not expect a total number of zeroes equal or larger than 16.
-                        Debug.Assert(trailingZeroCount < 16);
-
-                        pInputBuffer += trailingZeroCount;
-                        if (pInputBuffer > pFinalPosWhereCanReadDWordFromInputBuffer)
-                        {
-                            goto ProcessRemainingBytesSlow;
-                        }
-
-                        thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer); // no longer guaranteed to be aligned
-                        goto BeforeProcessTwoByteSequence;
-#endif
-
-                    LoopTerminatedEarlyDueToNonAsciiDataInSecondPair:
-
-                        pInputBuffer += 2 * sizeof(uint); // consumed 2 DWORDs
-
-                    LoopTerminatedEarlyDueToNonAsciiDataInFirstPair:
-
-                        // We know that there's *at least* two DWORDs of data remaining in the buffer.
-                        // We also know that one of them (or both of them) contains non-ASCII data somewhere.
-                        // Let's perform a quick check here to bypass the logic at the beginning of the main loop.
-
-                        thisDWord = *(uint*)pInputBuffer; // still aligned here
-                        if (Ascii.AllBytesInUInt32AreAscii(thisDWord))
-                        {
-                            pInputBuffer += sizeof(uint); // consumed 1 more DWORD
-                            thisDWord = *(uint*)pInputBuffer; // still aligned here
-                        }
-
-                        goto AfterReadDWordSkipAllBytesAsciiCheck;
                     }
 
                     continue; // not enough data remaining to unroll loop - go back to beginning with bounds checks
@@ -254,7 +268,11 @@ namespace System.Text.Unicode
                     {
                         // The input buffer at the current offset contains a non-ASCII byte.
                         // Read an entire DWORD and fall through to multi-byte consumption logic.
-                        thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                        }
                     }
                 }
 
@@ -309,7 +327,11 @@ namespace System.Text.Unicode
                             // Optimization: If we read a long run of two-byte sequences, the next sequence is probably
                             // also two bytes. Check for that first before going back to the beginning of the loop.
 
-                            thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                            }
 
                             if (BitConverter.IsLittleEndian)
                             {
@@ -363,7 +385,11 @@ namespace System.Text.Unicode
 
                             if (pInputBuffer <= pFinalPosWhereCanReadDWordFromInputBuffer)
                             {
-                                thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                                }
                                 goto BeforeProcessTwoByteSequence;
                             }
                         }
@@ -474,7 +500,12 @@ namespace System.Text.Unicode
 
                         if ((nint)(pFinalPosWhereCanReadDWordFromInputBuffer - pInputBuffer) >= 5)
                         {
-                            ulong thisQWord = Unsafe.ReadUnaligned<ulong>(pInputBuffer);
+                            ulong thisQWord;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                thisQWord = Unsafe.ReadUnaligned<ulong>(pInputBuffer);
+                            }
 
                             // Stage the next 32 bits into 'thisDWord' so that it's ready for us in case we need to jump backward
                             // to a previous location in the loop. This offers defense against reading main memory again (which may
@@ -485,42 +516,46 @@ namespace System.Text.Unicode
                             // Is this three 3-byte sequences in a row?
                             // thisQWord = [ 10yyyyyy 1110zzzz | 10xxxxxx 10yyyyyy 1110zzzz | 10xxxxxx 10yyyyyy 1110zzzz ] [ 10xxxxxx ]
                             //               ---- CHAR 3  ----   --------- CHAR 2 ---------   --------- CHAR 1 ---------     -CHAR 3-
-                            if ((thisQWord & 0xC0F0_C0C0_F0C0_C0F0ul) == 0x80E0_8080_E080_80E0ul && IsUtf8ContinuationByte(in pInputBuffer[8]))
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                // Saw a proper bitmask for three incoming 3-byte sequences, perform the
-                                // overlong and surrogate sequence checking now.
-
-                                // Check the first character.
-                                // If the first character is overlong or a surrogate, fail immediately.
-
-                                if ((((uint)thisQWord & 0x200Fu) == 0) || ((((uint)thisQWord - 0x200Du) & 0x200Fu) == 0))
+                                if ((thisQWord & 0xC0F0_C0C0_F0C0_C0F0ul) == 0x80E0_8080_E080_80E0ul && IsUtf8ContinuationByte(in pInputBuffer[8]))
                                 {
-                                    goto Error;
+                                    // Saw a proper bitmask for three incoming 3-byte sequences, perform the
+                                    // overlong and surrogate sequence checking now.
+
+                                    // Check the first character.
+                                    // If the first character is overlong or a surrogate, fail immediately.
+
+                                    if ((((uint)thisQWord & 0x200Fu) == 0) || ((((uint)thisQWord - 0x200Du) & 0x200Fu) == 0))
+                                    {
+                                        goto Error;
+                                    }
+
+                                    // Check the second character.
+                                    // At this point, we now know the first three bytes represent a well-formed sequence.
+                                    // If there's an error beyond here, we'll jump back to the "process three known good bytes"
+                                    // logic.
+
+                                    thisQWord >>= 24;
+                                    if ((((uint)thisQWord & 0x200Fu) == 0) || ((((uint)thisQWord - 0x200Du) & 0x200Fu) == 0))
+                                    {
+                                        goto ProcessSingleThreeByteSequenceSkipOverlongAndSurrogateChecks;
+                                    }
+
+                                    // Check the third character (we already checked that it's followed by a continuation byte).
+
+                                    thisQWord >>= 24;
+                                    if ((((uint)thisQWord & 0x200Fu) == 0) || ((((uint)thisQWord - 0x200Du) & 0x200Fu) == 0))
+                                    {
+                                        goto ProcessSingleThreeByteSequenceSkipOverlongAndSurrogateChecks;
+                                    }
+
+                                    pInputBuffer += 9;
+                                    tempUtf16CodeUnitCountAdjustment -= 6; // 9 UTF-8 bytes -> 3 UTF-16 code units (and 3 scalars)
+
+                                    goto SuccessfullyProcessedThreeByteSequence;
                                 }
-
-                                // Check the second character.
-                                // At this point, we now know the first three bytes represent a well-formed sequence.
-                                // If there's an error beyond here, we'll jump back to the "process three known good bytes"
-                                // logic.
-
-                                thisQWord >>= 24;
-                                if ((((uint)thisQWord & 0x200Fu) == 0) || ((((uint)thisQWord - 0x200Du) & 0x200Fu) == 0))
-                                {
-                                    goto ProcessSingleThreeByteSequenceSkipOverlongAndSurrogateChecks;
-                                }
-
-                                // Check the third character (we already checked that it's followed by a continuation byte).
-
-                                thisQWord >>= 24;
-                                if ((((uint)thisQWord & 0x200Fu) == 0) || ((((uint)thisQWord - 0x200Du) & 0x200Fu) == 0))
-                                {
-                                    goto ProcessSingleThreeByteSequenceSkipOverlongAndSurrogateChecks;
-                                }
-
-                                pInputBuffer += 9;
-                                tempUtf16CodeUnitCountAdjustment -= 6; // 9 UTF-8 bytes -> 3 UTF-16 code units (and 3 scalars)
-
-                                goto SuccessfullyProcessedThreeByteSequence;
                             }
 
                             // Is this two 3-byte sequences in a row?
@@ -574,7 +609,11 @@ namespace System.Text.Unicode
 
                     if (pInputBuffer <= pFinalPosWhereCanReadDWordFromInputBuffer)
                     {
-                        thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            thisDWord = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                        }
 
                         // Optimization: A three-byte character could indicate CJK text, which makes it likely
                         // that the character following this one is also CJK. We'll check for a three-byte sequence
@@ -669,14 +708,23 @@ namespace System.Text.Unicode
 
         ProcessRemainingBytesSlow:
 
-            inputBufferRemainingBytes = (nuint)(void*)Unsafe.ByteOffset(ref *pInputBuffer, ref *pFinalPosWhereCanReadDWordFromInputBuffer) + 4;
+            // SAFETY: To be audited
+            unsafe
+            {
+                inputBufferRemainingBytes = (nuint)(void*)Unsafe.ByteOffset(ref *pInputBuffer, ref *pFinalPosWhereCanReadDWordFromInputBuffer) + 4;
+            }
 
         ProcessSmallBufferCommon:
 
             Debug.Assert(inputBufferRemainingBytes < 4);
             while (inputBufferRemainingBytes > 0)
             {
-                uint firstByte = pInputBuffer[0];
+                uint firstByte;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    firstByte = pInputBuffer[0];
+                }
 
                 if ((byte)firstByte < 0x80u)
                 {
@@ -687,7 +735,12 @@ namespace System.Text.Unicode
                 }
                 else if (inputBufferRemainingBytes >= 2)
                 {
-                    uint secondByte = pInputBuffer[1]; // typed as 32-bit since we perform arithmetic (not just comparisons) on this value
+                    uint secondByte;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        secondByte = pInputBuffer[1]; // typed as 32-bit since we perform arithmetic (not just comparisons) on this value
+                    }
                     if ((byte)firstByte < 0xE0u)
                     {
                         // 2-byte case
@@ -725,12 +778,16 @@ namespace System.Text.Unicode
                                 }
                             }
 
-                            if (IsUtf8ContinuationByte(in pInputBuffer[2]))
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                pInputBuffer += 3;
-                                tempUtf16CodeUnitCountAdjustment -= 2; // 3 UTF-8 bytes -> 2 UTF-16 code units (and 2 scalars)
-                                inputBufferRemainingBytes -= 3;
-                                continue;
+                                if (IsUtf8ContinuationByte(in pInputBuffer[2]))
+                                {
+                                    pInputBuffer += 3;
+                                    tempUtf16CodeUnitCountAdjustment -= 2; // 3 UTF-8 bytes -> 2 UTF-16 code units (and 2 scalars)
+                                    inputBufferRemainingBytes -= 3;
+                                    continue;
+                                }
                             }
                         }
                     }

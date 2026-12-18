@@ -44,7 +44,7 @@ namespace System.Reflection
         }
 
         #region Object Override
-        public override unsafe string ToString()
+        public override string ToString()
         {
             var vsb = new ValueStringBuilder(stackalloc char[256]);
 

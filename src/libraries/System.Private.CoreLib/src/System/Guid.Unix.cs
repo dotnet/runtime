@@ -15,10 +15,18 @@ namespace System
             // Guid.NewGuid is often used as a cheap source of random data that are sometimes used for security purposes.
             // Windows implementation uses secure RNG to implement it. We use secure RNG for Unix too to avoid subtle security
             // vulnerabilities in applications that depend on it. See https://github.com/dotnet/runtime/issues/42752 for details.
-            Interop.GetCryptographicallySecureRandomBytes((byte*)&g, sizeof(Guid));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.GetCryptographicallySecureRandomBytes((byte*)&g, sizeof(Guid));
+            }
 #else
             // TODOWASI: crypto secure random bytes
-            Interop.GetRandomBytes((byte*)&g, sizeof(Guid));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.GetRandomBytes((byte*)&g, sizeof(Guid));
+            }
 #endif
 
             // Modify bits indicating the type of the GUID

@@ -464,9 +464,13 @@ namespace System
         }
 
         [Intrinsic]
-        public static unsafe float Truncate(float x)
+        public static float Truncate(float x)
         {
-            ModF(x, &x);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ModF(x, &x);
+            }
             return x;
         }
 

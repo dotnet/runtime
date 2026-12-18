@@ -12,12 +12,18 @@ internal static partial class Interop
         [LibraryImport(Libraries.NtDll)]
         private static unsafe partial int RtlGetVersion(RTL_OSVERSIONINFOEX* lpVersionInformation);
 
-        internal static unsafe int RtlGetVersionEx(out RTL_OSVERSIONINFOEX osvi)
+        internal static int RtlGetVersionEx(out RTL_OSVERSIONINFOEX osvi)
         {
             osvi = default;
             osvi.dwOSVersionInfoSize = (uint)sizeof(RTL_OSVERSIONINFOEX);
             fixed (RTL_OSVERSIONINFOEX* p = &osvi)
-                return RtlGetVersion(p);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return RtlGetVersion(p);
+                }
+            }
         }
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

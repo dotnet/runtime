@@ -66,9 +66,16 @@ namespace System.Diagnostics
             return false;
         }
 
-        internal static bool IsNativeDebuggerAttached() => IsNativeDebuggerAttachedInternal() != 0;
+        internal static bool IsNativeDebuggerAttached()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return IsNativeDebuggerAttachedInternal() != 0;
+            }
+        }
 
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "DebugDebugger_IsNativeDebuggerAttached")]
-        private static partial int IsNativeDebuggerAttachedInternal();
+        private static unsafe partial int IsNativeDebuggerAttachedInternal();
     }
 }

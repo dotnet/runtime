@@ -112,11 +112,15 @@ namespace System.Runtime.Intrinsics.X86
         ///   <para>void __cpuidex (int cpuInfo[4], int function_id, int subfunction_id);</para>
         ///   <para>  CPUID</para>
         /// </summary>
-        public static unsafe (int Eax, int Ebx, int Ecx, int Edx) CpuId(int functionId, int subFunctionId)
+        public static (int Eax, int Ebx, int Ecx, int Edx) CpuId(int functionId, int subFunctionId)
         {
             int* cpuInfo = stackalloc int[4];
-            CpuId(cpuInfo, functionId, subFunctionId);
-            return (cpuInfo[0], cpuInfo[1], cpuInfo[2], cpuInfo[3]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                CpuId(cpuInfo, functionId, subFunctionId);
+                return (cpuInfo[0], cpuInfo[1], cpuInfo[2], cpuInfo[3]);
+            }
         }
 
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "X86Base_CpuId")]

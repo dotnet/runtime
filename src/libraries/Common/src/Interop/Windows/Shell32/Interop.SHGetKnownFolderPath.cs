@@ -13,7 +13,7 @@ internal static partial class Interop
         // https://msdn.microsoft.com/en-us/library/windows/desktop/bb762188.aspx
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Shell32, SetLastError = false, StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial int SHGetKnownFolderPath(
+        internal static unsafe partial int SHGetKnownFolderPath(
             in Guid rfid,
             uint dwFlags,
             IntPtr hToken,

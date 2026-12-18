@@ -15,6 +15,6 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_LockFileRegion", SetLastError = true)]
-        internal static partial int LockFileRegion(SafeHandle fd, long offset, long length, LockType lockType);
+        internal static unsafe partial int LockFileRegion(SafeHandle fd, long offset, long length, LockType lockType);
     }
 }

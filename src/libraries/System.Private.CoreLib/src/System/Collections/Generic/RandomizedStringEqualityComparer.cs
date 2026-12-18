@@ -17,13 +17,17 @@ namespace System.Collections.Generic
         private readonly MarvinSeed _seed;
         private readonly IEqualityComparer<string?> _underlyingComparer;
 
-        private unsafe RandomizedStringEqualityComparer(IEqualityComparer<string?> underlyingComparer)
+        private RandomizedStringEqualityComparer(IEqualityComparer<string?> underlyingComparer)
         {
             _underlyingComparer = underlyingComparer;
 
             fixed (MarvinSeed* seed = &_seed)
             {
-                Interop.GetRandomBytes((byte*)seed, sizeof(MarvinSeed));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.GetRandomBytes((byte*)seed, sizeof(MarvinSeed));
+                }
             }
         }
 

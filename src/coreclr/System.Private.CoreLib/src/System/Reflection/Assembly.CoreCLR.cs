@@ -56,12 +56,16 @@ namespace System.Reflection
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetExecutingAssembly")]
-        private static partial void GetExecutingAssemblyNative(StackCrawlMarkHandle stackMark, ObjectHandleOnStack retAssembly);
+        private static unsafe partial void GetExecutingAssemblyNative(StackCrawlMarkHandle stackMark, ObjectHandleOnStack retAssembly);
 
         internal static RuntimeAssembly GetExecutingAssembly(ref StackCrawlMark stackMark)
         {
             RuntimeAssembly? retAssembly = null;
-            GetExecutingAssemblyNative(new StackCrawlMarkHandle(ref stackMark), ObjectHandleOnStack.Create(ref retAssembly));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetExecutingAssemblyNative(new StackCrawlMarkHandle(ref stackMark), ObjectHandleOnStack.Create(ref retAssembly));
+            }
             return retAssembly!;
         }
 
@@ -88,12 +92,16 @@ namespace System.Reflection
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetEntryAssembly")]
-        private static partial void GetEntryAssemblyNative(ObjectHandleOnStack retAssembly);
+        private static unsafe partial void GetEntryAssemblyNative(ObjectHandleOnStack retAssembly);
 
         private static RuntimeAssembly? GetEntryAssemblyInternal()
         {
             RuntimeAssembly? entryAssembly = null;
-            GetEntryAssemblyNative(ObjectHandleOnStack.Create(ref entryAssembly));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetEntryAssemblyNative(ObjectHandleOnStack.Create(ref entryAssembly));
+            }
             return entryAssembly;
         }
 

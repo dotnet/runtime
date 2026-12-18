@@ -3,12 +3,12 @@
 
 using System.Runtime.InteropServices;
 
-internal static unsafe partial class Interop
+internal static partial class Interop
 {
     internal static partial class Kernel32
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, EntryPoint = "GetCommandLineW")]
-        internal static partial char* GetCommandLine();
+        internal static unsafe partial char* GetCommandLine();
     }
 }

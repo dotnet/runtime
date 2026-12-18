@@ -21,7 +21,7 @@ namespace System.Runtime.InteropServices.CustomMarshalers
 
         public object? Current => _current;
 
-        public unsafe bool MoveNext()
+        public bool MoveNext()
         {
             if (_fetchedLastObject)
             {

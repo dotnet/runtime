@@ -78,7 +78,11 @@ namespace System
 
             StartupHookNameOrPath startupHook = default(StartupHookNameOrPath);
 
-            ParseStartupHook(ref startupHook, new string(pStartupHookPart));
+            // SAFETY: To be audited
+            unsafe
+            {
+                ParseStartupHook(ref startupHook, new string(pStartupHookPart));
+            }
 
 #pragma warning disable IL2026 // suppressed in ILLink.Suppressions.LibraryBuild.xml
             CallStartupHook(startupHook);
@@ -91,11 +95,19 @@ namespace System
         {
             try
             {
-                CallStartupHook(pStartupHookPart);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    CallStartupHook(pStartupHookPart);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 #endif

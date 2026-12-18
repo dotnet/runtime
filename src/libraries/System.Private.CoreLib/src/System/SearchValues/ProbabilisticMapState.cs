@@ -15,7 +15,7 @@ namespace System.Buffers
     /// as well as (optionally) a precomputed perfect hash table for faster single-character lookups/match confirmations.
     /// When the hash table isn't available, the structure stores a pointer to the span of values in the set instead.
     /// </summary>
-    internal unsafe struct ProbabilisticMapState
+    internal struct ProbabilisticMapState
     {
         private const int MaxModulus = char.MaxValue + 1;
 
@@ -28,7 +28,7 @@ namespace System.Buffers
         // Exactly one of _hashEntries and _slowContainsValuesPtr may be initialized at the same time.
         private readonly uint _multiplier;
         private readonly char[]? _hashEntries;
-        private readonly ReadOnlySpan<char>* _slowContainsValuesPtr;
+        private readonly unsafe ReadOnlySpan<char>* _slowContainsValuesPtr;
 
         public ProbabilisticMapState(ReadOnlySpan<char> values, int maxInclusive)
         {
@@ -52,12 +52,16 @@ namespace System.Buffers
         }
 
         // valuesPtr must remain valid for as long as this ProbabilisticMapState is used.
-        public ProbabilisticMapState(ReadOnlySpan<char>* valuesPtr)
+        public unsafe ProbabilisticMapState(ReadOnlySpan<char>* valuesPtr)
         {
             Debug.Assert((IntPtr)valuesPtr != IntPtr.Zero);
 
-            Map = new ProbabilisticMap(*valuesPtr);
-            _slowContainsValuesPtr = valuesPtr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Map = new ProbabilisticMap(*valuesPtr);
+                _slowContainsValuesPtr = valuesPtr;
+            }
         }
 
         public char[] GetValues()
@@ -74,7 +78,11 @@ namespace System.Buffers
         public bool FastContains(char value)
         {
             Debug.Assert(_hashEntries is not null);
-            Debug.Assert((IntPtr)_slowContainsValuesPtr == IntPtr.Zero);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert((IntPtr)_slowContainsValuesPtr == IntPtr.Zero);
+            }
 
             return FastContains(_hashEntries, _multiplier, value);
         }
@@ -92,21 +100,29 @@ namespace System.Buffers
         private bool SlowProbabilisticContains(char value)
         {
             Debug.Assert(_hashEntries is null);
-            Debug.Assert((IntPtr)_slowContainsValuesPtr != IntPtr.Zero);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert((IntPtr)_slowContainsValuesPtr != IntPtr.Zero);
 
-            return ProbabilisticMap.Contains(
-                ref Unsafe.As<ProbabilisticMap, uint>(ref Map),
-                *_slowContainsValuesPtr,
-                value);
+                return ProbabilisticMap.Contains(
+                    ref Unsafe.As<ProbabilisticMap, uint>(ref Map),
+                    *_slowContainsValuesPtr,
+                    value);
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private bool SlowContains(char value)
         {
             Debug.Assert(_hashEntries is null);
-            Debug.Assert((IntPtr)_slowContainsValuesPtr != IntPtr.Zero);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert((IntPtr)_slowContainsValuesPtr != IntPtr.Zero);
 
-            return ProbabilisticMap.Contains(*_slowContainsValuesPtr, value);
+                return ProbabilisticMap.Contains(*_slowContainsValuesPtr, value);
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

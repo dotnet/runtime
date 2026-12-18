@@ -10,6 +10,7 @@ namespace System.Runtime
         private static ulong GetTopOfMemory()
         {
             Interop.Kernel32.SYSTEM_INFO info;
+            // SAFETY: To be audited
             unsafe
             {
                 Interop.Kernel32.GetSystemInfo(&info);
@@ -18,15 +19,19 @@ namespace System.Runtime
             return (ulong)info.lpMaximumApplicationAddress;
         }
 
-        private static unsafe bool CheckForAvailableMemory(out ulong availPageFile, out ulong totalAddressSpaceFree)
+        private static bool CheckForAvailableMemory(out ulong availPageFile, out ulong totalAddressSpaceFree)
         {
             Interop.Kernel32.MEMORYSTATUSEX memoryStatus = default;
             memoryStatus.dwLength = (uint)sizeof(Interop.Kernel32.MEMORYSTATUSEX);
-            if (Interop.Kernel32.GlobalMemoryStatusEx(&memoryStatus) == Interop.BOOL.FALSE)
+            // SAFETY: To be audited
+            unsafe
             {
-                availPageFile = default;
-                totalAddressSpaceFree = default;
-                return false;
+                if (Interop.Kernel32.GlobalMemoryStatusEx(&memoryStatus) == Interop.BOOL.FALSE)
+                {
+                    availPageFile = default;
+                    totalAddressSpaceFree = default;
+                    return false;
+                }
             }
 
             availPageFile = memoryStatus.ullAvailPageFile;
@@ -37,13 +42,18 @@ namespace System.Runtime
         // Based on the shouldThrow parameter, this will throw an exception.
         // In all cases, we update our last known free address space, hopefully
         // avoiding needing to probe again.
-        private static unsafe void CheckForFreeAddressSpace(ulong size, bool shouldThrow)
+        private static void CheckForFreeAddressSpace(ulong size, bool shouldThrow)
         {
             // Start walking the address space at 0.  VirtualAlloc may wrap
             // around the address space.  We don't need to find the exact
             // pages that VirtualAlloc would return - we just need to
             // know whether VirtualAlloc could succeed.
-            ulong freeSpaceAfterGCHeap = MemFreeAfterAddress(null, size);
+            ulong freeSpaceAfterGCHeap;
+            // SAFETY: To be audited
+            unsafe
+            {
+                freeSpaceAfterGCHeap = MemFreeAfterAddress(null, size);
+            }
 
             // We may set these without taking a lock - I don't believe
             // this will hurt, as long as we never increment this number in
@@ -71,7 +81,12 @@ namespace System.Runtime
 
             while (((ulong)address) + size < s_topOfMemory)
             {
-                UIntPtr r = Interop.Kernel32.VirtualQuery(address, ref memInfo, sizeOfMemInfo);
+                UIntPtr r;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    r = Interop.Kernel32.VirtualQuery(address, ref memInfo, sizeOfMemInfo);
+                }
                 if (r == UIntPtr.Zero)
                     throw Win32Marshal.GetExceptionForLastWin32Error();
 
@@ -92,6 +107,7 @@ namespace System.Runtime
         // page file if necessary and possible.
         private static void GrowPageFileIfNecessaryAndPossible(UIntPtr numBytes)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 void* pMemory = Interop.Kernel32.VirtualAlloc(null, numBytes, Interop.Kernel32.MemOptions.MEM_COMMIT, Interop.Kernel32.PageOptions.PAGE_READWRITE);

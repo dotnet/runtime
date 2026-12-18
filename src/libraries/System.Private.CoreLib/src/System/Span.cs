@@ -107,7 +107,11 @@ namespace System
             if (length < 0)
                 ThrowHelper.ThrowArgumentOutOfRangeException();
 
-            _reference = ref *(T*)pointer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _reference = ref *(T*)pointer;
+            }
             _length = length;
         }
 
@@ -286,7 +290,7 @@ namespace System
         /// Clears the contents of this span.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public unsafe void Clear()
+        public void Clear()
         {
             if (RuntimeHelpers.IsReferenceOrContainsReferences<T>())
             {

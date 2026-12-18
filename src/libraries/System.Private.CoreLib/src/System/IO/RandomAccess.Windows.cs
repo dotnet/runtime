@@ -16,28 +16,32 @@ namespace System.IO
 {
     public static partial class RandomAccess
     {
-        internal static unsafe void SetFileLength(SafeFileHandle handle, long length)
+        internal static void SetFileLength(SafeFileHandle handle, long length)
         {
             var eofInfo = new Interop.Kernel32.FILE_END_OF_FILE_INFO
             {
                 EndOfFile = length
             };
 
-            if (!Interop.Kernel32.SetFileInformationByHandle(
-                handle,
-                Interop.Kernel32.FileEndOfFileInfo,
-                &eofInfo,
-                (uint)sizeof(Interop.Kernel32.FILE_END_OF_FILE_INFO)))
+            // SAFETY: To be audited
+            unsafe
             {
-                int errorCode = Marshal.GetLastPInvokeError();
+                if (!Interop.Kernel32.SetFileInformationByHandle(
+                    handle,
+                    Interop.Kernel32.FileEndOfFileInfo,
+                    &eofInfo,
+                    (uint)sizeof(Interop.Kernel32.FILE_END_OF_FILE_INFO)))
+                {
+                    int errorCode = Marshal.GetLastPInvokeError();
 
-                throw errorCode == Interop.Errors.ERROR_INVALID_PARAMETER
-                    ? new ArgumentOutOfRangeException(nameof(length), SR.ArgumentOutOfRange_FileLengthTooBig)
-                    : Win32Marshal.GetExceptionForWin32Error(errorCode, handle.Path);
+                    throw errorCode == Interop.Errors.ERROR_INVALID_PARAMETER
+                        ? new ArgumentOutOfRangeException(nameof(length), SR.ArgumentOutOfRange_FileLengthTooBig)
+                        : Win32Marshal.GetExceptionForWin32Error(errorCode, handle.Path);
+                }
             }
         }
 
-        internal static unsafe int ReadAtOffset(SafeFileHandle handle, Span<byte> buffer, long fileOffset)
+        internal static int ReadAtOffset(SafeFileHandle handle, Span<byte> buffer, long fileOffset)
         {
             if (handle.IsAsync)
             {
@@ -47,9 +51,14 @@ namespace System.IO
             NativeOverlapped overlapped = GetNativeOverlappedForSyncHandle(handle, fileOffset);
             fixed (byte* pinned = &MemoryMarshal.GetReference(buffer))
             {
-                if (Interop.Kernel32.ReadFile(handle, pinned, buffer.Length, out int numBytesRead, &overlapped) != 0)
+                int numBytesRead;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return numBytesRead;
+                    if (Interop.Kernel32.ReadFile(handle, pinned, buffer.Length, out numBytesRead, &overlapped) != 0)
+                    {
+                        return numBytesRead;
+                    }
                 }
 
                 int errorCode = FileStreamHelpers.GetLastWin32ErrorAndDisposeHandleIfInvalid(handle);
@@ -65,7 +74,7 @@ namespace System.IO
             }
         }
 
-        private static unsafe int ReadSyncUsingAsyncHandle(SafeFileHandle fileHandle, Span<byte> buffer, long fileOffset)
+        private static int ReadSyncUsingAsyncHandle(SafeFileHandle fileHandle, Span<byte> buffer, long fileOffset)
         {
             ManualResetEvent waitEvent = fileHandle.RentSyncWaitEvent();
             SafeWaitHandle waitHandle = waitEvent.SafeWaitHandle;
@@ -79,9 +88,14 @@ namespace System.IO
 
                 fixed (byte* pinned = &MemoryMarshal.GetReference(buffer))
                 {
-                    int errorCode = Interop.Kernel32.ReadFile(fileHandle, pinned, buffer.Length, IntPtr.Zero, &overlapped) == 0
-                        ? FileStreamHelpers.GetLastWin32ErrorAndDisposeHandleIfInvalid(fileHandle)
-                        : Interop.Errors.ERROR_SUCCESS;
+                    int errorCode;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        errorCode = Interop.Kernel32.ReadFile(fileHandle, pinned, buffer.Length, IntPtr.Zero, &overlapped) == 0
+                            ? FileStreamHelpers.GetLastWin32ErrorAndDisposeHandleIfInvalid(fileHandle)
+                            : Interop.Errors.ERROR_SUCCESS;
+                    }
                     if (errorCode is Interop.Errors.ERROR_IO_PENDING)
                     {
                         try
@@ -93,9 +107,17 @@ namespace System.IO
                         {
                             // WaitOne can throw arbitrary exceptions (e.g., via SynchronizationContext).
                             // Cancel the pending IO and wait for completion before freeing the overlapped.
-                            Interop.Kernel32.CancelIoEx(fileHandle, &overlapped);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Interop.Kernel32.CancelIoEx(fileHandle, &overlapped);
+                            }
                             int canceledBytes = 0;
-                            Interop.Kernel32.GetOverlappedResult(fileHandle, &overlapped, ref canceledBytes, bWait: true);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Interop.Kernel32.GetOverlappedResult(fileHandle, &overlapped, ref canceledBytes, bWait: true);
+                            }
                             throw;
                         }
                     }
@@ -103,10 +125,14 @@ namespace System.IO
                     if (errorCode is Interop.Errors.ERROR_SUCCESS)
                     {
                         int result = 0;
-                        if (Interop.Kernel32.GetOverlappedResult(fileHandle, &overlapped, ref result, bWait: false))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            Debug.Assert(result >= 0 && result <= buffer.Length, $"GetOverlappedResult returned {result} for {buffer.Length} bytes request");
-                            return result;
+                            if (Interop.Kernel32.GetOverlappedResult(fileHandle, &overlapped, ref result, bWait: false))
+                            {
+                                Debug.Assert(result >= 0 && result <= buffer.Length, $"GetOverlappedResult returned {result} for {buffer.Length} bytes request");
+                                return result;
+                            }
                         }
 
                         errorCode = FileStreamHelpers.GetLastWin32ErrorAndDisposeHandleIfInvalid(fileHandle);
@@ -136,7 +162,7 @@ namespace System.IO
             }
         }
 
-        internal static unsafe void WriteAtOffset(SafeFileHandle handle, ReadOnlySpan<byte> buffer, long fileOffset)
+        internal static void WriteAtOffset(SafeFileHandle handle, ReadOnlySpan<byte> buffer, long fileOffset)
         {
             if (buffer.IsEmpty)
             {
@@ -152,10 +178,14 @@ namespace System.IO
             NativeOverlapped overlapped = GetNativeOverlappedForSyncHandle(handle, fileOffset);
             fixed (byte* pinned = &MemoryMarshal.GetReference(buffer))
             {
-                if (Interop.Kernel32.WriteFile(handle, pinned, buffer.Length, out int numBytesWritten, &overlapped) != 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Debug.Assert(numBytesWritten == buffer.Length);
-                    return;
+                    if (Interop.Kernel32.WriteFile(handle, pinned, buffer.Length, out int numBytesWritten, &overlapped) != 0)
+                    {
+                        Debug.Assert(numBytesWritten == buffer.Length);
+                        return;
+                    }
                 }
 
                 int errorCode = FileStreamHelpers.GetLastWin32ErrorAndDisposeHandleIfInvalid(handle);
@@ -172,7 +202,7 @@ namespace System.IO
             fileOffset += buffer.Length;
         }
 
-        private static unsafe void WriteSyncUsingAsyncHandle(SafeFileHandle fileHandle, ReadOnlySpan<byte> buffer, long fileOffset)
+        private static void WriteSyncUsingAsyncHandle(SafeFileHandle fileHandle, ReadOnlySpan<byte> buffer, long fileOffset)
         {
             if (buffer.IsEmpty)
             {
@@ -191,9 +221,14 @@ namespace System.IO
 
                 fixed (byte* pinned = &MemoryMarshal.GetReference(buffer))
                 {
-                    int errorCode = Interop.Kernel32.WriteFile(fileHandle, pinned, buffer.Length, IntPtr.Zero, &overlapped) == 0
-                        ? FileStreamHelpers.GetLastWin32ErrorAndDisposeHandleIfInvalid(fileHandle)
-                        : Interop.Errors.ERROR_SUCCESS;
+                    int errorCode;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        errorCode = Interop.Kernel32.WriteFile(fileHandle, pinned, buffer.Length, IntPtr.Zero, &overlapped) == 0
+                            ? FileStreamHelpers.GetLastWin32ErrorAndDisposeHandleIfInvalid(fileHandle)
+                            : Interop.Errors.ERROR_SUCCESS;
+                    }
                     if (errorCode is Interop.Errors.ERROR_IO_PENDING)
                     {
                         try
@@ -205,9 +240,17 @@ namespace System.IO
                         {
                             // WaitOne can throw arbitrary exceptions (e.g., via SynchronizationContext).
                             // Cancel the pending IO and wait for completion before freeing the overlapped.
-                            Interop.Kernel32.CancelIoEx(fileHandle, &overlapped);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Interop.Kernel32.CancelIoEx(fileHandle, &overlapped);
+                            }
                             int canceledBytes = 0;
-                            Interop.Kernel32.GetOverlappedResult(fileHandle, &overlapped, ref canceledBytes, bWait: true);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Interop.Kernel32.GetOverlappedResult(fileHandle, &overlapped, ref canceledBytes, bWait: true);
+                            }
                             throw;
                         }
                     }
@@ -215,10 +258,14 @@ namespace System.IO
                     if (errorCode is Interop.Errors.ERROR_SUCCESS)
                     {
                         int result = 0;
-                        if (Interop.Kernel32.GetOverlappedResult(fileHandle, &overlapped, ref result, bWait: false))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            Debug.Assert(result == buffer.Length, $"GetOverlappedResult returned {result} for {buffer.Length} bytes request");
-                            return;
+                            if (Interop.Kernel32.GetOverlappedResult(fileHandle, &overlapped, ref result, bWait: false))
+                            {
+                                Debug.Assert(result == buffer.Length, $"GetOverlappedResult returned {result} for {buffer.Length} bytes request");
+                                return;
+                            }
                         }
 
                         errorCode = FileStreamHelpers.GetLastWin32ErrorAndDisposeHandleIfInvalid(fileHandle);
@@ -290,7 +337,7 @@ namespace System.IO
             }, (handle, buffer, fileOffset, strategy), cancellationToken);
         }
 
-        private static unsafe (SafeFileHandle.OverlappedValueTaskSource? vts, int errorCode) QueueAsyncReadFile(SafeFileHandle handle, Memory<byte> buffer, long fileOffset,
+        private static (SafeFileHandle.OverlappedValueTaskSource? vts, int errorCode) QueueAsyncReadFile(SafeFileHandle handle, Memory<byte> buffer, long fileOffset,
             CancellationToken cancellationToken, OSFileStreamStrategy? strategy)
         {
             handle.EnsureThreadPoolBindingInitialized();
@@ -299,35 +346,44 @@ namespace System.IO
             int errorCode = Interop.Errors.ERROR_SUCCESS;
             try
             {
-                NativeOverlapped* nativeOverlapped = vts.PrepareForOperation(buffer, fileOffset, strategy);
+                NativeOverlapped* nativeOverlapped;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    nativeOverlapped = vts.PrepareForOperation(buffer, fileOffset, strategy);
+                }
                 Debug.Assert(vts._memoryHandle.Pointer != null || buffer.IsEmpty);
 
                 // Queue an async ReadFile operation.
-                if (Interop.Kernel32.ReadFile(handle, (byte*)vts._memoryHandle.Pointer, buffer.Length, IntPtr.Zero, nativeOverlapped) == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // The operation failed, or it's pending.
-                    errorCode = FileStreamHelpers.GetLastWin32ErrorAndDisposeHandleIfInvalid(handle);
+                    if (Interop.Kernel32.ReadFile(handle, (byte*)vts._memoryHandle.Pointer, buffer.Length, IntPtr.Zero, nativeOverlapped) == 0)
+                    {
+                        // The operation failed, or it's pending.
+                        errorCode = FileStreamHelpers.GetLastWin32ErrorAndDisposeHandleIfInvalid(handle);
 
-                    if (errorCode == Interop.Errors.ERROR_IO_PENDING)
-                    {
-                        // Common case: IO was initiated, completion will be handled by callback.
-                        // Register for cancellation now that the operation has been initiated.
-                        vts.RegisterForCancellation(cancellationToken);
-                    }
-                    else if (IsEndOfFile(errorCode, handle, fileOffset))
-                    {
-                        // EOF on a pipe. Callback will not be called.
-                        // We clear the overlapped status bit for this special case (failure
-                        // to do so looks like we are freeing a pending overlapped later).
-                        nativeOverlapped->InternalLow = IntPtr.Zero;
-                        vts.Dispose();
-                        return (null, 0);
-                    }
-                    else
-                    {
-                        // Error. Callback will not be called.
-                        vts.Dispose();
-                        return (null, errorCode);
+                        if (errorCode == Interop.Errors.ERROR_IO_PENDING)
+                        {
+                            // Common case: IO was initiated, completion will be handled by callback.
+                            // Register for cancellation now that the operation has been initiated.
+                            vts.RegisterForCancellation(cancellationToken);
+                        }
+                        else if (IsEndOfFile(errorCode, handle, fileOffset))
+                        {
+                            // EOF on a pipe. Callback will not be called.
+                            // We clear the overlapped status bit for this special case (failure
+                            // to do so looks like we are freeing a pending overlapped later).
+                            nativeOverlapped->InternalLow = IntPtr.Zero;
+                            vts.Dispose();
+                            return (null, 0);
+                        }
+                        else
+                        {
+                            // Error. Callback will not be called.
+                            vts.Dispose();
+                            return (null, errorCode);
+                        }
                     }
                 }
             }
@@ -383,7 +439,7 @@ namespace System.IO
             }, (handle, buffer, fileOffset, strategy), cancellationToken);
         }
 
-        private static unsafe (SafeFileHandle.OverlappedValueTaskSource? vts, int errorCode) QueueAsyncWriteFile(SafeFileHandle handle, ReadOnlyMemory<byte> buffer, long fileOffset,
+        private static (SafeFileHandle.OverlappedValueTaskSource? vts, int errorCode) QueueAsyncWriteFile(SafeFileHandle handle, ReadOnlyMemory<byte> buffer, long fileOffset,
             CancellationToken cancellationToken, OSFileStreamStrategy? strategy)
         {
             handle.EnsureThreadPoolBindingInitialized();
@@ -392,25 +448,34 @@ namespace System.IO
             int errorCode = Interop.Errors.ERROR_SUCCESS;
             try
             {
-                NativeOverlapped* nativeOverlapped = vts.PrepareForOperation(buffer, fileOffset, strategy);
+                NativeOverlapped* nativeOverlapped;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    nativeOverlapped = vts.PrepareForOperation(buffer, fileOffset, strategy);
+                }
                 Debug.Assert(vts._memoryHandle.Pointer != null || buffer.IsEmpty);
 
                 // Queue an async WriteFile operation.
-                if (Interop.Kernel32.WriteFile(handle, (byte*)vts._memoryHandle.Pointer, buffer.Length, IntPtr.Zero, nativeOverlapped) == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // The operation failed, or it's pending.
-                    errorCode = FileStreamHelpers.GetLastWin32ErrorAndDisposeHandleIfInvalid(handle);
-                    switch (errorCode)
+                    if (Interop.Kernel32.WriteFile(handle, (byte*)vts._memoryHandle.Pointer, buffer.Length, IntPtr.Zero, nativeOverlapped) == 0)
                     {
-                        case Interop.Errors.ERROR_IO_PENDING:
-                            // Common case: IO was initiated, completion will be handled by callback.
-                            // Register for cancellation now that the operation has been initiated.
-                            vts.RegisterForCancellation(cancellationToken);
-                            break;
-                        default:
-                            // Error. Callback will not be invoked.
-                            vts.Dispose();
-                            return (null, errorCode);
+                        // The operation failed, or it's pending.
+                        errorCode = FileStreamHelpers.GetLastWin32ErrorAndDisposeHandleIfInvalid(handle);
+                        switch (errorCode)
+                        {
+                            case Interop.Errors.ERROR_IO_PENDING:
+                                // Common case: IO was initiated, completion will be handled by callback.
+                                // Register for cancellation now that the operation has been initiated.
+                                vts.RegisterForCancellation(cancellationToken);
+                                break;
+                            default:
+                                // Error. Callback will not be invoked.
+                                vts.Dispose();
+                                return (null, errorCode);
+                        }
                     }
                 }
             }
@@ -487,7 +552,7 @@ namespace System.IO
         // Windows API, and the total size of the buffers that is needed as well.
         // The pinned MemoryHandles and the pointer to the segments must be cleaned-up
         // with the CleanupScatterGatherBuffers method.
-        private static unsafe bool TryPrepareScatterGatherBuffers<T, THandler>(IReadOnlyList<T> buffers,
+        private static bool TryPrepareScatterGatherBuffers<T, THandler>(IReadOnlyList<T> buffers,
             [NotNullWhen(true)] out MemoryHandle[]? handlesToDispose, out IntPtr segmentsPtr, out int totalBytes)
             where T : struct
             where THandler : struct, IMemoryHandler<T>
@@ -534,10 +599,18 @@ namespace System.IO
                     {
                         // "The array must contain enough elements to store nNumberOfBytesToWrite
                         // bytes of data, and one element for the terminating NULL."
-                        segments = (long*)NativeMemory.Alloc((nuint)buffersCount + 1, sizeof(long));
-                        segments[buffersCount] = 0;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            segments = (long*)NativeMemory.Alloc((nuint)buffersCount + 1, sizeof(long));
+                            segments[buffersCount] = 0;
+                        }
                     }
-                    segments[i] = ptr;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        segments[i] = ptr;
+                    }
                 }
 
                 segmentsPtr = (IntPtr)segments;
@@ -554,7 +627,7 @@ namespace System.IO
             }
         }
 
-        private static unsafe void CleanupScatterGatherBuffers(MemoryHandle[]? handlesToDispose, IntPtr segmentsPtr)
+        private static void CleanupScatterGatherBuffers(MemoryHandle[]? handlesToDispose, IntPtr segmentsPtr)
         {
             if (handlesToDispose != null)
             {
@@ -566,7 +639,11 @@ namespace System.IO
 
             if (segmentsPtr != IntPtr.Zero)
             {
-                NativeMemory.Free((void*)segmentsPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeMemory.Free((void*)segmentsPtr);
+                }
             }
         }
 
@@ -599,41 +676,50 @@ namespace System.IO
             }
         }
 
-        private static unsafe ValueTask<int> ReadFileScatterAsync(SafeFileHandle handle, IntPtr segmentsPtr, int bytesToRead, long fileOffset, CancellationToken cancellationToken)
+        private static ValueTask<int> ReadFileScatterAsync(SafeFileHandle handle, IntPtr segmentsPtr, int bytesToRead, long fileOffset, CancellationToken cancellationToken)
         {
             handle.EnsureThreadPoolBindingInitialized();
 
             SafeFileHandle.OverlappedValueTaskSource vts = handle.GetOverlappedValueTaskSource();
             try
             {
-                NativeOverlapped* nativeOverlapped = vts.PrepareForOperation(Memory<byte>.Empty, fileOffset);
+                NativeOverlapped* nativeOverlapped;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    nativeOverlapped = vts.PrepareForOperation(Memory<byte>.Empty, fileOffset);
+                }
                 Debug.Assert(segmentsPtr != IntPtr.Zero);
 
-                if (Interop.Kernel32.ReadFileScatter(handle, (long*)segmentsPtr, bytesToRead, IntPtr.Zero, nativeOverlapped) == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // The operation failed, or it's pending.
-                    int errorCode = FileStreamHelpers.GetLastWin32ErrorAndDisposeHandleIfInvalid(handle);
+                    if (Interop.Kernel32.ReadFileScatter(handle, (long*)segmentsPtr, bytesToRead, IntPtr.Zero, nativeOverlapped) == 0)
+                    {
+                        // The operation failed, or it's pending.
+                        int errorCode = FileStreamHelpers.GetLastWin32ErrorAndDisposeHandleIfInvalid(handle);
 
-                    if (errorCode == Interop.Errors.ERROR_IO_PENDING)
-                    {
-                        // Common case: IO was initiated, completion will be handled by callback.
-                        // Register for cancellation now that the operation has been initiated.
-                        vts.RegisterForCancellation(cancellationToken);
-                    }
-                    else if (IsEndOfFile(errorCode, handle, fileOffset))
-                    {
-                        // EOF on a pipe. Callback will not be called.
-                        // We clear the overlapped status bit for this special case (failure
-                        // to do so looks like we are freeing a pending overlapped later).
-                        nativeOverlapped->InternalLow = IntPtr.Zero;
-                        vts.Dispose();
-                        return ValueTask.FromResult(0);
-                    }
-                    else
-                    {
-                        // Error. Callback will not be called.
-                        vts.Dispose();
-                        return ValueTask.FromException<int>(Win32Marshal.GetExceptionForWin32Error(errorCode, handle.Path));
+                        if (errorCode == Interop.Errors.ERROR_IO_PENDING)
+                        {
+                            // Common case: IO was initiated, completion will be handled by callback.
+                            // Register for cancellation now that the operation has been initiated.
+                            vts.RegisterForCancellation(cancellationToken);
+                        }
+                        else if (IsEndOfFile(errorCode, handle, fileOffset))
+                        {
+                            // EOF on a pipe. Callback will not be called.
+                            // We clear the overlapped status bit for this special case (failure
+                            // to do so looks like we are freeing a pending overlapped later).
+                            nativeOverlapped->InternalLow = IntPtr.Zero;
+                            vts.Dispose();
+                            return ValueTask.FromResult(0);
+                        }
+                        else
+                        {
+                            // Error. Callback will not be called.
+                            vts.Dispose();
+                            return ValueTask.FromException<int>(Win32Marshal.GetExceptionForWin32Error(errorCode, handle.Path));
+                        }
                     }
                 }
             }
@@ -696,32 +782,41 @@ namespace System.IO
             }
         }
 
-        private static unsafe ValueTask WriteFileGatherAsync(SafeFileHandle handle, IntPtr segmentsPtr, int bytesToWrite, long fileOffset, CancellationToken cancellationToken)
+        private static ValueTask WriteFileGatherAsync(SafeFileHandle handle, IntPtr segmentsPtr, int bytesToWrite, long fileOffset, CancellationToken cancellationToken)
         {
             handle.EnsureThreadPoolBindingInitialized();
 
             SafeFileHandle.OverlappedValueTaskSource vts = handle.GetOverlappedValueTaskSource();
             try
             {
-                NativeOverlapped* nativeOverlapped = vts.PrepareForOperation(ReadOnlyMemory<byte>.Empty, fileOffset);
+                NativeOverlapped* nativeOverlapped;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    nativeOverlapped = vts.PrepareForOperation(ReadOnlyMemory<byte>.Empty, fileOffset);
+                }
                 Debug.Assert(segmentsPtr != IntPtr.Zero);
 
                 // Queue an async WriteFile operation.
-                if (Interop.Kernel32.WriteFileGather(handle, (long*)segmentsPtr, bytesToWrite, IntPtr.Zero, nativeOverlapped) == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // The operation failed, or it's pending.
-                    int errorCode = FileStreamHelpers.GetLastWin32ErrorAndDisposeHandleIfInvalid(handle);
-                    if (errorCode == Interop.Errors.ERROR_IO_PENDING)
+                    if (Interop.Kernel32.WriteFileGather(handle, (long*)segmentsPtr, bytesToWrite, IntPtr.Zero, nativeOverlapped) == 0)
                     {
-                        // Common case: IO was initiated, completion will be handled by callback.
-                        // Register for cancellation now that the operation has been initiated.
-                        vts.RegisterForCancellation(cancellationToken);
-                    }
-                    else
-                    {
-                        // Error. Callback will not be invoked.
-                        vts.Dispose();
-                        return ValueTask.FromException(SafeFileHandle.OverlappedValueTaskSource.GetIOError(errorCode, path: null));
+                        // The operation failed, or it's pending.
+                        int errorCode = FileStreamHelpers.GetLastWin32ErrorAndDisposeHandleIfInvalid(handle);
+                        if (errorCode == Interop.Errors.ERROR_IO_PENDING)
+                        {
+                            // Common case: IO was initiated, completion will be handled by callback.
+                            // Register for cancellation now that the operation has been initiated.
+                            vts.RegisterForCancellation(cancellationToken);
+                        }
+                        else
+                        {
+                            // Error. Callback will not be invoked.
+                            vts.Dispose();
+                            return ValueTask.FromException(SafeFileHandle.OverlappedValueTaskSource.GetIOError(errorCode, path: null));
+                        }
                     }
                 }
             }

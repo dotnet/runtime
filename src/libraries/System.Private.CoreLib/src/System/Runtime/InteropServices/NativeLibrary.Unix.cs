@@ -11,10 +11,20 @@ namespace System.Runtime.InteropServices
 
         private static IntPtr LoadLibraryHelper(string libraryName, int _ /*flags*/, ref LoadLibErrorTracker errorTracker)
         {
-            IntPtr ret = Interop.Sys.LoadLibrary(libraryName);
+            IntPtr ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = Interop.Sys.LoadLibrary(libraryName);
+            }
             if (ret == IntPtr.Zero)
             {
-                string? message = Marshal.PtrToStringUTF8(Interop.Sys.GetLoadLibraryError());
+                string? message;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    message = Marshal.PtrToStringUTF8(Interop.Sys.GetLoadLibraryError());
+                }
                 errorTracker.TrackErrorMessage(message ?? string.Empty);
             }
 
@@ -25,12 +35,20 @@ namespace System.Runtime.InteropServices
         {
             Debug.Assert(handle != IntPtr.Zero);
 
-            Interop.Sys.FreeLibrary(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.FreeLibrary(handle);
+            }
         }
 
-        private static unsafe IntPtr GetSymbolOrNull(IntPtr handle, string symbolName)
+        private static IntPtr GetSymbolOrNull(IntPtr handle, string symbolName)
         {
-            return Interop.Sys.GetProcAddress(handle, symbolName);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Sys.GetProcAddress(handle, symbolName);
+            }
         }
 
         internal struct LoadLibErrorTracker

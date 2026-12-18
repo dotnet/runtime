@@ -30,7 +30,7 @@ namespace System.Globalization
         /// between names with extensions and those without. For example, we may have a name like en-US and en-US-u-xx. Although .NET doesn't support the extension xx,
         /// we still include it in the name to distinguish it from the name without the extension.
         /// </remarks>
-        private static unsafe string NormalizeCultureName(string name, ReadOnlySpan<char> extension, string originalName, out int collationStart)
+        private static string NormalizeCultureName(string name, ReadOnlySpan<char> extension, string originalName, out int collationStart)
         {
             Debug.Assert(name is not null);
             Debug.Assert(name.Length <= ICU_ULOC_FULLNAME_CAPACITY);
@@ -187,27 +187,39 @@ namespace System.Globalization
             return true;
         }
 
-        internal static unsafe bool GetLocaleName(string localeName, out string? windowsName)
+        internal static bool GetLocaleName(string localeName, out string? windowsName)
         {
             // Get the locale name from ICU
             char* buffer = stackalloc char[ICU_ULOC_FULLNAME_CAPACITY];
-            if (!Interop.Globalization.GetLocaleName(localeName, buffer, ICU_ULOC_FULLNAME_CAPACITY))
+            // SAFETY: To be audited
+            unsafe
             {
-                windowsName = null;
-                return false; // fail
+                if (!Interop.Globalization.GetLocaleName(localeName, buffer, ICU_ULOC_FULLNAME_CAPACITY))
+                {
+                    windowsName = null;
+                    return false; // fail
+                }
             }
 
             // Success - use the locale name returned which may be different than realNameBuffer (casing)
-            windowsName = new string(buffer); // the name passed to subsequent ICU calls
+            // SAFETY: To be audited
+            unsafe
+            {
+                windowsName = new string(buffer); // the name passed to subsequent ICU calls
+            }
             return true;
         }
 
-        internal static unsafe bool GetDefaultLocaleName([NotNullWhen(true)] out string? windowsName)
+        internal static bool GetDefaultLocaleName([NotNullWhen(true)] out string? windowsName)
         {
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
             if (GlobalizationMode.Hybrid)
             {
-                windowsName = Interop.Globalization.GetDefaultLocaleNameNative();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    windowsName = Interop.Globalization.GetDefaultLocaleNameNative();
+                }
                 return windowsName != null && windowsName.Length > 0;
             }
             else
@@ -215,13 +227,22 @@ namespace System.Globalization
             {
                 // Get the default (system) locale name from ICU
                 char* buffer = stackalloc char[ICU_ULOC_FULLNAME_CAPACITY];
-                if (!Interop.Globalization.GetDefaultLocaleName(buffer, ICU_ULOC_FULLNAME_CAPACITY))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    windowsName = null;
-                    return false; // fail
+                    if (!Interop.Globalization.GetDefaultLocaleName(buffer, ICU_ULOC_FULLNAME_CAPACITY))
+                    {
+                        windowsName = null;
+                        return false; // fail
+                    }
                 }
 
-                string localeName = new string(buffer);
+                string localeName;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    localeName = new string(buffer);
+                }
                 // ICU's empty territory slot produces names like "uz--LATIN"; normalize them before CultureInfo validates them.
                 windowsName = NormalizeCultureName(localeName, ReadOnlySpan<char>.Empty, localeName, out _);
                 return true;
@@ -244,7 +265,7 @@ namespace System.Globalization
 
         // For LOCALE_SPARENT we need the option of using the "real" name (forcing neutral names) instead of the
         // "windows" name, which can be specific for downlevel (< windows 7) os's.
-        private unsafe string IcuGetLocaleInfo(string localeName, LocaleStringData type, string? uiCultureName = null)
+        private string IcuGetLocaleInfo(string localeName, LocaleStringData type, string? uiCultureName = null)
         {
             Debug.Assert(!GlobalizationMode.UseNls);
             Debug.Assert(localeName != null, "[CultureData.IcuGetLocaleInfo] Expected localeName to be not be null");
@@ -258,14 +279,23 @@ namespace System.Globalization
             }
 
             char* buffer = stackalloc char[ICU_ULOC_KEYWORD_AND_VALUES_CAPACITY];
-            bool result = Interop.Globalization.GetLocaleInfoString(localeName, (uint)type, buffer, ICU_ULOC_KEYWORD_AND_VALUES_CAPACITY, uiCultureName);
+            bool result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Globalization.GetLocaleInfoString(localeName, (uint)type, buffer, ICU_ULOC_KEYWORD_AND_VALUES_CAPACITY, uiCultureName);
+            }
             if (!result)
             {
                 // Failed, just use empty string
                 Debug.Fail("[CultureData.IcuGetLocaleInfo(LocaleStringData)] Failed");
                 return string.Empty;
             }
-            return new string(buffer);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new string(buffer);
+            }
         }
 
         private int IcuGetLocaleInfo(LocaleNumberData type)
@@ -283,7 +313,12 @@ namespace System.Globalization
 
 
             int value = 0;
-            bool result = Interop.Globalization.GetLocaleInfoInt(_sWindowsName, (uint)type, ref value);
+            bool result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Globalization.GetLocaleInfoInt(_sWindowsName, (uint)type, ref value);
+            }
             if (!result)
             {
                 // Failed, just use 0
@@ -300,7 +335,12 @@ namespace System.Globalization
 
             int primaryGroupingSize = 0;
             int secondaryGroupingSize = 0;
-            bool result = Interop.Globalization.GetLocaleInfoGroupingSizes(_sWindowsName, (uint)type, ref primaryGroupingSize, ref secondaryGroupingSize);
+            bool result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Globalization.GetLocaleInfoGroupingSizes(_sWindowsName, (uint)type, ref primaryGroupingSize, ref secondaryGroupingSize);
+            }
             if (!result)
             {
                 Debug.Fail("[CultureData.IcuGetLocaleInfo(LocaleGroupingData type)] failed");
@@ -316,7 +356,7 @@ namespace System.Globalization
 
         private string IcuGetTimeFormatString() => IcuGetTimeFormatString(shortFormat: false);
 
-        private unsafe string IcuGetTimeFormatString(bool shortFormat)
+        private string IcuGetTimeFormatString(bool shortFormat)
         {
             Debug.Assert(!GlobalizationMode.UseNls);
             Debug.Assert(_sWindowsName != null, "[CultureData.GetTimeFormatString(bool shortFormat)] Expected _sWindowsName to be populated already");
@@ -325,7 +365,12 @@ namespace System.Globalization
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
             if (GlobalizationMode.Hybrid)
             {
-                string res = Interop.Globalization.GetLocaleTimeFormatNative(_sWindowsName, shortFormat);
+                string res;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    res = Interop.Globalization.GetLocaleTimeFormatNative(_sWindowsName, shortFormat);
+                }
                 if (string.IsNullOrEmpty(res))
                 {
                     Debug.Fail("[CultureData.GetTimeFormatString(bool shortFormat)] Failed");
@@ -337,14 +382,23 @@ namespace System.Globalization
 #endif
             {
                 char* buffer = stackalloc char[ICU_ULOC_KEYWORD_AND_VALUES_CAPACITY];
-                bool result = Interop.Globalization.GetLocaleTimeFormat(_sWindowsName, shortFormat, buffer, ICU_ULOC_KEYWORD_AND_VALUES_CAPACITY);
+                bool result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Globalization.GetLocaleTimeFormat(_sWindowsName, shortFormat, buffer, ICU_ULOC_KEYWORD_AND_VALUES_CAPACITY);
+                }
                 if (!result)
                 {
                     // Failed, just use empty string
                     Debug.Fail("[CultureData.GetTimeFormatString(bool shortFormat)] Failed");
                     return string.Empty;
                 }
-                span = new ReadOnlySpan<char>(buffer, ICU_ULOC_KEYWORD_AND_VALUES_CAPACITY);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    span = new ReadOnlySpan<char>(buffer, ICU_ULOC_KEYWORD_AND_VALUES_CAPACITY);
+                }
                 span = span.Slice(0, span.IndexOf('\0'));
             }
 
@@ -372,16 +426,24 @@ namespace System.Globalization
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
             if (GlobalizationMode.Hybrid)
             {
-                return Interop.Globalization.IsPredefinedLocaleNative(name);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Globalization.IsPredefinedLocaleNative(name);
+                }
             }
             else
 #endif
             {
-                return Interop.Globalization.IsPredefinedLocale(name);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Globalization.IsPredefinedLocale(name);
+                }
             }
         }
 
-        private static unsafe string ConvertIcuTimeFormatString(ReadOnlySpan<char> icuFormatString)
+        private static string ConvertIcuTimeFormatString(ReadOnlySpan<char> icuFormatString)
         {
             Debug.Assert(icuFormatString.Length < ICU_ULOC_FULLNAME_CAPACITY);
             Span<char> result = stackalloc char[ICU_ULOC_FULLNAME_CAPACITY];
@@ -548,12 +610,20 @@ namespace System.Globalization
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
             if (GlobalizationMode.Hybrid)
             {
-                bufferLength = Interop.Globalization.GetLocalesNative(null, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    bufferLength = Interop.Globalization.GetLocalesNative(null, 0);
+                }
             }
             else
 #endif
             {
-                bufferLength = Interop.Globalization.GetLocales(null, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    bufferLength = Interop.Globalization.GetLocales(null, 0);
+                }
             }
 
             if (bufferLength <= 0)
@@ -566,12 +636,20 @@ namespace System.Globalization
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
             if (GlobalizationMode.Hybrid)
             {
-                bufferLength = Interop.Globalization.GetLocalesNative(chars, bufferLength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    bufferLength = Interop.Globalization.GetLocalesNative(chars, bufferLength);
+                }
             }
             else
 #endif
             {
-                bufferLength = Interop.Globalization.GetLocales(chars, bufferLength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    bufferLength = Interop.Globalization.GetLocales(chars, bufferLength);
+                }
             }
 
             if (bufferLength <= 0)

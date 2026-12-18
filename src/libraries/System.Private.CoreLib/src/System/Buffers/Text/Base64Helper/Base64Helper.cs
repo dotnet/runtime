@@ -28,7 +28,13 @@ namespace System.Buffers.Text
 
         [Conditional("DEBUG")]
         internal static unsafe void AssertWrite<TVector>(byte* dest, byte* destStart, int destLength)
-            => AssertWrite(dest, destStart, destLength, sizeof(TVector));
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                AssertWrite(dest, destStart, destLength, sizeof(TVector));
+            }
+        }
 
         [Conditional("DEBUG")]
         internal static unsafe void AssertWrite(byte* dest, byte* destStart, int destLength, int writeLength)

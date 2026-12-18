@@ -7,7 +7,7 @@ using System.Runtime.CompilerServices;
 
 namespace System.Runtime.InteropServices
 {
-    public static unsafe partial class NativeMemory
+    public static partial class NativeMemory
     {
         /// <summary>Allocates a block of memory of the specified size, in elements.</summary>
         /// <param name="elementCount">The count, in elements, of the block to allocate.</param>
@@ -19,10 +19,14 @@ namespace System.Runtime.InteropServices
         ///     <para>This method is a thin wrapper over the C <c>malloc</c> API.</para>
         /// </remarks>
         [CLSCompliant(false)]
-        public static void* Alloc(nuint elementCount, nuint elementSize)
+        public static unsafe void* Alloc(nuint elementCount, nuint elementSize)
         {
             nuint byteCount = GetByteCount(elementCount, elementSize);
-            return Alloc(byteCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Alloc(byteCount);
+            }
         }
 
         /// <summary>Allocates and zeroes a block of memory of the specified size, in bytes.</summary>
@@ -34,9 +38,13 @@ namespace System.Runtime.InteropServices
         ///     <para>This method is a thin wrapper over the C <c>calloc</c> API.</para>
         /// </remarks>
         [CLSCompliant(false)]
-        public static void* AllocZeroed(nuint byteCount)
+        public static unsafe void* AllocZeroed(nuint byteCount)
         {
-            return AllocZeroed(byteCount, elementSize: 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return AllocZeroed(byteCount, elementSize: 1);
+            }
         }
 
         /// <summary>Clears a block of memory.</summary>
@@ -47,9 +55,13 @@ namespace System.Runtime.InteropServices
         ///     <para>The behavior when <paramref name="ptr" /> is <see langword="null"/> and <paramref name="byteCount" /> is greater than <c>0</c> is undefined.</para>
         /// </remarks>
         [CLSCompliant(false)]
-        public static void Clear(void* ptr, nuint byteCount)
+        public static unsafe void Clear(void* ptr, nuint byteCount)
         {
-            SpanHelpers.ClearWithoutReferences(ref *(byte*)ptr, byteCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                SpanHelpers.ClearWithoutReferences(ref *(byte*)ptr, byteCount);
+            }
         }
 
         /// <summary>
@@ -60,9 +72,13 @@ namespace System.Runtime.InteropServices
         /// <param name="destination">A pointer to the destination memory block where the data is to be copied.</param>
         /// <param name="byteCount">The size, in bytes, to be copied from the source location to the destination.</param>
         [CLSCompliant(false)]
-        public static void Copy(void* source, void* destination, nuint byteCount)
+        public static unsafe void Copy(void* source, void* destination, nuint byteCount)
         {
-            SpanHelpers.Memmove(ref *(byte*)destination, ref *(byte*)source, byteCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                SpanHelpers.Memmove(ref *(byte*)destination, ref *(byte*)source, byteCount);
+            }
         }
 
         /// <summary>
@@ -73,9 +89,13 @@ namespace System.Runtime.InteropServices
         /// <param name="byteCount">The number of bytes to be set to <paramref name="value"/>.</param>
         /// <param name="value">The value to be set.</param>
         [CLSCompliant(false)]
-        public static void Fill(void* ptr, nuint byteCount, byte value)
+        public static unsafe void Fill(void* ptr, nuint byteCount, byte value)
         {
-            SpanHelpers.Fill(ref *(byte*)ptr, byteCount, value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                SpanHelpers.Fill(ref *(byte*)ptr, byteCount, value);
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

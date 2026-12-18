@@ -13,11 +13,15 @@ namespace System.IO
             // This helper function calls out to clonefile, and returns the error.
             static bool TryCloneFile(string sourceFullPath, string destFullPath, int flags, out Interop.Error error)
             {
-                if (Interop.@libc.clonefile(sourceFullPath, destFullPath, flags) == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // Success.
-                    error = Interop.Error.SUCCESS;
-                    return true;
+                    if (Interop.@libc.clonefile(sourceFullPath, destFullPath, flags) == 0)
+                    {
+                        // Success.
+                        error = Interop.Error.SUCCESS;
+                        return true;
+                    }
                 }
 
                 error = Interop.Sys.GetLastError();
@@ -62,11 +66,15 @@ namespace System.IO
                     }
                     else
                     {
-                        if (Interop.Sys.Unlink(destFullPath) < 0 &&
-                            Interop.Sys.GetLastError() != Interop.Error.ENOENT)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            // Fall back to standard copy as an unexpected error has occurred.
-                            return;
+                            if (Interop.Sys.Unlink(destFullPath) < 0 &&
+                                Interop.Sys.GetLastError() != Interop.Error.ENOENT)
+                            {
+                                // Fall back to standard copy as an unexpected error has occurred.
+                                return;
+                            }
                         }
                     }
                 }

@@ -50,17 +50,31 @@ namespace System
 #pragma warning restore
 
         internal static unsafe object ToObject(MethodTable* mt, long value)
-            => InternalBoxEnum(new RuntimeTypeHandle(mt), value);
-
-        private static unsafe CorElementType InternalGetCorElementType(RuntimeType rt)
         {
-            Debug.Assert(rt.IsActualEnum);
-            return new EETypePtr(rt.TypeHandle.ToMethodTable()).CorElementType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return InternalBoxEnum(new RuntimeTypeHandle(mt), value);
+            }
         }
 
-        private unsafe CorElementType InternalGetCorElementType()
+        private static CorElementType InternalGetCorElementType(RuntimeType rt)
         {
-            return new EETypePtr(this.GetMethodTable()).CorElementType;
+            Debug.Assert(rt.IsActualEnum);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new EETypePtr(rt.TypeHandle.ToMethodTable()).CorElementType;
+            }
+        }
+
+        private CorElementType InternalGetCorElementType()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new EETypePtr(this.GetMethodTable()).CorElementType;
+            }
         }
 
         //
@@ -72,16 +86,30 @@ namespace System
         //
         // The return value is "bool" if "value" is not an enum or an "integer type" as defined by the BCL Enum apis.
         //
-        internal static unsafe bool TryGetUnboxedValueOfEnumOrInteger(object value, out ulong result)
+        internal static bool TryGetUnboxedValueOfEnumOrInteger(object value, out ulong result)
         {
-            MethodTable* eeType = value.GetMethodTable();
-            // For now, this check is required to flush out pointers.
-            if (!eeType->IsDefType)
+            MethodTable* eeType;
+            // SAFETY: To be audited
+            unsafe
             {
-                result = 0;
-                return false;
+                eeType = value.GetMethodTable();
             }
-            EETypeElementType elementType = eeType->ElementType;
+            // For now, this check is required to flush out pointers.
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!eeType->IsDefType)
+                {
+                    result = 0;
+                    return false;
+                }
+            }
+            EETypeElementType elementType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                elementType = eeType->ElementType;
+            }
 
             ref byte pValue = ref value.GetRawData();
 

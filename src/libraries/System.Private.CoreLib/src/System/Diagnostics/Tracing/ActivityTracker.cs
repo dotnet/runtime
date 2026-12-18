@@ -347,28 +347,32 @@ namespace System.Diagnostics.Tracing
             /// byte (since the top nibble can't be zero you can determine if this is true by seeing if
             /// this byte is nonZero.   This offset is needed to efficiently create the ID for child activities.
             /// </summary>
-            private unsafe void CreateActivityPathGuid(out Guid idRet, out int activityPathGuidOffset)
+            private void CreateActivityPathGuid(out Guid idRet, out int activityPathGuidOffset)
             {
-                fixed (Guid* outPtr = &idRet)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    int activityPathGuidOffsetStart = 0;
-                    if (m_creator != null)
+                    fixed (Guid* outPtr = &idRet)
                     {
-                        activityPathGuidOffsetStart = m_creator.m_activityPathGuidOffset;
-                        idRet = m_creator.m_guid;
-                    }
-                    else
-                    {
-                        int appDomainID = Thread.GetDomainID();
-                        // We start with the appdomain number to make this unique among appdomains.
-                        activityPathGuidOffsetStart = AddIdToGuid(outPtr, activityPathGuidOffsetStart, (uint)appDomainID);
-                    }
+                        int activityPathGuidOffsetStart = 0;
+                        if (m_creator != null)
+                        {
+                            activityPathGuidOffsetStart = m_creator.m_activityPathGuidOffset;
+                            idRet = m_creator.m_guid;
+                        }
+                        else
+                        {
+                            int appDomainID = Thread.GetDomainID();
+                            // We start with the appdomain number to make this unique among appdomains.
+                            activityPathGuidOffsetStart = AddIdToGuid(outPtr, activityPathGuidOffsetStart, (uint)appDomainID);
+                        }
 
-                    activityPathGuidOffset = AddIdToGuid(outPtr, activityPathGuidOffsetStart, (uint)m_uniqueId);
+                        activityPathGuidOffset = AddIdToGuid(outPtr, activityPathGuidOffsetStart, (uint)m_uniqueId);
 
-                    // If the path does not fit, Make a GUID by incrementing rather than as a path, keeping as much of the path as possible
-                    if (12 < activityPathGuidOffset)
-                        CreateOverflowGuid(outPtr);
+                        // If the path does not fit, Make a GUID by incrementing rather than as a path, keeping as much of the path as possible
+                        if (12 < activityPathGuidOffset)
+                            CreateOverflowGuid(outPtr);
+                    }
                 }
             }
 
@@ -387,8 +391,13 @@ namespace System.Diagnostics.Tracing
                     {
                         uint id = unchecked((uint)Interlocked.Increment(ref ancestor.m_lastChildID));        // Get a unique ID
                         // Try to put the ID into the GUID
-                        *outPtr = ancestor.m_guid;
-                        int endId = AddIdToGuid(outPtr, ancestor.m_activityPathGuidOffset, id, true);
+                        int endId;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *outPtr = ancestor.m_guid;
+                            endId = AddIdToGuid(outPtr, ancestor.m_activityPathGuidOffset, id, true);
+                        }
 
                         // Does it fit?
                         if (endId <= 12)
@@ -435,7 +444,13 @@ namespace System.Diagnostics.Tracing
                     return 13;                // 12 means we might exactly fit, 13 means we definitely did not fit
 
                 if (0 < id && id <= (uint)NumberListCodes.LastImmediateValue && !overflow)
-                    WriteNibble(ref ptr, endPtr, id);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        WriteNibble(ref ptr, endPtr, id);
+                    }
+                }
                 else
                 {
                     uint len = 4;
@@ -452,23 +467,35 @@ namespace System.Diagnostics.Tracing
                             return 13;
 
                         // Write out the prefix code nibble and the length nibble
-                        WriteNibble(ref ptr, endPtr, (uint)NumberListCodes.PrefixCode);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            WriteNibble(ref ptr, endPtr, (uint)NumberListCodes.PrefixCode);
+                        }
                     }
                     // The rest is the same for overflow and non-overflow case
-                    WriteNibble(ref ptr, endPtr, (uint)NumberListCodes.MultiByte1 + (len - 1));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        WriteNibble(ref ptr, endPtr, (uint)NumberListCodes.MultiByte1 + (len - 1));
+                    }
 
                     // Do we have an odd nibble?   If so flush it or use it for the 12 byte case.
-                    if (ptr < endPtr && *ptr != 0)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        // If the value < 4096 we can use the nibble we are otherwise just outputting as padding.
-                        if (id < 4096)
+                        if (ptr < endPtr && *ptr != 0)
                         {
-                            // Indicate this is a 1 byte multicode with 4 high order bits in the lower nibble.
-                            *ptr = (byte)(((uint)NumberListCodes.MultiByte1 << 4) + (id >> 8));
-                            len--;          // The id's 4 high order bits were written into the multicode byte, so update the length.
-                            id &= 0xFF;     // Now we only want the low order bits.
+                            // If the value < 4096 we can use the nibble we are otherwise just outputting as padding.
+                            if (id < 4096)
+                            {
+                                // Indicate this is a 1 byte multicode with 4 high order bits in the lower nibble.
+                                *ptr = (byte)(((uint)NumberListCodes.MultiByte1 << 4) + (id >> 8));
+                                len--;          // The id's 4 high order bits were written into the multicode byte, so update the length.
+                                id &= 0xFF;     // Now we only want the low order bits.
+                            }
+                            ptr++;
                         }
-                        ptr++;
                     }
 
                     // Write out the bytes.
@@ -479,7 +506,11 @@ namespace System.Diagnostics.Tracing
                             ptr++;        // Indicate that we have overflowed
                             break;
                         }
-                        *ptr++ = (byte)id;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *ptr++ = (byte)id;
+                        }
                         id >>= 8;
                         --len;
                     }
@@ -489,7 +520,11 @@ namespace System.Diagnostics.Tracing
                 uint* sumPtr = (uint*)outPtr;
                 // We set the last DWORD the sum of the first 3 DWORDS in the GUID.   This
                 // This last number is a random number (it identifies us as us)  the process ID to make it unique per process.
-                sumPtr[3] = (sumPtr[0] + sumPtr[1] + sumPtr[2] + 0x599D99AD) ^ (uint)Environment.ProcessId;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    sumPtr[3] = (sumPtr[0] + sumPtr[1] + sumPtr[2] + 0x599D99AD) ^ (uint)Environment.ProcessId;
+                }
 
                 return (int)(ptr - ((byte*)outPtr));
             }
@@ -506,10 +541,14 @@ namespace System.Diagnostics.Tracing
                 Debug.Assert(value < 16);
                 Debug.Assert(ptr < endPtr);
 
-                if (*ptr != 0)
-                    *ptr++ |= (byte)value;
-                else
-                    *ptr = (byte)(value << 4);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (*ptr != 0)
+                        *ptr++ |= (byte)value;
+                    else
+                        *ptr = (byte)(value << 4);
+                }
             }
 
             #endregion // CreateGuidForActivityPath

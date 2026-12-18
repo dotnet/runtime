@@ -14,12 +14,16 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32, EntryPoint = "EncryptFileW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool EncryptFilePrivate(string lpFileName);
+        private static unsafe partial bool EncryptFilePrivate(string lpFileName);
 
         internal static bool EncryptFile(string path)
         {
             path = PathInternal.EnsureExtendedPrefixIfNeeded(path);
-            return EncryptFilePrivate(path);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return EncryptFilePrivate(path);
+            }
         }
 
         /// <summary>
@@ -28,14 +32,18 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32, EntryPoint = "DecryptFileW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool DecryptFileFilePrivate(
+        private static unsafe partial bool DecryptFileFilePrivate(
             string lpFileName,
             int dwReserved);
 
         internal static bool DecryptFile(string path)
         {
             path = PathInternal.EnsureExtendedPrefixIfNeeded(path);
-            return DecryptFileFilePrivate(path, 0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return DecryptFileFilePrivate(path, 0);
+            }
         }
     }
 }

@@ -9,6 +9,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial uint GetSystemDirectoryW(ref char lpBuffer, uint uSize);
+        internal static unsafe partial uint GetSystemDirectoryW(ref char lpBuffer, uint uSize);
     }
 }

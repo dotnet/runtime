@@ -18,19 +18,23 @@ namespace System.Threading
 #endif
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "WasiFinalizer_TryClearPending")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool TryClearPendingFinalization();
+        internal static unsafe partial bool TryClearPendingFinalization();
 
 #if CORECLR
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
 #endif
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "WasiFinalizer_RunWorker")]
-        internal static partial void ExecuteFinalizationCallback();
+        internal static unsafe partial void ExecuteFinalizationCallback();
 
         internal static void DrainIfPending()
         {
-            if (TryClearPendingFinalization())
+            // SAFETY: To be audited
+            unsafe
             {
-                ExecuteFinalizationCallback();
+                if (TryClearPendingFinalization())
+                {
+                    ExecuteFinalizationCallback();
+                }
             }
         }
     }

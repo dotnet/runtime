@@ -80,7 +80,11 @@ namespace System.ComponentModel
 
                     try
                     {
-                        conversionResult = ConvertFromInvariantString(null, typeToConvert, stringValue!);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            conversionResult = ConvertFromInvariantString(null, typeToConvert, stringValue!);
+                        }
                     }
                     catch
                     {
@@ -91,7 +95,7 @@ namespace System.ComponentModel
 
                     [RequiresUnreferencedCode("DefaultValueAttribute usage of TypeConverter is not compatible with trimming.")]
                     [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "ConvertFromInvariantString")]
-                    static extern object ConvertFromInvariantString(
+                    static extern unsafe object ConvertFromInvariantString(
                         [UnsafeAccessorType("System.ComponentModel.TypeDescriptor, System.ComponentModel.TypeConverter")] object? _,
                         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] Type type,
                         string stringValue

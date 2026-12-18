@@ -7,7 +7,7 @@ namespace System.Globalization
 {
     public sealed partial class IdnMapping
     {
-        private unsafe string IcuGetAsciiCore(string unicodeString, int index, int count)
+        private string IcuGetAsciiCore(string unicodeString, int index, int count)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(!GlobalizationMode.UseNls);
@@ -24,7 +24,11 @@ namespace System.Globalization
             if ((uint)estimatedLength < StackallocThreshold)
             {
                 Span<char> outputStack = stackalloc char[estimatedLength];
-                actualLength = Interop.Globalization.ToAscii(flags, unicode, count, outputStack, estimatedLength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    actualLength = Interop.Globalization.ToAscii(flags, unicode, count, outputStack, estimatedLength);
+                }
                 if (actualLength > 0 && actualLength <= estimatedLength)
                 {
                     return GetStringForOutput(unicodeString, unicode, outputStack.Slice(0, actualLength));
@@ -32,7 +36,11 @@ namespace System.Globalization
             }
             else
             {
-                actualLength = Interop.Globalization.ToAscii(flags, unicode, count, Span<char>.Empty, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    actualLength = Interop.Globalization.ToAscii(flags, unicode, count, Span<char>.Empty, 0);
+                }
             }
             if (actualLength == 0)
             {
@@ -40,7 +48,11 @@ namespace System.Globalization
             }
 
             char[] outputHeap = new char[actualLength];
-            actualLength = Interop.Globalization.ToAscii(flags, unicode, count, outputHeap, actualLength);
+            // SAFETY: To be audited
+            unsafe
+            {
+                actualLength = Interop.Globalization.ToAscii(flags, unicode, count, outputHeap, actualLength);
+            }
             if (actualLength == 0 || actualLength > outputHeap.Length)
             {
                 throw new ArgumentException(SR.Argument_IdnIllegalName, nameof(unicode));
@@ -57,7 +69,12 @@ namespace System.Globalization
             uint flags = IcuFlags;
             CheckInvalidIdnCharacters(unicode, flags, nameof(unicode));
 
-            int actualLength = Interop.Globalization.ToAscii(flags, unicode, unicode.Length, destination, destination.Length);
+            int actualLength;
+            // SAFETY: To be audited
+            unsafe
+            {
+                actualLength = Interop.Globalization.ToAscii(flags, unicode, unicode.Length, destination, destination.Length);
+            }
 
             if (actualLength <= destination.Length)
             {
@@ -74,7 +91,7 @@ namespace System.Globalization
             return false;
         }
 
-        private unsafe string IcuGetUnicodeCore(string asciiString, int index, int count)
+        private string IcuGetUnicodeCore(string asciiString, int index, int count)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(!GlobalizationMode.UseNls);
@@ -101,7 +118,12 @@ namespace System.Globalization
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(!GlobalizationMode.UseNls);
 
-            int realLen = Interop.Globalization.ToUnicode(flags, ascii, ascii.Length, output, output.Length);
+            int realLen;
+            // SAFETY: To be audited
+            unsafe
+            {
+                realLen = Interop.Globalization.ToUnicode(flags, ascii, ascii.Length, output, output.Length);
+            }
 
             if (realLen == 0)
             {
@@ -128,7 +150,12 @@ namespace System.Globalization
             uint flags = IcuFlags;
             CheckInvalidIdnCharacters(ascii, flags, nameof(ascii));
 
-            int actualLength = Interop.Globalization.ToUnicode(flags, ascii, ascii.Length, destination, destination.Length);
+            int actualLength;
+            // SAFETY: To be audited
+            unsafe
+            {
+                actualLength = Interop.Globalization.ToUnicode(flags, ascii, ascii.Length, destination, destination.Length);
+            }
 
             if (actualLength <= destination.Length)
             {

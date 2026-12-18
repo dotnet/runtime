@@ -9,10 +9,10 @@ using System.Threading.Tasks;
 namespace System.Runtime.CompilerServices
 {
     [StructLayout(LayoutKind.Explicit)]
-    internal unsafe ref struct AsyncStateMachineDispatcherInfo
+    internal ref struct AsyncStateMachineDispatcherInfo
     {
         [FieldOffset(0)]
-        public AsyncStateMachineDispatcherInfo* Next;
+        public unsafe AsyncStateMachineDispatcherInfo* Next;
 
         // SAFETY: Overlaps no other field.
 #if TARGET_64BIT
@@ -63,7 +63,7 @@ namespace System.Runtime.CompilerServices
 
         internal bool ContinuationChainChanged => NextContinuationForDiagnostics != null;
 
-        internal static unsafe IAsyncStateMachineBox CreateDispatcher(IAsyncStateMachineBox box, AsyncInstrumentation.Flags flags)
+        internal static IAsyncStateMachineBox CreateDispatcher(IAsyncStateMachineBox box, AsyncInstrumentation.Flags flags)
         {
             if (!IsSupported)
             {
@@ -77,8 +77,14 @@ namespace System.Runtime.CompilerServices
                 return box;
             }
 
-            AsyncStateMachineDispatcherInfo* info = AsyncStateMachineDispatcherInfo.t_current;
-            Task? activeDispatcher = info != null ? info->Dispatcher : null;
+            AsyncStateMachineDispatcherInfo* info;
+            Task? activeDispatcher;
+            // SAFETY: To be audited
+            unsafe
+            {
+                info = AsyncStateMachineDispatcherInfo.t_current;
+                activeDispatcher = info != null ? info->Dispatcher : null;
+            }
 
             if (activeDispatcher is AsyncStateMachineDispatcher reusedDispatcher)
             {
@@ -86,10 +92,18 @@ namespace System.Runtime.CompilerServices
                 {
                     if (AsyncInstrumentation.IsEnabled.ResumeAsyncContext(flags))
                     {
-                        AsyncProfiler.CreateAsyncContext.Append(ref *info);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            AsyncProfiler.CreateAsyncContext.Append(ref *info);
+                        }
                     }
 
-                    info->AsyncProfilerInfo.CurrentContinuationResumes = true;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        info->AsyncProfilerInfo.CurrentContinuationResumes = true;
+                    }
                     return reusedDispatcher;
                 }
             }
@@ -97,25 +111,41 @@ namespace System.Runtime.CompilerServices
             {
                 if (AsyncInstrumentation.IsEnabled.ResumeAsyncContext(flags))
                 {
-                    AsyncProfiler.CreateAsyncContext.Append(ref *info);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        AsyncProfiler.CreateAsyncContext.Append(ref *info);
+                    }
                 }
 
                 Debug.Assert(dispatcherBox != null);
                 dispatcherBox!.IsLeaf = true;
 
-                info->AsyncProfilerInfo.CurrentContinuationResumes = true;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    info->AsyncProfilerInfo.CurrentContinuationResumes = true;
+                }
                 return box;
             }
 
             if (dispatcherBox is Task)
             {
-                EmitCreateAsyncContext(info, dispatcherBox, flags);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    EmitCreateAsyncContext(info, dispatcherBox, flags);
+                }
                 dispatcherBox.IsLeaf = true;
                 return box;
             }
 
             AsyncStateMachineDispatcher dispatcher = new AsyncStateMachineDispatcher(box);
-            EmitCreateAsyncContext(info, dispatcher, flags);
+            // SAFETY: To be audited
+            unsafe
+            {
+                EmitCreateAsyncContext(info, dispatcher, flags);
+            }
             return dispatcher;
         }
 
@@ -125,7 +155,11 @@ namespace System.Runtime.CompilerServices
             {
                 if (info != null)
                 {
-                    AsyncProfiler.CreateAsyncContext.Create(ref *info, dispatcher);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        AsyncProfiler.CreateAsyncContext.Create(ref *info, dispatcher);
+                    }
                 }
                 else
                 {
@@ -134,66 +168,92 @@ namespace System.Runtime.CompilerServices
             }
         }
 
-        internal static unsafe void UnwindAsyncFrame(object completingBox, AsyncInstrumentation.Flags flags)
+        internal static void UnwindAsyncFrame(object completingBox, AsyncInstrumentation.Flags flags)
         {
             if (!IsSupported)
             {
                 return;
             }
 
-            AsyncStateMachineDispatcherInfo* info = t_current;
-            if (info != null && ReferenceEquals(info->AsyncProfilerInfo.CurrentContinuation, completingBox))
+            // SAFETY: To be audited
+            unsafe
             {
-                info->AsyncProfilerInfo.CurrentContinuationCompleted = true;
-
-                if (AsyncInstrumentation.IsEnabled.UnwindAsyncException(flags))
+                AsyncStateMachineDispatcherInfo* info = t_current;
+                if (info != null && ReferenceEquals(info->AsyncProfilerInfo.CurrentContinuation, completingBox))
                 {
-                    AsyncProfiler.AsyncMethodException.UnwindFrames(ref *info, 1);
+                    info->AsyncProfilerInfo.CurrentContinuationCompleted = true;
+
+                    if (AsyncInstrumentation.IsEnabled.UnwindAsyncException(flags))
+                    {
+                        AsyncProfiler.AsyncMethodException.UnwindFrames(ref *info, 1);
+                    }
                 }
             }
         }
 
-        internal static unsafe void ResumeAsyncMethod(IAsyncStateMachineBox box, AsyncInstrumentation.Flags flags)
+        internal static void ResumeAsyncMethod(IAsyncStateMachineBox box, AsyncInstrumentation.Flags flags)
         {
             if (!IsSupported)
             {
                 return;
             }
 
-            AsyncStateMachineDispatcherInfo* info = t_current;
-            Task? activeDispatcher = info != null ? info->Dispatcher : null;
-            if (activeDispatcher == null)
+            AsyncStateMachineDispatcherInfo* info;
+            // SAFETY: To be audited
+            unsafe
             {
-                return;
+                info = t_current;
+                Task? activeDispatcher = info != null ? info->Dispatcher : null;
+                if (activeDispatcher == null)
+                {
+                    return;
+                }
+
+                info->AsyncProfilerInfo.CurrentContinuation = box;
+                info->AsyncProfilerInfo.CurrentContinuationCompleted = false;
+
+                AsyncProfiler.SyncPoint.Check(ref info->AsyncProfilerInfo);
             }
-
-            info->AsyncProfilerInfo.CurrentContinuation = box;
-            info->AsyncProfilerInfo.CurrentContinuationCompleted = false;
-
-            AsyncProfiler.SyncPoint.Check(ref info->AsyncProfilerInfo);
 
             bool methodEventEnabled = AsyncInstrumentation.IsEnabled.ResumeAsyncMethod(flags);
             bool callstackEnabled = AsyncInstrumentation.IsEnabled.ResumeAsyncContext(flags);
-            if (!methodEventEnabled && !(callstackEnabled && info->AsyncProfilerInfo.LastContinuation != null))
+            // SAFETY: To be audited
+            unsafe
             {
-                return;
+                if (!methodEventEnabled && !(callstackEnabled && info->AsyncProfilerInfo.LastContinuation != null))
+                {
+                    return;
+                }
             }
 
-            ResumeAsyncMethod(info, box, methodEventEnabled, callstackEnabled);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ResumeAsyncMethod(info, box, methodEventEnabled, callstackEnabled);
+            }
         }
 
         private static unsafe void ResumeAsyncMethod(AsyncStateMachineDispatcherInfo* info, IAsyncStateMachineBox box, bool methodEventEnabled, bool callstackEnabled)
         {
-            bool callstackEventEnabled = callstackEnabled && info->AsyncProfilerInfo.ReachedLastContinuation;
-
-            if (!info->AsyncProfilerInfo.ReachedLastContinuation && ReferenceEquals(info->AsyncProfilerInfo.LastContinuation, box))
+            bool callstackEventEnabled;
+            // SAFETY: To be audited
+            unsafe
             {
-                info->AsyncProfilerInfo.ReachedLastContinuation = true;
+                callstackEventEnabled = callstackEnabled && info->AsyncProfilerInfo.ReachedLastContinuation;
+
+                if (!info->AsyncProfilerInfo.ReachedLastContinuation && ReferenceEquals(info->AsyncProfilerInfo.LastContinuation, box))
+                {
+                    info->AsyncProfilerInfo.ReachedLastContinuation = true;
+                }
             }
 
             if (methodEventEnabled || callstackEventEnabled)
             {
-                AsyncProfiler.ResumeAsyncMethod.Resume(ref *info, box);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AsyncProfiler.ResumeAsyncMethod.Resume(ref *info, box);
+                }
             }
         }
 
@@ -231,21 +291,25 @@ namespace System.Runtime.CompilerServices
             return suspended;
         }
 
-        internal static unsafe void CompleteAsyncMethod(object completingBox, AsyncInstrumentation.Flags flags)
+        internal static void CompleteAsyncMethod(object completingBox, AsyncInstrumentation.Flags flags)
         {
             if (!IsSupported)
             {
                 return;
             }
 
-            AsyncStateMachineDispatcherInfo* info = t_current;
-            if (info != null && ReferenceEquals(info->AsyncProfilerInfo.CurrentContinuation, completingBox))
+            // SAFETY: To be audited
+            unsafe
             {
-                info->AsyncProfilerInfo.CurrentContinuationCompleted = true;
-
-                if (AsyncInstrumentation.IsEnabled.CompleteAsyncMethod(flags))
+                AsyncStateMachineDispatcherInfo* info = t_current;
+                if (info != null && ReferenceEquals(info->AsyncProfilerInfo.CurrentContinuation, completingBox))
                 {
-                    AsyncProfiler.CompleteAsyncMethod.Complete(ref *info);
+                    info->AsyncProfilerInfo.CurrentContinuationCompleted = true;
+
+                    if (AsyncInstrumentation.IsEnabled.CompleteAsyncMethod(flags))
+                    {
+                        AsyncProfiler.CompleteAsyncMethod.Complete(ref *info);
+                    }
                 }
             }
         }
@@ -283,7 +347,7 @@ namespace System.Runtime.CompilerServices
 
         [StackTraceHidden]
         // Diagnostic tooling depends on this name when classifying async callstack frames.
-        public unsafe void MoveNext()
+        public void MoveNext()
         {
             IAsyncStateMachineBox? inner = _inner;
             if (inner is null)
@@ -292,32 +356,36 @@ namespace System.Runtime.CompilerServices
             }
 
             AsyncStateMachineDispatcherInfo info;
-            ref AsyncStateMachineDispatcherInfo* refInfo = ref AsyncStateMachineDispatcherInfo.t_current;
-            AsyncStateMachineDispatcherInfo* refPreviousInfo = refInfo;
-            refInfo = &info;
-            info.Next = refPreviousInfo;
-
-            AsyncProfiler.InitInfo(ref info.AsyncProfilerInfo);
-
-            info.Dispatcher = this;
-            info.AsyncProfilerInfo.DispatcherId = (ulong)Id;
-            info.AsyncProfilerInfo.CurrentContinuation = inner;
-
-            AsyncInstrumentation.Flags flags = AsyncInstrumentation.LoadFlags();
-
-            try
+            // SAFETY: To be audited
+            unsafe
             {
-                if (AsyncInstrumentation.IsEnabled.ResumeAsyncContext(flags))
+                ref AsyncStateMachineDispatcherInfo* refInfo = ref AsyncStateMachineDispatcherInfo.t_current;
+                AsyncStateMachineDispatcherInfo* refPreviousInfo = refInfo;
+                refInfo = &info;
+                info.Next = refPreviousInfo;
+
+                AsyncProfiler.InitInfo(ref info.AsyncProfilerInfo);
+
+                info.Dispatcher = this;
+                info.AsyncProfilerInfo.DispatcherId = (ulong)Id;
+                info.AsyncProfilerInfo.CurrentContinuation = inner;
+
+                AsyncInstrumentation.Flags flags = AsyncInstrumentation.LoadFlags();
+
+                try
                 {
-                    AsyncProfiler.ResumeAsyncContext.Resume(ref info);
-                }
+                    if (AsyncInstrumentation.IsEnabled.ResumeAsyncContext(flags))
+                    {
+                        AsyncProfiler.ResumeAsyncContext.Resume(ref info);
+                    }
 
-                inner.MoveNext();
-            }
-            finally
-            {
-                AsyncStateMachineDispatcherInfo.SuspendOrCompleteContext(ref info, flags);
-                refInfo = info.Next;
+                    inner.MoveNext();
+                }
+                finally
+                {
+                    AsyncStateMachineDispatcherInfo.SuspendOrCompleteContext(ref info, flags);
+                    refInfo = info.Next;
+                }
             }
         }
 

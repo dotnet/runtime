@@ -17,7 +17,7 @@ using System.Runtime.ExceptionServices;
 
 namespace System.Runtime
 {
-    internal static unsafe partial class EH
+    internal static partial class EH
     {
         internal static UIntPtr MaxSP
         {
@@ -40,9 +40,9 @@ namespace System.Runtime
             internal RhEHClauseKind _clauseKind;
             internal uint _tryStartOffset;
             internal uint _tryEndOffset;
-            internal byte* _filterAddress;
-            internal byte* _handlerAddress;
-            internal void* _pTargetType;
+            internal unsafe byte* _filterAddress;
+            internal unsafe byte* _handlerAddress;
+            internal unsafe void* _pTargetType;
 #if !NATIVEAOT
             internal bool _isSameTry;
 #endif
@@ -65,14 +65,14 @@ namespace System.Runtime
         private struct EHEnum
         {
             [FieldOffset(0)]
-            private IntPtr _dummy; // For alignment
+            private unsafe IntPtr _dummy; // For alignment
         }
 
         internal struct MethodRegionInfo
         {
-            internal byte* _hotStartAddress;
+            internal unsafe byte* _hotStartAddress;
             internal nuint _hotSize;
-            internal byte* _coldStartAddress;
+            internal unsafe byte* _coldStartAddress;
             internal nuint _coldSize;
         }
 
@@ -85,7 +85,11 @@ namespace System.Runtime
         internal static void FallbackFailFast(RhFailFastReason reason, object? unhandledException)
         {
 #if NATIVEAOT
-            InternalCalls.RhpFallbackFailFast();
+            // SAFETY: To be audited
+            unsafe
+            {
+                InternalCalls.RhpFallbackFailFast();
+            }
 #else
             // TODO-NewEH: Debugging the FailFasts is difficult, debugger doesn't stop here, but
             // only after the process exits. The Debugger.Break() is a temporary solution to
@@ -108,8 +112,13 @@ namespace System.Runtime
 #if NATIVEAOT
             // Find the classlib function that will fail fast. This is a RuntimeExport function from the
             // classlib module, and is therefore managed-callable.
-            IntPtr pFailFastFunction = (IntPtr)InternalCalls.RhpGetClasslibFunctionFromCodeAddress(classlibAddress,
-                                                                           ClassLibFunctionId.FailFast);
+            IntPtr pFailFastFunction;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pFailFastFunction = (IntPtr)InternalCalls.RhpGetClasslibFunctionFromCodeAddress(classlibAddress,
+                                                                               ClassLibFunctionId.FailFast);
+            }
 
             if (pFailFastFunction == IntPtr.Zero)
             {
@@ -120,8 +129,12 @@ namespace System.Runtime
             try
             {
                 // Invoke the classlib fail fast function.
-                ((delegate*<RhFailFastReason, object, IntPtr, IntPtr, void>)pFailFastFunction)
-                    (reason, unhandledException, IntPtr.Zero, IntPtr.Zero);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ((delegate*<RhFailFastReason, object, IntPtr, IntPtr, void>)pFailFastFunction)
+                        (reason, unhandledException, IntPtr.Zero, IntPtr.Zero);
+                }
             }
             catch when (true)
             {
@@ -146,7 +159,7 @@ namespace System.Runtime
         {
         }
 
-        internal static void* PointerAlign(void* ptr, int alignmentInBytes)
+        internal static unsafe void* PointerAlign(void* ptr, int alignmentInBytes)
         {
             int alignMask = alignmentInBytes - 1;
             return (void*)((((nint)ptr) + alignMask) & ~alignMask);
@@ -157,8 +170,13 @@ namespace System.Runtime
 #if NATIVEAOT
         private static void OnFirstChanceExceptionViaClassLib(object exception)
         {
-            IntPtr pOnFirstChanceFunction =
-                (IntPtr)InternalCalls.RhpGetClasslibFunctionFromEEType(exception.GetMethodTable(), ClassLibFunctionId.OnFirstChance);
+            IntPtr pOnFirstChanceFunction;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pOnFirstChanceFunction =
+                    (IntPtr)InternalCalls.RhpGetClasslibFunctionFromEEType(exception.GetMethodTable(), ClassLibFunctionId.OnFirstChance);
+            }
 
             if (pOnFirstChanceFunction == IntPtr.Zero)
             {
@@ -167,7 +185,11 @@ namespace System.Runtime
 
             try
             {
-                ((delegate*<object, void>)pOnFirstChanceFunction)(exception);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ((delegate*<object, void>)pOnFirstChanceFunction)(exception);
+                }
             }
             catch when (true)
             {
@@ -179,8 +201,13 @@ namespace System.Runtime
         private static void OnUnhandledExceptionViaClassLib(object exception)
         {
 #if NATIVEAOT
-            IntPtr pOnUnhandledExceptionFunction =
-                (IntPtr)InternalCalls.RhpGetClasslibFunctionFromEEType(exception.GetMethodTable(), ClassLibFunctionId.OnUnhandledException);
+            IntPtr pOnUnhandledExceptionFunction;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pOnUnhandledExceptionFunction =
+                    (IntPtr)InternalCalls.RhpGetClasslibFunctionFromEEType(exception.GetMethodTable(), ClassLibFunctionId.OnUnhandledException);
+            }
 
             if (pOnUnhandledExceptionFunction == IntPtr.Zero)
             {
@@ -189,7 +216,11 @@ namespace System.Runtime
 
             try
             {
-                ((delegate*<object, void>)pOnUnhandledExceptionFunction)(exception);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ((delegate*<object, void>)pOnUnhandledExceptionFunction)(exception);
+                }
             }
             catch when (true)
             {
@@ -205,8 +236,13 @@ namespace System.Runtime
             RhFailFastReason reason, object unhandledException, IntPtr classlibAddress, ref ExInfo exInfo)
         {
 #if NATIVEAOT
-            IntPtr pFailFastFunction =
-                (IntPtr)InternalCalls.RhpGetClasslibFunctionFromCodeAddress(classlibAddress, ClassLibFunctionId.FailFast);
+            IntPtr pFailFastFunction;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pFailFastFunction =
+                    (IntPtr)InternalCalls.RhpGetClasslibFunctionFromCodeAddress(classlibAddress, ClassLibFunctionId.FailFast);
+            }
 
             if (pFailFastFunction == IntPtr.Zero)
             {
@@ -220,17 +256,26 @@ namespace System.Runtime
             // 16-byte align the context.  This is overkill on x86 and ARM, but simplifies things slightly.
             const int contextAlignment = 16;
             byte* pbBuffer = stackalloc byte[sizeof(OSCONTEXT) + contextAlignment];
-            void* pContext = PointerAlign(pbBuffer, contextAlignment);
+            void* pContext;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pContext = PointerAlign(pbBuffer, contextAlignment);
 
-            InternalCalls.RhpCopyContextFromExInfo(pContext, sizeof(OSCONTEXT), exInfo._pExContext);
+                InternalCalls.RhpCopyContextFromExInfo(pContext, sizeof(OSCONTEXT), exInfo._pExContext);
+            }
 #else
             void* pContext = null; // Fatal crash handler does not use the context on non-Windows
 #endif
 
             try
             {
-                ((delegate*<RhFailFastReason, object, IntPtr, void*, void>)pFailFastFunction)
-                    (reason, unhandledException, exInfo._pExContext->IP, pContext);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ((delegate*<RhFailFastReason, object, IntPtr, void*, void>)pFailFastFunction)
+                        (reason, unhandledException, exInfo._pExContext->IP, pContext);
+                }
             }
             catch when (true)
             {
@@ -262,14 +307,23 @@ namespace System.Runtime
             int flags = (isFirstFrame ? (int)RhEHFrameType.RH_EH_FIRST_FRAME : 0) |
                         (isFirstRethrowFrame ? (int)RhEHFrameType.RH_EH_FIRST_RETHROW_FRAME : 0);
 #if NATIVEAOT
-            IntPtr pAppendStackFrame = (IntPtr)InternalCalls.RhpGetClasslibFunctionFromCodeAddress(ip,
-                ClassLibFunctionId.AppendExceptionStackFrame);
+            IntPtr pAppendStackFrame;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pAppendStackFrame = (IntPtr)InternalCalls.RhpGetClasslibFunctionFromCodeAddress(ip,
+                    ClassLibFunctionId.AppendExceptionStackFrame);
+            }
 
             if (pAppendStackFrame != IntPtr.Zero)
             {
                 try
                 {
-                    ((delegate*<object, IntPtr, int, void>)pAppendStackFrame)(exception, ip, flags);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ((delegate*<object, IntPtr, int, void>)pAppendStackFrame)(exception, ip, flags);
+                    }
                 }
                 catch when (true)
                 {
@@ -283,7 +337,11 @@ namespace System.Runtime
 #else
             fixed (EH.ExInfo* pExInfo = &exInfo)
             {
-                InternalCalls.RhpAppendExceptionStackFrame(ObjectHandleOnStack.Create(ref exception), ip, sp, flags, pExInfo);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InternalCalls.RhpAppendExceptionStackFrame(ObjectHandleOnStack.Create(ref exception), ip, sp, flags, pExInfo);
+                }
             }
 
             // Clear flags only if we called the function
@@ -300,14 +358,23 @@ namespace System.Runtime
 #if NATIVEAOT
             // Find the classlib function that will give us the exception object we want to throw. This
             // is a RuntimeExport function from the classlib module, and is therefore managed-callable.
-            IntPtr pGetRuntimeExceptionFunction =
-                (IntPtr)InternalCalls.RhpGetClasslibFunctionFromCodeAddress(address, ClassLibFunctionId.GetRuntimeException);
+            IntPtr pGetRuntimeExceptionFunction;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pGetRuntimeExceptionFunction =
+                    (IntPtr)InternalCalls.RhpGetClasslibFunctionFromCodeAddress(address, ClassLibFunctionId.GetRuntimeException);
+            }
 
             // Return the exception object we get from the classlib.
             Exception? e = null;
             try
             {
-                e = ((delegate*<ExceptionIDs, Exception>)pGetRuntimeExceptionFunction)(id);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    e = ((delegate*<ExceptionIDs, Exception>)pGetRuntimeExceptionFunction)(id);
+                }
             }
             catch when (true)
             {
@@ -353,21 +420,29 @@ namespace System.Runtime
         // Given an ExceptionID and an MethodTable address, get an exception object of a type that the module containing
         // the given address will understand. This finds the classlib-defined GetRuntimeException function and asks
         // it for the exception object.
-        internal static Exception GetClasslibExceptionFromEEType(ExceptionIDs id, MethodTable* pEEType)
+        internal static unsafe Exception GetClasslibExceptionFromEEType(ExceptionIDs id, MethodTable* pEEType)
         {
             // Find the classlib function that will give us the exception object we want to throw. This
             // is a RuntimeExport function from the classlib module, and is therefore managed-callable.
             IntPtr pGetRuntimeExceptionFunction = IntPtr.Zero;
             if (pEEType != null)
             {
-                pGetRuntimeExceptionFunction = (IntPtr)InternalCalls.RhpGetClasslibFunctionFromEEType(pEEType, ClassLibFunctionId.GetRuntimeException);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pGetRuntimeExceptionFunction = (IntPtr)InternalCalls.RhpGetClasslibFunctionFromEEType(pEEType, ClassLibFunctionId.GetRuntimeException);
+                }
             }
 
             // Return the exception object we get from the classlib.
             Exception? e = null;
             try
             {
-                e = ((delegate*<ExceptionIDs, Exception>)pGetRuntimeExceptionFunction)(id);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    e = ((delegate*<ExceptionIDs, Exception>)pGetRuntimeExceptionFunction)(id);
+                }
             }
             catch when (true)
             {
@@ -389,14 +464,18 @@ namespace System.Runtime
         [StackTraceHidden]
         [DebuggerHidden]
         [RuntimeExport("RhExceptionHandling_FailedAllocation")]
-        public static void FailedAllocation(MethodTable* pEEType, bool fIsOverflow)
+        public static unsafe void FailedAllocation(MethodTable* pEEType, bool fIsOverflow)
         {
             ExceptionIDs exID = fIsOverflow ? ExceptionIDs.Overflow : ExceptionIDs.OutOfMemory;
 
             // Throw the out of memory exception defined by the classlib, using the input MethodTable*
             // to find the correct classlib.
 
-            throw pEEType->GetClasslibException(exID);
+            // SAFETY: To be audited
+            unsafe
+            {
+                throw pEEType->GetClasslibException(exID);
+            }
         }
 
 #if !INPLACE_RUNTIME
@@ -449,10 +528,10 @@ namespace System.Runtime
         public struct PAL_LIMITED_CONTEXT
         {
             [FieldOffset(AsmOffsets.OFFSETOF__PAL_LIMITED_CONTEXT__IP)]
-            internal IntPtr IP;
+            internal unsafe IntPtr IP;
 #if !NATIVEAOT
             [FieldOffset(AsmOffsets.OFFSETOF__PAL_LIMITED_CONTEXT__FP)]
-            internal UIntPtr FP;
+            internal unsafe UIntPtr FP;
 #endif
             // the rest of the struct is left unspecified.
         }
@@ -486,10 +565,14 @@ namespace System.Runtime
                 // _idxCurClause   -- set by asm helper
                 // _frameIter      -- initialized explicitly during dispatch
 
-                _exception = exceptionObj;
-                if (instructionFault)
-                    _kind |= ExKind.InstructionFaultFlag;
-                _notifyDebuggerSP = UIntPtr.Zero;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _exception = exceptionObj;
+                    if (instructionFault)
+                        _kind |= ExKind.InstructionFaultFlag;
+                    _notifyDebuggerSP = UIntPtr.Zero;
+                }
             }
 
             internal void Init(object exceptionObj, ref ExInfo rethrownExInfo)
@@ -500,66 +583,74 @@ namespace System.Runtime
                 // _idxCurClause   -- set by asm helper
                 // _frameIter      -- initialized explicitly during dispatch
 
-                _exception = exceptionObj;
-                _kind = rethrownExInfo._kind | ExKind.RethrowFlag;
-                _notifyDebuggerSP = UIntPtr.Zero;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _exception = exceptionObj;
+                    _kind = rethrownExInfo._kind | ExKind.RethrowFlag;
+                    _notifyDebuggerSP = UIntPtr.Zero;
+                }
             }
 
             internal object ThrownException
             {
                 get
                 {
-                    return _exception;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return _exception;
+                    }
                 }
             }
 
             [FieldOffset(AsmOffsets.OFFSETOF__ExInfo__m_pPrevExInfo)]
-            internal void* _pPrevExInfo;
+            internal unsafe void* _pPrevExInfo;
 
             [FieldOffset(AsmOffsets.OFFSETOF__ExInfo__m_pExContext)]
-            internal PAL_LIMITED_CONTEXT* _pExContext;
+            internal unsafe PAL_LIMITED_CONTEXT* _pExContext;
 
             [FieldOffset(AsmOffsets.OFFSETOF__ExInfo__m_exception)]
-            private object _exception;  // actual object reference, specially reported by GcScanRootsWorker
+            private unsafe object _exception;  // actual object reference, specially reported by GcScanRootsWorker
 
             [FieldOffset(AsmOffsets.OFFSETOF__ExInfo__m_kind)]
-            internal ExKind _kind;
+            internal unsafe ExKind _kind;
 
             [FieldOffset(AsmOffsets.OFFSETOF__ExInfo__m_passNumber)]
-            internal byte _passNumber;
+            internal unsafe byte _passNumber;
 
             // BEWARE: This field is used by the stackwalker to know if the dispatch code has reached the
             //         point at which a handler is called.  In other words, it serves as an "is a handler
             //         active" state where '_idxCurClause == MaxTryRegionIdx' means 'no'.
             [FieldOffset(AsmOffsets.OFFSETOF__ExInfo__m_idxCurClause)]
-            internal uint _idxCurClause;
+            internal unsafe uint _idxCurClause;
 
             [FieldOffset(AsmOffsets.OFFSETOF__ExInfo__m_frameIter)]
-            internal StackFrameIterator _frameIter;
+            internal unsafe StackFrameIterator _frameIter;
 
             [FieldOffset(AsmOffsets.OFFSETOF__ExInfo__m_notifyDebuggerSP)]
-            internal volatile UIntPtr _notifyDebuggerSP;
+            internal volatile unsafe UIntPtr _notifyDebuggerSP;
 #if !NATIVEAOT
             [FieldOffset(AsmOffsets.OFFSETOF__ExInfo__m_pCatchHandler)]
-            internal volatile byte* _pCatchHandler;
+            internal volatile unsafe byte* _pCatchHandler;
 
             [FieldOffset(AsmOffsets.OFFSETOF__ExInfo__m_handlingFrameSP)]
-            internal volatile UIntPtr _handlingFrameSP;
+            internal volatile unsafe UIntPtr _handlingFrameSP;
 
 #if TARGET_ARM64
             // On ARM64, two frames can have the same SP, when a leaf function
             // doesn't use any stack. So to distinguish between the caller frame
             // and the leaf one, we also need to know the PC of the handling frame.
             [FieldOffset(AsmOffsets.OFFSETOF__ExInfo__m_handlingFramePC)]
-            internal volatile byte* _handlingFramePC;
+            internal volatile unsafe byte* _handlingFramePC;
 #endif
 
 #if TARGET_UNIX
             [FieldOffset(AsmOffsets.OFFSETOF__ExInfo__m_pReversePInvokePropagationCallback)]
-            internal volatile IntPtr _pReversePInvokePropagationCallback;
+            internal volatile unsafe IntPtr _pReversePInvokePropagationCallback;
 
             [FieldOffset(AsmOffsets.OFFSETOF__ExInfo__m_pReversePInvokePropagationContext)]
-            internal volatile IntPtr _pReversePInvokePropagationContext;
+            internal volatile unsafe IntPtr _pReversePInvokePropagationContext;
 #endif // TARGET_UNIX
 
 #endif // !NATIVEAOT
@@ -567,9 +658,13 @@ namespace System.Runtime
 
         // Returns the exception that is currently in flight on the current thread, including one being handled
         // by a catch handler, or null if there is no exception in flight.
-        internal static object? GetCurrentException(ExInfo* pExInfo)
+        internal static unsafe object? GetCurrentException(ExInfo* pExInfo)
         {
-            return pExInfo != null ? pExInfo->ThrownException : null;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return pExInfo != null ? pExInfo->ThrownException : null;
+            }
         }
 
 #if !TARGET_WASMARCH
@@ -583,16 +678,25 @@ namespace System.Runtime
         public static void RhThrowHwEx(uint exceptionCode, ref ExInfo exInfo)
 #else
         [UnmanagedCallersOnly]
-        internal static void RhThrowHwEx(uint exceptionCode, ExInfo* pExInfo)
+        internal static unsafe void RhThrowHwEx(uint exceptionCode, ExInfo* pExInfo)
 #endif
         {
 #if !NATIVEAOT
-            ref ExInfo exInfo = ref *pExInfo;
+            ref ExInfo exInfo = ref /* SAFETY: To be audited */ unsafe(*pExInfo);
 #endif
 #if NATIVEAOT
-            InternalCalls.RhpValidateExInfoStack();
+            // SAFETY: To be audited
+            unsafe
+            {
+                InternalCalls.RhpValidateExInfoStack();
+            }
 #endif
-            IntPtr faultingCodeAddress = exInfo._pExContext->IP;
+            IntPtr faultingCodeAddress;
+            // SAFETY: To be audited
+            unsafe
+            {
+                faultingCodeAddress = exInfo._pExContext->IP;
+            }
             bool instructionFault = true;
             ExceptionIDs exceptionId = default(ExceptionIDs);
             Exception? exceptionToThrow = null;
@@ -655,7 +759,11 @@ namespace System.Runtime
             }
 
             exInfo.Init(exceptionToThrow!, instructionFault);
-            DispatchEx(ref exInfo._frameIter, ref exInfo);
+            // SAFETY: To be audited
+            unsafe
+            {
+                DispatchEx(ref exInfo._frameIter, ref exInfo);
+            }
 #if NATIVEAOT
             FallbackFailFast(RhFailFastReason.InternalError, null);
 #endif
@@ -671,32 +779,54 @@ namespace System.Runtime
         public static void RhThrowEx(object exceptionObj, ref ExInfo exInfo)
 #else
         [UnmanagedCallersOnly]
-        internal static void RhThrowEx(object* pExceptionObj, ExInfo* pExInfo)
+        internal static unsafe void RhThrowEx(object* pExceptionObj, ExInfo* pExInfo)
 #endif
         {
 #if !NATIVEAOT
-            object exceptionObj = *pExceptionObj;
-            ref ExInfo exInfo = ref *pExInfo;
+            object exceptionObj;
+            // SAFETY: To be audited
+            unsafe
+            {
+                exceptionObj = *pExceptionObj;
+            }
+            ref ExInfo exInfo = ref /* SAFETY: To be audited */ unsafe(*pExInfo);
 #endif
 #if NATIVEAOT
 
 #if TARGET_WINDOWS
             // Alert the debugger that we threw an exception.
-            InternalCalls.RhpFirstChanceExceptionNotification();
+            // SAFETY: To be audited
+            unsafe
+            {
+                InternalCalls.RhpFirstChanceExceptionNotification();
+            }
 #endif // TARGET_WINDOWS
 
-            InternalCalls.RhpValidateExInfoStack();
+            // SAFETY: To be audited
+            unsafe
+            {
+                InternalCalls.RhpValidateExInfoStack();
+            }
 #endif // NATIVEAOT
 
             // Transform attempted throws of null to a throw of NullReferenceException.
             if (exceptionObj == null)
             {
-                IntPtr faultingCodeAddress = exInfo._pExContext->IP;
+                IntPtr faultingCodeAddress;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    faultingCodeAddress = exInfo._pExContext->IP;
+                }
                 exceptionObj = GetClasslibException(ExceptionIDs.NullReference, faultingCodeAddress);
             }
 
             exInfo.Init(exceptionObj);
-            DispatchEx(ref exInfo._frameIter, ref exInfo);
+            // SAFETY: To be audited
+            unsafe
+            {
+                DispatchEx(ref exInfo._frameIter, ref exInfo);
+            }
 #if NATIVEAOT
             FallbackFailFast(RhFailFastReason.InternalError, null);
 #endif
@@ -709,21 +839,29 @@ namespace System.Runtime
         public static void RhRethrow(ref ExInfo activeExInfo, ref ExInfo exInfo)
 #else
         [UnmanagedCallersOnly]
-        internal static void RhRethrow(ExInfo* pActiveExInfo, ExInfo* pExInfo)
+        internal static unsafe void RhRethrow(ExInfo* pActiveExInfo, ExInfo* pExInfo)
 #endif
         {
 #if !NATIVEAOT
-            ref ExInfo activeExInfo = ref *pActiveExInfo;
-            ref ExInfo exInfo = ref *pExInfo;
+            ref ExInfo activeExInfo = ref /* SAFETY: To be audited */ unsafe(*pActiveExInfo);
+            ref ExInfo exInfo = ref /* SAFETY: To be audited */ unsafe(*pExInfo);
 #endif
 #if NATIVEAOT
 
 #if TARGET_WINDOWS
             // Alert the debugger that we threw an exception.
-            InternalCalls.RhpFirstChanceExceptionNotification();
+            // SAFETY: To be audited
+            unsafe
+            {
+                InternalCalls.RhpFirstChanceExceptionNotification();
+            }
 #endif // TARGET_WINDOWS
 
-            InternalCalls.RhpValidateExInfoStack();
+            // SAFETY: To be audited
+            unsafe
+            {
+                InternalCalls.RhpValidateExInfoStack();
+            }
 #endif // NATIVEAOT
 
             // We need to copy the exception object to this stack location because collided unwinds
@@ -731,7 +869,11 @@ namespace System.Runtime
             object rethrownException = activeExInfo.ThrownException;
 
             exInfo.Init(rethrownException, ref activeExInfo);
-            DispatchEx(ref exInfo._frameIter, ref exInfo);
+            // SAFETY: To be audited
+            unsafe
+            {
+                DispatchEx(ref exInfo._frameIter, ref exInfo);
+            }
 #if NATIVEAOT
             FallbackFailFast(RhFailFastReason.InternalError, null);
 #endif
@@ -741,7 +883,11 @@ namespace System.Runtime
         [DebuggerHidden]
         private static void DispatchEx(scoped ref StackFrameIterator frameIter, ref ExInfo exInfo)
         {
-            Debug.Assert(exInfo._passNumber == 1, "expected asm throw routine to set the pass");
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(exInfo._passNumber == 1, "expected asm throw routine to set the pass");
+            }
             object exceptionObj = exInfo.ThrownException;
 
             // ------------------------------------------------
@@ -753,7 +899,12 @@ namespace System.Runtime
             byte* pCatchHandler = null;
             uint catchingTryRegionIdx = MaxTryRegionIdx;
 
-            bool isFirstRethrowFrame = (exInfo._kind & ExKind.RethrowFlag) != 0;
+            bool isFirstRethrowFrame;
+            // SAFETY: To be audited
+            unsafe
+            {
+                isFirstRethrowFrame = (exInfo._kind & ExKind.RethrowFlag) != 0;
+            }
             bool isFirstFrame = true;
             bool isExceptionIntercepted = false;
 
@@ -764,47 +915,56 @@ namespace System.Runtime
             IntPtr pReversePInvokePropagationCallback = IntPtr.Zero;
             IntPtr pReversePInvokePropagationContext = IntPtr.Zero;
 
-            bool isValid = frameIter.Init(exInfo._pExContext, (exInfo._kind & ExKind.InstructionFaultFlag) != 0, &isExceptionIntercepted);
+            bool isValid;
+            // SAFETY: To be audited
+            unsafe
+            {
+                isValid = frameIter.Init(exInfo._pExContext, (exInfo._kind & ExKind.InstructionFaultFlag) != 0, &isExceptionIntercepted);
+            }
             Debug.Assert(isValid, "RhThrowEx called with an unexpected context");
 
 #if NATIVEAOT
             OnFirstChanceExceptionViaClassLib(exceptionObj);
 #endif
             uint startIdx = MaxTryRegionIdx;
-            for (; isValid; isValid = frameIter.Next(&startIdx, &unwoundReversePInvoke, &isExceptionIntercepted))
+            // SAFETY: To be audited
+            unsafe
             {
-                // For GC stackwalking, we'll happily walk across native code blocks, but for EH dispatch, we
-                // disallow dispatching exceptions across native code.
-                if (unwoundReversePInvoke)
-                    break;
-
-                if (isExceptionIntercepted)
+                for (; isValid; isValid = frameIter.Next(&startIdx, &unwoundReversePInvoke, &isExceptionIntercepted))
                 {
-                    break;
-                }
+                    // For GC stackwalking, we'll happily walk across native code blocks, but for EH dispatch, we
+                    // disallow dispatching exceptions across native code.
+                    if (unwoundReversePInvoke)
+                        break;
 
-                prevControlPC = frameIter.ControlPC;
-                prevOriginalPC = frameIter.OriginalControlPC;
+                    if (isExceptionIntercepted)
+                    {
+                        break;
+                    }
 
-                DebugScanCallFrame(exInfo._passNumber, frameIter.ControlPC, frameIter.SP);
+                    prevControlPC = frameIter.ControlPC;
+                    prevOriginalPC = frameIter.OriginalControlPC;
+
+                    DebugScanCallFrame(exInfo._passNumber, frameIter.ControlPC, frameIter.SP);
 
 #if !NATIVEAOT
-                // Don't add frames at collided unwind
-                if (startIdx == MaxTryRegionIdx)
+                    // Don't add frames at collided unwind
+                    if (startIdx == MaxTryRegionIdx)
 #endif
-                {
-                    UpdateStackTrace(exceptionObj, exInfo._frameIter.FramePointer, (IntPtr)frameIter.OriginalControlPC, frameIter.SP, ref isFirstRethrowFrame, ref prevFramePtr, ref isFirstFrame, ref exInfo);
-                }
+                    {
+                        UpdateStackTrace(exceptionObj, exInfo._frameIter.FramePointer, (IntPtr)frameIter.OriginalControlPC, frameIter.SP, ref isFirstRethrowFrame, ref prevFramePtr, ref isFirstFrame, ref exInfo);
+                    }
 
-                byte* pHandler;
-                if (FindFirstPassHandler(exceptionObj, startIdx, ref frameIter,
-                                         out catchingTryRegionIdx, out pHandler))
-                {
-                    handlingFrameSP = frameIter.SP;
-                    pCatchHandler = pHandler;
+                    byte* pHandler;
+                    if (FindFirstPassHandler(exceptionObj, startIdx, ref frameIter,
+                                             out catchingTryRegionIdx, out pHandler))
+                    {
+                        handlingFrameSP = frameIter.SP;
+                        pCatchHandler = pHandler;
 
-                    DebugVerifyHandlingFrame(handlingFrameSP);
-                    break;
+                        DebugVerifyHandlingFrame(handlingFrameSP);
+                        break;
+                    }
                 }
             }
 
@@ -814,13 +974,22 @@ namespace System.Runtime
 #if FEATURE_OBJCMARSHAL
                 // We did not find any managed handlers before hitting a reverse P/Invoke boundary.
                 // See if the classlib has a handler to propagate the exception to native code.
-                IntPtr pGetHandlerClasslibFunction = (IntPtr)InternalCalls.RhpGetClasslibFunctionFromCodeAddress((IntPtr)prevControlPC,
-                    ClassLibFunctionId.ObjectiveCMarshalGetUnhandledExceptionPropagationHandler);
+                IntPtr pGetHandlerClasslibFunction;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pGetHandlerClasslibFunction = (IntPtr)InternalCalls.RhpGetClasslibFunctionFromCodeAddress((IntPtr)prevControlPC,
+                        ClassLibFunctionId.ObjectiveCMarshalGetUnhandledExceptionPropagationHandler);
+                }
                 if (pGetHandlerClasslibFunction != IntPtr.Zero)
                 {
                     var pGetHandler = (delegate*<object, IntPtr, out IntPtr, IntPtr>)pGetHandlerClasslibFunction;
-                    pReversePInvokePropagationCallback = pGetHandler(
-                        exceptionObj, (IntPtr)prevControlPC, out pReversePInvokePropagationContext);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pReversePInvokePropagationCallback = pGetHandler(
+                            exceptionObj, (IntPtr)prevControlPC, out pReversePInvokePropagationContext);
+                    }
                     if (pReversePInvokePropagationCallback != IntPtr.Zero)
                     {
                         // Tell the second pass to unwind to this frame.
@@ -856,16 +1025,20 @@ namespace System.Runtime
             Debug.Assert(!isExceptionIntercepted || (pCatchHandler == null), "No catch handler should be returned for intercepted exceptions in the first pass");
 
 #if !NATIVEAOT
-            exInfo._pCatchHandler = pCatchHandler;
-            exInfo._handlingFrameSP = handlingFrameSP;
+            // SAFETY: To be audited
+            unsafe
+            {
+                exInfo._pCatchHandler = pCatchHandler;
+                exInfo._handlingFrameSP = handlingFrameSP;
 #if TARGET_ARM64
-            exInfo._handlingFramePC = prevOriginalPC;
+                exInfo._handlingFramePC = prevOriginalPC;
 #endif
 #if TARGET_UNIX
-            exInfo._pReversePInvokePropagationCallback = pReversePInvokePropagationCallback;
-            exInfo._pReversePInvokePropagationContext = pReversePInvokePropagationContext;
+                exInfo._pReversePInvokePropagationCallback = pReversePInvokePropagationCallback;
+                exInfo._pReversePInvokePropagationContext = pReversePInvokePropagationContext;
 #endif // TARGET_UNIX
-            exInfo._idxCurClause = catchingTryRegionIdx;
+                exInfo._idxCurClause = catchingTryRegionIdx;
+            }
 
             return;
 
@@ -882,56 +1055,64 @@ namespace System.Runtime
             // 'main body' without first encountering the funclet.  The thunks used to invoke 2nd-pass
             // funclets will always toggle this mode off before invoking them.
 
-            InternalCalls.RhpSetThreadDoNotTriggerGC();
-
-
-            exInfo._passNumber = 2;
-            exInfo._idxCurClause = catchingTryRegionIdx;
-            startIdx = MaxTryRegionIdx;
-            unwoundReversePInvoke = false;
-            isExceptionIntercepted = false;
-            isValid = frameIter.Init(exInfo._pExContext, (exInfo._kind & ExKind.InstructionFaultFlag) != 0, &isExceptionIntercepted);
-            for (; isValid && ((byte*)frameIter.SP <= (byte*)handlingFrameSP); isValid = frameIter.Next(&startIdx, &unwoundReversePInvoke, &isExceptionIntercepted))
+            // SAFETY: To be audited
+            unsafe
             {
-                Debug.Assert(isValid, "second-pass EH unwind failed unexpectedly");
-                DebugScanCallFrame(exInfo._passNumber, frameIter.ControlPC, frameIter.SP);
+                InternalCalls.RhpSetThreadDoNotTriggerGC();
 
-                if (isExceptionIntercepted)
+
+                exInfo._passNumber = 2;
+                exInfo._idxCurClause = catchingTryRegionIdx;
+                startIdx = MaxTryRegionIdx;
+                unwoundReversePInvoke = false;
+                isExceptionIntercepted = false;
+                isValid = frameIter.Init(exInfo._pExContext, (exInfo._kind & ExKind.InstructionFaultFlag) != 0, &isExceptionIntercepted);
+                for (; isValid && ((byte*)frameIter.SP <= (byte*)handlingFrameSP); isValid = frameIter.Next(&startIdx, &unwoundReversePInvoke, &isExceptionIntercepted))
                 {
-                    pCatchHandler = null;
-                    break;
-                }
+                    Debug.Assert(isValid, "second-pass EH unwind failed unexpectedly");
+                    DebugScanCallFrame(exInfo._passNumber, frameIter.ControlPC, frameIter.SP);
 
-                if (unwoundReversePInvoke)
-                {
-                    Debug.Assert(pReversePInvokePropagationCallback != IntPtr.Zero, "Unwound to a reverse P/Invoke in the second pass. We should have a propagation handler.");
-                    Debug.Assert(frameIter.PreviousTransitionFrame != IntPtr.Zero, "Should have a transition frame for reverse P/Invoke.");
-                    Debug.Assert(frameIter.SP == handlingFrameSP, "Encountered a different reverse P/Invoke frame in the second pass.");
-                    // Found the native frame that called the reverse P/invoke.
-                    // It is not possible to run managed second pass handlers on a native frame.
-                    break;
-                }
+                    if (isExceptionIntercepted)
+                    {
+                        pCatchHandler = null;
+                        break;
+                    }
 
-                if ((frameIter.SP == handlingFrameSP)
+                    if (unwoundReversePInvoke)
+                    {
+                        Debug.Assert(pReversePInvokePropagationCallback != IntPtr.Zero, "Unwound to a reverse P/Invoke in the second pass. We should have a propagation handler.");
+                        Debug.Assert(frameIter.PreviousTransitionFrame != IntPtr.Zero, "Should have a transition frame for reverse P/Invoke.");
+                        Debug.Assert(frameIter.SP == handlingFrameSP, "Encountered a different reverse P/Invoke frame in the second pass.");
+                        // Found the native frame that called the reverse P/invoke.
+                        // It is not possible to run managed second pass handlers on a native frame.
+                        break;
+                    }
+
+                    if ((frameIter.SP == handlingFrameSP)
 #if TARGET_ARM64
-                    && (frameIter.ControlPC == prevControlPC)
+                        && (frameIter.ControlPC == prevControlPC)
 #endif
-                    )
-                {
-                    // invoke only a partial second-pass here...
-                    InvokeSecondPass(ref exInfo, startIdx, catchingTryRegionIdx);
-                    break;
-                }
+                        )
+                    {
+                        // invoke only a partial second-pass here...
+                        InvokeSecondPass(ref exInfo, startIdx, catchingTryRegionIdx);
+                        break;
+                    }
 
-                InvokeSecondPass(ref exInfo, startIdx);
+                    InvokeSecondPass(ref exInfo, startIdx);
+                }
             }
 
 #if FEATURE_OBJCMARSHAL
             if (pReversePInvokePropagationCallback != IntPtr.Zero)
             {
-                InternalCalls.RhpPopExInfo(ref exInfo, frameIter.SP);
-                InternalCalls.RhpCallPropagateExceptionCallback(
-                    pReversePInvokePropagationContext, pReversePInvokePropagationCallback, frameIter.RegisterSet, frameIter.PreviousTransitionFrame);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InternalCalls.RhpPopExInfo(ref exInfo, frameIter.SP);
+                    InternalCalls.RhpCallPropagateExceptionCallback(
+                        pReversePInvokePropagationContext, pReversePInvokePropagationCallback, frameIter.RegisterSet, frameIter.PreviousTransitionFrame);
+                }
                 // the helper should jump to propagation handler and not return
                 Debug.Fail("unreachable");
                 FallbackFailFast(RhFailFastReason.InternalError, null);
@@ -943,19 +1124,27 @@ namespace System.Runtime
             // Call the handler and resume execution
             //
             // ------------------------------------------------
-            exInfo._idxCurClause = catchingTryRegionIdx;
+            // SAFETY: To be audited
+            unsafe
+            {
+                exInfo._idxCurClause = catchingTryRegionIdx;
+            }
             UIntPtr funcletCallerSP;
-            byte* pResumeIP = InternalCalls.CallEHFunclet(
-                exceptionObj, pCatchHandler, frameIter.RegisterSet, &funcletCallerSP);
-            InternalCalls.RhpPopExInfo(ref exInfo, frameIter.SP);
-            InternalCalls.RhpResumeAfterCatch(frameIter.RegisterSet, pResumeIP);
+            // SAFETY: To be audited
+            unsafe
+            {
+                byte* pResumeIP = InternalCalls.CallEHFunclet(
+                    exceptionObj, pCatchHandler, frameIter.RegisterSet, &funcletCallerSP);
+                InternalCalls.RhpPopExInfo(ref exInfo, frameIter.SP);
+                InternalCalls.RhpResumeAfterCatch(frameIter.RegisterSet, pResumeIP);
+            }
             Debug.Fail("unreachable");
             FallbackFailFast(RhFailFastReason.InternalError, null);
 #endif // !NATIVEAOT
         }
 
         [System.Diagnostics.Conditional("DEBUG")]
-        private static void DebugScanCallFrame(int passNumber, byte* ip, UIntPtr sp)
+        private static unsafe void DebugScanCallFrame(int passNumber, byte* ip, UIntPtr sp)
         {
             Debug.Assert(ip != null, "IP address must not be null");
         }
@@ -972,13 +1161,22 @@ namespace System.Runtime
 
         // Caclulate the code offset from the start of the method as if the hot and cold regions were
         // stored sequentially in memory.
-        private static uint CalculateCodeOffset(byte* pbControlPC, in MethodRegionInfo methodRegionInfo)
+        private static unsafe uint CalculateCodeOffset(byte* pbControlPC, in MethodRegionInfo methodRegionInfo)
         {
-            uint codeOffset = (uint)(pbControlPC - methodRegionInfo._hotStartAddress);
+            uint codeOffset;
+            // SAFETY: To be audited
+            unsafe
+            {
+                codeOffset = (uint)(pbControlPC - methodRegionInfo._hotStartAddress);
+            }
             // If the PC is in the cold region, adjust the offset to be relative to the start of the method.
             if ((methodRegionInfo._coldSize != 0) && (codeOffset >= methodRegionInfo._hotSize))
             {
-                codeOffset = (uint)(methodRegionInfo._hotSize + (nuint)(pbControlPC - methodRegionInfo._coldStartAddress));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    codeOffset = (uint)(methodRegionInfo._hotSize + (nuint)(pbControlPC - methodRegionInfo._coldStartAddress));
+                }
             }
 
             return codeOffset;
@@ -1007,7 +1205,7 @@ namespace System.Runtime
 
         [StackTraceHidden]
         [DebuggerHidden]
-        private static bool FindFirstPassHandler(object exception, uint idxStart,
+        private static unsafe bool FindFirstPassHandler(object exception, uint idxStart,
             ref StackFrameIterator frameIter, out uint tryRegionIdx, out byte* pHandler)
         {
             pHandler = null;
@@ -1015,91 +1213,104 @@ namespace System.Runtime
 
             EHEnum ehEnum;
             MethodRegionInfo methodRegionInfo;
-            if (!InternalCalls.RhpEHEnumInitFromStackFrameIterator(ref frameIter, out methodRegionInfo, &ehEnum))
-                return false;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!InternalCalls.RhpEHEnumInitFromStackFrameIterator(ref frameIter, out methodRegionInfo, &ehEnum))
+                    return false;
+            }
 
-            byte* pbControlPC = frameIter.ControlPC;
 
-            uint codeOffset = CalculateCodeOffset(pbControlPC, in methodRegionInfo);
+            uint codeOffset;
+            // SAFETY: To be audited
+            unsafe
+            {
+                byte* pbControlPC = frameIter.ControlPC;
+                codeOffset = CalculateCodeOffset(pbControlPC, in methodRegionInfo);
+            }
 
             uint lastTryStart = 0, lastTryEnd = 0;
 
             // Search the clauses for one that contains the current offset.
             RhEHClause ehClause;
-            for (uint curIdx = 0; InternalCalls.RhpEHEnumNext(&ehEnum, &ehClause); curIdx++)
+            // SAFETY: To be audited
+            unsafe
             {
-                //
-                // Skip to the starting try region.  This is used by collided unwinds and rethrows to pickup where
-                // the previous dispatch left off.
-                //
-                if (idxStart != MaxTryRegionIdx)
+                for (uint curIdx = 0; InternalCalls.RhpEHEnumNext(&ehEnum, &ehClause); curIdx++)
                 {
-                    if (curIdx <= idxStart)
+                    //
+                    // Skip to the starting try region.  This is used by collided unwinds and rethrows to pickup where
+                    // the previous dispatch left off.
+                    //
+                    if (idxStart != MaxTryRegionIdx)
                     {
-                        lastTryStart = ehClause._tryStartOffset; lastTryEnd = ehClause._tryEndOffset;
-                        continue;
-                    }
+                        if (curIdx <= idxStart)
+                        {
+                            lastTryStart = ehClause._tryStartOffset; lastTryEnd = ehClause._tryEndOffset;
+                            continue;
+                        }
 
-                    // Now, we continue skipping while the try region is identical to the one that invoked the
-                    // previous dispatch.
-                    if ((ehClause._tryStartOffset == lastTryStart) && (ehClause._tryEndOffset == lastTryEnd)
+                        // Now, we continue skipping while the try region is identical to the one that invoked the
+                        // previous dispatch.
+                        if ((ehClause._tryStartOffset == lastTryStart) && (ehClause._tryEndOffset == lastTryEnd)
 #if !NATIVEAOT
-                        && (ehClause._isSameTry)
+                            && (ehClause._isSameTry)
 #endif
-                    )
+                        )
+                            continue;
+
+                        // We are done skipping. This is required to handle empty finally block markers that are used
+                        // to separate runs of different try blocks with same native code offsets.
+                        idxStart = MaxTryRegionIdx;
+                    }
+
+                    RhEHClauseKind clauseKind = ehClause._clauseKind;
+
+                    if (((clauseKind != RhEHClauseKind.RH_EH_CLAUSE_TYPED) &&
+                         (clauseKind != RhEHClauseKind.RH_EH_CLAUSE_FILTER))
+                        || !ehClause.ContainsCodeOffset(codeOffset))
+                    {
                         continue;
-
-                    // We are done skipping. This is required to handle empty finally block markers that are used
-                    // to separate runs of different try blocks with same native code offsets.
-                    idxStart = MaxTryRegionIdx;
-                }
-
-                RhEHClauseKind clauseKind = ehClause._clauseKind;
-
-                if (((clauseKind != RhEHClauseKind.RH_EH_CLAUSE_TYPED) &&
-                     (clauseKind != RhEHClauseKind.RH_EH_CLAUSE_FILTER))
-                    || !ehClause.ContainsCodeOffset(codeOffset))
-                {
-                    continue;
-                }
-
-                // Found a containing clause. Because of the order of the clauses, we know this is the
-                // most containing.
-                if (clauseKind == RhEHClauseKind.RH_EH_CLAUSE_TYPED)
-                {
-                    if (ShouldTypedClauseCatchThisException(exception, (MethodTable*)ehClause._pTargetType, !frameIter.IsRuntimeWrappedExceptions))
-                    {
-                        pHandler = ehClause._handlerAddress;
-                        tryRegionIdx = curIdx;
-                        return true;
                     }
-                }
-                else
-                {
-                    byte* pFilterFunclet = ehClause._filterAddress;
 
-                    bool shouldInvokeHandler = false;
+                    // Found a containing clause. Because of the order of the clauses, we know this is the
+                    // most containing.
+                    if (clauseKind == RhEHClauseKind.RH_EH_CLAUSE_TYPED)
+                    {
+                        if (ShouldTypedClauseCatchThisException(exception, (MethodTable*)ehClause._pTargetType, !frameIter.IsRuntimeWrappedExceptions))
+                        {
+                            pHandler = ehClause._handlerAddress;
+                            tryRegionIdx = curIdx;
+                            return true;
+                        }
+                    }
+                    else
+                    {
+                        byte* pFilterFunclet = ehClause._filterAddress;
+
+                        bool shouldInvokeHandler = false;
 #if NATIVEAOT
-                    try
-                    {
-                        UIntPtr funcletCallerSP;
-                        shouldInvokeHandler =
-                            InternalCalls.CallEHFilterFunclet(exception, frameIter.RegisterSet, pFilterFunclet, &funcletCallerSP) != 0;
-                    }
-                    catch when (true)
-                    {
-                        // Prevent leaking any exception from the filter funclet
-                    }
+                        try
+                        {
+                            UIntPtr funcletCallerSP;
+                            shouldInvokeHandler =
+                                InternalCalls.CallEHFilterFunclet(exception, frameIter.RegisterSet, pFilterFunclet, &funcletCallerSP) != 0;
+                        }
+                        catch when (true)
+                        {
+                            // Prevent leaking any exception from the filter funclet
+                        }
 #else // NATIVEAOT
-                    shouldInvokeHandler =
-                        InternalCalls.RhpCallFilterFunclet(ObjectHandleOnStack.Create(ref exception), pFilterFunclet, frameIter.RegisterSet);
+                        shouldInvokeHandler =
+                            InternalCalls.RhpCallFilterFunclet(ObjectHandleOnStack.Create(ref exception), pFilterFunclet, frameIter.RegisterSet);
 #endif // NATIVEAOT
 
-                    if (shouldInvokeHandler)
-                    {
-                        pHandler = ehClause._handlerAddress;
-                        tryRegionIdx = curIdx;
-                        return true;
+                        if (shouldInvokeHandler)
+                        {
+                            pHandler = ehClause._handlerAddress;
+                            tryRegionIdx = curIdx;
+                            return true;
+                        }
                     }
                 }
             }
@@ -1132,21 +1343,30 @@ namespace System.Runtime
 #endif // DEBUG && !INPLACE_RUNTIME && NATIVEAOT
 
 
-        private static bool ShouldTypedClauseCatchThisException(object exception, MethodTable* pClauseType, bool tryUnwrapException)
+        private static unsafe bool ShouldTypedClauseCatchThisException(object exception, MethodTable* pClauseType, bool tryUnwrapException)
         {
 #if NATIVEAOT
 #if DEBUG && !INPLACE_RUNTIME
             AssertNotRuntimeObject(pClauseType);
 #endif
 
-            return TypeCast.IsInstanceOfException(pClauseType, exception);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return TypeCast.IsInstanceOfException(pClauseType, exception);
+            }
 #else
             if (tryUnwrapException && exception is RuntimeWrappedException ex)
             {
                 exception = ex.WrappedException;
             }
 
-            MethodTable* mt = RuntimeHelpers.GetMethodTable(exception);
+            MethodTable* mt;
+            // SAFETY: To be audited
+            unsafe
+            {
+                mt = RuntimeHelpers.GetMethodTable(exception);
+            }
             while (mt != null)
             {
                 if (pClauseType == mt)
@@ -1154,7 +1374,11 @@ namespace System.Runtime
                     return true;
                 }
 
-                mt = mt->ParentMethodTable;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    mt = mt->ParentMethodTable;
+                }
             }
 
             return false;
@@ -1172,78 +1396,91 @@ namespace System.Runtime
             EHEnum ehEnum;
             MethodRegionInfo methodRegionInfo;
 
-            if (!InternalCalls.RhpEHEnumInitFromStackFrameIterator(ref exInfo._frameIter, out methodRegionInfo, &ehEnum))
-                return;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!InternalCalls.RhpEHEnumInitFromStackFrameIterator(ref exInfo._frameIter, out methodRegionInfo, &ehEnum))
+                    return;
+            }
 
-            byte* pbControlPC = exInfo._frameIter.ControlPC;
 
-            uint codeOffset = CalculateCodeOffset(pbControlPC, in methodRegionInfo);
+            uint codeOffset;
+            // SAFETY: To be audited
+            unsafe
+            {
+                byte* pbControlPC = exInfo._frameIter.ControlPC;
+                codeOffset = CalculateCodeOffset(pbControlPC, in methodRegionInfo);
+            }
 
             uint lastTryStart = 0, lastTryEnd = 0;
 
             // Search the clauses for one that contains the current offset.
             RhEHClause ehClause;
-            for (uint curIdx = 0; InternalCalls.RhpEHEnumNext(&ehEnum, &ehClause) && curIdx < idxLimit; curIdx++)
+            // SAFETY: To be audited
+            unsafe
             {
-                //
-                // Skip to the starting try region.  This is used by collided unwinds and rethrows to pickup where
-                // the previous dispatch left off.
-                //
-                if (idxStart != MaxTryRegionIdx)
+                for (uint curIdx = 0; InternalCalls.RhpEHEnumNext(&ehEnum, &ehClause) && curIdx < idxLimit; curIdx++)
                 {
-                    if (curIdx <= idxStart)
+                    //
+                    // Skip to the starting try region.  This is used by collided unwinds and rethrows to pickup where
+                    // the previous dispatch left off.
+                    //
+                    if (idxStart != MaxTryRegionIdx)
                     {
-                        lastTryStart = ehClause._tryStartOffset; lastTryEnd = ehClause._tryEndOffset;
+                        if (curIdx <= idxStart)
+                        {
+                            lastTryStart = ehClause._tryStartOffset; lastTryEnd = ehClause._tryEndOffset;
+                            continue;
+                        }
+
+                        // Now, we continue skipping while the try region is identical to the one that invoked the
+                        // previous dispatch.
+                        if ((ehClause._tryStartOffset == lastTryStart) && (ehClause._tryEndOffset == lastTryEnd))
+                            continue;
+
+                        // We are done skipping. This is required to handle empty finally block markers that are used
+                        // to separate runs of different try blocks with same native code offsets.
+                        idxStart = MaxTryRegionIdx;
+                    }
+
+                    RhEHClauseKind clauseKind = ehClause._clauseKind;
+
+                    if ((clauseKind != RhEHClauseKind.RH_EH_CLAUSE_FAULT)
+                        || !ehClause.ContainsCodeOffset(codeOffset))
+                    {
                         continue;
                     }
 
-                    // Now, we continue skipping while the try region is identical to the one that invoked the
-                    // previous dispatch.
-                    if ((ehClause._tryStartOffset == lastTryStart) && (ehClause._tryEndOffset == lastTryEnd))
-                        continue;
+                    // Found a containing clause. Because of the order of the clauses, we know this is the
+                    // most containing.
 
-                    // We are done skipping. This is required to handle empty finally block markers that are used
-                    // to separate runs of different try blocks with same native code offsets.
-                    idxStart = MaxTryRegionIdx;
+                    // N.B. -- We need to suppress GC "in-between" calls to finallys in this loop because we do
+                    // not have the correct next-execution point live on the stack and, therefore, may cause a GC
+                    // hole if we allow a GC between invocation of finally funclets (i.e. after one has returned
+                    // here to the dispatcher, but before the next one is invoked).  Once they are running, it's
+                    // fine for them to trigger a GC, obviously.
+                    //
+                    // As a result, the funclet call helper will set this state in the runtime upon return from the
+                    // funclet, and we need to reset it if/when we fall out of the loop and we know that the
+                    // method will no longer get any more GC callbacks.
+
+                    byte* pFinallyHandler = ehClause._handlerAddress;
+                    exInfo._idxCurClause = curIdx;
+                    UIntPtr funcletCallerSP;
+                    InternalCalls.CallEHFunclet(null, pFinallyHandler, exInfo._frameIter.RegisterSet, &funcletCallerSP);
+                    exInfo._idxCurClause = MaxTryRegionIdx;
                 }
-
-                RhEHClauseKind clauseKind = ehClause._clauseKind;
-
-                if ((clauseKind != RhEHClauseKind.RH_EH_CLAUSE_FAULT)
-                    || !ehClause.ContainsCodeOffset(codeOffset))
-                {
-                    continue;
-                }
-
-                // Found a containing clause. Because of the order of the clauses, we know this is the
-                // most containing.
-
-                // N.B. -- We need to suppress GC "in-between" calls to finallys in this loop because we do
-                // not have the correct next-execution point live on the stack and, therefore, may cause a GC
-                // hole if we allow a GC between invocation of finally funclets (i.e. after one has returned
-                // here to the dispatcher, but before the next one is invoked).  Once they are running, it's
-                // fine for them to trigger a GC, obviously.
-                //
-                // As a result, the funclet call helper will set this state in the runtime upon return from the
-                // funclet, and we need to reset it if/when we fall out of the loop and we know that the
-                // method will no longer get any more GC callbacks.
-
-                byte* pFinallyHandler = ehClause._handlerAddress;
-                exInfo._idxCurClause = curIdx;
-                UIntPtr funcletCallerSP;
-                InternalCalls.CallEHFunclet(null, pFinallyHandler, exInfo._frameIter.RegisterSet, &funcletCallerSP);
-                exInfo._idxCurClause = MaxTryRegionIdx;
             }
         }
 
 #pragma warning disable IDE0060
         [UnmanagedCallersOnly(EntryPoint = "RhpFailFastForPInvokeExceptionPreemp")]
-        public static void RhpFailFastForPInvokeExceptionPreemp(IntPtr PInvokeCallsiteReturnAddr, void* pExceptionRecord, void* pContextRecord)
+        public static unsafe void RhpFailFastForPInvokeExceptionPreemp(IntPtr PInvokeCallsiteReturnAddr, void* pExceptionRecord, void* pContextRecord)
         {
             FailFastViaClasslib(RhFailFastReason.UnhandledExceptionFromPInvoke, null, PInvokeCallsiteReturnAddr);
         }
         [RuntimeExport("RhpFailFastForPInvokeExceptionCoop")]
-        public static void RhpFailFastForPInvokeExceptionCoop(IntPtr classlibBreadcrumb, void* pExceptionRecord, void* pContextRecord)
+        public static unsafe void RhpFailFastForPInvokeExceptionCoop(IntPtr classlibBreadcrumb, void* pExceptionRecord, void* pContextRecord)
         {
             FailFastViaClasslib(RhFailFastReason.UnhandledExceptionFromPInvoke, null, classlibBreadcrumb);
         }

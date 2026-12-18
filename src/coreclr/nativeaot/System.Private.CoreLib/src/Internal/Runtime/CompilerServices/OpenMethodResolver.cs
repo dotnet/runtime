@@ -17,7 +17,7 @@ namespace Internal.Runtime.CompilerServices
     //    a block of memory that can be used to represent a virtual method resolution. This memory is interned
     //    so that repeated allocation of the same resolver will not leak.
     // 3) Use the ResolveMethod function to do the virtual lookup.
-    public unsafe struct OpenMethodResolver : IEquatable<OpenMethodResolver>
+    public struct OpenMethodResolver : IEquatable<OpenMethodResolver>
     {
         public const short DispatchResolve = 0;
         public const short GVMResolve = 1;
@@ -29,12 +29,16 @@ namespace Internal.Runtime.CompilerServices
         private readonly int _handle;
         private readonly IntPtr _methodHandleOrSlotOrCodePointer;
         private readonly IntPtr _nonVirtualOpenInvokeCodePointer;
-        private readonly MethodTable* _declaringType;
+        private readonly unsafe MethodTable* _declaringType;
 
         public OpenMethodResolver(RuntimeTypeHandle declaringTypeOfSlot, int slot, GCHandle readerGCHandle, int handle)
         {
             _resolveType = DispatchResolve;
-            _declaringType = declaringTypeOfSlot.ToMethodTable();
+            // SAFETY: To be audited
+            unsafe
+            {
+                _declaringType = declaringTypeOfSlot.ToMethodTable();
+            }
             _methodHandleOrSlotOrCodePointer = new IntPtr(slot);
             _handle = handle;
             _readerGCHandle = readerGCHandle;
@@ -45,8 +49,12 @@ namespace Internal.Runtime.CompilerServices
         public OpenMethodResolver(RuntimeTypeHandle declaringTypeOfSlot, RuntimeMethodHandle gvmSlot, GCHandle readerGCHandle, int handle)
         {
             _resolveType = GVMResolve;
-            _methodHandleOrSlotOrCodePointer = *(IntPtr*)&gvmSlot;
-            _declaringType = declaringTypeOfSlot.ToMethodTable();
+            // SAFETY: To be audited
+            unsafe
+            {
+                _methodHandleOrSlotOrCodePointer = *(IntPtr*)&gvmSlot;
+                _declaringType = declaringTypeOfSlot.ToMethodTable();
+            }
             _handle = handle;
             _readerGCHandle = readerGCHandle;
             _nonVirtualOpenInvokeCodePointer = IntPtr.Zero;
@@ -56,7 +64,11 @@ namespace Internal.Runtime.CompilerServices
         {
             _resolveType = resolveType;
             _methodHandleOrSlotOrCodePointer = codePointer;
-            _declaringType = declaringType.ToMethodTable();
+            // SAFETY: To be audited
+            unsafe
+            {
+                _declaringType = declaringType.ToMethodTable();
+            }
             _handle = handle;
             _readerGCHandle = readerGCHandle;
             if (resolveType == OpenNonVirtualResolve)
@@ -79,7 +91,11 @@ namespace Internal.Runtime.CompilerServices
         {
             get
             {
-                return new RuntimeTypeHandle(_declaringType);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new RuntimeTypeHandle(_declaringType);
+                }
             }
         }
 
@@ -89,7 +105,11 @@ namespace Internal.Runtime.CompilerServices
             {
                 IntPtr localIntPtr = _methodHandleOrSlotOrCodePointer;
                 IntPtr* pMethodHandle = &localIntPtr;
-                return *(RuntimeMethodHandle*)pMethodHandle;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return *(RuntimeMethodHandle*)pMethodHandle;
+                }
             }
         }
 
@@ -136,7 +156,11 @@ namespace Internal.Runtime.CompilerServices
         {
             if (_resolveType == DispatchResolve)
             {
-                return RuntimeImports.RhResolveDispatch(thisObject, _declaringType, (ushort)_methodHandleOrSlotOrCodePointer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return RuntimeImports.RhResolveDispatch(thisObject, _declaringType, (ushort)_methodHandleOrSlotOrCodePointer);
+                }
             }
             else if (_resolveType == GVMResolve)
             {
@@ -150,12 +174,21 @@ namespace Internal.Runtime.CompilerServices
 
         internal static IntPtr ResolveMethodWorker(IntPtr resolver, object thisObject)
         {
-            return ((OpenMethodResolver*)resolver)->ResolveMethod(thisObject);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ((OpenMethodResolver*)resolver)->ResolveMethod(thisObject);
+            }
         }
 
         public static IntPtr ResolveMethod(IntPtr resolver, object thisObject)
         {
-            IntPtr nonVirtualOpenInvokeCodePointer = ((OpenMethodResolver*)resolver)->_nonVirtualOpenInvokeCodePointer;
+            IntPtr nonVirtualOpenInvokeCodePointer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                nonVirtualOpenInvokeCodePointer = ((OpenMethodResolver*)resolver)->_nonVirtualOpenInvokeCodePointer;
+            }
             if (nonVirtualOpenInvokeCodePointer != IntPtr.Zero)
                 return nonVirtualOpenInvokeCodePointer;
 
@@ -165,11 +198,15 @@ namespace Internal.Runtime.CompilerServices
         public static IntPtr ResolveMethod(IntPtr resolverPtr, RuntimeTypeHandle thisType)
         {
             OpenMethodResolver* resolver = ((OpenMethodResolver*)resolverPtr);
-            IntPtr nonVirtualOpenInvokeCodePointer = resolver->_nonVirtualOpenInvokeCodePointer;
-            if (nonVirtualOpenInvokeCodePointer != IntPtr.Zero)
-                return nonVirtualOpenInvokeCodePointer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                IntPtr nonVirtualOpenInvokeCodePointer = resolver->_nonVirtualOpenInvokeCodePointer;
+                if (nonVirtualOpenInvokeCodePointer != IntPtr.Zero)
+                    return nonVirtualOpenInvokeCodePointer;
 
-            return RuntimeImports.RhResolveDispatchOnType(thisType.ToMethodTable(), resolver->_declaringType, (ushort)resolver->_methodHandleOrSlotOrCodePointer);
+                return RuntimeImports.RhResolveDispatchOnType(thisType.ToMethodTable(), resolver->_declaringType, (ushort)resolver->_methodHandleOrSlotOrCodePointer);
+            }
         }
 
         private static int CalcHashCode(int hashCode1, int hashCode2, int hashCode3, int hashCode4)
@@ -192,7 +229,11 @@ namespace Internal.Runtime.CompilerServices
 
         public override int GetHashCode()
         {
-            return CalcHashCode(_resolveType, _handle, _methodHandleOrSlotOrCodePointer.GetHashCode(), _declaringType == null ? 0 : (int)_declaringType->HashCode);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CalcHashCode(_resolveType, _handle, _methodHandleOrSlotOrCodePointer.GetHashCode(), _declaringType == null ? 0 : (int)_declaringType->HashCode);
+            }
         }
 
         public bool Equals(OpenMethodResolver other)
@@ -206,7 +247,11 @@ namespace Internal.Runtime.CompilerServices
             if (other._methodHandleOrSlotOrCodePointer != _methodHandleOrSlotOrCodePointer)
                 return false;
 
-            return other._declaringType == _declaringType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return other._declaringType == _declaringType;
+            }
         }
 
         public override bool Equals(object? obj)
@@ -228,8 +273,12 @@ namespace Internal.Runtime.CompilerServices
                 IntPtr returnValue;
                 if (s_internedResolverHash.TryGetValue(this, out returnValue))
                     return returnValue;
-                returnValue = (IntPtr)NativeMemory.Alloc((nuint)sizeof(OpenMethodResolver));
-                *((OpenMethodResolver*)returnValue) = this;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    returnValue = (IntPtr)NativeMemory.Alloc((nuint)sizeof(OpenMethodResolver));
+                    *((OpenMethodResolver*)returnValue) = this;
+                }
                 s_internedResolverHash.Add(this, returnValue);
                 return returnValue;
             }

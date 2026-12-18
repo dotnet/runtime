@@ -87,8 +87,13 @@ namespace System.Threading
 
         private static nint CreateIOCompletionPort(int numConcurrentThreads)
         {
-            nint port =
-                Interop.Kernel32.CreateIoCompletionPort(new IntPtr(-1), IntPtr.Zero, UIntPtr.Zero, numConcurrentThreads);
+            nint port;
+            // SAFETY: To be audited
+            unsafe
+            {
+                port =
+                    Interop.Kernel32.CreateIoCompletionPort(new IntPtr(-1), IntPtr.Zero, UIntPtr.Zero, numConcurrentThreads);
+            }
             if (port == 0)
             {
                 int hr = Marshal.GetHRForLastWin32Error();
@@ -113,7 +118,12 @@ namespace System.Threading
                     : Interlocked.Increment(ref _ioPortSelectorForRegister) % (uint)IOCompletionPortCount;
             nint selectedPort = _ioPorts[selectedPortIndex];
             Debug.Assert(selectedPort != 0);
-            nint port = Interop.Kernel32.CreateIoCompletionPort(handle, selectedPort, UIntPtr.Zero, 0);
+            nint port;
+            // SAFETY: To be audited
+            unsafe
+            {
+                port = Interop.Kernel32.CreateIoCompletionPort(handle, selectedPort, UIntPtr.Zero, 0);
+            }
             if (port == 0)
             {
                 ThrowHelper.ThrowApplicationException(Marshal.GetHRForLastWin32Error());
@@ -134,7 +144,11 @@ namespace System.Threading
 
             if (NativeRuntimeEventSource.Log.IsEnabled())
             {
-                NativeRuntimeEventSource.Log.ThreadPoolIOEnqueue(nativeOverlapped);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeRuntimeEventSource.Log.ThreadPoolIOEnqueue(nativeOverlapped);
+                }
             }
 
             uint selectedPortIndex =
@@ -143,9 +157,13 @@ namespace System.Threading
                     : Interlocked.Increment(ref _ioPortSelectorForQueue) % (uint)IOCompletionPortCount;
             nint selectedPort = _ioPorts[selectedPortIndex];
             Debug.Assert(selectedPort != 0);
-            if (!Interop.Kernel32.PostQueuedCompletionStatus(selectedPort, 0, UIntPtr.Zero, (IntPtr)nativeOverlapped))
+            // SAFETY: To be audited
+            unsafe
             {
-                ThrowHelper.ThrowApplicationException(Marshal.GetHRForLastWin32Error());
+                if (!Interop.Kernel32.PostQueuedCompletionStatus(selectedPort, 0, UIntPtr.Zero, (IntPtr)nativeOverlapped))
+                {
+                    ThrowHelper.ThrowApplicationException(Marshal.GetHRForLastWin32Error());
+                }
             }
         }
 
@@ -178,7 +196,7 @@ namespace System.Threading
             }
         }
 
-        internal sealed unsafe class IOCompletionPoller
+        internal sealed class IOCompletionPoller
         {
             private const int NativeEventCapacity =
 #if DEBUG
@@ -196,7 +214,7 @@ namespace System.Threading
             private const int MaxTreeSize = 32;
 
             private readonly nint _port;
-            private readonly Interop.Kernel32.OVERLAPPED_ENTRY* _nativeEvents;
+            private readonly unsafe Interop.Kernel32.OVERLAPPED_ENTRY* _nativeEvents;
 
             // Pool of reusable Event objects to avoid allocating one per completion.
             private readonly ConcurrentQueue<Event>? _eventPool;
@@ -210,9 +228,13 @@ namespace System.Threading
 
                 if (!UnsafeInlineIOCompletionCallbacks)
                 {
-                    _nativeEvents =
-                        (Interop.Kernel32.OVERLAPPED_ENTRY*)
-                        NativeMemory.Alloc(NativeEventCapacity, (nuint)sizeof(Interop.Kernel32.OVERLAPPED_ENTRY));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _nativeEvents =
+                            (Interop.Kernel32.OVERLAPPED_ENTRY*)
+                            NativeMemory.Alloc(NativeEventCapacity, (nuint)sizeof(Interop.Kernel32.OVERLAPPED_ENTRY));
+                    }
                     _eventPool = new ConcurrentQueue<Event>();
 
                     // These threads don't run user code, use a smaller stack size
@@ -247,30 +269,38 @@ namespace System.Threading
 
             private void Poll()
             {
-                Debug.Assert(_nativeEvents != null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(_nativeEvents != null);
+                }
                 Debug.Assert(_eventPool != null);
 
-                while (
-                    Interop.Kernel32.GetQueuedCompletionStatusEx(
-                        _port,
-                        _nativeEvents,
-                        NativeEventCapacity,
-                        out int nativeEventCount,
-                        Timeout.Infinite,
-                        false))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Debug.Assert(nativeEventCount > 0);
-                    Debug.Assert(nativeEventCount <= NativeEventCapacity);
-
-                    // Pack the events into balanced binary trees and post each tree to the thread pool
-                    // queue as one item. The trees are built directly from the native events buffer and
-                    // are unpacked into the local queues as the items execute.
-                    for (int i = 0; i < nativeEventCount; i += MaxTreeSize)
+                    while (
+                        Interop.Kernel32.GetQueuedCompletionStatusEx(
+                            _port,
+                            _nativeEvents,
+                            NativeEventCapacity,
+                            out int nativeEventCount,
+                            Timeout.Infinite,
+                            false))
                     {
-                        Event? root = BuildTree(_nativeEvents, i, Math.Min(MaxTreeSize, nativeEventCount - i));
-                        if (root is not null)
+                        Debug.Assert(nativeEventCount > 0);
+                        Debug.Assert(nativeEventCount <= NativeEventCapacity);
+
+                        // Pack the events into balanced binary trees and post each tree to the thread pool
+                        // queue as one item. The trees are built directly from the native events buffer and
+                        // are unpacked into the local queues as the items execute.
+                        for (int i = 0; i < nativeEventCount; i += MaxTreeSize)
                         {
-                            ThreadPool.UnsafeQueueUserWorkItemInternal(root, preferLocal: false);
+                            Event? root = BuildTree(_nativeEvents, i, Math.Min(MaxTreeSize, nativeEventCount - i));
+                            if (root is not null)
+                            {
+                                ThreadPool.UnsafeQueueUserWorkItemInternal(root, preferLocal: false);
+                            }
                         }
                     }
                 }
@@ -286,17 +316,21 @@ namespace System.Threading
             }
 
             // Builds a balanced binary tree out of the native events in [start, start + count), returning its root.
-            private Event? BuildTree(Interop.Kernel32.OVERLAPPED_ENTRY* nativeEvents, int start, int count)
+            private unsafe Event? BuildTree(Interop.Kernel32.OVERLAPPED_ENTRY* nativeEvents, int start, int count)
             {
                 Debug.Assert(_eventPool != null);
 
                 // Scan for the first non-null entry to use as the root. Entries shouldn't be null since null
                 // is not posted, but the completion port is shared and could receive one. Skipping such
                 // entries may leave the tree slightly unbalanced, which is fine given how rare this is.
-                while (count > 0 && nativeEvents[start].lpOverlapped == null)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    start++;
-                    count--;
+                    while (count > 0 && nativeEvents[start].lpOverlapped == null)
+                    {
+                        start++;
+                        count--;
+                    }
                 }
 
                 if (count == 0)
@@ -304,8 +338,13 @@ namespace System.Threading
                     return null;
                 }
 
-                Interop.Kernel32.OVERLAPPED_ENTRY* nativeEvent = &nativeEvents[start];
-                Event root = RentEvent().With(nativeEvent->lpOverlapped, nativeEvent->dwNumberOfBytesTransferred);
+                Event root;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Kernel32.OVERLAPPED_ENTRY* nativeEvent = &nativeEvents[start];
+                    root = RentEvent().With(nativeEvent->lpOverlapped, nativeEvent->dwNumberOfBytesTransferred);
+                }
 
                 int restCount = count - 1;
                 int restStart = start + 1;
@@ -313,28 +352,42 @@ namespace System.Threading
                 // Give the left side the extra element when the count is odd.
                 int leftCount = (restCount + 1) / 2;
 
-                root._left = leftCount > 0 ? BuildTree(nativeEvents, restStart, leftCount) : null;
-                root._right = restCount > leftCount ? BuildTree(nativeEvents, restStart + leftCount, restCount - leftCount) : null;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    root._left = leftCount > 0 ? BuildTree(nativeEvents, restStart, leftCount) : null;
+                    root._right = restCount > leftCount ? BuildTree(nativeEvents, restStart + leftCount, restCount - leftCount) : null;
+                }
 
                 return root;
             }
 
             private void PollAndInlineCallbacks()
             {
-                Debug.Assert(_nativeEvents == null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(_nativeEvents == null);
+                }
                 Debug.Assert(_eventPool == null);
 
                 while (true)
                 {
                     uint errorCode = Interop.Errors.ERROR_SUCCESS;
-                    if (!Interop.Kernel32.GetQueuedCompletionStatus(
-                            _port,
-                            out uint bytesTransferred,
-                            out _,
-                            out nint nativeOverlappedPtr,
-                            Timeout.Infinite))
+                    uint bytesTransferred;
+                    nint nativeOverlappedPtr;
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        errorCode = (uint)Marshal.GetLastPInvokeError();
+                        if (!Interop.Kernel32.GetQueuedCompletionStatus(
+                                _port,
+                                out bytesTransferred,
+                                out _,
+                                out nativeOverlappedPtr,
+                                Timeout.Infinite))
+                        {
+                            errorCode = (uint)Marshal.GetLastPInvokeError();
+                        }
                     }
 
                     var nativeOverlapped = (NativeOverlapped*)nativeOverlappedPtr;
@@ -345,10 +398,18 @@ namespace System.Threading
 
                     if (NativeRuntimeEventSource.Log.IsEnabled())
                     {
-                        NativeRuntimeEventSource.Log.ThreadPoolIODequeue(nativeOverlapped);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            NativeRuntimeEventSource.Log.ThreadPoolIODequeue(nativeOverlapped);
+                        }
                     }
 
-                    IOCompletionCallbackHelper.PerformSingleIOCompletionCallback(errorCode, bytesTransferred, nativeOverlapped);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        IOCompletionCallbackHelper.PerformSingleIOCompletionCallback(errorCode, bytesTransferred, nativeOverlapped);
+                    }
                 }
             }
 
@@ -358,7 +419,7 @@ namespace System.Threading
                 public Event? _left;
                 public Event? _right;
 
-                public NativeOverlapped* nativeOverlapped;
+                public unsafe NativeOverlapped* nativeOverlapped;
                 public uint bytesTransferred;
 
                 // Assuming that Event + overhead of a queue slot takes ~ 64 bytes,
@@ -372,9 +433,13 @@ namespace System.Threading
                     _pool = pool;
                 }
 
-                public Event With(NativeOverlapped* nativeOverlapped, uint bytesTransferred)
+                public unsafe Event With(NativeOverlapped* nativeOverlapped, uint bytesTransferred)
                 {
-                    this.nativeOverlapped = nativeOverlapped;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        this.nativeOverlapped = nativeOverlapped;
+                    }
                     this.bytesTransferred = bytesTransferred;
                     return this;
                 }
@@ -395,37 +460,63 @@ namespace System.Threading
                         ThreadPool.UnsafeQueueUserWorkItemInternal(right, preferLocal: true);
                     }
 
-                    NativeOverlapped* nativeOverlapped = this.nativeOverlapped;
+                    NativeOverlapped* nativeOverlapped;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        nativeOverlapped = this.nativeOverlapped;
+                    }
                     uint bytesTransferred = this.bytesTransferred;
 
                     if (_pool.Count < MaxEventPoolCount)
                     {
-                        this.nativeOverlapped = null;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            this.nativeOverlapped = null;
+                        }
                         this.bytesTransferred = 0;
                         _left = null;
                         _right = null;
                         _pool.Enqueue(this);
                     }
 
-                    Invoke(nativeOverlapped, bytesTransferred);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Invoke(nativeOverlapped, bytesTransferred);
+                    }
                 }
 
-                private static void Invoke(NativeOverlapped* nativeOverlapped, uint bytesTransferred)
+                private static unsafe void Invoke(NativeOverlapped* nativeOverlapped, uint bytesTransferred)
                 {
                     if (NativeRuntimeEventSource.Log.IsEnabled())
                     {
-                        NativeRuntimeEventSource.Log.ThreadPoolIODequeue(nativeOverlapped);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            NativeRuntimeEventSource.Log.ThreadPoolIODequeue(nativeOverlapped);
+                        }
                     }
 
                     // The NtStatus code for the operation is in the InternalLow field
-                    uint ntStatus = (uint)(nint)nativeOverlapped->InternalLow;
+                    uint ntStatus;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ntStatus = (uint)(nint)nativeOverlapped->InternalLow;
+                    }
                     uint errorCode = Interop.Errors.ERROR_SUCCESS;
                     if (!Interop.StatusOptions.NT_SUCCESS(ntStatus))
                     {
                         errorCode = Interop.NtDll.RtlNtStatusToDosError((int)ntStatus);
                     }
 
-                    IOCompletionCallbackHelper.PerformSingleIOCompletionCallback(errorCode, bytesTransferred, nativeOverlapped);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        IOCompletionCallbackHelper.PerformSingleIOCompletionCallback(errorCode, bytesTransferred, nativeOverlapped);
+                    }
                 }
             }
         }

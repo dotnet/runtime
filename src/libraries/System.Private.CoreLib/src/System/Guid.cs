@@ -321,7 +321,12 @@ namespace System
             // bytes on Windows, as is done in RandomNumberGenerator, but that's measurably slower than using CoCreateGuid.
             // And while CoCreateGuid only generates 122 bits of randomness, the other 6 bits being for the version / variant
             // fields, this method also needs those bits to be non-random, so we can just use NewGuid for efficiency.
-            Guid result = NewGuid();
+            Guid result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = NewGuid();
+            }
 
             // 2^48 is roughly 8925.5 years, which from the Unix Epoch means we won't
             // overflow until around July of 10,895. So there isn't any need to handle
@@ -1196,11 +1201,15 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static unsafe int HexsToChars<TChar>(TChar* guidChars, int a, int b) where TChar : unmanaged, IUtfChar<TChar>
         {
-            guidChars[0] = TChar.CastFrom(HexConverter.ToCharLower(a >> 4));
-            guidChars[1] = TChar.CastFrom(HexConverter.ToCharLower(a));
+            // SAFETY: To be audited
+            unsafe
+            {
+                guidChars[0] = TChar.CastFrom(HexConverter.ToCharLower(a >> 4));
+                guidChars[1] = TChar.CastFrom(HexConverter.ToCharLower(a));
 
-            guidChars[2] = TChar.CastFrom(HexConverter.ToCharLower(b >> 4));
-            guidChars[3] = TChar.CastFrom(HexConverter.ToCharLower(b));
+                guidChars[2] = TChar.CastFrom(HexConverter.ToCharLower(b >> 4));
+                guidChars[3] = TChar.CastFrom(HexConverter.ToCharLower(b));
+            }
 
             return 4;
         }
@@ -1333,7 +1342,7 @@ namespace System
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)] // only used from two callers
-        internal unsafe bool TryFormatCore<TChar>(Span<TChar> destination, out int charsWritten, int flags) where TChar : unmanaged, IUtfChar<TChar>
+        internal bool TryFormatCore<TChar>(Span<TChar> destination, out int charsWritten, int flags) where TChar : unmanaged, IUtfChar<TChar>
         {
             // The low byte of flags contains the required length.
             if ((byte)flags > destination.Length)
@@ -1352,7 +1361,11 @@ namespace System
                 // The low byte of flags now contains the opening brace char (if any)
                 if ((byte)flags != 0)
                 {
-                    *p++ = TChar.CastFrom((byte)flags);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *p++ = TChar.CastFrom((byte)flags);
+                    }
                 }
                 flags >>= 8;
 
@@ -1371,16 +1384,24 @@ namespace System
                             // xxxxxxxxxxxxxxxx
                             //                     yyyyyyyyyyyyyyyy
                             //         zzzzzzzzzzzzzzzz
-                            vecX.Store(pChar);
-                            vecY.Store(pChar + 20);
-                            vecZ.Store(pChar + 8);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vecX.Store(pChar);
+                                vecY.Store(pChar + 20);
+                                vecZ.Store(pChar + 8);
+                            }
                             p += 36;
                         }
                         else
                         {
                             // xxxxxxxxxxxxxxxxyyyyyyyyyyyyyyyy
-                            vecX.Store(pChar);
-                            vecY.Store(pChar + 16);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vecX.Store(pChar);
+                                vecY.Store(pChar + 16);
+                            }
                             p += 32;
                         }
                     }
@@ -1398,20 +1419,28 @@ namespace System
                             // xxxxxxxxxxxxxxxx
                             //                     yyyyyyyyyyyyyyyy
                             //         zzzzzzzzzzzzzzzz
-                            x0.Store(pChar);
-                            y0.Store(pChar + 20);
-                            y1.Store(pChar + 28);
-                            z0.Store(pChar + 8); // overlaps x1
-                            z1.Store(pChar + 16);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                x0.Store(pChar);
+                                y0.Store(pChar + 20);
+                                y1.Store(pChar + 28);
+                                z0.Store(pChar + 8); // overlaps x1
+                                z1.Store(pChar + 16);
+                            }
                             p += 36;
                         }
                         else
                         {
                             // xxxxxxxxxxxxxxxxyyyyyyyyyyyyyyyy
-                            x0.Store(pChar);
-                            x1.Store(pChar + 8);
-                            y0.Store(pChar + 16);
-                            y1.Store(pChar + 24);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                x0.Store(pChar);
+                                x1.Store(pChar + 8);
+                                y0.Store(pChar + 16);
+                                y1.Store(pChar + 24);
+                            }
                             p += 32;
                         }
                     }
@@ -1420,36 +1449,44 @@ namespace System
                 {
                     // Non-vectorized fallback for D, N, P and B formats:
                     // [{|(]dddddddd[-]dddd[-]dddd[-]dddd[-]dddddddddddd[}|)]
-                    p += HexsToChars(p, _a >> 24, _a >> 16);
-                    p += HexsToChars(p, _a >> 8, _a);
-                    if (flags < 0 /* dash */)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        *p++ = TChar.CastFrom('-');
+                        p += HexsToChars(p, _a >> 24, _a >> 16);
+                        p += HexsToChars(p, _a >> 8, _a);
+                        if (flags < 0 /* dash */)
+                        {
+                            *p++ = TChar.CastFrom('-');
+                        }
+                        p += HexsToChars(p, _b >> 8, _b);
+                        if (flags < 0 /* dash */)
+                        {
+                            *p++ = TChar.CastFrom('-');
+                        }
+                        p += HexsToChars(p, _c >> 8, _c);
+                        if (flags < 0 /* dash */)
+                        {
+                            *p++ = TChar.CastFrom('-');
+                        }
+                        p += HexsToChars(p, _d, _e);
+                        if (flags < 0 /* dash */)
+                        {
+                            *p++ = TChar.CastFrom('-');
+                        }
+                        p += HexsToChars(p, _f, _g);
+                        p += HexsToChars(p, _h, _i);
+                        p += HexsToChars(p, _j, _k);
                     }
-                    p += HexsToChars(p, _b >> 8, _b);
-                    if (flags < 0 /* dash */)
-                    {
-                        *p++ = TChar.CastFrom('-');
-                    }
-                    p += HexsToChars(p, _c >> 8, _c);
-                    if (flags < 0 /* dash */)
-                    {
-                        *p++ = TChar.CastFrom('-');
-                    }
-                    p += HexsToChars(p, _d, _e);
-                    if (flags < 0 /* dash */)
-                    {
-                        *p++ = TChar.CastFrom('-');
-                    }
-                    p += HexsToChars(p, _f, _g);
-                    p += HexsToChars(p, _h, _i);
-                    p += HexsToChars(p, _j, _k);
                 }
 
                 // The low byte of flags now contains the closing brace char (if any)
                 if ((byte)flags != 0)
                 {
-                    *p = TChar.CastFrom((byte)flags);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *p = TChar.CastFrom((byte)flags);
+                    }
                 }
 
                 Debug.Assert(p == guidChars + charsWritten - ((byte)flags != 0 ? 1 : 0));

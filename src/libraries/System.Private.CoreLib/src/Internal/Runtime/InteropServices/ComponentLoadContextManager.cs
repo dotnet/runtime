@@ -48,7 +48,7 @@ namespace Internal.Runtime.InteropServices
         ///   - A <c>coreclr_load_context*</c>: ALC shared by all components with the same identifier
         /// </remarks>
         [RequiresUnreferencedCode("The trimmer might remove assemblies that are loaded by this method", Url = "https://aka.ms/dotnet-illink/nativehost")]
-        internal static unsafe AssemblyLoadContext Get(IntPtr loadContext, string? componentAssemblyPath = null, bool cacheIsolatedContext = true)
+        internal static AssemblyLoadContext Get(IntPtr loadContext, string? componentAssemblyPath = null, bool cacheIsolatedContext = true)
         {
             if (loadContext == IntPtr.Zero)
             {
@@ -81,11 +81,16 @@ namespace Internal.Runtime.InteropServices
                 return ComponentLoadContext.CreateIsolated(componentAssemblyPath);
             }
 
-            ref LoadContext context = ref *(LoadContext*)loadContext;
-            ArgumentOutOfRangeException.ThrowIfLessThan(context.Size, (nuint)sizeof(LoadContext), nameof(loadContext));
 
-            string identifier = Marshal.PtrToStringAuto(context.Identifier) ??
-                throw new ArgumentNullException(nameof(loadContext));
+            string identifier;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref LoadContext context = ref *(LoadContext*)loadContext;
+                ArgumentOutOfRangeException.ThrowIfLessThan(context.Size, (nuint)sizeof(LoadContext), nameof(loadContext));
+                identifier = Marshal.PtrToStringAuto(context.Identifier) ??
+                    throw new ArgumentNullException(nameof(loadContext));
+            }
             ArgumentException.ThrowIfNullOrEmpty(identifier, nameof(loadContext));
 
             lock (s_loadContextsByIdentifier)

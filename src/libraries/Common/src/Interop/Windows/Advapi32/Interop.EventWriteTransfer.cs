@@ -22,11 +22,20 @@ internal static partial class Interop
             int userDataCount,
             EventProvider.EventData* userData)
         {
-            int HResult = EventWriteTransfer_PInvoke(registrationHandle, in eventDescriptor, activityId, relatedActivityId, userDataCount, userData);
+            int HResult;
+            // SAFETY: To be audited
+            unsafe
+            {
+                HResult = EventWriteTransfer_PInvoke(registrationHandle, in eventDescriptor, activityId, relatedActivityId, userDataCount, userData);
+            }
             if (HResult == Errors.ERROR_INVALID_PARAMETER && relatedActivityId == null)
             {
                 Guid emptyGuid = Guid.Empty;
-                HResult = EventWriteTransfer_PInvoke(registrationHandle, in eventDescriptor, activityId, &emptyGuid, userDataCount, userData);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    HResult = EventWriteTransfer_PInvoke(registrationHandle, in eventDescriptor, activityId, &emptyGuid, userDataCount, userData);
+                }
             }
 
             return HResult;

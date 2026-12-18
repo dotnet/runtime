@@ -57,7 +57,12 @@ namespace System.Threading
 
         internal static Lock GetLockObject(object obj)
         {
-            IntPtr lockHandle = GetLockHandleIfExists(obj);
+            IntPtr lockHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                lockHandle = GetLockHandleIfExists(obj);
+            }
             if (lockHandle != 0)
             {
                 Lock lockObj = GCHandle<Lock>.FromIntPtr(lockHandle).Target;
@@ -73,30 +78,39 @@ namespace System.Threading
 #pragma warning disable CS9216 // A value of type 'System.Threading.Lock' converted to a different type will use likely unintended monitor-based locking in 'lock' statement.
                 object lockObj = new Lock();
 #pragma warning restore CS9216
-                GetOrCreateLockObject(ObjectHandleOnStack.Create(ref obj), ObjectHandleOnStack.Create(ref lockObj));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GetOrCreateLockObject(ObjectHandleOnStack.Create(ref obj), ObjectHandleOnStack.Create(ref lockObj));
+                }
                 return (Lock)lockObj!;
             }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern IntPtr GetLockHandleIfExists(object obj);
+        private static extern unsafe IntPtr GetLockHandleIfExists(object obj);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ObjectHeader_GetOrCreateLockObject")]
-        private static partial void GetOrCreateLockObject(ObjectHandleOnStack obj, ObjectHandleOnStack lockObj);
+        private static unsafe partial void GetOrCreateLockObject(ObjectHandleOnStack obj, ObjectHandleOnStack lockObj);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe bool IsAcquired(object obj)
+        public static bool IsAcquired(object obj)
         {
             ArgumentNullException.ThrowIfNull(obj);
 
             fixed (nint* ppMethodTable = &obj.GetMethodTableRef())
             {
-                int* pHeader = GetHeaderPtr(ppMethodTable);
 
                 // If the spin lock is set, the header may be transitioning to a sync block.
                 // In that case, fall back to the slow path to determine ownership.
-                int oldBits = *pHeader;
+                int oldBits;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    int* pHeader = GetHeaderPtr(ppMethodTable);
+                    oldBits = *pHeader;
+                }
 
                 // If no hash code or syncblock, the lock state is determined by the header.
                 if ((oldBits & (BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX | BIT_SBLK_SPIN_LOCK)) == 0)

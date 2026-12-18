@@ -63,18 +63,37 @@ namespace Internal.Runtime
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe byte* Decode(byte* pB, out int command, out int payload)
         {
-            byte b = *pB;
+            byte b;
+            // SAFETY: To be audited
+            unsafe
+            {
+                b = *pB;
+            }
             command = b & DehydratedDataCommandMask;
             payload = b >> DehydratedDataCommandPayloadShift;
             int extraBytes = payload - MaxShortPayload;
             if (extraBytes > 0)
             {
-                payload = *++pB;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    payload = *++pB;
+                }
                 if (extraBytes > 1)
                 {
-                    payload += *++pB << 8;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        payload += *++pB << 8;
+                    }
                     if (extraBytes > 2)
-                        payload += *++pB << 16;
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            payload += *++pB << 16;
+                        }
+                    }
                 }
 
                 payload += MaxShortPayload;

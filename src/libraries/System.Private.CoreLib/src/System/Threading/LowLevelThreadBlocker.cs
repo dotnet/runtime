@@ -27,9 +27,9 @@ namespace System.Threading
     /// When OS provides a compare-and-wait API, such as futex, we use that.
     /// Otherwise we fallback to a heavier, but more portable condvar/mutex implementation.
     /// </summary>
-    internal unsafe struct LowLevelThreadBlocker : IDisposable
+    internal struct LowLevelThreadBlocker : IDisposable
     {
-        private int* _pState;
+        private unsafe int* _pState;
 
 #if USE_MONITOR
         private LowLevelMonitor _monitor;
@@ -37,8 +37,12 @@ namespace System.Threading
 
         public LowLevelThreadBlocker()
         {
-            _pState = (int*)NativeMemory.AlignedAlloc(Internal.PaddingHelpers.CACHE_LINE_SIZE, Internal.PaddingHelpers.CACHE_LINE_SIZE);
-            *_pState = 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _pState = (int*)NativeMemory.AlignedAlloc(Internal.PaddingHelpers.CACHE_LINE_SIZE, Internal.PaddingHelpers.CACHE_LINE_SIZE);
+                *_pState = 0;
+            }
 
 #if USE_MONITOR
             try
@@ -47,8 +51,12 @@ namespace System.Threading
             }
             catch
             {
-                NativeMemory.AlignedFree(_pState);
-                _pState = null;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeMemory.AlignedFree(_pState);
+                    _pState = null;
+                }
                 throw;
             }
 #endif
@@ -56,13 +64,21 @@ namespace System.Threading
 
         public void Dispose()
         {
-            if (_pState == null)
+            // SAFETY: To be audited
+            unsafe
             {
-                return;
+                if (_pState == null)
+                {
+                    return;
+                }
             }
 
-            NativeMemory.AlignedFree(_pState);
-            _pState = null;
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeMemory.AlignedFree(_pState);
+                _pState = null;
+            }
 
 #if USE_MONITOR
             _monitor.Dispose();
@@ -74,14 +90,18 @@ namespace System.Threading
         {
             _monitor.Acquire();
 
-            int originalState = *_pState;
-            while (originalState == 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                _monitor.Wait();
-                originalState = *_pState;
-            }
+                int originalState = *_pState;
+                while (originalState == 0)
+                {
+                    _monitor.Wait();
+                    originalState = *_pState;
+                }
 
-            *_pState = originalState - 1;
+                *_pState = originalState - 1;
+            }
             _monitor.Release();
         }
 
@@ -97,7 +117,12 @@ namespace System.Threading
             long deadline = Environment.TickCount64 + timeoutMs;
             _monitor.Acquire();
 
-            int originalState = *_pState;
+            int originalState;
+            // SAFETY: To be audited
+            unsafe
+            {
+                originalState = *_pState;
+            }
             while (originalState == 0)
             {
                 if (!_monitor.Wait(timeoutMs) ||
@@ -107,10 +132,18 @@ namespace System.Threading
                     return false;
                 }
 
-                originalState = *_pState;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    originalState = *_pState;
+                }
             }
 
-            *_pState = originalState - 1;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *_pState = originalState - 1;
+            }
             _monitor.Release();
             return true;
         }
@@ -118,7 +151,11 @@ namespace System.Threading
         internal void WakeOne()
         {
             _monitor.Acquire();
-            *_pState = *_pState + 1;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *_pState = *_pState + 1;
+            }
             _monitor.Signal_Release();
         }
 #else
@@ -126,16 +163,29 @@ namespace System.Threading
         {
             while (true)
             {
-                int originalState = *_pState;
-                while (originalState == 0)
+                int originalState;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    LowLevelFutex.WaitOnAddress(_pState, originalState);
                     originalState = *_pState;
                 }
-
-                if (Interlocked.CompareExchange(ref *_pState, originalState - 1, originalState) == originalState)
+                while (originalState == 0)
                 {
-                    return;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        LowLevelFutex.WaitOnAddress(_pState, originalState);
+                        originalState = *_pState;
+                    }
+                }
+
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (Interlocked.CompareExchange(ref *_pState, originalState - 1, originalState) == originalState)
+                    {
+                        return;
+                    }
                 }
             }
         }
@@ -152,12 +202,21 @@ namespace System.Threading
             long deadline = Environment.TickCount64 + timeoutMs;
             while (true)
             {
-                int originalState = *_pState;
+                int originalState;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    originalState = *_pState;
+                }
                 while (originalState == 0)
                 {
-                    if (!LowLevelFutex.WaitOnAddressTimeout(_pState, originalState, timeoutMs))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        return false;
+                        if (!LowLevelFutex.WaitOnAddressTimeout(_pState, originalState, timeoutMs))
+                        {
+                            return false;
+                        }
                     }
 
                     timeoutMs = (int)(deadline - Environment.TickCount64);
@@ -166,20 +225,32 @@ namespace System.Threading
                         return false;
                     }
 
-                    originalState = *_pState;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        originalState = *_pState;
+                    }
                 }
 
-                if (Interlocked.CompareExchange(ref *_pState, originalState - 1, originalState) == originalState)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return true;
+                    if (Interlocked.CompareExchange(ref *_pState, originalState - 1, originalState) == originalState)
+                    {
+                        return true;
+                    }
                 }
             }
         }
 
         internal void WakeOne()
         {
-            Interlocked.Increment(ref *_pState);
-            LowLevelFutex.WakeByAddressSingle(_pState);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interlocked.Increment(ref *_pState);
+                LowLevelFutex.WakeByAddressSingle(_pState);
+            }
         }
 #endif
     }

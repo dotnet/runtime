@@ -197,7 +197,7 @@ namespace System
         /// <returns>The high 64-bit of the product of the specified numbers.</returns>
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe ulong BigMul(ulong a, ulong b, out ulong low)
+        public static ulong BigMul(ulong a, ulong b, out ulong low)
         {
             // X86Base.X64.BigMul is more performant than Bmi2.X64.MultiplyNoFlags, which has known performance issues
             // (https://github.com/dotnet/runtime/issues/11782), so we don't need a separate BMI2 path here.
@@ -1502,9 +1502,13 @@ namespace System
         }
 
         [Intrinsic]
-        public static unsafe double Truncate(double d)
+        public static double Truncate(double d)
         {
-            ModF(d, &d);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ModF(d, &d);
+            }
             return d;
         }
 

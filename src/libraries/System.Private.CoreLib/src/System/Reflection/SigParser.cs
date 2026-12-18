@@ -10,18 +10,29 @@ namespace System.Reflection
 #else
     internal
 #endif
-    unsafe partial struct SigParser
+    partial struct SigParser
     {
-        private byte* _ptr;
+        private unsafe byte* _ptr;
         private uint _len;
 
-        internal SigParser(byte* ptr, uint len)
+        internal unsafe SigParser(byte* ptr, uint len)
         {
-            _ptr = ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _ptr = ptr;
+            }
             _len = len;
         }
 
-        internal readonly byte* GetPtr() => _ptr;
+        internal readonly unsafe byte* GetPtr()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return _ptr;
+            }
+        }
 
         // Like SigParser::PeekElemType in src/coreclr/inc/sigparser.h, STRING and OBJECT are reported as CLASS.
         public readonly CorElementType PeekElemType()
@@ -194,13 +205,21 @@ namespace System.Reflection
         {
             if (_len == 0)
                 ThrowBadImageFormatException();
-            return *_ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return *_ptr;
+            }
         }
 
         private byte GetByte()
         {
             byte value = PeekByte();
-            _ptr++;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _ptr++;
+            }
             _len--;
             return value;
         }
@@ -209,7 +228,11 @@ namespace System.Reflection
         {
             if (count > _len)
                 ThrowBadImageFormatException();
-            _ptr += count;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _ptr += count;
+            }
             _len -= count;
         }
 

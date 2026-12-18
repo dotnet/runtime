@@ -13,7 +13,11 @@ namespace System.Globalization
         {
             if (!TryGetAppLocalIcuSwitchValue(out string? icuSuffixAndVersion))
             {
-                return Interop.Globalization.LoadICU() != 0;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Globalization.LoadICU() != 0;
+                }
             }
 
             LoadAppLocalIcu(icuSuffixAndVersion);

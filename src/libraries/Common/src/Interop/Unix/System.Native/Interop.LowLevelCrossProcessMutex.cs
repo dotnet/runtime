@@ -5,19 +5,19 @@ using System.Runtime.InteropServices;
 
 internal static partial class Interop
 {
-    internal static unsafe partial class Sys
+    internal static partial class Sys
     {
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_LowLevelCrossProcessMutex_Init", SetLastError = true)]
-        internal static partial int LowLevelCrossProcessMutex_Init(void* mutex);
+        internal static unsafe partial int LowLevelCrossProcessMutex_Init(void* mutex);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_LowLevelCrossProcessMutex_Acquire", SetLastError = true)]
-        internal static partial int LowLevelCrossProcessMutex_Acquire(void* mutex, int timeoutMilliseconds);
+        internal static unsafe partial int LowLevelCrossProcessMutex_Acquire(void* mutex, int timeoutMilliseconds);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_LowLevelCrossProcessMutex_Release", SetLastError = true)]
-        internal static partial int LowLevelCrossProcessMutex_Release(void* mutex);
+        internal static unsafe partial int LowLevelCrossProcessMutex_Release(void* mutex);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_LowLevelCrossProcessMutex_Destroy", SetLastError = true)]
-        internal static partial int LowLevelCrossProcessMutex_Destroy(void* mutex);
+        internal static unsafe partial int LowLevelCrossProcessMutex_Destroy(void* mutex);
 
         // SAFETY: Returns a constant.
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_LowLevelCrossProcessMutex_Size")]
@@ -26,19 +26,19 @@ internal static partial class Interop
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_LowLevelCrossProcessMutex_GetOwnerProcessAndThreadId", SetLastError = true)]
         [SuppressGCTransition]
-        internal static partial void LowLevelCrossProcessMutex_GetOwnerProcessAndThreadId(void* mutex, out uint processId, out ulong threadId);
+        internal static unsafe partial void LowLevelCrossProcessMutex_GetOwnerProcessAndThreadId(void* mutex, out uint processId, out ulong threadId);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_LowLevelCrossProcessMutex_SetOwnerProcessAndThreadId", SetLastError = true)]
         [SuppressGCTransition]
-        internal static partial void LowLevelCrossProcessMutex_SetOwnerProcessAndThreadId(void* mutex, uint processId, ulong threadId);
+        internal static unsafe partial void LowLevelCrossProcessMutex_SetOwnerProcessAndThreadId(void* mutex, uint processId, ulong threadId);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_LowLevelCrossProcessMutex_IsAbandoned", SetLastError = true)]
         [SuppressGCTransition]
         [return: MarshalAs(UnmanagedType.U1)]
-        internal static partial bool LowLevelCrossProcessMutex_IsAbandoned(void* mutex);
+        internal static unsafe partial bool LowLevelCrossProcessMutex_IsAbandoned(void* mutex);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_LowLevelCrossProcessMutex_SetAbandoned", SetLastError = true)]
         [SuppressGCTransition]
-        internal static partial void LowLevelCrossProcessMutex_SetAbandoned(void* mutex, [MarshalAs(UnmanagedType.U1)] bool abandoned);
+        internal static unsafe partial void LowLevelCrossProcessMutex_SetAbandoned(void* mutex, [MarshalAs(UnmanagedType.U1)] bool abandoned);
     }
 }

@@ -10,9 +10,9 @@ namespace Internal.Runtime
     /// TypeManagerHandle represents an AOT module in MRT based runtimes.
     /// These handles are a pointer to a TypeManager
     /// </summary>
-    public unsafe partial struct TypeManagerHandle
+    public partial struct TypeManagerHandle
     {
-        private TypeManager* _handleValue;
+        private unsafe TypeManager* _handleValue;
 
         // This is a partial definition of the TypeManager struct which is defined in TypeManager.h
         [StructLayout(LayoutKind.Sequential)]
@@ -24,27 +24,43 @@ namespace Internal.Runtime
 
         public TypeManagerHandle(IntPtr handleValue)
         {
-            _handleValue = (TypeManager*)handleValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _handleValue = (TypeManager*)handleValue;
+            }
         }
 
         public IntPtr GetIntPtrUNSAFE()
         {
-            return (IntPtr)_handleValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (IntPtr)_handleValue;
+            }
         }
 
         public bool IsNull
         {
             get
             {
-                return _handleValue == null;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _handleValue == null;
+                }
             }
         }
 
-        public unsafe IntPtr OsModuleBase
+        public IntPtr OsModuleBase
         {
             get
             {
-                return _handleValue->OsHandle;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _handleValue->OsHandle;
+                }
             }
         }
     }

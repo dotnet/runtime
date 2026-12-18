@@ -98,7 +98,7 @@ namespace System
         }
 
         // Helper function that retrieves various forms of time zone display names from ICU
-        private static unsafe void GetDisplayName(string timeZoneId, Interop.Globalization.TimeZoneDisplayNameType nameType, string uiCulture, ref string? displayName)
+        private static void GetDisplayName(string timeZoneId, Interop.Globalization.TimeZoneDisplayNameType nameType, string uiCulture, ref string? displayName)
         {
             if (GlobalizationMode.Invariant)
             {
@@ -113,9 +113,19 @@ namespace System
                     {
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
                         if (GlobalizationMode.Hybrid)
-                            return Interop.Globalization.GetTimeZoneDisplayNameNative(locale, locale.Length, id, id.Length, type, bufferPtr, buffer.Length);
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                return Interop.Globalization.GetTimeZoneDisplayNameNative(locale, locale.Length, id, id.Length, type, bufferPtr, buffer.Length);
+                            }
+                        }
 #endif
-                        return Interop.Globalization.GetTimeZoneDisplayName(locale, id, type, bufferPtr, buffer.Length);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return Interop.Globalization.GetTimeZoneDisplayName(locale, id, type, bufferPtr, buffer.Length);
+                        }
                     }
                 },
                 uiCulture,
@@ -133,9 +143,19 @@ namespace System
                         {
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
                             if (GlobalizationMode.Hybrid)
-                                return Interop.Globalization.GetTimeZoneDisplayNameNative(locale, locale.Length, id, id.Length, type, bufferPtr, buffer.Length);
+                            {
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    return Interop.Globalization.GetTimeZoneDisplayNameNative(locale, locale.Length, id, id.Length, type, bufferPtr, buffer.Length);
+                                }
+                            }
 #endif
-                            return Interop.Globalization.GetTimeZoneDisplayName(locale, id, type, bufferPtr, buffer.Length);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                return Interop.Globalization.GetTimeZoneDisplayName(locale, id, type, bufferPtr, buffer.Length);
+                            }
                         }
                     },
                     FallbackCultureName,
@@ -153,7 +173,7 @@ namespace System
         }
 
         // Helper function that builds the value backing the DisplayName field from globalization data.
-        private static unsafe void GetFullValueForDisplayNameField(string timeZoneId, TimeSpan baseUtcOffset, ref string? displayName)
+        private static void GetFullValueForDisplayNameField(string timeZoneId, TimeSpan baseUtcOffset, ref string? displayName)
         {
             CultureInfo uiCulture = UICulture;
             // Get the base offset to prefix in front of the time zone.
@@ -287,7 +307,7 @@ namespace System
         }
 
         // Helper function that returns an alternative ID using ICU data. Used primarily for converting from Windows IDs.
-        private static unsafe string? GetAlternativeId(string id, out bool idIsIana)
+        private static string? GetAlternativeId(string id, out bool idIsIana)
         {
             idIsIana = false;
             return TryConvertWindowsIdToIanaId(id, null, out string? ianaId) ? ianaId : null;

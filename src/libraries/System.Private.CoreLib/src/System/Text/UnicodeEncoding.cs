@@ -82,7 +82,7 @@ namespace System.Text
         // EncodingNLS, UTF7Encoding, UTF8Encoding, UTF32Encoding, ASCIIEncoding, UnicodeEncoding
         // parent method is safe
 
-        public override unsafe int GetByteCount(char[] chars, int index, int count)
+        public override int GetByteCount(char[] chars, int index, int count)
         {
             ArgumentNullException.ThrowIfNull(chars);
 
@@ -98,7 +98,13 @@ namespace System.Text
 
             // Just call the pointer version
             fixed (char* pChars = chars)
-                return GetByteCount(pChars + index, count, null);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetByteCount(pChars + index, count, null);
+                }
+            }
         }
 
         // All of our public Encodings that don't use EncodingNLS must have this (including EncodingNLS)
@@ -106,7 +112,7 @@ namespace System.Text
         // EncodingNLS, UTF7Encoding, UTF8Encoding, UTF32Encoding, ASCIIEncoding, UnicodeEncoding
         // parent method is safe
 
-        public override unsafe int GetByteCount(string s)
+        public override int GetByteCount(string s)
         {
             if (s is null)
             {
@@ -114,7 +120,13 @@ namespace System.Text
             }
 
             fixed (char* pChars = s)
-                return GetByteCount(pChars, s.Length, null);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetByteCount(pChars, s.Length, null);
+                }
+            }
         }
 
         // All of our public Encodings that don't use EncodingNLS must have this (including EncodingNLS)
@@ -129,7 +141,11 @@ namespace System.Text
             ArgumentOutOfRangeException.ThrowIfNegative(count);
 
             // Call it with empty encoder
-            return GetByteCount(chars, count, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetByteCount(chars, count, null);
+            }
         }
 
         // Parent method is safe.
@@ -137,7 +153,7 @@ namespace System.Text
         // So if you fix this, fix the others.  Currently those include:
         // EncodingNLS, UTF7Encoding, UTF8Encoding, UTF32Encoding, ASCIIEncoding, UnicodeEncoding
 
-        public override unsafe int GetBytes(string s, int charIndex, int charCount,
+        public override int GetBytes(string s, int charIndex, int charCount,
                                             byte[] bytes, int byteIndex)
         {
             ArgumentNullException.ThrowIfNull(s);
@@ -157,7 +173,11 @@ namespace System.Text
             fixed (char* pChars = s)
             fixed (byte* pBytes = &MemoryMarshal.GetArrayDataReference(bytes))
             {
-                return GetBytes(pChars + charIndex, charCount, pBytes + byteIndex, byteCount, null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetBytes(pChars + charIndex, charCount, pBytes + byteIndex, byteCount, null);
+                }
             }
         }
 
@@ -175,7 +195,7 @@ namespace System.Text
         // EncodingNLS, UTF7Encoding, UTF8Encoding, UTF32Encoding, ASCIIEncoding, UnicodeEncoding
         // parent method is safe
 
-        public override unsafe int GetBytes(char[] chars, int charIndex, int charCount,
+        public override int GetBytes(char[] chars, int charIndex, int charCount,
                                             byte[] bytes, int byteIndex)
         {
             ArgumentNullException.ThrowIfNull(chars);
@@ -201,7 +221,11 @@ namespace System.Text
             fixed (byte* pBytes = &MemoryMarshal.GetArrayDataReference(bytes))
             {
                 // Remember that byteCount is # to decode, not size of array.
-                return GetBytes(pChars + charIndex, charCount, pBytes + byteIndex, byteCount, null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetBytes(pChars + charIndex, charCount, pBytes + byteIndex, byteCount, null);
+                }
             }
         }
 
@@ -218,7 +242,11 @@ namespace System.Text
             ArgumentOutOfRangeException.ThrowIfNegative(charCount);
             ArgumentOutOfRangeException.ThrowIfNegative(byteCount);
 
-            return GetBytes(chars, charCount, bytes, byteCount, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetBytes(chars, charCount, bytes, byteCount, null);
+            }
         }
 
         // Returns the number of characters produced by decoding a range of bytes
@@ -229,7 +257,7 @@ namespace System.Text
         // EncodingNLS, UTF7Encoding, UTF8Encoding, UTF32Encoding, ASCIIEncoding, UnicodeEncoding
         // parent method is safe
 
-        public override unsafe int GetCharCount(byte[] bytes, int index, int count)
+        public override int GetCharCount(byte[] bytes, int index, int count)
         {
             ArgumentNullException.ThrowIfNull(bytes);
 
@@ -245,7 +273,13 @@ namespace System.Text
 
             // Just call pointer version
             fixed (byte* pBytes = bytes)
-                return GetCharCount(pBytes + index, count, null);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetCharCount(pBytes + index, count, null);
+                }
+            }
         }
 
         // All of our public Encodings that don't use EncodingNLS must have this (including EncodingNLS)
@@ -259,7 +293,11 @@ namespace System.Text
 
             ArgumentOutOfRangeException.ThrowIfNegative(count);
 
-            return GetCharCount(bytes, count, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetCharCount(bytes, count, null);
+            }
         }
 
         // All of our public Encodings that don't use EncodingNLS must have this (including EncodingNLS)
@@ -267,7 +305,7 @@ namespace System.Text
         // EncodingNLS, UTF7Encoding, UTF8Encoding, UTF32Encoding, ASCIIEncoding, UnicodeEncoding
         // parent method is safe
 
-        public override unsafe int GetChars(byte[] bytes, int byteIndex, int byteCount,
+        public override int GetChars(byte[] bytes, int byteIndex, int byteCount,
                                             char[] chars, int charIndex)
         {
             ArgumentNullException.ThrowIfNull(bytes);
@@ -293,7 +331,11 @@ namespace System.Text
             fixed (char* pChars = &MemoryMarshal.GetArrayDataReference(chars))
             {
                 // Remember that charCount is # to decode, not size of array
-                return GetChars(pBytes + byteIndex, byteCount, pChars + charIndex, charCount, null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetChars(pBytes + byteIndex, byteCount, pChars + charIndex, charCount, null);
+                }
             }
         }
 
@@ -310,7 +352,11 @@ namespace System.Text
             ArgumentOutOfRangeException.ThrowIfNegative(charCount);
             ArgumentOutOfRangeException.ThrowIfNegative(byteCount);
 
-            return GetChars(bytes, byteCount, chars, charCount, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetChars(bytes, byteCount, chars, charCount, null);
+            }
         }
 
         // Returns a string containing the decoded representation of a range of
@@ -321,7 +367,7 @@ namespace System.Text
         // EncodingNLS, UTF7Encoding, UTF8Encoding, UTF32Encoding, ASCIIEncoding, UnicodeEncoding
         // parent method is safe
 
-        public override unsafe string GetString(byte[] bytes, int index, int count)
+        public override string GetString(byte[] bytes, int index, int count)
         {
             ArgumentNullException.ThrowIfNull(bytes);
 
@@ -335,8 +381,14 @@ namespace System.Text
             if (count == 0) return string.Empty;
 
             fixed (byte* pBytes = bytes)
-                return string.CreateStringFromEncoding(
-                    pBytes + index, count, this);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return string.CreateStringFromEncoding(
+                        pBytes + index, count, this);
+                }
+            }
         }
 
         //
@@ -382,7 +434,11 @@ namespace System.Text
                         throw new ArgumentException(SR.Format(SR.Argument_EncoderFallbackNotEmpty, this.EncodingName, encoder.Fallback?.GetType()));
 
                     // Set our internal fallback interesting things.
-                    fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, false);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, false);
+                    }
                 }
             }
 
@@ -418,40 +474,44 @@ namespace System.Text
                             // See if we potentially have surrogates (0x8000 bit set)
                             // (We're either big endian on a big endian machine or little endian on
                             // a little endian machine so that'll work)
-                            if ((0x8000800080008000 & *longChars) != 0)
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                // See if any of these are high or low surrogates (0xd800 - 0xdfff).  If the high
-                                // 5 bits looks like 11011, then its a high or low surrogate.
-                                // We do the & f800 to filter the 5 bits, then ^ d800 to ensure the 0 isn't set.
-                                // Note that we expect BMP characters to be more common than surrogates
-                                // & each char with 11111... then ^ with 11011.  Zeroes then indicate surrogates
-                                ulong uTemp = (0xf800f800f800f800 & *longChars) ^ 0xd800d800d800d800;
-
-                                // Check each of the 4 chars.  0 for those 16 bits means it was a surrogate
-                                // but no clue if they're high or low.
-                                // If each of the 4 characters are non-zero, then none are surrogates.
-                                if ((uTemp & 0xFFFF000000000000) == 0 ||
-                                    (uTemp & 0x0000FFFF00000000) == 0 ||
-                                    (uTemp & 0x00000000FFFF0000) == 0 ||
-                                    (uTemp & 0x000000000000FFFF) == 0)
+                                if ((0x8000800080008000 & *longChars) != 0)
                                 {
-                                    // It has at least 1 surrogate, but we don't know if they're high or low surrogates,
-                                    // or if there's 1 or 4 surrogates
+                                    // See if any of these are high or low surrogates (0xd800 - 0xdfff).  If the high
+                                    // 5 bits looks like 11011, then its a high or low surrogate.
+                                    // We do the & f800 to filter the 5 bits, then ^ d800 to ensure the 0 isn't set.
+                                    // Note that we expect BMP characters to be more common than surrogates
+                                    // & each char with 11111... then ^ with 11011.  Zeroes then indicate surrogates
+                                    ulong uTemp = (0xf800f800f800f800 & *longChars) ^ 0xd800d800d800d800;
 
-                                    // If they happen to be high/low/high/low, we may as well continue.  Check the next
-                                    // bit to see if its set (low) or not (high) in the right pattern
-                                    if ((0xfc00fc00fc00fc00 & *longChars) !=
-                                            (BitConverter.IsLittleEndian ? (ulong)0xdc00d800dc00d800 : (ulong)0xd800dc00d800dc00))
+                                    // Check each of the 4 chars.  0 for those 16 bits means it was a surrogate
+                                    // but no clue if they're high or low.
+                                    // If each of the 4 characters are non-zero, then none are surrogates.
+                                    if ((uTemp & 0xFFFF000000000000) == 0 ||
+                                        (uTemp & 0x0000FFFF00000000) == 0 ||
+                                        (uTemp & 0x00000000FFFF0000) == 0 ||
+                                        (uTemp & 0x000000000000FFFF) == 0)
                                     {
-                                        // Either there weren't 4 surrogates, or the 0x0400 bit was set when a high
-                                        // was hoped for or the 0x0400 bit wasn't set where a low was hoped for.
+                                        // It has at least 1 surrogate, but we don't know if they're high or low surrogates,
+                                        // or if there's 1 or 4 surrogates
 
-                                        // Drop out to the slow loop to resolve the surrogates
-                                        break;
+                                        // If they happen to be high/low/high/low, we may as well continue.  Check the next
+                                        // bit to see if its set (low) or not (high) in the right pattern
+                                        if ((0xfc00fc00fc00fc00 & *longChars) !=
+                                                (BitConverter.IsLittleEndian ? (ulong)0xdc00d800dc00d800 : (ulong)0xd800dc00d800dc00))
+                                        {
+                                            // Either there weren't 4 surrogates, or the 0x0400 bit was set when a high
+                                            // was hoped for or the 0x0400 bit wasn't set where a low was hoped for.
+
+                                            // Drop out to the slow loop to resolve the surrogates
+                                            break;
+                                        }
+                                        // else they are all surrogates in High/Low/High/Low order, so we can use them.
                                     }
-                                    // else they are all surrogates in High/Low/High/Low order, so we can use them.
+                                    // else none are surrogates, so we can use them.
                                 }
-                                // else none are surrogates, so we can use them.
                             }
                             // else all < 0x8000 so we can use them
 
@@ -467,7 +527,11 @@ namespace System.Text
 #endif // FASTLOOP
 
                     // No fallback, just get next char
-                    ch = *chars;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ch = *chars;
+                    }
                     chars++;
                 }
                 else
@@ -504,11 +568,19 @@ namespace System.Text
                                     encoder.FallbackBuffer;
 
                                 // Set our internal fallback interesting things.
-                                fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, false);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, false);
+                                }
                             }
 
                             charsForFallback = chars; // Avoid passing chars by reference to allow it to be enregistered
-                            fallbackBuffer.InternalFallback(charLeftOver, ref charsForFallback);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                fallbackBuffer.InternalFallback(charLeftOver, ref charsForFallback);
+                            }
                             chars = charsForFallback;
 
                             // Now no high surrogate left over
@@ -537,10 +609,18 @@ namespace System.Text
                                 encoder.FallbackBuffer;
 
                             // Set our internal fallback interesting things.
-                            fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, false);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, false);
+                            }
                         }
                         charsForFallback = chars; // Avoid passing chars by reference to allow it to be en-registered
-                        fallbackBuffer.InternalFallback(ch, ref charsForFallback);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            fallbackBuffer.InternalFallback(ch, ref charsForFallback);
+                        }
                         chars = charsForFallback;
                         continue;
                     }
@@ -569,10 +649,18 @@ namespace System.Text
                             encoder.FallbackBuffer;
 
                         // Set our internal fallback interesting things.
-                        fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, false);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, false);
+                        }
                     }
                     charsForFallback = chars; // Avoid passing chars by reference to allow it to be en-registered
-                    fallbackBuffer.InternalFallback(charLeftOver, ref charsForFallback);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        fallbackBuffer.InternalFallback(charLeftOver, ref charsForFallback);
+                    }
                     chars = charsForFallback;
 
                     // Ignore charLeftOver or throw
@@ -609,10 +697,18 @@ namespace System.Text
                                 encoder.FallbackBuffer;
 
                             // Set our internal fallback interesting things.
-                            fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, false);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, false);
+                            }
                         }
                         charsForFallback = chars; // Avoid passing chars by reference to allow it to be en-registered
-                        fallbackBuffer.InternalFallback(charLeftOver, ref charsForFallback);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            fallbackBuffer.InternalFallback(charLeftOver, ref charsForFallback);
+                        }
                         chars = charsForFallback;
                         charLeftOver = (char)0;
                         wasHereBefore = true;
@@ -665,7 +761,11 @@ namespace System.Text
                         throw new ArgumentException(SR.Format(SR.Argument_EncoderFallbackNotEmpty, this.EncodingName, encoder.Fallback?.GetType()));
 
                     // Set our internal fallback interesting things.
-                    fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, false);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, false);
+                    }
                 }
             }
 
@@ -705,45 +805,49 @@ namespace System.Text
                             // See if we potentially have surrogates (0x8000 bit set)
                             // (We're either big endian on a big endian machine or little endian on
                             // a little endian machine so that'll work)
-                            if ((0x8000800080008000 & *longChars) != 0)
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                // See if any of these are high or low surrogates (0xd800 - 0xdfff).  If the high
-                                // 5 bits looks like 11011, then its a high or low surrogate.
-                                // We do the & f800 to filter the 5 bits, then ^ d800 to ensure the 0 isn't set.
-                                // Note that we expect BMP characters to be more common than surrogates
-                                // & each char with 11111... then ^ with 11011.  Zeroes then indicate surrogates
-                                ulong uTemp = (0xf800f800f800f800 & *longChars) ^ 0xd800d800d800d800;
-
-                                // Check each of the 4 chars.  0 for those 16 bits means it was a surrogate
-                                // but no clue if they're high or low.
-                                // If each of the 4 characters are non-zero, then none are surrogates.
-                                if ((uTemp & 0xFFFF000000000000) == 0 ||
-                                    (uTemp & 0x0000FFFF00000000) == 0 ||
-                                    (uTemp & 0x00000000FFFF0000) == 0 ||
-                                    (uTemp & 0x000000000000FFFF) == 0)
+                                if ((0x8000800080008000 & *longChars) != 0)
                                 {
-                                    // It has at least 1 surrogate, but we don't know if they're high or low surrogates,
-                                    // or if there's 1 or 4 surrogates
+                                    // See if any of these are high or low surrogates (0xd800 - 0xdfff).  If the high
+                                    // 5 bits looks like 11011, then its a high or low surrogate.
+                                    // We do the & f800 to filter the 5 bits, then ^ d800 to ensure the 0 isn't set.
+                                    // Note that we expect BMP characters to be more common than surrogates
+                                    // & each char with 11111... then ^ with 11011.  Zeroes then indicate surrogates
+                                    ulong uTemp = (0xf800f800f800f800 & *longChars) ^ 0xd800d800d800d800;
 
-                                    // If they happen to be high/low/high/low, we may as well continue.  Check the next
-                                    // bit to see if its set (low) or not (high) in the right pattern
-                                    if ((0xfc00fc00fc00fc00 & *longChars) !=
-                                            (BitConverter.IsLittleEndian ? (ulong)0xdc00d800dc00d800 : (ulong)0xd800dc00d800dc00))
+                                    // Check each of the 4 chars.  0 for those 16 bits means it was a surrogate
+                                    // but no clue if they're high or low.
+                                    // If each of the 4 characters are non-zero, then none are surrogates.
+                                    if ((uTemp & 0xFFFF000000000000) == 0 ||
+                                        (uTemp & 0x0000FFFF00000000) == 0 ||
+                                        (uTemp & 0x00000000FFFF0000) == 0 ||
+                                        (uTemp & 0x000000000000FFFF) == 0)
                                     {
-                                        // Either there weren't 4 surrogates, or the 0x0400 bit was set when a high
-                                        // was hoped for or the 0x0400 bit wasn't set where a low was hoped for.
+                                        // It has at least 1 surrogate, but we don't know if they're high or low surrogates,
+                                        // or if there's 1 or 4 surrogates
 
-                                        // Drop out to the slow loop to resolve the surrogates
-                                        break;
+                                        // If they happen to be high/low/high/low, we may as well continue.  Check the next
+                                        // bit to see if its set (low) or not (high) in the right pattern
+                                        if ((0xfc00fc00fc00fc00 & *longChars) !=
+                                                (BitConverter.IsLittleEndian ? (ulong)0xdc00d800dc00d800 : (ulong)0xd800dc00d800dc00))
+                                        {
+                                            // Either there weren't 4 surrogates, or the 0x0400 bit was set when a high
+                                            // was hoped for or the 0x0400 bit wasn't set where a low was hoped for.
+
+                                            // Drop out to the slow loop to resolve the surrogates
+                                            break;
+                                        }
+                                        // else they are all surrogates in High/Low/High/Low order, so we can use them.
                                     }
-                                    // else they are all surrogates in High/Low/High/Low order, so we can use them.
+                                    // else none are surrogates, so we can use them.
                                 }
-                                // else none are surrogates, so we can use them.
-                            }
-                            // else all < 0x8000 so we can use them
+                                // else all < 0x8000 so we can use them
 
-                            // We can use these 4 chars.
-                            Unsafe.WriteUnaligned(longBytes, *longChars);
+                                // We can use these 4 chars.
+                                Unsafe.WriteUnaligned(longBytes, *longChars);
+                            }
                             longChars++;
                             longBytes++;
                         }
@@ -757,7 +861,11 @@ namespace System.Text
 #endif // FASTLOOP
 
                     // No fallback, just get next char
-                    ch = *chars;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ch = *chars;
+                    }
                     chars++;
                 }
 
@@ -786,11 +894,19 @@ namespace System.Text
                                     encoder.FallbackBuffer;
 
                                 // Set our internal fallback interesting things.
-                                fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, true);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, true);
+                                }
                             }
 
                             charsForFallback = chars; // Avoid passing chars by reference to allow it to be en-registered
-                            fallbackBuffer.InternalFallback(charLeftOver, ref charsForFallback);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                fallbackBuffer.InternalFallback(charLeftOver, ref charsForFallback);
+                            }
                             chars = charsForFallback;
 
                             charLeftOver = (char)0;
@@ -814,11 +930,19 @@ namespace System.Text
                                 encoder.FallbackBuffer;
 
                             // Set our internal fallback interesting things.
-                            fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, true);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, true);
+                            }
                         }
 
                         charsForFallback = chars; // Avoid passing chars by reference to allow it to be en-registered
-                        fallbackBuffer.InternalFallback(ch, ref charsForFallback);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            fallbackBuffer.InternalFallback(ch, ref charsForFallback);
+                        }
                         chars = charsForFallback;
                         continue;
                     }
@@ -852,13 +976,21 @@ namespace System.Text
 
                     if (bigEndian)
                     {
-                        *(bytes++) = (byte)(charLeftOver >> 8);
-                        *(bytes++) = (byte)charLeftOver;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *(bytes++) = (byte)(charLeftOver >> 8);
+                            *(bytes++) = (byte)charLeftOver;
+                        }
                     }
                     else
                     {
-                        *(bytes++) = (byte)charLeftOver;
-                        *(bytes++) = (byte)(charLeftOver >> 8);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *(bytes++) = (byte)charLeftOver;
+                            *(bytes++) = (byte)(charLeftOver >> 8);
+                        }
                     }
 
                     charLeftOver = (char)0;
@@ -883,11 +1015,19 @@ namespace System.Text
                             encoder.FallbackBuffer;
 
                         // Set our internal fallback interesting things.
-                        fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, true);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, true);
+                        }
                     }
 
                     charsForFallback = chars; // Avoid passing chars by reference to allow it to be en-registered
-                    fallbackBuffer.InternalFallback(charLeftOver, ref charsForFallback);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        fallbackBuffer.InternalFallback(charLeftOver, ref charsForFallback);
+                    }
                     chars = charsForFallback;
 
                     // Ignore charLeftOver or throw
@@ -915,13 +1055,21 @@ namespace System.Text
 
                 if (bigEndian)
                 {
-                    *(bytes++) = (byte)(ch >> 8);
-                    *(bytes++) = (byte)ch;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *(bytes++) = (byte)(ch >> 8);
+                        *(bytes++) = (byte)ch;
+                    }
                 }
                 else
                 {
-                    *(bytes++) = (byte)ch;
-                    *(bytes++) = (byte)(ch >> 8);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *(bytes++) = (byte)ch;
+                        *(bytes++) = (byte)(ch >> 8);
+                    }
                 }
             }
 
@@ -948,12 +1096,20 @@ namespace System.Text
                                 encoder.FallbackBuffer;
 
                             // Set our internal fallback interesting things.
-                            fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, true);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, true);
+                            }
                         }
 
                         // If we're not flushing, that'll remember the left over character.
                         charsForFallback = chars; // Avoid passing chars by reference to allow it to be en-registered
-                        fallbackBuffer.InternalFallback(charLeftOver, ref charsForFallback);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            fallbackBuffer.InternalFallback(charLeftOver, ref charsForFallback);
+                        }
                         chars = charsForFallback;
 
                         charLeftOver = (char)0;
@@ -1049,40 +1205,44 @@ namespace System.Text
                         // See if we potentially have surrogates (0x8000 bit set)
                         // (We're either big endian on a big endian machine or little endian on
                         // a little endian machine so that'll work)
-                        if ((0x8000800080008000 & *longBytes) != 0)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            // See if any of these are high or low surrogates (0xd800 - 0xdfff).  If the high
-                            // 5 bits looks like 11011, then its a high or low surrogate.
-                            // We do the & f800 to filter the 5 bits, then ^ d800 to ensure the 0 isn't set.
-                            // Note that we expect BMP characters to be more common than surrogates
-                            // & each char with 11111... then ^ with 11011.  Zeroes then indicate surrogates
-                            ulong uTemp = (0xf800f800f800f800 & *longBytes) ^ 0xd800d800d800d800;
-
-                            // Check each of the 4 chars.  0 for those 16 bits means it was a surrogate
-                            // but no clue if they're high or low.
-                            // If each of the 4 characters are non-zero, then none are surrogates.
-                            if ((uTemp & 0xFFFF000000000000) == 0 ||
-                                (uTemp & 0x0000FFFF00000000) == 0 ||
-                                (uTemp & 0x00000000FFFF0000) == 0 ||
-                                (uTemp & 0x000000000000FFFF) == 0)
+                            if ((0x8000800080008000 & *longBytes) != 0)
                             {
-                                // It has at least 1 surrogate, but we don't know if they're high or low surrogates,
-                                // or if there's 1 or 4 surrogates
+                                // See if any of these are high or low surrogates (0xd800 - 0xdfff).  If the high
+                                // 5 bits looks like 11011, then its a high or low surrogate.
+                                // We do the & f800 to filter the 5 bits, then ^ d800 to ensure the 0 isn't set.
+                                // Note that we expect BMP characters to be more common than surrogates
+                                // & each char with 11111... then ^ with 11011.  Zeroes then indicate surrogates
+                                ulong uTemp = (0xf800f800f800f800 & *longBytes) ^ 0xd800d800d800d800;
 
-                                // If they happen to be high/low/high/low, we may as well continue.  Check the next
-                                // bit to see if its set (low) or not (high) in the right pattern
-                                if ((0xfc00fc00fc00fc00 & *longBytes) !=
-                                        (BitConverter.IsLittleEndian ? (ulong)0xdc00d800dc00d800 : (ulong)0xd800dc00d800dc00))
+                                // Check each of the 4 chars.  0 for those 16 bits means it was a surrogate
+                                // but no clue if they're high or low.
+                                // If each of the 4 characters are non-zero, then none are surrogates.
+                                if ((uTemp & 0xFFFF000000000000) == 0 ||
+                                    (uTemp & 0x0000FFFF00000000) == 0 ||
+                                    (uTemp & 0x00000000FFFF0000) == 0 ||
+                                    (uTemp & 0x000000000000FFFF) == 0)
                                 {
-                                    // Either there weren't 4 surrogates, or the 0x0400 bit was set when a high
-                                    // was hoped for or the 0x0400 bit wasn't set where a low was hoped for.
+                                    // It has at least 1 surrogate, but we don't know if they're high or low surrogates,
+                                    // or if there's 1 or 4 surrogates
 
-                                    // Drop out to the slow loop to resolve the surrogates
-                                    break;
+                                    // If they happen to be high/low/high/low, we may as well continue.  Check the next
+                                    // bit to see if its set (low) or not (high) in the right pattern
+                                    if ((0xfc00fc00fc00fc00 & *longBytes) !=
+                                            (BitConverter.IsLittleEndian ? (ulong)0xdc00d800dc00d800 : (ulong)0xd800dc00d800dc00))
+                                    {
+                                        // Either there weren't 4 surrogates, or the 0x0400 bit was set when a high
+                                        // was hoped for or the 0x0400 bit wasn't set where a low was hoped for.
+
+                                        // Drop out to the slow loop to resolve the surrogates
+                                        break;
+                                    }
+                                    // else they are all surrogates in High/Low/High/Low order, so we can use them.
                                 }
-                                // else they are all surrogates in High/Low/High/Low order, so we can use them.
+                                // else none are surrogates, so we can use them.
                             }
-                            // else none are surrogates, so we can use them.
                         }
                         // else all < 0x8000 so we can use them
 
@@ -1100,7 +1260,11 @@ namespace System.Text
                 // Get 1st byte
                 if (lastByte < 0)
                 {
-                    lastByte = *bytes++;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        lastByte = *bytes++;
+                    }
                     if (bytes >= byteEnd) break;
                 }
 
@@ -1108,11 +1272,19 @@ namespace System.Text
                 char ch;
                 if (bigEndian)
                 {
-                    ch = (char)(lastByte << 8 | *(bytes++));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ch = (char)(lastByte << 8 | *(bytes++));
+                    }
                 }
                 else
                 {
-                    ch = (char)(*(bytes++) << 8 | lastByte);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ch = (char)(*(bytes++) << 8 | lastByte);
+                    }
                 }
                 lastByte = -1;
 
@@ -1147,11 +1319,19 @@ namespace System.Text
                                     decoder.FallbackBuffer;
 
                                 // Set our internal fallback interesting things.
-                                fallbackBuffer.InternalInitialize(byteStart, null);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    fallbackBuffer.InternalInitialize(byteStart, null);
+                                }
                             }
 
                             // Get fallback.
-                            charCount += fallbackBuffer.InternalFallback(byteBuffer, bytes);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                charCount += fallbackBuffer.InternalFallback(byteBuffer, bytes);
+                            }
                         }
 
                         // Ignore the last one which fell back already,
@@ -1185,10 +1365,18 @@ namespace System.Text
                                 decoder.FallbackBuffer;
 
                             // Set our internal fallback interesting things.
-                            fallbackBuffer.InternalInitialize(byteStart, null);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                fallbackBuffer.InternalInitialize(byteStart, null);
+                            }
                         }
 
-                        charCount += fallbackBuffer.InternalFallback(byteBuffer, bytes);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            charCount += fallbackBuffer.InternalFallback(byteBuffer, bytes);
+                        }
 
                         // Ignore this one (we already did its fallback)
                         continue;
@@ -1221,11 +1409,19 @@ namespace System.Text
                             decoder.FallbackBuffer;
 
                         // Set our internal fallback interesting things.
-                        fallbackBuffer.InternalInitialize(byteStart, null);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            fallbackBuffer.InternalInitialize(byteStart, null);
+                        }
                     }
 
                     // Already subtracted high surrogate
-                    charCount += fallbackBuffer.InternalFallback(byteBuffer, bytes);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        charCount += fallbackBuffer.InternalFallback(byteBuffer, bytes);
+                    }
 
                     // Not left over now, clear previous high surrogate and continue to add current char
                     lastChar = (char)0;
@@ -1258,10 +1454,18 @@ namespace System.Text
                             decoder.FallbackBuffer;
 
                         // Set our internal fallback interesting things.
-                        fallbackBuffer.InternalInitialize(byteStart, null);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            fallbackBuffer.InternalInitialize(byteStart, null);
+                        }
                     }
 
-                    charCount += fallbackBuffer.InternalFallback(byteBuffer, bytes);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        charCount += fallbackBuffer.InternalFallback(byteBuffer, bytes);
+                    }
 
                     lastChar = (char)0;
                 }
@@ -1275,11 +1479,19 @@ namespace System.Text
                             decoder.FallbackBuffer;
 
                         // Set our internal fallback interesting things.
-                        fallbackBuffer.InternalInitialize(byteStart, null);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            fallbackBuffer.InternalInitialize(byteStart, null);
+                        }
                     }
 
                     // No hanging odd bytes allowed if must flush
-                    charCount += fallbackBuffer.InternalFallback([unchecked((byte)lastByte)], bytes);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        charCount += fallbackBuffer.InternalFallback([unchecked((byte)lastByte)], bytes);
+                    }
                     lastByte = -1;
                 }
             }
@@ -1361,45 +1573,49 @@ namespace System.Text
                         // See if we potentially have surrogates (0x8000 bit set)
                         // (We're either big endian on a big endian machine or little endian on
                         // a little endian machine so that'll work)
-                        if ((0x8000800080008000 & *longBytes) != 0)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            // See if any of these are high or low surrogates (0xd800 - 0xdfff).  If the high
-                            // 5 bits looks like 11011, then its a high or low surrogate.
-                            // We do the & f800 to filter the 5 bits, then ^ d800 to ensure the 0 isn't set.
-                            // Note that we expect BMP characters to be more common than surrogates
-                            // & each char with 11111... then ^ with 11011.  Zeroes then indicate surrogates
-                            ulong uTemp = (0xf800f800f800f800 & *longBytes) ^ 0xd800d800d800d800;
-
-                            // Check each of the 4 chars.  0 for those 16 bits means it was a surrogate
-                            // but no clue if they're high or low.
-                            // If each of the 4 characters are non-zero, then none are surrogates.
-                            if ((uTemp & 0xFFFF000000000000) == 0 ||
-                                (uTemp & 0x0000FFFF00000000) == 0 ||
-                                (uTemp & 0x00000000FFFF0000) == 0 ||
-                                (uTemp & 0x000000000000FFFF) == 0)
+                            if ((0x8000800080008000 & *longBytes) != 0)
                             {
-                                // It has at least 1 surrogate, but we don't know if they're high or low surrogates,
-                                // or if there's 1 or 4 surrogates
+                                // See if any of these are high or low surrogates (0xd800 - 0xdfff).  If the high
+                                // 5 bits looks like 11011, then its a high or low surrogate.
+                                // We do the & f800 to filter the 5 bits, then ^ d800 to ensure the 0 isn't set.
+                                // Note that we expect BMP characters to be more common than surrogates
+                                // & each char with 11111... then ^ with 11011.  Zeroes then indicate surrogates
+                                ulong uTemp = (0xf800f800f800f800 & *longBytes) ^ 0xd800d800d800d800;
 
-                                // If they happen to be high/low/high/low, we may as well continue.  Check the next
-                                // bit to see if its set (low) or not (high) in the right pattern
-                                if ((0xfc00fc00fc00fc00 & *longBytes) !=
-                                        (BitConverter.IsLittleEndian ? (ulong)0xdc00d800dc00d800 : (ulong)0xd800dc00d800dc00))
+                                // Check each of the 4 chars.  0 for those 16 bits means it was a surrogate
+                                // but no clue if they're high or low.
+                                // If each of the 4 characters are non-zero, then none are surrogates.
+                                if ((uTemp & 0xFFFF000000000000) == 0 ||
+                                    (uTemp & 0x0000FFFF00000000) == 0 ||
+                                    (uTemp & 0x00000000FFFF0000) == 0 ||
+                                    (uTemp & 0x000000000000FFFF) == 0)
                                 {
-                                    // Either there weren't 4 surrogates, or the 0x0400 bit was set when a high
-                                    // was hoped for or the 0x0400 bit wasn't set where a low was hoped for.
+                                    // It has at least 1 surrogate, but we don't know if they're high or low surrogates,
+                                    // or if there's 1 or 4 surrogates
 
-                                    // Drop out to the slow loop to resolve the surrogates
-                                    break;
+                                    // If they happen to be high/low/high/low, we may as well continue.  Check the next
+                                    // bit to see if its set (low) or not (high) in the right pattern
+                                    if ((0xfc00fc00fc00fc00 & *longBytes) !=
+                                            (BitConverter.IsLittleEndian ? (ulong)0xdc00d800dc00d800 : (ulong)0xd800dc00d800dc00))
+                                    {
+                                        // Either there weren't 4 surrogates, or the 0x0400 bit was set when a high
+                                        // was hoped for or the 0x0400 bit wasn't set where a low was hoped for.
+
+                                        // Drop out to the slow loop to resolve the surrogates
+                                        break;
+                                    }
+                                    // else they are all surrogates in High/Low/High/Low order, so we can use them.
                                 }
-                                // else they are all surrogates in High/Low/High/Low order, so we can use them.
+                                // else none are surrogates, so we can use them.
                             }
-                            // else none are surrogates, so we can use them.
-                        }
-                        // else all < 0x8000 so we can use them
+                            // else all < 0x8000 so we can use them
 
-                        // We can use these 4 chars.
-                        Unsafe.WriteUnaligned(longChars, *longBytes);
+                            // We can use these 4 chars.
+                            Unsafe.WriteUnaligned(longChars, *longBytes);
+                        }
                         longBytes++;
                         longChars++;
                     }
@@ -1415,7 +1631,11 @@ namespace System.Text
                 // Get 1st byte
                 if (lastByte < 0)
                 {
-                    lastByte = *bytes++;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        lastByte = *bytes++;
+                    }
                     continue;
                 }
 
@@ -1423,11 +1643,19 @@ namespace System.Text
                 char ch;
                 if (bigEndian)
                 {
-                    ch = (char)(lastByte << 8 | *(bytes++));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ch = (char)(lastByte << 8 | *(bytes++));
+                    }
                 }
                 else
                 {
-                    ch = (char)(*(bytes++) << 8 | lastByte);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ch = (char)(*(bytes++) << 8 | lastByte);
+                    }
                 }
                 lastByte = -1;
 
@@ -1459,11 +1687,20 @@ namespace System.Text
                                     decoder.FallbackBuffer;
 
                                 // Set our internal fallback interesting things.
-                                fallbackBuffer.InternalInitialize(byteStart, charEnd);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    fallbackBuffer.InternalInitialize(byteStart, charEnd);
+                                }
                             }
 
                             charsForFallback = chars; // Avoid passing chars by reference to allow it to be en-registered
-                            bool fallbackResult = fallbackBuffer.InternalFallback(byteBuffer, bytes, ref charsForFallback);
+                            bool fallbackResult;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                fallbackResult = fallbackBuffer.InternalFallback(byteBuffer, bytes, ref charsForFallback);
+                            }
                             chars = charsForFallback;
 
                             if (!fallbackResult)
@@ -1508,11 +1745,20 @@ namespace System.Text
                                 decoder.FallbackBuffer;
 
                             // Set our internal fallback interesting things.
-                            fallbackBuffer.InternalInitialize(byteStart, charEnd);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                fallbackBuffer.InternalInitialize(byteStart, charEnd);
+                            }
                         }
 
                         charsForFallback = chars; // Avoid passing chars by reference to allow it to be en-registered
-                        bool fallbackResult = fallbackBuffer.InternalFallback(byteBuffer, bytes, ref charsForFallback);
+                        bool fallbackResult;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            fallbackResult = fallbackBuffer.InternalFallback(byteBuffer, bytes, ref charsForFallback);
+                        }
                         chars = charsForFallback;
 
                         if (!fallbackResult)
@@ -1544,7 +1790,11 @@ namespace System.Text
                         break;                                           // couldn't fallback but didn't throw
                     }
 
-                    *chars++ = lastChar;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *chars++ = lastChar;
+                    }
                     lastChar = (char)0;
                 }
                 else if (lastChar > 0)
@@ -1567,11 +1817,20 @@ namespace System.Text
                             decoder.FallbackBuffer;
 
                         // Set our internal fallback interesting things.
-                        fallbackBuffer.InternalInitialize(byteStart, charEnd);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            fallbackBuffer.InternalInitialize(byteStart, charEnd);
+                        }
                     }
 
                     charsForFallback = chars; // Avoid passing chars by reference to allow it to be en-registered
-                    bool fallbackResult = fallbackBuffer.InternalFallback(byteBuffer, bytes, ref charsForFallback);
+                    bool fallbackResult;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        fallbackResult = fallbackBuffer.InternalFallback(byteBuffer, bytes, ref charsForFallback);
+                    }
                     chars = charsForFallback;
 
                     if (!fallbackResult)
@@ -1603,7 +1862,11 @@ namespace System.Text
                 }
 
                 // add it
-                *chars++ = ch;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *chars++ = ch;
+                }
             }
 
             // Remember our decoder if we must
@@ -1629,11 +1892,20 @@ namespace System.Text
                             decoder.FallbackBuffer;
 
                         // Set our internal fallback interesting things.
-                        fallbackBuffer.InternalInitialize(byteStart, charEnd);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            fallbackBuffer.InternalInitialize(byteStart, charEnd);
+                        }
                     }
 
                     charsForFallback = chars; // Avoid passing chars by reference to allow it to be en-registered
-                    bool fallbackResult = fallbackBuffer.InternalFallback(byteBuffer, bytes, ref charsForFallback);
+                    bool fallbackResult;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        fallbackResult = fallbackBuffer.InternalFallback(byteBuffer, bytes, ref charsForFallback);
+                    }
                     chars = charsForFallback;
 
                     if (!fallbackResult)
@@ -1667,12 +1939,21 @@ namespace System.Text
                             decoder.FallbackBuffer;
 
                         // Set our internal fallback interesting things.
-                        fallbackBuffer.InternalInitialize(byteStart, charEnd);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            fallbackBuffer.InternalInitialize(byteStart, charEnd);
+                        }
                     }
 
                     // No hanging odd bytes allowed if must flush
                     charsForFallback = chars; // Avoid passing chars by reference to allow it to be en-registered
-                    bool fallbackResult = fallbackBuffer.InternalFallback([unchecked((byte)lastByte)], bytes, ref charsForFallback);
+                    bool fallbackResult;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        fallbackResult = fallbackBuffer.InternalFallback([unchecked((byte)lastByte)], bytes, ref charsForFallback);
+                    }
                     chars = charsForFallback;
 
                     if (!fallbackResult)

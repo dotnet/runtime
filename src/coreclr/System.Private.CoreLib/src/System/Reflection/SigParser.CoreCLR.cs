@@ -13,7 +13,7 @@ namespace System.Reflection
         internal SignatureTypeHandle(nint value, bool isInternal) => (Value, IsInternal) = (value, isInternal);
     }
 
-    internal unsafe partial struct SigParser
+    internal partial struct SigParser
     {
         // ECMA-335 II.23.2.8.
         private int GetToken()
@@ -37,9 +37,13 @@ namespace System.Reflection
             {
                 SkipBytes(1);
                 isOptional = GetByte() == 0;
-                byte* pointer = _ptr;
-                SkipBytes((uint)sizeof(nint));
-                modifierType = new SignatureTypeHandle(Unsafe.ReadUnaligned<nint>(pointer), isInternal: true);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    byte* pointer = _ptr;
+                    SkipBytes((uint)sizeof(nint));
+                    modifierType = new SignatureTypeHandle(Unsafe.ReadUnaligned<nint>(pointer), isInternal: true);
+                }
                 return true;
             }
 

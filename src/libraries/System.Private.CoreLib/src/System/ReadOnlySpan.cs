@@ -102,7 +102,11 @@ namespace System
             if (length < 0)
                 ThrowHelper.ThrowArgumentOutOfRangeException();
 
-            _reference = ref *(T*)pointer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _reference = ref *(T*)pointer;
+            }
             _length = length;
         }
 

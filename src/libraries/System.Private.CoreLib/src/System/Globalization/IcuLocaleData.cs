@@ -3802,7 +3802,7 @@ namespace System.Globalization
         }
 
         // Returns index of the culture or less than 0 if it fail finding any match
-        private static unsafe int SearchCultureName(string name)
+        private static int SearchCultureName(string name)
         {
             if (name.Length > LocaleLongestName)
                 return -1;

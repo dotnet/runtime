@@ -9,6 +9,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32)]
-        internal static partial uint EventUnregister(long registrationHandle);
+        internal static unsafe partial uint EventUnregister(long registrationHandle);
     }
 }

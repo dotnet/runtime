@@ -45,7 +45,7 @@ namespace System.Text
         /// <returns>True if <paramref name="value"/> is ASCII, False otherwise.</returns>
         public static bool IsValid(char value) => value <= 127;
 
-        private static unsafe bool IsValidCore<T>(ref T searchSpace, int length) where T : unmanaged
+        private static bool IsValidCore<T>(ref T searchSpace, int length) where T : unmanaged
         {
             Debug.Assert(typeof(T) == typeof(byte) || typeof(T) == typeof(ushort));
 

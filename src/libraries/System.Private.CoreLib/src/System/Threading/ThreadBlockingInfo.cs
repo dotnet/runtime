@@ -27,17 +27,17 @@ namespace System.Threading
     //     used to identify the lock owner thread.
     //   - Use the _next field value to obtain the next pointer to a blocking info for the thread
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe struct ThreadBlockingInfo
+    internal struct ThreadBlockingInfo
     {
         // Points to the first (most recent) blocking info for the thread. The _next field points to the next-most-recent
         // blocking info for the thread, or null if there are no more. Blocking can be reentrant in some cases, such as on UI
         // threads where reentrant waits are used, or if a SynchronizationContext wait override is set.
         [ThreadStatic]
-        private static ThreadBlockingInfo* t_first; // may be used by debuggers
+        private static unsafe ThreadBlockingInfo* t_first; // may be used by debuggers
 
         // This pointer can be used to obtain the object relevant to the blocking.
         // It points to a stack location containing the managed object reference.
-        private void* _objectPtr; // may be used by debuggers
+        private unsafe void* _objectPtr; // may be used by debuggers
 
         // Indicates the type of object relevant to the blocking
         private ObjectKind _objectKind; // may be used by debuggers
@@ -46,27 +46,35 @@ namespace System.Threading
         private int _timeoutMs; // may be used by debuggers
 
         // Points to the next-most-recent blocking info for the thread
-        private ThreadBlockingInfo* _next; // may be used by debuggers
+        private unsafe ThreadBlockingInfo* _next; // may be used by debuggers
 
-        private void Push(void* objectPtr, ObjectKind objectKind, int timeoutMs)
+        private unsafe void Push(void* objectPtr, ObjectKind objectKind, int timeoutMs)
         {
             Debug.Assert(objectPtr != null);
 
-            _objectPtr = objectPtr;
-            _objectKind = objectKind;
-            _timeoutMs = timeoutMs;
-            _next = t_first;
-            t_first = (ThreadBlockingInfo*)Unsafe.AsPointer(ref this);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _objectPtr = objectPtr;
+                _objectKind = objectKind;
+                _timeoutMs = timeoutMs;
+                _next = t_first;
+                t_first = (ThreadBlockingInfo*)Unsafe.AsPointer(ref this);
+            }
         }
 
         private void Pop()
         {
-            Debug.Assert(_objectPtr != null);
-            Debug.Assert(t_first != null);
-            Debug.Assert(t_first->_next == _next);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(_objectPtr != null);
+                Debug.Assert(t_first != null);
+                Debug.Assert(t_first->_next == _next);
 
-            t_first = _next;
-            _objectPtr = null;
+                t_first = _next;
+                _objectPtr = null;
+            }
         }
 
         // If the blocking is associated with a lock of some kind that has thread affinity and tracks the owner's managed thread
@@ -79,17 +87,29 @@ namespace System.Threading
         {
             get
             {
-                Debug.Assert(_objectPtr != null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(_objectPtr != null);
+                }
 
                 switch (_objectKind)
                 {
                     case ObjectKind.Lock:
-                        return ((Lock)Unsafe.AsRef<object>(_objectPtr)).OwningManagedThreadId;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return ((Lock)Unsafe.AsRef<object>(_objectPtr)).OwningManagedThreadId;
+                        }
 
 #if FEATURE_MULTITHREADING
                     case ObjectKind.Condition:
                         Debug.Assert(_objectKind == ObjectKind.Condition);
-                        return ((Condition)Unsafe.AsRef<object>(_objectPtr)).AssociatedLock.OwningManagedThreadId;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return ((Condition)Unsafe.AsRef<object>(_objectPtr)).AssociatedLock.OwningManagedThreadId;
+                        }
 #endif
 
                     default:
@@ -114,7 +134,11 @@ namespace System.Threading
             private Scope(object obj, ObjectKind objectKind, int timeoutMs)
             {
                 _object = obj;
-                _blockingInfo.Push(Unsafe.AsPointer(ref _object), objectKind, timeoutMs);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _blockingInfo.Push(Unsafe.AsPointer(ref _object), objectKind, timeoutMs);
+                }
             }
 
             public void Dispose()

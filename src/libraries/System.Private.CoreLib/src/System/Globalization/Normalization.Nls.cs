@@ -11,7 +11,7 @@ namespace System.Globalization
 {
     internal static partial class Normalization
     {
-        private static unsafe bool NlsIsNormalized(ReadOnlySpan<char> source, NormalizationForm normalizationForm)
+        private static bool NlsIsNormalized(ReadOnlySpan<char> source, NormalizationForm normalizationForm)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(GlobalizationMode.UseNls);
@@ -21,7 +21,11 @@ namespace System.Globalization
             Interop.BOOL result;
             fixed (char* pInput = source)
             {
-                result = Interop.Normaliz.IsNormalizedString(normalizationForm, pInput, source.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Normaliz.IsNormalizedString(normalizationForm, pInput, source.Length);
+                }
             }
 
             // The only way to know if IsNormalizedString failed is through checking the Win32 last error
@@ -32,7 +36,7 @@ namespace System.Globalization
             return result != Interop.BOOL.FALSE;
         }
 
-        private static unsafe string NlsNormalize(string strInput, NormalizationForm normalizationForm)
+        private static string NlsNormalize(string strInput, NormalizationForm normalizationForm)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(GlobalizationMode.UseNls);
@@ -62,7 +66,11 @@ namespace System.Globalization
                     fixed (char* pInput = strInput)
                     fixed (char* pDest = &MemoryMarshal.GetReference(buffer))
                     {
-                        realLength = Interop.Normaliz.NormalizeString(normalizationForm, pInput, strInput.Length, pDest, buffer.Length);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            realLength = Interop.Normaliz.NormalizeString(normalizationForm, pInput, strInput.Length, pDest, buffer.Length);
+                        }
                     }
                     int lastError = Marshal.GetLastPInvokeError();
 
@@ -112,7 +120,7 @@ namespace System.Globalization
             }
         }
 
-        private static unsafe bool NlsTryNormalize(ReadOnlySpan<char> source, Span<char> destination, out int charsWritten, NormalizationForm normalizationForm = NormalizationForm.FormC)
+        private static bool NlsTryNormalize(ReadOnlySpan<char> source, Span<char> destination, out int charsWritten, NormalizationForm normalizationForm = NormalizationForm.FormC)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(GlobalizationMode.UseNls);
@@ -133,7 +141,11 @@ namespace System.Globalization
             fixed (char* pInput = source)
             fixed (char* pDest = destination)
             {
-                realLength = Interop.Normaliz.NormalizeString(normalizationForm, pInput, source.Length, pDest, destination.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    realLength = Interop.Normaliz.NormalizeString(normalizationForm, pInput, source.Length, pDest, destination.Length);
+                }
             }
 
             int lastError = Marshal.GetLastPInvokeError();
@@ -162,7 +174,7 @@ namespace System.Globalization
             }
         }
 
-        private static unsafe int NlsGetNormalizedLength(ReadOnlySpan<char> source, NormalizationForm normalizationForm)
+        private static int NlsGetNormalizedLength(ReadOnlySpan<char> source, NormalizationForm normalizationForm)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(GlobalizationMode.UseNls);
@@ -176,7 +188,11 @@ namespace System.Globalization
             int realLength;
             fixed (char* pInput = source)
             {
-                realLength = Interop.Normaliz.NormalizeString(normalizationForm, pInput, source.Length, null, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    realLength = Interop.Normaliz.NormalizeString(normalizationForm, pInput, source.Length, null, 0);
+                }
             }
 
             int lastError = Marshal.GetLastPInvokeError();

@@ -197,21 +197,26 @@ namespace System.Runtime.CompilerServices
         internal static void SetNextCallAsyncContinuation(object value) => throw new UnreachableException(); // Unconditionally expanded intrinsic
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static unsafe bool AreTypesEquivalent(object a, object b)
+        internal static bool AreTypesEquivalent(object a, object b)
         {
             Debug.Assert(a is not null);
             Debug.Assert(b is not null);
 
 #if FEATURE_TYPEEQUIVALENCE
-            MethodTable* pMTa = GetMethodTable(a);
-            MethodTable* pMTb = GetMethodTable(b);
 
-            if (pMTa == pMTb)
-                return true;
+            bool ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                MethodTable* pMTa = GetMethodTable(a);
+                MethodTable* pMTb = GetMethodTable(b);
 
-            bool ret = pMTa->HasTypeEquivalence && pMTb->HasTypeEquivalence &&
-                       // only use QCall to check the type equivalence scenario
-                       AreTypesEquivalent(pMTa, pMTb);
+                if (pMTa == pMTb)
+                    return true;
+                ret = pMTa->HasTypeEquivalence && pMTb->HasTypeEquivalence &&
+                           // only use QCall to check the type equivalence scenario
+                           AreTypesEquivalent(pMTa, pMTb);
+            }
 
             GC.KeepAlive(a);
             GC.KeepAlive(b);

@@ -13,31 +13,31 @@ namespace System.Diagnostics
     public static partial class Debugger
     {
         [StackTraceHidden]
-        internal sealed unsafe partial class FunctionEvaluation
+        internal sealed partial class FunctionEvaluation
         {
             internal struct Context
             {
                 internal IntPtr Evaluation;
-                internal NativeArgument* Arguments;
+                internal unsafe NativeArgument* Arguments;
                 // Native array of possibly-interior pointers (conceptually a native array of elements of type 'object' or 'ref byte').
                 // SAFETY: Must be GC protected.
-                internal IntPtr* Interiors;
+                internal unsafe IntPtr* Interiors;
                 // Native array of possibly-refs-to-possibly-interior pointers (conceptually a native array of elements of type 'ref object' or 'ref ref byte').
                 // SAFETY: Must be GC protected.
-                internal byte** Homes;
+                internal unsafe byte** Homes;
                 // Native array of captured argument values.
                 // Contains register value-type snapshots and GC handles.
-                internal NativeCapturedArgument* CapturedArguments;
-                internal void* TemporaryResultHandle;
-                internal void** ResultByRefs;
+                internal unsafe NativeCapturedArgument* CapturedArguments;
+                internal unsafe void* TemporaryResultHandle;
+                internal unsafe void** ResultByRefs;
                 // Unboxed result data.
                 // SAFETY: GC-containing data is rooted by debugger-owned storage or TemporaryResultHandle.
-                internal void* ResultData;
+                internal unsafe void* ResultData;
                 // GC Handle to result (if boxed).
                 internal IntPtr ResultHandle;
-                internal void* Assembly;
-                internal byte* TypeArguments;
-                internal void* EvaluationData;
+                internal unsafe void* Assembly;
+                internal unsafe byte* TypeArguments;
+                internal unsafe void* EvaluationData;
                 internal nuint StringSize;
                 internal nuint ArrayRank;
                 internal uint ArgumentCount;
@@ -78,8 +78,8 @@ namespace System.Diagnostics
 
             internal struct NativeArgument
             {
-                internal byte* Literal;
-                internal byte* TypeData;
+                internal unsafe byte* Literal;
+                internal unsafe byte* TypeData;
                 internal uint ElementType;
                 internal ArgumentFlags Flags;
                 internal uint TypeNodeCount;
@@ -117,8 +117,8 @@ namespace System.Diagnostics
                 internal bool UsesDirectHome;
             }
 
-            private readonly Context* _context;
-            private readonly void** _storage;
+            private readonly unsafe Context* _context;
+            private readonly unsafe void** _storage;
             private readonly MethodBase _method;
             private readonly RuntimeType _returnType;
             private readonly bool _hasThis;
@@ -126,31 +126,67 @@ namespace System.Diagnostics
             private readonly object?[] _objects;
             private readonly Dictionary<GCHandle, int> _handleAliasMap = [];
             private readonly InvokerEmitUtil.InvokeFunc_Debugger _invoke;
-            internal bool IsNewObject() => (_context->Flags & EvaluationFlags.NewObject) != 0;
+            internal bool IsNewObject()
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (_context->Flags & EvaluationFlags.NewObject) != 0;
+                }
+            }
 
-            private bool UsesExternalResult => (_context->Flags & EvaluationFlags.ExternalResult) != 0;
+            private bool UsesExternalResult
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return (_context->Flags & EvaluationFlags.ExternalResult) != 0;
+                    }
+                }
+            }
 
-            private bool UsesValueTypeResult => (_context->Flags & EvaluationFlags.ValueTypeResult) != 0;
+            private bool UsesValueTypeResult
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return (_context->Flags & EvaluationFlags.ValueTypeResult) != 0;
+                    }
+                }
+            }
 
             [DebuggerHidden]
-            internal static void Run(Context* context)
+            internal static unsafe void Run(Context* context)
             {
-                switch (context->Kind)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    case EvaluationKind.NewObjectNoConstructor:
-                    case EvaluationKind.NewString:
-                    case EvaluationKind.NewArray:
-                        RunSimple(context);
-                        return;
-                    case EvaluationKind.Normal:
-                    case EvaluationKind.NewObject:
-                        break;
-                    default:
-                        throw new UnreachableException();
+                    switch (context->Kind)
+                    {
+                        case EvaluationKind.NewObjectNoConstructor:
+                        case EvaluationKind.NewString:
+                        case EvaluationKind.NewArray:
+                            RunSimple(context);
+                            return;
+                        case EvaluationKind.Normal:
+                        case EvaluationKind.NewObject:
+                            break;
+                        default:
+                            throw new UnreachableException();
+                    }
                 }
 
                 const int MaxStackArguments = 14;
-                int argumentCount = checked((int)context->ArgumentCount);
+                int argumentCount;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    argumentCount = checked((int)context->ArgumentCount);
+                }
                 int storageCount = checked(argumentCount + 2);
                 InlineArray16<IntPtr> inlineStorage = default;
                 Span<IntPtr> storage = argumentCount <= MaxStackArguments
@@ -160,11 +196,21 @@ namespace System.Diagnostics
 
                 fixed (IntPtr* address = storage)
                 {
-                    GCFrameRegistration registration = new((void**)address, (uint)storageCount, areByRefs: true);
+                    GCFrameRegistration registration;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        registration = new((void**)address, (uint)storageCount, areByRefs: true);
+                    }
                     try
                     {
-                        GCFrameRegistration.RegisterForGCReporting(&registration);
-                        FunctionEvaluation funcEval = new(context, (void**)address);
+                        FunctionEvaluation funcEval;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            GCFrameRegistration.RegisterForGCReporting(&registration);
+                            funcEval = new(context, (void**)address);
+                        }
                         try
                         {
                             funcEval.Invoke();
@@ -176,7 +222,11 @@ namespace System.Diagnostics
                     }
                     finally
                     {
-                        GCFrameRegistration.UnregisterForGCReporting(&registration);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            GCFrameRegistration.UnregisterForGCReporting(&registration);
+                        }
                     }
                 }
             }
@@ -184,82 +234,95 @@ namespace System.Diagnostics
             [DebuggerHidden]
             [UnconditionalSuppressMessage("AotAnalysis", "IL3050:RequiresDynamicCode",
                 Justification = "Debugger function evaluation constructs arrays from the target's actual runtime types.")]
-            private static void RunSimple(Context* context)
+            private static unsafe void RunSimple(Context* context)
             {
-                RuntimeType[] typeArguments = ReadTypeArguments(
-                    GetTypeData(context->TypeArguments, context->GenericArgsNodeCount),
-                    checked((int)context->GenericArgsCount));
+                RuntimeType[] typeArguments;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    typeArguments = ReadTypeArguments(
+                        GetTypeData(context->TypeArguments, context->GenericArgsNodeCount),
+                        checked((int)context->GenericArgsCount));
+                }
                 object? result;
                 RuntimeType resultType;
-                switch (context->Kind)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    case EvaluationKind.NewObjectNoConstructor:
-                        resultType = ReadInstantiation(GetModule((nint)context->Assembly),
-                            (int)context->MemberToken, typeArguments, allowUninstantiated: true);
-                        if (resultType.ContainsGenericParameters)
-                        {
-                            throw new ArgumentException(SR.Argument_InvalidGenericArg);
-                        }
+                    switch (context->Kind)
+                    {
+                        case EvaluationKind.NewObjectNoConstructor:
+                            resultType = ReadInstantiation(GetModule((nint)context->Assembly),
+                                (int)context->MemberToken, typeArguments, allowUninstantiated: true);
+                            if (resultType.ContainsGenericParameters)
+                            {
+                                throw new ArgumentException(SR.Argument_InvalidGenericArg);
+                            }
 
-                        ValidateConstructorType(resultType);
-                        InitializeType(resultType);
-                        PrepareResult(context, new QCallTypeHandle(ref resultType));
-                        if (resultType.IsByRefLike)
-                        {
-                            return;
-                        }
+                            ValidateConstructorType(resultType);
+                            InitializeType(resultType);
+                            PrepareResult(context, new QCallTypeHandle(ref resultType));
+                            if (resultType.IsByRefLike)
+                            {
+                                return;
+                            }
 
-                        // Initialization is explicit: raw allocation must not initialize additional base types
-                        // or substitute Nullable<T>'s underlying type.
-                        result = resultType.IsAbstract ? null :
-                            RuntimeTypeHandle.AllocNoChecks(resultType.GetNativeTypeHandle().AsMethodTable());
-                        GC.KeepAlive(resultType);
-                        break;
+                            // Initialization is explicit: raw allocation must not initialize additional base types
+                            // or substitute Nullable<T>'s underlying type.
+                            result = resultType.IsAbstract ? null :
+                                RuntimeTypeHandle.AllocNoChecks(resultType.GetNativeTypeHandle().AsMethodTable());
+                            GC.KeepAlive(resultType);
+                            break;
 
-                    case EvaluationKind.NewString:
-                        result = context->EvaluationData is null || context->StringSize == 0
-                            ? string.Empty
-                            : new string((char*)context->EvaluationData, 0,
-                                checked((int)(context->StringSize / sizeof(char))));
-                        resultType = (RuntimeType)typeof(string);
-                        PrepareResult(context, new QCallTypeHandle(ref resultType));
-                        break;
+                        case EvaluationKind.NewString:
+                            result = context->EvaluationData is null || context->StringSize == 0
+                                ? string.Empty
+                                : new string((char*)context->EvaluationData, 0,
+                                    checked((int)(context->StringSize / sizeof(char))));
+                            resultType = (RuntimeType)typeof(string);
+                            PrepareResult(context, new QCallTypeHandle(ref resultType));
+                            break;
 
-                    case EvaluationKind.NewArray:
-                        if (context->ArrayRank > 1)
-                        {
-                            throw new RankException(SR.Rank_MultiDimNotSupported);
-                        }
-                        if (typeArguments.Length != 1)
-                        {
-                            throw new ArgumentException(SR.Argument_InvalidGenericArg);
-                        }
+                        case EvaluationKind.NewArray:
+                            if (context->ArrayRank > 1)
+                            {
+                                throw new RankException(SR.Rank_MultiDimNotSupported);
+                            }
+                            if (typeArguments.Length != 1)
+                            {
+                                throw new ArgumentException(SR.Argument_InvalidGenericArg);
+                            }
 
-                        RuntimeType elementType = typeArguments[0];
-                        CorElementType element = elementType.GetCorElementType();
-                        if ((element < CorElementType.ELEMENT_TYPE_BOOLEAN || element > CorElementType.ELEMENT_TYPE_R8) &&
-                            !IsObject(element))
-                        {
-                            throw new ArgumentOutOfRangeException(null, SR.ArgumentOutOfRange_Enum);
-                        }
+                            RuntimeType elementType = typeArguments[0];
+                            CorElementType element = elementType.GetCorElementType();
+                            if ((element < CorElementType.ELEMENT_TYPE_BOOLEAN || element > CorElementType.ELEMENT_TYPE_R8) &&
+                                !IsObject(element))
+                            {
+                                throw new ArgumentOutOfRangeException(null, SR.ArgumentOutOfRange_Enum);
+                            }
 
-                        // The debugger allocation protocol narrows the native-sized dimension to DWORD.
-                        int length = unchecked((int)(uint)*(nuint*)context->EvaluationData);
-                        if (length < 0)
-                        {
-                            throw new OverflowException();
-                        }
+                            // The debugger allocation protocol narrows the native-sized dimension to DWORD.
+                            int length = unchecked((int)(uint)*(nuint*)context->EvaluationData);
+                            if (length < 0)
+                            {
+                                throw new OverflowException();
+                            }
 
-                        result = Array.CreateInstance(elementType, length);
-                        resultType = (RuntimeType)result.GetType();
-                        PrepareResult(context, new QCallTypeHandle(ref resultType));
-                        break;
+                            result = Array.CreateInstance(elementType, length);
+                            resultType = (RuntimeType)result.GetType();
+                            PrepareResult(context, new QCallTypeHandle(ref resultType));
+                            break;
 
-                    default:
-                        throw new UnreachableException();
+                        default:
+                            throw new UnreachableException();
+                    }
                 }
 
-                context->ResultHandle = GCHandle.ToIntPtr(GCHandle.Alloc(result));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context->ResultHandle = GCHandle.ToIntPtr(GCHandle.Alloc(result));
+                }
             }
 
             private static void ValidateConstructorType(RuntimeType type)
@@ -284,10 +347,15 @@ namespace System.Diagnostics
                 Justification = "The debugger supplies the MethodDef token and runtime generic arguments from the target's loaded metadata.")]
             [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2055:UnrecognizedReflectionPattern",
                 Justification = "The debugger supplies the target's actual runtime generic arguments.")]
-            private static MethodBase GetMethod(Context* context, RuntimeType[] typeArguments, out RuntimeType declaringType)
+            private static unsafe MethodBase GetMethod(Context* context, RuntimeType[] typeArguments, out RuntimeType declaringType)
             {
-                RuntimeModule module = GetModule((nint)context->Assembly);
-                MethodBase? method = module.ResolveMethod((int)context->MemberToken);
+                MethodBase? method;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    RuntimeModule module = GetModule((nint)context->Assembly);
+                    method = module.ResolveMethod((int)context->MemberToken);
+                }
                 Debug.Assert(method is RuntimeMethodInfo or RuntimeConstructorInfo);
                 declaringType = RuntimeMethodHandle.GetDeclaringType((IRuntimeMethodInfo)method);
                 int classArgumentCount = declaringType.IsGenericType ? declaringType.GetGenericArguments().Length : 0;
@@ -321,38 +389,53 @@ namespace System.Diagnostics
                     throw new ArgumentException(SR.Argument_InvalidGenericArg);
                 }
 
-                if (context->Kind == EvaluationKind.NewObject)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    ValidateConstructorType(declaringType);
-                    if (!method.IsConstructor)
+                    if (context->Kind == EvaluationKind.NewObject)
                     {
-                        throw new ArgumentException(SR.Arg_TargetMethodNotConstructor);
+                        ValidateConstructorType(declaringType);
+                        if (!method.IsConstructor)
+                        {
+                            throw new ArgumentException(SR.Arg_TargetMethodNotConstructor);
+                        }
                     }
                 }
 
                 InitializeType(declaringType);
-                context->ParameterCount = (uint)method.GetParametersAsSpan().Length;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context->ParameterCount = (uint)method.GetParametersAsSpan().Length;
+                }
                 return method;
             }
 
             [DebuggerHidden]
-            private FunctionEvaluation(Context* context, void** storage)
+            private unsafe FunctionEvaluation(Context* context, void** storage)
             {
-                _context = context;
-                _storage = storage;
-                int argumentCount = checked((int)context->ArgumentCount);
-                _arguments = new Argument[argumentCount];
+                int argumentCount;
+                RuntimeType declaringType;
+                MethodBase method;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _context = context;
+                    _storage = storage;
+                    argumentCount = checked((int)context->ArgumentCount);
+                    _arguments = new Argument[argumentCount];
 
-                // Resolve the target only after capturing values; resolution can run its class initializer.
-                CapturePrimitiveArguments();
-                RuntimeType[] typeArguments = ReadTypeArguments(
-                    GetTypeData(context->TypeArguments, context->GenericArgsNodeCount),
-                    checked((int)context->GenericArgsCount));
-                MethodBase method = GetMethod(context, typeArguments, out RuntimeType declaringType);
-                Debug.Assert(!IsNewObject() || method is RuntimeConstructorInfo);
+                    // Resolve the target only after capturing values; resolution can run its class initializer.
+                    CapturePrimitiveArguments();
+                    RuntimeType[] typeArguments = ReadTypeArguments(
+                        GetTypeData(context->TypeArguments, context->GenericArgsNodeCount),
+                        checked((int)context->GenericArgsCount));
+                    method = GetMethod(context, typeArguments, out declaringType);
+                    Debug.Assert(!IsNewObject() || method is RuntimeConstructorInfo);
 
-                Debug.Assert((ulong)context->ArgumentCount + (IsNewObject() ? 1UL : 0UL) ==
-                    (ulong)context->ParameterCount + (method.IsStatic ? 0UL : 1UL));
+                    Debug.Assert((ulong)context->ArgumentCount + (IsNewObject() ? 1UL : 0UL) ==
+                        (ulong)context->ParameterCount + (method.IsStatic ? 0UL : 1UL));
+                }
 
                 _method = method;
                 _hasThis = !method.IsStatic && !IsNewObject();
@@ -372,7 +455,11 @@ namespace System.Diagnostics
                 RuntimeType returnType = method is RuntimeMethodInfo methodInfo
                     ? (RuntimeType)methodInfo.ReturnType
                     : IsNewObject() ? (RuntimeType)method.DeclaringType! : (RuntimeType)typeof(void);
-                PrepareResult(context, new QCallTypeHandle(ref returnType));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    PrepareResult(context, new QCallTypeHandle(ref returnType));
+                }
 
                 ReadOnlySpan<ParameterInfo> parameters = method.GetParametersAsSpan();
                 for (int i = 0; i < parameters.Length; i++)
@@ -393,12 +480,21 @@ namespace System.Diagnostics
             [DebuggerHidden]
             internal void Invoke()
             {
-                int resultSlot = checked((int)_context->ParameterCount + 1);
+                int resultSlot;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    resultSlot = checked((int)_context->ParameterCount + 1);
+                }
                 bool returnsObject = IsObject(_returnType.GetCorElementType());
                 object? resultObject = null;
                 if (UsesExternalResult || UsesValueTypeResult)
                 {
-                    SetStorage(resultSlot, ref *(byte*)_context->ResultData);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        SetStorage(resultSlot, ref *(byte*)_context->ResultData);
+                    }
                 }
                 else if (returnsObject)
                 {
@@ -406,18 +502,35 @@ namespace System.Diagnostics
                 }
                 else if (_returnType.IsByRef)
                 {
-                    SetStorage(resultSlot, ref *(byte*)_context->ResultByRefs);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        SetStorage(resultSlot, ref *(byte*)_context->ResultByRefs);
+                    }
                 }
                 else if (_returnType != typeof(void))
                 {
-                    SetStorage(resultSlot, ref *(byte*)_context->ResultData);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        SetStorage(resultSlot, ref *(byte*)_context->ResultData);
+                    }
                 }
                 bool abstractNewObject = IsNewObject() && _returnType.IsAbstract;
-                object? newObject = abstractNewObject ? null : _invoke(this, _storage);
+                object? newObject;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    newObject = abstractNewObject ? null : _invoke(this, _storage);
+                }
                 if (UsesValueTypeResult)
                 {
-                    ref byte source = ref *(byte*)_context->ResultData;
-                    resultObject = CastHelpers.Box(_returnType.GetNativeTypeHandle().AsMethodTable(), ref source);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ref byte source = ref *(byte*)_context->ResultData;
+                        resultObject = CastHelpers.Box(_returnType.GetNativeTypeHandle().AsMethodTable(), ref source);
+                    }
                 }
                 else if (IsNewObject() && !UsesExternalResult)
                 {
@@ -432,7 +545,11 @@ namespace System.Diagnostics
                 if (boxed || returnsObject)
                 {
                     // Allocate a GC handle for the boxed result object.
-                    _context->ResultHandle = GCHandle.ToIntPtr(GCHandle.Alloc(resultObject));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _context->ResultHandle = GCHandle.ToIntPtr(GCHandle.Alloc(resultObject));
+                    }
                 }
 
                 GC.KeepAlive(_method);
@@ -498,7 +615,12 @@ namespace System.Diagnostics
                             // where the same handle is passed as different arguments.
                             // COMPAT: This is only for reference-type object handles, not value type object handles.
                             // Value-type object handles mutate the underlying box directly.
-                            nuint handleValue = _context->CapturedArguments[index].Low;
+                            nuint handleValue;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                handleValue = _context->CapturedArguments[index].Low;
+                            }
                             GCHandle handle = GCHandle.FromIntPtr((nint)handleValue);
                             if (!_handleAliasMap.TryGetValue(handle, out int aliasIndex))
                             {
@@ -521,7 +643,12 @@ namespace System.Diagnostics
                 {
                     if (!type.IsValueType && (isThis || !isByRef))
                     {
-                        RuntimeType actualType = ReadTypeArguments(GetTypeData(input.TypeData, input.TypeNodeCount), 1)[0];
+                        RuntimeType actualType;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            actualType = ReadTypeArguments(GetTypeData(input.TypeData, input.TypeNodeCount), 1)[0];
+                        }
                         if (!actualType.IsValueType)
                         {
                             throw new ArgumentException(SR.Argument_BadObjRef);
@@ -539,8 +666,12 @@ namespace System.Diagnostics
                                 throw new NotSupportedException(SR.NotSupported_ByRefLike);
                             }
 
-                            value = actualType.Box(ref ReadCapturedArgument(index,
-                                actualType.GetNativeTypeHandle().AsMethodTable()->GetNumInstanceFieldBytes()));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                value = actualType.Box(ref ReadCapturedArgument(index,
+                                    actualType.GetNativeTypeHandle().AsMethodTable()->GetNumInstanceFieldBytes()));
+                            }
                         }
 
                         if (isThis && value is null)
@@ -566,9 +697,13 @@ namespace System.Diagnostics
                     }
                     else
                     {
-                        if (!type.IsValueType || type.GetNativeTypeHandle().AsMethodTable()->GetNumInstanceFieldBytes() > sizeof(NativeCapturedArgument))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            throw new ArgumentException(SR.Argument_BadObjRef);
+                            if (!type.IsValueType || type.GetNativeTypeHandle().AsMethodTable()->GetNumInstanceFieldBytes() > sizeof(NativeCapturedArgument))
+                            {
+                                throw new ArgumentException(SR.Argument_BadObjRef);
+                            }
                         }
 
                         if (type.IsByRefLike)
@@ -578,16 +713,20 @@ namespace System.Diagnostics
                         }
                         else
                         {
-                            ref byte source = ref ReadCapturedArgument(index,
-                                type.GetNativeTypeHandle().AsMethodTable()->GetNumInstanceFieldBytes());
                             object temporary;
-                            if (type.IsNullableOfT)
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                temporary = RuntimeMethodHandle.BoxToNullable(ref source, type);
-                            }
-                            else
-                            {
-                                temporary = type.Box(ref source)!;
+                                ref byte source = ref ReadCapturedArgument(index,
+                                    type.GetNativeTypeHandle().AsMethodTable()->GetNumInstanceFieldBytes());
+                                if (type.IsNullableOfT)
+                                {
+                                    temporary = RuntimeMethodHandle.BoxToNullable(ref source, type);
+                                }
+                                else
+                                {
+                                    temporary = type.Box(ref source)!;
+                                }
                             }
 
                             _objects[index] = temporary;
@@ -606,7 +745,11 @@ namespace System.Diagnostics
                     input.Type == argument.SignatureType)
                 {
                     argument.UsesDirectHome = true;
-                    SetStorage(slot, ref *_context->Homes[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        SetStorage(slot, ref *_context->Homes[index]);
+                    }
                 }
                 else if (pointerSizedInteger && IsObject(argument.SignatureType))
                 {
@@ -734,8 +877,12 @@ namespace System.Diagnostics
                 NativeArgument input = argument.Input;
                 if (argument.IsBoxedTemporary)
                 {
-                    WriteArgument(index, ref _objects[index]!.GetRawData(),
-                        argument.Type.GetNativeTypeHandle().AsMethodTable()->GetNumInstanceFieldBytes());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        WriteArgument(index, ref _objects[index]!.GetRawData(),
+                            argument.Type.GetNativeTypeHandle().AsMethodTable()->GetNumInstanceFieldBytes());
+                    }
                 }
                 // Convert mutable value-type storage back to the debugger's object representation.
                 // This path is an object-reference home, not a debugger handle. Nullable<T> is
@@ -773,34 +920,56 @@ namespace System.Diagnostics
             }
 
             private void SetStorage<T>(int slot, [UnscopedRef] ref T value)
-                where T : allows ref struct =>
-                *(ByReference*)(_storage + slot) = new(ref Unsafe.As<T, byte>(ref value));
+                where T : allows ref struct
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(ByReference*)(_storage + slot) = new(ref Unsafe.As<T, byte>(ref value));
+                }
+            }
 
             private ref byte ReadByteRef(int index)
             {
-                return ref *(byte*)_context->Interiors[index];
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref *(byte*)_context->Interiors[index];
+                }
             }
 
             private object? ReadObject(int index)
             {
-                return Unsafe.As<IntPtr, object>(ref _context->Interiors[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Unsafe.As<IntPtr, object>(ref _context->Interiors[index]);
+                }
             }
 
             private ref byte ReadCapturedArgument(int index, uint size)
             {
                 Debug.Assert(size <= sizeof(NativeCapturedArgument));
-                byte* address = (byte*)(_context->CapturedArguments + index);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    byte* address = (byte*)(_context->CapturedArguments + index);
 #if BIGENDIAN
-                address += sizeof(NativeCapturedArgument) - size;
+                    address += sizeof(NativeCapturedArgument) - size;
 #endif
-                return ref *address;
+                    return ref *address;
+                }
             }
 
             private void CapturePrimitiveArguments()
             {
                 for (int i = 0; i < _arguments.Length; i++)
                 {
-                    _arguments[i].Input = _context->Arguments[i];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _arguments[i].Input = _context->Arguments[i];
+                    }
                     NativeArgument input = _arguments[i].Input;
                     if (!IsObject(input.Type) && input.Type != CorElementType.ELEMENT_TYPE_VALUETYPE)
                     {
@@ -819,23 +988,36 @@ namespace System.Diagnostics
 
                 if (input.IsHandle)
                 {
-                    return _context->CapturedArguments[index].Low;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return _context->CapturedArguments[index].Low;
+                    }
                 }
 
                 if (input.IsInRegister)
                 {
-                    if (ReadPrimitiveRegister(_context, index, out ulong value) == 0)
+                    ulong value;
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw new ArgumentNullException();
+                        if (ReadPrimitiveRegister(_context, index, out value) == 0)
+                        {
+                            throw new ArgumentNullException();
+                        }
                     }
 
                     return value;
                 }
 
-                ref byte source = ref (input.IsLiteral
-                    ? ref *input.Literal
-                    : ref *_context->Homes[index]);
-                return ReadPrimitive(ref source, size);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref byte source = ref (input.IsLiteral
+                        ? ref *input.Literal
+                        : ref *_context->Homes[index]);
+                    return ReadPrimitive(ref source, size);
+                }
             }
 
             private static ulong ReadPrimitive(ref byte source, int size)
@@ -900,7 +1082,11 @@ namespace System.Diagnostics
                 {
                     fixed (byte* address = &value)
                     {
-                        WriteRegister(_context, (uint)index, address, size);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            WriteRegister(_context, (uint)index, address, size);
+                        }
                     }
                     return;
                 }
@@ -917,9 +1103,13 @@ namespace System.Diagnostics
                 if (input.IsLiteral)
                 {
                     // Update the eval's private buffer, not the debugger's detached value.
-                    Span<byte> literal = new(input.Literal, sizeof(ulong));
-                    literal.Clear();
-                    WritePrimitive(literal[..GetPrimitiveSize(input.Type)], bits);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Span<byte> literal = new(input.Literal, sizeof(ulong));
+                        literal.Clear();
+                        WritePrimitive(literal[..GetPrimitiveSize(input.Type)], bits);
+                    }
                     return;
                 }
 
@@ -927,8 +1117,12 @@ namespace System.Diagnostics
                 {
                     bits = NormalizeBoolValue(bits);
                 }
-                ref byte destination = ref *_context->Homes[index];
-                WritePrimitive(MemoryMarshal.CreateSpan(ref destination, GetPrimitiveSize(input.Type)), bits);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref byte destination = ref *_context->Homes[index];
+                    WritePrimitive(MemoryMarshal.CreateSpan(ref destination, GetPrimitiveSize(input.Type)), bits);
+                }
             }
 
             private void WriteObjectArgument(int index, ref object? value)
@@ -938,7 +1132,11 @@ namespace System.Diagnostics
                 Debug.Assert(IsObject(input.Type) || argument.UsesInterior);
                 if (input.IsInRegister)
                 {
-                    WriteObjectRegister(_context, (uint)index, ObjectHandleOnStack.Create(ref value));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        WriteObjectRegister(_context, (uint)index, ObjectHandleOnStack.Create(ref value));
+                    }
                     return;
                 }
 
@@ -951,33 +1149,41 @@ namespace System.Diagnostics
                 if (input.IsLiteral)
                 {
                     // Update the eval's private buffer, not the debugger's detached value.
-                    Span<byte> literal = new(input.Literal, sizeof(ulong));
-                    literal.Clear();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Span<byte> literal = new(input.Literal, sizeof(ulong));
+                        literal.Clear();
 #pragma warning disable CS8500
-                    *(object?*)input.Literal = value;
+                        *(object?*)input.Literal = value;
+                    }
 #pragma warning restore CS8500
                     return;
                 }
 
-                ref byte destination = ref *_context->Homes[index];
-                Unsafe.As<byte, object?>(ref destination) = value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref byte destination = ref *_context->Homes[index];
+                    Unsafe.As<byte, object?>(ref destination) = value;
+                }
             }
 
             [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
             [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "DebugDebugger_PrepareFuncEvalResult")]
-            private static partial void PrepareResult(Context* context, QCallTypeHandle resultType);
+            private static unsafe partial void PrepareResult(Context* context, QCallTypeHandle resultType);
 
             [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "DebugDebugger_ReadFuncEvalPrimitiveRegister")]
             [SuppressGCTransition]
-            private static partial int ReadPrimitiveRegister(Context* context, uint index, out ulong value);
+            private static unsafe partial int ReadPrimitiveRegister(Context* context, uint index, out ulong value);
 
             [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
             [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "DebugDebugger_WriteFuncEvalObjectRegister")]
-            private static partial void WriteObjectRegister(Context* context, uint index, ObjectHandleOnStack value);
+            private static unsafe partial void WriteObjectRegister(Context* context, uint index, ObjectHandleOnStack value);
 
             [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
             [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "DebugDebugger_WriteFuncEvalRegister")]
-            private static partial void WriteRegister(Context* context, uint index, void* value, uint size);
+            private static unsafe partial void WriteRegister(Context* context, uint index, void* value, uint size);
         }
     }
 }

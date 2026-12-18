@@ -39,7 +39,11 @@ namespace System
                     _className ??= SR.IO_UnknownFileName;
 
                     string? format = null;
-                    GetTypeLoadExceptionMessage(_resourceId, new StringHandleOnStack(ref format));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        GetTypeLoadExceptionMessage(_resourceId, new StringHandleOnStack(ref format));
+                    }
                     _message = string.Format(format!, _className, _assemblyName, _messageArg);
                 }
             }
@@ -47,21 +51,29 @@ namespace System
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall)]
-        private static partial void GetTypeLoadExceptionMessage(int resourceId, StringHandleOnStack retString);
+        private static unsafe partial void GetTypeLoadExceptionMessage(int resourceId, StringHandleOnStack retString);
 
         [UnmanagedCallersOnly]
         internal static unsafe void Create(char* pClassName, char* pAssemblyName, char* pMessageArg, int resourceId, object* pResult, Exception* pException)
         {
             try
             {
-                string? className = pClassName is not null ? new string(pClassName) : null;
-                string? assemblyName = pAssemblyName is not null ? new string(pAssemblyName) : null;
-                string? messageArg = pMessageArg is not null ? new string(pMessageArg) : null;
-                *pResult = new TypeLoadException(className, assemblyName, messageArg, resourceId);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    string? className = pClassName is not null ? new string(pClassName) : null;
+                    string? assemblyName = pAssemblyName is not null ? new string(pAssemblyName) : null;
+                    string? messageArg = pMessageArg is not null ? new string(pMessageArg) : null;
+                    *pResult = new TypeLoadException(className, assemblyName, messageArg, resourceId);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
     }

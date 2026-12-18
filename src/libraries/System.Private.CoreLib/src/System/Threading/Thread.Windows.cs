@@ -76,7 +76,7 @@ namespace System.Threading
             }
         }
 
-        private unsafe bool JoinInternal(int millisecondsTimeout)
+        private bool JoinInternal(int millisecondsTimeout)
         {
             // This method assumes the thread has been started
             Debug.Assert((ThreadState & ThreadState.Unstarted) == 0 || (millisecondsTimeout == 0));
@@ -111,7 +111,12 @@ namespace System.Threading
 
                 if (millisecondsTimeout == 0)
                 {
-                    int result = (int)Interop.Kernel32.WaitForSingleObject(handle, 0);
+                    int result;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        result = (int)Interop.Kernel32.WaitForSingleObject(handle, 0);
+                    }
                     return result == Interop.Kernel32.WAIT_OBJECT_0;
                 }
                 else
@@ -129,9 +134,13 @@ namespace System.Threading
 
                         while (true)
                         {
-                            result = reentrantWait
-                                ? ReentrantWaitAny(alertable: true, millisecondsTimeout, 1, &handle)
-                                : (int)Interop.Kernel32.WaitForSingleObjectEx(handle, (uint)millisecondsTimeout, Interop.BOOL.TRUE);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                result = reentrantWait
+                                    ? ReentrantWaitAny(alertable: true, millisecondsTimeout, 1, &handle)
+                                    : (int)Interop.Kernel32.WaitForSingleObjectEx(handle, (uint)millisecondsTimeout, Interop.BOOL.TRUE);
+                            }
 
                             if (result != Interop.Kernel32.WAIT_IO_COMPLETION)
                             {
@@ -172,7 +181,11 @@ namespace System.Threading
         internal static int GetCurrentProcessorNumber()
         {
             Interop.Kernel32.PROCESSOR_NUMBER procNumber;
-            Interop.Kernel32.GetCurrentProcessorNumberEx(out procNumber);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Kernel32.GetCurrentProcessorNumberEx(out procNumber);
+            }
             return (procNumber.Group << 6) | procNumber.Number;
         }
 
@@ -241,35 +254,53 @@ namespace System.Threading
 
             private static SafeTokenHandle OpenCurrentToken()
             {
-                nint threadHandle = Interop.Kernel32.GetCurrentThread();
-                if (Interop.Advapi32.OpenThreadToken(
-                        threadHandle,
-                        (int)Interop.Advapi32.TOKEN_ACCESS_LEVELS.Query,
-                        OpenAsSelf: true,
-                        out SafeTokenHandle token))
+                nint threadHandle;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return token;
+                    threadHandle = Interop.Kernel32.GetCurrentThread();
+                }
+                SafeTokenHandle token;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (Interop.Advapi32.OpenThreadToken(
+                            threadHandle,
+                            (int)Interop.Advapi32.TOKEN_ACCESS_LEVELS.Query,
+                            OpenAsSelf: true,
+                            out token))
+                    {
+                        return token;
+                    }
                 }
 
                 token.Dispose();
-                if (Interop.Advapi32.OpenThreadToken(
-                        threadHandle,
-                        (int)Interop.Advapi32.TOKEN_ACCESS_LEVELS.Query,
-                        OpenAsSelf: false,
-                        out token))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return token;
+                    if (Interop.Advapi32.OpenThreadToken(
+                            threadHandle,
+                            (int)Interop.Advapi32.TOKEN_ACCESS_LEVELS.Query,
+                            OpenAsSelf: false,
+                            out token))
+                    {
+                        return token;
+                    }
                 }
 
                 token.Dispose();
-                if (!Interop.Advapi32.OpenProcessToken(
-                        Interop.Kernel32.GetCurrentProcess(),
-                        (int)Interop.Advapi32.TOKEN_ACCESS_LEVELS.Query,
-                        out token))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    int error = Marshal.GetLastPInvokeError();
-                    token.Dispose();
-                    ThrowExceptionForError(error);
+                    if (!Interop.Advapi32.OpenProcessToken(
+                            Interop.Kernel32.GetCurrentProcess(),
+                            (int)Interop.Advapi32.TOKEN_ACCESS_LEVELS.Query,
+                            out token))
+                    {
+                        int error = Marshal.GetLastPInvokeError();
+                        token.Dispose();
+                        ThrowExceptionForError(error);
+                    }
                 }
 
                 return token;
@@ -278,12 +309,17 @@ namespace System.Threading
             private static SafeLocalAllocHandle GetTokenUser(SafeTokenHandle token)
             {
                 // Get the buffer size needed for user info
-                Interop.Advapi32.GetTokenInformation(
-                    token.DangerousGetHandle(),
-                    (uint)Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenUser,
-                    TokenInformation: 0,
-                    TokenInformationLength: 0,
-                    out uint tokenUserSize);
+                uint tokenUserSize;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Advapi32.GetTokenInformation(
+                        token.DangerousGetHandle(),
+                        (uint)Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenUser,
+                        TokenInformation: 0,
+                        TokenInformationLength: 0,
+                        out tokenUserSize);
+                }
                 int error = Marshal.GetLastPInvokeError();
                 if (error != Interop.Errors.ERROR_INSUFFICIENT_BUFFER)
                 {
@@ -294,14 +330,18 @@ namespace System.Threading
                 SafeLocalAllocHandle tokenUser = SafeLocalAllocHandle.LocalAlloc((int)tokenUserSize);
                 try
                 {
-                    if (!Interop.Advapi32.GetTokenInformation(
-                            token.DangerousGetHandle(),
-                            (uint)Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenUser,
-                            tokenUser.DangerousGetHandle(),
-                            tokenUserSize,
-                            out tokenUserSize))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        ThrowExceptionForLastError();
+                        if (!Interop.Advapi32.GetTokenInformation(
+                                token.DangerousGetHandle(),
+                                (uint)Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenUser,
+                                tokenUser.DangerousGetHandle(),
+                                tokenUserSize,
+                                out tokenUserSize))
+                        {
+                            ThrowExceptionForLastError();
+                        }
                     }
 
                     return tokenUser;
@@ -316,41 +356,51 @@ namespace System.Threading
             private static nint GetTokenUserSid(SafeLocalAllocHandle tokenUser) =>
                 tokenUser.Read<nint>(0); // TOKEN_USER.User.Sid
 
-            private static unsafe SafeLocalAllocHandle CreateDacl(nint tokenUserSid, int userAccessMask)
+            private static SafeLocalAllocHandle CreateDacl(nint tokenUserSid, int userAccessMask)
             {
                 // Create an SID for the BUILTIN\Administrators group
                 uint adminGroupSidSize = Interop.Advapi32.SECURITY_MAX_SID_SIZE;
                 byte* adminGroupSid = stackalloc byte[(int)adminGroupSidSize];
-                if (!Interop.Advapi32.CreateWellKnownSid(
-                        (int)Interop.Advapi32.WELL_KNOWN_SID_TYPE.WinBuiltinAdministratorsSid,
-                        domainSid: 0,
-                        (nint)adminGroupSid,
-                        ref adminGroupSidSize))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    ThrowExceptionForLastError();
+                    if (!Interop.Advapi32.CreateWellKnownSid(
+                            (int)Interop.Advapi32.WELL_KNOWN_SID_TYPE.WinBuiltinAdministratorsSid,
+                            domainSid: 0,
+                            (nint)adminGroupSid,
+                            ref adminGroupSidSize))
+                    {
+                        ThrowExceptionForLastError();
+                    }
                 }
 
                 Interop.Advapi32.EXPLICIT_ACCESS* ea = stackalloc Interop.Advapi32.EXPLICIT_ACCESS[2] { default, default };
 
                 // Allow the requested access rights for the token user
-                ea[0].grfAccessPermissions = userAccessMask;
-                ea[0].grfAccessMode = Interop.Advapi32.ACCESS_MODE.SET_ACCESS;
-                ea[0].grfInheritance = Interop.Advapi32.EXPLICIT_ACCESS_NO_INHERITANCE;
-                ea[0].Trustee.TrusteeForm = Interop.Advapi32.TRUSTEE_FORM.TRUSTEE_IS_SID;
-                ea[0].Trustee.TrusteeType = Interop.Advapi32.TRUSTEE_TYPE.TRUSTEE_IS_USER;
-                ea[0].Trustee.ptstrName = tokenUserSid;
 
-                // Allow READ_CONTROL for the BUILTIN\Administrators group to enable administrators to read object permissions
-                // using a tool like SysInternals accesschk
-                ea[1].grfAccessPermissions = Interop.Kernel32.READ_CONTROL;
-                ea[1].grfAccessMode = Interop.Advapi32.ACCESS_MODE.SET_ACCESS;
-                ea[1].grfInheritance = Interop.Advapi32.EXPLICIT_ACCESS_NO_INHERITANCE;
-                ea[1].Trustee.TrusteeForm = Interop.Advapi32.TRUSTEE_FORM.TRUSTEE_IS_SID;
-                ea[1].Trustee.TrusteeType = Interop.Advapi32.TRUSTEE_TYPE.TRUSTEE_IS_GROUP;
-                ea[1].Trustee.ptstrName = (nint)adminGroupSid;
+                SafeLocalAllocHandle dacl;
+                int error;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ea[0].grfAccessPermissions = userAccessMask;
+                    ea[0].grfAccessMode = Interop.Advapi32.ACCESS_MODE.SET_ACCESS;
+                    ea[0].grfInheritance = Interop.Advapi32.EXPLICIT_ACCESS_NO_INHERITANCE;
+                    ea[0].Trustee.TrusteeForm = Interop.Advapi32.TRUSTEE_FORM.TRUSTEE_IS_SID;
+                    ea[0].Trustee.TrusteeType = Interop.Advapi32.TRUSTEE_TYPE.TRUSTEE_IS_USER;
+                    ea[0].Trustee.ptstrName = tokenUserSid;
 
-                int error =
-                    Interop.Advapi32.SetEntriesInAcl(cCountOfExplicitEntries: 2, ea, OldAcl: 0, out SafeLocalAllocHandle dacl);
+                    // Allow READ_CONTROL for the BUILTIN\Administrators group to enable administrators to read object permissions
+                    // using a tool like SysInternals accesschk
+                    ea[1].grfAccessPermissions = Interop.Kernel32.READ_CONTROL;
+                    ea[1].grfAccessMode = Interop.Advapi32.ACCESS_MODE.SET_ACCESS;
+                    ea[1].grfInheritance = Interop.Advapi32.EXPLICIT_ACCESS_NO_INHERITANCE;
+                    ea[1].Trustee.TrusteeForm = Interop.Advapi32.TRUSTEE_FORM.TRUSTEE_IS_SID;
+                    ea[1].Trustee.TrusteeType = Interop.Advapi32.TRUSTEE_TYPE.TRUSTEE_IS_GROUP;
+                    ea[1].Trustee.ptstrName = (nint)adminGroupSid;
+                    error =
+                        Interop.Advapi32.SetEntriesInAcl(cCountOfExplicitEntries: 2, ea, OldAcl: 0, out dacl);
+                }
                 if (error != Interop.Errors.ERROR_SUCCESS)
                 {
                     dacl.Dispose();
@@ -368,7 +418,7 @@ namespace System.Threading
                 return dacl;
             }
 
-            private static unsafe SafeLocalAllocHandle CreateMandatoryLabelAceSacl(SafeTokenHandle token)
+            private static SafeLocalAllocHandle CreateMandatoryLabelAceSacl(SafeTokenHandle token)
             {
                 // By default, the system assigns a mandatory label of an appropriate integrity level with
                 // SYSTEM_MANDATORY_LABEL_NO_WRITE_UP to new objects, which means relevant lower-integrity processes cannot get
@@ -395,13 +445,17 @@ namespace System.Threading
 
                     // Create a SID for the Medium integrity level
                     integrityLevelSidSize = Interop.Advapi32.SECURITY_MAX_SID_SIZE;
-                    if (!Interop.Advapi32.CreateWellKnownSid(
-                            (int)Interop.Advapi32.WELL_KNOWN_SID_TYPE.WinMediumLabelSid,
-                            domainSid: 0,
-                            (nint)integrityLevelSidBuffer,
-                            ref integrityLevelSidSize))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        ThrowExceptionForLastError();
+                        if (!Interop.Advapi32.CreateWellKnownSid(
+                                (int)Interop.Advapi32.WELL_KNOWN_SID_TYPE.WinMediumLabelSid,
+                                domainSid: 0,
+                                (nint)integrityLevelSidBuffer,
+                                ref integrityLevelSidSize))
+                        {
+                            ThrowExceptionForLastError();
+                        }
                     }
 
                     integrityLevelSid = (nint)integrityLevelSidBuffer;
@@ -412,7 +466,11 @@ namespace System.Threading
                     // instance, if the token's integrity level is greater than Low and less than Medium, it may be undesirable
                     // to allow a process with an integrity level of Low to interoperate with our objects.
                     integrityLevelSid = tokenIntegrityLevelSid;
-                    integrityLevelSidSize = (uint)Interop.Advapi32.GetLengthSid(integrityLevelSid);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        integrityLevelSidSize = (uint)Interop.Advapi32.GetLengthSid(integrityLevelSid);
+                    }
                 }
 
                 Debug.Assert((int)integrityLevelSidSize > 0);
@@ -424,22 +482,30 @@ namespace System.Threading
                 SafeLocalAllocHandle sacl = SafeLocalAllocHandle.LocalAlloc(saclSize);
                 try
                 {
-                    if (!Interop.Advapi32.InitializeAcl(sacl.DangerousGetHandle(), saclSize, Interop.Advapi32.ACL_REVISION))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        ThrowExceptionForLastError();
+                        if (!Interop.Advapi32.InitializeAcl(sacl.DangerousGetHandle(), saclSize, Interop.Advapi32.ACL_REVISION))
+                        {
+                            ThrowExceptionForLastError();
+                        }
                     }
 
-                    if (!Interop.Advapi32.AddMandatoryAce(
-                            sacl.DangerousGetHandle(),
-                            Interop.Advapi32.ACL_REVISION,
-                            AceFlags: 0,
-                            (
-                                Interop.Advapi32.SYSTEM_MANDATORY_LABEL_NO_WRITE_UP |
-                                Interop.Advapi32.SYSTEM_MANDATORY_LABEL_NO_READ_UP
-                            ),
-                            integrityLevelSid))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        ThrowExceptionForLastError();
+                        if (!Interop.Advapi32.AddMandatoryAce(
+                                sacl.DangerousGetHandle(),
+                                Interop.Advapi32.ACL_REVISION,
+                                AceFlags: 0,
+                                (
+                                    Interop.Advapi32.SYSTEM_MANDATORY_LABEL_NO_WRITE_UP |
+                                    Interop.Advapi32.SYSTEM_MANDATORY_LABEL_NO_READ_UP
+                                ),
+                                integrityLevelSid))
+                        {
+                            ThrowExceptionForLastError();
+                        }
                     }
 
                     return sacl;
@@ -454,12 +520,17 @@ namespace System.Threading
             private static SafeLocalAllocHandle GetTokenMandatoryLabel(SafeTokenHandle token)
             {
                 // Get the buffer size needed for integrity level info
-                Interop.Advapi32.GetTokenInformation(
-                    token.DangerousGetHandle(),
-                    (uint)Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenIntegrityLevel,
-                    TokenInformation: 0,
-                    TokenInformationLength: 0,
-                    out uint tokenMandatoryLabelSize);
+                uint tokenMandatoryLabelSize;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Advapi32.GetTokenInformation(
+                        token.DangerousGetHandle(),
+                        (uint)Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenIntegrityLevel,
+                        TokenInformation: 0,
+                        TokenInformationLength: 0,
+                        out tokenMandatoryLabelSize);
+                }
                 int error = Marshal.GetLastPInvokeError();
                 if (error != Interop.Errors.ERROR_INSUFFICIENT_BUFFER)
                 {
@@ -470,14 +541,18 @@ namespace System.Threading
                 SafeLocalAllocHandle tokenMandatoryLabel = SafeLocalAllocHandle.LocalAlloc((int)tokenMandatoryLabelSize);
                 try
                 {
-                    if (!Interop.Advapi32.GetTokenInformation(
-                            token.DangerousGetHandle(),
-                            (uint)Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenIntegrityLevel,
-                            tokenMandatoryLabel.DangerousGetHandle(),
-                            tokenMandatoryLabelSize,
-                            out tokenMandatoryLabelSize))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        ThrowExceptionForLastError();
+                        if (!Interop.Advapi32.GetTokenInformation(
+                                token.DangerousGetHandle(),
+                                (uint)Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenIntegrityLevel,
+                                tokenMandatoryLabel.DangerousGetHandle(),
+                                tokenMandatoryLabelSize,
+                                out tokenMandatoryLabelSize))
+                        {
+                            ThrowExceptionForLastError();
+                        }
                     }
 
                     return tokenMandatoryLabel;
@@ -489,13 +564,17 @@ namespace System.Threading
                 }
             }
 
-            private static unsafe uint GetIntegrityLevel(nint integrityLevelSid)
+            private static uint GetIntegrityLevel(nint integrityLevelSid)
             {
                 // The last sub-authority has the RID that represents the integrity level
-                byte subAuthorityCount =
-                    Unsafe.Read<byte>((void*)Interop.Advapi32.GetSidSubAuthorityCount(integrityLevelSid));
-                Debug.Assert(subAuthorityCount != 0);
-                return Unsafe.Read<uint>((void*)Interop.Advapi32.GetSidSubAuthority(integrityLevelSid, subAuthorityCount - 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    byte subAuthorityCount =
+                        Unsafe.Read<byte>((void*)Interop.Advapi32.GetSidSubAuthorityCount(integrityLevelSid));
+                    Debug.Assert(subAuthorityCount != 0);
+                    return Unsafe.Read<uint>((void*)Interop.Advapi32.GetSidSubAuthority(integrityLevelSid, subAuthorityCount - 1));
+                }
             }
 
             private static SafeLocalAllocHandle CreateSecurityDescriptor(
@@ -507,46 +586,66 @@ namespace System.Threading
                     SafeLocalAllocHandle.LocalAlloc(Interop.Advapi32.SECURITY_DESCRIPTOR_MIN_LENGTH);
                 try
                 {
-                    if (!Interop.Advapi32.InitializeSecurityDescriptor(
-                            securityDescriptor.DangerousGetHandle(),
-                            Interop.Advapi32.SECURITY_DESCRIPTOR_REVISION))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        ThrowExceptionForLastError();
+                        if (!Interop.Advapi32.InitializeSecurityDescriptor(
+                                securityDescriptor.DangerousGetHandle(),
+                                Interop.Advapi32.SECURITY_DESCRIPTOR_REVISION))
+                        {
+                            ThrowExceptionForLastError();
+                        }
                     }
 
-                    if (!Interop.Advapi32.SetSecurityDescriptorOwner(
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!Interop.Advapi32.SetSecurityDescriptorOwner(
+                                securityDescriptor.DangerousGetHandle(),
+                                tokenUserSid,
+                                bOwnerDefaulted: false))
+                        {
+                            ThrowExceptionForLastError();
+                        }
+                    }
+
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!Interop.Advapi32.SetSecurityDescriptorGroup(
                             securityDescriptor.DangerousGetHandle(),
                             tokenUserSid,
-                            bOwnerDefaulted: false))
-                    {
-                        ThrowExceptionForLastError();
+                            bGroupDefaulted: false))
+                        {
+                            ThrowExceptionForLastError();
+                        }
                     }
 
-                    if (!Interop.Advapi32.SetSecurityDescriptorGroup(
-                        securityDescriptor.DangerousGetHandle(),
-                        tokenUserSid,
-                        bGroupDefaulted: false))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        ThrowExceptionForLastError();
+                        if (!Interop.Advapi32.SetSecurityDescriptorDacl(
+                                securityDescriptor.DangerousGetHandle(),
+                                bDaclPresent: true,
+                                dacl.DangerousGetHandle(),
+                                bDaclDefaulted: false))
+                        {
+                            ThrowExceptionForLastError();
+                        }
                     }
 
-                    if (!Interop.Advapi32.SetSecurityDescriptorDacl(
-                            securityDescriptor.DangerousGetHandle(),
-                            bDaclPresent: true,
-                            dacl.DangerousGetHandle(),
-                            bDaclDefaulted: false))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        ThrowExceptionForLastError();
-                    }
-
-                    if (sacl is not null &&
-                        !Interop.Advapi32.SetSecurityDescriptorSacl(
-                            securityDescriptor.DangerousGetHandle(),
-                            bSaclPresent: true,
-                            sacl.DangerousGetHandle(),
-                            bSaclDefaulted: false))
-                    {
-                        ThrowExceptionForLastError();
+                        if (sacl is not null &&
+                            !Interop.Advapi32.SetSecurityDescriptorSacl(
+                                securityDescriptor.DangerousGetHandle(),
+                                bSaclPresent: true,
+                                sacl.DangerousGetHandle(),
+                                bSaclDefaulted: false))
+                        {
+                            ThrowExceptionForLastError();
+                        }
                     }
 
                     return securityDescriptor;
@@ -565,7 +664,7 @@ namespace System.Threading
                 return IsSecurityDescriptorCompatible(tokenUser, objectHandle, modifyStateAccessMask);
             }
 
-            public static unsafe bool IsSecurityDescriptorCompatible(
+            public static bool IsSecurityDescriptorCompatible(
                 SafeLocalAllocHandle tokenUser,
                 SafeWaitHandle objectHandle,
                 int modifyStateAccessMask)
@@ -582,17 +681,22 @@ namespace System.Threading
                 nint ownerSid = 0;
                 Interop.Advapi32.ACL* dacl = null;
                 nint securityDescriptorNInt = 0;
-                int error =
-                    (int)
-                    Interop.Advapi32.GetSecurityInfoByHandle(
-                        objectHandle,
-                        (int)Interop.Advapi32.SE_OBJECT_TYPE.SE_KERNEL_OBJECT,
-                        Interop.Advapi32.OWNER_SECURITY_INFORMATION | Interop.Advapi32.DACL_SECURITY_INFORMATION,
-                        &ownerSid,
-                        null, // sidGroup
-                        (nint*)(&dacl),
-                        null, // sacl
-                        &securityDescriptorNInt);
+                int error;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    error =
+                        (int)
+                        Interop.Advapi32.GetSecurityInfoByHandle(
+                            objectHandle,
+                            (int)Interop.Advapi32.SE_OBJECT_TYPE.SE_KERNEL_OBJECT,
+                            Interop.Advapi32.OWNER_SECURITY_INFORMATION | Interop.Advapi32.DACL_SECURITY_INFORMATION,
+                            &ownerSid,
+                            null, // sidGroup
+                            (nint*)(&dacl),
+                            null, // sacl
+                            &securityDescriptorNInt);
+                }
                 if (error != Interop.Errors.ERROR_SUCCESS)
                 {
                     ThrowExceptionForError(error);
@@ -601,9 +705,13 @@ namespace System.Threading
                 securityDescriptor.SetHandle(securityDescriptorNInt);
 
                 // The owner must be the same as the token user
-                if (!Interop.Advapi32.EqualSid(ownerSid, tokenUserSid))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return false;
+                    if (!Interop.Advapi32.EqualSid(ownerSid, tokenUserSid))
+                    {
+                        return false;
+                    }
                 }
 
                 // Any access-allowed ACE that allows manipulating the object must be for the token user
@@ -612,18 +720,22 @@ namespace System.Threading
                     Interop.Kernel32.WRITE_OWNER |
                     Interop.Kernel32.SYNCHRONIZE |
                     modifyStateAccessMask;
-                for (int i = 0, n = dacl->AceCount; i < n; i++)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (!Interop.Advapi32.GetAce(dacl, i, out Interop.Advapi32.ACE* ace))
+                    for (int i = 0, n = dacl->AceCount; i < n; i++)
                     {
-                        ThrowExceptionForError(error);
-                    }
+                        if (!Interop.Advapi32.GetAce(dacl, i, out Interop.Advapi32.ACE* ace))
+                        {
+                            ThrowExceptionForError(error);
+                        }
 
-                    if (ace->Header.AceType == Interop.Advapi32.ACCESS_ALLOWED_ACE_TYPE &&
-                        (ace->Mask & anyWriteAccessMask) != 0 &&
-                        !Interop.Advapi32.EqualSid((nint)(&ace->SidStart), tokenUserSid))
-                    {
-                        return false;
+                        if (ace->Header.AceType == Interop.Advapi32.ACCESS_ALLOWED_ACE_TYPE &&
+                            (ace->Mask & anyWriteAccessMask) != 0 &&
+                            !Interop.Advapi32.EqualSid((nint)(&ace->SidStart), tokenUserSid))
+                        {
+                            return false;
+                        }
                     }
                 }
 

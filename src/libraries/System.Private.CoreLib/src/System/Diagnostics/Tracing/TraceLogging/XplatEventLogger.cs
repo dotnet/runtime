@@ -18,7 +18,14 @@ namespace System.Diagnostics.Tracing
         private static readonly string s_eventSourceNameFilter = GetClrConfig("EventSourceFilter");
         private static readonly string s_eventSourceEventFilter = GetClrConfig("EventNameFilter");
 
-        private static unsafe string GetClrConfig(string configName) => new string(EventSource_GetClrConfig(configName));
+        private static string GetClrConfig(string configName)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new string(EventSource_GetClrConfig(configName));
+            }
+        }
 
 #if CORECLR
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
@@ -55,7 +62,7 @@ namespace System.Diagnostics.Tracing
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
 #endif
         [LibraryImport(RuntimeHelpers.QCall, StringMarshalling = StringMarshalling.Utf16)]
-        private static partial void LogEventSource(int eventID, string? eventName, string eventSourceName, string payload);
+        private static unsafe partial void LogEventSource(int eventID, string? eventName, string eventSourceName, string payload);
 
         private static void MinimalJsonserializer(string payload, ref ValueStringBuilder sb)
         {
@@ -85,7 +92,7 @@ namespace System.Diagnostics.Tracing
             }
         }
 
-        private static unsafe string Serialize(ReadOnlyCollection<string>? payloadName, ReadOnlyCollection<object?>? payload, string? eventMessage)
+        private static string Serialize(ReadOnlyCollection<string>? payloadName, ReadOnlyCollection<object?>? payload, string? eventMessage)
         {
             if (payloadName == null || payload == null)
                 return string.Empty;
@@ -204,7 +211,11 @@ namespace System.Diagnostics.Tracing
                 }
             }
 
-            LogEventSource(eventData.EventId, eventData.EventName, eventData.EventSource.Name, payload);
+            // SAFETY: To be audited
+            unsafe
+            {
+                LogEventSource(eventData.EventId, eventData.EventName, eventData.EventSource.Name, payload);
+            }
         }
     }
 }

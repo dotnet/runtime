@@ -8,7 +8,7 @@ using System.Runtime.Intrinsics;
 
 namespace System.Numerics
 {
-    public static unsafe partial class Vector
+    public static partial class Vector
     {
         /// <summary>Reinterprets a <see cref="Vector4" /> as a new <see cref="Plane" />.</summary>
         /// <param name="value">The vector to reinterpret.</param>
@@ -43,7 +43,14 @@ namespace System.Numerics
         /// <param name="source">The vector that will be stored.</param>
         /// <param name="destination">The destination at which <paramref name="source" /> will be stored.</param>
         [CLSCompliant(false)]
-        public static void Store(this Vector4 source, float* destination) => source.AsVector128().Store(destination);
+        public static unsafe void Store(this Vector4 source, float* destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                source.AsVector128().Store(destination);
+            }
+        }
 
         /// <summary>Stores a vector at the given 16-byte aligned destination.</summary>
         /// <param name="source">The vector that will be stored.</param>
@@ -51,7 +58,14 @@ namespace System.Numerics
         /// <exception cref="AccessViolationException"><paramref name="destination" /> is not 16-byte aligned.</exception>
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void StoreAligned(this Vector4 source, float* destination) => source.AsVector128().StoreAligned(destination);
+        public static unsafe void StoreAligned(this Vector4 source, float* destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                source.AsVector128().StoreAligned(destination);
+            }
+        }
 
         /// <summary>Stores a vector at the given 16-byte aligned destination.</summary>
         /// <param name="source">The vector that will be stored.</param>
@@ -59,7 +73,14 @@ namespace System.Numerics
         /// <exception cref="AccessViolationException"><paramref name="destination" /> is not 16-byte aligned.</exception>
         /// <remarks>This method may bypass the cache on certain platforms.</remarks>
         [CLSCompliant(false)]
-        public static void StoreAlignedNonTemporal(this Vector4 source, float* destination) => source.AsVector128().StoreAlignedNonTemporal(destination);
+        public static unsafe void StoreAlignedNonTemporal(this Vector4 source, float* destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                source.AsVector128().StoreAlignedNonTemporal(destination);
+            }
+        }
 
         /// <summary>Stores a vector at the given destination.</summary>
         /// <param name="source">The vector that will be stored.</param>

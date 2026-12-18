@@ -262,9 +262,17 @@ namespace System.Runtime.InteropServices
         {
             IntPtr result = IntPtr.Zero;
 #if TARGET_WINDOWS
-            result = Interop.Kernel32.GetModuleHandle(null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Kernel32.GetModuleHandle(null);
+            }
 #else
-            result = Interop.Sys.GetDefaultSearchOrderPseudoHandle();
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Sys.GetDefaultSearchOrderPseudoHandle();
+            }
 #endif
             // I don't know when a failure case can occur here, but checking for it and throwing an exception
             // if we encounter it.
@@ -287,7 +295,7 @@ namespace System.Runtime.InteropServices
             return ret;
         }
 
-        private static unsafe IntPtr GetSymbol(IntPtr handle, string symbolName, bool throwOnError)
+        private static IntPtr GetSymbol(IntPtr handle, string symbolName, bool throwOnError)
         {
             IntPtr ret = GetSymbolOrNull(handle, symbolName);
             if (throwOnError && ret == IntPtr.Zero)

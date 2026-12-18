@@ -28,18 +28,26 @@ namespace System.Threading
         }
 #pragma warning restore IDE0060
 
-        private unsafe bool SetTimerWindowsThreadPool(uint actualDuration)
+        private bool SetTimerWindowsThreadPool(uint actualDuration)
         {
             if (_nativeTimer == IntPtr.Zero)
             {
-                _nativeTimer = Interop.Kernel32.CreateThreadpoolTimer(&TimerCallbackWindowsThreadPool, (IntPtr)_id, IntPtr.Zero);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _nativeTimer = Interop.Kernel32.CreateThreadpoolTimer(&TimerCallbackWindowsThreadPool, (IntPtr)_id, IntPtr.Zero);
+                }
                 if (_nativeTimer == IntPtr.Zero)
                     throw new OutOfMemoryException();
             }
 
             // Negative time indicates the amount of time to wait relative to the current time, in 100 nanosecond units
             long dueTime = -10000 * (long)actualDuration;
-            Interop.Kernel32.SetThreadpoolTimer(_nativeTimer, &dueTime, 0, 0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Kernel32.SetThreadpoolTimer(_nativeTimer, &dueTime, 0, 0);
+            }
 
             return true;
         }

@@ -24,7 +24,7 @@ using System.StubHelpers;
 
 namespace Microsoft.Win32
 {
-    internal static unsafe partial class OAVariantLib
+    internal static partial class OAVariantLib
     {
         #region Constants
 
@@ -87,7 +87,12 @@ namespace Microsoft.Win32
 
             // Specify the VARIANT_LOCALBOOL flag to have BOOL values converted to local language rather
             // than 0 or -1.
-            int hr = Interop.OleAut32.VariantChangeTypeEx(&ret, &vOp, culture.LCID, VARIANT_LOCALBOOL, (ushort)vt);
+            int hr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                hr = Interop.OleAut32.VariantChangeTypeEx(&ret, &vOp, culture.LCID, VARIANT_LOCALBOOL, (ushort)vt);
+            }
 
             using (vOp)
             using (ret)

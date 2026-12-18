@@ -7,13 +7,23 @@ namespace System.Reflection
     {
         private IntrinsicInvokeHelper.InvokeState _invokeState;
 
-        internal unsafe ConstructorInvoker(RuntimeConstructorInfo constructor) : this(constructor, constructor.Signature.Arguments)
+        internal ConstructorInvoker(RuntimeConstructorInfo constructor) : this(constructor, constructor.Signature.Arguments)
         {
-            _invokeFunc_RefArgs = InvokeWithSharedThunk;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _invokeFunc_RefArgs = InvokeWithSharedThunk;
+            }
         }
 
-        private unsafe object? InvokeWithSharedThunk(object? obj, IntPtr* args) =>
-            IntrinsicInvokeHelper.Invoke(ref _invokeState, ref _strategy, ref _invokeFunc_RefArgs,
-                _method, _argTypes, obj, args, backwardsCompat: false);
+        private unsafe object? InvokeWithSharedThunk(object? obj, IntPtr* args)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return IntrinsicInvokeHelper.Invoke(ref _invokeState, ref _strategy, ref _invokeFunc_RefArgs,
+                    _method, _argTypes, obj, args, backwardsCompat: false);
+            }
+        }
     }
 }

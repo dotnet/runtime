@@ -10,11 +10,15 @@ namespace System
         /// <summary>
         /// Returns a string from the given span, terminating the string at null if present.
         /// </summary>
-        internal static unsafe string GetStringFromFixedBuffer(this ReadOnlySpan<char> span)
+        internal static string GetStringFromFixedBuffer(this ReadOnlySpan<char> span)
         {
             fixed (char* c = &MemoryMarshal.GetReference(span))
             {
-                return new string(c, 0, span.GetFixedBufferStringLength());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new string(c, 0, span.GetFixedBufferStringLength());
+                }
             }
         }
 

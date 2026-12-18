@@ -20,16 +20,34 @@ namespace System
     public abstract partial class Type : MemberInfo, IReflect
     {
         [Intrinsic]
-        public static unsafe Type? GetTypeFromHandle(RuntimeTypeHandle handle) => handle.IsNull ? null : GetTypeFromMethodTable(handle.ToMethodTable());
+        public static Type? GetTypeFromHandle(RuntimeTypeHandle handle)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return handle.IsNull ? null : GetTypeFromMethodTable(handle.ToMethodTable());
+            }
+        }
 
-        internal static unsafe RuntimeType? GetTypeFromMethodTableMaybeNull(MethodTable* pMT) => (pMT == null) ? null : GetTypeFromMethodTable(pMT);
+        internal static unsafe RuntimeType? GetTypeFromMethodTableMaybeNull(MethodTable* pMT)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (pMT == null) ? null : GetTypeFromMethodTable(pMT);
+            }
+        }
 
         // Implementation of CORINFO_HELP_TYPEHANDLE_TO_RUNTIMETYPE, CORINFO_HELP_GETSYNCFROMCLASSHANDLE
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static unsafe RuntimeType GetTypeFromMethodTable(MethodTable* pMT)
         {
-            ref RuntimeType? type = ref Unsafe.AsRef<RuntimeType?>(pMT->WritableData);
-            return type ?? GetTypeFromMethodTableSlow(pMT);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref RuntimeType? type = ref Unsafe.AsRef<RuntimeType?>(pMT->WritableData);
+                return type ?? GetTypeFromMethodTableSlow(pMT);
+            }
         }
 
         private static class AllocationLock
@@ -44,17 +62,22 @@ namespace System
             // Allocate and set the RuntimeType under a lock - there's no way to free it if there is a race.
             lock (AllocationLock.Instance)
             {
-                ref RuntimeType? runtimeTypeCache = ref Unsafe.AsRef<RuntimeType?>(pMT->WritableData);
-                if (runtimeTypeCache != null)
-                    return runtimeTypeCache;
 
-                RuntimeType? type = FrozenObjectHeapManager.Instance.TryAllocateObject<RuntimeType>();
-                if (type == null)
-                    throw new OutOfMemoryException();
+                RuntimeType? type;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref RuntimeType? runtimeTypeCache = ref Unsafe.AsRef<RuntimeType?>(pMT->WritableData);
+                    if (runtimeTypeCache != null)
+                        return runtimeTypeCache;
+                    type = FrozenObjectHeapManager.Instance.TryAllocateObject<RuntimeType>();
+                    if (type == null)
+                        throw new OutOfMemoryException();
 
-                type.DangerousSetUnderlyingEEType(pMT);
+                    type.DangerousSetUnderlyingEEType(pMT);
 
-                runtimeTypeCache = type;
+                    runtimeTypeCache = type;
+                }
 
                 return type;
             }

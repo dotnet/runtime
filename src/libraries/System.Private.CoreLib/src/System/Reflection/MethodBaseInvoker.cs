@@ -43,7 +43,7 @@ namespace System.Reflection
         }
 
 
-        internal unsafe object? InvokeWithNoArgs(object? obj, BindingFlags invokeAttr)
+        internal object? InvokeWithNoArgs(object? obj, BindingFlags invokeAttr)
         {
             Debug.Assert(_argCount == 0);
 
@@ -150,7 +150,7 @@ namespace System.Reflection
             return ret;
         }
 
-        internal unsafe object? InvokeDirectByRefWithFewArgs(object? obj, Span<object?> copyOfArgs, BindingFlags invokeAttr)
+        internal object? InvokeDirectByRefWithFewArgs(object? obj, Span<object?> copyOfArgs, BindingFlags invokeAttr)
         {
             Debug.Assert(_argCount <= MaxStackAllocArgCount);
 
@@ -164,9 +164,13 @@ namespace System.Reflection
 
             for (int i = 0; i < _argCount; i++)
             {
-                *(ByReference*)(pByRefFixedStorage + i) = (_invokerArgFlags[i] & InvokerArgFlags.IsValueType) != 0 ?
-                    ByReference.Create(ref copyOfArgs[i]!.GetRawData()) :
-                    ByReference.Create(ref copyOfArgs[i]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(ByReference*)(pByRefFixedStorage + i) = (_invokerArgFlags[i] & InvokerArgFlags.IsValueType) != 0 ?
+                        ByReference.Create(ref copyOfArgs[i]!.GetRawData()) :
+                        ByReference.Create(ref copyOfArgs[i]);
+                }
             }
 
             try
@@ -179,7 +183,7 @@ namespace System.Reflection
             }
         }
 
-        internal unsafe object? InvokeWithManyArgs(
+        internal object? InvokeWithManyArgs(
             object? obj,
             BindingFlags invokeAttr,
             Binder? binder,
@@ -201,14 +205,22 @@ namespace System.Reflection
             if (_invokeFunc_ObjSpanArgs is not null)
             {
                 IntPtr* pArgStorage = stackalloc IntPtr[_argCount * 2];
-                NativeMemory.Clear(pArgStorage, (nuint)_argCount * (nuint)sizeof(IntPtr) * 2);
-                copyOfArgs = new(ref Unsafe.AsRef<object?>(pArgStorage), _argCount);
-                regArgStorage = new((void**)pArgStorage, (uint)_argCount, areByRefs: false);
-                shouldCopyBack = new Span<bool>(pArgStorage + _argCount, _argCount);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeMemory.Clear(pArgStorage, (nuint)_argCount * (nuint)sizeof(IntPtr) * 2);
+                    copyOfArgs = new(ref Unsafe.AsRef<object?>(pArgStorage), _argCount);
+                    regArgStorage = new((void**)pArgStorage, (uint)_argCount, areByRefs: false);
+                    shouldCopyBack = new Span<bool>(pArgStorage + _argCount, _argCount);
+                }
 
                 try
                 {
-                    GCFrameRegistration.RegisterForGCReporting(&regArgStorage);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        GCFrameRegistration.RegisterForGCReporting(&regArgStorage);
+                    }
 
                     CheckArguments(parameters, copyOfArgs, shouldCopyBack, binder, culture, invokeAttr);
 
@@ -225,7 +237,11 @@ namespace System.Reflection
                 }
                 finally
                 {
-                    GCFrameRegistration.UnregisterForGCReporting(&regArgStorage);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        GCFrameRegistration.UnregisterForGCReporting(&regArgStorage);
+                    }
                 }
             }
             else
@@ -236,25 +252,42 @@ namespace System.Reflection
                 }
 
                 IntPtr* pStorage = stackalloc IntPtr[3 * _argCount];
-                NativeMemory.Clear(pStorage, (nuint)(3 * _argCount) * (nuint)sizeof(IntPtr));
-                copyOfArgs = new(ref Unsafe.AsRef<object?>(pStorage), _argCount);
-                regArgStorage = new((void**)pStorage, (uint)_argCount, areByRefs: false);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeMemory.Clear(pStorage, (nuint)(3 * _argCount) * (nuint)sizeof(IntPtr));
+                    copyOfArgs = new(ref Unsafe.AsRef<object?>(pStorage), _argCount);
+                    regArgStorage = new((void**)pStorage, (uint)_argCount, areByRefs: false);
+                }
                 IntPtr* pByRefStorage = pStorage + _argCount;
-                GCFrameRegistration regByRefStorage = new((void**)pByRefStorage, (uint)_argCount, areByRefs: true);
-                shouldCopyBack = new Span<bool>(pStorage + _argCount * 2, _argCount);
+                GCFrameRegistration regByRefStorage;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    regByRefStorage = new((void**)pByRefStorage, (uint)_argCount, areByRefs: true);
+                    shouldCopyBack = new Span<bool>(pStorage + _argCount * 2, _argCount);
+                }
 
                 try
                 {
-                    GCFrameRegistration.RegisterForGCReporting(&regArgStorage);
-                    GCFrameRegistration.RegisterForGCReporting(&regByRefStorage);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        GCFrameRegistration.RegisterForGCReporting(&regArgStorage);
+                        GCFrameRegistration.RegisterForGCReporting(&regByRefStorage);
+                    }
 
                     CheckArguments(parameters, copyOfArgs, shouldCopyBack, binder, culture, invokeAttr);
 
                     for (int i = 0; i < _argCount; i++)
                     {
-                        *(ByReference*)(pByRefStorage + i) = (_invokerArgFlags[i] & InvokerArgFlags.IsValueType) != 0 ?
-                            ByReference.Create(ref Unsafe.AsRef<object>(pStorage + i).GetRawData()) :
-                            ByReference.Create(ref Unsafe.AsRef<object>(pStorage + i));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *(ByReference*)(pByRefStorage + i) = (_invokerArgFlags[i] & InvokerArgFlags.IsValueType) != 0 ?
+                                ByReference.Create(ref Unsafe.AsRef<object>(pStorage + i).GetRawData()) :
+                                ByReference.Create(ref Unsafe.AsRef<object>(pStorage + i));
+                        }
                     }
 
                     try
@@ -270,8 +303,12 @@ namespace System.Reflection
                 }
                 finally
                 {
-                    GCFrameRegistration.UnregisterForGCReporting(&regByRefStorage);
-                    GCFrameRegistration.UnregisterForGCReporting(&regArgStorage);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        GCFrameRegistration.UnregisterForGCReporting(&regByRefStorage);
+                        GCFrameRegistration.UnregisterForGCReporting(&regArgStorage);
+                    }
                 }
             }
 

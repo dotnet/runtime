@@ -16,7 +16,7 @@ namespace Internal.Metadata.NativeFormat
 {
     internal static partial class MdBinaryReader
     {
-        public static unsafe uint Read(this NativeReader reader, uint offset, out ByteCollection values)
+        public static uint Read(this NativeReader reader, uint offset, out ByteCollection values)
         {
             values = new ByteCollection(reader, offset);
             uint count;
@@ -25,7 +25,7 @@ namespace Internal.Metadata.NativeFormat
             return offset;
         } // Read
 
-        public static unsafe uint Read(this NativeReader reader, uint offset, out Int32Collection values)
+        public static uint Read(this NativeReader reader, uint offset, out Int32Collection values)
         {
             values = new Int32Collection(reader, offset);
             uint count;

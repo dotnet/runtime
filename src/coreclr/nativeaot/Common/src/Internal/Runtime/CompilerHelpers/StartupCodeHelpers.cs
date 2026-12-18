@@ -30,8 +30,13 @@ namespace Internal.Runtime.CompilerHelpers
         [UnmanagedCallersOnly(EntryPoint = "InitializeModules")]
         internal static unsafe void InitializeModules(IntPtr osModule, IntPtr* pModuleHeaders, int count, IntPtr* pClasslibFunctions, int nClasslibFunctions)
         {
-            RuntimeImports.RhpRegisterOsModule(osModule);
-            TypeManagerHandle[] modules = CreateTypeManagers(osModule, pModuleHeaders, count, pClasslibFunctions, nClasslibFunctions);
+            TypeManagerHandle[] modules;
+            // SAFETY: To be audited
+            unsafe
+            {
+                RuntimeImports.RhpRegisterOsModule(osModule);
+                modules = CreateTypeManagers(osModule, pModuleHeaders, count, pClasslibFunctions, nClasslibFunctions);
+            }
             object[] gcStaticBaseSpines = new object[count];
 
             for (int i = 0; i < modules.Length; i++)
@@ -81,8 +86,12 @@ namespace Internal.Runtime.CompilerHelpers
                 // The null pointers are sentinel values and padding inserted as side-effect of
                 // the section merging. (The global static constructors section used by C++ has
                 // them too.)
-                if (pModuleHeaders[i] != IntPtr.Zero)
-                    moduleCount++;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (pModuleHeaders[i] != IntPtr.Zero)
+                        moduleCount++;
+                }
             }
 
             // We cannot use the new keyword just yet, so stackalloc the array first
@@ -90,26 +99,36 @@ namespace Internal.Runtime.CompilerHelpers
             int moduleIndex = 0;
             for (int i = 0; i < count; i++)
             {
-                if (pModuleHeaders[i] != IntPtr.Zero)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    TypeManagerHandle handle = RuntimeImports.RhpCreateTypeManager(osModule, pModuleHeaders[i], pClasslibFunctions, nClasslibFunctions);
-
-                    // Rehydrate any dehydrated data structures
-                    IntPtr dehydratedDataSection = RuntimeImports.RhGetModuleSection(
-                        handle, ReadyToRunSectionType.DehydratedData, out _);
-                    if (dehydratedDataSection != IntPtr.Zero)
+                    if (pModuleHeaders[i] != IntPtr.Zero)
                     {
-                        RehydrateData(dehydratedDataSection);
-                    }
+                        TypeManagerHandle handle = RuntimeImports.RhpCreateTypeManager(osModule, pModuleHeaders[i], pClasslibFunctions, nClasslibFunctions);
 
-                    pHandles[moduleIndex++] = handle;
+                        // Rehydrate any dehydrated data structures
+                        IntPtr dehydratedDataSection = RuntimeImports.RhGetModuleSection(
+                            handle, ReadyToRunSectionType.DehydratedData, out _);
+                        if (dehydratedDataSection != IntPtr.Zero)
+                        {
+                            RehydrateData(dehydratedDataSection);
+                        }
+
+                        pHandles[moduleIndex++] = handle;
+                    }
                 }
             }
 
             // Any potentially dehydrated MethodTables got rehydrated, we can safely use `new` now.
             TypeManagerHandle[] modules = new TypeManagerHandle[moduleCount];
             for (int i = 0; i < moduleCount; i++)
-                modules[i] = pHandles[i];
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    modules[i] = pHandles[i];
+                }
+            }
 
             return modules;
         }
@@ -119,14 +138,18 @@ namespace Internal.Runtime.CompilerHelpers
         /// statics, etc that need initializing. InitializeGlobalTables walks through the modules
         /// and offers each a chance to initialize its global tables.
         /// </summary>
-        private static unsafe void InitializeGlobalTablesForModule(TypeManagerHandle typeManager, int moduleIndex, object[] gcStaticBaseSpines)
+        private static void InitializeGlobalTablesForModule(TypeManagerHandle typeManager, int moduleIndex, object[] gcStaticBaseSpines)
         {
             // Configure the module indirection cell with the newly created TypeManager. This allows EETypes to find
             // their interface dispatch map tables.
             int length;
             TypeManagerSlot* section = (TypeManagerSlot*)RuntimeImports.RhGetModuleSection(typeManager, ReadyToRunSectionType.TypeManagerIndirection, out length);
-            section->TypeManager = typeManager;
-            section->ModuleIndex = moduleIndex;
+            // SAFETY: To be audited
+            unsafe
+            {
+                section->TypeManager = typeManager;
+                section->ModuleIndex = moduleIndex;
+            }
 
             // Initialize statics if any are present
             IntPtr staticsSection = RuntimeImports.RhGetModuleSection(typeManager, ReadyToRunSectionType.GCStaticRegion, out length);
@@ -151,12 +174,16 @@ namespace Internal.Runtime.CompilerHelpers
             }
         }
 
-        private static unsafe void InitializeModuleFrozenObjectSegment(IntPtr segmentStart, int length)
+        private static void InitializeModuleFrozenObjectSegment(IntPtr segmentStart, int length)
         {
-            if (GC.RegisterFrozenSegment((void*)segmentStart, (nuint)length, (nuint)length, (nuint)length) == IntPtr.Zero)
+            // SAFETY: To be audited
+            unsafe
             {
-                // This should only happen if we ran out of memory.
-                RuntimeExceptionHelpers.FailFast("Failed to register frozen object segment for the module.");
+                if (GC.RegisterFrozenSegment((void*)segmentStart, (nuint)length, (nuint)length, (nuint)length) == IntPtr.Zero)
+                {
+                    // This should only happen if we ran out of memory.
+                    RuntimeExceptionHelpers.FailFast("Failed to register frozen object segment for the module.");
+                }
             }
         }
 
@@ -168,7 +195,7 @@ namespace Internal.Runtime.CompilerHelpers
             }
         }
 
-        private static unsafe void RunInitializers(TypeManagerHandle typeManager, ReadyToRunSectionType section)
+        private static void RunInitializers(TypeManagerHandle typeManager, ReadyToRunSectionType section)
         {
             var pInitializers = (byte*)RuntimeImports.RhGetModuleSection(typeManager, section, out int length);
             Debug.Assert(length % (MethodTable.SupportsRelativePointers ? sizeof(int) : sizeof(nint)) == 0);
@@ -177,15 +204,25 @@ namespace Internal.Runtime.CompilerHelpers
                 pCurrent < (pInitializers + length);
                 pCurrent += MethodTable.SupportsRelativePointers ? sizeof(int) : sizeof(nint))
             {
-                var initializer = MethodTable.SupportsRelativePointers ? (delegate*<void>)ReadRelPtr32(pCurrent) : *(delegate*<void>*)pCurrent;
-                initializer();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    var initializer = MethodTable.SupportsRelativePointers ? (delegate*<void>)ReadRelPtr32(pCurrent) : *(delegate*<void>*)pCurrent;
+                    initializer();
+                }
             }
 
-            static void* ReadRelPtr32(void* address)
-                => (byte*)address + *(int*)address;
+            static unsafe void* ReadRelPtr32(void* address)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (byte*)address + *(int*)address;
+                }
+            }
         }
 
-        private static unsafe object[] InitializeStatics(IntPtr gcStaticRegionStart, int length)
+        private static object[] InitializeStatics(IntPtr gcStaticRegionStart, int length)
         {
             byte* gcStaticRegionEnd = (byte*)gcStaticRegionStart + length;
 
@@ -202,37 +239,47 @@ namespace Internal.Runtime.CompilerHelpers
                 // is initialized once, the static region pointer is stored with lowest bit set in the image.
                 // The first time we initialize the static region its pointer is replaced with an object reference
                 // whose lowest bit is no longer set.
-                IntPtr* pBlock = MethodTable.SupportsRelativePointers ? (IntPtr*)ReadRelPtr32(block) : *(IntPtr**)block;
-                nint blockAddr = MethodTable.SupportsRelativePointers ? (nint)ReadRelPtr32(pBlock) : *pBlock;
+                IntPtr* pBlock;
+                nint blockAddr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pBlock = MethodTable.SupportsRelativePointers ? (IntPtr*)ReadRelPtr32(block) : *(IntPtr**)block;
+                    blockAddr = MethodTable.SupportsRelativePointers ? (nint)ReadRelPtr32(pBlock) : *pBlock;
+                }
                 if ((blockAddr & GCStaticRegionConstants.Uninitialized) == GCStaticRegionConstants.Uninitialized)
                 {
                     object? obj = null;
-                    RuntimeImports.RhAllocateNewObject(
-                        new IntPtr(blockAddr & ~GCStaticRegionConstants.Mask),
-                        (uint)GC_ALLOC_FLAGS.GC_ALLOC_PINNED_OBJECT_HEAP,
-                        &obj);
-                    if (obj == null)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        RuntimeExceptionHelpers.FailFast("Failed allocating GC static bases");
+                        RuntimeImports.RhAllocateNewObject(
+                            new IntPtr(blockAddr & ~GCStaticRegionConstants.Mask),
+                            (uint)GC_ALLOC_FLAGS.GC_ALLOC_PINNED_OBJECT_HEAP,
+                            &obj);
+                        if (obj == null)
+                        {
+                            RuntimeExceptionHelpers.FailFast("Failed allocating GC static bases");
+                        }
+
+
+                        if ((blockAddr & GCStaticRegionConstants.HasPreInitializedData) == GCStaticRegionConstants.HasPreInitializedData)
+                        {
+                            // The next pointer is preinitialized data blob that contains preinitialized static GC fields,
+                            // which are pointer relocs to GC objects in frozen segment.
+                            // It actually has all GC fields including non-preinitialized fields and we simply copy over the
+                            // entire blob to this object, overwriting everything.
+                            void* pPreInitDataAddr = MethodTable.SupportsRelativePointers ? ReadRelPtr32((int*)pBlock + 1) : (void*)*(pBlock + 1);
+                            RuntimeImports.RhBulkMoveWithWriteBarrier(ref obj.GetRawData(), ref *(byte*)pPreInitDataAddr, obj.GetRawObjectDataSize());
+                        }
+
+                        // Call write barrier directly. Assigning object reference does a type check.
+                        Debug.Assert(currentBase < spine.Length);
+                        Unsafe.Add(ref rawSpineData, currentBase) = obj;
+
+                        // Update the base pointer to point to the pinned object
+                        *pBlock = *(IntPtr*)&obj;
                     }
-
-
-                    if ((blockAddr & GCStaticRegionConstants.HasPreInitializedData) == GCStaticRegionConstants.HasPreInitializedData)
-                    {
-                        // The next pointer is preinitialized data blob that contains preinitialized static GC fields,
-                        // which are pointer relocs to GC objects in frozen segment.
-                        // It actually has all GC fields including non-preinitialized fields and we simply copy over the
-                        // entire blob to this object, overwriting everything.
-                        void* pPreInitDataAddr = MethodTable.SupportsRelativePointers ? ReadRelPtr32((int*)pBlock + 1) : (void*)*(pBlock + 1);
-                        RuntimeImports.RhBulkMoveWithWriteBarrier(ref obj.GetRawData(), ref *(byte*)pPreInitDataAddr, obj.GetRawObjectDataSize());
-                    }
-
-                    // Call write barrier directly. Assigning object reference does a type check.
-                    Debug.Assert(currentBase < spine.Length);
-                    Unsafe.Add(ref rawSpineData, currentBase) = obj;
-
-                    // Update the base pointer to point to the pinned object
-                    *pBlock = *(IntPtr*)&obj;
                 }
 
                 currentBase++;
@@ -240,17 +287,29 @@ namespace Internal.Runtime.CompilerHelpers
 
             return spine;
 
-            static void* ReadRelPtr32(void* address)
-                => (byte*)address + *(int*)address;
+            static unsafe void* ReadRelPtr32(void* address)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (byte*)address + *(int*)address;
+                }
+            }
         }
 
         private static unsafe void RehydrateData(IntPtr dehydratedData)
         {
             // Destination for the hydrated data is in the first fixup.
-            byte* pDest = (byte*)ReadFixup((void*)dehydratedData);
+            byte* pDest;
 
             // Next is length of the dehydrated data
-            int length = *(int*)(dehydratedData + sizeof(int));
+            int length;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pDest = (byte*)ReadFixup((void*)dehydratedData);
+                length = *(int*)(dehydratedData + sizeof(int));
+            }
 
             // The dehydrated data follows
             byte* pCurrent = (byte*)dehydratedData + sizeof(int) * 2;
@@ -261,39 +320,71 @@ namespace Internal.Runtime.CompilerHelpers
 
             while (pCurrent < pEnd)
             {
-                pCurrent = DehydratedDataCommand.Decode(pCurrent, out int command, out int payload);
+                int command;
+                int payload;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pCurrent = DehydratedDataCommand.Decode(pCurrent, out command, out payload);
+                }
                 switch (command)
                 {
                     case DehydratedDataCommand.Copy:
                         Debug.Assert(payload != 0);
                         if (payload < 4)
                         {
-                            *pDest = *pCurrent;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *pDest = *pCurrent;
+                            }
                             if (payload > 1)
-                                *(short*)(pDest + payload - 2) = *(short*)(pCurrent + payload - 2);
+                            {
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    *(short*)(pDest + payload - 2) = *(short*)(pCurrent + payload - 2);
+                                }
+                            }
                         }
                         else if (payload < 8)
                         {
-                            *(int*)pDest = *(int*)pCurrent;
-                            *(int*)(pDest + payload - 4) = *(int*)(pCurrent + payload - 4);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *(int*)pDest = *(int*)pCurrent;
+                                *(int*)(pDest + payload - 4) = *(int*)(pCurrent + payload - 4);
+                            }
                         }
                         else if (payload <= 16)
                         {
 #if TARGET_64BIT
-                            *(long*)pDest = *(long*)pCurrent;
-                            *(long*)(pDest + payload - 8) = *(long*)(pCurrent + payload - 8);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *(long*)pDest = *(long*)pCurrent;
+                                *(long*)(pDest + payload - 8) = *(long*)(pCurrent + payload - 8);
+                            }
 #else
-                            *(int*)pDest = *(int*)pCurrent;
-                            *(int*)(pDest + 4) = *(int*)(pCurrent + 4);
-                            *(int*)(pDest + payload - 8) = *(int*)(pCurrent + payload - 8);
-                            *(int*)(pDest + payload - 4) = *(int*)(pCurrent + payload - 4);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *(int*)pDest = *(int*)pCurrent;
+                                *(int*)(pDest + 4) = *(int*)(pCurrent + 4);
+                                *(int*)(pDest + payload - 8) = *(int*)(pCurrent + payload - 8);
+                                *(int*)(pDest + payload - 4) = *(int*)(pCurrent + payload - 4);
+                            }
 #endif
                         }
                         else
                         {
                             // At the time of writing this, 90% of DehydratedDataCommand.Copy cases
                             // would fall into the above specialized cases. 10% fall back to memmove.
-                            Unsafe.CopyBlock(pDest, pCurrent, (uint)payload);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Unsafe.CopyBlock(pDest, pCurrent, (uint)payload);
+                            }
                         }
 
                         pDest += payload;
@@ -303,17 +394,29 @@ namespace Internal.Runtime.CompilerHelpers
                         pDest += payload;
                         break;
                     case DehydratedDataCommand.PtrReloc:
-                        *(void**)pDest = ReadFixup(pFixups + payload);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *(void**)pDest = ReadFixup(pFixups + payload);
+                        }
                         pDest += sizeof(void*);
                         break;
                     case DehydratedDataCommand.RelPtr32Reloc:
-                        WriteRelPtr32(pDest, ReadFixup(pFixups + payload));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            WriteRelPtr32(pDest, ReadFixup(pFixups + payload));
+                        }
                         pDest += sizeof(int);
                         break;
                     case DehydratedDataCommand.InlinePtrReloc:
                         while (payload-- > 0)
                         {
-                            *(void**)pDest = ReadFixup(pCurrent);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *(void**)pDest = ReadFixup(pCurrent);
+                            }
                             pDest += sizeof(void*);
                             pCurrent += sizeof(int);
                         }
@@ -321,7 +424,11 @@ namespace Internal.Runtime.CompilerHelpers
                     case DehydratedDataCommand.InlineRelPtr32Reloc:
                         while (payload-- > 0)
                         {
-                            WriteRelPtr32(pDest, ReadFixup(pCurrent));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                WriteRelPtr32(pDest, ReadFixup(pCurrent));
+                            }
                             pDest += sizeof(int);
                             pCurrent += sizeof(int);
                         }
@@ -329,20 +436,26 @@ namespace Internal.Runtime.CompilerHelpers
                 }
             }
 
-            static void* ReadFixup(void* address)
+            static unsafe void* ReadFixup(void* address)
 #if TARGET_WASMARCH
-                => *(void**)address;
+                => /* SAFETY: To be audited */ unsafe(*(void**)address);
 #else
-                => (byte*)address + *(int*)address;
+                => (byte*)address + /* SAFETY: To be audited */ unsafe(*(int*)address);
 #endif
 
-            static void WriteRelPtr32(void* dest, void* value)
-                => *(int*)dest = (int)((byte*)value - (byte*)dest);
+            static unsafe void WriteRelPtr32(void* dest, void* value)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(int*)dest = (int)((byte*)value - (byte*)dest);
+                }
+            }
         }
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe struct TypeManagerSlot
+    internal struct TypeManagerSlot
     {
         public TypeManagerHandle TypeManager;
         public int ModuleIndex;

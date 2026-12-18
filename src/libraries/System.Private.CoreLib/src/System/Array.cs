@@ -95,7 +95,7 @@ namespace System
         }
 
         [RequiresDynamicCode("The code for an array of the specified type might not be available.")]
-        public static unsafe Array CreateInstance(Type elementType, int length)
+        public static Array CreateInstance(Type elementType, int length)
         {
             ArgumentNullException.ThrowIfNull(elementType);
             ArgumentOutOfRangeException.ThrowIfNegative(length);
@@ -104,12 +104,16 @@ namespace System
             if (t == null)
                 ThrowHelper.ThrowArgumentException(ExceptionResource.Arg_MustBeType, ExceptionArgument.elementType);
 
-            return InternalCreate(t, 1, &length, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return InternalCreate(t, 1, &length, null);
+            }
         }
 
         [UnconditionalSuppressMessage("AotAnalysis", "IL3050:RequiresDynamicCode",
             Justification = "MDArrays of Rank != 1 can be created because they don't implement generic interfaces.")]
-        public static unsafe Array CreateInstance(Type elementType, int length1, int length2)
+        public static Array CreateInstance(Type elementType, int length1, int length2)
         {
             ArgumentNullException.ThrowIfNull(elementType);
             ArgumentOutOfRangeException.ThrowIfNegative(length1);
@@ -120,12 +124,16 @@ namespace System
                 ThrowHelper.ThrowArgumentException(ExceptionResource.Arg_MustBeType, ExceptionArgument.elementType);
 
             int* pLengths = stackalloc int[] { length1, length2 };
-            return InternalCreate(t, 2, pLengths, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return InternalCreate(t, 2, pLengths, null);
+            }
         }
 
         [UnconditionalSuppressMessage("AotAnalysis", "IL3050:RequiresDynamicCode",
             Justification = "MDArrays of Rank != 1 can be created because they don't implement generic interfaces.")]
-        public static unsafe Array CreateInstance(Type elementType, int length1, int length2, int length3)
+        public static Array CreateInstance(Type elementType, int length1, int length2, int length3)
         {
             ArgumentNullException.ThrowIfNull(elementType);
             ArgumentOutOfRangeException.ThrowIfNegative(length1);
@@ -137,11 +145,15 @@ namespace System
                 ThrowHelper.ThrowArgumentException(ExceptionResource.Arg_MustBeType, ExceptionArgument.elementType);
 
             int* pLengths = stackalloc int[] { length1, length2, length3 };
-            return InternalCreate(t, 3, pLengths, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return InternalCreate(t, 3, pLengths, null);
+            }
         }
 
         [RequiresDynamicCode("The code for an array of the specified type might not be available.")]
-        public static unsafe Array CreateInstance(Type elementType, params int[] lengths)
+        public static Array CreateInstance(Type elementType, params int[] lengths)
         {
             ArgumentNullException.ThrowIfNull(elementType);
             ArgumentNullException.ThrowIfNull(lengths);
@@ -162,11 +174,17 @@ namespace System
                     ThrowHelper.ThrowArgumentOutOfRangeException(ExceptionArgument.lengths, i, ExceptionResource.ArgumentOutOfRange_NeedNonNegNum);
 
             fixed (int* pLengths = &lengths[0])
-                return InternalCreate(t, lengths.Length, pLengths, null);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return InternalCreate(t, lengths.Length, pLengths, null);
+                }
+            }
         }
 
         [RequiresDynamicCode("The code for an array of the specified type might not be available.")]
-        public static unsafe Array CreateInstance(Type elementType, int[] lengths, int[] lowerBounds)
+        public static Array CreateInstance(Type elementType, int[] lengths, int[] lowerBounds)
         {
             ArgumentNullException.ThrowIfNull(elementType);
             ArgumentNullException.ThrowIfNull(lengths);
@@ -191,7 +209,13 @@ namespace System
 
             fixed (int* pLengths = &lengths[0])
             fixed (int* pLowerBounds = &lowerBounds[0])
-                return InternalCreate(t, lengths.Length, pLengths, pLowerBounds);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return InternalCreate(t, lengths.Length, pLengths, pLowerBounds);
+                }
+            }
         }
 
         [RequiresDynamicCode("The code for an array of the specified type might not be available.")]
@@ -227,7 +251,7 @@ namespace System
         /// </exception>
         /// <remarks>When the array type is readily available, this method should be preferred over <see cref="CreateInstance(Type, int)"/>, as it has
         /// better performance and it is AOT-friendly.</remarks>
-        public static unsafe Array CreateInstanceFromArrayType(Type arrayType, int length)
+        public static Array CreateInstanceFromArrayType(Type arrayType, int length)
         {
             ArgumentNullException.ThrowIfNull(arrayType);
             ArgumentOutOfRangeException.ThrowIfNegative(length);
@@ -242,7 +266,11 @@ namespace System
             if (t.GetArrayRank() != 1)
                 ThrowHelper.ThrowArgumentException(ExceptionResource.Arg_RankMultiDimNotSupported, ExceptionArgument.arrayType);
 
-            return InternalCreateFromArrayType(t, 1, &length, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return InternalCreateFromArrayType(t, 1, &length, null);
+            }
         }
 
         /// <summary>
@@ -264,7 +292,7 @@ namespace System
         /// </exception>
         /// <remarks>When the array type is readily available, this method should be preferred over <see cref="CreateInstance(Type, int[])"/>, as it has
         /// better performance and it is AOT-friendly.</remarks>
-        public static unsafe Array CreateInstanceFromArrayType(Type arrayType, params int[] lengths)
+        public static Array CreateInstanceFromArrayType(Type arrayType, params int[] lengths)
         {
             ArgumentNullException.ThrowIfNull(arrayType);
             ArgumentNullException.ThrowIfNull(lengths);
@@ -288,7 +316,13 @@ namespace System
                     ThrowHelper.ThrowArgumentOutOfRangeException(ExceptionArgument.lengths, i, ExceptionResource.ArgumentOutOfRange_NeedNonNegNum);
 
             fixed (int* pLengths = &lengths[0])
-                return InternalCreateFromArrayType(t, lengths.Length, pLengths, null);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return InternalCreateFromArrayType(t, lengths.Length, pLengths, null);
+                }
+            }
         }
 
         /// <summary>
@@ -316,7 +350,7 @@ namespace System
         /// <exception cref="PlatformNotSupportedException">Native AOT: any value in <paramref name="lowerBounds"/> is different than zero.</exception>
         /// <remarks>When the array type is readily available, this method should be preferred over <see cref="CreateInstance(Type, int[], int[])"/>, as it has
         /// better performance and it is AOT-friendly.</remarks>
-        public static unsafe Array CreateInstanceFromArrayType(Type arrayType, int[] lengths, int[] lowerBounds)
+        public static Array CreateInstanceFromArrayType(Type arrayType, int[] lengths, int[] lowerBounds)
         {
             ArgumentNullException.ThrowIfNull(arrayType);
             ArgumentNullException.ThrowIfNull(lengths);
@@ -348,7 +382,13 @@ namespace System
 
             fixed (int* pLengths = &lengths[0])
             fixed (int* pLowerBounds = &lowerBounds[0])
-                return InternalCreateFromArrayType(t, lengths.Length, pLengths, pLowerBounds);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return InternalCreateFromArrayType(t, lengths.Length, pLengths, pLowerBounds);
+                }
+            }
         }
 
         public static void Copy(Array sourceArray, Array destinationArray, long length)
@@ -389,27 +429,36 @@ namespace System
 
         // Copies length elements from sourceArray, starting at index 0, to
         // destinationArray, starting at index 0.
-        public static unsafe void Copy(Array sourceArray, Array destinationArray, int length)
+        public static void Copy(Array sourceArray, Array destinationArray, int length)
         {
             if (sourceArray != null && destinationArray != null)
             {
-                MethodTable* pMT = RuntimeHelpers.GetMethodTable(sourceArray);
-                if (MethodTable.AreSameType(pMT, RuntimeHelpers.GetMethodTable(destinationArray)) &&
-                    pMT->IsSzArray &&
-                    (uint)length <= sourceArray.NativeLength &&
-                    (uint)length <= destinationArray.NativeLength)
+                MethodTable* pMT;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    nuint byteCount = (uint)length * (nuint)pMT->ComponentSize;
-                    ref byte src = ref Unsafe.As<RawArrayData>(sourceArray).Data;
-                    ref byte dst = ref Unsafe.As<RawArrayData>(destinationArray).Data;
+                    pMT = RuntimeHelpers.GetMethodTable(sourceArray);
+                }
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (MethodTable.AreSameType(pMT, RuntimeHelpers.GetMethodTable(destinationArray)) &&
+                        pMT->IsSzArray &&
+                        (uint)length <= sourceArray.NativeLength &&
+                        (uint)length <= destinationArray.NativeLength)
+                    {
+                        nuint byteCount = (uint)length * (nuint)pMT->ComponentSize;
+                        ref byte src = ref Unsafe.As<RawArrayData>(sourceArray).Data;
+                        ref byte dst = ref Unsafe.As<RawArrayData>(destinationArray).Data;
 
-                    if (pMT->ContainsGCPointers)
-                        Buffer.BulkMoveWithWriteBarrier(ref dst, ref src, byteCount);
-                    else
-                        SpanHelpers.Memmove(ref dst, ref src, byteCount);
+                        if (pMT->ContainsGCPointers)
+                            Buffer.BulkMoveWithWriteBarrier(ref dst, ref src, byteCount);
+                        else
+                            SpanHelpers.Memmove(ref dst, ref src, byteCount);
 
-                    // GC.KeepAlive(sourceArray) not required. pMT kept alive via sourceArray
-                    return;
+                        // GC.KeepAlive(sourceArray) not required. pMT kept alive via sourceArray
+                        return;
+                    }
                 }
             }
 
@@ -424,29 +473,38 @@ namespace System
             Copy(sourceArray, sourceIndex, destinationArray, destinationIndex, length, reliable: false);
         }
 
-        private static unsafe void Copy(Array sourceArray, int sourceIndex, Array destinationArray, int destinationIndex, int length, bool reliable)
+        private static void Copy(Array sourceArray, int sourceIndex, Array destinationArray, int destinationIndex, int length, bool reliable)
         {
             if (sourceArray != null && destinationArray != null)
             {
-                MethodTable* pMT = RuntimeHelpers.GetMethodTable(sourceArray);
-                if (MethodTable.AreSameType(pMT, RuntimeHelpers.GetMethodTable(destinationArray)) &&
-                    pMT->IsSzArray &&
-                    length >= 0 && sourceIndex >= 0 && destinationIndex >= 0 &&
-                    (uint)(sourceIndex + length) <= sourceArray.NativeLength &&
-                    (uint)(destinationIndex + length) <= destinationArray.NativeLength)
+                MethodTable* pMT;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    nuint elementSize = (nuint)pMT->ComponentSize;
-                    nuint byteCount = (uint)length * elementSize;
-                    ref byte src = ref Unsafe.AddByteOffset(ref Unsafe.As<RawArrayData>(sourceArray).Data, (uint)sourceIndex * elementSize);
-                    ref byte dst = ref Unsafe.AddByteOffset(ref Unsafe.As<RawArrayData>(destinationArray).Data, (uint)destinationIndex * elementSize);
+                    pMT = RuntimeHelpers.GetMethodTable(sourceArray);
+                }
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (MethodTable.AreSameType(pMT, RuntimeHelpers.GetMethodTable(destinationArray)) &&
+                        pMT->IsSzArray &&
+                        length >= 0 && sourceIndex >= 0 && destinationIndex >= 0 &&
+                        (uint)(sourceIndex + length) <= sourceArray.NativeLength &&
+                        (uint)(destinationIndex + length) <= destinationArray.NativeLength)
+                    {
+                        nuint elementSize = (nuint)pMT->ComponentSize;
+                        nuint byteCount = (uint)length * elementSize;
+                        ref byte src = ref Unsafe.AddByteOffset(ref Unsafe.As<RawArrayData>(sourceArray).Data, (uint)sourceIndex * elementSize);
+                        ref byte dst = ref Unsafe.AddByteOffset(ref Unsafe.As<RawArrayData>(destinationArray).Data, (uint)destinationIndex * elementSize);
 
-                    if (pMT->ContainsGCPointers)
-                        Buffer.BulkMoveWithWriteBarrier(ref dst, ref src, byteCount);
-                    else
-                        SpanHelpers.Memmove(ref dst, ref src, byteCount);
+                        if (pMT->ContainsGCPointers)
+                            Buffer.BulkMoveWithWriteBarrier(ref dst, ref src, byteCount);
+                        else
+                            SpanHelpers.Memmove(ref dst, ref src, byteCount);
 
-                    // GC.KeepAlive(sourceArray) not required. pMT kept alive via sourceArray
-                    return;
+                        // GC.KeepAlive(sourceArray) not required. pMT kept alive via sourceArray
+                        return;
+                    }
                 }
             }
 
@@ -457,7 +515,7 @@ namespace System
         // Reliability-wise, this method will either possibly corrupt your
         // instance, or if the reliable flag is true, it will either always
         // succeed or always throw an exception with no side effects.
-        private static unsafe void CopyImpl(Array? sourceArray, int sourceIndex, Array? destinationArray, int destinationIndex, int length, bool reliable)
+        private static void CopyImpl(Array? sourceArray, int sourceIndex, Array? destinationArray, int destinationIndex, int length, bool reliable)
         {
             ArgumentNullException.ThrowIfNull(sourceArray);
             ArgumentNullException.ThrowIfNull(destinationArray);
@@ -484,17 +542,27 @@ namespace System
             if (sourceArray.GetType() == destinationArray.GetType()
                 || (assignType = CanAssignArrayType(sourceArray, destinationArray)) == ArrayAssignType.SimpleCopy)
             {
-                MethodTable* pMT = RuntimeHelpers.GetMethodTable(sourceArray);
+                MethodTable* pMT;
 
-                nuint elementSize = (nuint)pMT->ComponentSize;
+                nuint elementSize;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pMT = RuntimeHelpers.GetMethodTable(sourceArray);
+                    elementSize = (nuint)pMT->ComponentSize;
+                }
                 nuint byteCount = (uint)length * elementSize;
                 ref byte src = ref Unsafe.AddByteOffset(ref MemoryMarshal.GetArrayDataReference(sourceArray), (uint)sourceIndex * elementSize);
                 ref byte dst = ref Unsafe.AddByteOffset(ref MemoryMarshal.GetArrayDataReference(destinationArray), (uint)destinationIndex * elementSize);
 
-                if (pMT->ContainsGCPointers)
-                    Buffer.BulkMoveWithWriteBarrier(ref dst, ref src, byteCount);
-                else
-                    SpanHelpers.Memmove(ref dst, ref src, byteCount);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (pMT->ContainsGCPointers)
+                        Buffer.BulkMoveWithWriteBarrier(ref dst, ref src, byteCount);
+                    else
+                        SpanHelpers.Memmove(ref dst, ref src, byteCount);
+                }
 
                 // GC.KeepAlive(sourceArray) not required. pMT kept alive via sourceArray
                 return;
@@ -533,7 +601,11 @@ namespace System
                         break;
 
                     case ArrayAssignType.PrimitiveWiden:
-                        CopyImplPrimitiveWiden(sourceArray, sourceIndex, destinationArray, destinationIndex, length);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            CopyImplPrimitiveWiden(sourceArray, sourceIndex, destinationArray, destinationIndex, length);
+                        }
                         break;
 
                     default:
@@ -554,15 +626,21 @@ namespace System
         }
 
         // Array.CopyImpl case: Object[] or interface array to value-type array copy.
-        private static unsafe void CopyImplUnBoxEachElement(Array sourceArray, int sourceIndex, Array destinationArray, int destinationIndex, int length)
+        private static void CopyImplUnBoxEachElement(Array sourceArray, int sourceIndex, Array destinationArray, int destinationIndex, int length)
         {
-            MethodTable* pDestArrayMT = RuntimeHelpers.GetMethodTable(destinationArray);
-            MethodTable* pDestMT = destinationArray.ElementMethodTable;
+            MethodTable* pDestMT;
 
-            Debug.Assert(!sourceArray.ElementMethodTable->IsValueType);
-            Debug.Assert(pDestMT->IsValueType);
+            nuint destSize;
+            // SAFETY: To be audited
+            unsafe
+            {
+                MethodTable* pDestArrayMT = RuntimeHelpers.GetMethodTable(destinationArray);
+                pDestMT = destinationArray.ElementMethodTable;
 
-            nuint destSize = pDestArrayMT->ComponentSize;
+                Debug.Assert(!sourceArray.ElementMethodTable->IsValueType);
+                Debug.Assert(pDestMT->IsValueType);
+                destSize = pDestArrayMT->ComponentSize;
+            }
             ref object? srcData = ref Unsafe.Add(ref Unsafe.As<byte, object?>(ref MemoryMarshal.GetArrayDataReference(sourceArray)), sourceIndex);
             ref byte destData = ref Unsafe.AddByteOffset(ref MemoryMarshal.GetArrayDataReference(destinationArray), (nuint)destinationIndex * destSize);
 
@@ -573,25 +651,29 @@ namespace System
                 // Now that we have retrieved the element, we are no longer subject to race
                 // conditions from another array mutator.
 
-                if (pDestMT->IsNullable)
+                // SAFETY: To be audited
+                unsafe
                 {
+                    if (pDestMT->IsNullable)
+                    {
 #if NATIVEAOT
-                    RuntimeExports.RhUnboxNullable(ref destData, pDestMT, obj);
+                        RuntimeExports.RhUnboxNullable(ref destData, pDestMT, obj);
 #else
-                    CastHelpers.Unbox_Nullable(ref destData, pDestMT, obj);
+                        CastHelpers.Unbox_Nullable(ref destData, pDestMT, obj);
 #endif
-                }
-                else if (obj is null || RuntimeHelpers.GetMethodTable(obj) != pDestMT)
-                {
-                    throw new InvalidCastException(SR.InvalidCast_DownCastArrayElement);
-                }
-                else if (pDestMT->ContainsGCPointers)
-                {
-                    Buffer.BulkMoveWithWriteBarrier(ref destData, ref obj.GetRawData(), destSize);
-                }
-                else
-                {
-                    SpanHelpers.Memmove(ref destData, ref obj.GetRawData(), destSize);
+                    }
+                    else if (obj is null || RuntimeHelpers.GetMethodTable(obj) != pDestMT)
+                    {
+                        throw new InvalidCastException(SR.InvalidCast_DownCastArrayElement);
+                    }
+                    else if (pDestMT->ContainsGCPointers)
+                    {
+                        Buffer.BulkMoveWithWriteBarrier(ref destData, ref obj.GetRawData(), destSize);
+                    }
+                    else
+                    {
+                        SpanHelpers.Memmove(ref destData, ref obj.GetRawData(), destSize);
+                    }
                 }
 
                 destData = ref Unsafe.AddByteOffset(ref destData, destSize);
@@ -599,24 +681,40 @@ namespace System
         }
 
         // Array.CopyImpl case: Value-type array to Object[] or interface array copy.
-        private static unsafe void CopyImplBoxEachElement(Array sourceArray, int sourceIndex, Array destinationArray, int destinationIndex, int length)
+        private static void CopyImplBoxEachElement(Array sourceArray, int sourceIndex, Array destinationArray, int destinationIndex, int length)
         {
-            MethodTable* pSrcArrayMT = RuntimeHelpers.GetMethodTable(sourceArray);
-            MethodTable* pSrcMT = sourceArray.ElementMethodTable;
+            MethodTable* pSrcMT;
 
-            Debug.Assert(pSrcMT->IsValueType);
-            Debug.Assert(!destinationArray.ElementMethodTable->IsValueType);
+            nuint srcSize;
+            // SAFETY: To be audited
+            unsafe
+            {
+                MethodTable* pSrcArrayMT = RuntimeHelpers.GetMethodTable(sourceArray);
+                pSrcMT = sourceArray.ElementMethodTable;
 
-            nuint srcSize = pSrcArrayMT->ComponentSize;
+                Debug.Assert(pSrcMT->IsValueType);
+                Debug.Assert(!destinationArray.ElementMethodTable->IsValueType);
+                srcSize = pSrcArrayMT->ComponentSize;
+            }
             ref byte srcData = ref Unsafe.AddByteOffset(ref MemoryMarshal.GetArrayDataReference(sourceArray), (nuint)sourceIndex * srcSize);
             ref object? destData = ref Unsafe.Add(ref Unsafe.As<byte, object?>(ref MemoryMarshal.GetArrayDataReference(destinationArray)), destinationIndex);
 
             for (int i = 0; i < length; i++)
             {
 #if NATIVEAOT
-                object? obj = RuntimeExports.RhBox(pSrcMT, ref srcData);
+                object? obj;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    obj = RuntimeExports.RhBox(pSrcMT, ref srcData);
+                }
 #else
-                object? obj = RuntimeHelpers.Box(pSrcMT, ref srcData);
+                object? obj;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    obj = RuntimeHelpers.Box(pSrcMT, ref srcData);
+                }
 #endif
                 Unsafe.Add(ref destData, i) = obj;
                 srcData = ref Unsafe.AddByteOffset(ref srcData, srcSize);
@@ -624,12 +722,17 @@ namespace System
         }
 
         // Array.CopyImpl case: Casting copy from gc-ref array to gc-ref array.
-        private static unsafe void CopyImplCastCheckEachElement(Array sourceArray, int sourceIndex, Array destinationArray, int destinationIndex, int length)
+        private static void CopyImplCastCheckEachElement(Array sourceArray, int sourceIndex, Array destinationArray, int destinationIndex, int length)
         {
-            MethodTable* pDestMT = destinationArray.ElementMethodTable;
+            MethodTable* pDestMT;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pDestMT = destinationArray.ElementMethodTable;
 
-            Debug.Assert(!sourceArray.ElementMethodTable->IsValueType);
-            Debug.Assert(!pDestMT->IsValueType);
+                Debug.Assert(!sourceArray.ElementMethodTable->IsValueType);
+                Debug.Assert(!pDestMT->IsValueType);
+            }
 
             ref object? srcData = ref Unsafe.Add(ref Unsafe.As<byte, object?>(ref MemoryMarshal.GetArrayDataReference(sourceArray)), sourceIndex);
             ref object? destData = ref Unsafe.Add(ref Unsafe.As<byte, object?>(ref MemoryMarshal.GetArrayDataReference(destinationArray)), destinationIndex);
@@ -642,31 +745,73 @@ namespace System
                 // mutator thread.
 
 #if NATIVEAOT
-                Unsafe.Add(ref destData, i) = TypeCast.CheckCastAny(pDestMT, obj);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Unsafe.Add(ref destData, i) = TypeCast.CheckCastAny(pDestMT, obj);
+                }
 #else
-                Unsafe.Add(ref destData, i) = CastHelpers.ChkCastAny(pDestMT, obj);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Unsafe.Add(ref destData, i) = CastHelpers.ChkCastAny(pDestMT, obj);
+                }
 #endif
             }
         }
 
         // Array.CopyImpl case: Primitive types that have a widening conversion
-        private static unsafe void CopyImplPrimitiveWiden(Array sourceArray, int sourceIndex, Array destinationArray, int destinationIndex, int length)
+        private static void CopyImplPrimitiveWiden(Array sourceArray, int sourceIndex, Array destinationArray, int destinationIndex, int length)
         {
-            Debug.Assert(sourceArray.ElementMethodTable->IsPrimitive);
-            Debug.Assert(destinationArray.ElementMethodTable->IsPrimitive);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(sourceArray.ElementMethodTable->IsPrimitive);
+            }
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(destinationArray.ElementMethodTable->IsPrimitive);
+            }
 
             // Get appropriate sizes, which requires method tables.
 
 #if NATIVEAOT
-            EETypeElementType srcElType = sourceArray.ElementMethodTable->ElementType;
-            EETypeElementType destElType = destinationArray.ElementMethodTable->ElementType;
+            EETypeElementType srcElType;
+            EETypeElementType destElType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                srcElType = sourceArray.ElementMethodTable->ElementType;
+                destElType = destinationArray.ElementMethodTable->ElementType;
+            }
 #else
-            CorElementType srcElType = sourceArray.GetCorElementTypeOfElementType();
-            CorElementType destElType = destinationArray.GetCorElementTypeOfElementType();
+            CorElementType srcElType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                srcElType = sourceArray.GetCorElementTypeOfElementType();
+            }
+            CorElementType destElType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                destElType = destinationArray.GetCorElementTypeOfElementType();
+            }
 #endif
 
-            nuint srcElSize = RuntimeHelpers.GetMethodTable(sourceArray)->ComponentSize;
-            nuint destElSize = RuntimeHelpers.GetMethodTable(destinationArray)->ComponentSize;
+            nuint srcElSize;
+            // SAFETY: To be audited
+            unsafe
+            {
+                srcElSize = RuntimeHelpers.GetMethodTable(sourceArray)->ComponentSize;
+            }
+            nuint destElSize;
+            // SAFETY: To be audited
+            unsafe
+            {
+                destElSize = RuntimeHelpers.GetMethodTable(destinationArray)->ComponentSize;
+            }
 
             ref byte srcData = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(sourceArray), (nuint)sourceIndex * srcElSize);
             ref byte destData = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(destinationArray), (nuint)destinationIndex * destElSize);
@@ -684,23 +829,33 @@ namespace System
         /// </summary>
         /// <param name="array">The array to clear.</param>
         /// <exception cref="ArgumentNullException"><paramref name="array"/> is null.</exception>
-        public static unsafe void Clear(Array array)
+        public static void Clear(Array array)
         {
             if (array == null)
                 ThrowHelper.ThrowArgumentNullException(ExceptionArgument.array);
 
-            MethodTable* pMT = RuntimeHelpers.GetMethodTable(array);
-            nuint totalByteLength = pMT->ComponentSize * array.NativeLength;
+            MethodTable* pMT;
+            nuint totalByteLength;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pMT = RuntimeHelpers.GetMethodTable(array);
+                totalByteLength = pMT->ComponentSize * array.NativeLength;
+            }
             ref byte pStart = ref MemoryMarshal.GetArrayDataReference(array);
 
-            if (!pMT->ContainsGCPointers)
+            // SAFETY: To be audited
+            unsafe
             {
-                SpanHelpers.ClearWithoutReferences(ref pStart, totalByteLength);
-            }
-            else
-            {
-                Debug.Assert(totalByteLength % (nuint)sizeof(IntPtr) == 0);
-                SpanHelpers.ClearWithReferences(ref Unsafe.As<byte, IntPtr>(ref pStart), totalByteLength / (nuint)sizeof(IntPtr));
+                if (!pMT->ContainsGCPointers)
+                {
+                    SpanHelpers.ClearWithoutReferences(ref pStart, totalByteLength);
+                }
+                else
+                {
+                    Debug.Assert(totalByteLength % (nuint)sizeof(IntPtr) == 0);
+                    SpanHelpers.ClearWithReferences(ref Unsafe.As<byte, IntPtr>(ref pStart), totalByteLength / (nuint)sizeof(IntPtr));
+                }
             }
 
             // GC.KeepAlive(array) not required. pMT kept alive via `pStart`
@@ -709,7 +864,7 @@ namespace System
         // Sets length elements in array to 0 (or null for Object arrays), starting
         // at index.
         //
-        public static unsafe void Clear(Array array, int index, int length)
+        public static void Clear(Array array, int index, int length)
         {
             if (array == null)
                 ThrowHelper.ThrowArgumentNullException(ExceptionArgument.array);
@@ -717,12 +872,17 @@ namespace System
             ref byte p = ref Unsafe.As<RawArrayData>(array).Data;
             int lowerBound = 0;
 
-            MethodTable* pMT = RuntimeHelpers.GetMethodTable(array);
-            if (!pMT->IsSzArray)
+            MethodTable* pMT;
+            // SAFETY: To be audited
+            unsafe
             {
-                int rank = pMT->MultiDimensionalArrayRank;
-                lowerBound = Unsafe.Add(ref Unsafe.As<byte, int>(ref p), rank);
-                p = ref Unsafe.Add(ref p, 2 * sizeof(int) * rank); // skip the bounds
+                pMT = RuntimeHelpers.GetMethodTable(array);
+                if (!pMT->IsSzArray)
+                {
+                    int rank = pMT->MultiDimensionalArrayRank;
+                    lowerBound = Unsafe.Add(ref Unsafe.As<byte, int>(ref p), rank);
+                    p = ref Unsafe.Add(ref p, 2 * sizeof(int) * rank); // skip the bounds
+                }
             }
 
             int offset = index - lowerBound;
@@ -730,28 +890,41 @@ namespace System
             if (index < lowerBound || offset < 0 || length < 0 || (uint)(offset + length) > array.NativeLength)
                 ThrowHelper.ThrowIndexOutOfRangeException();
 
-            nuint elementSize = pMT->ComponentSize;
+            nuint elementSize;
+            // SAFETY: To be audited
+            unsafe
+            {
+                elementSize = pMT->ComponentSize;
+            }
 
             ref byte ptr = ref Unsafe.AddByteOffset(ref p, (uint)offset * elementSize);
             nuint byteLength = (uint)length * elementSize;
 
-            if (pMT->ContainsGCPointers)
-                SpanHelpers.ClearWithReferences(ref Unsafe.As<byte, IntPtr>(ref ptr), byteLength / (uint)sizeof(IntPtr));
-            else
-                SpanHelpers.ClearWithoutReferences(ref ptr, byteLength);
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (pMT->ContainsGCPointers)
+                    SpanHelpers.ClearWithReferences(ref Unsafe.As<byte, IntPtr>(ref ptr), byteLength / (uint)sizeof(IntPtr));
+                else
+                    SpanHelpers.ClearWithoutReferences(ref ptr, byteLength);
+            }
 
             // GC.KeepAlive(array) not required. pMT kept alive via `ptr`
         }
 
-        private unsafe nint GetFlattenedIndex(int rawIndex)
+        private nint GetFlattenedIndex(int rawIndex)
         {
             // Checked by the caller
             Debug.Assert(Rank == 1);
 
-            if (!RuntimeHelpers.GetMethodTable(this)->IsSzArray)
+            // SAFETY: To be audited
+            unsafe
             {
-                ref int bounds = ref this.GetMultiDimensionalArrayBounds();
-                rawIndex -= Unsafe.Add(ref bounds, 1);
+                if (!RuntimeHelpers.GetMethodTable(this)->IsSzArray)
+                {
+                    ref int bounds = ref this.GetMultiDimensionalArrayBounds();
+                    rawIndex -= Unsafe.Add(ref bounds, 1);
+                }
             }
 
             if ((uint)rawIndex >= NativeLength)
@@ -759,32 +932,36 @@ namespace System
             return rawIndex;
         }
 
-        internal unsafe nint GetFlattenedIndex(ReadOnlySpan<int> indices)
+        internal nint GetFlattenedIndex(ReadOnlySpan<int> indices)
         {
             // Checked by the caller
             Debug.Assert(indices.Length == Rank);
 
-            if (!RuntimeHelpers.GetMethodTable(this)->IsSzArray)
+            // SAFETY: To be audited
+            unsafe
             {
-                ref int bounds = ref this.GetMultiDimensionalArrayBounds();
-                nint flattenedIndex = 0;
-                for (int i = 0; i < indices.Length; i++)
+                if (!RuntimeHelpers.GetMethodTable(this)->IsSzArray)
                 {
-                    int index = indices[i] - Unsafe.Add(ref bounds, indices.Length + i);
-                    int length = Unsafe.Add(ref bounds, i);
-                    if ((uint)index >= (uint)length)
-                        ThrowHelper.ThrowIndexOutOfRangeException();
-                    flattenedIndex = (length * flattenedIndex) + index;
+                    ref int bounds = ref this.GetMultiDimensionalArrayBounds();
+                    nint flattenedIndex = 0;
+                    for (int i = 0; i < indices.Length; i++)
+                    {
+                        int index = indices[i] - Unsafe.Add(ref bounds, indices.Length + i);
+                        int length = Unsafe.Add(ref bounds, i);
+                        if ((uint)index >= (uint)length)
+                            ThrowHelper.ThrowIndexOutOfRangeException();
+                        flattenedIndex = (length * flattenedIndex) + index;
+                    }
+                    Debug.Assert((nuint)flattenedIndex < NativeLength);
+                    return flattenedIndex;
                 }
-                Debug.Assert((nuint)flattenedIndex < NativeLength);
-                return flattenedIndex;
-            }
-            else
-            {
-                int index = indices[0];
-                if ((uint)index >= NativeLength)
-                    ThrowHelper.ThrowIndexOutOfRangeException();
-                return index;
+                else
+                {
+                    int index = indices[0];
+                    if ((uint)index >= NativeLength)
+                        ThrowHelper.ThrowIndexOutOfRangeException();
+                    return index;
+                }
             }
         }
 
@@ -1315,7 +1492,12 @@ namespace System
 
             if (comparer == Comparer.Default)
             {
-                CorElementType et = array.GetCorElementTypeOfElementType();
+                CorElementType et;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    et = array.GetCorElementTypeOfElementType();
+                }
                 if (et.IsPrimitiveType())
                 {
                     if (value == null)
@@ -1834,7 +2016,12 @@ namespace System
                 return -1;
             }
 
-            CorElementType et = array.GetCorElementTypeOfElementType();
+            CorElementType et;
+            // SAFETY: To be audited
+            unsafe
+            {
+                et = array.GetCorElementTypeOfElementType();
+            }
             if (et.IsPrimitiveType())
             {
                 if (value == null)
@@ -1928,7 +2115,7 @@ namespace System
             return IndexOf(array, value, startIndex, array.Length - startIndex);
         }
 
-        public static unsafe int IndexOf<T>(T[] array, T value, int startIndex, int count)
+        public static int IndexOf<T>(T[] array, T value, int startIndex, int count)
         {
             if (array == null)
             {
@@ -2061,7 +2248,12 @@ namespace System
                 return -1;
             }
 
-            CorElementType et = array.GetCorElementTypeOfElementType();
+            CorElementType et;
+            // SAFETY: To be audited
+            unsafe
+            {
+                et = array.GetCorElementTypeOfElementType();
+            }
             if (et.IsPrimitiveType())
             {
                 if (value == null)
@@ -2151,7 +2343,7 @@ namespace System
             return LastIndexOf(array, value, startIndex, (array.Length == 0) ? 0 : (startIndex + 1));
         }
 
-        public static unsafe int LastIndexOf<T>(T[] array, T value, int startIndex, int count)
+        public static int LastIndexOf<T>(T[] array, T value, int startIndex, int count)
         {
             if (array == null)
             {
@@ -2277,38 +2469,42 @@ namespace System
                 return;
 
             int adjustedIndex = index - lowerBound;
-            switch (array.GetCorElementTypeOfElementType())
+            // SAFETY: To be audited
+            unsafe
             {
-                case CorElementType.ELEMENT_TYPE_I1:
-                case CorElementType.ELEMENT_TYPE_U1:
-                case CorElementType.ELEMENT_TYPE_BOOLEAN:
-                    UnsafeArrayAsSpan<byte>(array, adjustedIndex, length).Reverse();
-                    return;
-                case CorElementType.ELEMENT_TYPE_I2:
-                case CorElementType.ELEMENT_TYPE_U2:
-                case CorElementType.ELEMENT_TYPE_CHAR:
-                    UnsafeArrayAsSpan<short>(array, adjustedIndex, length).Reverse();
-                    return;
-                case CorElementType.ELEMENT_TYPE_I4:
-                case CorElementType.ELEMENT_TYPE_U4:
-                case CorElementType.ELEMENT_TYPE_R4:
-                    UnsafeArrayAsSpan<int>(array, adjustedIndex, length).Reverse();
-                    return;
-                case CorElementType.ELEMENT_TYPE_I8:
-                case CorElementType.ELEMENT_TYPE_U8:
-                case CorElementType.ELEMENT_TYPE_R8:
-                    UnsafeArrayAsSpan<long>(array, adjustedIndex, length).Reverse();
-                    return;
-                case CorElementType.ELEMENT_TYPE_I:
-                case CorElementType.ELEMENT_TYPE_U:
-                    if (IntPtr.Size == 4)
-                        goto case CorElementType.ELEMENT_TYPE_I4;
-                    goto case CorElementType.ELEMENT_TYPE_I8;
-                case CorElementType.ELEMENT_TYPE_OBJECT:
-                case CorElementType.ELEMENT_TYPE_ARRAY:
-                case CorElementType.ELEMENT_TYPE_SZARRAY:
-                    UnsafeArrayAsSpan<object>(array, adjustedIndex, length).Reverse();
-                    return;
+                switch (array.GetCorElementTypeOfElementType())
+                {
+                    case CorElementType.ELEMENT_TYPE_I1:
+                    case CorElementType.ELEMENT_TYPE_U1:
+                    case CorElementType.ELEMENT_TYPE_BOOLEAN:
+                        UnsafeArrayAsSpan<byte>(array, adjustedIndex, length).Reverse();
+                        return;
+                    case CorElementType.ELEMENT_TYPE_I2:
+                    case CorElementType.ELEMENT_TYPE_U2:
+                    case CorElementType.ELEMENT_TYPE_CHAR:
+                        UnsafeArrayAsSpan<short>(array, adjustedIndex, length).Reverse();
+                        return;
+                    case CorElementType.ELEMENT_TYPE_I4:
+                    case CorElementType.ELEMENT_TYPE_U4:
+                    case CorElementType.ELEMENT_TYPE_R4:
+                        UnsafeArrayAsSpan<int>(array, adjustedIndex, length).Reverse();
+                        return;
+                    case CorElementType.ELEMENT_TYPE_I8:
+                    case CorElementType.ELEMENT_TYPE_U8:
+                    case CorElementType.ELEMENT_TYPE_R8:
+                        UnsafeArrayAsSpan<long>(array, adjustedIndex, length).Reverse();
+                        return;
+                    case CorElementType.ELEMENT_TYPE_I:
+                    case CorElementType.ELEMENT_TYPE_U:
+                        if (IntPtr.Size == 4)
+                            goto case CorElementType.ELEMENT_TYPE_I4;
+                        goto case CorElementType.ELEMENT_TYPE_I8;
+                    case CorElementType.ELEMENT_TYPE_OBJECT:
+                    case CorElementType.ELEMENT_TYPE_ARRAY:
+                    case CorElementType.ELEMENT_TYPE_SZARRAY:
+                        UnsafeArrayAsSpan<object>(array, adjustedIndex, length).Reverse();
+                        return;
+                }
             }
 
             int i = index;
@@ -2473,8 +2669,13 @@ namespace System
 
             if (comparer == Comparer.Default)
             {
-                CorElementType et = keys.GetCorElementTypeOfElementType();
-                if (items == null || items.GetCorElementTypeOfElementType() == et)
+                CorElementType et;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    et = keys.GetCorElementTypeOfElementType();
+                }
+                if (items == null || /* SAFETY: To be audited */ unsafe(items.GetCorElementTypeOfElementType()) == et)
                 {
                     int adjustedIndex = index - keysLowerBound;
                     switch (et)

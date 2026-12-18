@@ -8,7 +8,7 @@ namespace System.Reflection
 {
     internal static partial class AssemblyNameHelpers
     {
-        public static unsafe byte[]? ComputePublicKeyToken(byte[]? publicKey)
+        public static byte[]? ComputePublicKeyToken(byte[]? publicKey)
         {
             if (publicKey == null)
                 return null;

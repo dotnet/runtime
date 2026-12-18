@@ -1513,7 +1513,7 @@ namespace System.IO
             ArgumentNullException.ThrowIfNull(encoding);
         }
 
-        private static unsafe byte[] ReadAllBytesUnknownLength(SafeFileHandle sfh)
+        private static byte[] ReadAllBytesUnknownLength(SafeFileHandle sfh)
         {
             byte[]? rentedArray = null;
             Span<byte> buffer = stackalloc byte[512];
@@ -1558,7 +1558,7 @@ namespace System.IO
             }
         }
 
-        private static unsafe void WriteToFile(string path, FileMode mode, ReadOnlySpan<char> contents, Encoding encoding)
+        private static void WriteToFile(string path, FileMode mode, ReadOnlySpan<char> contents, Encoding encoding)
         {
             ReadOnlySpan<byte> preamble = encoding.GetPreamble();
             int preambleSize = preamble.Length;

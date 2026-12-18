@@ -236,7 +236,7 @@ namespace System.Threading
         [Intrinsic]
         [return: NotNullIfNotNull(nameof(location1))]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe T Exchange<T>([NotNullIfNotNull(nameof(value))] ref T location1, T value)
+        public static T Exchange<T>([NotNullIfNotNull(nameof(value))] ref T location1, T value)
         {
             // Handle all reference types with CompareExchange(ref object, ...).
             if (!typeof(T).IsValueType)
@@ -486,7 +486,7 @@ namespace System.Threading
         [Intrinsic]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         [return: NotNullIfNotNull(nameof(location1))]
-        public static unsafe T CompareExchange<T>(ref T location1, T value, T comparand)
+        public static T CompareExchange<T>(ref T location1, T value, T comparand)
         {
             // Handle all reference types with CompareExchange(ref object, ...).
             if (!typeof(T).IsValueType)
@@ -648,7 +648,7 @@ namespace System.Threading
         /// </typeparam>
         [Intrinsic]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe T And<T>(ref T location1, T value) where T : struct
+        public static T And<T>(ref T location1, T value) where T : struct
         {
             // Only integer primitive types and enum types backed by integer types are supported.
             // Floating-point types and floating-point backed enums are not supported.
@@ -791,7 +791,7 @@ namespace System.Threading
         /// </typeparam>
         [Intrinsic]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe T Or<T>(ref T location1, T value) where T : struct
+        public static T Or<T>(ref T location1, T value) where T : struct
         {
             // Only integer primitive types and enum types backed by integer types are supported.
             // Floating-point types and floating-point backed enums are not supported.

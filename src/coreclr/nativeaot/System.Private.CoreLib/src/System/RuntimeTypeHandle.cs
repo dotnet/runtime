@@ -14,7 +14,7 @@ using Internal.Runtime.Augments;
 namespace System
 {
     [StructLayout(LayoutKind.Sequential)]
-    public unsafe struct RuntimeTypeHandle : IEquatable<RuntimeTypeHandle>, ISerializable
+    public struct RuntimeTypeHandle : IEquatable<RuntimeTypeHandle>, ISerializable
     {
         private IntPtr _value;
 
@@ -33,12 +33,16 @@ namespace System
             return false;
         }
 
-        public override unsafe int GetHashCode()
+        public override int GetHashCode()
         {
             if (IsNull)
                 return 0;
 
-            return (int)this.ToMethodTable()->HashCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (int)this.ToMethodTable()->HashCode;
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -98,7 +102,7 @@ namespace System
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal MethodTable* ToMethodTable()
+        internal unsafe MethodTable* ToMethodTable()
         {
             return (MethodTable*)_value;
         }
@@ -114,7 +118,11 @@ namespace System
         // Implementation of CORINFO_HELP_TYPEHANDLE_TO_RUNTIMETYPEHANDLE
         internal static unsafe RuntimeTypeHandle GetRuntimeTypeHandleFromMethodTable(MethodTable* pMT)
         {
-            return new RuntimeTypeHandle(pMT);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new RuntimeTypeHandle(pMT);
+            }
         }
     }
 }

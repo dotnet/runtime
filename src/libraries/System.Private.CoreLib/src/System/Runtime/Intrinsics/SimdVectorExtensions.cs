@@ -3,7 +3,7 @@
 
 namespace System.Runtime.Intrinsics
 {
-    internal static unsafe class SimdVectorExtensions
+    internal static class SimdVectorExtensions
     {
         // TODO: As<TFrom, TTo>
 
@@ -70,10 +70,14 @@ namespace System.Runtime.Intrinsics
         /// <param name="source">The vector that will be stored.</param>
         /// <param name="destination">The destination at which <paramref name="source" /> will be stored.</param>
         /// <exception cref="NotSupportedException">The type of <paramref name="source" /> (<typeparamref name="T" />) is not supported.</exception>
-        public static void Store<TVector, T>(this TVector source, T* destination)
+        public static unsafe void Store<TVector, T>(this TVector source, T* destination)
             where TVector : ISimdVector<TVector, T>
         {
-            TVector.Store(source, destination);
+            // SAFETY: To be audited
+            unsafe
+            {
+                TVector.Store(source, destination);
+            }
         }
 
         /// <summary>Stores a vector at the given aligned destination.</summary>
@@ -82,10 +86,14 @@ namespace System.Runtime.Intrinsics
         /// <param name="source">The vector that will be stored.</param>
         /// <param name="destination">The aligned destination at which <paramref name="source" /> will be stored.</param>
         /// <exception cref="NotSupportedException">The type of <paramref name="source" /> (<typeparamref name="T" />) is not supported.</exception>
-        public static void StoreAligned<TVector, T>(this TVector source, T* destination)
+        public static unsafe void StoreAligned<TVector, T>(this TVector source, T* destination)
             where TVector : ISimdVector<TVector, T>
         {
-            TVector.StoreAligned(source, destination);
+            // SAFETY: To be audited
+            unsafe
+            {
+                TVector.StoreAligned(source, destination);
+            }
         }
 
         /// <summary>Stores a vector at the given aligned destination.</summary>
@@ -95,10 +103,14 @@ namespace System.Runtime.Intrinsics
         /// <param name="destination">The aligned destination at which <paramref name="source" /> will be stored.</param>
         /// <remarks>This method may bypass the cache on certain platforms.</remarks>
         /// <exception cref="NotSupportedException">The type of <paramref name="source" /> (<typeparamref name="T" />) is not supported.</exception>
-        public static void StoreAlignedNonTemporal<TVector, T>(this TVector source, T* destination)
+        public static unsafe void StoreAlignedNonTemporal<TVector, T>(this TVector source, T* destination)
             where TVector : ISimdVector<TVector, T>
         {
-            TVector.StoreAlignedNonTemporal(source, destination);
+            // SAFETY: To be audited
+            unsafe
+            {
+                TVector.StoreAlignedNonTemporal(source, destination);
+            }
         }
 
         /// <summary>Stores a vector at the given destination.</summary>

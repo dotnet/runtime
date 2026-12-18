@@ -11,7 +11,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool OpenThreadToken(
+        internal static unsafe partial bool OpenThreadToken(
             nint ThreadHandle,
             int DesiredAccess,
             [MarshalAs(UnmanagedType.Bool)] bool OpenAsSelf,

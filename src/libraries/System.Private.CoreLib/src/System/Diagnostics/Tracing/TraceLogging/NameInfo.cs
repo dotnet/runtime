@@ -93,6 +93,7 @@ namespace System.Diagnostics.Tracing
                             eventTypes);
                         uint metadataLength = (metadata != null) ? (uint)metadata.Length : 0;
 
+                        // SAFETY: To be audited
                         unsafe
                         {
                             fixed (byte* pMetadataBlob = metadata)

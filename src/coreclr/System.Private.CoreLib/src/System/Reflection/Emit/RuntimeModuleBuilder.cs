@@ -100,40 +100,53 @@ namespace System.Reflection.Emit
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ModuleBuilder_GetTypeRef", StringMarshalling = StringMarshalling.Utf16)]
-        private static partial int GetTypeRef(QCallModule module, string strFullName, QCallModule refedModule, int tkResolution);
+        private static unsafe partial int GetTypeRef(QCallModule module, string strFullName, QCallModule refedModule, int tkResolution);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ModuleBuilder_GetMemberRef")]
-        private static partial int GetMemberRef(QCallModule module, QCallModule refedModule, int tr, int defToken);
+        private static unsafe partial int GetMemberRef(QCallModule module, QCallModule refedModule, int tr, int defToken);
 
         private int GetMemberRef(Module? refedModule, int tr, int defToken)
         {
             RuntimeModuleBuilder thisModule = this;
             RuntimeModule refedRuntimeModule = GetRuntimeModuleFromModule(refedModule);
 
-            return GetMemberRef(new QCallModule(ref thisModule), new QCallModule(ref refedRuntimeModule), tr, defToken);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetMemberRef(new QCallModule(ref thisModule), new QCallModule(ref refedRuntimeModule), tr, defToken);
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ModuleBuilder_GetMemberRefFromSignature", StringMarshalling = StringMarshalling.Utf16)]
-        private static partial int GetMemberRefFromSignature(QCallModule module, int tr, string methodName, byte[] signature, int length);
+        private static unsafe partial int GetMemberRefFromSignature(QCallModule module, int tr, string methodName, byte[] signature, int length);
 
         private int GetMemberRefFromSignature(int tr, string methodName, byte[] signature, int length)
         {
             RuntimeModuleBuilder thisModule = this;
-            return GetMemberRefFromSignature(new QCallModule(ref thisModule), tr, methodName, signature, length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetMemberRefFromSignature(new QCallModule(ref thisModule), tr, methodName, signature, length);
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ModuleBuilder_GetMemberRefOfMethodInfo")]
-        private static partial int GetMemberRefOfMethodInfo(QCallModule module, int tr, RuntimeMethodHandleInternal method);
+        private static unsafe partial int GetMemberRefOfMethodInfo(QCallModule module, int tr, RuntimeMethodHandleInternal method);
 
         private int GetMemberRefOfMethodInfo(int tr, RuntimeMethodInfo method)
         {
             Debug.Assert(method != null);
 
             RuntimeModuleBuilder thisModule = this;
-            int result = GetMemberRefOfMethodInfo(new QCallModule(ref thisModule), tr, IRuntimeMethodInfo.GetValue(method));
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = GetMemberRefOfMethodInfo(new QCallModule(ref thisModule), tr, IRuntimeMethodInfo.GetValue(method));
+            }
             GC.KeepAlive(method);
             return result;
         }
@@ -143,44 +156,57 @@ namespace System.Reflection.Emit
             Debug.Assert(method != null);
 
             RuntimeModuleBuilder thisModule = this;
-            int result = GetMemberRefOfMethodInfo(new QCallModule(ref thisModule), tr, IRuntimeMethodInfo.GetValue(method));
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = GetMemberRefOfMethodInfo(new QCallModule(ref thisModule), tr, IRuntimeMethodInfo.GetValue(method));
+            }
             GC.KeepAlive(method);
             return result;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ModuleBuilder_GetMemberRefOfFieldInfo")]
-        private static partial int GetMemberRefOfFieldInfo(QCallModule module, int tkType, QCallTypeHandle declaringType, int tkField);
+        private static unsafe partial int GetMemberRefOfFieldInfo(QCallModule module, int tkType, QCallTypeHandle declaringType, int tkField);
 
         private int GetMemberRefOfFieldInfo(int tkType, RuntimeTypeHandle declaringType, RuntimeFieldInfo runtimeField)
         {
             Debug.Assert(runtimeField != null);
 
             RuntimeModuleBuilder thisModule = this;
-            return GetMemberRefOfFieldInfo(new QCallModule(ref thisModule), tkType, new QCallTypeHandle(ref declaringType), runtimeField.MetadataToken);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetMemberRefOfFieldInfo(new QCallModule(ref thisModule), tkType, new QCallTypeHandle(ref declaringType), runtimeField.MetadataToken);
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ModuleBuilder_GetTokenFromTypeSpec")]
-        private static partial int GetTokenFromTypeSpec(QCallModule pModule, byte[] signature, int length);
+        private static unsafe partial int GetTokenFromTypeSpec(QCallModule pModule, byte[] signature, int length);
 
         private int GetTokenFromTypeSpec(byte[] signature, int length)
         {
             RuntimeModuleBuilder thisModule = this;
-            return GetTokenFromTypeSpec(new QCallModule(ref thisModule), signature, length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetTokenFromTypeSpec(new QCallModule(ref thisModule), signature, length);
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ModuleBuilder_GetArrayMethodToken", StringMarshalling = StringMarshalling.Utf16)]
-        private static partial int GetArrayMethodToken(QCallModule module, int tkTypeSpec, string methodName, byte[] signature, int sigLength);
+        private static unsafe partial int GetArrayMethodToken(QCallModule module, int tkTypeSpec, string methodName, byte[] signature, int sigLength);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ModuleBuilder_GetStringConstant", StringMarshalling = StringMarshalling.Utf16)]
-        private static partial int GetStringConstant(QCallModule module, string str, int length);
+        private static unsafe partial int GetStringConstant(QCallModule module, string str, int length);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ModuleBuilder_SetFieldRVAContent")]
-        internal static partial void SetFieldRVAContent(QCallModule module, int fdToken, byte[]? data, int length);
+        internal static unsafe partial void SetFieldRVAContent(QCallModule module, int fdToken, byte[]? data, int length);
 
         #endregion
 
@@ -227,7 +253,11 @@ namespace System.Reflection.Emit
 
             RuntimeModuleBuilder thisModule = this;
             RuntimeModule refedRuntimeModule = GetRuntimeModuleFromModule(refedModule);
-            return GetTypeRef(new QCallModule(ref thisModule), typeName, new QCallModule(ref refedRuntimeModule), tkResolution);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetTypeRef(new QCallModule(ref thisModule), typeName, new QCallModule(ref refedRuntimeModule), tkResolution);
+            }
         }
 
         public override int GetMethodMetadataToken(ConstructorInfo constructor)
@@ -1101,7 +1131,11 @@ namespace System.Reflection.Emit
                 byte[] sigBytes = SignatureHelper.GetMethodSpecSigHelper(
                     this, methodInfo.GetGenericArguments()).InternalGetSignature(out int sigLength);
                 RuntimeModuleBuilder thisModule = this;
-                tk = RuntimeTypeBuilder.DefineMethodSpec(new QCallModule(ref thisModule), tk, sigBytes, sigLength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    tk = RuntimeTypeBuilder.DefineMethodSpec(new QCallModule(ref thisModule), tk, sigBytes, sigLength);
+                }
             }
             else
             {
@@ -1151,8 +1185,12 @@ namespace System.Reflection.Emit
             int typeSpec = GetTypeTokenInternal(arrayClass);
 
             RuntimeModuleBuilder thisModule = this;
-            return GetArrayMethodToken(new QCallModule(ref thisModule),
-                typeSpec, methodName, sigBytes, length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetArrayMethodToken(new QCallModule(ref thisModule),
+                    typeSpec, methodName, sigBytes, length);
+            }
         }
 
         protected override MethodInfo GetArrayMethodCore(Type arrayClass, string methodName, CallingConventions callingConvention,
@@ -1258,7 +1296,11 @@ namespace System.Reflection.Emit
             // Returns a token representing a String constant.  If the string
             // value has already been defined, the existing token will be returned.
             RuntimeModuleBuilder thisModule = this;
-            return GetStringConstant(new QCallModule(ref thisModule), stringConstant, stringConstant.Length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetStringConstant(new QCallModule(ref thisModule), stringConstant, stringConstant.Length);
+            }
         }
 
         public override int GetSignatureMetadataToken(SignatureHelper signature)
@@ -1270,7 +1312,11 @@ namespace System.Reflection.Emit
             // Get the signature in byte form.
             byte[] sigBytes = signature.InternalGetSignature(out int sigLength);
             RuntimeModuleBuilder thisModule = this;
-            return RuntimeTypeBuilder.GetTokenFromSig(new QCallModule(ref thisModule), sigBytes, sigLength);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeTypeBuilder.GetTokenFromSig(new QCallModule(ref thisModule), sigBytes, sigLength);
+            }
         }
 
         internal int GetSignatureToken(byte[] sigBytes, int sigLength)
@@ -1281,7 +1327,11 @@ namespace System.Reflection.Emit
             Buffer.BlockCopy(sigBytes, 0, localSigBytes, 0, sigBytes.Length);
 
             RuntimeModuleBuilder thisModule = this;
-            return RuntimeTypeBuilder.GetTokenFromSig(new QCallModule(ref thisModule), localSigBytes, sigLength);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeTypeBuilder.GetTokenFromSig(new QCallModule(ref thisModule), localSigBytes, sigLength);
+            }
         }
 
         #endregion

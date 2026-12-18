@@ -53,7 +53,11 @@ namespace System
                     return CombineDocumentDirectory(".config");
 
                 case SpecialFolder.Resources:
-                    return Interop.Sys.SearchPath(NSSearchPathDirectory.NSLibraryDirectory); // older (8.2 and previous) would return String.Empty
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Sys.SearchPath(NSSearchPathDirectory.NSLibraryDirectory); // older (8.2 and previous) would return String.Empty
+                    }
 
                 case SpecialFolder.Desktop:
                 case SpecialFolder.DesktopDirectory:
@@ -81,10 +85,18 @@ namespace System
                     return CombineSearchPath(NSSearchPathDirectory.NSLibraryDirectory, "Favorites");
 
                 case SpecialFolder.ProgramFiles:
-                    return Interop.Sys.SearchPath(NSSearchPathDirectory.NSApplicationDirectory);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Sys.SearchPath(NSSearchPathDirectory.NSApplicationDirectory);
+                    }
 
                 case SpecialFolder.InternetCache:
-                    return Interop.Sys.SearchPath(NSSearchPathDirectory.NSCachesDirectory);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Sys.SearchPath(NSSearchPathDirectory.NSCachesDirectory);
+                    }
 
                 case SpecialFolder.UserProfile:
                     return GetEnvironmentVariable("HOME");
@@ -100,7 +112,12 @@ namespace System
 
             static string CombineSearchPath(NSSearchPathDirectory searchPath, string subdirectory)
             {
-                string? path = Interop.Sys.SearchPath(searchPath);
+                string? path;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    path = Interop.Sys.SearchPath(searchPath);
+                }
                 return path != null ?
                     Path.Combine(path, subdirectory) :
                     string.Empty;

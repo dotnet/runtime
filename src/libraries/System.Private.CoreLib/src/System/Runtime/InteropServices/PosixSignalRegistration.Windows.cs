@@ -22,7 +22,7 @@ namespace System.Runtime.InteropServices
         /// </summary>
         private static readonly unsafe delegate* unmanaged<int, Interop.BOOL> s_handlerRoutineAddr = &HandlerRoutine;
 
-        private static unsafe PosixSignalRegistration Register(PosixSignal signal, Action<PosixSignalContext> handler)
+        private static PosixSignalRegistration Register(PosixSignal signal, Action<PosixSignalContext> handler)
         {
             int signo = signal switch
             {
@@ -55,19 +55,27 @@ namespace System.Runtime.InteropServices
                     // User may reset registrations externally by direct calls of Free/Attach/AllocConsole.
                     // We do not know if it is currently registered or not. To prevent duplicate
                     // registration, we try unregister existing one first.
-                    if (!Interop.Kernel32.SetConsoleCtrlHandler(s_handlerRoutineAddr, Add: false))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        // Returns ERROR_INVALID_PARAMETER if it was not registered. Throw for everything else.
-                        int error = Marshal.GetLastPInvokeError();
-                        if (error != Interop.Errors.ERROR_INVALID_PARAMETER)
+                        if (!Interop.Kernel32.SetConsoleCtrlHandler(s_handlerRoutineAddr, Add: false))
                         {
-                            throw Win32Marshal.GetExceptionForWin32Error(error);
+                            // Returns ERROR_INVALID_PARAMETER if it was not registered. Throw for everything else.
+                            int error = Marshal.GetLastPInvokeError();
+                            if (error != Interop.Errors.ERROR_INVALID_PARAMETER)
+                            {
+                                throw Win32Marshal.GetExceptionForWin32Error(error);
+                            }
                         }
                     }
 
-                    if (!Interop.Kernel32.SetConsoleCtrlHandler(s_handlerRoutineAddr, Add: true))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw Win32Marshal.GetExceptionForLastWin32Error();
+                        if (!Interop.Kernel32.SetConsoleCtrlHandler(s_handlerRoutineAddr, Add: true))
+                        {
+                            throw Win32Marshal.GetExceptionForLastWin32Error();
+                        }
                     }
                 }
 

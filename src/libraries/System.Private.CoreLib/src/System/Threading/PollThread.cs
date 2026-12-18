@@ -9,7 +9,7 @@ using System.Runtime.InteropServices;
 
 namespace System.Threading
 {
-    internal sealed unsafe class PollThread
+    internal sealed class PollThread
     {
         private const int EventBufferCount =
 #if DEBUG
@@ -86,7 +86,7 @@ namespace System.Threading
         private static readonly Queue<int> s_registeredHandlesFreeList = [];
 
         private readonly IntPtr _port;
-        private readonly Interop.Sys.HandleEvent* _buffer;
+        private readonly unsafe Interop.Sys.HandleEvent* _buffer;
 
         //
         // Pool of reusable PollIOEvent objects to avoid allocating one per event.
@@ -136,8 +136,12 @@ namespace System.Threading
                 asyncContext.ContextIndex = index;
             }
 
-            error = Interop.Sys.TryChangeHandleEventRegistration(_port, socketHandle, Interop.Sys.HandleEvents.None,
-                Interop.Sys.HandleEvents.Read | Interop.Sys.HandleEvents.Write, asyncContext.ContextIndex);
+            // SAFETY: To be audited
+            unsafe
+            {
+                error = Interop.Sys.TryChangeHandleEventRegistration(_port, socketHandle, Interop.Sys.HandleEvents.None,
+                    Interop.Sys.HandleEvents.Read | Interop.Sys.HandleEvents.Write, asyncContext.ContextIndex);
+            }
             if (error == Interop.Error.SUCCESS)
             {
                 return true;
@@ -172,19 +176,27 @@ namespace System.Threading
                 Interop.Error err;
                 fixed (IntPtr* portPtr = &_port)
                 {
-                    err = Interop.Sys.CreateHandleEventPort(portPtr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        err = Interop.Sys.CreateHandleEventPort(portPtr);
+                    }
                     if (err != Interop.Error.SUCCESS)
                     {
                         throw new InvalidOperationException($"Unexpected error: {err}");
                     }
                 }
 
-                fixed (Interop.Sys.HandleEvent** bufferPtr = &_buffer)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    err = Interop.Sys.CreateHandleEventBuffer(EventBufferCount, bufferPtr);
-                    if (err != Interop.Error.SUCCESS)
+                    fixed (Interop.Sys.HandleEvent** bufferPtr = &_buffer)
                     {
-                        throw new InvalidOperationException($"Unexpected error: {err}");
+                        err = Interop.Sys.CreateHandleEventBuffer(EventBufferCount, bufferPtr);
+                        if (err != Interop.Error.SUCCESS)
+                        {
+                            throw new InvalidOperationException($"Unexpected error: {err}");
+                        }
                     }
                 }
 
@@ -209,7 +221,12 @@ namespace System.Threading
                 while (true)
                 {
                     int numEvents = EventBufferCount;
-                    Interop.Error err = Interop.Sys.WaitForHandleEvents(_port, _buffer, &numEvents);
+                    Interop.Error err;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        err = Interop.Sys.WaitForHandleEvents(_port, _buffer, &numEvents);
+                    }
                     if (err != Interop.Error.SUCCESS)
                     {
                         throw new InvalidOperationException($"Unexpected error: {err}");
@@ -243,30 +260,34 @@ namespace System.Threading
             PollIOEvent[] asyncEvents = _asyncEvents;
             int count = 0;
 
-            foreach (var handleEvent in new ReadOnlySpan<Interop.Sys.HandleEvent>(_buffer, numEvents))
+            // SAFETY: To be audited
+            unsafe
             {
-                Debug.Assert((uint)handleEvent.Data < (uint)s_registeredHandles.Length);
-
-                // The context may be null if the handle was unregistered right before the event was processed.
-                // The slot in s_registeredHandles may have been reused by a different context, in which case the
-                // incorrect handle will notice that no information is available yet and harmlessly retry, waiting for new events.
-                UnixHandleAsyncContext? asyncContext = s_registeredHandles[(uint)handleEvent.Data];
-
-                if (asyncContext is not null)
+                foreach (var handleEvent in new ReadOnlySpan<Interop.Sys.HandleEvent>(_buffer, numEvents))
                 {
-                    if (asyncContext.InlineCompletions)
-                    {
-                        asyncContext.HandleEventsInline(handleEvent.Events);
-                    }
-                    else
-                    {
-                        Interop.Sys.HandleEvents events = asyncContext.ProcessInlineSpeculatively(handleEvent.Events);
+                    Debug.Assert((uint)handleEvent.Data < (uint)s_registeredHandles.Length);
 
-                        if (events != Interop.Sys.HandleEvents.None)
+                    // The context may be null if the handle was unregistered right before the event was processed.
+                    // The slot in s_registeredHandles may have been reused by a different context, in which case the
+                    // incorrect handle will notice that no information is available yet and harmlessly retry, waiting for new events.
+                    UnixHandleAsyncContext? asyncContext = s_registeredHandles[(uint)handleEvent.Data];
+
+                    if (asyncContext is not null)
+                    {
+                        if (asyncContext.InlineCompletions)
                         {
-                            PollIOEvent newEvent = RentEvent();
-                            newEvent.With(asyncContext, events);
-                            asyncEvents[count++] = newEvent;
+                            asyncContext.HandleEventsInline(handleEvent.Events);
+                        }
+                        else
+                        {
+                            Interop.Sys.HandleEvents events = asyncContext.ProcessInlineSpeculatively(handleEvent.Events);
+
+                            if (events != Interop.Sys.HandleEvents.None)
+                            {
+                                PollIOEvent newEvent = RentEvent();
+                                newEvent.With(asyncContext, events);
+                                asyncEvents[count++] = newEvent;
+                            }
                         }
                     }
                 }
@@ -293,13 +314,21 @@ namespace System.Threading
 
         private void FreeNativeResources()
         {
-            if (_buffer != null)
+            // SAFETY: To be audited
+            unsafe
             {
-                Interop.Sys.FreeHandleEventBuffer(_buffer);
+                if (_buffer != null)
+                {
+                    Interop.Sys.FreeHandleEventBuffer(_buffer);
+                }
             }
             if (_port != (IntPtr)(-1))
             {
-                Interop.Sys.CloseHandleEventPort(_port);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.CloseHandleEventPort(_port);
+                }
             }
         }
 

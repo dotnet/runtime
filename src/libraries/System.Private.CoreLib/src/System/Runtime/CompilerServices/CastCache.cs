@@ -16,7 +16,7 @@ namespace System.Runtime.CompilerServices
         MaybeCast = 2
     }
 
-    internal unsafe struct CastCache
+    internal struct CastCache
     {
         private const int VERSION_NUM_SIZE = 29;
         private const uint VERSION_NUM_MASK = (1 << VERSION_NUM_SIZE) - 1;
@@ -261,35 +261,103 @@ namespace System.Runtime.CompilerServices
         internal void TrySet(nuint source, nuint target, bool result)
         {
             int bucket;
-            ref int tableData = ref *(int*)0;
-
-            do
+            // SAFETY: To be audited
+            unsafe
             {
+                ref int tableData = ref *(int*)0;
+
+                do
+                {
+                    tableData = ref TableData(_table);
+                    if (IsSentinel(ref tableData))
+                    {
+                        // the sentinel table is used to indicate that
+                        // we did not allocate a real table yet or have flushed it.
+                        // try replacing the table, but do not insert anything.
+                        MaybeReplaceCacheWithLarger(_lastFlushSize);
+                        return;
+                    }
+
+                    bucket = KeyToBucket(ref tableData, source, target);
+                    int index = bucket;
+                    ref CastCacheEntry pEntry = ref Element(ref tableData, index);
+
+                    for (int i = 0; i < BUCKET_SIZE;)
+                    {
+                        // claim the entry if unused or is more distant than us from its origin.
+                        // Note - someone familiar with Robin Hood hashing will notice that
+                        //        we do the opposite - we are "robbing the poor".
+                        //        Robin Hood strategy improves average lookup in a lossles dictionary by reducing
+                        //        outliers via giving preference to more distant entries.
+                        //        What we have here is a lossy cache with outliers bounded by the bucket size.
+                        //        We improve average lookup by giving preference to the "richer" entries.
+                        //        If we used Robin Hood strategy we could eventually end up with all
+                        //        entries in the table being maximally "poor".
+
+                        uint version = pEntry._version;
+
+                        // mask the lower version bit to make it even.
+                        // This way we will detect both if version is changing (odd) or has changed (even, but different).
+                        version &= unchecked((uint)~1);
+
+                        if ((version & VERSION_NUM_MASK) >= (VERSION_NUM_MASK - 2))
+                        {
+                            // If exactly VERSION_NUM_MASK updates happens between here and publishing, we may not recognize a race.
+                            // It is extremely unlikely, but to not worry about the possibility, lets not allow version to go this high and just get a new cache.
+                            // This will not happen often.
+                            FlushCurrentCache();
+                            return;
+                        }
+
+                        if (version == 0 || (version >> VERSION_NUM_SIZE) > i)
+                        {
+                            uint newVersion = ((uint)i << VERSION_NUM_SIZE) + (version & VERSION_NUM_MASK) + 1;
+                            uint versionOrig = Interlocked.CompareExchange(ref pEntry._version, newVersion, version);
+                            if (versionOrig == version)
+                            {
+                                pEntry.SetEntry(source, target, result);
+
+                                // entry is in inconsistent state and cannot be read or written to until we
+                                // update the version, which is the last thing we do here
+                                Volatile.Write(ref pEntry._version, newVersion + 1);
+                                return;
+                            }
+                            // someone snatched the entry. try the next one in the bucket.
+                        }
+
+                        if (pEntry._source == source && ((pEntry._targetAndResult ^ target) <= 1))
+                        {
+                            // looks like we already have an entry for this.
+                            // duplicate entries are harmless, but a bit of a waste.
+                            return;
+                        }
+
+                        // quadratic reprobe
+                        i++;
+                        index += i;
+                        pEntry = ref Element(ref tableData, index & TableMask(ref tableData));
+                    }
+
+                    // bucket is full.
+                } while (TryGrow(ref tableData));
+
+                // reread tableData after TryGrow.
                 tableData = ref TableData(_table);
+
                 if (IsSentinel(ref tableData))
                 {
-                    // the sentinel table is used to indicate that
-                    // we did not allocate a real table yet or have flushed it.
-                    // try replacing the table, but do not insert anything.
-                    MaybeReplaceCacheWithLarger(_lastFlushSize);
+                    // do not insert into a sentinel.
                     return;
                 }
 
-                bucket = KeyToBucket(ref tableData, source, target);
-                int index = bucket;
-                ref CastCacheEntry pEntry = ref Element(ref tableData, index);
+                // pick a victim somewhat randomly within a bucket
+                // NB: ++ is not interlocked. We are ok if we lose counts here. It is just a number that changes.
+                uint victimDistance = VictimCounter(ref tableData)++ & (BUCKET_SIZE - 1);
+                // position the victim in a quadratic reprobe bucket
+                uint victim = (victimDistance * victimDistance + victimDistance) / 2;
 
-                for (int i = 0; i < BUCKET_SIZE;)
                 {
-                    // claim the entry if unused or is more distant than us from its origin.
-                    // Note - someone familiar with Robin Hood hashing will notice that
-                    //        we do the opposite - we are "robbing the poor".
-                    //        Robin Hood strategy improves average lookup in a lossles dictionary by reducing
-                    //        outliers via giving preference to more distant entries.
-                    //        What we have here is a lossy cache with outliers bounded by the bucket size.
-                    //        We improve average lookup by giving preference to the "richer" entries.
-                    //        If we used Robin Hood strategy we could eventually end up with all
-                    //        entries in the table being maximally "poor".
+                    ref CastCacheEntry pEntry = ref Element(ref tableData, (bucket + (int)victim) & TableMask(ref tableData));
 
                     uint version = pEntry._version;
 
@@ -306,78 +374,14 @@ namespace System.Runtime.CompilerServices
                         return;
                     }
 
-                    if (version == 0 || (version >> VERSION_NUM_SIZE) > i)
+                    uint newVersion = (victimDistance << VERSION_NUM_SIZE) + (version & VERSION_NUM_MASK) + 1;
+                    uint versionOrig = Interlocked.CompareExchange(ref pEntry._version, newVersion, version);
+
+                    if (versionOrig == version)
                     {
-                        uint newVersion = ((uint)i << VERSION_NUM_SIZE) + (version & VERSION_NUM_MASK) + 1;
-                        uint versionOrig = Interlocked.CompareExchange(ref pEntry._version, newVersion, version);
-                        if (versionOrig == version)
-                        {
-                            pEntry.SetEntry(source, target, result);
-
-                            // entry is in inconsistent state and cannot be read or written to until we
-                            // update the version, which is the last thing we do here
-                            Volatile.Write(ref pEntry._version, newVersion + 1);
-                            return;
-                        }
-                        // someone snatched the entry. try the next one in the bucket.
+                        pEntry.SetEntry(source, target, result);
+                        Volatile.Write(ref pEntry._version, newVersion + 1);
                     }
-
-                    if (pEntry._source == source && ((pEntry._targetAndResult ^ target) <= 1))
-                    {
-                        // looks like we already have an entry for this.
-                        // duplicate entries are harmless, but a bit of a waste.
-                        return;
-                    }
-
-                    // quadratic reprobe
-                    i++;
-                    index += i;
-                    pEntry = ref Element(ref tableData, index & TableMask(ref tableData));
-                }
-
-                // bucket is full.
-            } while (TryGrow(ref tableData));
-
-            // reread tableData after TryGrow.
-            tableData = ref TableData(_table);
-
-            if (IsSentinel(ref tableData))
-            {
-                // do not insert into a sentinel.
-                return;
-            }
-
-            // pick a victim somewhat randomly within a bucket
-            // NB: ++ is not interlocked. We are ok if we lose counts here. It is just a number that changes.
-            uint victimDistance = VictimCounter(ref tableData)++ & (BUCKET_SIZE - 1);
-            // position the victim in a quadratic reprobe bucket
-            uint victim = (victimDistance * victimDistance + victimDistance) / 2;
-
-            {
-                ref CastCacheEntry pEntry = ref Element(ref tableData, (bucket + (int)victim) & TableMask(ref tableData));
-
-                uint version = pEntry._version;
-
-                // mask the lower version bit to make it even.
-                // This way we will detect both if version is changing (odd) or has changed (even, but different).
-                version &= unchecked((uint)~1);
-
-                if ((version & VERSION_NUM_MASK) >= (VERSION_NUM_MASK - 2))
-                {
-                    // If exactly VERSION_NUM_MASK updates happens between here and publishing, we may not recognize a race.
-                    // It is extremely unlikely, but to not worry about the possibility, lets not allow version to go this high and just get a new cache.
-                    // This will not happen often.
-                    FlushCurrentCache();
-                    return;
-                }
-
-                uint newVersion = (victimDistance << VERSION_NUM_SIZE) + (version & VERSION_NUM_MASK) + 1;
-                uint versionOrig = Interlocked.CompareExchange(ref pEntry._version, newVersion, version);
-
-                if (versionOrig == version)
-                {
-                    pEntry.SetEntry(source, target, result);
-                    Volatile.Write(ref pEntry._version, newVersion + 1);
                 }
             }
         }

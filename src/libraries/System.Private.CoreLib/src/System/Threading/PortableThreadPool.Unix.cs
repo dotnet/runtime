@@ -14,8 +14,17 @@ namespace System.Threading
         {
             private Interop.Sys.ProcessCpuInformation _cpuInfo;
 
-            public double CurrentUtilization =>
-                Interop.Sys.GetCpuUtilization(ref _cpuInfo) / Environment.ProcessorCount;
+            public double CurrentUtilization
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Sys.GetCpuUtilization(ref _cpuInfo) / Environment.ProcessorCount;
+                    }
+                }
+            }
         }
     }
 }

@@ -12,26 +12,44 @@ namespace System.Reflection
         private IntrinsicInvokeHelper.InvokeState _invokeState;
         private InvokerEmitUtil.InvokeFunc_Debugger? _invokeFunc_Debugger;
 
-        internal unsafe MethodBaseInvoker(RuntimeMethodInfo method) : this(method, method.Signature.Arguments)
+        internal MethodBaseInvoker(RuntimeMethodInfo method) : this(method, method.Signature.Arguments)
         {
             _invocationFlags = method.ComputeAndUpdateInvocationFlags();
-            _invokeFunc_RefArgs = InvokeWithSharedThunk;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _invokeFunc_RefArgs = InvokeWithSharedThunk;
+            }
         }
 
-        internal unsafe MethodBaseInvoker(RuntimeConstructorInfo constructor) : this(constructor, constructor.Signature.Arguments)
+        internal MethodBaseInvoker(RuntimeConstructorInfo constructor) : this(constructor, constructor.Signature.Arguments)
         {
             _invocationFlags = constructor.ComputeAndUpdateInvocationFlags();
-            _invokeFunc_RefArgs = InvokeWithSharedThunk;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _invokeFunc_RefArgs = InvokeWithSharedThunk;
+            }
         }
 
-        internal unsafe MethodBaseInvoker(DynamicMethod method, Signature signature) : this(method, signature.Arguments)
+        internal MethodBaseInvoker(DynamicMethod method, Signature signature) : this(method, signature.Arguments)
         {
-            _invokeFunc_RefArgs = InvokeWithSharedThunk;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _invokeFunc_RefArgs = InvokeWithSharedThunk;
+            }
         }
 
-        private unsafe object? InvokeWithSharedThunk(object? obj, IntPtr* args) =>
-            IntrinsicInvokeHelper.Invoke(ref _invokeState, ref _strategy, ref _invokeFunc_RefArgs,
-                _method, _argTypes, obj, args, backwardsCompat: true);
+        private unsafe object? InvokeWithSharedThunk(object? obj, IntPtr* args)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return IntrinsicInvokeHelper.Invoke(ref _invokeState, ref _strategy, ref _invokeFunc_RefArgs,
+                    _method, _argTypes, obj, args, backwardsCompat: true);
+            }
+        }
 
         internal unsafe object? InvokeDirectByRef(object? obj, IntPtr* args)
         {

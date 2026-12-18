@@ -300,7 +300,7 @@ namespace System.IO
             Flush(true, true);
         }
 
-        private unsafe void Flush(bool flushStream, bool flushEncoder)
+        private void Flush(bool flushStream, bool flushEncoder)
         {
             // flushEncoder should be true at the end of the file and if
             // the user explicitly calls Flush (though not if AutoFlush is true).
@@ -511,7 +511,7 @@ namespace System.IO
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private unsafe void WriteSpan(ReadOnlySpan<char> buffer, bool appendNewLine)
+        private void WriteSpan(ReadOnlySpan<char> buffer, bool appendNewLine)
         {
             CheckAsyncTaskInProgress();
 
@@ -553,7 +553,11 @@ namespace System.IO
                         int n = Math.Min(charBuffer.Length - dstPos, count);
                         int bytesToCopy = n * sizeof(char);
 
-                        Buffer.MemoryCopy(srcPtr, dstPtr + dstPos, bytesToCopy, bytesToCopy);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Buffer.MemoryCopy(srcPtr, dstPtr + dstPos, bytesToCopy, bytesToCopy);
+                        }
 
                         _charPos += n;
                         dstPos += n;
@@ -613,7 +617,7 @@ namespace System.IO
             }
         }
 
-        private unsafe void WriteFormatHelper(string format, ReadOnlySpan<object?> args, bool appendNewLine)
+        private void WriteFormatHelper(string format, ReadOnlySpan<object?> args, bool appendNewLine)
         {
             int estimatedLength = checked((format?.Length ?? 0) + args.Length * 8);
             var vsb = (uint)estimatedLength <= 256 ?

@@ -34,16 +34,34 @@ namespace System
         // to assign blame for crashes.  Don't mess with this, such as by making it call
         // another managed helper method, unless you consult with some CLR Watson experts.
         [DoesNotReturn]
-        public static void FailFast(string? message) =>
-            RuntimeExceptionHelpers.FailFast(message);
+        public static void FailFast(string? message)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                RuntimeExceptionHelpers.FailFast(message);
+            }
+        }
 
         [DoesNotReturn]
-        public static void FailFast(string? message, Exception? exception) =>
-            RuntimeExceptionHelpers.FailFast(message, exception);
+        public static void FailFast(string? message, Exception? exception)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                RuntimeExceptionHelpers.FailFast(message, exception);
+            }
+        }
 
         // Used by System.Diagnostics.Debug.Assert/Fail
-        internal static void FailFast(string? message, Exception? exception, string errorSource) =>
-            RuntimeExceptionHelpers.FailFast(message, exception, errorSource: errorSource, reason: RhFailFastReason.AssertionFailure);
+        internal static void FailFast(string? message, Exception? exception, string errorSource)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                RuntimeExceptionHelpers.FailFast(message, exception, errorSource: errorSource, reason: RhFailFastReason.AssertionFailure);
+            }
+        }
 
         // SAFETY: Reads configuration set during runtime initialization.
         [MethodImpl(MethodImplOptions.InternalCall)]

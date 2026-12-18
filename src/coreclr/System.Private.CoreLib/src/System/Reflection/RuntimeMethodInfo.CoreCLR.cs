@@ -57,7 +57,11 @@ namespace System.Reflection
             RuntimeTypeCache reflectedTypeCache, MethodAttributes methodAttributes, BindingFlags bindingFlags, object? keepalive)
         {
             Debug.Assert(!handle.IsNullHandle());
-            Debug.Assert(methodAttributes == RuntimeMethodHandle.GetAttributes(handle));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(methodAttributes == RuntimeMethodHandle.GetAttributes(handle));
+            }
 
             m_bindingFlags = bindingFlags;
             m_declaringType = declaringType;
@@ -77,8 +81,17 @@ namespace System.Reflection
         private ParameterInfo FetchReturnParameter() =>
             m_returnParameter ??= RuntimeParameterInfo.GetReturnParameter(this, this, Signature);
 
-        private bool IsDisallowedAsyncHelper =>
-            RuntimeMethodHandle.IsAsyncMethod(new RuntimeMethodHandleInternal(m_handle));
+        private bool IsDisallowedAsyncHelper
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return RuntimeMethodHandle.IsAsyncMethod(new RuntimeMethodHandleInternal(m_handle));
+                }
+            }
+        }
         #endregion
 
         #region Internal Members
@@ -116,8 +129,12 @@ namespace System.Reflection
 
             int slot = RuntimeMethodHandle.GetSlot(this);
 
-            if (RuntimeTypeHandle.GetNumVirtuals(parent) <= slot)
-                return null;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (RuntimeTypeHandle.GetNumVirtuals(parent) <= slot)
+                    return null;
+            }
 
             return (RuntimeMethodInfo?)RuntimeType.GetMethodBase(parent, RuntimeTypeHandle.GetMethodAt(parent, slot));
         }
@@ -259,7 +276,11 @@ namespace System.Reflection
 
         public override MethodImplAttributes GetMethodImplementationFlags()
         {
-            return RuntimeMethodHandle.GetImplAttributes(this);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeMethodHandle.GetImplAttributes(this);
+            }
         }
 
         public override RuntimeMethodHandle MethodHandle => new RuntimeMethodHandle(this);
@@ -325,7 +346,12 @@ namespace System.Reflection
                 if (ReflectedTypeInternal.IsCollectible)
                     return true;
 
-                bool isCollectible = RuntimeMethodHandle.IsCollectible(new RuntimeMethodHandleInternal(m_handle));
+                bool isCollectible;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    isCollectible = RuntimeMethodHandle.IsCollectible(new RuntimeMethodHandleInternal(m_handle));
+                }
                 GC.KeepAlive(this); // We directly pass the native handle above - make sure this object stays alive for the call
                 return isCollectible;
             }
@@ -343,7 +369,12 @@ namespace System.Reflection
 
             do
             {
-                int cVtblSlots = RuntimeTypeHandle.GetNumVirtuals(declaringType);
+                int cVtblSlots;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    cVtblSlots = RuntimeTypeHandle.GetNumVirtuals(declaringType);
+                }
 
                 if (cVtblSlots <= slot)
                     break;

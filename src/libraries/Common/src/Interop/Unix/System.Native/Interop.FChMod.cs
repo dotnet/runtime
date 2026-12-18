@@ -10,6 +10,6 @@ internal static partial class Interop
     internal static partial class Sys
     {
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_FChMod", SetLastError = true)]
-        internal static partial int FChMod(SafeFileHandle fd, int mode);
+        internal static unsafe partial int FChMod(SafeFileHandle fd, int mode);
     }
 }

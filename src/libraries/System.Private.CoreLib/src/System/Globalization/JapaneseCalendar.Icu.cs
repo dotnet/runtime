@@ -24,12 +24,16 @@ namespace System.Globalization
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
             if (GlobalizationMode.Hybrid)
             {
-                eraNames = Interop.Globalization.GetCalendarInfoNative("ja-JP", CalendarId.JAPAN, CalendarDataType.EraNames).Split("||");
-                if (eraNames.Length == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return null;
+                    eraNames = Interop.Globalization.GetCalendarInfoNative("ja-JP", CalendarId.JAPAN, CalendarDataType.EraNames).Split("||");
+                    if (eraNames.Length == 0)
+                    {
+                        return null;
+                    }
+                    latestEra = Interop.Globalization.GetLatestJapaneseEraNative();
                 }
-                latestEra = Interop.Globalization.GetLatestJapaneseEraNative();
             }
             else
             {
@@ -37,14 +41,22 @@ namespace System.Globalization
                 {
                     return null;
                 }
-                latestEra = Interop.Globalization.GetLatestJapaneseEra();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    latestEra = Interop.Globalization.GetLatestJapaneseEra();
+                }
             }
 #else
             if (!CalendarData.EnumCalendarInfo("ja-JP", CalendarId.JAPAN, CalendarDataType.EraNames, out eraNames))
             {
                 return null;
             }
-            latestEra = Interop.Globalization.GetLatestJapaneseEra();
+            // SAFETY: To be audited
+            unsafe
+            {
+                latestEra = Interop.Globalization.GetLatestJapaneseEra();
+            }
 #endif
 
             List<EraInfo> eras = new List<EraInfo>();
@@ -87,7 +99,12 @@ namespace System.Globalization
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
             if (GlobalizationMode.Hybrid)
             {
-                var abbrevEraNames = Interop.Globalization.GetCalendarInfoNative("ja", CalendarId.JAPAN, CalendarDataType.AbbrevEraNames);
+                string? abbrevEraNames;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    abbrevEraNames = Interop.Globalization.GetCalendarInfoNative("ja", CalendarId.JAPAN, CalendarDataType.AbbrevEraNames);
+                }
                 if (abbrevEraNames == null)
                 {
                     // Failed to get English names. fallback to hardcoded data.
@@ -162,11 +179,27 @@ namespace System.Globalization
             bool result;
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
             if (GlobalizationMode.Hybrid)
-                result = Interop.Globalization.GetJapaneseEraStartDateNative(era, out startYear, out startMonth, out startDay);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Globalization.GetJapaneseEraStartDateNative(era, out startYear, out startMonth, out startDay);
+                }
+            }
             else
-                result = Interop.Globalization.GetJapaneseEraStartDate(era, out startYear, out startMonth, out startDay);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Globalization.GetJapaneseEraStartDate(era, out startYear, out startMonth, out startDay);
+                }
+            }
 #else
-            result = Interop.Globalization.GetJapaneseEraStartDate(era, out startYear, out startMonth, out startDay);
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Globalization.GetJapaneseEraStartDate(era, out startYear, out startMonth, out startDay);
+            }
 #endif
             if (result)
             {

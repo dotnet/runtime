@@ -13,7 +13,11 @@ namespace System.Diagnostics
         /// </summary>
         public static IntPtr GetNativeImageBase(this StackFrame stackFrame)
         {
-            return RuntimeImports.RhGetOSModuleFromPointer(stackFrame.GetNativeIPAddress());
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeImports.RhGetOSModuleFromPointer(stackFrame.GetNativeIPAddress());
+            }
         }
 
         /// <summary>

@@ -23,6 +23,6 @@ internal static partial class Interop
         internal static unsafe partial Error GetWasiSocketDescriptor(IntPtr socket, IntPtr* entry, int* socketType);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_WasiSubscribeSocketPollable")]
-        internal static partial int WasiSubscribeSocketPollable(int kind, int handle);
+        internal static unsafe partial int WasiSubscribeSocketPollable(int kind, int handle);
     }
 }

@@ -18,7 +18,7 @@ namespace System.Threading
         // To protect against degenerate cases we will cap the per-iteration wait to 2.2–4.4 microseconds.
         private const uint MaxExponentialBackoffBits = 7;
 
-        internal static unsafe int Exponential(uint attempt)
+        internal static int Exponential(uint attempt)
         {
             if (attempt > 0)
             {

@@ -478,7 +478,7 @@ namespace System
         ///   The method uses <see cref="Next(int)" /> to select items randomly from <paramref name="choices" />
         ///   by index and populate <paramref name="destination" />.
         /// </remarks>
-        public unsafe void GetItems<T>(ReadOnlySpan<T> choices, Span<T> destination)
+        public void GetItems<T>(ReadOnlySpan<T> choices, Span<T> destination)
         {
             if (choices.IsEmpty)
             {

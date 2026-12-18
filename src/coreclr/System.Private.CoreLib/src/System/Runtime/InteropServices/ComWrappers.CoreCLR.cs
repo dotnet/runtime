@@ -21,15 +21,25 @@ namespace System.Runtime.InteropServices
         /// <param name="fpAddRef">Function pointer to AddRef.</param>
         /// <param name="fpRelease">Function pointer to Release.</param>
         public static void GetIUnknownImpl(out IntPtr fpQueryInterface, out IntPtr fpAddRef, out IntPtr fpRelease)
-            => GetIUnknownImplInternal(out fpQueryInterface, out fpAddRef, out fpRelease);
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetIUnknownImplInternal(out fpQueryInterface, out fpAddRef, out fpRelease);
+            }
+        }
 
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ComWrappers_GetIUnknownImpl")]
         [SuppressGCTransition]
-        private static partial void GetIUnknownImplInternal(out IntPtr fpQueryInterface, out IntPtr fpAddRef, out IntPtr fpRelease);
+        private static unsafe partial void GetIUnknownImplInternal(out IntPtr fpQueryInterface, out IntPtr fpAddRef, out IntPtr fpRelease);
 
         internal static unsafe void GetUntrackedIUnknownImpl(out delegate* unmanaged[MemberFunction]<IntPtr, uint> fpAddRef, out delegate* unmanaged[MemberFunction]<IntPtr, uint> fpRelease)
         {
-            fpAddRef = fpRelease = GetUntrackedAddRefRelease();
+            // SAFETY: To be audited
+            unsafe
+            {
+                fpAddRef = fpRelease = GetUntrackedAddRefRelease();
+            }
         }
 
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ComWrappers_GetUntrackedAddRefRelease")]
@@ -40,18 +50,26 @@ namespace System.Runtime.InteropServices
         internal static IntPtr TaggedImplVftblPtr { get; } = CreateTaggedImplVftbl();
         internal static IntPtr DefaultIReferenceTrackerTargetVftblPtr { get; } = CreateDefaultIReferenceTrackerTargetVftbl();
 
-        private static unsafe IntPtr CreateDefaultIUnknownVftbl()
+        private static IntPtr CreateDefaultIUnknownVftbl()
         {
             IntPtr* vftbl = (IntPtr*)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(ComWrappers), 3 * sizeof(IntPtr));
-            GetIUnknownImpl(out vftbl[0], out vftbl[1], out vftbl[2]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetIUnknownImpl(out vftbl[0], out vftbl[1], out vftbl[2]);
+            }
             return (IntPtr)vftbl;
         }
 
-        private static unsafe IntPtr CreateTaggedImplVftbl()
+        private static IntPtr CreateTaggedImplVftbl()
         {
             IntPtr* vftbl = (IntPtr*)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(ComWrappers), 4 * sizeof(IntPtr));
-            GetIUnknownImpl(out vftbl[0], out vftbl[1], out vftbl[2]);
-            vftbl[3] = GetTaggedImplCurrentVersion();
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetIUnknownImpl(out vftbl[0], out vftbl[1], out vftbl[2]);
+                vftbl[3] = GetTaggedImplCurrentVersion();
+            }
             return (IntPtr)vftbl;
         }
 
@@ -71,11 +89,19 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                return CallICustomQueryInterface(*pHolder, ref *pIid, out *ppObject);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return CallICustomQueryInterface(*pHolder, ref *pIid, out *ppObject);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
                 return -1; // See TryInvokeICustomQueryInterfaceResult.FailedToInvoke
             }
         }
@@ -104,11 +130,19 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                *pResult = GetOrCreateComInterfaceForObjectWithGlobalMarshallingInstance(*pObj);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = GetOrCreateComInterfaceForObjectWithGlobalMarshallingInstance(*pObj);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -136,35 +170,53 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                *pResult = GetOrCreateObjectForComInstanceWithGlobalMarshallingInstance(comObject, (CreateObjectFlags)flags);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = GetOrCreateObjectForComInstanceWithGlobalMarshallingInstance(comObject, (CreateObjectFlags)flags);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ComWrappers_GetIReferenceTrackerTargetVftbl")]
         [SuppressGCTransition]
-        private static partial IntPtr GetDefaultIReferenceTrackerTargetVftbl();
+        private static unsafe partial IntPtr GetDefaultIReferenceTrackerTargetVftbl();
 
         private static IntPtr CreateDefaultIReferenceTrackerTargetVftbl()
-            => GetDefaultIReferenceTrackerTargetVftbl();
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetDefaultIReferenceTrackerTargetVftbl();
+            }
+        }
 
         private static IntPtr GetTaggedImplCurrentVersion()
         {
-            return GetTaggedImpl();
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetTaggedImpl();
+            }
         }
 
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ComWrappers_GetTaggedImpl")]
         [SuppressGCTransition]
-        private static partial IntPtr GetTaggedImpl();
+        private static unsafe partial IntPtr GetTaggedImpl();
 
         internal sealed partial class ManagedObjectWrapperHolder
         {
             [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
             [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ComWrappers_RegisterIsRootedCallback")]
-            private static partial void RegisterIsRootedCallback();
+            private static unsafe partial void RegisterIsRootedCallback();
         }
     }
 }

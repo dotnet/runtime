@@ -56,7 +56,7 @@ namespace System.Threading
             RegisterThreadExitCallback();
         }
 
-        static unsafe partial void RegisterThreadExitCallback();
+        static partial void RegisterThreadExitCallback();
 
         static partial void IncrementRunningForeground();
 
@@ -198,7 +198,11 @@ namespace System.Threading
             {
                 return;
             }
-            SetCurrentThreadName(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                SetCurrentThreadName(value);
+            }
         }
 
 #if TARGET_WINDOWS
@@ -206,7 +210,7 @@ namespace System.Threading
 #else
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "Thread_SetCurrentThreadName", StringMarshalling = StringMarshalling.Utf8)]
 #endif
-        private static partial void SetCurrentThreadName(string name);
+        private static unsafe partial void SetCurrentThreadName(string name);
 
         public ThreadPriority Priority
         {

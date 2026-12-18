@@ -13,11 +13,11 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Crypt32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool CryptProtectMemory(SafeBuffer pData, uint cbData, uint dwFlags);
+        internal static unsafe partial bool CryptProtectMemory(SafeBuffer pData, uint cbData, uint dwFlags);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Crypt32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool CryptUnprotectMemory(SafeBuffer pData, uint cbData, uint dwFlags);
+        internal static unsafe partial bool CryptUnprotectMemory(SafeBuffer pData, uint cbData, uint dwFlags);
     }
 }

@@ -27,14 +27,18 @@ internal enum TypeDefOrRefOrSpecTag : byte
 #if SYSTEM_PRIVATE_CORELIB
 [CLSCompliant(false)]
 #endif
-public readonly unsafe struct SigPointer
+public readonly struct SigPointer
 {
-    internal readonly byte* _ptr;
+    internal readonly unsafe byte* _ptr;
     internal readonly uint _len;
 
-    internal SigPointer(byte* ptr, uint len)
+    internal unsafe SigPointer(byte* ptr, uint len)
     {
-        _ptr = ptr;
+        // SAFETY: To be audited
+        unsafe
+        {
+            _ptr = ptr;
+        }
         _len = len;
     }
 }
@@ -154,9 +158,13 @@ public readonly partial struct ByteCollection
 {
     // NativeFormat metadata is always backed by unmanaged memory that doesn't move, so a blob can be addressed
     // directly, like CoreCLR's PCCOR_SIGNATURE.
-    internal unsafe SigPointer GetSigPointer()
+    internal SigPointer GetSigPointer()
     {
         ReadOnlySpan<byte> bytes = AsSpan();
-        return new SigPointer((byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(bytes)), (uint)bytes.Length);
+        // SAFETY: To be audited
+        unsafe
+        {
+            return new SigPointer((byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(bytes)), (uint)bytes.Length);
+        }
     }
 }

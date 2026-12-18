@@ -17,13 +17,20 @@ namespace System.Threading
 
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Thread_SpinWait")]
         [SuppressGCTransition]
-        internal static partial void SpinWaitInternal(int iterations);
+        internal static unsafe partial void SpinWaitInternal(int iterations);
 
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Thread_SpinWait")]
-        private static partial void LongSpinWaitInternal(int iterations);
+        private static unsafe partial void LongSpinWaitInternal(int iterations);
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static void LongSpinWait(int iterations) => LongSpinWaitInternal(iterations);
+        private static void LongSpinWait(int iterations)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                LongSpinWaitInternal(iterations);
+            }
+        }
 
         /// <summary>
         /// Wait for a length of time proportional to 'iterations'. Each iteration should
@@ -36,7 +43,11 @@ namespace System.Threading
 
             if (iterations < SpinWaitCoopThreshold)
             {
-                SpinWaitInternal(iterations);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SpinWaitInternal(iterations);
+                }
             }
             else
             {

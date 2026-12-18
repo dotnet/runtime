@@ -24,14 +24,38 @@ namespace System
             }
         }
 
-        public static string UserName => Interop.Sys.GetUserNameFromPasswd(Interop.Sys.GetEUid());
+        public static string UserName
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Sys.GetUserNameFromPasswd(Interop.Sys.GetEUid());
+                }
+            }
+        }
 
-        private static bool IsPrivilegedProcessCore() => Interop.Sys.GetEUid() == 0;
+        private static bool IsPrivilegedProcessCore()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Sys.GetEUid() == 0;
+            }
+        }
 
         [MethodImplAttribute(MethodImplOptions.NoInlining)] // Avoid inlining PInvoke frame into the hot path
         private static int GetProcessId() => Interop.Sys.GetPid();
 
         [MethodImplAttribute(MethodImplOptions.NoInlining)] // Avoid inlining PInvoke frame into the hot path
-        private static string? GetProcessPath() => Interop.Sys.GetProcessPath();
+        private static string? GetProcessPath()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Sys.GetProcessPath();
+            }
+        }
     }
 }

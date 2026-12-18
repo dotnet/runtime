@@ -11,7 +11,11 @@ namespace System.Threading
 
         public void Initialize()
         {
-            _nativeMonitor = Interop.Sys.LowLevelMonitor_Create();
+            // SAFETY: To be audited
+            unsafe
+            {
+                _nativeMonitor = Interop.Sys.LowLevelMonitor_Create();
+            }
             if (_nativeMonitor == IntPtr.Zero)
             {
                 throw new OutOfMemoryException();
@@ -25,23 +29,39 @@ namespace System.Threading
                 return;
             }
 
-            Interop.Sys.LowLevelMonitor_Destroy(_nativeMonitor);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.LowLevelMonitor_Destroy(_nativeMonitor);
+            }
             _nativeMonitor = IntPtr.Zero;
         }
 
         private void AcquireCore()
         {
-            Interop.Sys.LowLevelMonitor_Acquire(_nativeMonitor);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.LowLevelMonitor_Acquire(_nativeMonitor);
+            }
         }
 
         private void ReleaseCore()
         {
-            Interop.Sys.LowLevelMonitor_Release(_nativeMonitor);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.LowLevelMonitor_Release(_nativeMonitor);
+            }
         }
 
         private void WaitCore()
         {
-            Interop.Sys.LowLevelMonitor_Wait(_nativeMonitor);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.LowLevelMonitor_Wait(_nativeMonitor);
+            }
         }
 
         private bool WaitCore(int timeoutMilliseconds)
@@ -54,12 +74,20 @@ namespace System.Threading
                 return true;
             }
 
-            return Interop.Sys.LowLevelMonitor_TimedWait(_nativeMonitor, timeoutMilliseconds);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Sys.LowLevelMonitor_TimedWait(_nativeMonitor, timeoutMilliseconds);
+            }
         }
 
         private void Signal_ReleaseCore()
         {
-            Interop.Sys.LowLevelMonitor_Signal_Release(_nativeMonitor);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.LowLevelMonitor_Signal_Release(_nativeMonitor);
+            }
         }
     }
 }

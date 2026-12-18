@@ -19,9 +19,13 @@ namespace System.Threading
             }
 
             // OS doesn't signal handle, so do it here
-            overlapped->InternalLow = IntPtr.Zero;
+            // SAFETY: To be audited
+            unsafe
+            {
+                overlapped->InternalLow = IntPtr.Zero;
 
-            PortableThreadPool.ThreadPoolInstance.QueueNativeOverlapped(overlapped);
+                PortableThreadPool.ThreadPoolInstance.QueueNativeOverlapped(overlapped);
+            }
             return true;
         }
 

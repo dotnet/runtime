@@ -22,7 +22,12 @@ namespace System.Threading
         private void CreateMutexCore(bool initiallyOwned)
         {
             uint flags = initiallyOwned ? Interop.Kernel32.CREATE_MUTEX_INITIAL_OWNER : 0;
-            SafeWaitHandle handle = Interop.Kernel32.CreateMutexEx(lpMutexAttributes: 0, name: null, flags, AccessRights);
+            SafeWaitHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = Interop.Kernel32.CreateMutexEx(lpMutexAttributes: 0, name: null, flags, AccessRights);
+            }
             if (handle.IsInvalid)
             {
                 int errorCode = Marshal.GetLastPInvokeError();
@@ -33,7 +38,7 @@ namespace System.Threading
             SafeWaitHandle = handle;
         }
 
-        private unsafe void CreateMutexCore(
+        private void CreateMutexCore(
             bool initiallyOwned,
             string? name,
             NamedWaitHandleOptionsInternal options,
@@ -48,7 +53,11 @@ namespace System.Threading
                 if (options.CurrentUserOnly)
                 {
                     securityDescriptorInfo = new(CurrentUserOnlyAceRights);
-                    securityAttributes = Interop.Kernel32.SECURITY_ATTRIBUTES.Create((void*)securityDescriptorInfo.SecurityDescriptor);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        securityAttributes = Interop.Kernel32.SECURITY_ATTRIBUTES.Create((void*)securityDescriptorInfo.SecurityDescriptor);
+                    }
                     securityAttributesPtr = &securityAttributes;
                 }
             }
@@ -58,7 +67,11 @@ namespace System.Threading
             using (securityDescriptorInfo)
             {
                 uint mutexFlags = initiallyOwned ? Interop.Kernel32.CREATE_MUTEX_INITIAL_OWNER : 0;
-                mutexHandle = Interop.Kernel32.CreateMutexEx((nint)securityAttributesPtr, name, mutexFlags, AccessRights);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    mutexHandle = Interop.Kernel32.CreateMutexEx((nint)securityAttributesPtr, name, mutexFlags, AccessRights);
+                }
                 errorCode = Marshal.GetLastPInvokeError();
 
                 if (mutexHandle.IsInvalid)
@@ -110,7 +123,12 @@ namespace System.Threading
             // with parameters to allow us to view & edit the ACL.  This will
             // fail if we don't have permission to view or edit the ACL's.
             // If that happens, ask for less permissions.
-            SafeWaitHandle myHandle = Interop.Kernel32.OpenMutex(AccessRights, false, name);
+            SafeWaitHandle myHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                myHandle = Interop.Kernel32.OpenMutex(AccessRights, false, name);
+            }
 
             if (myHandle.IsInvalid)
             {
@@ -158,9 +176,13 @@ namespace System.Threading
         // in a Mutex's ACL is MUTEX_ALL_ACCESS (0x1F0001).
         public void ReleaseMutex()
         {
-            if (!Interop.Kernel32.ReleaseMutex(SafeWaitHandle))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new ApplicationException(SR.Arg_SynchronizationLockException);
+                if (!Interop.Kernel32.ReleaseMutex(SafeWaitHandle))
+                {
+                    throw new ApplicationException(SR.Arg_SynchronizationLockException);
+                }
             }
         }
     }

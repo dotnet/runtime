@@ -1747,225 +1747,533 @@ namespace System.Runtime.Intrinsics.Wasm
         ///   <para>v128_t wasm_v128_load (const void *mem)</para>
         ///   <para>v128.load memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<sbyte>  LoadVector128(sbyte*  address) => LoadVector128(address);
+        public static unsafe Vector128<sbyte>  LoadVector128(sbyte*  address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load (const void *mem)</para>
         ///   <para>v128.load memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<byte>   LoadVector128(byte*   address) => LoadVector128(address);
+        public static unsafe Vector128<byte>   LoadVector128(byte*   address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load (const void *mem)</para>
         ///   <para>v128.load memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<short>  LoadVector128(short*  address) => LoadVector128(address);
+        public static unsafe Vector128<short>  LoadVector128(short*  address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load (const void *mem)</para>
         ///   <para>v128.load memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<ushort> LoadVector128(ushort* address) => LoadVector128(address);
+        public static unsafe Vector128<ushort> LoadVector128(ushort* address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load (const void *mem)</para>
         ///   <para>v128.load memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<int>    LoadVector128(int*    address) => LoadVector128(address);
+        public static unsafe Vector128<int>    LoadVector128(int*    address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load (const void *mem)</para>
         ///   <para>v128.load memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<uint>   LoadVector128(uint*   address) => LoadVector128(address);
+        public static unsafe Vector128<uint>   LoadVector128(uint*   address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load (const void *mem)</para>
         ///   <para>v128.load memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<long>   LoadVector128(long*   address) => LoadVector128(address);
+        public static unsafe Vector128<long>   LoadVector128(long*   address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load (const void *mem)</para>
         ///   <para>v128.load memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<ulong>  LoadVector128(ulong*  address) => LoadVector128(address);
+        public static unsafe Vector128<ulong>  LoadVector128(ulong*  address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load (const void *mem)</para>
         ///   <para>v128.load memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<float>  LoadVector128(float*  address) => LoadVector128(address);
+        public static unsafe Vector128<float>  LoadVector128(float*  address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load (const void *mem)</para>
         ///   <para>v128.load memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<double> LoadVector128(double* address) => LoadVector128(address);
+        public static unsafe Vector128<double> LoadVector128(double* address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load (const void *mem)</para>
         ///   <para>v128.load memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<nint>   LoadVector128(nint*   address) => LoadVector128(address);
+        public static unsafe Vector128<nint>   LoadVector128(nint*   address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load (const void *mem)</para>
         ///   <para>v128.load memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<nuint>  LoadVector128(nuint*  address) => LoadVector128(address);
+        public static unsafe Vector128<nuint>  LoadVector128(nuint*  address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadVector128(address);
+            }
+        }
 
         /// <summary>
         ///   <para>v128_t wasm_v128_load32_zero (const void *mem)</para>
         ///   <para>v128.load32_zero memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<int>    LoadScalarVector128(int*    address) => LoadScalarVector128(address);
+        public static unsafe Vector128<int>    LoadScalarVector128(int*    address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load32_zero (const void *mem)</para>
         ///   <para>v128.load32_zero memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<uint>   LoadScalarVector128(uint*   address) => LoadScalarVector128(address);
+        public static unsafe Vector128<uint>   LoadScalarVector128(uint*   address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load64_zero (const void *mem)</para>
         ///   <para>v128.load64_zero memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<long>   LoadScalarVector128(long*   address) => LoadScalarVector128(address);
+        public static unsafe Vector128<long>   LoadScalarVector128(long*   address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load64_zero (const void *mem)</para>
         ///   <para>v128.load64_zero memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<ulong>  LoadScalarVector128(ulong*  address) => LoadScalarVector128(address);
+        public static unsafe Vector128<ulong>  LoadScalarVector128(ulong*  address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load32_zero (const void *mem)</para>
         ///   <para>v128.load32_zero memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<float>  LoadScalarVector128(float*  address) => LoadScalarVector128(address);
+        public static unsafe Vector128<float>  LoadScalarVector128(float*  address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load64_zero (const void *mem)</para>
         ///   <para>v128.load64_zero memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<double> LoadScalarVector128(double* address) => LoadScalarVector128(address);
+        public static unsafe Vector128<double> LoadScalarVector128(double* address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load32_zero (const void *mem)</para>
         ///   <para>v128.load32_zero memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<nint>   LoadScalarVector128(nint*   address) => LoadScalarVector128(address);
+        public static unsafe Vector128<nint>   LoadScalarVector128(nint*   address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load32_zero (const void *mem)</para>
         ///   <para>v128.load32_zero memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<nuint>  LoadScalarVector128(nuint*  address) => LoadScalarVector128(address);
+        public static unsafe Vector128<nuint>  LoadScalarVector128(nuint*  address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarVector128(address);
+            }
+        }
 
         /// <summary>
         ///   <para>v128_t wasm_v128_load8_splat (const void *mem)</para>
         ///   <para>v128.load8_splat memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<sbyte>  LoadScalarAndSplatVector128(sbyte*  address) => LoadScalarAndSplatVector128(address);
+        public static unsafe Vector128<sbyte>  LoadScalarAndSplatVector128(sbyte*  address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndSplatVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load8_splat (const void *mem)</para>
         ///   <para>v128.load8_splat memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<byte>   LoadScalarAndSplatVector128(byte*   address) => LoadScalarAndSplatVector128(address);
+        public static unsafe Vector128<byte>   LoadScalarAndSplatVector128(byte*   address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndSplatVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load16_splat (const void *mem)</para>
         ///   <para>v128.load16_splat memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<short>  LoadScalarAndSplatVector128(short*  address) => LoadScalarAndSplatVector128(address);
+        public static unsafe Vector128<short>  LoadScalarAndSplatVector128(short*  address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndSplatVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load16_splat (const void *mem)</para>
         ///   <para>v128.load16_splat memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<ushort> LoadScalarAndSplatVector128(ushort* address) => LoadScalarAndSplatVector128(address);
+        public static unsafe Vector128<ushort> LoadScalarAndSplatVector128(ushort* address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndSplatVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load32_splat (const void *mem)</para>
         ///   <para>v128.load32_splat memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<int>    LoadScalarAndSplatVector128(int*    address) => LoadScalarAndSplatVector128(address);
+        public static unsafe Vector128<int>    LoadScalarAndSplatVector128(int*    address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndSplatVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load32_splat (const void *mem)</para>
         ///   <para>v128.load32_splat memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<uint>   LoadScalarAndSplatVector128(uint*   address) => LoadScalarAndSplatVector128(address);
+        public static unsafe Vector128<uint>   LoadScalarAndSplatVector128(uint*   address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndSplatVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load64_splat (const void *mem)</para>
         ///   <para>v128.load64_splat memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<long>   LoadScalarAndSplatVector128(long*   address) => LoadScalarAndSplatVector128(address);
+        public static unsafe Vector128<long>   LoadScalarAndSplatVector128(long*   address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndSplatVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load64_splat (const void *mem)</para>
         ///   <para>v128.load64_splat memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<ulong>  LoadScalarAndSplatVector128(ulong*  address) => LoadScalarAndSplatVector128(address);
+        public static unsafe Vector128<ulong>  LoadScalarAndSplatVector128(ulong*  address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndSplatVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load32_splat (const void *mem)</para>
         ///   <para>v128.load32_splat memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<float>  LoadScalarAndSplatVector128(float*  address) => LoadScalarAndSplatVector128(address);
+        public static unsafe Vector128<float>  LoadScalarAndSplatVector128(float*  address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndSplatVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load64_splat (const void *mem)</para>
         ///   <para>v128.load64_splat memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<double> LoadScalarAndSplatVector128(double* address) => LoadScalarAndSplatVector128(address);
+        public static unsafe Vector128<double> LoadScalarAndSplatVector128(double* address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndSplatVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load32_splat (const void *mem)</para>
         ///   <para>v128.load32_splat memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<nint>   LoadScalarAndSplatVector128(nint*   address) => LoadScalarAndSplatVector128(address);
+        public static unsafe Vector128<nint>   LoadScalarAndSplatVector128(nint*   address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndSplatVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_v128_load32_splat (const void *mem)</para>
         ///   <para>v128.load32_splat memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<nuint>  LoadScalarAndSplatVector128(nuint*  address) => LoadScalarAndSplatVector128(address);
+        public static unsafe Vector128<nuint>  LoadScalarAndSplatVector128(nuint*  address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndSplatVector128(address);
+            }
+        }
 
         /// <summary>
         ///   <para>v128_t wasm_v128_load8_lane (const void *mem, v128_t vec, int i)</para>
         ///   <para>v128.load8_lane memarg laneidx : [i32 v128] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<sbyte>  LoadScalarAndInsert(sbyte*  address, Vector128<sbyte>  vector, [ConstantExpected(Max = (byte)(15))] byte index) => LoadScalarAndInsert(address, vector, index); // takes ImmLaneIdx16
+        public static unsafe Vector128<sbyte>  LoadScalarAndInsert(sbyte*  address, Vector128<sbyte>  vector, [ConstantExpected(Max = (byte)(15))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndInsert(address, vector, index);
+            }
+        } // takes ImmLaneIdx16
         /// <summary>
         ///   <para>v128_t wasm_v128_load8_lane (const void *mem, v128_t vec, int i)</para>
         ///   <para>v128.load8_lane memarg laneidx : [i32 v128] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<byte>   LoadScalarAndInsert(byte*   address, Vector128<byte>   vector, [ConstantExpected(Max = (byte)(15))] byte index) => LoadScalarAndInsert(address, vector, index); // takes ImmLaneIdx16
+        public static unsafe Vector128<byte>   LoadScalarAndInsert(byte*   address, Vector128<byte>   vector, [ConstantExpected(Max = (byte)(15))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndInsert(address, vector, index);
+            }
+        } // takes ImmLaneIdx16
         /// <summary>
         ///   <para>v128_t wasm_v128_load16_lane (const void *mem, v128_t vec, int i)</para>
         ///   <para>v128.load16_lane memarg laneidx : [i32 v128] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<short>  LoadScalarAndInsert(short*  address, Vector128<short>  vector, [ConstantExpected(Max = (byte)(7))] byte index) => LoadScalarAndInsert(address, vector, index); // takes ImmLaneIdx8
+        public static unsafe Vector128<short>  LoadScalarAndInsert(short*  address, Vector128<short>  vector, [ConstantExpected(Max = (byte)(7))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndInsert(address, vector, index);
+            }
+        } // takes ImmLaneIdx8
         /// <summary>
         ///   <para>v128_t wasm_v128_load16_lane (const void *mem, v128_t vec, int i)</para>
         ///   <para>v128.load16_lane memarg laneidx : [i32 v128] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<ushort> LoadScalarAndInsert(ushort* address, Vector128<ushort> vector, [ConstantExpected(Max = (byte)(7))] byte index) => LoadScalarAndInsert(address, vector, index); // takes ImmLaneIdx8
+        public static unsafe Vector128<ushort> LoadScalarAndInsert(ushort* address, Vector128<ushort> vector, [ConstantExpected(Max = (byte)(7))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndInsert(address, vector, index);
+            }
+        } // takes ImmLaneIdx8
         /// <summary>
         ///   <para>v128_t wasm_v128_load32_lane (const void *mem, v128_t vec, int i)</para>
         ///   <para>v128.load32_lane memarg laneidx : [i32 v128] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<int>    LoadScalarAndInsert(int*    address, Vector128<int>    vector, [ConstantExpected(Max = (byte)(3))] byte index) => LoadScalarAndInsert(address, vector, index); // takes ImmLaneIdx4
+        public static unsafe Vector128<int>    LoadScalarAndInsert(int*    address, Vector128<int>    vector, [ConstantExpected(Max = (byte)(3))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndInsert(address, vector, index);
+            }
+        } // takes ImmLaneIdx4
         /// <summary>
         ///   <para>v128_t wasm_v128_load32_lane (const void *mem, v128_t vec, int i)</para>
         ///   <para>v128.load32_lane memarg laneidx : [i32 v128] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<uint>   LoadScalarAndInsert(uint*   address, Vector128<uint>   vector, [ConstantExpected(Max = (byte)(3))] byte index) => LoadScalarAndInsert(address, vector, index); // takes ImmLaneIdx4
+        public static unsafe Vector128<uint>   LoadScalarAndInsert(uint*   address, Vector128<uint>   vector, [ConstantExpected(Max = (byte)(3))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndInsert(address, vector, index);
+            }
+        } // takes ImmLaneIdx4
         /// <summary>
         ///   <para>v128_t wasm_v128_load64_lane (const void *mem, v128_t vec, int i)</para>
         ///   <para>v128.load64_lane memarg laneidx : [i32 v128] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<long>   LoadScalarAndInsert(long*   address, Vector128<long>   vector, [ConstantExpected(Max = (byte)(1))] byte index) => LoadScalarAndInsert(address, vector, index); // takes ImmLaneIdx2
+        public static unsafe Vector128<long>   LoadScalarAndInsert(long*   address, Vector128<long>   vector, [ConstantExpected(Max = (byte)(1))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndInsert(address, vector, index);
+            }
+        } // takes ImmLaneIdx2
         /// <summary>
         ///   <para>v128_t wasm_v128_load64_lane (const void *mem, v128_t vec, int i)</para>
         ///   <para>v128.load64_lane memarg laneidx : [i32 v128] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<ulong>  LoadScalarAndInsert(ulong*  address, Vector128<ulong>  vector, [ConstantExpected(Max = (byte)(1))] byte index) => LoadScalarAndInsert(address, vector, index); // takes ImmLaneIdx2
+        public static unsafe Vector128<ulong>  LoadScalarAndInsert(ulong*  address, Vector128<ulong>  vector, [ConstantExpected(Max = (byte)(1))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndInsert(address, vector, index);
+            }
+        } // takes ImmLaneIdx2
         /// <summary>
         ///   <para>v128_t wasm_v128_load32_lane (const void *mem, v128_t vec, int i)</para>
         ///   <para>v128.load32_lane memarg laneidx : [i32 v128] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<float>  LoadScalarAndInsert(float*  address, Vector128<float>  vector, [ConstantExpected(Max = (byte)(3))] byte index) => LoadScalarAndInsert(address, vector, index); // takes ImmLaneIdx4
+        public static unsafe Vector128<float>  LoadScalarAndInsert(float*  address, Vector128<float>  vector, [ConstantExpected(Max = (byte)(3))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndInsert(address, vector, index);
+            }
+        } // takes ImmLaneIdx4
         /// <summary>
         ///   <para>v128_t wasm_v128_load64_lane (const void *mem, v128_t vec, int i)</para>
         ///   <para>v128.load64_lane memarg laneidx : [i32 v128] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<double> LoadScalarAndInsert(double* address, Vector128<double> vector, [ConstantExpected(Max = (byte)(1))] byte index) => LoadScalarAndInsert(address, vector, index); // takes ImmLaneIdx2
+        public static unsafe Vector128<double> LoadScalarAndInsert(double* address, Vector128<double> vector, [ConstantExpected(Max = (byte)(1))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndInsert(address, vector, index);
+            }
+        } // takes ImmLaneIdx2
         /// <summary>
         ///   <para>v128_t wasm_v128_load32_lane (const void *mem, v128_t vec, int i)</para>
         ///   <para>v128.load32_lane memarg laneidx : [i32 v128] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<nint>   LoadScalarAndInsert(nint*   address, Vector128<nint>   vector, [ConstantExpected(Max = (byte)(3))] byte index) => LoadScalarAndInsert(address, vector, index); // takes ImmLaneIdx4
+        public static unsafe Vector128<nint>   LoadScalarAndInsert(nint*   address, Vector128<nint>   vector, [ConstantExpected(Max = (byte)(3))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndInsert(address, vector, index);
+            }
+        } // takes ImmLaneIdx4
         /// <summary>
         ///   <para>v128_t wasm_v128_load32_lane (const void *mem, v128_t vec, int i)</para>
         ///   <para>v128.load32_lane memarg laneidx : [i32 v128] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<nuint>  LoadScalarAndInsert(nuint*  address, Vector128<nuint>  vector, [ConstantExpected(Max = (byte)(3))] byte index) => LoadScalarAndInsert(address, vector, index); // takes ImmLaneIdx4
+        public static unsafe Vector128<nuint>  LoadScalarAndInsert(nuint*  address, Vector128<nuint>  vector, [ConstantExpected(Max = (byte)(3))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarAndInsert(address, vector, index);
+            }
+        } // takes ImmLaneIdx4
 
         // Store
 
@@ -1973,154 +2281,364 @@ namespace System.Runtime.Intrinsics.Wasm
         ///   <para>void wasm_v128_store (void *mem, v128_t a)</para>
         ///   <para>v128.store memarg : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void Store(sbyte*  address, Vector128<sbyte>  source) => Store(address, source);
+        public static unsafe void Store(sbyte*  address, Vector128<sbyte>  source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Store(address, source);
+            }
+        }
         /// <summary>
         ///   <para>void wasm_v128_store (void *mem, v128_t a)</para>
         ///   <para>v128.store memarg : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void Store(byte*   address, Vector128<byte>   source) => Store(address, source);
+        public static unsafe void Store(byte*   address, Vector128<byte>   source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Store(address, source);
+            }
+        }
         /// <summary>
         ///   <para>void wasm_v128_store (void *mem, v128_t a)</para>
         ///   <para>v128.store memarg : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void Store(short*  address, Vector128<short>  source) => Store(address, source);
+        public static unsafe void Store(short*  address, Vector128<short>  source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Store(address, source);
+            }
+        }
         /// <summary>
         ///   <para>void wasm_v128_store (void *mem, v128_t a)</para>
         ///   <para>v128.store memarg : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void Store(ushort* address, Vector128<ushort> source) => Store(address, source);
+        public static unsafe void Store(ushort* address, Vector128<ushort> source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Store(address, source);
+            }
+        }
         /// <summary>
         ///   <para>void wasm_v128_store (void *mem, v128_t a)</para>
         ///   <para>v128.store memarg : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void Store(int*    address, Vector128<int>    source) => Store(address, source);
+        public static unsafe void Store(int*    address, Vector128<int>    source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Store(address, source);
+            }
+        }
         /// <summary>
         ///   <para>void wasm_v128_store (void *mem, v128_t a)</para>
         ///   <para>v128.store memarg : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void Store(uint*   address, Vector128<uint>   source) => Store(address, source);
+        public static unsafe void Store(uint*   address, Vector128<uint>   source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Store(address, source);
+            }
+        }
         /// <summary>
         ///   <para>void wasm_v128_store (void *mem, v128_t a)</para>
         ///   <para>v128.store memarg : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void Store(long*   address, Vector128<long>   source) => Store(address, source);
+        public static unsafe void Store(long*   address, Vector128<long>   source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Store(address, source);
+            }
+        }
         /// <summary>
         ///   <para>void wasm_v128_store (void *mem, v128_t a)</para>
         ///   <para>v128.store memarg : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void Store(ulong*  address, Vector128<ulong>  source) => Store(address, source);
+        public static unsafe void Store(ulong*  address, Vector128<ulong>  source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Store(address, source);
+            }
+        }
         /// <summary>
         ///   <para>void wasm_v128_store (void *mem, v128_t a)</para>
         ///   <para>v128.store memarg : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void Store(float*  address, Vector128<float>  source) => Store(address, source);
+        public static unsafe void Store(float*  address, Vector128<float>  source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Store(address, source);
+            }
+        }
         /// <summary>
         ///   <para>void wasm_v128_store (void *mem, v128_t a)</para>
         ///   <para>v128.store memarg : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void Store(double* address, Vector128<double> source) => Store(address, source);
+        public static unsafe void Store(double* address, Vector128<double> source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Store(address, source);
+            }
+        }
         /// <summary>
         ///   <para>void wasm_v128_store (void *mem, v128_t a)</para>
         ///   <para>v128.store memarg : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void Store(nint*   address, Vector128<nint>   source) => Store(address, source);
+        public static unsafe void Store(nint*   address, Vector128<nint>   source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Store(address, source);
+            }
+        }
         /// <summary>
         ///   <para>void wasm_v128_store (void *mem, v128_t a)</para>
         ///   <para>v128.store memarg : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void Store(nuint*  address, Vector128<nuint>  source) => Store(address, source);
+        public static unsafe void Store(nuint*  address, Vector128<nuint>  source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Store(address, source);
+            }
+        }
 
         /// <summary>
         ///   <para>void wasm_v128_store8_lane (void *mem, v128_t vec, int i)</para>
         ///   <para>v128.store8_lane memarg laneidx : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void StoreSelectedScalar(sbyte*  address, Vector128<sbyte>  source, [ConstantExpected(Max = (byte)(15))] byte index) => StoreSelectedScalar(address, source, index); // takes ImmLaneIdx16
+        public static unsafe void StoreSelectedScalar(sbyte*  address, Vector128<sbyte>  source, [ConstantExpected(Max = (byte)(15))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                StoreSelectedScalar(address, source, index);
+            }
+        } // takes ImmLaneIdx16
         /// <summary>
         ///   <para>void wasm_v128_store8_lane (void *mem, v128_t vec, int i)</para>
         ///   <para>v128.store8_lane memarg laneidx : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void StoreSelectedScalar(byte*   address, Vector128<byte>   source, [ConstantExpected(Max = (byte)(15))] byte index) => StoreSelectedScalar(address, source, index); // takes ImmLaneIdx16
+        public static unsafe void StoreSelectedScalar(byte*   address, Vector128<byte>   source, [ConstantExpected(Max = (byte)(15))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                StoreSelectedScalar(address, source, index);
+            }
+        } // takes ImmLaneIdx16
         /// <summary>
         ///   <para>void wasm_v128_store16_lane (void *mem, v128_t vec, int i)</para>
         ///   <para>v128.store16_lane memarg laneidx : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void StoreSelectedScalar(short*  address, Vector128<short>  source, [ConstantExpected(Max = (byte)(7))] byte index) => StoreSelectedScalar(address, source, index); // takes ImmLaneIdx8
+        public static unsafe void StoreSelectedScalar(short*  address, Vector128<short>  source, [ConstantExpected(Max = (byte)(7))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                StoreSelectedScalar(address, source, index);
+            }
+        } // takes ImmLaneIdx8
         /// <summary>
         ///   <para>void wasm_v128_store16_lane (void *mem, v128_t vec, int i)</para>
         ///   <para>v128.store16_lane memarg laneidx : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void StoreSelectedScalar(ushort* address, Vector128<ushort> source, [ConstantExpected(Max = (byte)(7))] byte index) => StoreSelectedScalar(address, source, index); // takes ImmLaneIdx8
+        public static unsafe void StoreSelectedScalar(ushort* address, Vector128<ushort> source, [ConstantExpected(Max = (byte)(7))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                StoreSelectedScalar(address, source, index);
+            }
+        } // takes ImmLaneIdx8
         /// <summary>
         ///   <para>void wasm_v128_store32_lane (void *mem, v128_t vec, int i)</para>
         ///   <para>v128.store32_lane memarg laneidx : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void StoreSelectedScalar(int*    address, Vector128<int>    source, [ConstantExpected(Max = (byte)(3))] byte index) => StoreSelectedScalar(address, source, index); // takes ImmLaneIdx4
+        public static unsafe void StoreSelectedScalar(int*    address, Vector128<int>    source, [ConstantExpected(Max = (byte)(3))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                StoreSelectedScalar(address, source, index);
+            }
+        } // takes ImmLaneIdx4
         /// <summary>
         ///   <para>void wasm_v128_store32_lane (void *mem, v128_t vec, int i)</para>
         ///   <para>v128.store32_lane memarg laneidx : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void StoreSelectedScalar(uint*   address, Vector128<uint>   source, [ConstantExpected(Max = (byte)(3))] byte index) => StoreSelectedScalar(address, source, index); // takes ImmLaneIdx4
+        public static unsafe void StoreSelectedScalar(uint*   address, Vector128<uint>   source, [ConstantExpected(Max = (byte)(3))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                StoreSelectedScalar(address, source, index);
+            }
+        } // takes ImmLaneIdx4
         /// <summary>
         ///   <para>void wasm_v128_store64_lane (void *mem, v128_t vec, int i)</para>
         ///   <para>v128.store64_lane memarg laneidx : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void StoreSelectedScalar(long*   address, Vector128<long>   source, [ConstantExpected(Max = (byte)(1))] byte index) => StoreSelectedScalar(address, source, index); // takes ImmLaneIdx2
+        public static unsafe void StoreSelectedScalar(long*   address, Vector128<long>   source, [ConstantExpected(Max = (byte)(1))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                StoreSelectedScalar(address, source, index);
+            }
+        } // takes ImmLaneIdx2
         /// <summary>
         ///   <para>void wasm_v128_store64_lane (void *mem, v128_t vec, int i)</para>
         ///   <para>v128.store64_lane memarg laneidx : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void StoreSelectedScalar(ulong*  address, Vector128<ulong>  source, [ConstantExpected(Max = (byte)(1))] byte index) => StoreSelectedScalar(address, source, index); // takes ImmLaneIdx2
+        public static unsafe void StoreSelectedScalar(ulong*  address, Vector128<ulong>  source, [ConstantExpected(Max = (byte)(1))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                StoreSelectedScalar(address, source, index);
+            }
+        } // takes ImmLaneIdx2
         /// <summary>
         ///   <para>void wasm_v128_store32_lane (void *mem, v128_t vec, int i)</para>
         ///   <para>v128.store32_lane memarg laneidx : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void StoreSelectedScalar(float*  address, Vector128<float>  source, [ConstantExpected(Max = (byte)(3))] byte index) => StoreSelectedScalar(address, source, index); // takes ImmLaneIdx4
+        public static unsafe void StoreSelectedScalar(float*  address, Vector128<float>  source, [ConstantExpected(Max = (byte)(3))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                StoreSelectedScalar(address, source, index);
+            }
+        } // takes ImmLaneIdx4
         /// <summary>
         ///   <para>void wasm_v128_store64_lane (void *mem, v128_t vec, int i)</para>
         ///   <para>v128.store64_lane memarg laneidx : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void StoreSelectedScalar(double* address, Vector128<double> source, [ConstantExpected(Max = (byte)(1))] byte index) => StoreSelectedScalar(address, source, index); // takes ImmLaneIdx2
+        public static unsafe void StoreSelectedScalar(double* address, Vector128<double> source, [ConstantExpected(Max = (byte)(1))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                StoreSelectedScalar(address, source, index);
+            }
+        } // takes ImmLaneIdx2
         /// <summary>
         ///   <para>void wasm_v128_store32_lane (void *mem, v128_t vec, int i)</para>
         ///   <para>v128.store32_lane memarg laneidx : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void StoreSelectedScalar(nint*   address, Vector128<nint>   source, [ConstantExpected(Max = (byte)(3))] byte index) => StoreSelectedScalar(address, source, index);
+        public static unsafe void StoreSelectedScalar(nint*   address, Vector128<nint>   source, [ConstantExpected(Max = (byte)(3))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                StoreSelectedScalar(address, source, index);
+            }
+        }
         /// <summary>
         ///   <para>void wasm_v128_store32_lane (void *mem, v128_t vec, int i)</para>
         ///   <para>v128.store32_lane memarg laneidx : [i32 v128] -> []</para>
         /// </summary>
-        public static unsafe void StoreSelectedScalar(nuint*  address, Vector128<nuint>  source, [ConstantExpected(Max = (byte)(3))] byte index) => StoreSelectedScalar(address, source, index);
+        public static unsafe void StoreSelectedScalar(nuint*  address, Vector128<nuint>  source, [ConstantExpected(Max = (byte)(3))] byte index)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                StoreSelectedScalar(address, source, index);
+            }
+        }
 
         /// <summary>
         ///   <para>v128_t wasm_i16x8_load8x8 (const void *mem)</para>
         ///   <para>v128.load8x8_s memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<short>  LoadWideningVector128(sbyte*  address) => LoadWideningVector128(address);
+        public static unsafe Vector128<short>  LoadWideningVector128(sbyte*  address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadWideningVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_u16x8_load8x8 (const void *mem)</para>
         ///   <para>v128.load8x8_u memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<ushort> LoadWideningVector128(byte*   address) => LoadWideningVector128(address);
+        public static unsafe Vector128<ushort> LoadWideningVector128(byte*   address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadWideningVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_i32x4_load16x4 (const void *mem)</para>
         ///   <para>v128.load16x4_s memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<int>    LoadWideningVector128(short*  address) => LoadWideningVector128(address);
+        public static unsafe Vector128<int>    LoadWideningVector128(short*  address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadWideningVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_u32x4_load16x4 (const void *mem)</para>
         ///   <para>v128.load16x4_u memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<uint>   LoadWideningVector128(ushort* address) => LoadWideningVector128(address);
+        public static unsafe Vector128<uint>   LoadWideningVector128(ushort* address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadWideningVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_i64x2_load32x2 (const void *mem)</para>
         ///   <para>v128.load32x2_s memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<long>   LoadWideningVector128(int*    address) => LoadWideningVector128(address);
+        public static unsafe Vector128<long>   LoadWideningVector128(int*    address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadWideningVector128(address);
+            }
+        }
         /// <summary>
         ///   <para>v128_t wasm_u64x2_load32x2 (const void *mem)</para>
         ///   <para>v128.load32x2_u memarg : [i32] -> [v128]</para>
         /// </summary>
-        public static unsafe Vector128<ulong>  LoadWideningVector128(uint*   address) => LoadWideningVector128(address);
+        public static unsafe Vector128<ulong>  LoadWideningVector128(uint*   address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadWideningVector128(address);
+            }
+        }
 
         // Floating-point sign bit operations
 

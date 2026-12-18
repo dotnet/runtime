@@ -8,19 +8,23 @@ using System.Runtime.Serialization;
 namespace System.Reflection
 {
     [CLSCompliant(false)]
-    public sealed unsafe class Pointer : ISerializable
+    public sealed class Pointer : ISerializable
     {
         // CoreCLR: Do not add or remove fields without updating the ReflectionPointer class in runtimehandles.h
-        private readonly void* _ptr;
+        private readonly unsafe void* _ptr;
         private readonly RuntimeType _ptrType;
 
-        private Pointer(void* ptr, RuntimeType ptrType)
+        private unsafe Pointer(void* ptr, RuntimeType ptrType)
         {
-            _ptr = ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _ptr = ptr;
+            }
             _ptrType = ptrType;
         }
 
-        public static object Box(void* ptr, Type type)
+        public static unsafe object Box(void* ptr, Type type)
         {
             ArgumentNullException.ThrowIfNull(type);
 
@@ -29,14 +33,24 @@ namespace System.Reflection
             if (type is not RuntimeType rtType)
                 throw new ArgumentException(SR.Arg_MustBeType, nameof(type));
 
-            return new Pointer(ptr, rtType);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new Pointer(ptr, rtType);
+            }
         }
 
         /// <safety>Returns the pointer value previously stored in the boxed Pointer instance; it reads only a managed field and performs no dereference of the pointer.</safety>
         public static void* Unbox(object ptr)
         {
             if (ptr is Pointer p)
-                return p._ptr;
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return p._ptr;
+                }
+            }
 
             throw new ArgumentException(SR.Arg_MustBePointer, nameof(ptr));
         }
@@ -48,19 +62,40 @@ namespace System.Reflection
         /// <summary>Gets the pointer stored in this instance.</summary>
         /// <value>The address stored in this instance.</value>
         /// <safety>Returns the pointer value stored in this instance; it reads only a managed field and performs no dereference of the pointer.</safety>
-        public void* Value => _ptr;
+        public void* Value
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _ptr;
+                }
+            }
+        }
 
         public override bool Equals([NotNullWhen(true)] object? obj)
         {
             if (obj is Pointer pointer)
             {
-                return _ptr == pointer._ptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _ptr == pointer._ptr;
+                }
             }
 
             return false;
         }
 
-        public override int GetHashCode() => ((nuint)_ptr).GetHashCode();
+        public override int GetHashCode()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ((nuint)_ptr).GetHashCode();
+            }
+        }
 
         void ISerializable.GetObjectData(SerializationInfo info, StreamingContext context)
         {

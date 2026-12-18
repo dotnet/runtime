@@ -42,7 +42,7 @@ namespace System.Text.Unicode
         /// in <paramref name="source"/> will be replaced with U+FFFD in <paramref name="destination"/>, and
         /// this method will not return <see cref="OperationStatus.InvalidData"/>.
         /// </remarks>
-        public static unsafe OperationStatus FromUtf16(ReadOnlySpan<char> source, Span<byte> destination, out int charsRead, out int bytesWritten, bool replaceInvalidSequences = true, bool isFinalBlock = true)
+        public static OperationStatus FromUtf16(ReadOnlySpan<char> source, Span<byte> destination, out int charsRead, out int bytesWritten, bool replaceInvalidSequences = true, bool isFinalBlock = true)
         {
             fixed (char* pOriginalSource = &MemoryMarshal.GetReference(source))
             fixed (byte* pOriginalDestination = &MemoryMarshal.GetReference(destination))
@@ -59,13 +59,17 @@ namespace System.Text.Unicode
                     // We've pinned the spans at the entry point to this method.
                     // It's safe for us to use Unsafe.AsPointer on them during this loop.
 
-                    operationStatus = Utf8Utility.TranscodeToUtf8(
-                        pInputBuffer: (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(source)),
-                        inputLength: source.Length,
-                        pOutputBuffer: (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(destination)),
-                        outputBytesRemaining: destination.Length,
-                        pInputBufferRemaining: out pInputBufferRemaining,
-                        pOutputBufferRemaining: out pOutputBufferRemaining);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        operationStatus = Utf8Utility.TranscodeToUtf8(
+                            pInputBuffer: (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(source)),
+                            inputLength: source.Length,
+                            pOutputBuffer: (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(destination)),
+                            outputBytesRemaining: destination.Length,
+                            pInputBufferRemaining: out pInputBufferRemaining,
+                            pOutputBufferRemaining: out pOutputBufferRemaining);
+                    }
 
                     // If we finished the operation entirely or we ran out of space in the destination buffer,
                     // or if we need more input data and the caller told us that there's possibly more data
@@ -90,7 +94,11 @@ namespace System.Text.Unicode
                     // We're going to attempt to write U+FFFD to the destination buffer.
                     // Do we even have enough space to do so?
 
-                    destination = destination.Slice((int)(pOutputBufferRemaining - (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(destination))));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        destination = destination.Slice((int)(pOutputBufferRemaining - (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(destination))));
+                    }
 
                     if (destination.Length <= 2)
                     {
@@ -105,11 +113,15 @@ namespace System.Text.Unicode
 
                     // Invalid UTF-16 sequences are always of length 1. Just skip the next character.
 
-                    source = source.Slice((int)(pInputBufferRemaining - (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(source))) + 1);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        source = source.Slice((int)(pInputBufferRemaining - (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(source))) + 1);
 
-                    operationStatus = OperationStatus.Done; // we patched the error - if we're about to break out of the loop this is a success case
-                    pInputBufferRemaining = (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(source));
-                    pOutputBufferRemaining = (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(destination));
+                        operationStatus = OperationStatus.Done; // we patched the error - if we're about to break out of the loop this is a success case
+                        pInputBufferRemaining = (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(source));
+                        pOutputBufferRemaining = (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(destination));
+                    }
                 }
 
                 // Not possible to make any further progress - report to our caller how far we got.
@@ -128,7 +140,7 @@ namespace System.Text.Unicode
         /// in <paramref name="source"/> will be replaced with U+FFFD in <paramref name="destination"/>, and
         /// this method will not return <see cref="OperationStatus.InvalidData"/>.
         /// </remarks>
-        public static unsafe OperationStatus ToUtf16(ReadOnlySpan<byte> source, Span<char> destination, out int bytesRead, out int charsWritten, bool replaceInvalidSequences = true, bool isFinalBlock = true)
+        public static OperationStatus ToUtf16(ReadOnlySpan<byte> source, Span<char> destination, out int bytesRead, out int charsWritten, bool replaceInvalidSequences = true, bool isFinalBlock = true)
         {
             // NOTE: Changes to this method should be kept in sync with ToUtf16PreservingReplacement below.
             // See it for an explanation of the differences
@@ -150,13 +162,17 @@ namespace System.Text.Unicode
                     // We've pinned the spans at the entry point to this method.
                     // It's safe for us to use Unsafe.AsPointer on them during this loop.
 
-                    operationStatus = Utf8Utility.TranscodeToUtf16(
-                        pInputBuffer: (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(source)),
-                        inputLength: source.Length,
-                        pOutputBuffer: (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(destination)),
-                        outputCharsRemaining: destination.Length,
-                        pInputBufferRemaining: out pInputBufferRemaining,
-                        pOutputBufferRemaining: out pOutputBufferRemaining);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        operationStatus = Utf8Utility.TranscodeToUtf16(
+                            pInputBuffer: (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(source)),
+                            inputLength: source.Length,
+                            pOutputBuffer: (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(destination)),
+                            outputCharsRemaining: destination.Length,
+                            pInputBufferRemaining: out pInputBufferRemaining,
+                            pOutputBufferRemaining: out pOutputBufferRemaining);
+                    }
 
                     // If we finished the operation entirely or we ran out of space in the destination buffer,
                     // or if we need more input data and the caller told us that there's possibly more data
@@ -181,7 +197,11 @@ namespace System.Text.Unicode
                     // We're going to attempt to write U+FFFD to the destination buffer.
                     // Do we even have enough space to do so?
 
-                    destination = destination.Slice((int)(pOutputBufferRemaining - (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(destination))));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        destination = destination.Slice((int)(pOutputBufferRemaining - (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(destination))));
+                    }
 
                     if (destination.IsEmpty)
                     {
@@ -195,15 +215,23 @@ namespace System.Text.Unicode
                     // Now figure out how many bytes of the source we must skip over before we should retry
                     // the operation. This might be more than 1 byte.
 
-                    source = source.Slice((int)(pInputBufferRemaining - (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(source))));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        source = source.Slice((int)(pInputBufferRemaining - (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(source))));
+                    }
                     Debug.Assert(!source.IsEmpty, "Expected 'Done' if source is fully consumed.");
 
                     Rune.DecodeFromUtf8(source, out _, out int bytesConsumedJustNow);
                     source = source.Slice(bytesConsumedJustNow);
 
                     operationStatus = OperationStatus.Done; // we patched the error - if we're about to break out of the loop this is a success case
-                    pInputBufferRemaining = (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(source));
-                    pOutputBufferRemaining = (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pInputBufferRemaining = (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(source));
+                        pOutputBufferRemaining = (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(destination));
+                    }
                 }
 
                 // Not possible to make any further progress - report to our caller how far we got.
@@ -215,7 +243,7 @@ namespace System.Text.Unicode
         }
 
 #if NET
-        internal static unsafe OperationStatus ToUtf16PreservingReplacement(ReadOnlySpan<byte> source, Span<char> destination, out int bytesRead, out int charsWritten, bool replaceInvalidSequences = true, bool isFinalBlock = true)
+        internal static OperationStatus ToUtf16PreservingReplacement(ReadOnlySpan<byte> source, Span<char> destination, out int bytesRead, out int charsWritten, bool replaceInvalidSequences = true, bool isFinalBlock = true)
         {
             // NOTE: Changes to this method should be kept in sync with ToUtf16 above.
             //
@@ -245,13 +273,17 @@ namespace System.Text.Unicode
                     // We've pinned the spans at the entry point to this method.
                     // It's safe for us to use Unsafe.AsPointer on them during this loop.
 
-                    operationStatus = Utf8Utility.TranscodeToUtf16(
-                        pInputBuffer: (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(source)),
-                        inputLength: source.Length,
-                        pOutputBuffer: (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(destination)),
-                        outputCharsRemaining: destination.Length,
-                        pInputBufferRemaining: out pInputBufferRemaining,
-                        pOutputBufferRemaining: out pOutputBufferRemaining);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        operationStatus = Utf8Utility.TranscodeToUtf16(
+                            pInputBuffer: (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(source)),
+                            inputLength: source.Length,
+                            pOutputBuffer: (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(destination)),
+                            outputCharsRemaining: destination.Length,
+                            pInputBufferRemaining: out pInputBufferRemaining,
+                            pOutputBufferRemaining: out pOutputBufferRemaining);
+                    }
 
                     // If we finished the operation entirely or we ran out of space in the destination buffer,
                     // or if we need more input data and the caller told us that there's possibly more data
@@ -679,7 +711,7 @@ namespace System.Text.Unicode
             /// <param name="value">The value to write. It must be an ISpanFormattable but isn't constrained because the caller doesn't have a constraint.</param>
             /// <param name="format">The format string.</param>
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            private unsafe bool AppendSpanFormattable<T>(T value, string? format)
+            private bool AppendSpanFormattable<T>(T value, string? format)
             {
                 Debug.Assert(value is ISpanFormattable);
 
@@ -726,7 +758,7 @@ namespace System.Text.Unicode
             /// <param name="value">The value to write. It must be an enum but isn't constrained because the caller doesn't have a constraint.</param>
             /// <param name="format">The format string.</param>
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            private unsafe bool AppendEnum<T>(T value, string? format)
+            private bool AppendEnum<T>(T value, string? format)
             {
                 Debug.Assert(typeof(T).IsEnum);
 

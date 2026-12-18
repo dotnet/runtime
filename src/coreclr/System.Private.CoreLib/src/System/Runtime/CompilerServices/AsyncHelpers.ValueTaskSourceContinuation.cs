@@ -10,16 +10,20 @@ namespace System.Runtime.CompilerServices
 {
     public static partial class AsyncHelpers
     {
-        private sealed unsafe class ValueTaskSourceContinuation : Continuation
+        private sealed class ValueTaskSourceContinuation : Continuation
         {
             internal object? Source;
             internal short Token;
-            internal delegate*<object, Action<object?>, object?, short, ValueTaskSourceOnCompletedFlags, void> OnCompletedValueTaskSource;
-            private delegate*<object, short, ref byte, void> _getResult;
+            internal unsafe delegate*<object, Action<object?>, object?, short, ValueTaskSourceOnCompletedFlags, void> OnCompletedValueTaskSource;
+            private unsafe delegate*<object, short, ref byte, void> _getResult;
 
             public ValueTaskSourceContinuation()
             {
-                ResumeInfo = (ResumeInfo*)Unsafe.AsPointer(in ValueTaskSourceContinuationResume.ResumeInfo);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ResumeInfo = (ResumeInfo*)Unsafe.AsPointer(in ValueTaskSourceContinuationResume.ResumeInfo);
+                }
             }
 
             [StackTraceHidden]
@@ -31,23 +35,35 @@ namespace System.Runtime.CompilerServices
                 object source = Source;
                 Source = null;
 
-                _getResult(source, Token, ref returnValue);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _getResult(source, Token, ref returnValue);
+                }
             }
 
             public void Initialize(IValueTaskSource source, short token)
             {
                 Source = source;
                 Token = token;
-                OnCompletedValueTaskSource = &OnCompleted;
-                _getResult = &GetResult;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    OnCompletedValueTaskSource = &OnCompleted;
+                    _getResult = &GetResult;
+                }
             }
 
             public void Initialize<T>(IValueTaskSource<T> source, short token)
             {
                 Source = source;
                 Token = token;
-                OnCompletedValueTaskSource = &OnCompleted<T>;
-                _getResult = &GetResult<T>;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    OnCompletedValueTaskSource = &OnCompleted<T>;
+                    _getResult = &GetResult<T>;
+                }
             }
 
             private static void OnCompleted(object source, Action<object?> continuation, object? state, short token, ValueTaskSourceOnCompletedFlags flags)
@@ -83,11 +99,11 @@ namespace System.Runtime.CompilerServices
             private static class ValueTaskSourceContinuationResume
             {
                 [FixedAddressValueType]
-                public static readonly ResumeInfo ResumeInfo = new ResumeInfo
+                public static readonly ResumeInfo ResumeInfo = /* SAFETY: To be audited */ unsafe(new ResumeInfo
                 {
                     DiagnosticIP = null,
                     Resume = &ResumeValueTaskSourceContinuation,
-                };
+                });
 
                 [StackTraceHidden]
                 private static Continuation? ResumeValueTaskSourceContinuation(Continuation cont, ref byte result)

@@ -30,7 +30,7 @@ namespace System.Threading
         }
 
         [LibraryImport(RuntimeHelpers.QCall)]
-        private static partial void SystemJS_ScheduleTimer(int shortestDueTimeMs);
+        private static unsafe partial void SystemJS_ScheduleTimer(int shortestDueTimeMs);
 
         // JavaScript invokes this export to process due timers.
         [UnmanagedCallersOnly(EntryPoint = "SystemJS_ExecuteTimerCallback")]
@@ -84,7 +84,11 @@ namespace System.Threading
                 s_shortestDueTimeMs = shortestDueTimeMs;
                 int shortestWait = Math.Max((int)(shortestDueTimeMs - currentTimeMs), 0);
                 // Replace the pending JavaScript timeout only when a timer is due sooner.
-                SystemJS_ScheduleTimer(shortestWait);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SystemJS_ScheduleTimer(shortestWait);
+                }
             }
         }
 

@@ -99,6 +99,7 @@ namespace System.IO
             }
 
             // check for wraparound
+            // SAFETY: To be audited
             unsafe
             {
                 byte* pointer = null;
@@ -133,7 +134,11 @@ namespace System.IO
         [CLSCompliant(false)]
         public unsafe UnmanagedMemoryStream(byte* pointer, long length)
         {
-            Initialize(pointer, length, length, FileAccess.Read);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Initialize(pointer, length, length, FileAccess.Read);
+            }
         }
 
         /// <summary>
@@ -142,7 +147,11 @@ namespace System.IO
         [CLSCompliant(false)]
         public unsafe UnmanagedMemoryStream(byte* pointer, long length, long capacity, FileAccess access)
         {
-            Initialize(pointer, length, capacity, access);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Initialize(pointer, length, capacity, access);
+            }
         }
 
         /// <summary>
@@ -165,7 +174,11 @@ namespace System.IO
             if (_isOpen)
                 throw new InvalidOperationException(SR.InvalidOperation_CalledTwice);
 
-            _mem = pointer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _mem = pointer;
+            }
             _offset = 0;
             _length = (nuint)length;
             _capacity = (nuint)capacity;
@@ -195,6 +208,7 @@ namespace System.IO
         protected override void Dispose(bool disposing)
         {
             _isOpen = false;
+            // SAFETY: To be audited
             unsafe { _mem = null; }
 
             base.Dispose(disposing);
@@ -307,7 +321,11 @@ namespace System.IO
                 long pos = _position;
                 if (pos > (long)_capacity)
                     throw new IndexOutOfRangeException(SR.IndexOutOfRange_UMSPosition);
-                return _mem + pos;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _mem + pos;
+                }
             }
             set
             {
@@ -316,9 +334,18 @@ namespace System.IO
 
                 EnsureNotClosed();
 
-                if (value < _mem)
-                    throw new IOException(SR.IO_SeekBeforeBegin);
-                long newPosition = (long)value - (long)_mem;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (value < _mem)
+                        throw new IOException(SR.IO_SeekBeforeBegin);
+                }
+                long newPosition;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    newPosition = (long)value - (long)_mem;
+                }
                 if (newPosition < 0)
                     throw new ArgumentOutOfRangeException(nameof(value), SR.ArgumentOutOfRange_UnmanagedMemStreamLength);
 
@@ -382,6 +409,7 @@ namespace System.IO
             }
             Debug.Assert(pos + nInt >= 0, "_position + n >= 0");  // len is less than 2^63 -1.
 
+            // SAFETY: To be audited
             unsafe
             {
                 if (_buffer != null)
@@ -497,6 +525,7 @@ namespace System.IO
             int result;
             if (_buffer != null)
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     byte* pointer = null;
@@ -516,6 +545,7 @@ namespace System.IO
             }
             else
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     result = _mem[pos];
@@ -582,6 +612,7 @@ namespace System.IO
             long len = (long)_length;
             if (value > len)
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     NativeMemory.Clear(_mem + len, (nuint)(value - len));
@@ -623,7 +654,7 @@ namespace System.IO
             }
         }
 
-        internal unsafe void WriteCore(ReadOnlySpan<byte> buffer)
+        internal void WriteCore(ReadOnlySpan<byte> buffer)
         {
             EnsureNotClosed();
             EnsureWriteable();
@@ -648,7 +679,11 @@ namespace System.IO
                 // zero any memory in the middle.
                 if (pos > len)
                 {
-                    NativeMemory.Clear(_mem + len, (nuint)(pos - len));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeMemory.Clear(_mem + len, (nuint)(pos - len));
+                    }
                 }
 
                 // set length after zeroing memory to avoid race condition of accessing uninitialized memory
@@ -669,8 +704,12 @@ namespace System.IO
                 byte* pointer = null;
                 try
                 {
-                    _buffer.AcquirePointer(ref pointer);
-                    SpanHelpers.Memmove(ref *(pointer + pos + _offset), ref MemoryMarshal.GetReference(buffer), (nuint)buffer.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _buffer.AcquirePointer(ref pointer);
+                        SpanHelpers.Memmove(ref *(pointer + pos + _offset), ref MemoryMarshal.GetReference(buffer), (nuint)buffer.Length);
+                    }
                 }
                 finally
                 {
@@ -682,7 +721,11 @@ namespace System.IO
             }
             else
             {
-                SpanHelpers.Memmove(ref *(_mem + pos), ref MemoryMarshal.GetReference(buffer), (nuint)buffer.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SpanHelpers.Memmove(ref *(_mem + pos), ref MemoryMarshal.GetReference(buffer), (nuint)buffer.Length);
+                }
             }
 
             _position = n;
@@ -775,6 +818,7 @@ namespace System.IO
                 {
                     if (pos > len)
                     {
+                        // SAFETY: To be audited
                         unsafe
                         {
                             NativeMemory.Clear(_mem + len, (nuint)(pos - len));
@@ -787,6 +831,7 @@ namespace System.IO
 
             if (_buffer != null)
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     byte* pointer = null;
@@ -806,6 +851,7 @@ namespace System.IO
             }
             else
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     _mem[pos] = value;

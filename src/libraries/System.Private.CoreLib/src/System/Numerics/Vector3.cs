@@ -748,7 +748,14 @@ namespace System.Numerics
         [Intrinsic]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe Vector3 Load(float* source) => *(Vector3*)source;
+        public static unsafe Vector3 Load(float* source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return *(Vector3*)source;
+            }
+        }
 
         /// <inheritdoc cref="Vector4.LoadAligned(float*)" />
         [Intrinsic]
@@ -760,14 +767,25 @@ namespace System.Numerics
             {
                 ThrowHelper.ThrowAccessViolationException();
             }
-            return *(Vector3*)source;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return *(Vector3*)source;
+            }
         }
 
         /// <inheritdoc cref="Vector4.LoadAlignedNonTemporal(float*)" />
         [Intrinsic]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe Vector3 LoadAlignedNonTemporal(float* source) => LoadAligned(source);
+        public static unsafe Vector3 LoadAlignedNonTemporal(float* source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadAligned(source);
+            }
+        }
 
         /// <inheritdoc cref="Vector128.LoadUnsafe{T}(ref readonly T)" />
         [Intrinsic]

@@ -10,6 +10,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.OleAut32)]
-        internal static partial IntPtr SysAllocStringByteLen(byte[]? str, uint len);
+        internal static unsafe partial IntPtr SysAllocStringByteLen(byte[]? str, uint len);
     }
 }

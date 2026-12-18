@@ -11,21 +11,34 @@ namespace System.Runtime.InteropServices
     {
         private static readonly Dictionary<int, List<Token>> s_registrations = Initialize();
 
-        private static unsafe Dictionary<int, List<Token>> Initialize()
+        private static Dictionary<int, List<Token>> Initialize()
         {
-            if (!Interop.Sys.InitializeTerminalAndSignalHandling())
+            // SAFETY: To be audited
+            unsafe
             {
-                Interop.ThrowIOExceptionForLastError();
+                if (!Interop.Sys.InitializeTerminalAndSignalHandling())
+                {
+                    Interop.ThrowIOExceptionForLastError();
+                }
             }
 
-            Interop.Sys.SetPosixSignalHandler(&OnPosixSignal);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.SetPosixSignalHandler(&OnPosixSignal);
+            }
 
             return new Dictionary<int, List<Token>>();
         }
 
         private static PosixSignalRegistration Register(PosixSignal signal, Action<PosixSignalContext> handler)
         {
-            int signo = Interop.Sys.GetPlatformSignalNumber(signal);
+            int signo;
+            // SAFETY: To be audited
+            unsafe
+            {
+                signo = Interop.Sys.GetPlatformSignalNumber(signal);
+            }
             if (signo == 0)
             {
                 throw new PlatformNotSupportedException();
@@ -41,10 +54,14 @@ namespace System.Runtime.InteropServices
                     s_registrations[signo] = tokens = new List<Token>();
                 }
 
-                if (tokens.Count == 0 &&
-                    !Interop.Sys.EnablePosixSignalHandling(signo))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Interop.ThrowIOExceptionForLastError();
+                    if (tokens.Count == 0 &&
+                        !Interop.Sys.EnablePosixSignalHandling(signo))
+                    {
+                        Interop.ThrowIOExceptionForLastError();
+                    }
                 }
 
                 tokens.Add(token);
@@ -67,7 +84,11 @@ namespace System.Runtime.InteropServices
                         if (tokens.Count == 0)
                         {
                             s_registrations.Remove(token.SigNo);
-                            Interop.Sys.DisablePosixSignalHandling(token.SigNo);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Interop.Sys.DisablePosixSignalHandling(token.SigNo);
+                            }
                         }
                     }
                 }
@@ -136,7 +157,11 @@ namespace System.Runtime.InteropServices
 
                 if (!context.Cancel)
                 {
-                    Interop.Sys.HandleNonCanceledPosixSignal(signo);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Sys.HandleNonCanceledPosixSignal(signo);
+                    }
                 }
             }
         }

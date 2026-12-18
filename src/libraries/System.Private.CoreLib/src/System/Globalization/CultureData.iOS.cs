@@ -9,7 +9,11 @@ namespace System.Globalization
     {
         internal static string GetLocaleNameNative(string localeName)
         {
-            return Interop.Globalization.GetLocaleNameNative(localeName);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Globalization.GetLocaleNameNative(localeName);
+            }
         }
 
         private string GetLocaleInfoNative(LocaleStringData type, string? uiLocaleName = null)
@@ -26,7 +30,11 @@ namespace System.Globalization
         {
             Debug.Assert(localeName != null, "[CultureData.GetLocaleInfoNative] Expected localeName to be not be null");
 
-            return Interop.Globalization.GetLocaleInfoStringNative(localeName, (uint)type, uiLocaleName);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Globalization.GetLocaleInfoStringNative(localeName, (uint)type, uiLocaleName);
+            }
         }
 
         private int GetLocaleInfoNative(LocaleNumberData type)
@@ -37,7 +45,12 @@ namespace System.Globalization
             if (type == LocaleNumberData.CalendarType)
                 return 0;
 
-            int value = Interop.Globalization.GetLocaleInfoIntNative(_sWindowsName, (uint)type);
+            int value;
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = Interop.Globalization.GetLocaleInfoIntNative(_sWindowsName, (uint)type);
+            }
             const int DEFAULT_VALUE = 0;
             if (value < 0)
             {
@@ -52,8 +65,14 @@ namespace System.Globalization
         {
             Debug.Assert(_sWindowsName != null, "[CultureData.GetLocaleInfoNative(LocaleGroupingData)] Expected _sWindowsName to be populated already");
 
-            int primaryGroupingSize = Interop.Globalization.GetLocaleInfoPrimaryGroupingSizeNative(_sWindowsName, (uint)type);
-            int secondaryGroupingSize = Interop.Globalization.GetLocaleInfoSecondaryGroupingSizeNative(_sWindowsName, (uint)type);
+            int primaryGroupingSize;
+            int secondaryGroupingSize;
+            // SAFETY: To be audited
+            unsafe
+            {
+                primaryGroupingSize = Interop.Globalization.GetLocaleInfoPrimaryGroupingSizeNative(_sWindowsName, (uint)type);
+                secondaryGroupingSize = Interop.Globalization.GetLocaleInfoSecondaryGroupingSizeNative(_sWindowsName, (uint)type);
+            }
 
             if (secondaryGroupingSize == 0)
             {

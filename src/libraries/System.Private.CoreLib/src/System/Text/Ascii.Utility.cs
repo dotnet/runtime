@@ -117,13 +117,21 @@ namespace System.Text
                 !Vector256.IsHardwareAccelerated &&
                 (Sse2.IsSupported || AdvSimd.IsSupported))
             {
-                return GetIndexOfFirstNonAsciiByte_Intrinsified(pBuffer, bufferLength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetIndexOfFirstNonAsciiByte_Intrinsified(pBuffer, bufferLength);
+                }
             }
             else
 #endif
             {
                 // Handles Vector512, Vector256, Vector128, and scalar.
-                return GetIndexOfFirstNonAsciiByte_Vector(pBuffer, bufferLength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetIndexOfFirstNonAsciiByte_Vector(pBuffer, bufferLength);
+                }
             }
         }
 
@@ -143,110 +151,122 @@ namespace System.Text
 #if NET
             if (Vector512.IsHardwareAccelerated && bufferLength >= 2 * (uint)Vector512<byte>.Count)
             {
-                if (Vector512.Load(pBuffer).ExtractMostSignificantBits() == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // The first several elements of the input buffer were ASCII. Bump up the pointer to the
-                    // next aligned boundary, then perform aligned reads from here on out until we find non-ASCII
-                    // data or we approach the end of the buffer. It's possible we'll reread data; this is ok.
+                    if (Vector512.Load(pBuffer).ExtractMostSignificantBits() == 0)
+                    {
+                        // The first several elements of the input buffer were ASCII. Bump up the pointer to the
+                        // next aligned boundary, then perform aligned reads from here on out until we find non-ASCII
+                        // data or we approach the end of the buffer. It's possible we'll reread data; this is ok.
 
-                    byte* pFinalVectorReadPos = pBuffer + bufferLength - Vector512.Size;
-                    pBuffer = (byte*)(((nuint)pBuffer + Vector512.Size) & ~(nuint)(Vector512.Size - 1));
+                        byte* pFinalVectorReadPos = pBuffer + bufferLength - Vector512.Size;
+                        pBuffer = (byte*)(((nuint)pBuffer + Vector512.Size) & ~(nuint)(Vector512.Size - 1));
 
 #if DEBUG
-                    long numBytesRead = pBuffer - pOriginalBuffer;
-                    Debug.Assert(0 < numBytesRead && numBytesRead <= Vector512.Size, "We should've made forward progress of at least one byte.");
-                    Debug.Assert((nuint)numBytesRead <= bufferLength, "We shouldn't have read past the end of the input buffer.");
+                        long numBytesRead = pBuffer - pOriginalBuffer;
+                        Debug.Assert(0 < numBytesRead && numBytesRead <= Vector512.Size, "We should've made forward progress of at least one byte.");
+                        Debug.Assert((nuint)numBytesRead <= bufferLength, "We shouldn't have read past the end of the input buffer.");
 #endif
 
-                    Debug.Assert(pBuffer <= pFinalVectorReadPos, "Should be able to read at least one vector.");
+                        Debug.Assert(pBuffer <= pFinalVectorReadPos, "Should be able to read at least one vector.");
 
-                    do
-                    {
-                        Debug.Assert((nuint)pBuffer % Vector512.Size == 0, "Vector read should be aligned.");
-                        if (Vector512.LoadAligned(pBuffer).ExtractMostSignificantBits() != 0)
+                        do
                         {
-                            break; // found non-ASCII data
-                        }
+                            Debug.Assert((nuint)pBuffer % Vector512.Size == 0, "Vector read should be aligned.");
+                            if (Vector512.LoadAligned(pBuffer).ExtractMostSignificantBits() != 0)
+                            {
+                                break; // found non-ASCII data
+                            }
 
-                        pBuffer += Vector512.Size;
-                    } while (pBuffer <= pFinalVectorReadPos);
+                            pBuffer += Vector512.Size;
+                        } while (pBuffer <= pFinalVectorReadPos);
 
-                    // Adjust the remaining buffer length for the number of elements we just consumed.
+                        // Adjust the remaining buffer length for the number of elements we just consumed.
 
-                    bufferLength -= (nuint)pBuffer;
-                    bufferLength += (nuint)pOriginalBuffer;
+                        bufferLength -= (nuint)pBuffer;
+                        bufferLength += (nuint)pOriginalBuffer;
+                    }
                 }
             }
             else if (Vector256.IsHardwareAccelerated && bufferLength >= 2 * (uint)Vector256<byte>.Count)
             {
-                if (Vector256.Load(pBuffer).ExtractMostSignificantBits() == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // The first several elements of the input buffer were ASCII. Bump up the pointer to the
-                    // next aligned boundary, then perform aligned reads from here on out until we find non-ASCII
-                    // data or we approach the end of the buffer. It's possible we'll reread data; this is ok.
+                    if (Vector256.Load(pBuffer).ExtractMostSignificantBits() == 0)
+                    {
+                        // The first several elements of the input buffer were ASCII. Bump up the pointer to the
+                        // next aligned boundary, then perform aligned reads from here on out until we find non-ASCII
+                        // data or we approach the end of the buffer. It's possible we'll reread data; this is ok.
 
-                    byte* pFinalVectorReadPos = pBuffer + bufferLength - Vector256.Size;
-                    pBuffer = (byte*)(((nuint)pBuffer + Vector256.Size) & ~(nuint)(Vector256.Size - 1));
+                        byte* pFinalVectorReadPos = pBuffer + bufferLength - Vector256.Size;
+                        pBuffer = (byte*)(((nuint)pBuffer + Vector256.Size) & ~(nuint)(Vector256.Size - 1));
 
 #if DEBUG
-                    long numBytesRead = pBuffer - pOriginalBuffer;
-                    Debug.Assert(0 < numBytesRead && numBytesRead <= Vector256.Size, "We should've made forward progress of at least one byte.");
-                    Debug.Assert((nuint)numBytesRead <= bufferLength, "We shouldn't have read past the end of the input buffer.");
+                        long numBytesRead = pBuffer - pOriginalBuffer;
+                        Debug.Assert(0 < numBytesRead && numBytesRead <= Vector256.Size, "We should've made forward progress of at least one byte.");
+                        Debug.Assert((nuint)numBytesRead <= bufferLength, "We shouldn't have read past the end of the input buffer.");
 #endif
 
-                    Debug.Assert(pBuffer <= pFinalVectorReadPos, "Should be able to read at least one vector.");
+                        Debug.Assert(pBuffer <= pFinalVectorReadPos, "Should be able to read at least one vector.");
 
-                    do
-                    {
-                        Debug.Assert((nuint)pBuffer % Vector256.Size == 0, "Vector read should be aligned.");
-                        if (Vector256.LoadAligned(pBuffer).ExtractMostSignificantBits() != 0)
+                        do
                         {
-                            break; // found non-ASCII data
-                        }
+                            Debug.Assert((nuint)pBuffer % Vector256.Size == 0, "Vector read should be aligned.");
+                            if (Vector256.LoadAligned(pBuffer).ExtractMostSignificantBits() != 0)
+                            {
+                                break; // found non-ASCII data
+                            }
 
-                        pBuffer += Vector256.Size;
-                    } while (pBuffer <= pFinalVectorReadPos);
+                            pBuffer += Vector256.Size;
+                        } while (pBuffer <= pFinalVectorReadPos);
 
-                    // Adjust the remaining buffer length for the number of elements we just consumed.
+                        // Adjust the remaining buffer length for the number of elements we just consumed.
 
-                    bufferLength -= (nuint)pBuffer;
-                    bufferLength += (nuint)pOriginalBuffer;
+                        bufferLength -= (nuint)pBuffer;
+                        bufferLength += (nuint)pOriginalBuffer;
+                    }
                 }
             }
             else if (Vector128.IsHardwareAccelerated && bufferLength >= 2 * (uint)Vector128<byte>.Count)
             {
-                if (!VectorContainsNonAsciiChar(Vector128.Load(pBuffer)))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // The first several elements of the input buffer were ASCII. Bump up the pointer to the
-                    // next aligned boundary, then perform aligned reads from here on out until we find non-ASCII
-                    // data or we approach the end of the buffer. It's possible we'll reread data; this is ok.
+                    if (!VectorContainsNonAsciiChar(Vector128.Load(pBuffer)))
+                    {
+                        // The first several elements of the input buffer were ASCII. Bump up the pointer to the
+                        // next aligned boundary, then perform aligned reads from here on out until we find non-ASCII
+                        // data or we approach the end of the buffer. It's possible we'll reread data; this is ok.
 
-                    byte* pFinalVectorReadPos = pBuffer + bufferLength - Vector128.Size;
-                    pBuffer = (byte*)(((nuint)pBuffer + Vector128.Size) & ~(nuint)(Vector128.Size - 1));
+                        byte* pFinalVectorReadPos = pBuffer + bufferLength - Vector128.Size;
+                        pBuffer = (byte*)(((nuint)pBuffer + Vector128.Size) & ~(nuint)(Vector128.Size - 1));
 
 #if DEBUG
-                    long numBytesRead = pBuffer - pOriginalBuffer;
-                    Debug.Assert(0 < numBytesRead && numBytesRead <= Vector128.Size, "We should've made forward progress of at least one byte.");
-                    Debug.Assert((nuint)numBytesRead <= bufferLength, "We shouldn't have read past the end of the input buffer.");
+                        long numBytesRead = pBuffer - pOriginalBuffer;
+                        Debug.Assert(0 < numBytesRead && numBytesRead <= Vector128.Size, "We should've made forward progress of at least one byte.");
+                        Debug.Assert((nuint)numBytesRead <= bufferLength, "We shouldn't have read past the end of the input buffer.");
 #endif
 
-                    Debug.Assert(pBuffer <= pFinalVectorReadPos, "Should be able to read at least one vector.");
+                        Debug.Assert(pBuffer <= pFinalVectorReadPos, "Should be able to read at least one vector.");
 
-                    do
-                    {
-                        Debug.Assert((nuint)pBuffer % Vector128.Size == 0, "Vector read should be aligned.");
-                        if (VectorContainsNonAsciiChar(Vector128.LoadAligned(pBuffer)))
+                        do
                         {
-                            break; // found non-ASCII data
-                        }
+                            Debug.Assert((nuint)pBuffer % Vector128.Size == 0, "Vector read should be aligned.");
+                            if (VectorContainsNonAsciiChar(Vector128.LoadAligned(pBuffer)))
+                            {
+                                break; // found non-ASCII data
+                            }
 
-                        pBuffer += Vector128.Size;
-                    } while (pBuffer <= pFinalVectorReadPos);
+                            pBuffer += Vector128.Size;
+                        } while (pBuffer <= pFinalVectorReadPos);
 
-                    // Adjust the remaining buffer length for the number of elements we just consumed.
+                        // Adjust the remaining buffer length for the number of elements we just consumed.
 
-                    bufferLength -= (nuint)pBuffer;
-                    bufferLength += (nuint)pOriginalBuffer;
+                        bufferLength -= (nuint)pBuffer;
+                        bufferLength += (nuint)pOriginalBuffer;
+                    }
                 }
             }
 #endif
@@ -264,8 +284,13 @@ namespace System.Text
 
             for (; bufferLength >= 8; bufferLength -= 8)
             {
-                currentUInt32 = Unsafe.ReadUnaligned<uint>(pBuffer);
-                uint nextUInt32 = Unsafe.ReadUnaligned<uint>(pBuffer + 4);
+                uint nextUInt32;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    currentUInt32 = Unsafe.ReadUnaligned<uint>(pBuffer);
+                    nextUInt32 = Unsafe.ReadUnaligned<uint>(pBuffer + 4);
+                }
 
                 if (!AllBytesInUInt32AreAscii(currentUInt32 | nextUInt32))
                 {
@@ -289,7 +314,11 @@ namespace System.Text
 
             if ((bufferLength & 4) != 0)
             {
-                currentUInt32 = Unsafe.ReadUnaligned<uint>(pBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    currentUInt32 = Unsafe.ReadUnaligned<uint>(pBuffer);
+                }
                 if (!AllBytesInUInt32AreAscii(currentUInt32))
                 {
                     goto FoundNonAsciiData;
@@ -302,7 +331,11 @@ namespace System.Text
 
             if ((bufferLength & 2) != 0)
             {
-                currentUInt32 = Unsafe.ReadUnaligned<ushort>(pBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    currentUInt32 = Unsafe.ReadUnaligned<ushort>(pBuffer);
+                }
                 if (!AllBytesInUInt32AreAscii(currentUInt32))
                 {
                     if (!BitConverter.IsLittleEndian)
@@ -322,9 +355,13 @@ namespace System.Text
                 // If the buffer contains non-ASCII data, the comparison below will fail, and
                 // we'll end up not incrementing the buffer reference.
 
-                if (*(sbyte*)pBuffer >= 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    pBuffer++;
+                    if (*(sbyte*)pBuffer >= 0)
+                    {
+                        pBuffer++;
+                    }
                 }
             }
 
@@ -395,7 +432,11 @@ namespace System.Text
 
             if (Sse2.IsSupported)
             {
-                currentSseMask = (uint)Sse2.MoveMask(Sse2.LoadVector128(pBuffer)); // unaligned load
+                // SAFETY: To be audited
+                unsafe
+                {
+                    currentSseMask = (uint)Sse2.MoveMask(Sse2.LoadVector128(pBuffer)); // unaligned load
+                }
                 if (ContainsNonAsciiByte_Sse2(currentSseMask))
                 {
                     goto FoundNonAsciiDataInCurrentChunk;
@@ -403,7 +444,12 @@ namespace System.Text
             }
             else if (AdvSimd.Arm64.IsSupported)
             {
-                Vector128<byte> vector = AdvSimd.LoadVector128(pBuffer);
+                Vector128<byte> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = AdvSimd.LoadVector128(pBuffer);
+                }
                 if (VectorContainsNonAsciiChar(vector))
                 {
                     currentAdvSimdIndex = (uint)GetIndexOfFirstNonAsciiByteInLane_AdvSimd(vector, bitmask); // unaligned load
@@ -451,8 +497,14 @@ namespace System.Text
                 {
                     if (Sse2.IsSupported)
                     {
-                        Vector128<byte> firstVector = Sse2.LoadAlignedVector128(pBuffer);
-                        Vector128<byte> secondVector = Sse2.LoadAlignedVector128(pBuffer + SizeOfVector128);
+                        Vector128<byte> firstVector;
+                        Vector128<byte> secondVector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            firstVector = Sse2.LoadAlignedVector128(pBuffer);
+                            secondVector = Sse2.LoadAlignedVector128(pBuffer + SizeOfVector128);
+                        }
 
                         currentSseMask = (uint)Sse2.MoveMask(firstVector);
                         secondSseMask = (uint)Sse2.MoveMask(secondVector);
@@ -463,8 +515,14 @@ namespace System.Text
                     }
                     else if (AdvSimd.Arm64.IsSupported)
                     {
-                        Vector128<byte> firstVector = AdvSimd.LoadVector128(pBuffer);
-                        Vector128<byte> secondVector = AdvSimd.LoadVector128(pBuffer + SizeOfVector128);
+                        Vector128<byte> firstVector;
+                        Vector128<byte> secondVector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            firstVector = AdvSimd.LoadVector128(pBuffer);
+                            secondVector = AdvSimd.LoadVector128(pBuffer + SizeOfVector128);
+                        }
 
                         if (VectorContainsNonAsciiChar(firstVector | secondVector))
                         {
@@ -501,7 +559,11 @@ namespace System.Text
 
             if (Sse2.IsSupported)
             {
-                currentSseMask = (uint)Sse2.MoveMask(Sse2.LoadAlignedVector128(pBuffer));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    currentSseMask = (uint)Sse2.MoveMask(Sse2.LoadAlignedVector128(pBuffer));
+                }
                 if (ContainsNonAsciiByte_Sse2(currentSseMask))
                 {
                     goto FoundNonAsciiDataInCurrentChunk;
@@ -509,7 +571,12 @@ namespace System.Text
             }
             else if (AdvSimd.Arm64.IsSupported)
             {
-                Vector128<byte> vector = AdvSimd.LoadVector128(pBuffer);
+                Vector128<byte> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = AdvSimd.LoadVector128(pBuffer);
+                }
                 if (VectorContainsNonAsciiChar(vector))
                 {
                     currentAdvSimdIndex = (uint)GetIndexOfFirstNonAsciiByteInLane_AdvSimd(vector, bitmask);
@@ -536,7 +603,11 @@ namespace System.Text
 
                 if (Sse2.IsSupported)
                 {
-                    currentSseMask = (uint)Sse2.MoveMask(Sse2.LoadVector128(pBuffer)); // unaligned load
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        currentSseMask = (uint)Sse2.MoveMask(Sse2.LoadVector128(pBuffer)); // unaligned load
+                    }
                     if (ContainsNonAsciiByte_Sse2(currentSseMask))
                     {
                         goto FoundNonAsciiDataInCurrentChunk;
@@ -545,7 +616,12 @@ namespace System.Text
                 }
                 else if (AdvSimd.Arm64.IsSupported)
                 {
-                    Vector128<byte> vector = AdvSimd.LoadVector128(pBuffer);
+                    Vector128<byte> vector;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        vector = AdvSimd.LoadVector128(pBuffer);
+                    }
                     if (VectorContainsNonAsciiChar(vector))
                     {
                         currentAdvSimdIndex = (uint)GetIndexOfFirstNonAsciiByteInLane_AdvSimd(vector, bitmask); // unaligned load
@@ -637,7 +713,12 @@ namespace System.Text
                 {
                     // If we can use 64-bit tzcnt to count the number of leading ASCII bytes, prefer it.
 
-                    ulong candidateUInt64 = Unsafe.ReadUnaligned<ulong>(pBuffer);
+                    ulong candidateUInt64;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        candidateUInt64 = Unsafe.ReadUnaligned<ulong>(pBuffer);
+                    }
                     if (!AllBytesInUInt64AreAscii(candidateUInt64))
                     {
                         // Clear everything but the high bit of each byte, then tzcnt.
@@ -652,8 +733,13 @@ namespace System.Text
                 {
                     // If we can't use 64-bit tzcnt, no worries. We'll just do 2x 32-bit reads instead.
 
-                    currentDWord = Unsafe.ReadUnaligned<uint>(pBuffer);
-                    uint nextDWord = Unsafe.ReadUnaligned<uint>(pBuffer + 4);
+                    uint nextDWord;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        currentDWord = Unsafe.ReadUnaligned<uint>(pBuffer);
+                        nextDWord = Unsafe.ReadUnaligned<uint>(pBuffer + 4);
+                    }
 
                     if (!AllBytesInUInt32AreAscii(currentDWord | nextDWord))
                     {
@@ -677,7 +763,11 @@ namespace System.Text
 
             if ((bufferLength & 4) != 0)
             {
-                currentDWord = Unsafe.ReadUnaligned<uint>(pBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    currentDWord = Unsafe.ReadUnaligned<uint>(pBuffer);
+                }
 
                 if (!AllBytesInUInt32AreAscii(currentDWord))
                 {
@@ -692,7 +782,11 @@ namespace System.Text
 
             if ((bufferLength & 2) != 0)
             {
-                currentDWord = Unsafe.ReadUnaligned<ushort>(pBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    currentDWord = Unsafe.ReadUnaligned<ushort>(pBuffer);
+                }
 
                 if (!AllBytesInUInt32AreAscii(currentDWord))
                 {
@@ -712,9 +806,13 @@ namespace System.Text
             {
                 // sbyte has non-negative value if byte is ASCII.
 
-                if (*(sbyte*)(pBuffer) >= 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    pBuffer++; // successfully consumed a single byte
+                    if (*(sbyte*)(pBuffer) >= 0)
+                    {
+                        pBuffer++; // successfully consumed a single byte
+                    }
                 }
             }
 
@@ -740,13 +838,21 @@ namespace System.Text
                 !Vector256.IsHardwareAccelerated &&
                 (Sse2.IsSupported || AdvSimd.IsSupported))
             {
-                return GetIndexOfFirstNonAsciiChar_Intrinsified(pBuffer, bufferLength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetIndexOfFirstNonAsciiChar_Intrinsified(pBuffer, bufferLength);
+                }
             }
             else
 #endif
             {
                 // Handles Vector512, Vector256, Vector128, and scalar.
-                return GetIndexOfFirstNonAsciiChar_Vector(pBuffer, bufferLength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetIndexOfFirstNonAsciiChar_Vector(pBuffer, bufferLength);
+                }
             }
         }
 
@@ -768,107 +874,119 @@ namespace System.Text
             {
                 const uint SizeOfVector512InChars = Vector512.Size / sizeof(ushort);
 
-                if (!VectorContainsNonAsciiChar(Vector512.Load((ushort*)pBuffer)))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // The first several elements of the input buffer were ASCII. Bump up the pointer to the
-                    // next aligned boundary, then perform aligned reads from here on out until we find non-ASCII
-                    // data or we approach the end of the buffer. It's possible we'll reread data; this is ok.
+                    if (!VectorContainsNonAsciiChar(Vector512.Load((ushort*)pBuffer)))
+                    {
+                        // The first several elements of the input buffer were ASCII. Bump up the pointer to the
+                        // next aligned boundary, then perform aligned reads from here on out until we find non-ASCII
+                        // data or we approach the end of the buffer. It's possible we'll reread data; this is ok.
 
-                    char* pFinalVectorReadPos = pBuffer + bufferLength - SizeOfVector512InChars;
-                    pBuffer = (char*)(((nuint)pBuffer + Vector512.Size) & ~(nuint)(Vector512.Size - 1));
+                        char* pFinalVectorReadPos = pBuffer + bufferLength - SizeOfVector512InChars;
+                        pBuffer = (char*)(((nuint)pBuffer + Vector512.Size) & ~(nuint)(Vector512.Size - 1));
 
 #if DEBUG
-                    long numCharsRead = pBuffer - pOriginalBuffer;
-                    Debug.Assert(0 < numCharsRead && numCharsRead <= SizeOfVector512InChars, "We should've made forward progress of at least one char.");
-                    Debug.Assert((nuint)numCharsRead <= bufferLength, "We shouldn't have read past the end of the input buffer.");
+                        long numCharsRead = pBuffer - pOriginalBuffer;
+                        Debug.Assert(0 < numCharsRead && numCharsRead <= SizeOfVector512InChars, "We should've made forward progress of at least one char.");
+                        Debug.Assert((nuint)numCharsRead <= bufferLength, "We shouldn't have read past the end of the input buffer.");
 #endif
 
-                    Debug.Assert(pBuffer <= pFinalVectorReadPos, "Should be able to read at least one vector.");
+                        Debug.Assert(pBuffer <= pFinalVectorReadPos, "Should be able to read at least one vector.");
 
-                    do
-                    {
-                        Debug.Assert((nuint)pBuffer % Vector512.Size == 0, "Vector read should be aligned.");
-                        if (VectorContainsNonAsciiChar(Vector512.LoadAligned((ushort*)pBuffer)))
+                        do
                         {
-                            break; // found non-ASCII data
-                        }
-                        pBuffer += SizeOfVector512InChars;
-                    } while (pBuffer <= pFinalVectorReadPos);
+                            Debug.Assert((nuint)pBuffer % Vector512.Size == 0, "Vector read should be aligned.");
+                            if (VectorContainsNonAsciiChar(Vector512.LoadAligned((ushort*)pBuffer)))
+                            {
+                                break; // found non-ASCII data
+                            }
+                            pBuffer += SizeOfVector512InChars;
+                        } while (pBuffer <= pFinalVectorReadPos);
 
-                    // Adjust the remaining buffer length for the number of elements we just consumed.
+                        // Adjust the remaining buffer length for the number of elements we just consumed.
 
-                    bufferLength -= ((nuint)pBuffer - (nuint)pOriginalBuffer) / sizeof(char);
+                        bufferLength -= ((nuint)pBuffer - (nuint)pOriginalBuffer) / sizeof(char);
+                    }
                 }
             }
             else if (Vector256.IsHardwareAccelerated && bufferLength >= 2 * (uint)Vector256<ushort>.Count)
             {
                 const uint SizeOfVector256InChars = Vector256.Size / sizeof(ushort);
 
-                if (!VectorContainsNonAsciiChar(Vector256.Load((ushort*)pBuffer)))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // The first several elements of the input buffer were ASCII. Bump up the pointer to the
-                    // next aligned boundary, then perform aligned reads from here on out until we find non-ASCII
-                    // data or we approach the end of the buffer. It's possible we'll reread data; this is ok.
+                    if (!VectorContainsNonAsciiChar(Vector256.Load((ushort*)pBuffer)))
+                    {
+                        // The first several elements of the input buffer were ASCII. Bump up the pointer to the
+                        // next aligned boundary, then perform aligned reads from here on out until we find non-ASCII
+                        // data or we approach the end of the buffer. It's possible we'll reread data; this is ok.
 
-                    char* pFinalVectorReadPos = pBuffer + bufferLength - SizeOfVector256InChars;
-                    pBuffer = (char*)(((nuint)pBuffer + Vector256.Size) & ~(nuint)(Vector256.Size - 1));
+                        char* pFinalVectorReadPos = pBuffer + bufferLength - SizeOfVector256InChars;
+                        pBuffer = (char*)(((nuint)pBuffer + Vector256.Size) & ~(nuint)(Vector256.Size - 1));
 
 #if DEBUG
-                    long numCharsRead = pBuffer - pOriginalBuffer;
-                    Debug.Assert(0 < numCharsRead && numCharsRead <= SizeOfVector256InChars, "We should've made forward progress of at least one char.");
-                    Debug.Assert((nuint)numCharsRead <= bufferLength, "We shouldn't have read past the end of the input buffer.");
+                        long numCharsRead = pBuffer - pOriginalBuffer;
+                        Debug.Assert(0 < numCharsRead && numCharsRead <= SizeOfVector256InChars, "We should've made forward progress of at least one char.");
+                        Debug.Assert((nuint)numCharsRead <= bufferLength, "We shouldn't have read past the end of the input buffer.");
 #endif
 
-                    Debug.Assert(pBuffer <= pFinalVectorReadPos, "Should be able to read at least one vector.");
+                        Debug.Assert(pBuffer <= pFinalVectorReadPos, "Should be able to read at least one vector.");
 
-                    do
-                    {
-                        Debug.Assert((nuint)pBuffer % Vector256.Size == 0, "Vector read should be aligned.");
-                        if (VectorContainsNonAsciiChar(Vector256.LoadAligned((ushort*)pBuffer)))
+                        do
                         {
-                            break; // found non-ASCII data
-                        }
-                        pBuffer += SizeOfVector256InChars;
-                    } while (pBuffer <= pFinalVectorReadPos);
+                            Debug.Assert((nuint)pBuffer % Vector256.Size == 0, "Vector read should be aligned.");
+                            if (VectorContainsNonAsciiChar(Vector256.LoadAligned((ushort*)pBuffer)))
+                            {
+                                break; // found non-ASCII data
+                            }
+                            pBuffer += SizeOfVector256InChars;
+                        } while (pBuffer <= pFinalVectorReadPos);
 
-                    // Adjust the remaining buffer length for the number of elements we just consumed.
+                        // Adjust the remaining buffer length for the number of elements we just consumed.
 
-                    bufferLength -= ((nuint)pBuffer - (nuint)pOriginalBuffer) / sizeof(char);
+                        bufferLength -= ((nuint)pBuffer - (nuint)pOriginalBuffer) / sizeof(char);
+                    }
                 }
             }
             else if (Vector128.IsHardwareAccelerated && bufferLength >= 2 * (uint)Vector128<ushort>.Count)
             {
                 const uint SizeOfVector128InChars = Vector128.Size / sizeof(ushort); // JIT will make this a const
 
-                if (!VectorContainsNonAsciiChar(Vector128.Load((ushort*)pBuffer)))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // The first several elements of the input buffer were ASCII. Bump up the pointer to the
-                    // next aligned boundary, then perform aligned reads from here on out until we find non-ASCII
-                    // data or we approach the end of the buffer. It's possible we'll reread data; this is ok.
-                    char* pFinalVectorReadPos = pBuffer + bufferLength - SizeOfVector128InChars;
-                    pBuffer = (char*)(((nuint)pBuffer + Vector128.Size) & ~(nuint)(Vector128.Size - 1));
+                    if (!VectorContainsNonAsciiChar(Vector128.Load((ushort*)pBuffer)))
+                    {
+                        // The first several elements of the input buffer were ASCII. Bump up the pointer to the
+                        // next aligned boundary, then perform aligned reads from here on out until we find non-ASCII
+                        // data or we approach the end of the buffer. It's possible we'll reread data; this is ok.
+                        char* pFinalVectorReadPos = pBuffer + bufferLength - SizeOfVector128InChars;
+                        pBuffer = (char*)(((nuint)pBuffer + Vector128.Size) & ~(nuint)(Vector128.Size - 1));
 
 #if DEBUG
-                    long numCharsRead = pBuffer - pOriginalBuffer;
-                    Debug.Assert(0 < numCharsRead && numCharsRead <= SizeOfVector128InChars, "We should've made forward progress of at least one char.");
-                    Debug.Assert((nuint)numCharsRead <= bufferLength, "We shouldn't have read past the end of the input buffer.");
+                        long numCharsRead = pBuffer - pOriginalBuffer;
+                        Debug.Assert(0 < numCharsRead && numCharsRead <= SizeOfVector128InChars, "We should've made forward progress of at least one char.");
+                        Debug.Assert((nuint)numCharsRead <= bufferLength, "We shouldn't have read past the end of the input buffer.");
 #endif
 
-                    Debug.Assert(pBuffer <= pFinalVectorReadPos, "Should be able to read at least one vector.");
+                        Debug.Assert(pBuffer <= pFinalVectorReadPos, "Should be able to read at least one vector.");
 
-                    do
-                    {
-                        Debug.Assert((nuint)pBuffer % Vector128.Size == 0, "Vector read should be aligned.");
-                        if (VectorContainsNonAsciiChar(Vector128.LoadAligned((ushort*)pBuffer)))
+                        do
                         {
-                            break; // found non-ASCII data
-                        }
-                        pBuffer += SizeOfVector128InChars;
-                    } while (pBuffer <= pFinalVectorReadPos);
+                            Debug.Assert((nuint)pBuffer % Vector128.Size == 0, "Vector read should be aligned.");
+                            if (VectorContainsNonAsciiChar(Vector128.LoadAligned((ushort*)pBuffer)))
+                            {
+                                break; // found non-ASCII data
+                            }
+                            pBuffer += SizeOfVector128InChars;
+                        } while (pBuffer <= pFinalVectorReadPos);
 
-                    // Adjust the remaining buffer length for the number of elements we just consumed.
+                        // Adjust the remaining buffer length for the number of elements we just consumed.
 
-                    bufferLength -= ((nuint)pBuffer - (nuint)pOriginalBuffer) / sizeof(char);
+                        bufferLength -= ((nuint)pBuffer - (nuint)pOriginalBuffer) / sizeof(char);
+                    }
                 }
             }
 #endif
@@ -886,8 +1004,13 @@ namespace System.Text
 
             for (; bufferLength >= 4; bufferLength -= 4) // 64 bits = 4 * 16-bit chars
             {
-                currentUInt32 = Unsafe.ReadUnaligned<uint>(pBuffer);
-                uint nextUInt32 = Unsafe.ReadUnaligned<uint>(pBuffer + 4 / sizeof(char));
+                uint nextUInt32;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    currentUInt32 = Unsafe.ReadUnaligned<uint>(pBuffer);
+                    nextUInt32 = Unsafe.ReadUnaligned<uint>(pBuffer + 4 / sizeof(char));
+                }
 
                 if (!AllCharsInUInt32AreAscii(currentUInt32 | nextUInt32))
                 {
@@ -911,7 +1034,11 @@ namespace System.Text
 
             if ((bufferLength & 2) != 0) // 32 bits = 2 * 16-bit chars
             {
-                currentUInt32 = Unsafe.ReadUnaligned<uint>(pBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    currentUInt32 = Unsafe.ReadUnaligned<uint>(pBuffer);
+                }
                 if (!AllCharsInUInt32AreAscii(currentUInt32))
                 {
                     goto FoundNonAsciiData;
@@ -928,9 +1055,13 @@ namespace System.Text
                 // If the buffer contains non-ASCII data, the comparison below will fail, and
                 // we'll end up not incrementing the buffer reference.
 
-                if (*pBuffer <= 0x007F)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    pBuffer++;
+                    if (*pBuffer <= 0x007F)
+                    {
+                        pBuffer++;
+                    }
                 }
             }
 
@@ -993,7 +1124,11 @@ namespace System.Text
 
             // Read the first vector unaligned.
 
-            firstVector = Vector128.LoadUnsafe(ref *(ushort*)pBuffer);
+            // SAFETY: To be audited
+            unsafe
+            {
+                firstVector = Vector128.LoadUnsafe(ref *(ushort*)pBuffer);
+            }
             if (VectorContainsNonAsciiChar(firstVector))
             {
                 goto FoundNonAsciiDataInFirstVector;
@@ -1037,8 +1172,12 @@ namespace System.Text
                 do
                 {
 
-                    firstVector = Vector128.LoadUnsafe(ref *(ushort*)pBuffer);
-                    secondVector = Vector128.LoadUnsafe(ref *(ushort*)pBuffer, SizeOfVector128InChars);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        firstVector = Vector128.LoadUnsafe(ref *(ushort*)pBuffer);
+                        secondVector = Vector128.LoadUnsafe(ref *(ushort*)pBuffer, SizeOfVector128InChars);
+                    }
                     Vector128<ushort> combinedVector = firstVector | secondVector;
 
                     if (VectorContainsNonAsciiChar(combinedVector))
@@ -1068,7 +1207,11 @@ namespace System.Text
             // At least one full vector's worth of data remains, so we can safely read it.
             // Remember, at this point pBuffer is still aligned.
 
-            firstVector = Vector128.LoadUnsafe(ref *(ushort*)pBuffer);
+            // SAFETY: To be audited
+            unsafe
+            {
+                firstVector = Vector128.LoadUnsafe(ref *(ushort*)pBuffer);
+            }
             if (VectorContainsNonAsciiChar(firstVector))
             {
                 goto FoundNonAsciiDataInFirstVector;
@@ -1086,7 +1229,11 @@ namespace System.Text
                 // We need to adjust the pointer because we're re-reading data.
 
                 pBuffer = (char*)((byte*)pBuffer + (bufferLength & (Vector128.Size - 1)) - Vector128.Size);
-                firstVector = Vector128.LoadUnsafe(ref *(ushort*)pBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    firstVector = Vector128.LoadUnsafe(ref *(ushort*)pBuffer);
+                }
                 if (VectorContainsNonAsciiChar(firstVector))
                 {
                     goto FoundNonAsciiDataInFirstVector;
@@ -1193,7 +1340,12 @@ namespace System.Text
                 {
                     // If we can use 64-bit tzcnt to count the number of leading ASCII chars, prefer it.
 
-                    ulong candidateUInt64 = Unsafe.ReadUnaligned<ulong>(pBuffer);
+                    ulong candidateUInt64;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        candidateUInt64 = Unsafe.ReadUnaligned<ulong>(pBuffer);
+                    }
                     if (!AllCharsInUInt64AreAscii(candidateUInt64))
                     {
                         // Clear the low 7 bits (the ASCII bits) of each char, then tzcnt.
@@ -1210,8 +1362,13 @@ namespace System.Text
                 {
                     // If we can't use 64-bit tzcnt, no worries. We'll just do 2x 32-bit reads instead.
 
-                    currentDWord = Unsafe.ReadUnaligned<uint>(pBuffer);
-                    uint nextDWord = Unsafe.ReadUnaligned<uint>(pBuffer + 4 / sizeof(char));
+                    uint nextDWord;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        currentDWord = Unsafe.ReadUnaligned<uint>(pBuffer);
+                        nextDWord = Unsafe.ReadUnaligned<uint>(pBuffer + 4 / sizeof(char));
+                    }
 
                     if (!AllCharsInUInt32AreAscii(currentDWord | nextDWord))
                     {
@@ -1235,7 +1392,11 @@ namespace System.Text
 
             if ((bufferLength & 2) != 0)
             {
-                currentDWord = Unsafe.ReadUnaligned<uint>(pBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    currentDWord = Unsafe.ReadUnaligned<uint>(pBuffer);
+                }
 
                 if (!AllCharsInUInt32AreAscii(currentDWord))
                 {
@@ -1250,9 +1411,13 @@ namespace System.Text
 
             if ((bufferLength & 1) != 0)
             {
-                if (*pBuffer <= 0x007F)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    pBuffer++; // successfully consumed a single char
+                    if (*pBuffer <= 0x007F)
+                    {
+                        pBuffer++; // successfully consumed a single char
+                    }
                 }
             }
 
@@ -1359,7 +1524,11 @@ namespace System.Text
 
                 if (IntPtr.Size >= 8)
                 {
-                    utf16Data64Bits = Unsafe.ReadUnaligned<ulong>(pUtf16Buffer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        utf16Data64Bits = Unsafe.ReadUnaligned<ulong>(pUtf16Buffer);
+                    }
                     if (!AllCharsInUInt64AreAscii(utf16Data64Bits))
                     {
                         goto FoundNonAsciiDataIn64BitRead;
@@ -1367,8 +1536,12 @@ namespace System.Text
                 }
                 else
                 {
-                    utf16Data32BitsHigh = Unsafe.ReadUnaligned<uint>(pUtf16Buffer);
-                    utf16Data32BitsLow = Unsafe.ReadUnaligned<uint>(pUtf16Buffer + 4 / sizeof(char));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        utf16Data32BitsHigh = Unsafe.ReadUnaligned<uint>(pUtf16Buffer);
+                        utf16Data32BitsLow = Unsafe.ReadUnaligned<uint>(pUtf16Buffer + 4 / sizeof(char));
+                    }
                     if (!AllCharsInUInt32AreAscii(utf16Data32BitsHigh | utf16Data32BitsLow))
                     {
                         goto FoundNonAsciiDataIn64BitRead;
@@ -1376,15 +1549,27 @@ namespace System.Text
                 }
                 if (Vector512.IsHardwareAccelerated && elementCount >= 2 * (uint)Vector512<byte>.Count)
                 {
-                    currentOffset = NarrowUtf16ToAscii_Intrinsified_512(pUtf16Buffer, pAsciiBuffer, elementCount);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        currentOffset = NarrowUtf16ToAscii_Intrinsified_512(pUtf16Buffer, pAsciiBuffer, elementCount);
+                    }
                 }
                 else if (Vector256.IsHardwareAccelerated && elementCount >= 2 * (uint)Vector256<byte>.Count)
                 {
-                    currentOffset = NarrowUtf16ToAscii_Intrinsified_256(pUtf16Buffer, pAsciiBuffer, elementCount);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        currentOffset = NarrowUtf16ToAscii_Intrinsified_256(pUtf16Buffer, pAsciiBuffer, elementCount);
+                    }
                 }
                 else
                 {
-                    currentOffset = NarrowUtf16ToAscii_Intrinsified(pUtf16Buffer, pAsciiBuffer, elementCount);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        currentOffset = NarrowUtf16ToAscii_Intrinsified(pUtf16Buffer, pAsciiBuffer, elementCount);
+                    }
                 }
             }
 #endif
@@ -1403,25 +1588,33 @@ namespace System.Text
                     if (IntPtr.Size >= 8)
                     {
                         // Only perform QWORD reads on a 64-bit platform.
-                        utf16Data64Bits = Unsafe.ReadUnaligned<ulong>(pUtf16Buffer + currentOffset);
-                        if (!AllCharsInUInt64AreAscii(utf16Data64Bits))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            goto FoundNonAsciiDataIn64BitRead;
-                        }
+                            utf16Data64Bits = Unsafe.ReadUnaligned<ulong>(pUtf16Buffer + currentOffset);
+                            if (!AllCharsInUInt64AreAscii(utf16Data64Bits))
+                            {
+                                goto FoundNonAsciiDataIn64BitRead;
+                            }
 
-                        NarrowFourUtf16CharsToAsciiAndWriteToBuffer(ref pAsciiBuffer[currentOffset], utf16Data64Bits);
+                            NarrowFourUtf16CharsToAsciiAndWriteToBuffer(ref pAsciiBuffer[currentOffset], utf16Data64Bits);
+                        }
                     }
                     else
                     {
-                        utf16Data32BitsHigh = Unsafe.ReadUnaligned<uint>(pUtf16Buffer + currentOffset);
-                        utf16Data32BitsLow = Unsafe.ReadUnaligned<uint>(pUtf16Buffer + currentOffset + 4 / sizeof(char));
-                        if (!AllCharsInUInt32AreAscii(utf16Data32BitsHigh | utf16Data32BitsLow))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            goto FoundNonAsciiDataIn64BitRead;
-                        }
+                            utf16Data32BitsHigh = Unsafe.ReadUnaligned<uint>(pUtf16Buffer + currentOffset);
+                            utf16Data32BitsLow = Unsafe.ReadUnaligned<uint>(pUtf16Buffer + currentOffset + 4 / sizeof(char));
+                            if (!AllCharsInUInt32AreAscii(utf16Data32BitsHigh | utf16Data32BitsLow))
+                            {
+                                goto FoundNonAsciiDataIn64BitRead;
+                            }
 
-                        NarrowTwoUtf16CharsToAsciiAndWriteToBuffer(ref pAsciiBuffer[currentOffset], utf16Data32BitsHigh);
-                        NarrowTwoUtf16CharsToAsciiAndWriteToBuffer(ref pAsciiBuffer[currentOffset + 2], utf16Data32BitsLow);
+                            NarrowTwoUtf16CharsToAsciiAndWriteToBuffer(ref pAsciiBuffer[currentOffset], utf16Data32BitsHigh);
+                            NarrowTwoUtf16CharsToAsciiAndWriteToBuffer(ref pAsciiBuffer[currentOffset + 2], utf16Data32BitsLow);
+                        }
                     }
 
                     currentOffset += 4;
@@ -1432,13 +1625,17 @@ namespace System.Text
 
             if (((uint)remainingElementCount & 2) != 0)
             {
-                utf16Data32BitsHigh = Unsafe.ReadUnaligned<uint>(pUtf16Buffer + currentOffset);
-                if (!AllCharsInUInt32AreAscii(utf16Data32BitsHigh))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    goto FoundNonAsciiDataInHigh32Bits;
-                }
+                    utf16Data32BitsHigh = Unsafe.ReadUnaligned<uint>(pUtf16Buffer + currentOffset);
+                    if (!AllCharsInUInt32AreAscii(utf16Data32BitsHigh))
+                    {
+                        goto FoundNonAsciiDataInHigh32Bits;
+                    }
 
-                NarrowTwoUtf16CharsToAsciiAndWriteToBuffer(ref pAsciiBuffer[currentOffset], utf16Data32BitsHigh);
+                    NarrowTwoUtf16CharsToAsciiAndWriteToBuffer(ref pAsciiBuffer[currentOffset], utf16Data32BitsHigh);
+                }
                 currentOffset += 2;
             }
 
@@ -1446,10 +1643,18 @@ namespace System.Text
 
             if (((uint)remainingElementCount & 1) != 0)
             {
-                utf16Data32BitsHigh = pUtf16Buffer[currentOffset];
+                // SAFETY: To be audited
+                unsafe
+                {
+                    utf16Data32BitsHigh = pUtf16Buffer[currentOffset];
+                }
                 if (utf16Data32BitsHigh <= 0x007Fu)
                 {
-                    pAsciiBuffer[currentOffset] = (byte)utf16Data32BitsHigh;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pAsciiBuffer[currentOffset] = (byte)utf16Data32BitsHigh;
+                    }
                     currentOffset++;
                 }
             }
@@ -1476,7 +1681,11 @@ namespace System.Text
 
                 if (AllCharsInUInt32AreAscii(utf16Data32BitsHigh))
                 {
-                    NarrowTwoUtf16CharsToAsciiAndWriteToBuffer(ref pAsciiBuffer[currentOffset], utf16Data32BitsHigh);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NarrowTwoUtf16CharsToAsciiAndWriteToBuffer(ref pAsciiBuffer[currentOffset], utf16Data32BitsHigh);
+                    }
 
                     if (BitConverter.IsLittleEndian)
                     {
@@ -1497,7 +1706,11 @@ namespace System.Text
 
                 if (AllCharsInUInt32AreAscii(utf16Data32BitsHigh))
                 {
-                    NarrowTwoUtf16CharsToAsciiAndWriteToBuffer(ref pAsciiBuffer[currentOffset], utf16Data32BitsHigh);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NarrowTwoUtf16CharsToAsciiAndWriteToBuffer(ref pAsciiBuffer[currentOffset], utf16Data32BitsHigh);
+                    }
                     utf16Data32BitsHigh = utf16Data32BitsLow;
                     currentOffset += 2;
                 }
@@ -1516,7 +1729,11 @@ namespace System.Text
                     utf16Data32BitsHigh >>= 16; // move high char down to low char
                 }
 
-                pAsciiBuffer[currentOffset] = (byte)utf16Data32BitsHigh;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pAsciiBuffer[currentOffset] = (byte)utf16Data32BitsHigh;
+                }
                 currentOffset++;
             }
 
@@ -1728,103 +1945,107 @@ namespace System.Text
             Debug.Assert(elementCount >= 2 * SizeOfVector128);
 
             // First, perform an unaligned read of the first part of the input buffer.
-            ref ushort utf16Buffer = ref *(ushort*)pUtf16Buffer;
-            Vector128<ushort> utf16VectorFirst = Vector128.LoadUnsafe(ref utf16Buffer);
-
-            // If there's non-ASCII data in the first 8 elements of the vector, there's nothing we can do.
-            if (VectorContainsNonAsciiChar(utf16VectorFirst))
+            // SAFETY: To be audited
+            unsafe
             {
-                return 0;
-            }
+                ref ushort utf16Buffer = ref *(ushort*)pUtf16Buffer;
+                Vector128<ushort> utf16VectorFirst = Vector128.LoadUnsafe(ref utf16Buffer);
 
-            // Turn the 8 ASCII chars we just read into 8 ASCII bytes, then copy it to the destination.
+                // If there's non-ASCII data in the first 8 elements of the vector, there's nothing we can do.
+                if (VectorContainsNonAsciiChar(utf16VectorFirst))
+                {
+                    return 0;
+                }
 
-            ref byte asciiBuffer = ref *pAsciiBuffer;
-            Vector128<byte> asciiVector = ExtractAsciiVector(utf16VectorFirst, utf16VectorFirst);
-            asciiVector.StoreLowerUnsafe(ref asciiBuffer, 0);
-            nuint currentOffsetInElements = SizeOfVector128 / 2; // we processed 8 elements so far
+                // Turn the 8 ASCII chars we just read into 8 ASCII bytes, then copy it to the destination.
 
-            // We're going to get the best performance when we have aligned writes, so we'll take the
-            // hit of potentially unaligned reads in order to hit this sweet spot.
+                ref byte asciiBuffer = ref *pAsciiBuffer;
+                Vector128<byte> asciiVector = ExtractAsciiVector(utf16VectorFirst, utf16VectorFirst);
+                asciiVector.StoreLowerUnsafe(ref asciiBuffer, 0);
+                nuint currentOffsetInElements = SizeOfVector128 / 2; // we processed 8 elements so far
 
-            // pAsciiBuffer points to the start of the destination buffer, immediately before where we wrote
-            // the 8 bytes previously. If the 0x08 bit is set at the pinned address, then the 8 bytes we wrote
-            // previously mean that the 0x08 bit is *not* set at address &pAsciiBuffer[SizeOfVector128 / 2]. In
-            // that case we can immediately back up to the previous aligned boundary and start the main loop.
-            // If the 0x08 bit is *not* set at the pinned address, then it means the 0x08 bit *is* set at
-            // address &pAsciiBuffer[SizeOfVector128 / 2], and we should perform one more 8-byte write to bump
-            // just past the next aligned boundary address.
+                // We're going to get the best performance when we have aligned writes, so we'll take the
+                // hit of potentially unaligned reads in order to hit this sweet spot.
 
-            if (((uint)pAsciiBuffer & (SizeOfVector128 / 2)) == 0)
-            {
-                // We need to perform one more partial vector write before we can get the alignment we want.
+                // pAsciiBuffer points to the start of the destination buffer, immediately before where we wrote
+                // the 8 bytes previously. If the 0x08 bit is set at the pinned address, then the 8 bytes we wrote
+                // previously mean that the 0x08 bit is *not* set at address &pAsciiBuffer[SizeOfVector128 / 2]. In
+                // that case we can immediately back up to the previous aligned boundary and start the main loop.
+                // If the 0x08 bit is *not* set at the pinned address, then it means the 0x08 bit *is* set at
+                // address &pAsciiBuffer[SizeOfVector128 / 2], and we should perform one more 8-byte write to bump
+                // just past the next aligned boundary address.
 
-                utf16VectorFirst = Vector128.LoadUnsafe(ref utf16Buffer, currentOffsetInElements);
+                if (((uint)pAsciiBuffer & (SizeOfVector128 / 2)) == 0)
+                {
+                    // We need to perform one more partial vector write before we can get the alignment we want.
 
+                    utf16VectorFirst = Vector128.LoadUnsafe(ref utf16Buffer, currentOffsetInElements);
+
+                    if (VectorContainsNonAsciiChar(utf16VectorFirst))
+                    {
+                        goto Finish;
+                    }
+
+                    // Turn the 8 ASCII chars we just read into 8 ASCII bytes, then copy it to the destination.
+                    asciiVector = ExtractAsciiVector(utf16VectorFirst, utf16VectorFirst);
+                    asciiVector.StoreLowerUnsafe(ref asciiBuffer, currentOffsetInElements);
+                }
+
+                // Calculate how many elements we wrote in order to get pAsciiBuffer to its next alignment
+                // point, then use that as the base offset going forward.
+
+                currentOffsetInElements = SizeOfVector128 - ((nuint)pAsciiBuffer & MaskOfAllBitsInVector128);
+
+                Debug.Assert(0 < currentOffsetInElements && currentOffsetInElements <= SizeOfVector128, "We wrote at least 1 byte but no more than a whole vector.");
+                Debug.Assert(currentOffsetInElements <= elementCount, "Shouldn't have overrun the destination buffer.");
+                Debug.Assert(elementCount - currentOffsetInElements >= SizeOfVector128, "We should be able to run at least one whole vector.");
+
+                nuint finalOffsetWhereCanRunLoop = elementCount - SizeOfVector128;
+                do
+                {
+                    // In a loop, perform two unaligned reads, narrow to a single vector, then aligned write one vector.
+
+                    utf16VectorFirst = Vector128.LoadUnsafe(ref utf16Buffer, currentOffsetInElements);
+                    Vector128<ushort> utf16VectorSecond = Vector128.LoadUnsafe(ref utf16Buffer, currentOffsetInElements + SizeOfVector128 / sizeof(short));
+                    Vector128<ushort> combinedVector = utf16VectorFirst | utf16VectorSecond;
+
+                    if (VectorContainsNonAsciiChar(combinedVector))
+                    {
+                        goto FoundNonAsciiDataInLoop;
+                    }
+
+                    // Build up the ASCII vector and perform the store.
+
+                    Debug.Assert(((nuint)pAsciiBuffer + currentOffsetInElements) % SizeOfVector128 == 0, "Write should be aligned.");
+                    asciiVector = ExtractAsciiVector(utf16VectorFirst, utf16VectorSecond);
+                    asciiVector.StoreUnsafe(ref asciiBuffer, currentOffsetInElements);
+
+                    currentOffsetInElements += SizeOfVector128;
+                } while (currentOffsetInElements <= finalOffsetWhereCanRunLoop);
+
+            Finish:
+
+                // There might be some ASCII data left over. That's fine - we'll let our caller handle the final drain.
+                return currentOffsetInElements;
+
+            FoundNonAsciiDataInLoop:
+
+                // Can we at least narrow the high vector?
+                // See comments in GetIndexOfFirstNonAsciiChar_Intrinsified for information about how this works.
                 if (VectorContainsNonAsciiChar(utf16VectorFirst))
                 {
                     goto Finish;
                 }
 
-                // Turn the 8 ASCII chars we just read into 8 ASCII bytes, then copy it to the destination.
+                // First part was all ASCII, narrow and aligned write. Note we're only filling in the low half of the vector.
+
+                Debug.Assert(((nuint)pAsciiBuffer + currentOffsetInElements) % sizeof(ulong) == 0, "Destination should be ulong-aligned.");
                 asciiVector = ExtractAsciiVector(utf16VectorFirst, utf16VectorFirst);
                 asciiVector.StoreLowerUnsafe(ref asciiBuffer, currentOffsetInElements);
-            }
+                currentOffsetInElements += SizeOfVector128 / 2;
 
-            // Calculate how many elements we wrote in order to get pAsciiBuffer to its next alignment
-            // point, then use that as the base offset going forward.
-
-            currentOffsetInElements = SizeOfVector128 - ((nuint)pAsciiBuffer & MaskOfAllBitsInVector128);
-
-            Debug.Assert(0 < currentOffsetInElements && currentOffsetInElements <= SizeOfVector128, "We wrote at least 1 byte but no more than a whole vector.");
-            Debug.Assert(currentOffsetInElements <= elementCount, "Shouldn't have overrun the destination buffer.");
-            Debug.Assert(elementCount - currentOffsetInElements >= SizeOfVector128, "We should be able to run at least one whole vector.");
-
-            nuint finalOffsetWhereCanRunLoop = elementCount - SizeOfVector128;
-            do
-            {
-                // In a loop, perform two unaligned reads, narrow to a single vector, then aligned write one vector.
-
-                utf16VectorFirst = Vector128.LoadUnsafe(ref utf16Buffer, currentOffsetInElements);
-                Vector128<ushort> utf16VectorSecond = Vector128.LoadUnsafe(ref utf16Buffer, currentOffsetInElements + SizeOfVector128 / sizeof(short));
-                Vector128<ushort> combinedVector = utf16VectorFirst | utf16VectorSecond;
-
-                if (VectorContainsNonAsciiChar(combinedVector))
-                {
-                    goto FoundNonAsciiDataInLoop;
-                }
-
-                // Build up the ASCII vector and perform the store.
-
-                Debug.Assert(((nuint)pAsciiBuffer + currentOffsetInElements) % SizeOfVector128 == 0, "Write should be aligned.");
-                asciiVector = ExtractAsciiVector(utf16VectorFirst, utf16VectorSecond);
-                asciiVector.StoreUnsafe(ref asciiBuffer, currentOffsetInElements);
-
-                currentOffsetInElements += SizeOfVector128;
-            } while (currentOffsetInElements <= finalOffsetWhereCanRunLoop);
-
-        Finish:
-
-            // There might be some ASCII data left over. That's fine - we'll let our caller handle the final drain.
-            return currentOffsetInElements;
-
-        FoundNonAsciiDataInLoop:
-
-            // Can we at least narrow the high vector?
-            // See comments in GetIndexOfFirstNonAsciiChar_Intrinsified for information about how this works.
-            if (VectorContainsNonAsciiChar(utf16VectorFirst))
-            {
                 goto Finish;
             }
-
-            // First part was all ASCII, narrow and aligned write. Note we're only filling in the low half of the vector.
-
-            Debug.Assert(((nuint)pAsciiBuffer + currentOffsetInElements) % sizeof(ulong) == 0, "Destination should be ulong-aligned.");
-            asciiVector = ExtractAsciiVector(utf16VectorFirst, utf16VectorFirst);
-            asciiVector.StoreLowerUnsafe(ref asciiBuffer, currentOffsetInElements);
-            currentOffsetInElements += SizeOfVector128 / 2;
-
-            goto Finish;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1846,102 +2067,106 @@ namespace System.Text
             Debug.Assert(elementCount >= 2 * Vector256.Size);
 
             // First, perform an unaligned read of the first part of the input buffer.
-            ref ushort utf16Buffer = ref *(ushort*)pUtf16Buffer;
-            Vector256<ushort> utf16VectorFirst = Vector256.LoadUnsafe(ref utf16Buffer);
-
-            // If there's non-ASCII data in the first 16 elements of the vector, there's nothing we can do.
-            if (VectorContainsNonAsciiChar(utf16VectorFirst))
+            // SAFETY: To be audited
+            unsafe
             {
-                return 0;
-            }
+                ref ushort utf16Buffer = ref *(ushort*)pUtf16Buffer;
+                Vector256<ushort> utf16VectorFirst = Vector256.LoadUnsafe(ref utf16Buffer);
 
-            // Turn the 16 ASCII chars we just read into 16 ASCII bytes, then copy it to the destination.
+                // If there's non-ASCII data in the first 16 elements of the vector, there's nothing we can do.
+                if (VectorContainsNonAsciiChar(utf16VectorFirst))
+                {
+                    return 0;
+                }
 
-            ref byte asciiBuffer = ref *pAsciiBuffer;
-            Vector256<byte> asciiVector = ExtractAsciiVector(utf16VectorFirst, utf16VectorFirst);
-            asciiVector.GetLower().StoreUnsafe(ref asciiBuffer, 0);
-            nuint currentOffsetInElements = Vector256.Size / 2; // we processed 16 elements so far
+                // Turn the 16 ASCII chars we just read into 16 ASCII bytes, then copy it to the destination.
 
-            // We're going to get the best performance when we have aligned writes, so we'll take the
-            // hit of potentially unaligned reads in order to hit this sweet spot.
+                ref byte asciiBuffer = ref *pAsciiBuffer;
+                Vector256<byte> asciiVector = ExtractAsciiVector(utf16VectorFirst, utf16VectorFirst);
+                asciiVector.GetLower().StoreUnsafe(ref asciiBuffer, 0);
+                nuint currentOffsetInElements = Vector256.Size / 2; // we processed 16 elements so far
 
-            // pAsciiBuffer points to the start of the destination buffer, immediately before where we wrote
-            // the 16 bytes previously. If the 0x10 bit is set at the pinned address, then the 16 bytes we wrote
-            // previously mean that the 0x10 bit is *not* set at address &pAsciiBuffer[SizeOfVector256 / 2]. In
-            // that case we can immediately back up to the previous aligned boundary and start the main loop.
-            // If the 0x10 bit is *not* set at the pinned address, then it means the 0x10 bit *is* set at
-            // address &pAsciiBuffer[SizeOfVector256 / 2], and we should perform one more 16-byte write to bump
-            // just past the next aligned boundary address.
-            if (((uint)pAsciiBuffer & (Vector256.Size / 2)) == 0)
-            {
-                // We need to perform one more partial vector write before we can get the alignment we want.
+                // We're going to get the best performance when we have aligned writes, so we'll take the
+                // hit of potentially unaligned reads in order to hit this sweet spot.
 
-                utf16VectorFirst = Vector256.LoadUnsafe(ref utf16Buffer, currentOffsetInElements);
+                // pAsciiBuffer points to the start of the destination buffer, immediately before where we wrote
+                // the 16 bytes previously. If the 0x10 bit is set at the pinned address, then the 16 bytes we wrote
+                // previously mean that the 0x10 bit is *not* set at address &pAsciiBuffer[SizeOfVector256 / 2]. In
+                // that case we can immediately back up to the previous aligned boundary and start the main loop.
+                // If the 0x10 bit is *not* set at the pinned address, then it means the 0x10 bit *is* set at
+                // address &pAsciiBuffer[SizeOfVector256 / 2], and we should perform one more 16-byte write to bump
+                // just past the next aligned boundary address.
+                if (((uint)pAsciiBuffer & (Vector256.Size / 2)) == 0)
+                {
+                    // We need to perform one more partial vector write before we can get the alignment we want.
 
+                    utf16VectorFirst = Vector256.LoadUnsafe(ref utf16Buffer, currentOffsetInElements);
+
+                    if (VectorContainsNonAsciiChar(utf16VectorFirst))
+                    {
+                        goto Finish;
+                    }
+
+                    // Turn the 16 ASCII chars we just read into 16 ASCII bytes, then copy it to the destination.
+                    asciiVector = ExtractAsciiVector(utf16VectorFirst, utf16VectorFirst);
+                    asciiVector.GetLower().StoreUnsafe(ref asciiBuffer, currentOffsetInElements);
+                }
+
+                // Calculate how many elements we wrote in order to get pAsciiBuffer to its next alignment
+                // point, then use that as the base offset going forward.
+
+                currentOffsetInElements = Vector256.Size - ((nuint)pAsciiBuffer & MaskOfAllBitsInVector256);
+
+                Debug.Assert(0 < currentOffsetInElements && currentOffsetInElements <= Vector256.Size, "We wrote at least 1 byte but no more than a whole vector.");
+                Debug.Assert(currentOffsetInElements <= elementCount, "Shouldn't have overrun the destination buffer.");
+                Debug.Assert(elementCount - currentOffsetInElements >= Vector256.Size, "We should be able to run at least one whole vector.");
+
+                nuint finalOffsetWhereCanRunLoop = elementCount - Vector256.Size;
+                do
+                {
+                    // In a loop, perform two unaligned reads, narrow to a single vector, then aligned write one vector.
+
+                    utf16VectorFirst = Vector256.LoadUnsafe(ref utf16Buffer, currentOffsetInElements);
+                    Vector256<ushort> utf16VectorSecond = Vector256.LoadUnsafe(ref utf16Buffer, currentOffsetInElements + Vector256.Size / sizeof(short));
+                    Vector256<ushort> combinedVector = utf16VectorFirst | utf16VectorSecond;
+
+                    if (VectorContainsNonAsciiChar(combinedVector))
+                    {
+                        goto FoundNonAsciiDataInLoop;
+                    }
+
+                    // Build up the ASCII vector and perform the store.
+
+                    Debug.Assert(((nuint)pAsciiBuffer + currentOffsetInElements) % Vector256.Size == 0, "Write should be aligned.");
+                    asciiVector = ExtractAsciiVector(utf16VectorFirst, utf16VectorSecond);
+                    asciiVector.StoreUnsafe(ref asciiBuffer, currentOffsetInElements);
+
+                    currentOffsetInElements += Vector256.Size;
+                } while (currentOffsetInElements <= finalOffsetWhereCanRunLoop);
+
+            Finish:
+
+                // There might be some ASCII data left over. That's fine - we'll let our caller handle the final drain.
+                return currentOffsetInElements;
+
+            FoundNonAsciiDataInLoop:
+
+                // Can we at least narrow the high vector?
+                // See comments in GetIndexOfFirstNonAsciiChar_Intrinsified for information about how this works.
                 if (VectorContainsNonAsciiChar(utf16VectorFirst))
                 {
                     goto Finish;
                 }
 
-                // Turn the 16 ASCII chars we just read into 16 ASCII bytes, then copy it to the destination.
+                // First part was all ASCII, narrow and aligned write. Note we're only filling in the low half of the vector.
+
+                Debug.Assert(((nuint)pAsciiBuffer + currentOffsetInElements) % Vector128.Size == 0, "Destination should be 128-bit-aligned.");
                 asciiVector = ExtractAsciiVector(utf16VectorFirst, utf16VectorFirst);
                 asciiVector.GetLower().StoreUnsafe(ref asciiBuffer, currentOffsetInElements);
-            }
+                currentOffsetInElements += Vector256.Size / 2;
 
-            // Calculate how many elements we wrote in order to get pAsciiBuffer to its next alignment
-            // point, then use that as the base offset going forward.
-
-            currentOffsetInElements = Vector256.Size - ((nuint)pAsciiBuffer & MaskOfAllBitsInVector256);
-
-            Debug.Assert(0 < currentOffsetInElements && currentOffsetInElements <= Vector256.Size, "We wrote at least 1 byte but no more than a whole vector.");
-            Debug.Assert(currentOffsetInElements <= elementCount, "Shouldn't have overrun the destination buffer.");
-            Debug.Assert(elementCount - currentOffsetInElements >= Vector256.Size, "We should be able to run at least one whole vector.");
-
-            nuint finalOffsetWhereCanRunLoop = elementCount - Vector256.Size;
-            do
-            {
-                // In a loop, perform two unaligned reads, narrow to a single vector, then aligned write one vector.
-
-                utf16VectorFirst = Vector256.LoadUnsafe(ref utf16Buffer, currentOffsetInElements);
-                Vector256<ushort> utf16VectorSecond = Vector256.LoadUnsafe(ref utf16Buffer, currentOffsetInElements + Vector256.Size / sizeof(short));
-                Vector256<ushort> combinedVector = utf16VectorFirst | utf16VectorSecond;
-
-                if (VectorContainsNonAsciiChar(combinedVector))
-                {
-                    goto FoundNonAsciiDataInLoop;
-                }
-
-                // Build up the ASCII vector and perform the store.
-
-                Debug.Assert(((nuint)pAsciiBuffer + currentOffsetInElements) % Vector256.Size == 0, "Write should be aligned.");
-                asciiVector = ExtractAsciiVector(utf16VectorFirst, utf16VectorSecond);
-                asciiVector.StoreUnsafe(ref asciiBuffer, currentOffsetInElements);
-
-                currentOffsetInElements += Vector256.Size;
-            } while (currentOffsetInElements <= finalOffsetWhereCanRunLoop);
-
-        Finish:
-
-            // There might be some ASCII data left over. That's fine - we'll let our caller handle the final drain.
-            return currentOffsetInElements;
-
-        FoundNonAsciiDataInLoop:
-
-            // Can we at least narrow the high vector?
-            // See comments in GetIndexOfFirstNonAsciiChar_Intrinsified for information about how this works.
-            if (VectorContainsNonAsciiChar(utf16VectorFirst))
-            {
                 goto Finish;
             }
-
-            // First part was all ASCII, narrow and aligned write. Note we're only filling in the low half of the vector.
-
-            Debug.Assert(((nuint)pAsciiBuffer + currentOffsetInElements) % Vector128.Size == 0, "Destination should be 128-bit-aligned.");
-            asciiVector = ExtractAsciiVector(utf16VectorFirst, utf16VectorFirst);
-            asciiVector.GetLower().StoreUnsafe(ref asciiBuffer, currentOffsetInElements);
-            currentOffsetInElements += Vector256.Size / 2;
-
-            goto Finish;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1963,103 +2188,107 @@ namespace System.Text
             Debug.Assert(elementCount >= 2 * Vector512.Size);
 
             // First, perform an unaligned read of the first part of the input buffer.
-            ref ushort utf16Buffer = ref *(ushort*)pUtf16Buffer;
-            Vector512<ushort> utf16VectorFirst = Vector512.LoadUnsafe(ref utf16Buffer);
-
-            // If there's non-ASCII data in the first 32 elements of the vector, there's nothing we can do.
-            if (VectorContainsNonAsciiChar(utf16VectorFirst))
+            // SAFETY: To be audited
+            unsafe
             {
-                return 0;
-            }
+                ref ushort utf16Buffer = ref *(ushort*)pUtf16Buffer;
+                Vector512<ushort> utf16VectorFirst = Vector512.LoadUnsafe(ref utf16Buffer);
 
-            // Turn the 32 ASCII chars we just read into 32 ASCII bytes, then copy it to the destination.
+                // If there's non-ASCII data in the first 32 elements of the vector, there's nothing we can do.
+                if (VectorContainsNonAsciiChar(utf16VectorFirst))
+                {
+                    return 0;
+                }
 
-            ref byte asciiBuffer = ref *pAsciiBuffer;
-            Vector512<byte> asciiVector = ExtractAsciiVector(utf16VectorFirst, utf16VectorFirst);
-            asciiVector.GetLower().StoreUnsafe(ref asciiBuffer, 0); // how to store the lower part of a avx512
-            nuint currentOffsetInElements = Vector512.Size / 2; // we processed 32 elements so far
+                // Turn the 32 ASCII chars we just read into 32 ASCII bytes, then copy it to the destination.
 
-            // We're going to get the best performance when we have aligned writes, so we'll take the
-            // hit of potentially unaligned reads in order to hit this sweet spot.
+                ref byte asciiBuffer = ref *pAsciiBuffer;
+                Vector512<byte> asciiVector = ExtractAsciiVector(utf16VectorFirst, utf16VectorFirst);
+                asciiVector.GetLower().StoreUnsafe(ref asciiBuffer, 0); // how to store the lower part of a avx512
+                nuint currentOffsetInElements = Vector512.Size / 2; // we processed 32 elements so far
 
-            // pAsciiBuffer points to the start of the destination buffer, immediately before where we wrote
-            // the 32 bytes previously. If the 0x20 bit is set at the pinned address, then the 32 bytes we wrote
-            // previously mean that the 0x20 bit is *not* set at address &pAsciiBuffer[SizeOfVector512 / 2]. In
-            // that case we can immediately back up to the previous aligned boundary and start the main loop.
-            // If the 0x20 bit is *not* set at the pinned address, then it means the 0x20 bit *is* set at
-            // address &pAsciiBuffer[SizeOfVector512 / 2], and we should perform one more 32-byte write to bump
-            // just past the next aligned boundary address.
+                // We're going to get the best performance when we have aligned writes, so we'll take the
+                // hit of potentially unaligned reads in order to hit this sweet spot.
 
-            if (((uint)pAsciiBuffer & (Vector512.Size / 2)) == 0)
-            {
-                // We need to perform one more partial vector write before we can get the alignment we want.
+                // pAsciiBuffer points to the start of the destination buffer, immediately before where we wrote
+                // the 32 bytes previously. If the 0x20 bit is set at the pinned address, then the 32 bytes we wrote
+                // previously mean that the 0x20 bit is *not* set at address &pAsciiBuffer[SizeOfVector512 / 2]. In
+                // that case we can immediately back up to the previous aligned boundary and start the main loop.
+                // If the 0x20 bit is *not* set at the pinned address, then it means the 0x20 bit *is* set at
+                // address &pAsciiBuffer[SizeOfVector512 / 2], and we should perform one more 32-byte write to bump
+                // just past the next aligned boundary address.
 
-                utf16VectorFirst = Vector512.LoadUnsafe(ref utf16Buffer, currentOffsetInElements);
+                if (((uint)pAsciiBuffer & (Vector512.Size / 2)) == 0)
+                {
+                    // We need to perform one more partial vector write before we can get the alignment we want.
 
+                    utf16VectorFirst = Vector512.LoadUnsafe(ref utf16Buffer, currentOffsetInElements);
+
+                    if (VectorContainsNonAsciiChar(utf16VectorFirst))
+                    {
+                        goto Finish;
+                    }
+
+                    // Turn the 32 ASCII chars we just read into 32 ASCII bytes, then copy it to the destination.
+                    asciiVector = ExtractAsciiVector(utf16VectorFirst, utf16VectorFirst);
+                    asciiVector.GetLower().StoreUnsafe(ref asciiBuffer, currentOffsetInElements);
+                }
+
+                // Calculate how many elements we wrote in order to get pAsciiBuffer to its next alignment
+                // point, then use that as the base offset going forward.
+
+                currentOffsetInElements = Vector512.Size - ((nuint)pAsciiBuffer & MaskOfAllBitsInVector512);
+
+                Debug.Assert(0 < currentOffsetInElements && currentOffsetInElements <= Vector512.Size, "We wrote at least 1 byte but no more than a whole vector.");
+                Debug.Assert(currentOffsetInElements <= elementCount, "Shouldn't have overrun the destination buffer.");
+                Debug.Assert(elementCount - currentOffsetInElements >= Vector512.Size, "We should be able to run at least one whole vector.");
+
+                nuint finalOffsetWhereCanRunLoop = elementCount - Vector512.Size;
+                do
+                {
+                    // In a loop, perform two unaligned reads, narrow to a single vector, then aligned write one vector.
+
+                    utf16VectorFirst = Vector512.LoadUnsafe(ref utf16Buffer, currentOffsetInElements);
+                    Vector512<ushort> utf16VectorSecond = Vector512.LoadUnsafe(ref utf16Buffer, currentOffsetInElements + Vector512.Size / sizeof(short));
+                    Vector512<ushort> combinedVector = utf16VectorFirst | utf16VectorSecond;
+
+                    if (VectorContainsNonAsciiChar(combinedVector))
+                    {
+                        goto FoundNonAsciiDataInLoop;
+                    }
+
+                    // Build up the ASCII vector and perform the store.
+
+                    Debug.Assert(((nuint)pAsciiBuffer + currentOffsetInElements) % Vector512.Size == 0, "Write should be aligned.");
+                    asciiVector = ExtractAsciiVector(utf16VectorFirst, utf16VectorSecond);
+                    asciiVector.StoreUnsafe(ref asciiBuffer, currentOffsetInElements);
+
+                    currentOffsetInElements += Vector512.Size;
+                } while (currentOffsetInElements <= finalOffsetWhereCanRunLoop);
+
+            Finish:
+
+                // There might be some ASCII data left over. That's fine - we'll let our caller handle the final drain.
+                return currentOffsetInElements;
+
+            FoundNonAsciiDataInLoop:
+
+                // Can we at least narrow the high vector?
+                // See comments in GetIndexOfFirstNonAsciiChar_Intrinsified for information about how this works.
                 if (VectorContainsNonAsciiChar(utf16VectorFirst))
                 {
                     goto Finish;
                 }
 
-                // Turn the 32 ASCII chars we just read into 32 ASCII bytes, then copy it to the destination.
+                // First part was all ASCII, narrow and aligned write. Note we're only filling in the low half of the vector.
+
+                Debug.Assert(((nuint)pAsciiBuffer + currentOffsetInElements) % Vector256.Size == 0, "Destination should be 256-bit-aligned.");
                 asciiVector = ExtractAsciiVector(utf16VectorFirst, utf16VectorFirst);
                 asciiVector.GetLower().StoreUnsafe(ref asciiBuffer, currentOffsetInElements);
-            }
+                currentOffsetInElements += Vector512.Size / 2;
 
-            // Calculate how many elements we wrote in order to get pAsciiBuffer to its next alignment
-            // point, then use that as the base offset going forward.
-
-            currentOffsetInElements = Vector512.Size - ((nuint)pAsciiBuffer & MaskOfAllBitsInVector512);
-
-            Debug.Assert(0 < currentOffsetInElements && currentOffsetInElements <= Vector512.Size, "We wrote at least 1 byte but no more than a whole vector.");
-            Debug.Assert(currentOffsetInElements <= elementCount, "Shouldn't have overrun the destination buffer.");
-            Debug.Assert(elementCount - currentOffsetInElements >= Vector512.Size, "We should be able to run at least one whole vector.");
-
-            nuint finalOffsetWhereCanRunLoop = elementCount - Vector512.Size;
-            do
-            {
-                // In a loop, perform two unaligned reads, narrow to a single vector, then aligned write one vector.
-
-                utf16VectorFirst = Vector512.LoadUnsafe(ref utf16Buffer, currentOffsetInElements);
-                Vector512<ushort> utf16VectorSecond = Vector512.LoadUnsafe(ref utf16Buffer, currentOffsetInElements + Vector512.Size / sizeof(short));
-                Vector512<ushort> combinedVector = utf16VectorFirst | utf16VectorSecond;
-
-                if (VectorContainsNonAsciiChar(combinedVector))
-                {
-                    goto FoundNonAsciiDataInLoop;
-                }
-
-                // Build up the ASCII vector and perform the store.
-
-                Debug.Assert(((nuint)pAsciiBuffer + currentOffsetInElements) % Vector512.Size == 0, "Write should be aligned.");
-                asciiVector = ExtractAsciiVector(utf16VectorFirst, utf16VectorSecond);
-                asciiVector.StoreUnsafe(ref asciiBuffer, currentOffsetInElements);
-
-                currentOffsetInElements += Vector512.Size;
-            } while (currentOffsetInElements <= finalOffsetWhereCanRunLoop);
-
-        Finish:
-
-            // There might be some ASCII data left over. That's fine - we'll let our caller handle the final drain.
-            return currentOffsetInElements;
-
-        FoundNonAsciiDataInLoop:
-
-            // Can we at least narrow the high vector?
-            // See comments in GetIndexOfFirstNonAsciiChar_Intrinsified for information about how this works.
-            if (VectorContainsNonAsciiChar(utf16VectorFirst))
-            {
                 goto Finish;
             }
-
-            // First part was all ASCII, narrow and aligned write. Note we're only filling in the low half of the vector.
-
-            Debug.Assert(((nuint)pAsciiBuffer + currentOffsetInElements) % Vector256.Size == 0, "Destination should be 256-bit-aligned.");
-            asciiVector = ExtractAsciiVector(utf16VectorFirst, utf16VectorFirst);
-            asciiVector.GetLower().StoreUnsafe(ref asciiBuffer, currentOffsetInElements);
-            currentOffsetInElements += Vector512.Size / 2;
-
-            goto Finish;
         }
 #endif
 
@@ -2078,15 +2307,27 @@ namespace System.Text
             {
                 if (Vector512.IsHardwareAccelerated && (elementCount - currentOffset) >= (uint)Vector512<byte>.Count)
                 {
-                    WidenAsciiToUtf1_Vector<Vector512<byte>, Vector512<ushort>>(pAsciiBuffer, pUtf16Buffer, ref currentOffset, elementCount);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        WidenAsciiToUtf1_Vector<Vector512<byte>, Vector512<ushort>>(pAsciiBuffer, pUtf16Buffer, ref currentOffset, elementCount);
+                    }
                 }
                 else if (Vector256.IsHardwareAccelerated && (elementCount - currentOffset) >= (uint)Vector256<byte>.Count)
                 {
-                    WidenAsciiToUtf1_Vector<Vector256<byte>, Vector256<ushort>>(pAsciiBuffer, pUtf16Buffer, ref currentOffset, elementCount);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        WidenAsciiToUtf1_Vector<Vector256<byte>, Vector256<ushort>>(pAsciiBuffer, pUtf16Buffer, ref currentOffset, elementCount);
+                    }
                 }
                 else if (Vector128.IsHardwareAccelerated && (elementCount - currentOffset) >= (uint)Vector128<byte>.Count)
                 {
-                    WidenAsciiToUtf1_Vector<Vector128<byte>, Vector128<ushort>>(pAsciiBuffer, pUtf16Buffer, ref currentOffset, elementCount);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        WidenAsciiToUtf1_Vector<Vector128<byte>, Vector128<ushort>>(pAsciiBuffer, pUtf16Buffer, ref currentOffset, elementCount);
+                    }
                 }
             }
 #endif
@@ -2104,13 +2345,17 @@ namespace System.Text
                 nuint finalOffsetWhereCanLoop = currentOffset + remainingElementCount - 4;
                 do
                 {
-                    asciiData = Unsafe.ReadUnaligned<uint>(pAsciiBuffer + currentOffset);
-                    if (!AllBytesInUInt32AreAscii(asciiData))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        goto FoundNonAsciiData;
-                    }
+                        asciiData = Unsafe.ReadUnaligned<uint>(pAsciiBuffer + currentOffset);
+                        if (!AllBytesInUInt32AreAscii(asciiData))
+                        {
+                            goto FoundNonAsciiData;
+                        }
 
-                    WidenFourAsciiBytesToUtf16AndWriteToBuffer(ref pUtf16Buffer[currentOffset], asciiData);
+                        WidenFourAsciiBytesToUtf16AndWriteToBuffer(ref pUtf16Buffer[currentOffset], asciiData);
+                    }
                     currentOffset += 4;
                 } while (currentOffset <= finalOffsetWhereCanLoop);
             }
@@ -2119,7 +2364,11 @@ namespace System.Text
 
             if (((uint)remainingElementCount & 2) != 0)
             {
-                asciiData = Unsafe.ReadUnaligned<ushort>(pAsciiBuffer + currentOffset);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    asciiData = Unsafe.ReadUnaligned<ushort>(pAsciiBuffer + currentOffset);
+                }
                 if (!AllBytesInUInt32AreAscii(asciiData))
                 {
                     if (!BitConverter.IsLittleEndian)
@@ -2131,13 +2380,21 @@ namespace System.Text
 
                 if (BitConverter.IsLittleEndian)
                 {
-                    pUtf16Buffer[currentOffset] = (char)(byte)asciiData;
-                    pUtf16Buffer[currentOffset + 1] = (char)(asciiData >> 8);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pUtf16Buffer[currentOffset] = (char)(byte)asciiData;
+                        pUtf16Buffer[currentOffset + 1] = (char)(asciiData >> 8);
+                    }
                 }
                 else
                 {
-                    pUtf16Buffer[currentOffset + 1] = (char)(byte)asciiData;
-                    pUtf16Buffer[currentOffset] = (char)(asciiData >> 8);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pUtf16Buffer[currentOffset + 1] = (char)(byte)asciiData;
+                        pUtf16Buffer[currentOffset] = (char)(asciiData >> 8);
+                    }
                 }
 
                 currentOffset += 2;
@@ -2147,13 +2404,17 @@ namespace System.Text
 
             if (((uint)remainingElementCount & 1) != 0)
             {
-                asciiData = pAsciiBuffer[currentOffset];
-                if (((byte)asciiData & 0x80) != 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    goto Finish;
-                }
+                    asciiData = pAsciiBuffer[currentOffset];
+                    if (((byte)asciiData & 0x80) != 0)
+                    {
+                        goto Finish;
+                    }
 
-                pUtf16Buffer[currentOffset] = (char)asciiData;
+                    pUtf16Buffer[currentOffset] = (char)asciiData;
+                }
                 currentOffset++;
             }
 
@@ -2171,7 +2432,11 @@ namespace System.Text
             {
                 while (((byte)asciiData & 0x80) == 0)
                 {
-                    pUtf16Buffer[currentOffset] = (char)(byte)asciiData;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pUtf16Buffer[currentOffset] = (char)(byte)asciiData;
+                    }
                     currentOffset++;
                     asciiData >>= 8;
                 }
@@ -2181,7 +2446,11 @@ namespace System.Text
                 while ((asciiData & 0x80000000) == 0)
                 {
                     asciiData = BitOperations.RotateLeft(asciiData, 8);
-                    pUtf16Buffer[currentOffset] = (char)(byte)asciiData;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pUtf16Buffer[currentOffset] = (char)(byte)asciiData;
+                    }
                     currentOffset++;
                 }
             }
@@ -2200,12 +2469,21 @@ namespace System.Text
             // perf wins vs. relying on the JIT to fold memory addressing logic into the
             // write instructions. See: https://github.com/dotnet/runtime/issues/33002
             nuint finalOffsetWhereCanRunLoop = elementCount - (nuint)TVectorByte.ElementCount;
-            TVectorByte asciiVector = TVectorByte.Load(pAsciiBuffer + currentOffset);
+            TVectorByte asciiVector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                asciiVector = TVectorByte.Load(pAsciiBuffer + currentOffset);
+            }
             if (!HasMatch<TVectorByte>(asciiVector))
             {
                 (TVectorUInt16 utf16LowVector, TVectorUInt16 utf16HighVector) = Widen<TVectorByte, TVectorUInt16>(asciiVector);
-                utf16LowVector.Store(pCurrentWriteAddress);
-                utf16HighVector.Store(pCurrentWriteAddress + TVectorUInt16.ElementCount);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    utf16LowVector.Store(pCurrentWriteAddress);
+                    utf16HighVector.Store(pCurrentWriteAddress + TVectorUInt16.ElementCount);
+                }
                 pCurrentWriteAddress += (nuint)(TVectorUInt16.ElementCount * 2);
                 if (((nuint)pCurrentWriteAddress % sizeof(char)) == 0)
                 {
@@ -2221,14 +2499,22 @@ namespace System.Text
                 }
                 while (currentOffset <= finalOffsetWhereCanRunLoop)
                 {
-                    asciiVector = TVectorByte.Load(pAsciiBuffer + currentOffset);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        asciiVector = TVectorByte.Load(pAsciiBuffer + currentOffset);
+                    }
                     if (HasMatch<TVectorByte>(asciiVector))
                     {
                         break;
                     }
                     (utf16LowVector, utf16HighVector) = Widen<TVectorByte, TVectorUInt16>(asciiVector);
-                    utf16LowVector.Store(pCurrentWriteAddress);
-                    utf16HighVector.Store(pCurrentWriteAddress + TVectorUInt16.ElementCount);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        utf16LowVector.Store(pCurrentWriteAddress);
+                        utf16HighVector.Store(pCurrentWriteAddress + TVectorUInt16.ElementCount);
+                    }
 
                     currentOffset += (nuint)TVectorByte.ElementCount;
                     pCurrentWriteAddress += (nuint)(TVectorUInt16.ElementCount * 2);

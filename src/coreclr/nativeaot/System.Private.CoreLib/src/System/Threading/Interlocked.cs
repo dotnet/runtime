@@ -20,7 +20,11 @@ namespace System.Threading
 #else
             if (Unsafe.IsNullRef(ref location1))
                 ThrowHelper.ThrowNullReferenceException();
-            return RuntimeImports.InterlockedCompareExchange(ref location1, value, comparand);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeImports.InterlockedCompareExchange(ref location1, value, comparand);
+            }
 #endif
         }
 
@@ -34,10 +38,18 @@ namespace System.Threading
         internal static unsafe int CompareExchange(int* location1, int value, int comparand)
         {
 #if TARGET_X86 || TARGET_AMD64 || TARGET_ARM64 || TARGET_RISCV64
-            return CompareExchange(location1, value, comparand); // Must expand intrinsic
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CompareExchange(location1, value, comparand); // Must expand intrinsic
+            }
 #else
             Debug.Assert(location1 != null);
-            return RuntimeImports.InterlockedCompareExchange(location1, value, comparand);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeImports.InterlockedCompareExchange(location1, value, comparand);
+            }
 #endif
         }
 
@@ -50,7 +62,11 @@ namespace System.Threading
 #else
             if (Unsafe.IsNullRef(ref location1))
                 ThrowHelper.ThrowNullReferenceException();
-            return RuntimeImports.InterlockedCompareExchange(ref location1, value, comparand);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeImports.InterlockedCompareExchange(ref location1, value, comparand);
+            }
 #endif
         }
 
@@ -61,7 +77,11 @@ namespace System.Threading
         {
             if (Unsafe.IsNullRef(ref location1))
                 ThrowHelper.ThrowNullReferenceException();
-            return RuntimeImports.InterlockedCompareExchange(ref location1, value, comparand);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeImports.InterlockedCompareExchange(ref location1, value, comparand);
+            }
         }
 
         #endregion
@@ -109,7 +129,11 @@ namespace System.Threading
         {
             if (Unsafe.IsNullRef(ref location1))
                 ThrowHelper.ThrowNullReferenceException();
-            return RuntimeImports.InterlockedExchange(ref location1, value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeImports.InterlockedExchange(ref location1, value);
+            }
         }
 
         #endregion

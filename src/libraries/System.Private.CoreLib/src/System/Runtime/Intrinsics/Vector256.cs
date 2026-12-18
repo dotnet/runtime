@@ -2596,7 +2596,14 @@ namespace System.Runtime.Intrinsics
         /// <exception cref="NotSupportedException">The type of <paramref name="source" /> (<typeparamref name="T" />) is not supported.</exception>
         [Intrinsic]
         [CLSCompliant(false)]
-        public static unsafe Vector256<T> Load<T>(T* source) => LoadUnsafe(ref *source);
+        public static unsafe Vector256<T> Load<T>(T* source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadUnsafe(ref *source);
+            }
+        }
 
         /// <summary>Loads a vector from the given aligned source.</summary>
         /// <typeparam name="T">The type of the elements in the vector.</typeparam>
@@ -2615,7 +2622,11 @@ namespace System.Runtime.Intrinsics
                 ThrowHelper.ThrowAccessViolationException();
             }
 
-            return *(Vector256<T>*)(source);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return *(Vector256<T>*)(source);
+            }
         }
 
         /// <summary>Loads a vector from the given aligned source.</summary>
@@ -2626,7 +2637,14 @@ namespace System.Runtime.Intrinsics
         /// <remarks>This method may bypass the cache on certain platforms.</remarks>
         [Intrinsic]
         [CLSCompliant(false)]
-        public static unsafe Vector256<T> LoadAlignedNonTemporal<T>(T* source) => LoadAligned(source);
+        public static unsafe Vector256<T> LoadAlignedNonTemporal<T>(T* source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadAligned(source);
+            }
+        }
 
         /// <summary>Loads a vector from the given source.</summary>
         /// <typeparam name="T">The type of the elements in the vector.</typeparam>
@@ -3737,7 +3755,14 @@ namespace System.Runtime.Intrinsics
         /// <exception cref="NotSupportedException">The type of <paramref name="source" /> and <paramref name="destination" /> (<typeparamref name="T" />) is not supported.</exception>
         [Intrinsic]
         [CLSCompliant(false)]
-        public static unsafe void Store<T>(this Vector256<T> source, T* destination) => source.StoreUnsafe(ref *destination);
+        public static unsafe void Store<T>(this Vector256<T> source, T* destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                source.StoreUnsafe(ref *destination);
+            }
+        }
 
         /// <summary>Stores a vector at the given aligned destination.</summary>
         /// <typeparam name="T">The type of the elements in the vector.</typeparam>
@@ -3756,7 +3781,11 @@ namespace System.Runtime.Intrinsics
                 ThrowHelper.ThrowAccessViolationException();
             }
 
-            *(Vector256<T>*)(destination) = source;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *(Vector256<T>*)(destination) = source;
+            }
         }
 
         /// <summary>Stores a vector at the given aligned destination.</summary>
@@ -3767,7 +3796,14 @@ namespace System.Runtime.Intrinsics
         /// <remarks>This method may bypass the cache on certain platforms.</remarks>
         [Intrinsic]
         [CLSCompliant(false)]
-        public static unsafe void StoreAlignedNonTemporal<T>(this Vector256<T> source, T* destination) => source.StoreAligned(destination);
+        public static unsafe void StoreAlignedNonTemporal<T>(this Vector256<T> source, T* destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                source.StoreAligned(destination);
+            }
+        }
 
         /// <summary>Stores a vector at the given destination.</summary>
         /// <typeparam name="T">The type of the elements in the vector.</typeparam>

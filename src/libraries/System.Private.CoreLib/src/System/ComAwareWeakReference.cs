@@ -83,7 +83,11 @@ namespace System
 
         ~ComAwareWeakReference()
         {
-            GCHandle.FreeHandle(_weakHandle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GCHandle.FreeHandle(_weakHandle);
+            }
             // our use pattern guarantees that the instance is not reachable after this.
             // clear the pointer just in case that gets somehow broken.
             _weakHandle = 0;
@@ -95,12 +99,26 @@ namespace System
             //       instances are never exposed publicly, thus we can use "this" for locking
             lock (this)
             {
-                GCHandle.SetTarget(_weakHandle, target);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GCHandle.SetTarget(_weakHandle, target);
+                }
                 _comInfo = comInfo;
             }
         }
 
-        internal object? Target => GCHandle.GetTarget(_weakHandle);
+        internal object? Target
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GCHandle.GetTarget(_weakHandle);
+                }
+            }
+        }
 
         internal nint WeakHandle => _weakHandle;
 
@@ -112,14 +130,24 @@ namespace System
                 if (_comInfo != null)
                 {
                     // Check if the target is still null
-                    target = Unsafe.As<T>(GCHandle.GetTarget(_weakHandle));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        target = Unsafe.As<T>(GCHandle.GetTarget(_weakHandle));
+                    }
                     if (target == null)
                     {
                         // Resolve and reset. Perform runtime cast to catch bugs
                         // in COM interop where it rehydrates wrong type.
                         target = (T?)_comInfo.ResolveTarget();
                         if (target != null)
-                            GCHandle.SetTarget(_weakHandle, target);
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                GCHandle.SetTarget(_weakHandle, target);
+                            }
+                        }
                     }
                 }
             }
@@ -142,26 +170,43 @@ namespace System
                 }
 
                 // someone beat us to it. (this is rare)
-                GCHandle.FreeHandle(newHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GCHandle.FreeHandle(newHandle);
+                }
                 GC.SuppressFinalize(newRef);
             }
 
-            return Unsafe.As<ComAwareWeakReference>(GCHandle.GetTarget(taggedHandle & ~HandleTagBits)!);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Unsafe.As<ComAwareWeakReference>(GCHandle.GetTarget(taggedHandle & ~HandleTagBits)!);
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static ComAwareWeakReference GetFromTaggedReference(nint taggedHandle)
         {
             Debug.Assert((taggedHandle & ComAwareBit) != 0);
-            return Unsafe.As<ComAwareWeakReference>(GCHandle.GetTarget(taggedHandle & ~HandleTagBits)!);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Unsafe.As<ComAwareWeakReference>(GCHandle.GetTarget(taggedHandle & ~HandleTagBits)!);
+            }
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void SetTarget(ref nint taggedHandle, object? target, ComInfo? comInfo)
         {
-            ComAwareWeakReference comAwareRef = comInfo != null ?
-                EnsureComAwareReference(ref taggedHandle) :
-                Unsafe.As<ComAwareWeakReference>(GCHandle.GetTarget(taggedHandle & ~HandleTagBits)!);
+            ComAwareWeakReference comAwareRef;
+            // SAFETY: To be audited
+            unsafe
+            {
+                comAwareRef = comInfo != null ?
+                    EnsureComAwareReference(ref taggedHandle) :
+                    Unsafe.As<ComAwareWeakReference>(GCHandle.GetTarget(taggedHandle & ~HandleTagBits)!);
+            }
 
             comAwareRef.SetTarget(target, comInfo);
         }

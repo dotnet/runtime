@@ -20,13 +20,17 @@ using MethodTable = Internal.Runtime.MethodTable;
 namespace System
 {
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe struct EETypePtr
+    internal struct EETypePtr
     {
-        private MethodTable* _value;
+        private unsafe MethodTable* _value;
 
-        internal EETypePtr(MethodTable* value)
+        internal unsafe EETypePtr(MethodTable* value)
         {
-            _value = value;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _value = value;
+            }
         }
 
         internal CorElementType CorElementType
@@ -81,7 +85,11 @@ namespace System
         {
             get
             {
-                return _value->ElementType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _value->ElementType;
+                }
             }
         }
     }

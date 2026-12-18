@@ -7,7 +7,7 @@ namespace System
 {
     public sealed partial class TimeZoneInfo
     {
-        private static unsafe bool TryConvertIanaIdToWindowsId(string ianaId, bool allocate, out string? windowsId)
+        private static bool TryConvertIanaIdToWindowsId(string ianaId, bool allocate, out string? windowsId)
         {
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
             windowsId = null;
@@ -24,10 +24,19 @@ namespace System
             }
 
             char* buffer = stackalloc char[100];
-            int length = Interop.Globalization.IanaIdToWindowsId(ianaId, buffer, 100);
+            int length;
+            // SAFETY: To be audited
+            unsafe
+            {
+                length = Interop.Globalization.IanaIdToWindowsId(ianaId, buffer, 100);
+            }
             if (length > 0)
             {
-                windowsId = allocate ? new string(buffer, 0, length) : null;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    windowsId = allocate ? new string(buffer, 0, length) : null;
+                }
                 return true;
             }
 
@@ -36,7 +45,7 @@ namespace System
 #endif
         }
 
-        private static unsafe bool TryConvertWindowsIdToIanaId(string windowsId, string? region, bool allocate, out string? ianaId)
+        private static bool TryConvertWindowsIdToIanaId(string windowsId, string? region, bool allocate, out string? ianaId)
         {
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
             ianaId = null;
@@ -75,12 +84,20 @@ namespace System
                 int i = 0;
                 for (; i < region.Length && region[i] <= '\u007F'; i++)
                 {
-                    regionInAscii[i] = char.IsAsciiLetterLower(region[i]) ? (byte)((region[i] - 'a') + 'A') : (byte)region[i];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        regionInAscii[i] = char.IsAsciiLetterLower(region[i]) ? (byte)((region[i] - 'a') + 'A') : (byte)region[i];
+                    }
                 }
 
                 if (i >= region.Length)
                 {
-                    regionInAscii[region.Length] = 0;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        regionInAscii[region.Length] = 0;
+                    }
                     regionPtr = new IntPtr(regionInAscii);
                 }
 
@@ -89,10 +106,19 @@ namespace System
 
             char* buffer = stackalloc char[100];
 
-            int length = Interop.Globalization.WindowsIdToIanaId(windowsId, regionPtr, buffer, 100);
+            int length;
+            // SAFETY: To be audited
+            unsafe
+            {
+                length = Interop.Globalization.WindowsIdToIanaId(windowsId, regionPtr, buffer, 100);
+            }
             if (length > 0)
             {
-                ianaId = allocate ? new string(buffer, 0, length) : null;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ianaId = allocate ? new string(buffer, 0, length) : null;
+                }
                 return true;
             }
 

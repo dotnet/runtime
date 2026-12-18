@@ -10,7 +10,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool LookupAccountNameW(
+        internal static unsafe partial bool LookupAccountNameW(
             string? lpSystemName,
             ref char lpAccountName,
             ref byte Sid,

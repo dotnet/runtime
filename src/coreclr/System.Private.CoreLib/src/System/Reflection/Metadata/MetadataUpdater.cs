@@ -44,6 +44,7 @@ namespace System.Reflection.Metadata
                 throw new ArgumentException(SR.Argument_MustBeRuntimeAssembly);
             }
 
+            // SAFETY: To be audited
             unsafe
             {
                 RuntimeAssembly rtAsm = runtimeAssembly;
@@ -63,6 +64,6 @@ namespace System.Reflection.Metadata
         /// Returns true if the apply assembly update is enabled and available.
         /// </summary>
         [FeatureSwitchDefinition("System.Reflection.Metadata.MetadataUpdater.IsSupported")]
-        public static bool IsSupported { get; } = IsApplyUpdateSupported();
+        public static bool IsSupported { get; } = /* SAFETY: To be audited */ unsafe(IsApplyUpdateSupported());
     }
 }

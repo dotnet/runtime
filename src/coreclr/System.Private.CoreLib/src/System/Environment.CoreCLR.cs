@@ -83,24 +83,36 @@ namespace System
         [DoesNotReturn]
         private static void FailFast(ref StackCrawlMark mark, string? message, Exception? exception, string? errorMessage)
         {
-            FailFast(new StackCrawlMarkHandle(ref mark), message, ObjectHandleOnStack.Create(ref exception), errorMessage);
+            // SAFETY: To be audited
+            unsafe
+            {
+                FailFast(new StackCrawlMarkHandle(ref mark), message, ObjectHandleOnStack.Create(ref exception), errorMessage);
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Environment_FailFast", StringMarshalling = StringMarshalling.Utf16)]
         [DoesNotReturn]
-        private static partial void FailFast(StackCrawlMarkHandle mark, string? message, ObjectHandleOnStack exception, string? errorMessage);
+        private static unsafe partial void FailFast(StackCrawlMarkHandle mark, string? message, ObjectHandleOnStack exception, string? errorMessage);
 
         private static unsafe string[] InitializeCommandLineArgs(char* exePath, int argc, char** argv) // invoked from VM
         {
             string[] commandLineArgs = new string[argc + 1];
             string[] mainMethodArgs = new string[argc];
 
-            commandLineArgs[0] = new string(exePath);
+            // SAFETY: To be audited
+            unsafe
+            {
+                commandLineArgs[0] = new string(exePath);
+            }
 
             for (int i = 0; i < mainMethodArgs.Length; i++)
             {
-                commandLineArgs[i + 1] = mainMethodArgs[i] = new string(argv[i]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    commandLineArgs[i + 1] = mainMethodArgs[i] = new string(argv[i]);
+                }
             }
 
             s_commandLineArgs = commandLineArgs;
@@ -112,11 +124,19 @@ namespace System
         {
             try
             {
-                *pResult = InitializeCommandLineArgs(exePath, argc, argv);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = InitializeCommandLineArgs(exePath, argc, argv);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -130,11 +150,19 @@ namespace System
         {
             try
             {
-                *pResult = SR.GetResourceString(new string(pKey));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = SR.GetResourceString(new string(pKey));
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -147,32 +175,57 @@ namespace System
             {
                 if (pArgument is not null)
                 {
-                    string[]? argument = *pArgument;
+                    string[]? argument;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        argument = *pArgument;
+                    }
 
                     if (pReturnValue is not null)
                     {
-                        *pReturnValue = ((delegate*<string[]?, int>)entryPoint)(argument);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *pReturnValue = ((delegate*<string[]?, int>)entryPoint)(argument);
+                        }
                     }
                     else
                     {
-                        ((delegate*<string[]?, void>)entryPoint)(argument);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            ((delegate*<string[]?, void>)entryPoint)(argument);
+                        }
                     }
                 }
                 else
                 {
                     if (pReturnValue is not null)
                     {
-                        *pReturnValue = ((delegate*<int>)entryPoint)();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *pReturnValue = ((delegate*<int>)entryPoint)();
+                        }
                     }
                     else
                     {
-                        ((delegate*<void>)entryPoint)();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            ((delegate*<void>)entryPoint)();
+                        }
                     }
                 }
             }
             catch (Exception ex) when (captureException)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -182,11 +235,19 @@ namespace System
         {
             try
             {
-                return ((delegate*<string?, int>)entryPoint)(pArgument is not null ? new string(pArgument) : null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ((delegate*<string?, int>)entryPoint)(pArgument is not null ? new string(pArgument) : null);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
                 return default;
             }
         }

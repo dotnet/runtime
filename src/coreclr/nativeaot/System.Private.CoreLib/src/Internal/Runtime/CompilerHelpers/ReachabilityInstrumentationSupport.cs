@@ -9,16 +9,20 @@ using System.Runtime;
 
 namespace Internal.Runtime.CompilerHelpers
 {
-    internal static unsafe class ReachabilityInstrumentationSupport
+    internal static class ReachabilityInstrumentationSupport
     {
-        private static byte* s_region;
+        private static unsafe byte* s_region;
         private static int s_size;
 
         private const string ReachabilityFileName = "reach.mprof";
 
-        public static void Register(byte* region, int size)
+        public static unsafe void Register(byte* region, int size)
         {
-            s_region = region;
+            // SAFETY: To be audited
+            unsafe
+            {
+                s_region = region;
+            }
             s_size = size;
 
             // If profiling information already exists, load it into memory. This is to support scenarios
@@ -33,20 +37,28 @@ namespace Internal.Runtime.CompilerHelpers
                 // in a first run of the app so both 0->1 and 1->0 are okay for us.)
                 for (int i = 0; i < size; i++)
                 {
-                    if (region[i] == bytes[i])
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        continue;
-                    }
-                    else if ((region[i] | bytes[i]) != 1)
-                    {
-                        return;
+                        if (region[i] == bytes[i])
+                        {
+                            continue;
+                        }
+                        else if ((region[i] | bytes[i]) != 1)
+                        {
+                            return;
+                        }
                     }
                 }
 
                 // Combine profile data.
                 for (int i = 0; i < size; i++)
                 {
-                    region[i] |= bytes[i];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        region[i] |= bytes[i];
+                    }
                 }
             }
         }
@@ -58,7 +70,11 @@ namespace Internal.Runtime.CompilerHelpers
         {
             if (s_size > 0)
             {
-                File.WriteAllBytes(ReachabilityFileName, new ReadOnlySpan<byte>(s_region, s_size));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    File.WriteAllBytes(ReachabilityFileName, new ReadOnlySpan<byte>(s_region, s_size));
+                }
             }
         }
     }

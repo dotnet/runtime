@@ -10,7 +10,7 @@ namespace System.IO.Enumeration
 {
     /// <summary>Enumerates the file system elements of the provided type that are being searched and filtered by a <see cref="FileSystemEnumerable{T}" />.</summary>
     /// <typeparam name="TResult">The type of the result produced by this file system enumerator.</typeparam>
-    public abstract unsafe partial class FileSystemEnumerator<TResult> : CriticalFinalizerObject, IEnumerator<TResult>
+    public abstract partial class FileSystemEnumerator<TResult> : CriticalFinalizerObject, IEnumerator<TResult>
     {
         private int _remainingRecursionDepth;
 
@@ -77,7 +77,11 @@ namespace System.IO.Enumeration
 
         private void DirectoryFinished()
         {
-            _entry = default;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _entry = default;
+            }
 
             // Close the handle now that we're done
             CloseDirectoryHandle();

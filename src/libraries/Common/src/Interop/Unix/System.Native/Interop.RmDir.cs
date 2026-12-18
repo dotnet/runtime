@@ -16,6 +16,6 @@ internal static partial class Interop
         /// Returns 0 on success; otherwise, returns -1
         /// </returns>
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_RmDir", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
-        internal static partial int RmDir(string path);
+        internal static unsafe partial int RmDir(string path);
     }
 }

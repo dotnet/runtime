@@ -54,20 +54,76 @@ namespace System
         /// or <see langword="null"/> if no such constant is found.
         /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe string? GetName<TEnum>(TEnum value) where TEnum : struct, Enum
+        public static string? GetName<TEnum>(TEnum value) where TEnum : struct, Enum
         {
             RuntimeType rt = (RuntimeType)typeof(TEnum);
             Type underlyingType = typeof(TEnum).GetEnumUnderlyingType();
 
-            if (underlyingType == typeof(sbyte) || underlyingType == typeof(byte)) return GetNameInlined(GetEnumInfo<byte>(rt), *(byte*)&value);
-            if (underlyingType == typeof(short) || underlyingType == typeof(ushort)) return GetNameInlined(GetEnumInfo<ushort>(rt), *(ushort*)&value);
-            if (underlyingType == typeof(int) || underlyingType == typeof(uint)) return GetNameInlined(GetEnumInfo<uint>(rt), *(uint*)&value);
-            if (underlyingType == typeof(long) || underlyingType == typeof(ulong)) return GetNameInlined(GetEnumInfo<ulong>(rt), *(ulong*)&value);
+            if (underlyingType == typeof(sbyte) || underlyingType == typeof(byte))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetNameInlined(GetEnumInfo<byte>(rt), *(byte*)&value);
+                }
+            }
+            if (underlyingType == typeof(short) || underlyingType == typeof(ushort))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetNameInlined(GetEnumInfo<ushort>(rt), *(ushort*)&value);
+                }
+            }
+            if (underlyingType == typeof(int) || underlyingType == typeof(uint))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetNameInlined(GetEnumInfo<uint>(rt), *(uint*)&value);
+                }
+            }
+            if (underlyingType == typeof(long) || underlyingType == typeof(ulong))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetNameInlined(GetEnumInfo<ulong>(rt), *(ulong*)&value);
+                }
+            }
 #if RARE_ENUMS
-            if (underlyingType == typeof(nint) || underlyingType == typeof(nuint)) return GetNameInlined(GetEnumInfo<nuint>(rt), *(nuint*)&value);
-            if (underlyingType == typeof(float)) return GetNameInlined(GetEnumInfo<float>(rt), *(float*)&value);
-            if (underlyingType == typeof(double)) return GetNameInlined(GetEnumInfo<double>(rt), *(double*)&value);
-            if (underlyingType == typeof(char)) return GetNameInlined(GetEnumInfo<char>(rt), *(char*)&value);
+            if (underlyingType == typeof(nint) || underlyingType == typeof(nuint))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetNameInlined(GetEnumInfo<nuint>(rt), *(nuint*)&value);
+                }
+            }
+            if (underlyingType == typeof(float))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetNameInlined(GetEnumInfo<float>(rt), *(float*)&value);
+                }
+            }
+            if (underlyingType == typeof(double))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetNameInlined(GetEnumInfo<double>(rt), *(double*)&value);
+                }
+            }
+            if (underlyingType == typeof(char))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetNameInlined(GetEnumInfo<char>(rt), *(char*)&value);
+                }
+            }
 #endif
             throw CreateUnknownEnumTypeException();
         }
@@ -170,7 +226,7 @@ namespace System
         /// <param name="value">The underlying value for which we're searching.</param>
         /// <returns>The name of the value if found; otherwise, <see langword="null"/>.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static unsafe string? GetNameInlined<TStorage>(EnumInfo<TStorage> enumInfo, TStorage value)
+        private static string? GetNameInlined<TStorage>(EnumInfo<TStorage> enumInfo, TStorage value)
             where TStorage : struct, INumber<TStorage>
         {
             string[] names = enumInfo.Names;
@@ -469,20 +525,76 @@ namespace System
         /// <param name="value">The value in <typeparamref name="TEnum"/>.</param>
         /// <returns><see langword="true"/> if a given integral value exists in a specified enumeration; <see langword="false"/>, otherwise.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe bool IsDefined<TEnum>(TEnum value) where TEnum : struct, Enum
+        public static bool IsDefined<TEnum>(TEnum value) where TEnum : struct, Enum
         {
             RuntimeType rt = (RuntimeType)typeof(TEnum);
             Type underlyingType = typeof(TEnum).GetEnumUnderlyingType();
 
-            if (underlyingType == typeof(sbyte) || underlyingType == typeof(byte)) return IsDefinedPrimitive(rt, *(byte*)&value);
-            if (underlyingType == typeof(short) || underlyingType == typeof(ushort)) return IsDefinedPrimitive(rt, *(ushort*)&value);
-            if (underlyingType == typeof(int) || underlyingType == typeof(uint)) return IsDefinedPrimitive(rt, *(uint*)&value);
-            if (underlyingType == typeof(long) || underlyingType == typeof(ulong)) return IsDefinedPrimitive(rt, *(ulong*)&value);
+            if (underlyingType == typeof(sbyte) || underlyingType == typeof(byte))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return IsDefinedPrimitive(rt, *(byte*)&value);
+                }
+            }
+            if (underlyingType == typeof(short) || underlyingType == typeof(ushort))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return IsDefinedPrimitive(rt, *(ushort*)&value);
+                }
+            }
+            if (underlyingType == typeof(int) || underlyingType == typeof(uint))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return IsDefinedPrimitive(rt, *(uint*)&value);
+                }
+            }
+            if (underlyingType == typeof(long) || underlyingType == typeof(ulong))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return IsDefinedPrimitive(rt, *(ulong*)&value);
+                }
+            }
 #if RARE_ENUMS
-            if (underlyingType == typeof(nint) || underlyingType == typeof(nuint)) return IsDefinedPrimitive(rt, *(nuint*)&value);
-            if (underlyingType == typeof(float)) return IsDefinedPrimitive(rt, *(float*)&value);
-            if (underlyingType == typeof(double)) return IsDefinedPrimitive(rt, *(double*)&value);
-            if (underlyingType == typeof(char)) return IsDefinedPrimitive(rt, *(char*)&value);
+            if (underlyingType == typeof(nint) || underlyingType == typeof(nuint))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return IsDefinedPrimitive(rt, *(nuint*)&value);
+                }
+            }
+            if (underlyingType == typeof(float))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return IsDefinedPrimitive(rt, *(float*)&value);
+                }
+            }
+            if (underlyingType == typeof(double))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return IsDefinedPrimitive(rt, *(double*)&value);
+                }
+            }
+            if (underlyingType == typeof(char))
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return IsDefinedPrimitive(rt, *(char*)&value);
+                }
+            }
 #endif
 
             throw CreateUnknownEnumTypeException();
@@ -713,7 +825,7 @@ namespace System
             TryParse(enumType, value, ignoreCase, throwOnFailure: false, out result);
 
         /// <summary>Core implementation for all non-generic {Try}Parse methods.</summary>
-        private static unsafe bool TryParse(Type enumType, ReadOnlySpan<char> value, bool ignoreCase, bool throwOnFailure, [NotNullWhen(true)] out object? result)
+        private static bool TryParse(Type enumType, ReadOnlySpan<char> value, bool ignoreCase, bool throwOnFailure, [NotNullWhen(true)] out object? result)
         {
             bool parsed = false;
             long longScratch = 0;
@@ -725,33 +837,57 @@ namespace System
             switch (InternalGetCorElementType(rt))
             {
                 case CorElementType.ELEMENT_TYPE_I1:
-                    parsed = TryParseByValueOrName<sbyte, byte>(rt, value, ignoreCase, throwOnFailure, out *(sbyte*)&longScratch);
-                    longScratch = *(sbyte*)&longScratch;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        parsed = TryParseByValueOrName<sbyte, byte>(rt, value, ignoreCase, throwOnFailure, out *(sbyte*)&longScratch);
+                        longScratch = *(sbyte*)&longScratch;
+                    }
                     break;
 
                 case CorElementType.ELEMENT_TYPE_U1:
-                    parsed = TryParseByValueOrName<byte, byte>(rt, value, ignoreCase, throwOnFailure, out *(byte*)&longScratch);
-                    longScratch = *(byte*)&longScratch;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        parsed = TryParseByValueOrName<byte, byte>(rt, value, ignoreCase, throwOnFailure, out *(byte*)&longScratch);
+                        longScratch = *(byte*)&longScratch;
+                    }
                     break;
 
                 case CorElementType.ELEMENT_TYPE_I2:
-                    parsed = TryParseByValueOrName<short, ushort>(rt, value, ignoreCase, throwOnFailure, out *(short*)&longScratch);
-                    longScratch = *(short*)&longScratch;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        parsed = TryParseByValueOrName<short, ushort>(rt, value, ignoreCase, throwOnFailure, out *(short*)&longScratch);
+                        longScratch = *(short*)&longScratch;
+                    }
                     break;
 
                 case CorElementType.ELEMENT_TYPE_U2:
-                    parsed = TryParseByValueOrName<ushort, ushort>(rt, value, ignoreCase, throwOnFailure, out *(ushort*)&longScratch);
-                    longScratch = *(ushort*)&longScratch;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        parsed = TryParseByValueOrName<ushort, ushort>(rt, value, ignoreCase, throwOnFailure, out *(ushort*)&longScratch);
+                        longScratch = *(ushort*)&longScratch;
+                    }
                     break;
 
                 case CorElementType.ELEMENT_TYPE_I4:
-                    parsed = TryParseByValueOrName<int, uint>(rt, value, ignoreCase, throwOnFailure, out *(int*)&longScratch);
-                    longScratch = *(int*)&longScratch;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        parsed = TryParseByValueOrName<int, uint>(rt, value, ignoreCase, throwOnFailure, out *(int*)&longScratch);
+                        longScratch = *(int*)&longScratch;
+                    }
                     break;
 
                 case CorElementType.ELEMENT_TYPE_U4:
-                    parsed = TryParseByValueOrName<uint, uint>(rt, value, ignoreCase, throwOnFailure, out *(uint*)&longScratch);
-                    longScratch = *(uint*)&longScratch;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        parsed = TryParseByValueOrName<uint, uint>(rt, value, ignoreCase, throwOnFailure, out *(uint*)&longScratch);
+                        longScratch = *(uint*)&longScratch;
+                    }
                     break;
 
                 case CorElementType.ELEMENT_TYPE_I8:
@@ -759,7 +895,11 @@ namespace System
                     break;
 
                 case CorElementType.ELEMENT_TYPE_U8:
-                    parsed = TryParseByValueOrName<ulong, ulong>(rt, value, ignoreCase, throwOnFailure, out *(ulong*)&longScratch);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        parsed = TryParseByValueOrName<ulong, ulong>(rt, value, ignoreCase, throwOnFailure, out *(ulong*)&longScratch);
+                    }
                     break;
 
                 default:
@@ -1536,13 +1676,19 @@ namespace System
 
         /// <summary>Formats the data for the underlying value as hex into a new, fixed-length string.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static unsafe string FormatNumberAsHex<TStorage>(ref byte data) where TStorage : struct
+        private static string FormatNumberAsHex<TStorage>(ref byte data) where TStorage : struct
         {
             fixed (byte* ptr = &data)
             {
                 return string.Create(sizeof(TStorage) * 2, (IntPtr)ptr, (destination, intptr) =>
                 {
-                    bool success = TryFormatNumberAsHex<TStorage>(ref *(byte*)intptr, destination, out int charsWritten);
+                    int charsWritten;
+                    bool success;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        success = TryFormatNumberAsHex<TStorage>(ref *(byte*)intptr, destination, out charsWritten);
+                    }
                     Debug.Assert(success);
                     Debug.Assert(charsWritten == sizeof(TStorage) * 2);
                 });
@@ -1551,7 +1697,7 @@ namespace System
 
         /// <summary>Tries to format the data for the underlying value as hex into the destination span.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static unsafe bool TryFormatNumberAsHex<TStorage>(ref byte data, Span<char> destination, out int charsWritten) where TStorage : struct
+        private static bool TryFormatNumberAsHex<TStorage>(ref byte data, Span<char> destination, out int charsWritten) where TStorage : struct
         {
             if (sizeof(TStorage) * 2 <= destination.Length)
             {
@@ -1745,7 +1891,7 @@ namespace System
         /// <param name="format">A span containing the character that represents the standard format string that defines the acceptable format of destination. This may be empty, or "g", "d", "f", or "x".</param>
         /// <returns><see langword="true"/> if the formatting was successful; otherwise, <see langword="false"/> if the destination span wasn't large enough to contain the formatted value.</returns>
         /// <exception cref="FormatException">The format parameter contains an invalid value.</exception>
-        public static unsafe bool TryFormat<TEnum>(TEnum value, Span<char> destination, out int charsWritten, [StringSyntax(StringSyntaxAttribute.EnumFormat)] ReadOnlySpan<char> format = default) where TEnum : struct
+        public static bool TryFormat<TEnum>(TEnum value, Span<char> destination, out int charsWritten, [StringSyntax(StringSyntaxAttribute.EnumFormat)] ReadOnlySpan<char> format = default) where TEnum : struct
         {
             RuntimeType rt = (RuntimeType)typeof(TEnum);
             Type underlyingType = typeof(TEnum).GetEnumUnderlyingType();
@@ -1756,38 +1902,220 @@ namespace System
             // be necessary for semantics inside of TryFormatPrimitiveNonDefault, so we can just do it here instead.
             if (format.IsEmpty)
             {
-                if (underlyingType == typeof(int)) return TryFormatPrimitiveDefault<int, uint>(rt, *(int*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(uint)) return TryFormatPrimitiveDefault<uint, uint>(rt, *(uint*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(long)) return TryFormatPrimitiveDefault<long, ulong>(rt, *(long*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(ulong)) return TryFormatPrimitiveDefault<ulong, ulong>(rt, *(ulong*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(byte)) return TryFormatPrimitiveDefault<byte, byte>(rt, *(byte*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(sbyte)) return TryFormatPrimitiveDefault<sbyte, byte>(rt, *(sbyte*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(short)) return TryFormatPrimitiveDefault<short, ushort>(rt, *(short*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(ushort)) return TryFormatPrimitiveDefault<ushort, ushort>(rt, *(ushort*)&value, destination, out charsWritten);
+                if (underlyingType == typeof(int))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<int, uint>(rt, *(int*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(uint))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<uint, uint>(rt, *(uint*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(long))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<long, ulong>(rt, *(long*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(ulong))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<ulong, ulong>(rt, *(ulong*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(byte))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<byte, byte>(rt, *(byte*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(sbyte))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<sbyte, byte>(rt, *(sbyte*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(short))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<short, ushort>(rt, *(short*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(ushort))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<ushort, ushort>(rt, *(ushort*)&value, destination, out charsWritten);
+                    }
+                }
 #if RARE_ENUMS
-                if (underlyingType == typeof(nint)) return TryFormatPrimitiveDefault<nint, nuint>(rt, *(nint*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(nuint)) return TryFormatPrimitiveDefault<nuint, nuint>(rt, *(nuint*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(float)) return TryFormatPrimitiveDefault<float, float>(rt, *(float*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(double)) return TryFormatPrimitiveDefault<double, double>(rt, *(double*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(char)) return TryFormatPrimitiveDefault<char, char>(rt, *(char*)&value, destination, out charsWritten);
+                if (underlyingType == typeof(nint))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<nint, nuint>(rt, *(nint*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(nuint))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<nuint, nuint>(rt, *(nuint*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(float))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<float, float>(rt, *(float*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(double))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<double, double>(rt, *(double*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(char))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<char, char>(rt, *(char*)&value, destination, out charsWritten);
+                    }
+                }
 #endif
             }
             else
             {
-                if (underlyingType == typeof(int)) return TryFormatPrimitiveNonDefault<int, uint>(rt, *(int*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(uint)) return TryFormatPrimitiveNonDefault<uint, uint>(rt, *(uint*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(long)) return TryFormatPrimitiveNonDefault<long, ulong>(rt, *(long*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(ulong)) return TryFormatPrimitiveNonDefault<ulong, ulong>(rt, *(ulong*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(byte)) return TryFormatPrimitiveNonDefault<byte, byte>(rt, *(byte*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(sbyte)) return TryFormatPrimitiveNonDefault<sbyte, byte>(rt, *(sbyte*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(short)) return TryFormatPrimitiveNonDefault<short, ushort>(rt, *(short*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(ushort)) return TryFormatPrimitiveNonDefault<ushort, ushort>(rt, *(ushort*)&value, destination, out charsWritten, format);
+                if (underlyingType == typeof(int))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<int, uint>(rt, *(int*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(uint))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<uint, uint>(rt, *(uint*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(long))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<long, ulong>(rt, *(long*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(ulong))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<ulong, ulong>(rt, *(ulong*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(byte))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<byte, byte>(rt, *(byte*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(sbyte))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<sbyte, byte>(rt, *(sbyte*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(short))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<short, ushort>(rt, *(short*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(ushort))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<ushort, ushort>(rt, *(ushort*)&value, destination, out charsWritten, format);
+                    }
+                }
 #if RARE_ENUMS
-                if (underlyingType == typeof(nint)) return TryFormatPrimitiveNonDefault<nint, nuint>(rt, *(nint*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(nuint)) return TryFormatPrimitiveNonDefault<nuint, nuint>(rt, *(nuint*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(float)) return TryFormatPrimitiveNonDefault<float, float>(rt, *(float*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(double)) return TryFormatPrimitiveNonDefault<double, double>(rt, *(double*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(char)) return TryFormatPrimitiveNonDefault<char, char>(rt, *(char*)&value, destination, out charsWritten, format);
+                if (underlyingType == typeof(nint))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<nint, nuint>(rt, *(nint*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(nuint))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<nuint, nuint>(rt, *(nuint*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(float))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<float, float>(rt, *(float*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(double))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<double, double>(rt, *(double*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(char))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<char, char>(rt, *(char*)&value, destination, out charsWritten, format);
+                    }
+                }
 #endif
             }
 
@@ -1801,7 +2129,7 @@ namespace System
         /// those constraints. It's a manual copy/paste right now to avoid pressure on the JIT's inlining mechanisms.
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)] // format is most frequently a constant, and we want it exposed to the implementation; this should be inlined automatically, anyway
-        internal static unsafe bool TryFormatUnconstrained<TEnum>(TEnum value, Span<char> destination, out int charsWritten, [StringSyntax(StringSyntaxAttribute.EnumFormat)] ReadOnlySpan<char> format = default)
+        internal static bool TryFormatUnconstrained<TEnum>(TEnum value, Span<char> destination, out int charsWritten, [StringSyntax(StringSyntaxAttribute.EnumFormat)] ReadOnlySpan<char> format = default)
         {
             Debug.Assert(typeof(TEnum).IsEnum);
             Debug.Assert(value is not null);
@@ -1815,38 +2143,220 @@ namespace System
             // be necessary for semantics inside of TryFormatPrimitiveNonDefault, so we can just do it here instead.
             if (format.IsEmpty)
             {
-                if (underlyingType == typeof(int)) return TryFormatPrimitiveDefault<int, uint>(rt, *(int*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(uint)) return TryFormatPrimitiveDefault<uint, uint>(rt, *(uint*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(long)) return TryFormatPrimitiveDefault<long, ulong>(rt, *(long*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(ulong)) return TryFormatPrimitiveDefault<ulong, ulong>(rt, *(ulong*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(byte)) return TryFormatPrimitiveDefault<byte, byte>(rt, *(byte*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(sbyte)) return TryFormatPrimitiveDefault<sbyte, byte>(rt, *(sbyte*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(short)) return TryFormatPrimitiveDefault<short, ushort>(rt, *(short*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(ushort)) return TryFormatPrimitiveDefault<ushort, ushort>(rt, *(ushort*)&value, destination, out charsWritten);
+                if (underlyingType == typeof(int))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<int, uint>(rt, *(int*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(uint))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<uint, uint>(rt, *(uint*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(long))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<long, ulong>(rt, *(long*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(ulong))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<ulong, ulong>(rt, *(ulong*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(byte))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<byte, byte>(rt, *(byte*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(sbyte))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<sbyte, byte>(rt, *(sbyte*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(short))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<short, ushort>(rt, *(short*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(ushort))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<ushort, ushort>(rt, *(ushort*)&value, destination, out charsWritten);
+                    }
+                }
 #if RARE_ENUMS
-                if (underlyingType == typeof(nint)) return TryFormatPrimitiveDefault<nint, nuint>(rt, *(nint*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(nuint)) return TryFormatPrimitiveDefault<nuint, nuint>(rt, *(nuint*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(float)) return TryFormatPrimitiveDefault<float, float>(rt, *(float*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(double)) return TryFormatPrimitiveDefault<double, double>(rt, *(double*)&value, destination, out charsWritten);
-                if (underlyingType == typeof(char)) return TryFormatPrimitiveDefault<char, char>(rt, *(char*)&value, destination, out charsWritten);
+                if (underlyingType == typeof(nint))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<nint, nuint>(rt, *(nint*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(nuint))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<nuint, nuint>(rt, *(nuint*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(float))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<float, float>(rt, *(float*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(double))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<double, double>(rt, *(double*)&value, destination, out charsWritten);
+                    }
+                }
+                if (underlyingType == typeof(char))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveDefault<char, char>(rt, *(char*)&value, destination, out charsWritten);
+                    }
+                }
 #endif
             }
             else
             {
-                if (underlyingType == typeof(int)) return TryFormatPrimitiveNonDefault<int, uint>(rt, *(int*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(uint)) return TryFormatPrimitiveNonDefault<uint, uint>(rt, *(uint*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(long)) return TryFormatPrimitiveNonDefault<long, ulong>(rt, *(long*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(ulong)) return TryFormatPrimitiveNonDefault<ulong, ulong>(rt, *(ulong*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(byte)) return TryFormatPrimitiveNonDefault<byte, byte>(rt, *(byte*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(sbyte)) return TryFormatPrimitiveNonDefault<sbyte, byte>(rt, *(sbyte*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(short)) return TryFormatPrimitiveNonDefault<short, ushort>(rt, *(short*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(ushort)) return TryFormatPrimitiveNonDefault<ushort, ushort>(rt, *(ushort*)&value, destination, out charsWritten, format);
+                if (underlyingType == typeof(int))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<int, uint>(rt, *(int*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(uint))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<uint, uint>(rt, *(uint*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(long))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<long, ulong>(rt, *(long*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(ulong))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<ulong, ulong>(rt, *(ulong*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(byte))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<byte, byte>(rt, *(byte*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(sbyte))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<sbyte, byte>(rt, *(sbyte*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(short))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<short, ushort>(rt, *(short*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(ushort))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<ushort, ushort>(rt, *(ushort*)&value, destination, out charsWritten, format);
+                    }
+                }
 #if RARE_ENUMS
-                if (underlyingType == typeof(nint)) return TryFormatPrimitiveNonDefault<nint, nuint>(rt, *(nint*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(nuint)) return TryFormatPrimitiveNonDefault<nuint, nuint>(rt, *(nuint*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(float)) return TryFormatPrimitiveNonDefault<float, float>(rt, *(float*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(double)) return TryFormatPrimitiveNonDefault<double, double>(rt, *(double*)&value, destination, out charsWritten, format);
-                if (underlyingType == typeof(char)) return TryFormatPrimitiveNonDefault<char, char>(rt, *(char*)&value, destination, out charsWritten, format);
+                if (underlyingType == typeof(nint))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<nint, nuint>(rt, *(nint*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(nuint))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<nuint, nuint>(rt, *(nuint*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(float))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<float, float>(rt, *(float*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(double))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<double, double>(rt, *(double*)&value, destination, out charsWritten, format);
+                    }
+                }
+                if (underlyingType == typeof(char))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return TryFormatPrimitiveNonDefault<char, char>(rt, *(char*)&value, destination, out charsWritten, format);
+                    }
+                }
 #endif
             }
 
@@ -1926,7 +2436,7 @@ namespace System
 
         /// <summary>Tries to create a string representation of an enum as either a single constant name or multiple delimited constant names.</summary>
         /// <returns>The formatted string if the value could be fully represented by enum constants, or else null.</returns>
-        private static unsafe string? FormatFlagNames<TStorage>(EnumInfo<TStorage> enumInfo, TStorage resultValue)
+        private static string? FormatFlagNames<TStorage>(EnumInfo<TStorage> enumInfo, TStorage resultValue)
             where TStorage : struct, INumber<TStorage>, IBitwiseOperators<TStorage, TStorage, TStorage>
         {
             string[] names = enumInfo.Names;
@@ -1959,7 +2469,7 @@ namespace System
         /// true if the value could be fully represented by enum constants and if the formatted value could fit into the destination span; otherwise, false.
         /// If false, <paramref name="isDestinationTooSmall"/> is used to disambiguate the reason for the failure.
         /// </returns>
-        private static unsafe bool TryFormatFlagNames<TStorage>(EnumInfo<TStorage> enumInfo, TStorage resultValue, Span<char> destination, out int charsWritten, ref bool isDestinationTooSmall)
+        private static bool TryFormatFlagNames<TStorage>(EnumInfo<TStorage> enumInfo, TStorage resultValue, Span<char> destination, out int charsWritten, ref bool isDestinationTooSmall)
             where TStorage : struct, INumber<TStorage>, IBitwiseOperators<TStorage, TStorage, TStorage>
         {
             Debug.Assert(!isDestinationTooSmall);

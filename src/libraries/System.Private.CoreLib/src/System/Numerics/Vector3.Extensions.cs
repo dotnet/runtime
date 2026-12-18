@@ -6,7 +6,7 @@ using System.Runtime.Intrinsics;
 
 namespace System.Numerics
 {
-    public static unsafe partial class Vector
+    public static partial class Vector
     {
         /// <summary>Reinterprets a <see cref="Vector3" /> as a new <see cref="Vector2" />.</summary>
         /// <param name="value">The vector to reinterpret.</param>
@@ -43,9 +43,13 @@ namespace System.Numerics
         /// <param name="source">The vector that will be stored.</param>
         /// <param name="destination">The destination at which <paramref name="source" /> will be stored.</param>
         [CLSCompliant(false)]
-        public static void Store(this Vector3 source, float* destination)
+        public static unsafe void Store(this Vector3 source, float* destination)
         {
-            *(Vector3*)destination = source;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *(Vector3*)destination = source;
+            }
         }
 
         /// <summary>Stores a vector at the given 8-byte aligned destination.</summary>
@@ -54,13 +58,17 @@ namespace System.Numerics
         /// <exception cref="AccessViolationException"><paramref name="destination" /> is not 8-byte aligned.</exception>
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void StoreAligned(this Vector3 source, float* destination)
+        public static unsafe void StoreAligned(this Vector3 source, float* destination)
         {
             if (((nuint)destination % (uint)(Vector3.Alignment)) != 0)
             {
                 ThrowHelper.ThrowAccessViolationException();
             }
-            *(Vector3*)destination = source;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *(Vector3*)destination = source;
+            }
         }
 
         /// <summary>Stores a vector at the given 8-byte aligned destination.</summary>
@@ -69,13 +77,17 @@ namespace System.Numerics
         /// <exception cref="AccessViolationException"><paramref name="destination" /> is not 8-byte aligned.</exception>
         /// <remarks>This method may bypass the cache on certain platforms.</remarks>
         [CLSCompliant(false)]
-        public static void StoreAlignedNonTemporal(this Vector3 source, float* destination)
+        public static unsafe void StoreAlignedNonTemporal(this Vector3 source, float* destination)
         {
             if (((nuint)destination % (uint)(Vector3.Alignment)) != 0)
             {
                 ThrowHelper.ThrowAccessViolationException();
             }
-            *(Vector3*)destination = source;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *(Vector3*)destination = source;
+            }
         }
 
         /// <summary>Stores a vector at the given destination.</summary>

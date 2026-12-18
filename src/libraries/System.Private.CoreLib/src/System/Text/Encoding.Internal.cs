@@ -135,7 +135,11 @@ namespace System.Text
 
             if (!encoder.HasLeftoverData)
             {
-                totalByteCount = GetByteCountFast(pChars, charCount, encoder.Fallback, out charsConsumed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    totalByteCount = GetByteCountFast(pChars, charCount, encoder.Fallback, out charsConsumed);
+                }
                 if (charsConsumed == charCount)
                 {
                     return totalByteCount;
@@ -145,7 +149,11 @@ namespace System.Text
             // We had leftover data, or we couldn't consume the entire input buffer.
             // Let's go down the draining + fallback mechanisms.
 
-            totalByteCount += GetByteCountWithFallback(pChars, charCount, charsConsumed, encoder);
+            // SAFETY: To be audited
+            unsafe
+            {
+                totalByteCount += GetByteCountWithFallback(pChars, charCount, charsConsumed, encoder);
+            }
             if (totalByteCount < 0)
             {
                 ThrowConversionOverflow();
@@ -231,10 +239,14 @@ namespace System.Text
 
             Debug.Assert(0 <= charsConsumedSoFar && charsConsumedSoFar < originalCharCount, "Invalid arguments provided to method.");
 
-            return GetByteCountWithFallback(
-                chars: new ReadOnlySpan<char>(pCharsOriginal, originalCharCount).Slice(charsConsumedSoFar),
-                originalCharsLength: originalCharCount,
-                encoder: null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetByteCountWithFallback(
+                    chars: new ReadOnlySpan<char>(pCharsOriginal, originalCharCount).Slice(charsConsumedSoFar),
+                    originalCharsLength: originalCharCount,
+                    encoder: null);
+            }
         }
 
         /// <summary>
@@ -261,36 +273,41 @@ namespace System.Text
             // First, try draining any data that already exists on the encoder instance. If we can't complete
             // that operation, there's no point to continuing down to the main workhorse methods.
 
-            ReadOnlySpan<char> chars = new ReadOnlySpan<char>(pOriginalChars, originalCharCount).Slice(charsConsumedSoFar);
 
-            int totalByteCount = encoder.DrainLeftoverDataForGetByteCount(chars, out int charsConsumedJustNow);
-            chars = chars.Slice(charsConsumedJustNow);
-
-            // Now try invoking the "fast path" (no fallback) implementation.
-            // We can use Unsafe.AsPointer here since these spans are created from pinned data (raw pointers).
-
-            totalByteCount += GetByteCountFast(
-                pChars: (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(chars)),
-                charsLength: chars.Length,
-                fallback: encoder.Fallback,
-                charsConsumed: out charsConsumedJustNow);
-
-            if (totalByteCount < 0)
+            int totalByteCount;
+            // SAFETY: To be audited
+            unsafe
             {
-                ThrowConversionOverflow();
-            }
+                ReadOnlySpan<char> chars = new ReadOnlySpan<char>(pOriginalChars, originalCharCount).Slice(charsConsumedSoFar);
+                totalByteCount = encoder.DrainLeftoverDataForGetByteCount(chars, out int charsConsumedJustNow);
+                chars = chars.Slice(charsConsumedJustNow);
 
-            chars = chars.Slice(charsConsumedJustNow);
+                // Now try invoking the "fast path" (no fallback) implementation.
+                // We can use Unsafe.AsPointer here since these spans are created from pinned data (raw pointers).
 
-            // If there's still data remaining in the source buffer, go down the fallback path.
-            // Otherwise we're finished.
+                totalByteCount += GetByteCountFast(
+                    pChars: (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(chars)),
+                    charsLength: chars.Length,
+                    fallback: encoder.Fallback,
+                    charsConsumed: out charsConsumedJustNow);
 
-            if (!chars.IsEmpty)
-            {
-                totalByteCount += GetByteCountWithFallback(chars, originalCharCount, encoder);
                 if (totalByteCount < 0)
                 {
                     ThrowConversionOverflow();
+                }
+
+                chars = chars.Slice(charsConsumedJustNow);
+
+                // If there's still data remaining in the source buffer, go down the fallback path.
+                // Otherwise we're finished.
+
+                if (!chars.IsEmpty)
+                {
+                    totalByteCount += GetByteCountWithFallback(chars, originalCharCount, encoder);
+                    if (totalByteCount < 0)
+                    {
+                        ThrowConversionOverflow();
+                    }
                 }
             }
 
@@ -308,7 +325,7 @@ namespace System.Text
         /// If the resulting byte count is greater than <see cref="int.MaxValue"/>.
         /// (Implementation should call <see cref="ThrowConversionOverflow"/>.)
         /// </exception>
-        private protected virtual unsafe int GetByteCountWithFallback(ReadOnlySpan<char> chars, int originalCharsLength, EncoderNLS? encoder)
+        private protected virtual int GetByteCountWithFallback(ReadOnlySpan<char> chars, int originalCharsLength, EncoderNLS? encoder)
         {
             Debug.Assert(!chars.IsEmpty, "Caller shouldn't invoke this method with an empty input buffer.");
             Debug.Assert(originalCharsLength >= 0, "Caller provided invalid parameter.");
@@ -362,11 +379,15 @@ namespace System.Text
                         // While building up the tally we need to continually check for integer overflow
                         // since fallbacks can change the total byte count in unexpected ways.
 
-                        byteCountThisIteration = GetByteCountFast(
-                            pChars: (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(chars)),
-                            charsLength: chars.Length,
-                            fallback: null, // already tried this earlier and we still fell down the common path, so skip from now on
-                            charsConsumed: out charsConsumedThisIteration);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            byteCountThisIteration = GetByteCountFast(
+                                pChars: (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(chars)),
+                                charsLength: chars.Length,
+                                fallback: null, // already tried this earlier and we still fell down the common path, so skip from now on
+                                charsConsumed: out charsConsumedThisIteration);
+                        }
 
                         Debug.Assert(byteCountThisIteration >= 0, "Workhorse shouldn't have returned a negative value.");
                         Debug.Assert(charsConsumedThisIteration >= 0, "Workhorse shouldn't have returned a negative value.");
@@ -414,7 +435,11 @@ namespace System.Text
 
             if (!encoder.HasLeftoverData)
             {
-                bytesWritten = GetBytesFast(pChars, charCount, pBytes, byteCount, out charsConsumed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    bytesWritten = GetBytesFast(pChars, charCount, pBytes, byteCount, out charsConsumed);
+                }
                 if (charsConsumed == charCount)
                 {
                     encoder._charsUsed = charCount;
@@ -425,7 +450,11 @@ namespace System.Text
             // We had leftover data, or we couldn't consume the entire input buffer.
             // Let's go down the draining + fallback mechanisms.
 
-            return GetBytesWithFallback(pChars, charCount, pBytes, byteCount, charsConsumed, bytesWritten, encoder);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetBytesWithFallback(pChars, charCount, pBytes, byteCount, charsConsumed, bytesWritten, encoder);
+            }
         }
 
         /// <summary>
@@ -495,13 +524,17 @@ namespace System.Text
             Debug.Assert(0 <= charsConsumedSoFar && charsConsumedSoFar < originalCharCount, "Invalid arguments provided to method.");
             Debug.Assert(0 <= bytesWrittenSoFar && bytesWrittenSoFar <= originalByteCount, "Invalid arguments provided to method.");
 
-            return GetBytesWithFallback(
-                chars: new ReadOnlySpan<char>(pOriginalChars, originalCharCount).Slice(charsConsumedSoFar),
-                originalCharsLength: originalCharCount,
-                bytes: new Span<byte>(pOriginalBytes, originalByteCount).Slice(bytesWrittenSoFar),
-                originalBytesLength: originalByteCount,
-                encoder: null,
-                throwForDestinationOverflow);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetBytesWithFallback(
+                    chars: new ReadOnlySpan<char>(pOriginalChars, originalCharCount).Slice(charsConsumedSoFar),
+                    originalCharsLength: originalCharCount,
+                    bytes: new Span<byte>(pOriginalBytes, originalByteCount).Slice(bytesWrittenSoFar),
+                    originalBytesLength: originalByteCount,
+                    encoder: null,
+                    throwForDestinationOverflow);
+            }
         }
 
         /// <summary>
@@ -529,48 +562,52 @@ namespace System.Text
             // First, try draining any data that already exists on the encoder instance. If we can't complete
             // that operation, there's no point to continuing down to the main workhorse methods.
 
-            ReadOnlySpan<char> chars = new ReadOnlySpan<char>(pOriginalChars, originalCharCount).Slice(charsConsumedSoFar);
-            Span<byte> bytes = new Span<byte>(pOriginalBytes, originalByteCount).Slice(bytesWrittenSoFar);
-
-            bool drainFinishedSuccessfully = encoder.TryDrainLeftoverDataForGetBytes(chars, bytes, out int charsConsumedJustNow, out int bytesWrittenJustNow);
-
-            chars = chars.Slice(charsConsumedJustNow); // whether or not the drain finished, we may have made some progress
-            bytes = bytes.Slice(bytesWrittenJustNow);
-
-            if (!drainFinishedSuccessfully)
+            // SAFETY: To be audited
+            unsafe
             {
-                ThrowBytesOverflow(encoder, nothingEncoded: bytes.Length == originalByteCount); // might not throw if we wrote at least one byte
-            }
-            else
-            {
-                // Now try invoking the "fast path" (no fallback) implementation.
-                // We can use Unsafe.AsPointer here since these spans are created from pinned data (raw pointers).
+                ReadOnlySpan<char> chars = new ReadOnlySpan<char>(pOriginalChars, originalCharCount).Slice(charsConsumedSoFar);
+                Span<byte> bytes = new Span<byte>(pOriginalBytes, originalByteCount).Slice(bytesWrittenSoFar);
 
-                bytesWrittenJustNow = GetBytesFast(
-                    pChars: (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(chars)),
-                    charsLength: chars.Length,
-                    pBytes: (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(bytes)),
-                    bytesLength: bytes.Length,
-                    charsConsumed: out charsConsumedJustNow);
+                bool drainFinishedSuccessfully = encoder.TryDrainLeftoverDataForGetBytes(chars, bytes, out int charsConsumedJustNow, out int bytesWrittenJustNow);
 
-                chars = chars.Slice(charsConsumedJustNow);
+                chars = chars.Slice(charsConsumedJustNow); // whether or not the drain finished, we may have made some progress
                 bytes = bytes.Slice(bytesWrittenJustNow);
 
-                // If there's still data remaining in the source buffer, go down the fallback path.
-                // Otherwise we're finished.
-
-                if (!chars.IsEmpty)
+                if (!drainFinishedSuccessfully)
                 {
-                    // We'll optimistically tell the encoder that we're using everything; the
-                    // GetBytesWithFallback method will overwrite this field if necessary.
-
-                    encoder._charsUsed = originalCharCount;
-                    return GetBytesWithFallback(chars, originalCharCount, bytes, originalByteCount, encoder);
+                    ThrowBytesOverflow(encoder, nothingEncoded: bytes.Length == originalByteCount); // might not throw if we wrote at least one byte
                 }
-            }
+                else
+                {
+                    // Now try invoking the "fast path" (no fallback) implementation.
+                    // We can use Unsafe.AsPointer here since these spans are created from pinned data (raw pointers).
 
-            encoder._charsUsed = originalCharCount - chars.Length; // total number of characters consumed up until now
-            return originalByteCount - bytes.Length; // total number of bytes written up until now
+                    bytesWrittenJustNow = GetBytesFast(
+                        pChars: (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(chars)),
+                        charsLength: chars.Length,
+                        pBytes: (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(bytes)),
+                        bytesLength: bytes.Length,
+                        charsConsumed: out charsConsumedJustNow);
+
+                    chars = chars.Slice(charsConsumedJustNow);
+                    bytes = bytes.Slice(bytesWrittenJustNow);
+
+                    // If there's still data remaining in the source buffer, go down the fallback path.
+                    // Otherwise we're finished.
+
+                    if (!chars.IsEmpty)
+                    {
+                        // We'll optimistically tell the encoder that we're using everything; the
+                        // GetBytesWithFallback method will overwrite this field if necessary.
+
+                        encoder._charsUsed = originalCharCount;
+                        return GetBytesWithFallback(chars, originalCharCount, bytes, originalByteCount, encoder);
+                    }
+                }
+
+                encoder._charsUsed = originalCharCount - chars.Length; // total number of characters consumed up until now
+                return originalByteCount - bytes.Length; // total number of bytes written up until now
+            }
         }
 
         /// <summary>
@@ -584,7 +621,7 @@ namespace System.Text
         /// implementation, deferring to the base implementation if needed. This method calls <see cref="ThrowBytesOverflow"/>
         /// if necessary.
         /// </remarks>
-        private protected virtual unsafe int GetBytesWithFallback(ReadOnlySpan<char> chars, int originalCharsLength, Span<byte> bytes, int originalBytesLength, EncoderNLS? encoder, bool throwForDestinationOverflow = true)
+        private protected virtual int GetBytesWithFallback(ReadOnlySpan<char> chars, int originalCharsLength, Span<byte> bytes, int originalBytesLength, EncoderNLS? encoder, bool throwForDestinationOverflow = true)
         {
             Debug.Assert(!chars.IsEmpty, "Caller shouldn't invoke this method with an empty input buffer.");
             Debug.Assert(originalCharsLength >= 0, "Caller provided invalid parameter.");
@@ -649,12 +686,16 @@ namespace System.Text
                     {
                         // Still data remaining - run it through the fast-path to find the next data to fallback.
 
-                        bytesWrittenThisIteration = GetBytesFast(
-                            pChars: (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(chars)),
-                            charsLength: chars.Length,
-                            pBytes: (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(bytes)),
-                            bytesLength: bytes.Length,
-                            charsConsumed: out charsConsumedThisIteration);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            bytesWrittenThisIteration = GetBytesFast(
+                                pChars: (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(chars)),
+                                charsLength: chars.Length,
+                                pBytes: (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(bytes)),
+                                bytesLength: bytes.Length,
+                                charsConsumed: out charsConsumedThisIteration);
+                        }
 
                         Debug.Assert(bytesWrittenThisIteration >= 0, "Workhorse shouldn't have returned a negative value.");
                         Debug.Assert(charsConsumedThisIteration >= 0, "Workhorse shouldn't have returned a negative value.");
@@ -730,7 +771,11 @@ namespace System.Text
 
             if (!decoder.HasLeftoverData)
             {
-                totalCharCount = GetCharCountFast(pBytes, byteCount, decoder.Fallback, out bytesConsumed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    totalCharCount = GetCharCountFast(pBytes, byteCount, decoder.Fallback, out bytesConsumed);
+                }
                 if (bytesConsumed == byteCount)
                 {
                     return totalCharCount;
@@ -740,7 +785,11 @@ namespace System.Text
             // We had leftover data, or we couldn't consume the entire input buffer.
             // Let's go down the draining + fallback mechanisms.
 
-            totalCharCount += GetCharCountWithFallback(pBytes, byteCount, bytesConsumed, decoder);
+            // SAFETY: To be audited
+            unsafe
+            {
+                totalCharCount += GetCharCountWithFallback(pBytes, byteCount, bytesConsumed, decoder);
+            }
             if (totalCharCount < 0)
             {
                 ThrowConversionOverflow();
@@ -825,10 +874,14 @@ namespace System.Text
 
             Debug.Assert(0 <= bytesConsumedSoFar && bytesConsumedSoFar < originalByteCount, "Invalid arguments provided to method.");
 
-            return GetCharCountWithFallback(
-                bytes: new ReadOnlySpan<byte>(pBytesOriginal, originalByteCount).Slice(bytesConsumedSoFar),
-                originalBytesLength: originalByteCount,
-                decoder: null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetCharCountWithFallback(
+                    bytes: new ReadOnlySpan<byte>(pBytesOriginal, originalByteCount).Slice(bytesConsumedSoFar),
+                    originalBytesLength: originalByteCount,
+                    decoder: null);
+            }
         }
 
         /// <summary>
@@ -855,42 +908,47 @@ namespace System.Text
             // First, try draining any data that already exists on the decoder instance. If we can't complete
             // that operation, there's no point to continuing down to the main workhorse methods.
 
-            ReadOnlySpan<byte> bytes = new ReadOnlySpan<byte>(pOriginalBytes, originalByteCount).Slice(bytesConsumedSoFar);
-
-            int bytesConsumedJustNow;
-            int totalCharCount = 0;
-
-            if (decoder.HasLeftoverData)
+            int totalCharCount;
+            // SAFETY: To be audited
+            unsafe
             {
-                totalCharCount = decoder.DrainLeftoverDataForGetCharCount(bytes, out bytesConsumedJustNow);
-                bytes = bytes.Slice(bytesConsumedJustNow);
-            }
+                ReadOnlySpan<byte> bytes = new ReadOnlySpan<byte>(pOriginalBytes, originalByteCount).Slice(bytesConsumedSoFar);
 
-            // Now try invoking the "fast path" (no fallback) implementation.
-            // We can use Unsafe.AsPointer here since these spans are created from pinned data (raw pointers).
+                int bytesConsumedJustNow;
+                totalCharCount = 0;
 
-            totalCharCount += GetCharCountFast(
-                pBytes: (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(bytes)),
-                bytesLength: bytes.Length,
-                fallback: decoder.Fallback,
-                bytesConsumed: out bytesConsumedJustNow);
+                if (decoder.HasLeftoverData)
+                {
+                    totalCharCount = decoder.DrainLeftoverDataForGetCharCount(bytes, out bytesConsumedJustNow);
+                    bytes = bytes.Slice(bytesConsumedJustNow);
+                }
 
-            if (totalCharCount < 0)
-            {
-                ThrowConversionOverflow();
-            }
+                // Now try invoking the "fast path" (no fallback) implementation.
+                // We can use Unsafe.AsPointer here since these spans are created from pinned data (raw pointers).
 
-            bytes = bytes.Slice(bytesConsumedJustNow);
+                totalCharCount += GetCharCountFast(
+                    pBytes: (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(bytes)),
+                    bytesLength: bytes.Length,
+                    fallback: decoder.Fallback,
+                    bytesConsumed: out bytesConsumedJustNow);
 
-            // If there's still data remaining in the source buffer, go down the fallback path.
-            // Otherwise we're finished.
-
-            if (!bytes.IsEmpty)
-            {
-                totalCharCount += GetCharCountWithFallback(bytes, originalByteCount, decoder);
                 if (totalCharCount < 0)
                 {
                     ThrowConversionOverflow();
+                }
+
+                bytes = bytes.Slice(bytesConsumedJustNow);
+
+                // If there's still data remaining in the source buffer, go down the fallback path.
+                // Otherwise we're finished.
+
+                if (!bytes.IsEmpty)
+                {
+                    totalCharCount += GetCharCountWithFallback(bytes, originalByteCount, decoder);
+                    if (totalCharCount < 0)
+                    {
+                        ThrowConversionOverflow();
+                    }
                 }
             }
 
@@ -908,7 +966,7 @@ namespace System.Text
         /// If the resulting char count is greater than <see cref="int.MaxValue"/>.
         /// (Implementation should call <see cref="ThrowConversionOverflow"/>.)
         /// </exception>
-        private unsafe int GetCharCountWithFallback(ReadOnlySpan<byte> bytes, int originalBytesLength, DecoderNLS? decoder)
+        private int GetCharCountWithFallback(ReadOnlySpan<byte> bytes, int originalBytesLength, DecoderNLS? decoder)
         {
             Debug.Assert(!bytes.IsEmpty, "Caller shouldn't invoke this method with an empty input buffer.");
             Debug.Assert(originalBytesLength >= 0, "Caller provided invalid parameter.");
@@ -958,11 +1016,15 @@ namespace System.Text
                         // While building up the tally we need to continually check for integer overflow
                         // since fallbacks can change the total byte count in unexpected ways.
 
-                        charCountThisIteration = GetCharCountFast(
-                            pBytes: (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(bytes)),
-                            bytesLength: bytes.Length,
-                            fallback: null, // wasn't able to be short-circuited by our caller; don't bother trying again
-                            bytesConsumed: out bytesConsumedThisIteration);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            charCountThisIteration = GetCharCountFast(
+                                pBytes: (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(bytes)),
+                                bytesLength: bytes.Length,
+                                fallback: null, // wasn't able to be short-circuited by our caller; don't bother trying again
+                                bytesConsumed: out bytesConsumedThisIteration);
+                        }
 
                         Debug.Assert(charCountThisIteration >= 0, "Workhorse shouldn't have returned a negative value.");
                         Debug.Assert(bytesConsumedThisIteration >= 0, "Workhorse shouldn't have returned a negative value.");
@@ -1010,7 +1072,11 @@ namespace System.Text
 
             if (!decoder.HasLeftoverData)
             {
-                charsWritten = GetCharsFast(pBytes, byteCount, pChars, charCount, out bytesConsumed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    charsWritten = GetCharsFast(pBytes, byteCount, pChars, charCount, out bytesConsumed);
+                }
                 if (bytesConsumed == byteCount)
                 {
                     decoder._bytesUsed = byteCount;
@@ -1021,7 +1087,11 @@ namespace System.Text
             // We had leftover data, or we couldn't consume the entire input buffer.
             // Let's go down the draining + fallback mechanisms.
 
-            return GetCharsWithFallback(pBytes, byteCount, pChars, charCount, bytesConsumed, charsWritten, decoder);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetCharsWithFallback(pBytes, byteCount, pChars, charCount, bytesConsumed, charsWritten, decoder);
+            }
         }
 
         /// <summary>
@@ -1091,13 +1161,17 @@ namespace System.Text
             Debug.Assert(0 <= bytesConsumedSoFar && bytesConsumedSoFar < originalByteCount, "Invalid arguments provided to method.");
             Debug.Assert(0 <= charsWrittenSoFar && charsWrittenSoFar <= originalCharCount, "Invalid arguments provided to method.");
 
-            return GetCharsWithFallback(
-                bytes: new ReadOnlySpan<byte>(pOriginalBytes, originalByteCount).Slice(bytesConsumedSoFar),
-                originalBytesLength: originalByteCount,
-                chars: new Span<char>(pOriginalChars, originalCharCount).Slice(charsWrittenSoFar),
-                originalCharsLength: originalCharCount,
-                decoder: null,
-                throwForDestinationOverflow);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetCharsWithFallback(
+                    bytes: new ReadOnlySpan<byte>(pOriginalBytes, originalByteCount).Slice(bytesConsumedSoFar),
+                    originalBytesLength: originalByteCount,
+                    chars: new Span<char>(pOriginalChars, originalCharCount).Slice(charsWrittenSoFar),
+                    originalCharsLength: originalCharCount,
+                    decoder: null,
+                    throwForDestinationOverflow);
+            }
         }
 
         /// <summary>
@@ -1131,46 +1205,50 @@ namespace System.Text
             // condition as with the chars -> bytes conversion. The drain method will throw if there's not
             // enough space in the destination buffer.
 
-            ReadOnlySpan<byte> bytes = new ReadOnlySpan<byte>(pOriginalBytes, originalByteCount).Slice(bytesConsumedSoFar);
-            Span<char> chars = new Span<char>(pOriginalChars, originalCharCount).Slice(charsWrittenSoFar);
-
-            int bytesConsumedJustNow;
-            int charsWrittenJustNow;
-
-            if (decoder.HasLeftoverData)
+            // SAFETY: To be audited
+            unsafe
             {
-                charsWrittenJustNow = decoder.DrainLeftoverDataForGetChars(bytes, chars, out bytesConsumedJustNow);
+                ReadOnlySpan<byte> bytes = new ReadOnlySpan<byte>(pOriginalBytes, originalByteCount).Slice(bytesConsumedSoFar);
+                Span<char> chars = new Span<char>(pOriginalChars, originalCharCount).Slice(charsWrittenSoFar);
+
+                int bytesConsumedJustNow;
+                int charsWrittenJustNow;
+
+                if (decoder.HasLeftoverData)
+                {
+                    charsWrittenJustNow = decoder.DrainLeftoverDataForGetChars(bytes, chars, out bytesConsumedJustNow);
+                    bytes = bytes.Slice(bytesConsumedJustNow);
+                    chars = chars.Slice(charsWrittenJustNow);
+                }
+
+                Debug.Assert(!decoder.InternalHasFallbackBuffer || decoder.FallbackBuffer.Remaining == 0, "Should be no remaining fallback data at this point.");
+
+                // Now try invoking the "fast path" (no fallback buffer) implementation.
+                // We can use Unsafe.AsPointer here since these spans are created from pinned data (raw pointers).
+
+                charsWrittenJustNow = GetCharsFast(
+                    pBytes: (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(bytes)),
+                    bytesLength: bytes.Length,
+                    pChars: (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(chars)),
+                    charsLength: chars.Length,
+                    bytesConsumed: out bytesConsumedJustNow);
+
                 bytes = bytes.Slice(bytesConsumedJustNow);
                 chars = chars.Slice(charsWrittenJustNow);
-            }
 
-            Debug.Assert(!decoder.InternalHasFallbackBuffer || decoder.FallbackBuffer.Remaining == 0, "Should be no remaining fallback data at this point.");
+                // We'll optimistically tell the decoder that we're using everything; the
+                // GetCharsWithFallback method will overwrite this field if necessary.
 
-            // Now try invoking the "fast path" (no fallback buffer) implementation.
-            // We can use Unsafe.AsPointer here since these spans are created from pinned data (raw pointers).
+                decoder._bytesUsed = originalByteCount;
 
-            charsWrittenJustNow = GetCharsFast(
-                pBytes: (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(bytes)),
-                bytesLength: bytes.Length,
-                pChars: (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(chars)),
-                charsLength: chars.Length,
-                bytesConsumed: out bytesConsumedJustNow);
-
-            bytes = bytes.Slice(bytesConsumedJustNow);
-            chars = chars.Slice(charsWrittenJustNow);
-
-            // We'll optimistically tell the decoder that we're using everything; the
-            // GetCharsWithFallback method will overwrite this field if necessary.
-
-            decoder._bytesUsed = originalByteCount;
-
-            if (bytes.IsEmpty)
-            {
-                return originalCharCount - chars.Length; // total number of chars written
-            }
-            else
-            {
-                return GetCharsWithFallback(bytes, originalByteCount, chars, originalCharCount, decoder);
+                if (bytes.IsEmpty)
+                {
+                    return originalCharCount - chars.Length; // total number of chars written
+                }
+                else
+                {
+                    return GetCharsWithFallback(bytes, originalByteCount, chars, originalCharCount, decoder);
+                }
             }
         }
 
@@ -1185,7 +1263,7 @@ namespace System.Text
         /// implementation, deferring to the base implementation if needed. This method calls <see cref="ThrowCharsOverflow"/>
         /// if necessary.
         /// </remarks>
-        private protected virtual unsafe int GetCharsWithFallback(ReadOnlySpan<byte> bytes, int originalBytesLength, Span<char> chars, int originalCharsLength, DecoderNLS? decoder, bool throwForDestinationOverflow = true)
+        private protected virtual int GetCharsWithFallback(ReadOnlySpan<byte> bytes, int originalBytesLength, Span<char> chars, int originalCharsLength, DecoderNLS? decoder, bool throwForDestinationOverflow = true)
         {
             Debug.Assert(!bytes.IsEmpty, "Caller shouldn't invoke this method with an empty input buffer.");
             Debug.Assert(originalBytesLength >= 0, "Caller provided invalid parameter.");
@@ -1249,12 +1327,16 @@ namespace System.Text
                         // Still data remaining - run it through the fast-path to find the next data to fallback.
                         // We need to figure out why we weren't able to make progress.
 
-                        charsWrittenThisIteration = GetCharsFast(
-                            pBytes: (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(bytes)),
-                            bytesLength: bytes.Length,
-                            pChars: (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(chars)),
-                            charsLength: chars.Length,
-                            bytesConsumed: out bytesConsumedThisIteration);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            charsWrittenThisIteration = GetCharsFast(
+                                pBytes: (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(bytes)),
+                                bytesLength: bytes.Length,
+                                pChars: (char*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(chars)),
+                                charsLength: chars.Length,
+                                bytesConsumed: out bytesConsumedThisIteration);
+                        }
 
                         Debug.Assert(charsWrittenThisIteration >= 0, "Workhorse shouldn't have returned a negative value.");
                         Debug.Assert(bytesConsumedThisIteration >= 0, "Workhorse shouldn't have returned a negative value.");

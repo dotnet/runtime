@@ -40,13 +40,17 @@ namespace System.Globalization
         /// For a neutral we just populate the neutral name, but we leave the windows name pointing to the
         /// windows locale that's going to provide data for us.
         /// </summary>
-        private unsafe bool InitCultureDataCore()
+        private bool InitCultureDataCore()
         {
             char* pBuffer = stackalloc char[Interop.Kernel32.LOCALE_NAME_MAX_LENGTH];
             if (!GlobalizationMode.UseNls)
             {
-                return InitIcuCultureDataCore() &&
-                       GetLocaleInfoEx(_sRealName, Interop.Kernel32.LOCALE_SNAME, pBuffer, Interop.Kernel32.LOCALE_NAME_MAX_LENGTH) != 0; // Ensure the culture name is supported by Windows.
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return InitIcuCultureDataCore() &&
+                           GetLocaleInfoEx(_sRealName, Interop.Kernel32.LOCALE_SNAME, pBuffer, Interop.Kernel32.LOCALE_NAME_MAX_LENGTH) != 0; // Ensure the culture name is supported by Windows.
+                }
             }
 
             Debug.Assert(!GlobalizationMode.Invariant);
@@ -54,29 +58,37 @@ namespace System.Globalization
             int result;
             string realNameBuffer = _sRealName;
 
-            result = GetLocaleInfoEx(realNameBuffer, Interop.Kernel32.LOCALE_SNAME, pBuffer, Interop.Kernel32.LOCALE_NAME_MAX_LENGTH);
-
-            // Did it fail?
-            if (result == 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                return false;
+                result = GetLocaleInfoEx(realNameBuffer, Interop.Kernel32.LOCALE_SNAME, pBuffer, Interop.Kernel32.LOCALE_NAME_MAX_LENGTH);
+
+                // Did it fail?
+                if (result == 0)
+                {
+                    return false;
+                }
+
+                // It worked, note that the name is the locale name, so use that (even for neutrals)
+                // We need to clean up our "real" name, which should look like the windows name right now
+                // so overwrite the input with the cleaned up name
+                _sRealName = new string(pBuffer, 0, result - 1);
+                realNameBuffer = _sRealName;
+
+                // Check for neutrality, don't expect to fail
+                result = GetLocaleInfoEx(realNameBuffer, Interop.Kernel32.LOCALE_INEUTRAL | Interop.Kernel32.LOCALE_RETURN_NUMBER, pBuffer, sizeof(int) / sizeof(char));
             }
-
-            // It worked, note that the name is the locale name, so use that (even for neutrals)
-            // We need to clean up our "real" name, which should look like the windows name right now
-            // so overwrite the input with the cleaned up name
-            _sRealName = new string(pBuffer, 0, result - 1);
-            realNameBuffer = _sRealName;
-
-            // Check for neutrality, don't expect to fail
-            result = GetLocaleInfoEx(realNameBuffer, Interop.Kernel32.LOCALE_INEUTRAL | Interop.Kernel32.LOCALE_RETURN_NUMBER, pBuffer, sizeof(int) / sizeof(char));
             if (result == 0)
             {
                 return false;
             }
 
             // Remember our neutrality
-            _bNeutral = *((uint*)pBuffer) != 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _bNeutral = *((uint*)pBuffer) != 0;
+            }
 
             // Note: Parents will be set dynamically
 
@@ -94,17 +106,21 @@ namespace System.Globalization
 
                 // Specific locale name is whatever ResolveLocaleName (win7+) returns.
                 // (Buffer has our name in it, and we can recycle that because windows resolves it before writing to the buffer)
-                result = Interop.Kernel32.ResolveLocaleName(realNameBuffer, pBuffer, Interop.Kernel32.LOCALE_NAME_MAX_LENGTH);
-
-                // 0 is failure, 1 is invariant (""), which we expect
-                if (result < 1)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return false;
-                }
+                    result = Interop.Kernel32.ResolveLocaleName(realNameBuffer, pBuffer, Interop.Kernel32.LOCALE_NAME_MAX_LENGTH);
 
-                // We found a locale name, so use it.
-                // In vista this should look like a sort name (de-DE_phoneb) or a specific culture (en-US) and be in the "pretty" form
-                _sSpecificCulture = new string(pBuffer, 0, result - 1);
+                    // 0 is failure, 1 is invariant (""), which we expect
+                    if (result < 1)
+                    {
+                        return false;
+                    }
+
+                    // We found a locale name, so use it.
+                    // In vista this should look like a sort name (de-DE_phoneb) or a specific culture (en-US) and be in the "pretty" form
+                    _sSpecificCulture = new string(pBuffer, 0, result - 1);
+                }
             }
             else
             {
@@ -123,13 +139,17 @@ namespace System.Globalization
                 // If we are an alt sort locale then this is the same as the part before the _ in the windows name
                 // This is for like de-DE_phoneb and es-ES_tradnl that shouldn't have the _ part
 
-                result = GetLocaleInfoEx(realNameBuffer, Interop.Kernel32.LOCALE_ILANGUAGE | Interop.Kernel32.LOCALE_RETURN_NUMBER, pBuffer, sizeof(int) / sizeof(char));
-                if (result == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return false;
-                }
+                    result = GetLocaleInfoEx(realNameBuffer, Interop.Kernel32.LOCALE_ILANGUAGE | Interop.Kernel32.LOCALE_RETURN_NUMBER, pBuffer, sizeof(int) / sizeof(char));
+                    if (result == 0)
+                    {
+                        return false;
+                    }
 
-                _iLanguage = *((int*)pBuffer);
+                    _iLanguage = *((int*)pBuffer);
+                }
 
                 if (!IsCustomCultureId(_iLanguage))
                 {
@@ -154,17 +174,26 @@ namespace System.Globalization
 
         internal static bool IsWin32Installed => true;
 
-        internal static unsafe CultureData GetCurrentRegionData()
+        internal static CultureData GetCurrentRegionData()
         {
             Span<char> geoIso2Letters = stackalloc char[10];
 
-            int geoId = Interop.Kernel32.GetUserGeoID(Interop.Kernel32.GEOCLASS_NATION);
+            int geoId;
+            // SAFETY: To be audited
+            unsafe
+            {
+                geoId = Interop.Kernel32.GetUserGeoID(Interop.Kernel32.GEOCLASS_NATION);
+            }
             if (geoId != Interop.Kernel32.GEOID_NOT_AVAILABLE)
             {
                 int geoIsoIdLength;
                 fixed (char* pGeoIsoId = geoIso2Letters)
                 {
-                    geoIsoIdLength = Interop.Kernel32.GetGeoInfo(geoId, Interop.Kernel32.GEO_ISO2, pGeoIsoId, geoIso2Letters.Length, 0);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        geoIsoIdLength = Interop.Kernel32.GetGeoInfo(geoId, Interop.Kernel32.GEO_ISO2, pGeoIsoId, geoIso2Letters.Length, 0);
+                    }
                 }
 
                 if (geoIsoIdLength != 0)
@@ -182,7 +211,7 @@ namespace System.Globalization
             return CultureInfo.CurrentCulture._cultureData;
         }
 
-        private static unsafe string? LCIDToLocaleName(int culture)
+        private static string? LCIDToLocaleName(int culture)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
 
@@ -194,11 +223,20 @@ namespace System.Globalization
             }
 
             char* pBuffer = stackalloc char[Interop.Kernel32.LOCALE_NAME_MAX_LENGTH + 1]; // +1 for the null termination
-            int length = Interop.Kernel32.LCIDToLocaleName(culture, pBuffer, Interop.Kernel32.LOCALE_NAME_MAX_LENGTH + 1, Interop.Kernel32.LOCALE_ALLOW_NEUTRAL_NAMES);
+            int length;
+            // SAFETY: To be audited
+            unsafe
+            {
+                length = Interop.Kernel32.LCIDToLocaleName(culture, pBuffer, Interop.Kernel32.LOCALE_NAME_MAX_LENGTH + 1, Interop.Kernel32.LOCALE_ALLOW_NEUTRAL_NAMES);
+            }
 
             if (length > 0)
             {
-                return new string(pBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new string(pBuffer);
+                }
             }
 
             return null;

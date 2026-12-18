@@ -119,16 +119,25 @@ namespace System
             if (ptr == null)
                 return Empty;
 
-            int count = wcslen(ptr);
+            int count;
+            // SAFETY: To be audited
+            unsafe
+            {
+                count = wcslen(ptr);
+            }
             if (count == 0)
                 return Empty;
 
             string result = FastAllocateString(count);
 
-            Buffer.Memmove(
-                elementCount: (uint)result.Length, // derefing Length now allows JIT to prove 'result' not null below
-                destination: ref result._firstChar,
-                source: ref *ptr);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Buffer.Memmove(
+                    elementCount: (uint)result.Length, // derefing Length now allows JIT to prove 'result' not null below
+                    destination: ref result._firstChar,
+                    source: ref *ptr);
+            }
 
             return result;
         }
@@ -156,10 +165,14 @@ namespace System
 
             string result = FastAllocateString(length);
 
-            Buffer.Memmove(
-               elementCount: (uint)result.Length, // derefing Length now allows JIT to prove 'result' not null below
-               destination: ref result._firstChar,
-               source: ref *pStart);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Buffer.Memmove(
+                   elementCount: (uint)result.Length, // derefing Length now allows JIT to prove 'result' not null below
+                   destination: ref result._firstChar,
+                   source: ref *pStart);
+            }
 
             return result;
         }
@@ -174,9 +187,13 @@ namespace System
             if (pb == null)
                 return Empty;
 
-            int numBytes = strlen((byte*)value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                int numBytes = strlen((byte*)value);
 
-            return CreateStringForSByteConstructor(pb, numBytes);
+                return CreateStringForSByteConstructor(pb, numBytes);
+            }
         }
 
         [CLSCompliant(false)]
@@ -202,7 +219,11 @@ namespace System
             if (pStart < value)
                 throw new ArgumentOutOfRangeException(nameof(value), SR.ArgumentOutOfRange_PartialWCHAR);
 
-            return CreateStringForSByteConstructor(pStart, length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateStringForSByteConstructor(pStart, length);
+            }
         }
 
         // Encoder for String..ctor(sbyte*) and String..ctor(sbyte*, int, int)
@@ -215,20 +236,33 @@ namespace System
                 return Empty;
 
 #if TARGET_WINDOWS
-            int numCharsRequired = Interop.Kernel32.MultiByteToWideChar(Interop.Kernel32.CP_ACP, Interop.Kernel32.MB_PRECOMPOSED, pb, numBytes, (char*)null, 0);
+            int numCharsRequired;
+            // SAFETY: To be audited
+            unsafe
+            {
+                numCharsRequired = Interop.Kernel32.MultiByteToWideChar(Interop.Kernel32.CP_ACP, Interop.Kernel32.MB_PRECOMPOSED, pb, numBytes, (char*)null, 0);
+            }
             if (numCharsRequired == 0)
                 throw new ArgumentException(SR.Arg_InvalidANSIString);
 
             string newString = FastAllocateString(numCharsRequired);
             fixed (char* pFirstChar = &newString._firstChar)
             {
-                numCharsRequired = Interop.Kernel32.MultiByteToWideChar(Interop.Kernel32.CP_ACP, Interop.Kernel32.MB_PRECOMPOSED, pb, numBytes, pFirstChar, numCharsRequired);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    numCharsRequired = Interop.Kernel32.MultiByteToWideChar(Interop.Kernel32.CP_ACP, Interop.Kernel32.MB_PRECOMPOSED, pb, numBytes, pFirstChar, numCharsRequired);
+                }
             }
             if (numCharsRequired == 0)
                 throw new ArgumentException(SR.Arg_InvalidANSIString);
             return newString;
 #else
-            return CreateStringFromEncoding(pb, numBytes, Encoding.UTF8);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateStringFromEncoding(pb, numBytes, Encoding.UTF8);
+            }
 #endif
         }
 
@@ -239,7 +273,13 @@ namespace System
         private static unsafe string Ctor(sbyte* value, int startIndex, int length, Encoding? enc)
         {
             if (enc == null)
-                return new string(value, startIndex, length);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new string(value, startIndex, length);
+                }
+            }
 
             ArgumentOutOfRangeException.ThrowIfNegative(length);
             ArgumentOutOfRangeException.ThrowIfNegative(startIndex);
@@ -258,7 +298,11 @@ namespace System
             if (pStart < value)
                 throw new ArgumentOutOfRangeException(nameof(startIndex), SR.ArgumentOutOfRange_PartialWCHAR);
 
-            return enc.GetString(new ReadOnlySpan<byte>(pStart, length));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return enc.GetString(new ReadOnlySpan<byte>(pStart, length));
+            }
         }
 
         // SAFETY: Implemented by the Ctor method below.
@@ -505,7 +549,12 @@ namespace System
             Debug.Assert(byteLength >= 0);
 
             // Get our string length
-            int stringLength = encoding.GetCharCount(bytes, byteLength);
+            int stringLength;
+            // SAFETY: To be audited
+            unsafe
+            {
+                stringLength = encoding.GetCharCount(bytes, byteLength);
+            }
             Debug.Assert(stringLength >= 0);
 
             // They gave us an empty string if they needed one
@@ -516,7 +565,12 @@ namespace System
             string s = FastAllocateString(stringLength);
             fixed (char* pTempChars = &s._firstChar)
             {
-                int doubleCheck = encoding.GetChars(bytes, byteLength, pTempChars, stringLength);
+                int doubleCheck;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    doubleCheck = encoding.GetChars(bytes, byteLength, pTempChars, stringLength);
+                }
                 Debug.Assert(stringLength == doubleCheck,
                     "Expected encoding.GetChars to return same length as encoding.GetCharCount");
             }
@@ -580,9 +634,23 @@ namespace System
             return new StringRuneEnumerator(this);
         }
 
-        internal static unsafe int wcslen(char* ptr) => SpanHelpers.IndexOfNullCharacter(ptr);
+        internal static unsafe int wcslen(char* ptr)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return SpanHelpers.IndexOfNullCharacter(ptr);
+            }
+        }
 
-        internal static unsafe int strlen(byte* ptr) => SpanHelpers.IndexOfNullByte(ptr);
+        internal static unsafe int strlen(byte* ptr)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return SpanHelpers.IndexOfNullByte(ptr);
+            }
+        }
 
         //
         // IConvertible implementation

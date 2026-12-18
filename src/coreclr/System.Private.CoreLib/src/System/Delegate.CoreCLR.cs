@@ -56,7 +56,11 @@ namespace System
             {
                 Debug.Assert(HasSingleTarget);
                 Debug.Assert(!IsUnmanagedFunctionPtr);
-                return _extraData != 0 ? (MethodDesc*)_extraData : GetMethodDesc();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _extraData != 0 ? (MethodDesc*)_extraData : GetMethodDesc();
+                }
             }
         }
 
@@ -134,7 +138,7 @@ namespace System
             return invoke.Invoke(this, BindingFlags.Default, null, args, null);
         }
 
-        private unsafe bool EqualsCore(Delegate other)
+        private bool EqualsCore(Delegate other)
         {
             Debug.Assert(RuntimeHelpers.AreTypesEquivalent(this, other));
 
@@ -169,10 +173,14 @@ namespace System
 
             // It's possible that the method pointer was JITted in one delegate but not the other.
             // In such case the delegates may still be equal, but we need to check the MethodDescs.
-            return MethodDesc == other.MethodDesc;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return MethodDesc == other.MethodDesc;
+            }
         }
 
-        public sealed override unsafe int GetHashCode()
+        public sealed override int GetHashCode()
         {
             if (TryGetInvocations(out ReadOnlySpan<Wrapper> invocations))
             {
@@ -184,15 +192,29 @@ namespace System
                 return hash;
             }
 
-            MethodTable* methodTable = RuntimeHelpers.GetMethodTable(this);
-#if FEATURE_TYPEEQUIVALENCE
-            if (methodTable->HasTypeEquivalence)
+            MethodTable* methodTable;
+            // SAFETY: To be audited
+            unsafe
             {
-                methodTable = null;
+                methodTable = RuntimeHelpers.GetMethodTable(this);
+            }
+#if FEATURE_TYPEEQUIVALENCE
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (methodTable->HasTypeEquivalence)
+                {
+                    methodTable = null;
+                }
             }
 #endif
 
-            nuint targetMethod = IsUnmanagedFunctionPtr ? (nuint)_methodPtrAux : (nuint)MethodDesc;
+            nuint targetMethod;
+            // SAFETY: To be audited
+            unsafe
+            {
+                targetMethod = IsUnmanagedFunctionPtr ? (nuint)_methodPtrAux : (nuint)MethodDesc;
+            }
             int hashCode = HashCode.Combine((nuint)methodTable, targetMethod);
             if (IsClosed)
             {
@@ -209,12 +231,17 @@ namespace System
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private unsafe MethodInfo GetMethodImplUncached()
+        private MethodInfo GetMethodImplUncached()
         {
             // should be handled by GetMethodImpl
             Debug.Assert(HasSingleTarget);
 
-            IRuntimeMethodInfo method = CreateMethodInfo(IsUnmanagedFunctionPtr ? GetMethodDesc() : MethodDesc);
+            IRuntimeMethodInfo method;
+            // SAFETY: To be audited
+            unsafe
+            {
+                method = CreateMethodInfo(IsUnmanagedFunctionPtr ? GetMethodDesc() : MethodDesc);
+            }
             RuntimeType? declaringType = RuntimeMethodHandle.GetDeclaringType(method);
 
             // need a proper declaring type instance method on a generic type
@@ -440,6 +467,7 @@ namespace System
             bool ret;
             BindToMethodDetails bindToMethodDetails;
 
+            // SAFETY: To be audited
             unsafe
             {
                 ret = BindToMethodName(RuntimeHelpers.GetMethodTable(this), (target != null) ? RuntimeHelpers.GetMethodTable(target) : null,
@@ -478,13 +506,14 @@ namespace System
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Delegate_BindToMethodName", StringMarshalling = StringMarshalling.Utf8)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool BindToMethodName(MethodTable* pDelegateMT, MethodTable *pTargetMT, QCallTypeHandle methodType, string method, DelegateBindingFlags flags, ObjectHandleOnStack targetParameter, out BindToMethodDetails bindToMethodDetails);
+        private static unsafe partial bool BindToMethodName(MethodTable* pDelegateMT, MethodTable *pTargetMT, QCallTypeHandle methodType, string method, DelegateBindingFlags flags, ObjectHandleOnStack targetParameter, out BindToMethodDetails bindToMethodDetails);
 
         private bool BindToMethodInfo(object? target, IRuntimeMethodInfo method, RuntimeType methodType, DelegateBindingFlags flags)
         {
             bool ret;
             BindToMethodDetails bindToMethodDetails;
 
+            // SAFETY: To be audited
             unsafe
             {
                 ret = BindToMethodInfo(RuntimeHelpers.GetMethodTable(this), (target != null) ? RuntimeHelpers.GetMethodTable(target) : null,
@@ -514,7 +543,7 @@ namespace System
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Delegate_BindToMethodInfo")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool BindToMethodInfo(MethodTable* pDelegateMT, MethodTable *pTargetMT, RuntimeMethodHandleInternal method, QCallTypeHandle methodType, DelegateBindingFlags flags, ObjectHandleOnStack targetParameter, out BindToMethodDetails bindToMethodDetails);
+        private static unsafe partial bool BindToMethodInfo(MethodTable* pDelegateMT, MethodTable *pTargetMT, RuntimeMethodHandleInternal method, QCallTypeHandle methodType, DelegateBindingFlags flags, ObjectHandleOnStack targetParameter, out BindToMethodDetails bindToMethodDetails);
 
         private static Delegate InternalAlloc(RuntimeType type)
         {
@@ -524,8 +553,12 @@ namespace System
 
         private static unsafe Delegate InternalAlloc(MethodTable* type)
         {
-            Debug.Assert(RuntimeTypeHandle.GetRuntimeType(type).IsAssignableTo(typeof(Delegate)));
-            return Unsafe.As<Delegate>(RuntimeTypeHandle.AllocNoChecks(type));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(RuntimeTypeHandle.GetRuntimeType(type).IsAssignableTo(typeof(Delegate)));
+                return Unsafe.As<Delegate>(RuntimeTypeHandle.AllocNoChecks(type));
+            }
         }
 
         // Used by the ctor. Do not call directly.
@@ -541,6 +574,7 @@ namespace System
 
             BindToMethodDetails bindToMethodDetails;
 
+            // SAFETY: To be audited
             unsafe
             {
                 Construct(RuntimeHelpers.GetMethodTable(this), (target != null) ? RuntimeHelpers.GetMethodTable(target) : null,
@@ -564,7 +598,7 @@ namespace System
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Delegate_Construct")]
-        private static partial void Construct(MethodTable* pDelegateMT, MethodTable* pTargetMT, IntPtr method, out BindToMethodDetails bindToMethodDetails);
+        private static unsafe partial void Construct(MethodTable* pDelegateMT, MethodTable* pTargetMT, IntPtr method, out BindToMethodDetails bindToMethodDetails);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern unsafe void* GetMulticastInvoke(MethodTable* pMT);
@@ -573,15 +607,25 @@ namespace System
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Delegate_GetMulticastInvokeSlow")]
         private static unsafe partial void* GetMulticastInvokeSlow(MethodTable* pMT);
 
-        private unsafe IntPtr GetMulticastInvoke()
+        private IntPtr GetMulticastInvoke()
         {
-            MethodTable* pMT = RuntimeHelpers.GetMethodTable(this);
-            void* ptr = GetMulticastInvoke(pMT);
+            MethodTable* pMT;
+            void* ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pMT = RuntimeHelpers.GetMethodTable(this);
+                ptr = GetMulticastInvoke(pMT);
+            }
             if (ptr == null)
             {
-                ptr = GetMulticastInvokeSlow(pMT);
-                Debug.Assert(ptr != null);
-                Debug.Assert(ptr == GetMulticastInvoke(pMT));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ptr = GetMulticastInvokeSlow(pMT);
+                    Debug.Assert(ptr != null);
+                    Debug.Assert(ptr == GetMulticastInvoke(pMT));
+                }
             }
             // No GC.KeepAlive() since the caller must keep instance alive to use returned pointer.
             return (IntPtr)ptr;
@@ -590,10 +634,15 @@ namespace System
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern unsafe void* GetInvokeMethod(MethodTable* pMT);
 
-        private unsafe IntPtr GetInvokeMethod()
+        private IntPtr GetInvokeMethod()
         {
-            MethodTable* pMT = RuntimeHelpers.GetMethodTable(this);
-            void* ptr = GetInvokeMethod(pMT);
+            void* ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                MethodTable* pMT = RuntimeHelpers.GetMethodTable(this);
+                ptr = GetInvokeMethod(pMT);
+            }
             // No GC.KeepAlive() since the caller must keep instance alive to use returned pointer.
             return (IntPtr)ptr;
         }
@@ -601,7 +650,11 @@ namespace System
         private static unsafe IRuntimeMethodInfo CreateMethodInfo(MethodDesc* methodDesc)
         {
             IRuntimeMethodInfo? methodInfo = null;
-            CreateMethodInfo(methodDesc, ObjectHandleOnStack.Create(ref methodInfo));
+            // SAFETY: To be audited
+            unsafe
+            {
+                CreateMethodInfo(methodDesc, ObjectHandleOnStack.Create(ref methodInfo));
+            }
             return methodInfo!;
         }
 
@@ -613,17 +666,26 @@ namespace System
         private unsafe MethodDesc* GetMethodDesc()
         {
             Delegate instance = this;
-            return GetMethodDesc(ObjectHandleOnStack.Create(ref instance));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetMethodDesc(ObjectHandleOnStack.Create(ref instance));
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Delegate_GetMethodDesc")]
         private static unsafe partial MethodDesc* GetMethodDesc(ObjectHandleOnStack instance);
 
-        private unsafe Delegate NewMulticastDelegate(Wrapper[] invocationList, int invocationCount, bool thisIsMultiCastAlready = false)
+        private Delegate NewMulticastDelegate(Wrapper[] invocationList, int invocationCount, bool thisIsMultiCastAlready = false)
         {
             // First, allocate a new multicast delegate just like this one, i.e. same type as the this object
-            Delegate result = InternalAlloc(RuntimeHelpers.GetMethodTable(this));
+            Delegate result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = InternalAlloc(RuntimeHelpers.GetMethodTable(this));
+            }
 
             // Performance optimization - if this already points to a true multicast delegate,
             // copy _methodPtr and _methodPtrAux fields rather than calling into the EE to get them
@@ -652,6 +714,7 @@ namespace System
 
         internal static IntPtr AdjustTarget(object target, IntPtr methodPtr)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 IntPtr result = AdjustTarget(RuntimeHelpers.GetMethodTable(target), methodPtr);
@@ -662,17 +725,21 @@ namespace System
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Delegate_AdjustTarget")]
-        private static partial IntPtr AdjustTarget(MethodTable* targetMT, IntPtr methodPtr);
+        private static unsafe partial IntPtr AdjustTarget(MethodTable* targetMT, IntPtr methodPtr);
 
         internal void InitializeVirtualCallStub(IntPtr methodPtr)
         {
             Delegate d = this;
-            InitializeVirtualCallStub(ObjectHandleOnStack.Create(ref d), methodPtr);
+            // SAFETY: To be audited
+            unsafe
+            {
+                InitializeVirtualCallStub(ObjectHandleOnStack.Create(ref d), methodPtr);
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Delegate_InitializeVirtualCallStub")]
-        private static partial void InitializeVirtualCallStub(ObjectHandleOnStack d, IntPtr methodPtr);
+        private static unsafe partial void InitializeVirtualCallStub(ObjectHandleOnStack d, IntPtr methodPtr);
 
         [DoesNotReturn]
         [DebuggerNonUserCode]

@@ -53,11 +53,19 @@ namespace System.Runtime.InteropServices.CustomMarshalers
         {
             try
             {
-                *pResult = GetInstance(null).MarshalNativeToManaged(pNativeData);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = GetInstance(null).MarshalNativeToManaged(pNativeData);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 

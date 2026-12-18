@@ -17,7 +17,7 @@ namespace System.Globalization
                 InvariantCulture;
         }
 
-        private static unsafe CultureInfo GetUserDefaultUICulture()
+        private static CultureInfo GetUserDefaultUICulture()
         {
             if (GlobalizationMode.Invariant)
                 return InvariantCulture;
@@ -26,14 +26,18 @@ namespace System.Globalization
             uint langCount = 0;
             uint bufLen = 0;
 
-            if (Interop.Kernel32.GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &langCount, null, &bufLen) != Interop.BOOL.FALSE)
+            // SAFETY: To be audited
+            unsafe
             {
-                Span<char> languages = bufLen <= 256 ? stackalloc char[(int)bufLen] : new char[bufLen];
-                fixed (char* pLanguages = languages)
+                if (Interop.Kernel32.GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &langCount, null, &bufLen) != Interop.BOOL.FALSE)
                 {
-                    if (Interop.Kernel32.GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &langCount, pLanguages, &bufLen) != Interop.BOOL.FALSE)
+                    Span<char> languages = bufLen <= 256 ? stackalloc char[(int)bufLen] : new char[bufLen];
+                    fixed (char* pLanguages = languages)
                     {
-                        return GetCultureByName(languages.ToString());
+                        if (Interop.Kernel32.GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &langCount, pLanguages, &bufLen) != Interop.BOOL.FALSE)
+                        {
+                            return GetCultureByName(languages.ToString());
+                        }
                     }
                 }
             }

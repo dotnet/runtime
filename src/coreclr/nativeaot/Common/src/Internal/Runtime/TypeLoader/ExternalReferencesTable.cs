@@ -17,16 +17,20 @@ namespace Internal.Runtime.TypeLoader
         private IntPtr _elements;
         private uint _elementsCount;
 
-        private unsafe bool Initialize(TypeManagerHandle typeManager, ReflectionMapBlob blobId)
+        private bool Initialize(TypeManagerHandle typeManager, ReflectionMapBlob blobId)
         {
             byte* pBlob;
             uint cbBlob;
 
-            if (!RuntimeAugments.FindBlob(typeManager, (int)blobId, (IntPtr)(void*)&pBlob, (IntPtr)(void*)&cbBlob))
+            // SAFETY: To be audited
+            unsafe
             {
-                _elements = IntPtr.Zero;
-                _elementsCount = 0;
-                return false;
+                if (!RuntimeAugments.FindBlob(typeManager, (int)blobId, (IntPtr)(void*)&pBlob, (IntPtr)(void*)&cbBlob))
+                {
+                    _elements = IntPtr.Zero;
+                    _elementsCount = 0;
+                    return false;
+                }
             }
 
             _elements = (IntPtr)pBlob;
@@ -52,12 +56,12 @@ namespace Internal.Runtime.TypeLoader
             return Initialize(module, ReflectionMapBlob.NativeReferences);
         }
 
-        public unsafe IntPtr GetIntPtrFromIndex(uint index)
+        public IntPtr GetIntPtrFromIndex(uint index)
         {
             return GetAddressFromIndex(index);
         }
 
-        public unsafe IntPtr GetFunctionPointerFromIndex(uint index)
+        public IntPtr GetFunctionPointerFromIndex(uint index)
         {
             return GetAddressFromIndex(index);
         }
@@ -67,18 +71,26 @@ namespace Internal.Runtime.TypeLoader
             return RuntimeAugments.CreateRuntimeTypeHandle(GetIntPtrFromIndex(index));
         }
 
-        public unsafe IntPtr GetAddressFromIndex(uint index)
+        public IntPtr GetAddressFromIndex(uint index)
         {
             if (index >= _elementsCount)
                 throw new BadImageFormatException();
 
             if (MethodTable.SupportsRelativePointers)
             {
-                int* pRelPtr32 = &((int*)_elements)[index];
-                return (IntPtr)((byte*)pRelPtr32 + *pRelPtr32);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    int* pRelPtr32 = &((int*)_elements)[index];
+                    return (IntPtr)((byte*)pRelPtr32 + *pRelPtr32);
+                }
             }
 
-            return (IntPtr)(((void**)_elements)[index]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (IntPtr)(((void**)_elements)[index]);
+            }
         }
     }
 }

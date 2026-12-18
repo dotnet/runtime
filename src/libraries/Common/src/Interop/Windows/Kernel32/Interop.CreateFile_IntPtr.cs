@@ -23,7 +23,7 @@ internal static partial class Interop
             int dwFlagsAndAttributes,
             IntPtr hTemplateFile);
 
-        internal static unsafe IntPtr CreateFile_IntPtr(
+        internal static IntPtr CreateFile_IntPtr(
             string lpFileName,
             int dwDesiredAccess,
             FileShare dwShareMode,
@@ -31,7 +31,11 @@ internal static partial class Interop
             int dwFlagsAndAttributes)
         {
             lpFileName = PathInternal.EnsureExtendedPrefixIfNeeded(lpFileName);
-            return CreateFilePrivate_IntPtr(lpFileName, dwDesiredAccess, dwShareMode, null, dwCreationDisposition, dwFlagsAndAttributes, IntPtr.Zero);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateFilePrivate_IntPtr(lpFileName, dwDesiredAccess, dwShareMode, null, dwCreationDisposition, dwFlagsAndAttributes, IntPtr.Zero);
+            }
         }
     }
 }

@@ -72,7 +72,7 @@ namespace System.Globalization
             }
         }
 
-        private unsafe bool StartsWithCoreUtf8(ReadOnlySpan<byte> source, ReadOnlySpan<byte> prefix, CompareOptions options)
+        private bool StartsWithCoreUtf8(ReadOnlySpan<byte> source, ReadOnlySpan<byte> prefix, CompareOptions options)
         {
             // NLS/ICU doesn't provide native UTF-8 support so we need to convert to UTF-16 and compare that way
 
@@ -146,7 +146,12 @@ namespace System.Globalization
 
             // Actual operation
 
-            bool result = StartsWithCore(sourceUtf16, prefixUtf16, options, matchLengthPtr: null);
+            bool result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = StartsWithCore(sourceUtf16, prefixUtf16, options, matchLengthPtr: null);
+            }
 
             // Return rented buffers if necessary
 

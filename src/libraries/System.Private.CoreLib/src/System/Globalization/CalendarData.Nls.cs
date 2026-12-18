@@ -27,24 +27,41 @@ namespace System.Globalization
 
         private static bool CallGetCalendarInfoEx(string? localeName, CalendarId calendar, uint calType, out int data)
         {
-            return Interop.Kernel32.GetCalendarInfoEx(localeName, (uint)calendar, IntPtr.Zero, calType | CAL_RETURN_NUMBER, IntPtr.Zero, 0, out data) != 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Kernel32.GetCalendarInfoEx(localeName, (uint)calendar, IntPtr.Zero, calType | CAL_RETURN_NUMBER, IntPtr.Zero, 0, out data) != 0;
+            }
         }
 
-        private static unsafe bool CallGetCalendarInfoEx(string localeName, CalendarId calendar, uint calType, out string data)
+        private static bool CallGetCalendarInfoEx(string localeName, CalendarId calendar, uint calType, out string data)
         {
             const int BUFFER_LENGTH = 80;
 
             // The maximum size for values returned from GetCalendarInfoEx is 80 characters.
             char* buffer = stackalloc char[BUFFER_LENGTH];
 
-            int ret = Interop.Kernel32.GetCalendarInfoEx(localeName, (uint)calendar, IntPtr.Zero, calType, (IntPtr)buffer, BUFFER_LENGTH, IntPtr.Zero);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = Interop.Kernel32.GetCalendarInfoEx(localeName, (uint)calendar, IntPtr.Zero, calType, (IntPtr)buffer, BUFFER_LENGTH, IntPtr.Zero);
+            }
             if (ret > 0)
             {
-                if (buffer[ret - 1] == '\0')
+                // SAFETY: To be audited
+                unsafe
                 {
-                    ret--; // don't include the null termination in the string
+                    if (buffer[ret - 1] == '\0')
+                    {
+                        ret--; // don't include the null termination in the string
+                    }
                 }
-                data = new string(buffer, 0, ret);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    data = new string(buffer, 0, ret);
+                }
                 return true;
             }
             data = "";
@@ -65,13 +82,17 @@ namespace System.Globalization
             EnumData* context = (EnumData*)lParam;
             try
             {
-                string calendarInfo = new string(lpCalendarInfoString);
-
-                // If we had a user override, check to make sure this differs
-                if (context->userOverride != calendarInfo)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Debug.Assert(context->strings != null);
-                    context->strings!.Add(calendarInfo); // TODO https://github.com/dotnet/roslyn/issues/65634: Remove ! when no longer needed
+                    string calendarInfo = new string(lpCalendarInfoString);
+
+                    // If we had a user override, check to make sure this differs
+                    if (context->userOverride != calendarInfo)
+                    {
+                        Debug.Assert(context->strings != null);
+                        context->strings!.Add(calendarInfo); // TODO https://github.com/dotnet/roslyn/issues/65634: Remove ! when no longer needed
+                    }
                 }
 
                 return Interop.BOOL.TRUE;
@@ -98,8 +119,12 @@ namespace System.Globalization
             try
             {
                 // If we had a user override, check to make sure this differs
-                if (context->userOverride != calendar)
-                    context->calendars.Add((int)calendar);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (context->userOverride != calendar)
+                        context->calendars.Add((int)calendar);
+                }
 
                 return Interop.BOOL.TRUE;
             }

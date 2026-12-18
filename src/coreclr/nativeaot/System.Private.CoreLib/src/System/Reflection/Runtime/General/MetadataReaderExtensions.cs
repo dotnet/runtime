@@ -22,9 +22,13 @@ namespace System.Reflection.Runtime.General
         /// </summary>
         /// <param name="token">Token - raw integral handle representation</param>
         /// <returns>Token converted to handle</returns>
-        public static unsafe Handle AsHandle(this int token)
+        public static Handle AsHandle(this int token)
         {
-            return *(Handle*)&token;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return *(Handle*)&token;
+            }
         }
 
         /// <summary>
@@ -32,9 +36,13 @@ namespace System.Reflection.Runtime.General
         /// </summary>
         /// <param name="token">Token - raw integral handle representation</param>
         /// <returns>Token converted to handle</returns>
-        public static unsafe Handle AsHandle(this uint token)
+        public static Handle AsHandle(this uint token)
         {
-            return *(Handle*)&token;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return *(Handle*)&token;
+            }
         }
 
         /// <summary>
@@ -42,9 +50,13 @@ namespace System.Reflection.Runtime.General
         /// </summary>
         /// <param name="handle">Typed metadata handle</param>
         /// <returns>Token - raw integral handle represented as signed int</returns>
-        public static unsafe int AsInt(this Handle handle)
+        public static int AsInt(this Handle handle)
         {
-            return *(int*)&handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return *(int*)&handle;
+            }
         }
 
         public static string GetString(this ConstantStringValueHandle handle, MetadataReader reader)

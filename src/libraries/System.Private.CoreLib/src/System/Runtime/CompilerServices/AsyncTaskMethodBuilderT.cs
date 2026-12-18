@@ -340,43 +340,47 @@ namespace System.Runtime.CompilerServices
             [MethodImpl(MethodImplOptions.NoInlining)]
             [StackTraceHidden]
             // Diagnostic tooling depends on this name when classifying async callstack frames.
-            private unsafe void MoveNextAsDispatcher(Thread? threadPoolThread, AsyncInstrumentation.Flags flags)
+            private void MoveNextAsDispatcher(Thread? threadPoolThread, AsyncInstrumentation.Flags flags)
             {
                 AsyncStateMachineDispatcherInfo info;
-                ref AsyncStateMachineDispatcherInfo* refInfo = ref AsyncStateMachineDispatcherInfo.t_current;
-                AsyncStateMachineDispatcherInfo* refPreviousInfo = refInfo;
-                refInfo = &info;
-                info.Next = refPreviousInfo;
-
-                AsyncProfiler.InitInfo(ref info.AsyncProfilerInfo);
-
-                info.Dispatcher = this;
-                info.AsyncProfilerInfo.DispatcherId = GetDispatcherId();
-                info.AsyncProfilerInfo.CurrentContinuation = this;
-
-                _isLeaf = false;
-
-                try
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (AsyncInstrumentation.IsEnabled.ResumeAsyncContext(flags))
+                    ref AsyncStateMachineDispatcherInfo* refInfo = ref AsyncStateMachineDispatcherInfo.t_current;
+                    AsyncStateMachineDispatcherInfo* refPreviousInfo = refInfo;
+                    refInfo = &info;
+                    info.Next = refPreviousInfo;
+
+                    AsyncProfiler.InitInfo(ref info.AsyncProfilerInfo);
+
+                    info.Dispatcher = this;
+                    info.AsyncProfilerInfo.DispatcherId = GetDispatcherId();
+                    info.AsyncProfilerInfo.CurrentContinuation = this;
+
+                    _isLeaf = false;
+
+                    try
                     {
-                        AsyncProfiler.ResumeAsyncContext.Resume(ref info);
+                        if (AsyncInstrumentation.IsEnabled.ResumeAsyncContext(flags))
+                        {
+                            AsyncProfiler.ResumeAsyncContext.Resume(ref info);
+                        }
+
+                        AsyncStateMachineDispatcherInfo.ResumeAsyncMethod(this, flags);
+
+                        MoveNext(threadPoolThread, flags);
                     }
-
-                    AsyncStateMachineDispatcherInfo.ResumeAsyncMethod(this, flags);
-
-                    MoveNext(threadPoolThread, flags);
-                }
-                finally
-                {
-                    // SuspendOrCompleteContext never throws, so the frame is always popped afterwards.
-                    bool suspended = AsyncStateMachineDispatcherInfo.SuspendOrCompleteContext(ref info, flags);
-                    if (!suspended)
+                    finally
                     {
-                        _dispatcherId = 0;
-                    }
+                        // SuspendOrCompleteContext never throws, so the frame is always popped afterwards.
+                        bool suspended = AsyncStateMachineDispatcherInfo.SuspendOrCompleteContext(ref info, flags);
+                        if (!suspended)
+                        {
+                            _dispatcherId = 0;
+                        }
 
-                    refInfo = info.Next;
+                        refInfo = info.Next;
+                    }
                 }
             }
         }

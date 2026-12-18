@@ -16,7 +16,7 @@ namespace System.Runtime.CompilerServices
     public static partial class RuntimeHelpers
     {
         [Intrinsic]
-        public static unsafe void InitializeArray(Array array, RuntimeFieldHandle fldHandle)
+        public static void InitializeArray(Array array, RuntimeFieldHandle fldHandle)
         {
             if (array is null)
                 ThrowHelper.ThrowArgumentNullException(ExceptionArgument.array);
@@ -26,67 +26,87 @@ namespace System.Runtime.CompilerServices
 
             IRuntimeFieldInfo fldInfo = fldHandle.GetRuntimeFieldInfo();
 
-            if (!RuntimeFieldHandle.GetRVAFieldInfo(fldInfo.Value, out void* address, out uint size))
-                throw new ArgumentException(SR.Argument_BadFieldForInitializeArray);
+            void* address;
+            uint size;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!RuntimeFieldHandle.GetRVAFieldInfo(fldInfo.Value, out address, out size))
+                    throw new ArgumentException(SR.Argument_BadFieldForInitializeArray);
+            }
 
             // Note that we do not check that the field is actually in the PE file that is initializing
             // the array. Basically, the data being published can be accessed by anyone with the proper
             // permissions (C# marks these as assembly visibility, and thus are protected from outside
             // snooping)
 
-            MethodTable* pMT = GetMethodTable(array);
-            TypeHandle elementTH = pMT->GetArrayElementTypeHandle();
-
-            if (elementTH.IsTypeDesc || !elementTH.AsMethodTable()->IsPrimitive) // Enum is included
-                throw new ArgumentException(SR.Argument_BadArrayForInitializeArray);
-
-            nuint totalSize = pMT->ComponentSize * array.NativeLength;
-
-            // make certain you don't go off the end of the rva static
-            if (totalSize > size)
-                throw new ArgumentException(SR.Argument_BadFieldForInitializeArray);
-
-            ref byte src = ref *(byte*)address; // Ref is extending the lifetime of the static field.
-            GC.KeepAlive(fldInfo);
-
-            ref byte dst = ref MemoryMarshal.GetArrayDataReference(array);
-
-            Debug.Assert(!elementTH.AsMethodTable()->ContainsGCPointers);
-
-            if (BitConverter.IsLittleEndian)
+            MethodTable* pMT;
+            TypeHandle elementTH;
+            // SAFETY: To be audited
+            unsafe
             {
-                SpanHelpers.Memmove(ref dst, ref src, totalSize);
+                pMT = GetMethodTable(array);
+                elementTH = pMT->GetArrayElementTypeHandle();
             }
-            else
+
+            // SAFETY: To be audited
+            unsafe
             {
-                switch (pMT->ComponentSize)
+                if (elementTH.IsTypeDesc || !elementTH.AsMethodTable()->IsPrimitive) // Enum is included
+                    throw new ArgumentException(SR.Argument_BadArrayForInitializeArray);
+            }
+
+            // SAFETY: To be audited
+            unsafe
+            {
+                nuint totalSize = pMT->ComponentSize * array.NativeLength;
+
+                // make certain you don't go off the end of the rva static
+                if (totalSize > size)
+                    throw new ArgumentException(SR.Argument_BadFieldForInitializeArray);
+
+                ref byte src = ref *(byte*)address; // Ref is extending the lifetime of the static field.
+                GC.KeepAlive(fldInfo);
+
+                ref byte dst = ref MemoryMarshal.GetArrayDataReference(array);
+
+                Debug.Assert(!elementTH.AsMethodTable()->ContainsGCPointers);
+
+                if (BitConverter.IsLittleEndian)
                 {
-                    case sizeof(byte):
-                        SpanHelpers.Memmove(ref dst, ref src, totalSize);
-                        break;
-                    case sizeof(ushort):
-                        BinaryPrimitives.ReverseEndianness(
-                            new ReadOnlySpan<ushort>(ref Unsafe.As<byte, ushort>(ref src), array.Length),
-                            new Span<ushort>(ref Unsafe.As<byte, ushort>(ref dst), array.Length));
-                        break;
-                    case sizeof(uint):
-                        BinaryPrimitives.ReverseEndianness(
-                            new ReadOnlySpan<uint>(ref Unsafe.As<byte, uint>(ref src), array.Length),
-                            new Span<uint>(ref Unsafe.As<byte, uint>(ref dst), array.Length));
-                        break;
-                    case sizeof(ulong):
-                        BinaryPrimitives.ReverseEndianness(
-                            new ReadOnlySpan<ulong>(ref Unsafe.As<byte, ulong>(ref src), array.Length),
-                            new Span<ulong>(ref Unsafe.As<byte, ulong>(ref dst), array.Length));
-                        break;
-                    default:
-                        Debug.Fail("Incorrect primitive type size!");
-                        break;
+                    SpanHelpers.Memmove(ref dst, ref src, totalSize);
+                }
+                else
+                {
+                    switch (pMT->ComponentSize)
+                    {
+                        case sizeof(byte):
+                            SpanHelpers.Memmove(ref dst, ref src, totalSize);
+                            break;
+                        case sizeof(ushort):
+                            BinaryPrimitives.ReverseEndianness(
+                                new ReadOnlySpan<ushort>(ref Unsafe.As<byte, ushort>(ref src), array.Length),
+                                new Span<ushort>(ref Unsafe.As<byte, ushort>(ref dst), array.Length));
+                            break;
+                        case sizeof(uint):
+                            BinaryPrimitives.ReverseEndianness(
+                                new ReadOnlySpan<uint>(ref Unsafe.As<byte, uint>(ref src), array.Length),
+                                new Span<uint>(ref Unsafe.As<byte, uint>(ref dst), array.Length));
+                            break;
+                        case sizeof(ulong):
+                            BinaryPrimitives.ReverseEndianness(
+                                new ReadOnlySpan<ulong>(ref Unsafe.As<byte, ulong>(ref src), array.Length),
+                                new Span<ulong>(ref Unsafe.As<byte, ulong>(ref dst), array.Length));
+                            break;
+                        default:
+                            Debug.Fail("Incorrect primitive type size!");
+                            break;
+                    }
                 }
             }
         }
 
-        private static unsafe ref byte GetSpanDataFrom(
+        private static ref byte GetSpanDataFrom(
             RuntimeFieldHandle fldHandle,
             RuntimeTypeHandle targetTypeHandle,
             out int count)
@@ -96,17 +116,37 @@ namespace System.Runtime.CompilerServices
 
             IRuntimeFieldInfo fldInfo = fldHandle.GetRuntimeFieldInfo();
 
-            if (!RuntimeFieldHandle.GetRVAFieldInfo(fldInfo.Value, out void* data, out uint totalSize))
-                throw new ArgumentException(SR.Argument_BadFieldForInitializeArray);
+            void* data;
+            uint totalSize;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!RuntimeFieldHandle.GetRVAFieldInfo(fldInfo.Value, out data, out totalSize))
+                    throw new ArgumentException(SR.Argument_BadFieldForInitializeArray);
+            }
 
             TypeHandle th = targetTypeHandle.GetRuntimeType().GetNativeTypeHandle();
             Debug.Assert(!th.IsTypeDesc); // TypeDesc can't be used as generic parameter
-            MethodTable* targetMT = th.AsMethodTable();
+            MethodTable* targetMT;
+            // SAFETY: To be audited
+            unsafe
+            {
+                targetMT = th.AsMethodTable();
+            }
 
-            if (!targetMT->IsPrimitive) // Enum is included
-                throw new ArgumentException(SR.Argument_BadArrayForInitializeArray);
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!targetMT->IsPrimitive) // Enum is included
+                    throw new ArgumentException(SR.Argument_BadArrayForInitializeArray);
+            }
 
-            uint targetTypeSize = targetMT->GetNumInstanceFieldBytes();
+            uint targetTypeSize;
+            // SAFETY: To be audited
+            unsafe
+            {
+                targetTypeSize = targetMT->GetNumInstanceFieldBytes();
+            }
             Debug.Assert(uint.IsPow2(targetTypeSize));
 
             if (((nuint)data & (targetTypeSize - 1)) != 0)
@@ -118,10 +158,14 @@ namespace System.Runtime.CompilerServices
             }
 
             count = (int)(totalSize / targetTypeSize);
-            ref byte dataRef = ref *(byte*)data; // Ref is extending the lifetime of the static field.
-            GC.KeepAlive(fldInfo);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref byte dataRef = ref *(byte*)data; // Ref is extending the lifetime of the static field.
+                GC.KeepAlive(fldInfo);
 
-            return ref dataRef;
+                return ref dataRef;
+            }
         }
 
         // GetObjectValue is intended to allow value classes to be manipulated as 'Object'
@@ -138,15 +182,24 @@ namespace System.Runtime.CompilerServices
         // Of course, reference types are not cloned.
         //
         [return: NotNullIfNotNull(nameof(obj))]
-        public static unsafe object? GetObjectValue(object? obj)
+        public static object? GetObjectValue(object? obj)
         {
             if (obj == null)
                 return null;
 
-            MethodTable* pMT = GetMethodTable(obj);
+            MethodTable* pMT;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pMT = GetMethodTable(obj);
+            }
 
-            if (!pMT->IsValueType || pMT->IsPrimitive)
-                return obj;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!pMT->IsValueType || pMT->IsPrimitive)
+                    return obj;
+            }
 
             // Technically we could return boxed DateTimes and Decimals without
             // copying them here, but VB realized that this would be a breaking change
@@ -165,7 +218,7 @@ namespace System.Runtime.CompilerServices
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(QCall, EntryPoint = "ReflectionInvocation_RunClassConstructor")]
-        private static partial void RunClassConstructor(QCallTypeHandle type);
+        private static unsafe partial void RunClassConstructor(QCallTypeHandle type);
 
         [RequiresUnreferencedCode("Trimmer can't guarantee existence of class constructor")]
         public static void RunClassConstructor(RuntimeTypeHandle type)
@@ -173,7 +226,11 @@ namespace System.Runtime.CompilerServices
             RuntimeType rt = type.GetRuntimeType() ??
                 throw new ArgumentException(SR.InvalidOperation_HandleIsNotInitialized, nameof(type));
 
-            RunClassConstructor(new QCallTypeHandle(ref rt));
+            // SAFETY: To be audited
+            unsafe
+            {
+                RunClassConstructor(new QCallTypeHandle(ref rt));
+            }
         }
 
         // RunModuleConstructor causes the module constructor for the given type to be triggered
@@ -186,19 +243,23 @@ namespace System.Runtime.CompilerServices
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(QCall, EntryPoint = "ReflectionInvocation_RunModuleConstructor")]
-        private static partial void RunModuleConstructor(QCallModule module);
+        private static unsafe partial void RunModuleConstructor(QCallModule module);
 
         public static void RunModuleConstructor(ModuleHandle module)
         {
             RuntimeModule rm = module.GetRuntimeModule() ??
                 throw new ArgumentException(SR.InvalidOperation_HandleIsNotInitialized, nameof(module));
 
-            RunModuleConstructor(new QCallModule(ref rm));
+            // SAFETY: To be audited
+            unsafe
+            {
+                RunModuleConstructor(new QCallModule(ref rm));
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(QCall, EntryPoint = "ReflectionInvocation_CompileMethod")]
-        internal static partial void CompileMethod(RuntimeMethodHandleInternal method);
+        internal static unsafe partial void CompileMethod(RuntimeMethodHandleInternal method);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(QCall, EntryPoint = "ReflectionInvocation_PrepareMethod")]
@@ -206,7 +267,7 @@ namespace System.Runtime.CompilerServices
 
         public static void PrepareMethod(RuntimeMethodHandle method) => PrepareMethod(method, null);
 
-        public static unsafe void PrepareMethod(RuntimeMethodHandle method, RuntimeTypeHandle[]? instantiation)
+        public static void PrepareMethod(RuntimeMethodHandle method, RuntimeTypeHandle[]? instantiation)
         {
             IRuntimeMethodInfo methodInfo = method.GetMethodInfo() ??
                 throw new ArgumentException(SR.InvalidOperation_HandleIsNotInitialized, nameof(method));
@@ -217,7 +278,11 @@ namespace System.Runtime.CompilerServices
             ReadOnlySpan<IntPtr> instantiationHandles = RuntimeTypeHandle.CopyRuntimeTypeHandles(instantiation, stackScratch: stackalloc IntPtr[8]);
             fixed (IntPtr* pInstantiation = instantiationHandles)
             {
-                PrepareMethod(IRuntimeMethodInfo.GetValue(methodInfo), pInstantiation, instantiationHandles.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    PrepareMethod(IRuntimeMethodInfo.GetValue(methodInfo), pInstantiation, instantiationHandles.Length);
+                }
                 GC.KeepAlive(instantiation);
                 GC.KeepAlive(methodInfo);
             }
@@ -225,7 +290,7 @@ namespace System.Runtime.CompilerServices
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(QCall, EntryPoint = "ReflectionInvocation_PrepareDelegate")]
-        private static partial void PrepareDelegate(ObjectHandleOnStack d);
+        private static unsafe partial void PrepareDelegate(ObjectHandleOnStack d);
 
         public static void PrepareDelegate(Delegate d)
         {
@@ -234,7 +299,11 @@ namespace System.Runtime.CompilerServices
                 return;
             }
 
-            PrepareDelegate(ObjectHandleOnStack.Create(ref d));
+            // SAFETY: To be audited
+            unsafe
+            {
+                PrepareDelegate(ObjectHandleOnStack.Create(ref d));
+            }
         }
 
         /// <summary>
@@ -247,7 +316,7 @@ namespace System.Runtime.CompilerServices
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(QCall, EntryPoint = "ObjectNative_GetHashCodeSlow")]
-        private static partial int GetHashCodeSlow(ObjectHandleOnStack o);
+        private static unsafe partial int GetHashCodeSlow(ObjectHandleOnStack o);
 
         public static int GetHashCode(object? o)
         {
@@ -265,11 +334,15 @@ namespace System.Runtime.CompilerServices
                 {
                     return 0;
                 }
-                return GetHashCodeSlow(ObjectHandleOnStack.Create(ref o));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetHashCodeSlow(ObjectHandleOnStack.Create(ref o));
+                }
             }
         }
 
-        public static new unsafe bool Equals(object? o1, object? o2)
+        public static new bool Equals(object? o1, object? o2)
         {
             // Compare by ref for normal classes, by value for value types.
 
@@ -279,22 +352,39 @@ namespace System.Runtime.CompilerServices
             if (o1 is null || o2 is null)
                 return false;
 
-            MethodTable* pMT = GetMethodTable(o1);
+            MethodTable* pMT;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pMT = GetMethodTable(o1);
+            }
 
             // If it's not a value class, don't compare by value
-            if (!pMT->IsValueType)
-                return false;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!pMT->IsValueType)
+                    return false;
+            }
 
             // Make sure they are the same type.
-            if (pMT != GetMethodTable(o2))
-                return false;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (pMT != GetMethodTable(o2))
+                    return false;
+            }
 
             // Compare the contents
-            return ContentEquals(o1, o2);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ContentEquals(o1, o2);
+            }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool ContentEquals(object o1, object o2);
+        private static extern unsafe bool ContentEquals(object o1, object o2);
 
         [Obsolete("OffsetToStringData has been deprecated. Use string.GetPinnableReference() instead.")]
         public static int OffsetToStringData
@@ -356,7 +446,7 @@ namespace System.Runtime.CompilerServices
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(QCall, EntryPoint = "ObjectNative_AllocateUninitializedClone")]
-        internal static partial void AllocateUninitializedClone(ObjectHandleOnStack objHandle);
+        internal static unsafe partial void AllocateUninitializedClone(ObjectHandleOnStack objHandle);
 
         /// <returns>true if given type is bitwise equatable (memcmp can be used for equality checking)</returns>
         /// <remarks>
@@ -407,14 +497,19 @@ namespace System.Runtime.CompilerServices
             => ref Unsafe.Subtract(ref Unsafe.As<byte, nint>(ref GetRawData(obj)), 1);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static unsafe nuint GetRawObjectDataSize(object obj)
+        internal static nuint GetRawObjectDataSize(object obj)
         {
-            MethodTable* pMT = GetMethodTable(obj);
 
             // See comment on RawArrayData for details
-            nuint rawSize = pMT->BaseSize - (nuint)(2 * sizeof(IntPtr));
-            if (pMT->HasComponentSize)
-                rawSize += (uint)Unsafe.As<RawArrayData>(obj).Length * (nuint)pMT->ComponentSize;
+            nuint rawSize;
+            // SAFETY: To be audited
+            unsafe
+            {
+                MethodTable* pMT = GetMethodTable(obj);
+                rawSize = pMT->BaseSize - (nuint)(2 * sizeof(IntPtr));
+                if (pMT->HasComponentSize)
+                    rawSize += (uint)Unsafe.As<RawArrayData>(obj).Length * (nuint)pMT->ComponentSize;
+            }
 
             GC.KeepAlive(obj); // Keep MethodTable alive
 
@@ -423,10 +518,14 @@ namespace System.Runtime.CompilerServices
 
         // Returns array element size.
         // Callers are required to keep obj alive
-        internal static unsafe ushort GetElementSize(this Array array)
+        internal static ushort GetElementSize(this Array array)
         {
             Debug.Assert(ObjectHasComponentSize(array));
-            return GetMethodTable(array)->ComponentSize;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetMethodTable(array)->ComponentSize;
+            }
         }
 
         // Returns pointer to the multi-dimensional array bounds.
@@ -439,9 +538,14 @@ namespace System.Runtime.CompilerServices
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static unsafe int GetMultiDimensionalArrayRank(this Array array)
+        internal static int GetMultiDimensionalArrayRank(this Array array)
         {
-            int rank = GetMethodTable(array)->MultiDimensionalArrayRank;
+            int rank;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rank = GetMethodTable(array)->MultiDimensionalArrayRank;
+            }
             GC.KeepAlive(array); // Keep MethodTable alive
             return rank;
         }
@@ -450,16 +554,25 @@ namespace System.Runtime.CompilerServices
         // i.e., is variable length like System.String or Array.
         // Callers are required to keep obj alive
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static unsafe bool ObjectHasComponentSize(object obj)
+        internal static bool ObjectHasComponentSize(object obj)
         {
-            return GetMethodTable(obj)->HasComponentSize;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetMethodTable(obj)->HasComponentSize;
+            }
         }
 
         // Returns true iff the type of the object requires finalization,
         // which includes a finalizer inherited from a base type.
-        internal static unsafe bool ObjectHasFinalizer(object obj)
+        internal static bool ObjectHasFinalizer(object obj)
         {
-            bool hasFinalizer = GetMethodTable(obj)->HasFinalizer;
+            bool hasFinalizer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                hasFinalizer = GetMethodTable(obj)->HasFinalizer;
+            }
             GC.KeepAlive(obj); // Keep MethodTable alive
             return hasFinalizer;
         }
@@ -471,8 +584,14 @@ namespace System.Runtime.CompilerServices
         /// <param name="data">A reference to the data to box.</param>
         /// <returns>A boxed instance of the value at <paramref name="data"/>.</returns>
         /// <remarks>This method includes proper handling for nullable value types as well.</remarks>
-        internal static unsafe object? Box(MethodTable* methodTable, ref byte data) =>
-            methodTable->IsNullable ? CastHelpers.Box_Nullable(methodTable, ref data) : CastHelpers.Box(methodTable, ref data);
+        internal static unsafe object? Box(MethodTable* methodTable, ref byte data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return methodTable->IsNullable ? CastHelpers.Box_Nullable(methodTable, ref data) : CastHelpers.Box(methodTable, ref data);
+            }
+        }
 
         // Given an object reference, returns its MethodTable*.
         //
@@ -486,7 +605,14 @@ namespace System.Runtime.CompilerServices
         // GC.KeepAlive(o);
         //
         [Intrinsic]
-        internal static unsafe MethodTable* GetMethodTable(object obj) => GetMethodTable(obj);
+        internal static unsafe MethodTable* GetMethodTable(object obj)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetMethodTable(obj);
+            }
+        }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(QCall, EntryPoint = "MethodTable_AreTypesEquivalent")]
@@ -508,7 +634,11 @@ namespace System.Runtime.CompilerServices
 
             ArgumentOutOfRangeException.ThrowIfNegative(size);
 
-            return AllocateTypeAssociatedMemory(new QCallTypeHandle(ref rt), (uint)size);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return AllocateTypeAssociatedMemory(new QCallTypeHandle(ref rt), (uint)size);
+            }
         }
 
         /// <summary>Allocates aligned memory that's associated with the <paramref name="type" /> and is freed if and when the <see cref="Type" /> is unloaded.</summary>
@@ -534,16 +664,20 @@ namespace System.Runtime.CompilerServices
                 ThrowHelper.ThrowArgumentException(ExceptionResource.Argument_AlignmentMustBePow2);
             }
 
-            return AllocateTypeAssociatedMemoryAligned(new QCallTypeHandle(ref rt), (uint)size, (uint)alignment);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return AllocateTypeAssociatedMemoryAligned(new QCallTypeHandle(ref rt), (uint)size, (uint)alignment);
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(QCall, EntryPoint = "RuntimeTypeHandle_AllocateTypeAssociatedMemory")]
-        private static partial IntPtr AllocateTypeAssociatedMemory(QCallTypeHandle type, uint size);
+        private static unsafe partial IntPtr AllocateTypeAssociatedMemory(QCallTypeHandle type, uint size);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(QCall, EntryPoint = "RuntimeTypeHandle_AllocateTypeAssociatedMemoryAligned")]
-        private static partial IntPtr AllocateTypeAssociatedMemoryAligned(QCallTypeHandle type, uint size, uint alignment);
+        private static unsafe partial IntPtr AllocateTypeAssociatedMemoryAligned(QCallTypeHandle type, uint size, uint alignment);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern unsafe TailCallArgBuffer* GetTailCallArgBuffer();
@@ -559,28 +693,52 @@ namespace System.Runtime.CompilerServices
         [MethodImpl(MethodImplOptions.AggressiveInlining)] // To allow unrolling of Span.Clear
         private static unsafe TailCallArgBuffer* AllocTailCallArgBuffer(int size, IntPtr gcDesc)
         {
-            TailCallArgBuffer* buffer = GetTailCallArgBuffer();
-            if (buffer != null && buffer->Size >= size)
+            TailCallArgBuffer* buffer;
+            // SAFETY: To be audited
+            unsafe
             {
-                buffer->State = TAILCALLARGBUFFER_INACTIVE;
+                buffer = GetTailCallArgBuffer();
+            }
+            if (buffer != null && /* SAFETY: To be audited */ unsafe(buffer->Size) >= size)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    buffer->State = TAILCALLARGBUFFER_INACTIVE;
+                }
             }
             else
             {
-                buffer = AllocTailCallArgBufferWorker(size);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    buffer = AllocTailCallArgBufferWorker(size);
+                }
 
                 [MethodImpl(MethodImplOptions.NoInlining)]
-                static TailCallArgBuffer* AllocTailCallArgBufferWorker(int size) => AllocTailCallArgBufferInternal(size);
+                static unsafe TailCallArgBuffer* AllocTailCallArgBufferWorker(int size)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return AllocTailCallArgBufferInternal(size);
+                    }
+                }
             }
             Debug.Assert(buffer != null);
-            Debug.Assert(buffer->Size >= size);
-            Debug.Assert(buffer->State == TAILCALLARGBUFFER_INACTIVE);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(buffer->Size >= size);
+                Debug.Assert(buffer->State == TAILCALLARGBUFFER_INACTIVE);
 
-            buffer->GCDesc = gcDesc;
+                buffer->GCDesc = gcDesc;
 
-            new Span<byte>(buffer + 1, size - sizeof(TailCallArgBuffer)).Clear();
+                new Span<byte>(buffer + 1, size - sizeof(TailCallArgBuffer)).Clear();
 
-            // The buffer is now ready to be used.
-            buffer->State = TAILCALLARGBUFFER_ACTIVE;
+                // The buffer is now ready to be used.
+                buffer->State = TAILCALLARGBUFFER_ACTIVE;
+            }
 
             return buffer;
         }
@@ -595,35 +753,57 @@ namespace System.Runtime.CompilerServices
             ref byte retVal)
         {
             IntPtr callersRetAddr;
-            TailCallTls* tls = GetTailCallInfo(callersRetAddrSlot, &callersRetAddr);
-            PortableTailCallFrame* prevFrame = tls->Frame;
-            if (callersRetAddr == prevFrame->TailCallAwareReturnAddress)
+            TailCallTls* tls;
+            PortableTailCallFrame* prevFrame;
+            // SAFETY: To be audited
+            unsafe
             {
-                prevFrame->NextCall = callTarget;
-                return;
+                tls = GetTailCallInfo(callersRetAddrSlot, &callersRetAddr);
+                prevFrame = tls->Frame;
+                if (callersRetAddr == prevFrame->TailCallAwareReturnAddress)
+                {
+                    prevFrame->NextCall = callTarget;
+                    return;
+                }
             }
 
             PortableTailCallFrame newFrame;
             // GC uses NextCall to keep LoaderAllocator alive after we link it below,
             // so we must null it out before that.
-            newFrame.NextCall = null;
+            // SAFETY: To be audited
+            unsafe
+            {
+                newFrame.NextCall = null;
+            }
 
             try
             {
-                tls->Frame = &newFrame;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    tls->Frame = &newFrame;
+                }
 
                 do
                 {
-                    callTarget(tls->ArgBuffer, ref retVal, &newFrame);
-                    callTarget = newFrame.NextCall;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        callTarget(tls->ArgBuffer, ref retVal, &newFrame);
+                        callTarget = newFrame.NextCall;
+                    }
                 } while (callTarget != null);
             }
             finally
             {
-                tls->Frame = prevFrame;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    tls->Frame = prevFrame;
 
-                // If the arg buffer is reporting inst argument (TAILCALLARGBUFFER_INSTARG_ONLY), it is safe to abandon it now.
-                tls->ArgBuffer->State = TAILCALLARGBUFFER_INACTIVE;
+                    // If the arg buffer is reporting inst argument (TAILCALLARGBUFFER_INSTARG_ONLY), it is safe to abandon it now.
+                    tls->ArgBuffer->State = TAILCALLARGBUFFER_INACTIVE;
+                }
             }
         }
 
@@ -646,7 +826,7 @@ namespace System.Runtime.CompilerServices
 
         [LibraryImport(QCall, EntryPoint = "ReflectionInvocation_SizeOf")]
         [SuppressGCTransition]
-        private static partial int SizeOf(QCallTypeHandle handle);
+        private static unsafe partial int SizeOf(QCallTypeHandle handle);
 
         /// <summary>
         /// Get the size of an object of the given type.
@@ -662,7 +842,12 @@ namespace System.Runtime.CompilerServices
             if (type.IsNullHandle())
                 ThrowHelper.ThrowArgumentNullException(ExceptionArgument.type);
 
-            int result = SizeOf(new QCallTypeHandle(ref type));
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = SizeOf(new QCallTypeHandle(ref type));
+            }
 
             if (result <= 0)
                 throw new ArgumentException(SR.Arg_TypeNotSupported);
@@ -675,11 +860,19 @@ namespace System.Runtime.CompilerServices
         {
             try
             {
-                *pResult = pObj->ToString();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = pObj->ToString();
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -687,18 +880,26 @@ namespace System.Runtime.CompilerServices
         // for newobj allocator JIT helpers on portable entry point platforms. The interpreter
         // uses the MethodDesc to derive the call cookie; the method itself is never executed.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern object NewobjHelperDummy(IntPtr methodTable);
+        internal static extern unsafe object NewobjHelperDummy(IntPtr methodTable);
 
         [UnmanagedCallersOnly]
         internal static unsafe void CallDefaultConstructor(object* pObj, delegate*<object, void> pCtor, Exception* pException)
         {
             try
             {
-                pCtor(*pObj);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pCtor(*pObj);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
     }
@@ -730,7 +931,7 @@ namespace System.Runtime.CompilerServices
 
     // Subset of src\vm\methoddesc.hpp
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe struct MethodDesc
+    internal struct MethodDesc
     {
         public ushort Flags3AndTokenRemainder;
         public byte ChunkIndex;
@@ -742,16 +943,26 @@ namespace System.Runtime.CompilerServices
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         [DebuggerHidden]
         [DebuggerStepThrough]
-        private MethodDescChunk* GetMethodDescChunk() => (MethodDescChunk*)(((byte*)Unsafe.AsPointer<MethodDesc>(ref this)) - (sizeof(MethodDescChunk) + ChunkIndex * sizeof(IntPtr)));
+        private unsafe MethodDescChunk* GetMethodDescChunk() => (MethodDescChunk*)(((byte*)Unsafe.AsPointer<MethodDesc>(ref this)) - (sizeof(MethodDescChunk) + ChunkIndex * sizeof(IntPtr)));
 
-        public MethodTable* MethodTable => GetMethodDescChunk()->MethodTable;
+        public unsafe MethodTable* MethodTable
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetMethodDescChunk()->MethodTable;
+                }
+            }
+        }
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe struct MethodDescChunk
+    internal struct MethodDescChunk
     {
-        public MethodTable* MethodTable;
-        public MethodDescChunk*  Next;
+        public unsafe MethodTable* MethodTable;
+        public unsafe MethodDescChunk*  Next;
         public byte Size;        // The size of this chunk minus 1 (in multiples of MethodDesc::ALIGNMENT)
         public byte Count;       // The number of MethodDescs in this chunk minus 1
         public ushort FlagsAndTokenRange;
@@ -759,25 +970,25 @@ namespace System.Runtime.CompilerServices
 
     // Subset of src\vm\methodtable.h
     [StructLayout(LayoutKind.Explicit)]
-    internal unsafe struct MethodTable
+    internal struct MethodTable
     {
         /// <summary>
         /// The low WORD of the first field is the component size for array and string types.
         /// </summary>
         [FieldOffset(0)]
-        public ushort ComponentSize;
+        public unsafe ushort ComponentSize;
 
         /// <summary>
         /// The flags for the current method table (only for not array or string types).
         /// </summary>
         [FieldOffset(0)]
-        private uint Flags;
+        private unsafe uint Flags;
 
         /// <summary>
         /// The base size of the type (used when allocating an instance on the heap).
         /// </summary>
         [FieldOffset(4)]
-        public uint BaseSize;
+        public unsafe uint BaseSize;
 
         // See additional native members in methodtable.h, not needed here yet.
         // 0x8: m_dwFlags2 (additional flags and token in upper 24 bits)
@@ -787,7 +998,7 @@ namespace System.Runtime.CompilerServices
         /// The number of interfaces implemented by the current type.
         /// </summary>
         [FieldOffset(0x0E)]
-        public ushort InterfaceCount;
+        public unsafe ushort InterfaceCount;
 
         // For DEBUG builds, there is a conditional field here (see methodtable.h again).
         // 0x10: debug_m_szClassName (display name of the class, for the debugger)
@@ -796,7 +1007,7 @@ namespace System.Runtime.CompilerServices
         /// A pointer to the parent method table for the current one.
         /// </summary>
         [FieldOffset(ParentMethodTableOffset)]
-        public MethodTable* ParentMethodTable;
+        public unsafe MethodTable* ParentMethodTable;
 
         // Additional conditional fields (see methodtable.h).
         // m_pModule
@@ -805,7 +1016,7 @@ namespace System.Runtime.CompilerServices
         /// A pointer to auxiliary data that is cold for method table.
         /// </summary>
         [FieldOffset(AuxiliaryDataOffset)]
-        public MethodTableAuxiliaryData* AuxiliaryData;
+        public unsafe MethodTableAuxiliaryData* AuxiliaryData;
 
         // union {
         //   m_pEEClass (pointer to the EE class)
@@ -818,7 +1029,7 @@ namespace System.Runtime.CompilerServices
         /// always guaranteed to actually be a pointer to a type handle for the element type of this type).
         /// </summary>
         [FieldOffset(ElementTypeOffset)]
-        public void* ElementType;
+        public unsafe void* ElementType;
 
         /// <summary>
         /// The PerInstInfo is used to describe the generic arguments and dictionary of this type.
@@ -828,31 +1039,41 @@ namespace System.Runtime.CompilerServices
         /// generic dictionary is described in the DictionaryLayout of the associated canonical MethodTable.
         /// </summary>
         [FieldOffset(ElementTypeOffset)]
-        public TypeHandle** PerInstInfo;
+        public unsafe TypeHandle** PerInstInfo;
 
         /// <summary>
         /// This interface map used to list out the set of interfaces. Only meaningful if InterfaceCount is non-zero.
         /// </summary>
         [FieldOffset(InterfaceMapOffset)]
-        public MethodTable** InterfaceMap;
+        public unsafe MethodTable** InterfaceMap;
 
         /// <summary>
         /// This is used to hold the nullable unbox data for nullable value types.
         /// </summary>
         [FieldOffset(InterfaceMapOffset)]
 #if TARGET_64BIT
-        public uint NullableValueAddrOffset;
+        public unsafe uint NullableValueAddrOffset;
 #else
-        public byte NullableValueAddrOffset;
+        public unsafe byte NullableValueAddrOffset;
 #endif
 
 #if TARGET_64BIT
         [FieldOffset(InterfaceMapOffset + 4)]
-        public uint NullableValueSize;
+        public unsafe uint NullableValueSize;
 #else
         [FieldOffset(InterfaceMapOffset)]
-        private uint NullableValueSizeEncoded;
-        public uint NullableValueSize => NullableValueSizeEncoded >> 8;
+        private unsafe uint NullableValueSizeEncoded;
+        public uint NullableValueSize
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return NullableValueSizeEncoded >> 8;
+                }
+            }
+        }
 #endif
 
         // WFLAGS_LOW_ENUM
@@ -924,27 +1145,107 @@ namespace System.Runtime.CompilerServices
         private const int InterfaceMapOffset = 0x24 + DebugClassNamePtr;
 #endif
 
-        public bool HasComponentSize => (Flags & enum_flag_HasComponentSize) != 0;
+        public bool HasComponentSize
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (Flags & enum_flag_HasComponentSize) != 0;
+                }
+            }
+        }
 
-        public bool ContainsGCPointers => (Flags & enum_flag_ContainsGCPointers) != 0;
+        public bool ContainsGCPointers
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (Flags & enum_flag_ContainsGCPointers) != 0;
+                }
+            }
+        }
 
-        public bool NonTrivialInterfaceCast => (Flags & enum_flag_NonTrivialInterfaceCast) != 0;
+        public bool NonTrivialInterfaceCast
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (Flags & enum_flag_NonTrivialInterfaceCast) != 0;
+                }
+            }
+        }
 
 #if FEATURE_TYPEEQUIVALENCE
-        public bool HasTypeEquivalence => (Flags & enum_flag_HasTypeEquivalence) != 0;
+        public bool HasTypeEquivalence
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (Flags & enum_flag_HasTypeEquivalence) != 0;
+                }
+            }
+        }
 #endif // FEATURE_TYPEEQUIVALENCE
 
 #if FEATURE_OBJCMARSHAL
-        public bool IsTrackedReferenceWithFinalizer => (Flags & enum_flag_IsTrackedReferenceWithFinalizer) != 0;
+        public bool IsTrackedReferenceWithFinalizer
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (Flags & enum_flag_IsTrackedReferenceWithFinalizer) != 0;
+                }
+            }
+        }
 #endif // FEATURE_OBJCMARSHAL
 
-        public bool HasFinalizer => (Flags & enum_flag_HasFinalizer) != 0;
+        public bool HasFinalizer
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (Flags & enum_flag_HasFinalizer) != 0;
+                }
+            }
+        }
 
-        public bool IsCollectible => (Flags & enum_flag_Collectible) != 0;
+        public bool IsCollectible
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (Flags & enum_flag_Collectible) != 0;
+                }
+            }
+        }
 
-        internal static bool AreSameType(MethodTable* mt1, MethodTable* mt2) => mt1 == mt2;
+        internal static unsafe bool AreSameType(MethodTable* mt1, MethodTable* mt2) => mt1 == mt2;
 
-        public bool HasDefaultConstructor => (Flags & (enum_flag_HasComponentSize | enum_flag_HasDefaultCtor)) == enum_flag_HasDefaultCtor;
+        public bool HasDefaultConstructor
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (Flags & (enum_flag_HasComponentSize | enum_flag_HasDefaultCtor)) == enum_flag_HasDefaultCtor;
+                }
+            }
+        }
 
         public bool IsSzArray
         {
@@ -952,7 +1253,11 @@ namespace System.Runtime.CompilerServices
             get
             {
                 Debug.Assert(IsArray);
-                return BaseSize == (uint)(3 * sizeof(IntPtr));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return BaseSize == (uint)(3 * sizeof(IntPtr));
+                }
             }
         }
 
@@ -963,7 +1268,11 @@ namespace System.Runtime.CompilerServices
             {
                 Debug.Assert(HasComponentSize);
                 // See comment on RawArrayData for details
-                return BaseSize > (uint)(3 * sizeof(IntPtr));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return BaseSize > (uint)(3 * sizeof(IntPtr));
+                }
             }
         }
 
@@ -975,16 +1284,40 @@ namespace System.Runtime.CompilerServices
             {
                 Debug.Assert(HasComponentSize);
                 // See comment on RawArrayData for details
-                return (int)((BaseSize - (uint)(3 * sizeof(IntPtr))) / (uint)(2 * sizeof(int)));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (int)((BaseSize - (uint)(3 * sizeof(IntPtr))) / (uint)(2 * sizeof(int)));
+                }
             }
         }
 
-        public bool IsInterface => (Flags & enum_flag_Category_Mask) == enum_flag_Category_Interface;
+        public bool IsInterface
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (Flags & enum_flag_Category_Mask) == enum_flag_Category_Interface;
+                }
+            }
+        }
 
-        public bool IsValueType => (Flags & enum_flag_Category_ValueType_Mask) == enum_flag_Category_ValueType;
+        public bool IsValueType
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (Flags & enum_flag_Category_ValueType_Mask) == enum_flag_Category_ValueType;
+                }
+            }
+        }
 
 
-        public bool IsNullable { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return (Flags & enum_flag_Category_Mask) == enum_flag_Category_Nullable; } }
+        public bool IsNullable { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return (/* SAFETY: To be audited */ unsafe(Flags) & enum_flag_Category_Mask) == enum_flag_Category_Nullable; } }
 
         public TypeHandle NullableType
         {
@@ -994,28 +1327,97 @@ namespace System.Runtime.CompilerServices
                 Debug.Assert(IsNullable);
 
                 // Nullable<T> has one generic argument in its first dictionary.
-                return **PerInstInfo;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return **PerInstInfo;
+                }
             }
         }
 
-        public bool IsByRefLike => (Flags & (enum_flag_HasComponentSize | enum_flag_IsByRefLike)) == enum_flag_IsByRefLike;
+        public bool IsByRefLike
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (Flags & (enum_flag_HasComponentSize | enum_flag_IsByRefLike)) == enum_flag_IsByRefLike;
+                }
+            }
+        }
 
         // Warning! UNLIKE the similarly named Reflection api, this method also returns "true" for Enums.
-        public bool IsPrimitive => (Flags & enum_flag_Category_ElementTypeMask) == enum_flag_Category_Primitive;
+        public bool IsPrimitive
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (Flags & enum_flag_Category_ElementTypeMask) == enum_flag_Category_Primitive;
+                }
+            }
+        }
 
-        public bool IsTruePrimitive => (Flags & enum_flag_Category_Mask) is enum_flag_Category_TruePrimitive;
+        public bool IsTruePrimitive
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (Flags & enum_flag_Category_Mask) is enum_flag_Category_TruePrimitive;
+                }
+            }
+        }
 
-        public bool IsArray => (Flags & enum_flag_Category_Array_Mask) == enum_flag_Category_Array;
+        public bool IsArray
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (Flags & enum_flag_Category_Array_Mask) == enum_flag_Category_Array;
+                }
+            }
+        }
 
-        public bool HasInstantiation => (Flags & enum_flag_HasComponentSize) == 0 && (Flags & enum_flag_GenericsMask) != enum_flag_GenericsMask_NonGeneric;
+        public bool HasInstantiation
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (Flags & enum_flag_HasComponentSize) == 0 && (Flags & enum_flag_GenericsMask) != enum_flag_GenericsMask_NonGeneric;
+                }
+            }
+        }
 
-        public bool IsGenericTypeDefinition => (Flags & (enum_flag_HasComponentSize | enum_flag_GenericsMask)) == enum_flag_GenericsMask_TypicalInst;
+        public bool IsGenericTypeDefinition
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (Flags & (enum_flag_HasComponentSize | enum_flag_GenericsMask)) == enum_flag_GenericsMask_TypicalInst;
+                }
+            }
+        }
 
         public bool IsConstructedGenericType
         {
             get
             {
-                uint genericsFlags = Flags & (enum_flag_HasComponentSize | enum_flag_GenericsMask);
+                uint genericsFlags;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    genericsFlags = Flags & (enum_flag_HasComponentSize | enum_flag_GenericsMask);
+                }
                 return genericsFlags == enum_flag_GenericsMask_GenericInst || genericsFlags == enum_flag_GenericsMask_SharedInst;
             }
         }
@@ -1024,12 +1426,27 @@ namespace System.Runtime.CompilerServices
         {
             get
             {
-                uint genericsFlags = Flags & (enum_flag_HasComponentSize | enum_flag_GenericsMask);
+                uint genericsFlags;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    genericsFlags = Flags & (enum_flag_HasComponentSize | enum_flag_GenericsMask);
+                }
                 return genericsFlags == enum_flag_GenericsMask_SharedInst;
             }
         }
 
-        public bool ContainsGenericVariables => (Flags & enum_flag_ContainsGenericVariables) != 0;
+        public bool ContainsGenericVariables
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (Flags & enum_flag_ContainsGenericVariables) != 0;
+                }
+            }
+        }
 
         /// <summary>
         /// Gets a <see cref="TypeHandle"/> for the element type of the current type.
@@ -1040,31 +1457,39 @@ namespace System.Runtime.CompilerServices
         {
             Debug.Assert(HasComponentSize);
 
-            return new(ElementType);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new(ElementType);
+            }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public extern uint GetNumInstanceFieldBytes();
+        public extern unsafe uint GetNumInstanceFieldBytes();
 
         /// <summary>
         /// Get the <see cref="CorElementType"/> representing primitive-like type. Enums are represented by underlying type.
         /// </summary>
         /// <remarks>This method should only be called when <see cref="IsPrimitive"/> returns <see langword="true"/>.</remarks>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public extern CorElementType GetPrimitiveCorElementType();
+        public extern unsafe CorElementType GetPrimitiveCorElementType();
 
         /// <summary>
         /// Get the MethodTable in the type hierarchy of this MethodTable that has the same TypeDef/Module as parent.
         /// </summary>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public extern MethodTable* GetMethodTableMatchingParentClass(MethodTable* parent);
+        public unsafe extern MethodTable* GetMethodTableMatchingParentClass(MethodTable* parent);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public uint GetNullableNumInstanceFieldBytes()
         {
             Debug.Assert(IsNullable);
-            Debug.Assert((NullableValueAddrOffset + NullableValueSize) == GetNumInstanceFieldBytes());
-            return NullableValueAddrOffset + NullableValueSize;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert((NullableValueAddrOffset + NullableValueSize) == GetNumInstanceFieldBytes());
+                return NullableValueAddrOffset + NullableValueSize;
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1073,17 +1498,21 @@ namespace System.Runtime.CompilerServices
             // If the type ContainsGCPointers, we can compute the size without resorting to loading the BaseSizePadding field from the EEClass
 
             Debug.Assert(ContainsGCPointers);
-            Debug.Assert((BaseSize - (nuint)(2 * sizeof(IntPtr)) == GetNumInstanceFieldBytes()));
-            return BaseSize - (uint)(2 * sizeof(IntPtr));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert((BaseSize - (nuint)(2 * sizeof(IntPtr)) == GetNumInstanceFieldBytes()));
+                return BaseSize - (uint)(2 * sizeof(IntPtr));
+            }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public extern IntPtr GetLoaderAllocatorHandle();
+        public extern unsafe IntPtr GetLoaderAllocatorHandle();
     }
 
     // Subset of src\vm\typedesc.h
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe struct TypeDesc
+    internal struct TypeDesc
     {
         private uint _typeAndFlags;
         private nint _exposedClassObject;
@@ -1094,7 +1523,11 @@ namespace System.Runtime.CompilerServices
         {
             get
             {
-                return *(RuntimeType*)Unsafe.AsPointer(ref _exposedClassObject);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return *(RuntimeType*)Unsafe.AsPointer(ref _exposedClassObject);
+                }
             }
         }
 
@@ -1108,7 +1541,7 @@ namespace System.Runtime.CompilerServices
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe ref struct DynamicStaticsInfo
+    internal ref struct DynamicStaticsInfo
     {
         internal const int ISCLASSNOTINITED = 1;
         internal IntPtr _pGCStatics; // The ISCLASSNOTINITED bit is set when the class is NOT initialized
@@ -1124,11 +1557,15 @@ namespace System.Runtime.CompilerServices
         {
             fixed (byte* p = &staticsPtr)
             {
-                return ref Unsafe.AsRef<byte>((byte*)((nuint)p & ~(nuint)DynamicStaticsInfo.ISCLASSNOTINITED));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref Unsafe.AsRef<byte>((byte*)((nuint)p & ~(nuint)DynamicStaticsInfo.ISCLASSNOTINITED));
+                }
             }
         }
 
-        internal MethodTable* _methodTable;
+        internal unsafe MethodTable* _methodTable;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -1150,11 +1587,11 @@ namespace System.Runtime.CompilerServices
 
     // Subset of src\vm\methodtable.h
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe struct MethodTableAuxiliaryData
+    internal struct MethodTableAuxiliaryData
     {
         private uint Flags;
         private int CachedVersionResilientHashCode;
-        private void* LoaderModule;
+        private unsafe void* LoaderModule;
         private nint ExposedClassObjectRaw;
 
         private const uint enum_flag_HasCheckedCanCompareBitsOrUseFastGetHashCode = 0x0002;  // Whether we have checked the overridden Equals or GetHashCode
@@ -1202,7 +1639,11 @@ namespace System.Runtime.CompilerServices
         {
             get
             {
-                return *(RuntimeType*)Unsafe.AsPointer(ref ExposedClassObjectRaw);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return *(RuntimeType*)Unsafe.AsPointer(ref ExposedClassObjectRaw);
+                }
             }
         }
 
@@ -1230,25 +1671,39 @@ namespace System.Runtime.CompilerServices
     /// <summary>
     /// A type handle, which can wrap either a pointer to a <c>TypeDesc</c> or to a <see cref="MethodTable"/>.
     /// </summary>
-    internal readonly unsafe partial struct TypeHandle
+    internal readonly partial struct TypeHandle
     {
         // Subset of src\vm\typehandle.h
 
         /// <summary>
         /// The address of the current type handle object.
         /// </summary>
-        private readonly void* m_asTAddr;
+        private readonly unsafe void* m_asTAddr;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public TypeHandle(void* tAddr)
+        public unsafe TypeHandle(void* tAddr)
         {
-            m_asTAddr = tAddr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                m_asTAddr = tAddr;
+            }
         }
 
         /// <summary>
         /// Gets whether the current instance wraps a <see langword="null"/> pointer.
         /// </summary>
-        public bool IsNull => m_asTAddr is null;
+        public bool IsNull
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return m_asTAddr is null;
+                }
+            }
+        }
 
         /// <summary>
         /// Gets whether or not this <see cref="TypeHandle"/> wraps a <c>TypeDesc</c> pointer.
@@ -1257,7 +1712,14 @@ namespace System.Runtime.CompilerServices
         public bool IsTypeDesc
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => ((nint)m_asTAddr & 2) != 0;
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ((nint)m_asTAddr & 2) != 0;
+                }
+            }
         }
 
         /// <summary>
@@ -1265,11 +1727,15 @@ namespace System.Runtime.CompilerServices
         /// </summary>
         /// <remarks>This is only safe to call if <see cref="IsTypeDesc"/> returned <see langword="false"/>.</remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public MethodTable* AsMethodTable()
+        public unsafe MethodTable* AsMethodTable()
         {
             Debug.Assert(!IsTypeDesc);
 
-            return (MethodTable*)m_asTAddr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (MethodTable*)m_asTAddr;
+            }
         }
 
         /// <summary>
@@ -1277,22 +1743,44 @@ namespace System.Runtime.CompilerServices
         /// </summary>
         /// <remarks>This is only safe to call if <see cref="IsTypeDesc"/> returned <see langword="true"/>.</remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public TypeDesc* AsTypeDesc()
+        public unsafe TypeDesc* AsTypeDesc()
         {
             Debug.Assert(IsTypeDesc);
 
-            return (TypeDesc*)((nint)m_asTAddr & ~2); // Drop the second lowest bit.
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (TypeDesc*)((nint)m_asTAddr & ~2); // Drop the second lowest bit.
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static TypeHandle TypeHandleOf<T>()
         {
-            return new TypeHandle((void*)RuntimeTypeHandle.ToIntPtr(typeof(T).TypeHandle));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new TypeHandle((void*)RuntimeTypeHandle.ToIntPtr(typeof(T).TypeHandle));
+            }
         }
 
-        public static bool AreSameType(TypeHandle left, TypeHandle right) => left.m_asTAddr == right.m_asTAddr;
+        public static bool AreSameType(TypeHandle left, TypeHandle right)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return left.m_asTAddr == right.m_asTAddr;
+            }
+        }
 
-        public int GetCorElementType() => GetCorElementType(m_asTAddr);
+        public int GetCorElementType()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetCorElementType(m_asTAddr);
+            }
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool CanCastTo(TypeHandle destTH)
@@ -1326,43 +1814,59 @@ namespace System.Runtime.CompilerServices
         private static CastResult TryCanCastTo(TypeHandle srcTH, TypeHandle destTH)
         {
             // See TypeHandle::CanCastToCached() for duplicate quick checks.
-            if (srcTH.m_asTAddr == destTH.m_asTAddr)
-                return CastResult.CanCast;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (srcTH.m_asTAddr == destTH.m_asTAddr)
+                    return CastResult.CanCast;
+            }
 
             if (!srcTH.IsTypeDesc && destTH.IsTypeDesc)
                 return CastResult.CannotCast;
 
-            return CastCache.TryGet(CastHelpers.s_table!, (nuint)srcTH.m_asTAddr, (nuint)destTH.m_asTAddr);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CastCache.TryGet(CastHelpers.s_table!, (nuint)srcTH.m_asTAddr, (nuint)destTH.m_asTAddr);
+            }
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static bool CanCastToWorker(TypeHandle srcTH, TypeHandle destTH, bool nullableCast)
         {
-            if (!srcTH.IsTypeDesc
-                && !destTH.IsTypeDesc
-                && CastHelpers.IsNullableForType(destTH.AsMethodTable(), srcTH.AsMethodTable()))
+            // SAFETY: To be audited
+            unsafe
             {
-                return nullableCast;
+                if (!srcTH.IsTypeDesc
+                    && !destTH.IsTypeDesc
+                    && CastHelpers.IsNullableForType(destTH.AsMethodTable(), srcTH.AsMethodTable()))
+                {
+                    return nullableCast;
+                }
             }
 
-            return CanCastTo_NoCacheLookup(srcTH.m_asTAddr, destTH.m_asTAddr) != Interop.BOOL.FALSE;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CanCastTo_NoCacheLookup(srcTH.m_asTAddr, destTH.m_asTAddr) != Interop.BOOL.FALSE;
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeHandle_CanCastTo_NoCacheLookup")]
-        private static partial Interop.BOOL CanCastTo_NoCacheLookup(void* fromTypeHnd, void* toTypeHnd);
+        private static unsafe partial Interop.BOOL CanCastTo_NoCacheLookup(void* fromTypeHnd, void* toTypeHnd);
 
         [SuppressGCTransition]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeHandle_GetCorElementType")]
-        private static partial int GetCorElementType(void* typeHnd);
+        private static unsafe partial int GetCorElementType(void* typeHnd);
     }
 
     // Helper structs used for tail calls via helper.
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe struct PortableTailCallFrame
+    internal struct PortableTailCallFrame
     {
         public IntPtr TailCallAwareReturnAddress;
-        public delegate*<TailCallArgBuffer*, ref byte, PortableTailCallFrame*, void> NextCall;
+        public unsafe delegate*<TailCallArgBuffer*, ref byte, PortableTailCallFrame*, void> NextCall;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -1375,9 +1879,9 @@ namespace System.Runtime.CompilerServices
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe struct TailCallTls
+    internal struct TailCallTls
     {
-        public PortableTailCallFrame* Frame;
-        public TailCallArgBuffer* ArgBuffer;
+        public unsafe PortableTailCallFrame* Frame;
+        public unsafe TailCallArgBuffer* ArgBuffer;
     }
 }

@@ -9,24 +9,32 @@ namespace System.Runtime.CompilerServices
 {
     [StackTraceHidden]
     [DebuggerStepThrough]
-    internal static unsafe partial class InitHelpers
+    internal static partial class InitHelpers
     {
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall)]
-        private static partial void InitClassHelper(MethodTable* mt);
+        private static unsafe partial void InitClassHelper(MethodTable* mt);
 
         [DebuggerHidden]
         [MethodImpl(MethodImplOptions.NoInlining)]
-        internal static void InitClassSlow(MethodTable* mt)
+        internal static unsafe void InitClassSlow(MethodTable* mt)
         {
-            InitClassHelper(mt);
+            // SAFETY: To be audited
+            unsafe
+            {
+                InitClassHelper(mt);
+            }
         }
 
         [DebuggerHidden]
-        private static void* InitClass(MethodTable* mt)
+        private static unsafe void* InitClass(MethodTable* mt)
         {
-            if (!mt->AuxiliaryData->IsClassInited)
-                InitClassSlow(mt);
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!mt->AuxiliaryData->IsClassInited)
+                    InitClassSlow(mt);
+            }
 
             // The InitClass JIT helper is modeled as value-returning by the JIT and interpreter
             // (the result is pushed and then discarded). On targets that use portable entry points
@@ -36,22 +44,31 @@ namespace System.Runtime.CompilerServices
         }
 
         [DebuggerHidden]
-        private static void* InitInstantiatedClass(MethodTable* mt, MethodDesc* methodDesc)
+        private static unsafe void* InitInstantiatedClass(MethodTable* mt, MethodDesc* methodDesc)
         {
-            MethodTable *pTemplateMT = methodDesc->MethodTable;
+            MethodTable * pTemplateMT;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pTemplateMT = methodDesc->MethodTable;
+            }
             MethodTable *pMT;
 
-            if (pTemplateMT->IsSharedByGenericInstantiations)
+            // SAFETY: To be audited
+            unsafe
             {
-                pMT = mt->GetMethodTableMatchingParentClass(pTemplateMT);
-            }
-            else
-            {
-                pMT = pTemplateMT;
-            }
+                if (pTemplateMT->IsSharedByGenericInstantiations)
+                {
+                    pMT = mt->GetMethodTableMatchingParentClass(pTemplateMT);
+                }
+                else
+                {
+                    pMT = pTemplateMT;
+                }
 
-            if (!pMT->AuxiliaryData->IsClassInitedAndActive)
-                InitClassSlow(pMT);
+                if (!pMT->AuxiliaryData->IsClassInitedAndActive)
+                    InitClassSlow(pMT);
+            }
 
             // See the comment in InitClass for why this helper returns a value rather than void.
             return null;
@@ -59,23 +76,35 @@ namespace System.Runtime.CompilerServices
 
         [DebuggerHidden]
         [UnmanagedCallersOnly]
-        internal static void CallClassConstructor(void* cctor, void* instantiatingArg, Exception* pException)
+        internal static unsafe void CallClassConstructor(void* cctor, void* instantiatingArg, Exception* pException)
         {
             try
             {
                 if (instantiatingArg == null)
                 {
-                    ((delegate*<void>)cctor)();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ((delegate*<void>)cctor)();
+                    }
                 }
                 else
                 {
                     // Explicitly pass the instantiating argument as a regular argument to match the ABI of a non-instantiating stub.
-                    ((delegate*<void*, void>)cctor)(instantiatingArg);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ((delegate*<void*, void>)cctor)(instantiatingArg);
+                    }
                 }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
     }

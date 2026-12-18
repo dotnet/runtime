@@ -46,14 +46,18 @@ namespace System.Runtime.InteropServices
         /// Return the stub to the pinvoke marshalling stub
         /// </summary>
         /// <param name="del">The delegate</param>
-        public static unsafe IntPtr GetFunctionPointerForDelegate(Delegate del)
+        public static IntPtr GetFunctionPointerForDelegate(Delegate del)
         {
             if (del == null)
                 return IntPtr.Zero;
 
 #pragma warning disable CA2208 // Instantiate argument exceptions correctly
-            if (del.GetMethodTable()->IsGeneric)
-                throw new ArgumentException(SR.Argument_NeedNonGenericType, "delegate");
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (del.GetMethodTable()->IsGeneric)
+                    throw new ArgumentException(SR.Argument_NeedNonGenericType, "delegate");
+            }
 #pragma warning restore CA2208
 
             NativeFunctionPointerWrapper? fpWrapper = del.TryGetNativeFunctionPointerWrapper();
@@ -98,13 +102,13 @@ namespace System.Runtime.InteropServices
         }
 
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
-        internal unsafe struct ThunkContextData
+        internal struct ThunkContextData
         {
-            public WeakGCHandle<Delegate> Handle;        //  A weak GCHandle to the delegate
-            public IntPtr FunctionPtr;     // Function pointer for open static delegates
+            public unsafe WeakGCHandle<Delegate> Handle;        //  A weak GCHandle to the delegate
+            public unsafe IntPtr FunctionPtr;     // Function pointer for open static delegates
         }
 
-        internal sealed unsafe class PInvokeDelegateThunk
+        internal sealed class PInvokeDelegateThunk
         {
             public readonly IntPtr Thunk;        //  Thunk pointer
             public readonly IntPtr ContextData;  //  ThunkContextData pointer which will be stored in the context slot of the thunk
@@ -126,6 +130,7 @@ namespace System.Runtime.InteropServices
                 // Allocate unmanaged memory for GCHandle of delegate and function pointer of open static delegate
                 // We will store this pointer on the context slot of thunk data
                 //
+                // SAFETY: To be audited
                 unsafe
                 {
                     ContextData = (IntPtr)NativeMemory.AllocZeroed((nuint)(2 * IntPtr.Size));
@@ -137,7 +142,12 @@ namespace System.Runtime.InteropServices
                     thunkData->FunctionPtr = openStaticFunctionPointer;
                 }
 
-                IntPtr pTarget = RuntimeInteropData.GetDelegateMarshallingStub(new RuntimeTypeHandle(del.GetMethodTable()), openStaticFunctionPointer != IntPtr.Zero);
+                IntPtr pTarget;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pTarget = RuntimeInteropData.GetDelegateMarshallingStub(new RuntimeTypeHandle(del.GetMethodTable()), openStaticFunctionPointer != IntPtr.Zero);
+                }
                 Debug.Assert(pTarget != IntPtr.Zero);
 
                 RuntimeAugments.SetThunkData(s_thunkPoolHeap, Thunk, ContextData, pTarget);
@@ -148,7 +158,12 @@ namespace System.Runtime.InteropServices
                 if (ContextData != IntPtr.Zero)
                 {
                     // free the GCHandle
-                    WeakGCHandle<Delegate> handle = ((ThunkContextData*)ContextData)->Handle;
+                    WeakGCHandle<Delegate> handle;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        handle = ((ThunkContextData*)ContextData)->Handle;
+                    }
                     if (handle.IsAllocated)
                     {
                         // If the delegate is still alive, defer finalization.
@@ -162,7 +177,11 @@ namespace System.Runtime.InteropServices
                     }
 
                     // Free the allocated context data memory
-                    NativeMemory.Free((void*)ContextData);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeMemory.Free((void*)ContextData);
+                    }
                 }
 
                 // Free the thunk
@@ -173,7 +192,7 @@ namespace System.Runtime.InteropServices
             }
         }
 
-        private static unsafe PInvokeDelegateThunk AllocateThunk(Delegate del)
+        private static PInvokeDelegateThunk AllocateThunk(Delegate del)
         {
             if (s_thunkPoolHeap == null)
             {
@@ -192,7 +211,7 @@ namespace System.Runtime.InteropServices
         /// <summary>
         /// Retrieve the corresponding P/invoke instance from the stub
         /// </summary>
-        public static unsafe Delegate? GetDelegateForFunctionPointer(IntPtr ptr, RuntimeTypeHandle delegateType)
+        public static Delegate? GetDelegateForFunctionPointer(IntPtr ptr, RuntimeTypeHandle delegateType)
         {
             if (ptr == IntPtr.Zero)
                 return null;
@@ -206,6 +225,7 @@ namespace System.Runtime.InteropServices
             if (s_thunkPoolHeap != null && RuntimeAugments.TryGetThunkData(s_thunkPoolHeap, ptr, out pContext, out pTarget))
             {
                 WeakGCHandle<Delegate> handle;
+                // SAFETY: To be audited
                 unsafe
                 {
                     // Pull out Handle from context
@@ -231,14 +251,22 @@ namespace System.Runtime.InteropServices
             // NativeFunctionPointerWrapper derived class
             //
 #pragma warning disable CA2208 // Instantiate argument exceptions correctly
-            if (delegateType.ToMethodTable()->BaseType != MethodTable.Of<MulticastDelegate>())
-                throw new ArgumentException(SR.Arg_MustBeDelegate, "t");
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (delegateType.ToMethodTable()->BaseType != MethodTable.Of<MulticastDelegate>())
+                    throw new ArgumentException(SR.Arg_MustBeDelegate, "t");
+            }
 #pragma warning restore CA2208
 
             IntPtr pDelegateCreationStub = RuntimeInteropData.GetForwardDelegateCreationStub(delegateType);
             Debug.Assert(pDelegateCreationStub != IntPtr.Zero);
 
-            return ((delegate*<IntPtr, Delegate>)pDelegateCreationStub)(ptr);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ((delegate*<IntPtr, Delegate>)pDelegateCreationStub)(ptr);
+            }
         }
 
         /// <summary>
@@ -249,6 +277,7 @@ namespace System.Runtime.InteropServices
             Debug.Assert(pContext != IntPtr.Zero);
 
             IntPtr fnPtr;
+            // SAFETY: To be audited
             unsafe
             {
                 // Pull out function pointer for open static delegate
@@ -267,6 +296,7 @@ namespace System.Runtime.InteropServices
             Debug.Assert(pContext != IntPtr.Zero);
 
             WeakGCHandle<Delegate> handle;
+            // SAFETY: To be audited
             unsafe
             {
                 // Pull out Handle from context
@@ -292,13 +322,21 @@ namespace System.Runtime.InteropServices
         public static unsafe void StringBuilderToUnicodeString(System.Text.StringBuilder stringBuilder, ushort* destination)
         {
             int length = stringBuilder.Length;
-            stringBuilder.CopyTo(0, new Span<char>((char*)destination, length), length);
-            destination[length] = '\0';
+            // SAFETY: To be audited
+            unsafe
+            {
+                stringBuilder.CopyTo(0, new Span<char>((char*)destination, length), length);
+                destination[length] = '\0';
+            }
         }
 
         public static unsafe void UnicodeStringToStringBuilder(ushort* newBuffer, System.Text.StringBuilder stringBuilder)
         {
-            stringBuilder.ReplaceBuffer((char*)newBuffer);
+            // SAFETY: To be audited
+            unsafe
+            {
+                stringBuilder.ReplaceBuffer((char*)newBuffer);
+            }
         }
 
         public static unsafe void StringBuilderToAnsiString(System.Text.StringBuilder stringBuilder, byte* pNative,
@@ -316,7 +354,11 @@ namespace System.Runtime.InteropServices
             {
                 fixed (char* pManaged = buffer)
                 {
-                    StringToAnsiString(pManaged, len, pNative, /*terminateWithNull=*/true, bestFit, throwOnUnmappableChar);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        StringToAnsiString(pManaged, len, pNative, /*terminateWithNull=*/true, bestFit, throwOnUnmappableChar);
+                    }
                 }
             }
             else // Otherwise, convert StringBuilder to string and then convert to ANSI
@@ -326,7 +368,11 @@ namespace System.Runtime.InteropServices
                 // Convert UNICODE string to ANSI string
                 fixed (char* pManaged = str)
                 {
-                    StringToAnsiString(pManaged, str.Length, pNative, /*terminateWithNull=*/true, bestFit, throwOnUnmappableChar);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        StringToAnsiString(pManaged, str.Length, pNative, /*terminateWithNull=*/true, bestFit, throwOnUnmappableChar);
+                    }
                 }
             }
         }
@@ -337,17 +383,25 @@ namespace System.Runtime.InteropServices
 
             int lenAnsi;
             int lenUnicode;
-            CalculateStringLength(newBuffer, out lenAnsi, out lenUnicode);
+            // SAFETY: To be audited
+            unsafe
+            {
+                CalculateStringLength(newBuffer, out lenAnsi, out lenUnicode);
+            }
 
             if (lenUnicode > 0)
             {
                 char[] buffer = new char[lenUnicode];
                 fixed (char* pTemp = &buffer[0])
                 {
-                    ConvertMultiByteToWideChar(newBuffer,
-                                               lenAnsi,
-                                               pTemp,
-                                               lenUnicode);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ConvertMultiByteToWideChar(newBuffer,
+                                                   lenAnsi,
+                                                   pTemp,
+                                                   lenUnicode);
+                    }
                 }
                 stringBuilder.ReplaceBuffer(buffer);
             }
@@ -372,7 +426,11 @@ namespace System.Runtime.InteropServices
 
             int lenAnsi;
             int lenUnicode;
-            CalculateStringLength(pchBuffer, out lenAnsi, out lenUnicode);
+            // SAFETY: To be audited
+            unsafe
+            {
+                CalculateStringLength(pchBuffer, out lenAnsi, out lenUnicode);
+            }
 
             string result = string.Empty;
 
@@ -382,10 +440,14 @@ namespace System.Runtime.InteropServices
 
                 fixed (char* pTemp = result)
                 {
-                    ConvertMultiByteToWideChar(pchBuffer,
-                                               lenAnsi,
-                                               pTemp,
-                                               lenUnicode);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ConvertMultiByteToWideChar(pchBuffer,
+                                                   lenAnsi,
+                                                   pTemp,
+                                                   lenUnicode);
+                    }
                 }
             }
 
@@ -405,7 +467,11 @@ namespace System.Runtime.InteropServices
 
                 fixed (char* pManaged = str)
                 {
-                    return StringToAnsiString(pManaged, lenUnicode, null, /*terminateWithNull=*/true, bestFit, throwOnUnmappableChar);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return StringToAnsiString(pManaged, lenUnicode, null, /*terminateWithNull=*/true, bestFit, throwOnUnmappableChar);
+                    }
                 }
             }
 
@@ -424,7 +490,11 @@ namespace System.Runtime.InteropServices
             int lenUnicode = managedArray.Length;
             fixed (char* pManaged = managedArray)
             {
-                StringToAnsiString(pManaged, lenUnicode, pNative, /*terminateWithNull=*/false, bestFit, throwOnUnmappableChar);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    StringToAnsiString(pManaged, lenUnicode, pNative, /*terminateWithNull=*/false, bestFit, throwOnUnmappableChar);
+                }
             }
         }
 
@@ -452,10 +522,14 @@ namespace System.Runtime.InteropServices
             int lenInBytes = managedArray.Length;
             fixed (char* pManaged = managedArray)
             {
-                ConvertMultiByteToWideChar(pNative,
-                                           lenInBytes,
-                                           pManaged,
-                                           lenInBytes);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ConvertMultiByteToWideChar(pNative,
+                                               lenInBytes,
+                                               pManaged,
+                                               lenInBytes);
+                }
             }
         }
 
@@ -465,11 +539,17 @@ namespace System.Runtime.InteropServices
         /// <param name="managedValue">single UNICODE wide char value</param>
         /// <param name="bestFit">Enable best-fit mapping behavior</param>
         /// <param name="throwOnUnmappableChar">Throw an exception on an unmappable Unicode character</param>
-        public static unsafe byte WideCharToAnsiChar(char managedValue, bool bestFit, bool throwOnUnmappableChar)
+        public static byte WideCharToAnsiChar(char managedValue, bool bestFit, bool throwOnUnmappableChar)
         {
             // @TODO - we really shouldn't allocate one-byte arrays and then destroy it
-            byte* nativeArray = StringToAnsiString(&managedValue, 1, null, /*terminateWithNull=*/false, bestFit, throwOnUnmappableChar);
-            byte native = (*nativeArray);
+            byte* nativeArray;
+            byte native;
+            // SAFETY: To be audited
+            unsafe
+            {
+                nativeArray = StringToAnsiString(&managedValue, 1, null, /*terminateWithNull=*/false, bestFit, throwOnUnmappableChar);
+                native = (*nativeArray);
+            }
             Marshal.FreeCoTaskMem(new IntPtr(nativeArray));
             return native;
         }
@@ -478,10 +558,14 @@ namespace System.Runtime.InteropServices
         /// Convert a single ANSI byte value to a single UNICODE wide char value, best fit.
         /// </summary>
         /// <param name="nativeValue">Single ANSI byte value.</param>
-        public static unsafe char AnsiCharToWideChar(byte nativeValue)
+        public static char AnsiCharToWideChar(byte nativeValue)
         {
             char ch;
-            ConvertMultiByteToWideChar(&nativeValue, 1, &ch, 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ConvertMultiByteToWideChar(&nativeValue, 1, &ch, 1);
+            }
             return ch;
         }
 
@@ -489,7 +573,12 @@ namespace System.Runtime.InteropServices
         internal static unsafe byte* StringToAnsiString(char* pManaged, int lenUnicode, byte* pNative, bool terminateWithNull,
             bool bestFit, bool throwOnUnmappableChar)
         {
-            bool allAscii = Ascii.IsValid(new ReadOnlySpan<char>(pManaged, lenUnicode));
+            bool allAscii;
+            // SAFETY: To be audited
+            unsafe
+            {
+                allAscii = Ascii.IsValid(new ReadOnlySpan<char>(pManaged, lenUnicode));
+            }
             int length;
 
             if (allAscii) // If all ASCII, map one UNICODE character to one ANSI char
@@ -498,7 +587,11 @@ namespace System.Runtime.InteropServices
             }
             else // otherwise, let OS count number of ANSI chars
             {
-                length = GetByteCount(pManaged, lenUnicode);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    length = GetByteCount(pManaged, lenUnicode);
+                }
             }
 
             if (pNative == null)
@@ -507,22 +600,37 @@ namespace System.Runtime.InteropServices
             }
             if (allAscii) // ASCII conversion
             {
-                OperationStatus conversionStatus = Ascii.FromUtf16(new ReadOnlySpan<char>(pManaged, length), new Span<byte>(pNative, length), out _);
+                OperationStatus conversionStatus;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    conversionStatus = Ascii.FromUtf16(new ReadOnlySpan<char>(pManaged, length), new Span<byte>(pNative, length), out _);
+                }
                 Debug.Assert(conversionStatus == OperationStatus.Done);
             }
             else // Let OS convert
             {
-                ConvertWideCharToMultiByte(pManaged,
-                                           lenUnicode,
-                                           pNative,
-                                           length,
-                                           bestFit,
-                                           throwOnUnmappableChar);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ConvertWideCharToMultiByte(pManaged,
+                                               lenUnicode,
+                                               pNative,
+                                               length,
+                                               bestFit,
+                                               throwOnUnmappableChar);
+                }
             }
 
             // Zero terminate
             if (terminateWithNull)
-                *(pNative + length) = 0;
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(pNative + length) = 0;
+                }
+            }
 
             return pNative;
         }
@@ -534,9 +642,14 @@ namespace System.Runtime.InteropServices
         /// </summary>
         private static unsafe bool CalculateStringLength(byte* pchBuffer, out int ansiBufferLen, out int unicodeBufferLen)
         {
-            ReadOnlySpan<byte> span = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pchBuffer);
-            ansiBufferLen = span.Length;
-            bool allAscii = Ascii.IsValid(span);
+            bool allAscii;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ReadOnlySpan<byte> span = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(pchBuffer);
+                ansiBufferLen = span.Length;
+                allAscii = Ascii.IsValid(span);
+            }
 
             if (allAscii)
             {
@@ -544,7 +657,11 @@ namespace System.Runtime.InteropServices
             }
             else // If non ASCII, let OS calculate number of characters
             {
-                unicodeBufferLen = GetCharCount(pchBuffer, ansiBufferLen);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    unicodeBufferLen = GetCharCount(pchBuffer, ansiBufferLen);
+                }
             }
             return allAscii;
         }

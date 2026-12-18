@@ -14,18 +14,32 @@ namespace System.Diagnostics
     {
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "DebugDebugger_Break")]
-        private static partial void BreakInternal();
+        private static unsafe partial void BreakInternal();
 
         // Break causes a breakpoint to be signalled to an attached debugger.  If no debugger
         // is attached, the user is asked if they want to attach a debugger. If yes, then the
         // debugger is launched.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        public static void Break() => BreakInternal();
+        public static void Break()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                BreakInternal();
+            }
+        }
 
         // Launch launches & attaches a debugger to the process. If a debugger is already attached,
         // nothing happens.
         //
-        public static bool Launch() => IsAttached || LaunchInternal();
+        public static bool Launch()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return IsAttached || LaunchInternal();
+            }
+        }
 
         // This class implements code:ICustomDebuggerNotification and provides a type to be used to notify
         // the debugger that execution is about to enter a path that involves a cross-thread dependency.
@@ -52,42 +66,70 @@ namespace System.Diagnostics
             static void NotifyOfCrossThreadDependencySlow()
             {
                 var notify = new CrossThreadDependencyNotification();
-                CustomNotification(ObjectHandleOnStack.Create(ref notify));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    CustomNotification(ObjectHandleOnStack.Create(ref notify));
+                }
             }
         }
 
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "DebugDebugger_Launch")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool LaunchInternal();
+        private static unsafe partial bool LaunchInternal();
 
         // Returns whether or not a managed debugger is attached to the process.
-        public static bool IsAttached => IsSupported && IsManagedDebuggerAttached() != 0;
+        public static bool IsAttached
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return IsSupported && IsManagedDebuggerAttached() != 0;
+                }
+            }
+        }
 
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "DebugDebugger_IsManagedDebuggerAttached")]
         [SuppressGCTransition]
-        private static partial int IsManagedDebuggerAttached();
+        private static unsafe partial int IsManagedDebuggerAttached();
 
         // Posts a message for the attached debugger.  If there is no
         // debugger attached, has no effect.  The debugger may or may not
         // report the message depending on its settings.
-        public static void Log(int level, string? category, string? message) => LogInternal(level, category, message);
+        public static void Log(int level, string? category, string? message)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                LogInternal(level, category, message);
+            }
+        }
 
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "DebugDebugger_Log", StringMarshalling = StringMarshalling.Utf16)]
-        private static partial void LogInternal(int level, string? category, string? message);
+        private static unsafe partial void LogInternal(int level, string? category, string? message);
 
         // Checks to see if an attached debugger has logging enabled
-        public static bool IsLogging() => IsLoggingInternal() != 0;
+        public static bool IsLogging()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return IsLoggingInternal() != 0;
+            }
+        }
 
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "DebugDebugger_IsLoggingHelper")]
         [SuppressGCTransition]
-        private static partial int IsLoggingInternal();
+        private static unsafe partial int IsLoggingInternal();
 
         // Posts a custom notification for the attached debugger.  If there is no
         // debugger attached, has no effect.  The debugger may or may not
         // report the notification depending on its settings.
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "DebugDebugger_CustomNotification")]
-        private static partial void CustomNotification(ObjectHandleOnStack data);
+        private static unsafe partial void CustomNotification(ObjectHandleOnStack data);
 
         // implementation of CORINFO_HELP_USER_BREAKPOINT
         [StackTraceHidden]
@@ -98,14 +140,18 @@ namespace System.Diagnostics
         [UnmanagedCallersOnly]
         [StackTraceHidden]
         [DebuggerHidden]
-        internal static unsafe void InvokeFunction(IntPtr context)
+        internal static void InvokeFunction(IntPtr context)
         {
             // Exceptions must reach the native catcher without a managed catch site.
             if (!IsSupported)
             {
                 throw new NotSupportedException();
             }
-            FunctionEvaluation.Run((FunctionEvaluation.Context*)context);
+            // SAFETY: To be audited
+            unsafe
+            {
+                FunctionEvaluation.Run((FunctionEvaluation.Context*)context);
+            }
         }
     }
 }

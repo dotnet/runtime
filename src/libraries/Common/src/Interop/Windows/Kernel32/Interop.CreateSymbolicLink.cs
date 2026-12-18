@@ -23,7 +23,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, EntryPoint = "CreateSymbolicLinkW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.U1)]
-        private static partial bool CreateSymbolicLinkPrivate(string lpSymlinkFileName, string lpTargetFileName, int dwFlags);
+        private static unsafe partial bool CreateSymbolicLinkPrivate(string lpSymlinkFileName, string lpTargetFileName, int dwFlags);
 
         /// <summary>
         /// Creates a symbolic link.
@@ -53,7 +53,12 @@ internal static partial class Interop
                 flags |= SYMBOLIC_LINK_FLAG_DIRECTORY;
             }
 
-            bool success = CreateSymbolicLinkPrivate(symlinkFileName, targetFileName, flags);
+            bool success;
+            // SAFETY: To be audited
+            unsafe
+            {
+                success = CreateSymbolicLinkPrivate(symlinkFileName, targetFileName, flags);
+            }
 
             if (!success)
             {

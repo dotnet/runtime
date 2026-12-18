@@ -16,16 +16,20 @@ namespace System
 {
     public static partial class Environment
     {
-        private static unsafe string CurrentDirectoryCore
+        private static string CurrentDirectoryCore
         {
             get
             {
                 var builder = new ValueStringBuilder(stackalloc char[Interop.Kernel32.MAX_PATH]);
 
                 uint length;
-                while ((length = Interop.Kernel32.GetCurrentDirectory((uint)builder.Capacity, ref builder.GetPinnableReference())) > builder.Capacity)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    builder.EnsureCapacity((int)length);
+                    while ((length = Interop.Kernel32.GetCurrentDirectory((uint)builder.Capacity, ref builder.GetPinnableReference())) > builder.Capacity)
+                    {
+                        builder.EnsureCapacity((int)length);
+                    }
                 }
 
                 if (length == 0)
@@ -45,12 +49,16 @@ namespace System
             }
             set
             {
-                if (!Interop.Kernel32.SetCurrentDirectory(value))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    int errorCode = Marshal.GetLastPInvokeError();
-                    throw Win32Marshal.GetExceptionForWin32Error(
-                        errorCode == Interop.Errors.ERROR_FILE_NOT_FOUND ? Interop.Errors.ERROR_PATH_NOT_FOUND : errorCode,
-                        value);
+                    if (!Interop.Kernel32.SetCurrentDirectory(value))
+                    {
+                        int errorCode = Marshal.GetLastPInvokeError();
+                        throw Win32Marshal.GetExceptionForWin32Error(
+                            errorCode == Interop.Errors.ERROR_FILE_NOT_FOUND ? Interop.Errors.ERROR_PATH_NOT_FOUND : errorCode,
+                            value);
+                    }
                 }
             }
         }
@@ -62,6 +70,7 @@ namespace System
         private static int GetSystemPageSize()
         {
             Interop.Kernel32.SYSTEM_INFO info;
+            // SAFETY: To be audited
             unsafe
             {
                 Interop.Kernel32.GetSystemInfo(&info);
@@ -70,14 +79,18 @@ namespace System
             return info.dwPageSize;
         }
 
-        private static unsafe string ExpandEnvironmentVariablesCore(string name)
+        private static string ExpandEnvironmentVariablesCore(string name)
         {
             var builder = new ValueStringBuilder(stackalloc char[128]);
 
             uint length;
-            while ((length = Interop.Kernel32.ExpandEnvironmentStrings(name, ref builder.GetPinnableReference(), (uint)builder.Capacity)) > builder.Capacity)
+            // SAFETY: To be audited
+            unsafe
             {
-                builder.EnsureCapacity((int)length);
+                while ((length = Interop.Kernel32.ExpandEnvironmentStrings(name, ref builder.GetPinnableReference(), (uint)builder.Capacity)) > builder.Capacity)
+                {
+                    builder.EnsureCapacity((int)length);
+                }
             }
 
             if (length == 0)
@@ -88,23 +101,27 @@ namespace System
             return builder.ToString();
         }
 
-        private static unsafe bool IsPrivilegedProcessCore()
+        private static bool IsPrivilegedProcessCore()
         {
             SafeTokenHandle? token = null;
             try
             {
-                if (Interop.Advapi32.OpenProcessToken(Interop.Kernel32.GetCurrentProcess(), (int)Interop.Advapi32.TOKEN_ACCESS_LEVELS.Read, out token))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Interop.Advapi32.TOKEN_ELEVATION elevation = default;
-
-                    if (Interop.Advapi32.GetTokenInformation(
-                            token,
-                            Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenElevation,
-                            &elevation,
-                            (uint)sizeof(Interop.Advapi32.TOKEN_ELEVATION),
-                            out _))
+                    if (Interop.Advapi32.OpenProcessToken(Interop.Kernel32.GetCurrentProcess(), (int)Interop.Advapi32.TOKEN_ACCESS_LEVELS.Read, out token))
                     {
-                        return elevation.TokenIsElevated != Interop.BOOL.FALSE;
+                        Interop.Advapi32.TOKEN_ELEVATION elevation = default;
+
+                        if (Interop.Advapi32.GetTokenInformation(
+                                token,
+                                Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenElevation,
+                                &elevation,
+                                (uint)sizeof(Interop.Advapi32.TOKEN_ELEVATION),
+                                out _))
+                        {
+                            return elevation.TokenIsElevated != Interop.BOOL.FALSE;
+                        }
                     }
                 }
 
@@ -116,8 +133,17 @@ namespace System
             }
         }
 
-        private static bool Is64BitOperatingSystemWhen32BitProcess =>
-            Interop.Kernel32.IsWow64Process(Interop.Kernel32.GetCurrentProcess(), out bool isWow64) && isWow64;
+        private static bool Is64BitOperatingSystemWhen32BitProcess
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Kernel32.IsWow64Process(Interop.Kernel32.GetCurrentProcess(), out bool isWow64) && isWow64;
+                }
+            }
+        }
 
         public static string MachineName =>
             Interop.Kernel32.GetComputerName() ??
@@ -126,14 +152,18 @@ namespace System
         [MethodImpl(MethodImplOptions.NoInlining)] // Avoid inlining PInvoke frame into the hot path
         private static int GetProcessId() => unchecked((int)Interop.Kernel32.GetCurrentProcessId());
 
-        private static unsafe string? GetProcessPath()
+        private static string? GetProcessPath()
         {
             var builder = new ValueStringBuilder(stackalloc char[Interop.Kernel32.MAX_PATH]);
 
             uint length;
-            while ((length = Interop.Kernel32.GetModuleFileName(IntPtr.Zero, ref builder.GetPinnableReference(), (uint)builder.Capacity)) >= builder.Capacity)
+            // SAFETY: To be audited
+            unsafe
             {
-                builder.EnsureCapacity(builder.Capacity * 2);
+                while ((length = Interop.Kernel32.GetModuleFileName(IntPtr.Zero, ref builder.GetPinnableReference(), (uint)builder.Capacity)) >= builder.Capacity)
+                {
+                    builder.EnsureCapacity(builder.Capacity * 2);
+                }
             }
 
             if (length == 0)
@@ -166,15 +196,19 @@ namespace System
 
         public static string SystemDirectory => s_systemDirectory ??= GetSystemDirectory();
 
-        private static unsafe string GetSystemDirectory()
+        private static string GetSystemDirectory()
         {
             // Normally this will be C:\Windows\System32
             var builder = new ValueStringBuilder(stackalloc char[32]);
 
             uint length;
-            while ((length = Interop.Kernel32.GetSystemDirectoryW(ref builder.GetPinnableReference(), (uint)builder.Capacity)) > builder.Capacity)
+            // SAFETY: To be audited
+            unsafe
             {
-                builder.EnsureCapacity((int)length);
+                while ((length = Interop.Kernel32.GetSystemDirectoryW(ref builder.GetPinnableReference(), (uint)builder.Capacity)) > builder.Capacity)
+                {
+                    builder.EnsureCapacity((int)length);
+                }
             }
 
             if (length == 0)
@@ -184,19 +218,28 @@ namespace System
             return builder.ToString();
         }
 
-        public static unsafe bool UserInteractive
+        public static bool UserInteractive
         {
             get
             {
                 // Per documentation of GetProcessWindowStation, this handle should not be closed
-                IntPtr handle = Interop.User32.GetProcessWindowStation();
+                IntPtr handle;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handle = Interop.User32.GetProcessWindowStation();
+                }
                 if (handle != IntPtr.Zero)
                 {
                     Interop.User32.USEROBJECTFLAGS flags = default;
                     uint dummy = 0;
-                    if (Interop.User32.GetUserObjectInformationW(handle, Interop.User32.UOI_FLAGS, &flags, (uint)sizeof(Interop.User32.USEROBJECTFLAGS), ref dummy))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        return ((flags.dwFlags & Interop.User32.WSF_VISIBLE) != 0);
+                        if (Interop.User32.GetUserObjectInformationW(handle, Interop.User32.UOI_FLAGS, &flags, (uint)sizeof(Interop.User32.USEROBJECTFLAGS), ref dummy))
+                        {
+                            return ((flags.dwFlags & Interop.User32.WSF_VISIBLE) != 0);
+                        }
                     }
                 }
 
@@ -206,27 +249,35 @@ namespace System
             }
         }
 
-        public static unsafe long WorkingSet
+        public static long WorkingSet
         {
             get
             {
                 Interop.Kernel32.PROCESS_MEMORY_COUNTERS memoryCounters = default;
                 memoryCounters.cb = (uint)(sizeof(Interop.Kernel32.PROCESS_MEMORY_COUNTERS));
 
-                if (!Interop.Kernel32.GetProcessMemoryInfo(Interop.Kernel32.GetCurrentProcess(), ref memoryCounters, memoryCounters.cb))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return 0;
+                    if (!Interop.Kernel32.GetProcessMemoryInfo(Interop.Kernel32.GetCurrentProcess(), ref memoryCounters, memoryCounters.cb))
+                    {
+                        return 0;
+                    }
                 }
                 return (long)memoryCounters.WorkingSetSize;
             }
         }
 
-        private static unsafe string[] GetCommandLineArgsNative()
+        private static string[] GetCommandLineArgsNative()
         {
-            char* lpCmdLine = Interop.Kernel32.GetCommandLine();
-            Debug.Assert(lpCmdLine != null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                char* lpCmdLine = Interop.Kernel32.GetCommandLine();
+                Debug.Assert(lpCmdLine != null);
 
-            return SegmentCommandLine(lpCmdLine);
+                return SegmentCommandLine(lpCmdLine);
+            }
         }
 
         private static unsafe string[] SegmentCommandLine(char* cmdLine)
@@ -261,14 +312,18 @@ namespace System
 
             do
             {
-                if (*p == '"')
+                // SAFETY: To be audited
+                unsafe
                 {
-                    inQuotes = !inQuotes;
-                    c = *p++;
-                    continue;
-                }
+                    if (*p == '"')
+                    {
+                        inQuotes = !inQuotes;
+                        c = *p++;
+                        continue;
+                    }
 
-                c = *p++;
+                    c = *p++;
+                }
                 stringBuilder.Append(c);
             }
             while (c != '\0' && (inQuotes || (c is not (' ' or '\t'))));
@@ -285,18 +340,26 @@ namespace System
             // loop on each argument
             while (true)
             {
-                if (*p != '\0')
+                // SAFETY: To be audited
+                unsafe
                 {
-                    while (*p is ' ' or '\t')
+                    if (*p != '\0')
                     {
-                        ++p;
+                        while (*p is ' ' or '\t')
+                        {
+                            ++p;
+                        }
                     }
                 }
 
-                if (*p == '\0')
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // end of args
-                    break;
+                    if (*p == '\0')
+                    {
+                        // end of args
+                        break;
+                    }
                 }
 
                 // scan an argument
@@ -313,32 +376,40 @@ namespace System
                     // N    backslashes     ==> N backslashes
                     int numSlash = 0;
 
-                    while (*p == '\\')
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        // Count number of backslashes for use below
-                        ++p;
-                        ++numSlash;
+                        while (*p == '\\')
+                        {
+                            // Count number of backslashes for use below
+                            ++p;
+                            ++numSlash;
+                        }
                     }
 
-                    if (*p == '"')
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        // if 2N backslashes before, start / end quote, otherwise
-                        // copy literally:
-                        if (numSlash % 2 == 0)
+                        if (*p == '"')
                         {
-                            if (inQuotes && p[1] == '"')
+                            // if 2N backslashes before, start / end quote, otherwise
+                            // copy literally:
+                            if (numSlash % 2 == 0)
                             {
-                                p++; // Double quote inside quoted string
+                                if (inQuotes && p[1] == '"')
+                                {
+                                    p++; // Double quote inside quoted string
+                                }
+                                else
+                                {
+                                    // Skip first quote char and copy second:
+                                    copyChar = false;       // Don't copy quote
+                                    inQuotes = !inQuotes;
+                                }
                             }
-                            else
-                            {
-                                // Skip first quote char and copy second:
-                                copyChar = false;       // Don't copy quote
-                                inQuotes = !inQuotes;
-                            }
-                        }
 
-                        numSlash /= 2;
+                            numSlash /= 2;
+                        }
                     }
 
                     // Copy slashes:
@@ -348,15 +419,23 @@ namespace System
                     }
 
                     // If at end of arg, break loop:
-                    if (*p == '\0' || (!inQuotes && *p is ' ' or '\t'))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        break;
+                        if (*p == '\0' || (!inQuotes && *p is ' ' or '\t'))
+                        {
+                            break;
+                        }
                     }
 
                     // Copy character into argument:
                     if (copyChar)
                     {
-                        stringBuilder.Append(*p);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            stringBuilder.Append(*p);
+                        }
                     }
 
                     ++p;
@@ -378,9 +457,16 @@ namespace System
         [SupportedOSPlatform("maccatalyst")]
         public static ProcessCpuUsage CpuUsage
         {
-            get => Interop.Kernel32.GetProcessTimes(Interop.Kernel32.GetCurrentProcess(), out _, out _, out long procKernelTime, out long procUserTime) ?
-                    new ProcessCpuUsage { UserTime = new TimeSpan(procUserTime), PrivilegedTime = new TimeSpan(procKernelTime) } :
-                    new ProcessCpuUsage { UserTime = TimeSpan.Zero, PrivilegedTime = TimeSpan.Zero };
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Kernel32.GetProcessTimes(Interop.Kernel32.GetCurrentProcess(), out _, out _, out long procKernelTime, out long procUserTime) ?
+                        new ProcessCpuUsage { UserTime = new TimeSpan(procUserTime), PrivilegedTime = new TimeSpan(procKernelTime) } :
+                        new ProcessCpuUsage { UserTime = TimeSpan.Zero, PrivilegedTime = TimeSpan.Zero };
+                }
+            }
         }
 
         /// <summary>Gets the number of milliseconds elapsed since the system started.</summary>
@@ -389,6 +475,7 @@ namespace System
         {
             get
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     // GetTickCount64 uses fixed resolution of 10-16ms for backward compatibility. Use
@@ -443,6 +530,7 @@ namespace System
                 }
             }
 
+            // SAFETY: To be audited
             unsafe
             {
                 // send a WM_SETTINGCHANGE message to all windows
@@ -502,7 +590,7 @@ namespace System
             return baseKey.OpenSubKey(keyName, writable: writable);
         }
 
-        public static unsafe string UserName
+        public static string UserName
         {
             get
             {
@@ -533,23 +621,27 @@ namespace System
         private static void GetUserName(ref ValueStringBuilder builder)
         {
             uint size = 0;
-            while (Interop.Secur32.GetUserNameExW(Interop.Secur32.NameSamCompatible, ref builder.GetPinnableReference(), ref size) == Interop.BOOLEAN.FALSE)
+            // SAFETY: To be audited
+            unsafe
             {
-                if (Marshal.GetLastPInvokeError() == Interop.Errors.ERROR_MORE_DATA)
+                while (Interop.Secur32.GetUserNameExW(Interop.Secur32.NameSamCompatible, ref builder.GetPinnableReference(), ref size) == Interop.BOOLEAN.FALSE)
                 {
-                    builder.EnsureCapacity(checked((int)size));
-                }
-                else
-                {
-                    builder.Length = 0;
-                    return;
+                    if (Marshal.GetLastPInvokeError() == Interop.Errors.ERROR_MORE_DATA)
+                    {
+                        builder.EnsureCapacity(checked((int)size));
+                    }
+                    else
+                    {
+                        builder.Length = 0;
+                        return;
+                    }
                 }
             }
 
             builder.Length = (int)size;
         }
 
-        public static unsafe string UserDomainName
+        public static string UserDomainName
         {
             get
             {
@@ -579,18 +671,22 @@ namespace System
                 Span<byte> sid = stackalloc byte[68];
                 uint sidLength = 68;
 
-                while (!Interop.Advapi32.LookupAccountNameW(null, ref builder.GetPinnableReference(), ref MemoryMarshal.GetReference(sid),
-                    ref sidLength, ref domainBuilder.GetPinnableReference(), ref length, out _))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    int error = Marshal.GetLastPInvokeError();
-
-                    // The docs don't call this out clearly, but experimenting shows that the error returned is the following.
-                    if (error != Interop.Errors.ERROR_INSUFFICIENT_BUFFER)
+                    while (!Interop.Advapi32.LookupAccountNameW(null, ref builder.GetPinnableReference(), ref MemoryMarshal.GetReference(sid),
+                        ref sidLength, ref domainBuilder.GetPinnableReference(), ref length, out _))
                     {
-                        throw new InvalidOperationException(Marshal.GetPInvokeErrorMessage(error));
-                    }
+                        int error = Marshal.GetLastPInvokeError();
 
-                    domainBuilder.EnsureCapacity((int)length);
+                        // The docs don't call this out clearly, but experimenting shows that the error returned is the following.
+                        if (error != Interop.Errors.ERROR_INSUFFICIENT_BUFFER)
+                        {
+                            throw new InvalidOperationException(Marshal.GetPInvokeErrorMessage(error));
+                        }
+
+                        domainBuilder.EnsureCapacity((int)length);
+                    }
                 }
 
                 builder.Dispose();
@@ -772,7 +868,13 @@ namespace System
             }
 
             Guid folderId = new Guid(folderGuid);
-            int hr = Interop.Shell32.SHGetKnownFolderPath(folderId, (uint)option, IntPtr.Zero, out string path);
+            string path;
+            int hr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                hr = Interop.Shell32.SHGetKnownFolderPath(folderId, (uint)option, IntPtr.Zero, out path);
+            }
             if (hr == 0)
                 return path;
 

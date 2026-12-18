@@ -32,7 +32,11 @@ namespace System
                 }
             }
 
-            return DivInt32Internal(dividend, divisor);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return DivInt32Internal(dividend, divisor);
+            }
         }
 
         [StackTraceHidden]
@@ -43,7 +47,11 @@ namespace System
                 ThrowHelper.ThrowDivideByZeroException();
             }
 
-            return DivUInt32Internal(dividend, divisor);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return DivUInt32Internal(dividend, divisor);
+            }
         }
 
         [StackTraceHidden]
@@ -68,11 +76,19 @@ namespace System
                 // Check for -ive or +ive numbers in the range -2**31 to 2**31
                 if ((int)((ulong)dividend >> 32) == (int)(((ulong)(int)dividend) >> 32))
                 {
-                    return DivInt32Internal((int)dividend, (int)divisor);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return DivInt32Internal((int)dividend, (int)divisor);
+                    }
                 }
             }
 
-            return DivInt64Internal(dividend, divisor);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return DivInt64Internal(dividend, divisor);
+            }
         }
 
         [StackTraceHidden]
@@ -87,11 +103,19 @@ namespace System
 
                 if ((int)(dividend >> 32) == 0)
                 {
-                    return DivUInt32Internal((uint)dividend, (uint)divisor);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return DivUInt32Internal((uint)dividend, (uint)divisor);
+                    }
                 }
             }
 
-            return DivUInt64Internal(dividend, divisor);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return DivUInt64Internal(dividend, divisor);
+            }
         }
 
         [StackTraceHidden]
@@ -113,7 +137,11 @@ namespace System
                 }
             }
 
-            return ModInt32Internal(dividend, divisor);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ModInt32Internal(dividend, divisor);
+            }
         }
 
         [StackTraceHidden]
@@ -124,7 +152,11 @@ namespace System
                 ThrowHelper.ThrowDivideByZeroException();
             }
 
-            return ModUInt32Internal(dividend, divisor);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ModUInt32Internal(dividend, divisor);
+            }
         }
 
         [StackTraceHidden]
@@ -148,11 +180,19 @@ namespace System
 
                 if ((int)((ulong)dividend >> 32) == (int)(((ulong)(int)dividend) >> 32))
                 {
-                    return ModInt32Internal((int)dividend, (int)divisor);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return ModInt32Internal((int)dividend, (int)divisor);
+                    }
                 }
             }
 
-            return ModInt64Internal(dividend, divisor);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ModInt64Internal(dividend, divisor);
+            }
         }
 
         [StackTraceHidden]
@@ -167,35 +207,43 @@ namespace System
 
                 if ((int)(dividend >> 32) == 0)
                 {
-                    return ModUInt32Internal((uint)dividend, (uint)divisor);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return ModUInt32Internal((uint)dividend, (uint)divisor);
+                    }
                 }
             }
 
-            return ModUInt64Internal(dividend, divisor);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ModUInt64Internal(dividend, divisor);
+            }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int DivInt32Internal(int dividend, int divisor);
+        private static extern unsafe int DivInt32Internal(int dividend, int divisor);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern uint DivUInt32Internal(uint dividend, uint divisor);
+        private static extern unsafe uint DivUInt32Internal(uint dividend, uint divisor);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern long DivInt64Internal(long dividend, long divisor);
+        private static extern unsafe long DivInt64Internal(long dividend, long divisor);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern ulong DivUInt64Internal(ulong dividend, ulong divisor);
+        private static extern unsafe ulong DivUInt64Internal(ulong dividend, ulong divisor);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int ModInt32Internal(int dividend, int divisor);
+        private static extern unsafe int ModInt32Internal(int dividend, int divisor);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern uint ModUInt32Internal(uint dividend, uint divisor);
+        private static extern unsafe uint ModUInt32Internal(uint dividend, uint divisor);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern long ModInt64Internal(long dividend, long divisor);
+        private static extern unsafe long ModInt64Internal(long dividend, long divisor);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern ulong ModUInt64Internal(ulong dividend, ulong divisor);
+        private static extern unsafe ulong ModUInt64Internal(ulong dividend, ulong divisor);
     }
 }

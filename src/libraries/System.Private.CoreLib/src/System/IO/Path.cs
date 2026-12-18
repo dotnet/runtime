@@ -276,14 +276,25 @@ namespace System.IO
         /// Returns a cryptographically strong random 8.3 string that can be
         /// used as either a folder name or a file name.
         /// </summary>
-        public static unsafe string GetRandomFileName()
+        public static string GetRandomFileName()
         {
             byte* pKey = stackalloc byte[KeyLength];
-            Interop.GetRandomBytes(pKey, KeyLength);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.GetRandomBytes(pKey, KeyLength);
+            }
 
             return string.Create(
-                    12, (IntPtr)pKey, (span, key) => // 12 == 8 + 1 (for period) + 3
-                         Populate83FileNameFromRandomBytes((byte*)key, KeyLength, span));
+                    12, (IntPtr)pKey, (span, key) =>
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            // 12 == 8 + 1 (for period) + 3
+                            Populate83FileNameFromRandomBytes((byte*)key, KeyLength, span);
+                        }
+                    });
         }
 
         /// <summary>
@@ -379,7 +390,7 @@ namespace System.IO
         /// </summary>
         /// <param name="paths">A span of parts of the path.</param>
         /// <returns>The combined paths.</returns>
-        public static unsafe string Combine(params ReadOnlySpan<string> paths)
+        public static string Combine(params ReadOnlySpan<string> paths)
         {
             int maxSize = 0;
             int firstComponent = 0;
@@ -537,7 +548,7 @@ namespace System.IO
         /// </summary>
         /// <param name="paths">A span of paths.</param>
         /// <returns>The concatenated path.</returns>
-        public static unsafe string Join(params ReadOnlySpan<string?> paths)
+        public static string Join(params ReadOnlySpan<string?> paths)
         {
             if (paths.IsEmpty)
             {
@@ -727,7 +738,7 @@ namespace System.IO
             };
         }
 
-        private static unsafe string JoinInternal(ReadOnlySpan<char> first, ReadOnlySpan<char> second, ReadOnlySpan<char> third, ReadOnlySpan<char> fourth)
+        private static string JoinInternal(ReadOnlySpan<char> first, ReadOnlySpan<char> second, ReadOnlySpan<char> third, ReadOnlySpan<char> fourth)
         {
             Debug.Assert(first.Length > 0 && second.Length > 0 && third.Length > 0 && fourth.Length > 0, "should have dealt with empty paths");
 
@@ -747,9 +758,13 @@ namespace System.IO
                 state,
                 static (destination, state) =>
                 {
-                    ReadOnlySpan<char> first = *(ReadOnlySpan<char>*)state.ReadOnlySpanPtr1;
-                    first.CopyTo(destination);
-                    destination = destination.Slice(first.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ReadOnlySpan<char> first = *(ReadOnlySpan<char>*)state.ReadOnlySpanPtr1;
+                        first.CopyTo(destination);
+                        destination = destination.Slice(first.Length);
+                    }
 
                     if (state.NeedSeparator1 != 0)
                     {
@@ -757,9 +772,13 @@ namespace System.IO
                         destination = destination.Slice(1);
                     }
 
-                    ReadOnlySpan<char> second = *(ReadOnlySpan<char>*)state.ReadOnlySpanPtr2;
-                    second.CopyTo(destination);
-                    destination = destination.Slice(second.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ReadOnlySpan<char> second = *(ReadOnlySpan<char>*)state.ReadOnlySpanPtr2;
+                        second.CopyTo(destination);
+                        destination = destination.Slice(second.Length);
+                    }
 
                     if (state.NeedSeparator2 != 0)
                     {
@@ -767,9 +786,13 @@ namespace System.IO
                         destination = destination.Slice(1);
                     }
 
-                    ReadOnlySpan<char> third = *(ReadOnlySpan<char>*)state.ReadOnlySpanPtr3;
-                    third.CopyTo(destination);
-                    destination = destination.Slice(third.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ReadOnlySpan<char> third = *(ReadOnlySpan<char>*)state.ReadOnlySpanPtr3;
+                        third.CopyTo(destination);
+                        destination = destination.Slice(third.Length);
+                    }
 
                     if (state.NeedSeparator3 != 0)
                     {
@@ -777,9 +800,13 @@ namespace System.IO
                         destination = destination.Slice(1);
                     }
 
-                    ReadOnlySpan<char> fourth = *(ReadOnlySpan<char>*)state.ReadOnlySpanPtr4;
-                    Debug.Assert(fourth.Length == destination.Length);
-                    fourth.CopyTo(destination);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ReadOnlySpan<char> fourth = *(ReadOnlySpan<char>*)state.ReadOnlySpanPtr4;
+                        Debug.Assert(fourth.Length == destination.Length);
+                        fourth.CopyTo(destination);
+                    }
                 });
         }
 
@@ -798,14 +825,23 @@ namespace System.IO
             Debug.Assert(byteCount == 8, $"Unexpected {nameof(byteCount)}");
             Debug.Assert(chars.Length == 12, $"Unexpected {nameof(chars)}.Length");
 
-            byte b0 = bytes[0];
-            byte b1 = bytes[1];
-            byte b2 = bytes[2];
-            byte b3 = bytes[3];
-            byte b4 = bytes[4];
+            byte b0;
+            byte b1;
+            byte b2;
+            byte b3;
+            byte b4;
+            // SAFETY: To be audited
+            unsafe
+            {
+                b0 = bytes[0];
+                b1 = bytes[1];
+                b2 = bytes[2];
+                b3 = bytes[3];
+                b4 = bytes[4];
 
-            // write to chars[11] first in order to eliminate redundant bounds checks
-            chars[11] = (char)Base32Char[bytes[7] & 0x1F];
+                // write to chars[11] first in order to eliminate redundant bounds checks
+                chars[11] = (char)Base32Char[bytes[7] & 0x1F];
+            }
 
             // Consume the 5 Least significant bits of the first 5 bytes
             chars[0] = (char)Base32Char[b0 & 0x1F];
@@ -839,8 +875,12 @@ namespace System.IO
             chars[8] = '.';
 
             // Consume the 5 Least significant bits of the remaining 3 bytes
-            chars[9] = (char)Base32Char[bytes[5] & 0x1F];
-            chars[10] = (char)Base32Char[bytes[6] & 0x1F];
+            // SAFETY: To be audited
+            unsafe
+            {
+                chars[9] = (char)Base32Char[bytes[5] & 0x1F];
+                chars[10] = (char)Base32Char[bytes[6] & 0x1F];
+            }
         }
 
         /// <summary>
@@ -856,7 +896,7 @@ namespace System.IO
             return GetRelativePath(relativeTo, path, PathInternal.StringComparison);
         }
 
-        private static unsafe string GetRelativePath(string relativeTo, string path, StringComparison comparisonType)
+        private static string GetRelativePath(string relativeTo, string path, StringComparison comparisonType)
         {
             ArgumentNullException.ThrowIfNull(relativeTo);
             ArgumentNullException.ThrowIfNull(path);

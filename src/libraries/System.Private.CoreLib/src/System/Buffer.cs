@@ -23,8 +23,12 @@ namespace System
             nuint uSrcLen = src.NativeLength;
             if (src.GetType() != typeof(byte[]))
             {
-                if (!src.GetCorElementTypeOfElementType().IsPrimitiveType())
-                    throw new ArgumentException(SR.Arg_MustBePrimArray, nameof(src));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!src.GetCorElementTypeOfElementType().IsPrimitiveType())
+                        throw new ArgumentException(SR.Arg_MustBePrimArray, nameof(src));
+                }
                 uSrcLen *= (nuint)src.GetElementSize();
             }
 
@@ -34,8 +38,12 @@ namespace System
                 uDstLen = dst.NativeLength;
                 if (dst.GetType() != typeof(byte[]))
                 {
-                    if (!dst.GetCorElementTypeOfElementType().IsPrimitiveType())
-                        throw new ArgumentException(SR.Arg_MustBePrimArray, nameof(dst));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!dst.GetCorElementTypeOfElementType().IsPrimitiveType())
+                            throw new ArgumentException(SR.Arg_MustBePrimArray, nameof(dst));
+                    }
                     uDstLen *= (nuint)dst.GetElementSize();
                 }
             }
@@ -59,8 +67,12 @@ namespace System
             ArgumentNullException.ThrowIfNull(array);
 
             // Is it of primitive types?
-            if (!array.GetCorElementTypeOfElementType().IsPrimitiveType())
-                throw new ArgumentException(SR.Arg_MustBePrimArray, nameof(array));
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!array.GetCorElementTypeOfElementType().IsPrimitiveType())
+                    throw new ArgumentException(SR.Arg_MustBePrimArray, nameof(array));
+            }
 
             nuint byteLength = array.NativeLength * (nuint)array.GetElementSize();
 
@@ -108,7 +120,11 @@ namespace System
                 ThrowHelper.ThrowArgumentOutOfRangeException(ExceptionArgument.sourceBytesToCopy);
             }
 
-            Memmove(ref *(byte*)destination, ref *(byte*)source, checked((nuint)sourceBytesToCopy));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Memmove(ref *(byte*)destination, ref *(byte*)source, checked((nuint)sourceBytesToCopy));
+            }
         }
 
         // The attributes on this method are chosen for best JIT performance.
@@ -122,13 +138,17 @@ namespace System
                 ThrowHelper.ThrowArgumentOutOfRangeException(ExceptionArgument.sourceBytesToCopy);
             }
 
-            Memmove(ref *(byte*)destination, ref *(byte*)source, checked((nuint)sourceBytesToCopy));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Memmove(ref *(byte*)destination, ref *(byte*)source, checked((nuint)sourceBytesToCopy));
+            }
         }
 
 
         [Intrinsic]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static unsafe void Memmove<T>(ref T destination, ref T source, nuint elementCount)
+        internal static void Memmove<T>(ref T destination, ref T source, nuint elementCount)
         {
             if (!RuntimeHelpers.IsReferenceOrContainsReferences<T>())
             {
@@ -159,7 +179,11 @@ namespace System
         {
             if (byteCount <= BulkMoveWithWriteBarrierChunk)
             {
-                BulkMoveWithWriteBarrierInternal(ref destination, ref source, byteCount);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    BulkMoveWithWriteBarrierInternal(ref destination, ref source, byteCount);
+                }
                 Thread.FastPollGC();
             }
             else
@@ -184,7 +208,11 @@ namespace System
                 do
                 {
                     byteCount -= BulkMoveWithWriteBarrierChunk;
-                    BulkMoveWithWriteBarrierInternal(ref destination, ref source, BulkMoveWithWriteBarrierChunk);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        BulkMoveWithWriteBarrierInternal(ref destination, ref source, BulkMoveWithWriteBarrierChunk);
+                    }
                     Thread.FastPollGC();
                     destination = ref Unsafe.AddByteOffset(ref destination, BulkMoveWithWriteBarrierChunk);
                     source = ref Unsafe.AddByteOffset(ref source, BulkMoveWithWriteBarrierChunk);
@@ -197,12 +225,20 @@ namespace System
                 do
                 {
                     byteCount -= BulkMoveWithWriteBarrierChunk;
-                    BulkMoveWithWriteBarrierInternal(ref Unsafe.AddByteOffset(ref destination, byteCount), ref Unsafe.AddByteOffset(ref source, byteCount), BulkMoveWithWriteBarrierChunk);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        BulkMoveWithWriteBarrierInternal(ref Unsafe.AddByteOffset(ref destination, byteCount), ref Unsafe.AddByteOffset(ref source, byteCount), BulkMoveWithWriteBarrierChunk);
+                    }
                     Thread.FastPollGC();
                 }
                 while (byteCount > BulkMoveWithWriteBarrierChunk);
             }
-            BulkMoveWithWriteBarrierInternal(ref destination, ref source, byteCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                BulkMoveWithWriteBarrierInternal(ref destination, ref source, byteCount);
+            }
             Thread.FastPollGC();
         }
 

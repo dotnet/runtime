@@ -13,16 +13,16 @@ namespace System
         /// A cache which allows optimizing <see cref="Activator.CreateInstance"/>,
         /// <see cref="CreateInstanceDefaultCtor"/>, and related APIs.
         /// </summary>
-        internal sealed unsafe class ActivatorCache : IGenericCacheEntry<ActivatorCache>
+        internal sealed class ActivatorCache : IGenericCacheEntry<ActivatorCache>
         {
             // The managed calli to the newobj allocator, plus its first argument (MethodTable*).
             // In the case of the COM allocator, first arg is ComClassFactory*, not MethodTable*.
-            private readonly delegate*<void*, object?> _pfnAllocator;
-            private readonly void* _allocatorFirstArg;
+            private readonly unsafe delegate*<void*, object?> _pfnAllocator;
+            private readonly unsafe void* _allocatorFirstArg;
 
             // The managed calli to the parameterless ctor, taking "this" (as object) as its first argument.
-            private readonly delegate*<object?, void> _pfnRefCtor;
-            private readonly delegate*<ref byte, void> _pfnValueCtor;
+            private readonly unsafe delegate*<object?, void> _pfnRefCtor;
+            private readonly unsafe delegate*<ref byte, void> _pfnValueCtor;
             private readonly bool _ctorIsPublic;
 
 #if DEBUG
@@ -49,9 +49,13 @@ namespace System
 
                 try
                 {
-                    RuntimeTypeHandle.GetActivationInfo(rt,
-                        out _pfnAllocator!, out _allocatorFirstArg,
-                        out _pfnRefCtor!, out _pfnValueCtor!, out _ctorIsPublic);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        RuntimeTypeHandle.GetActivationInfo(rt,
+                            out _pfnAllocator!, out _allocatorFirstArg,
+                            out _pfnRefCtor!, out _pfnValueCtor!, out _ctorIsPublic);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -75,13 +79,17 @@ namespace System
 
                 // Activator.CreateInstance returns null given typeof(Nullable<T>).
 
-                if (_pfnAllocator == null)
+                if (/* SAFETY: To be audited */ unsafe(_pfnAllocator) == null)
                 {
                     Debug.Assert(Nullable.GetUnderlyingType(rt) != null,
                         "Null allocator should only be returned for Nullable<T>.");
 
-                    static object? ReturnNull(void* _) => null;
-                    _pfnAllocator = &ReturnNull;
+                    static unsafe object? ReturnNull(void* _) => null;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _pfnAllocator = &ReturnNull;
+                    }
                 }
 
                 // If no ctor is provided, we have Nullable<T>, a ctorless value type T,
@@ -90,27 +98,39 @@ namespace System
                 // would have thrown an exception if 'rt' were a normal reference type
                 // without a ctor.
 
-                if (_pfnRefCtor == null)
+                if (/* SAFETY: To be audited */ unsafe(_pfnRefCtor) == null)
                 {
                     static void RefCtorNoopStub(object? uninitializedObject) { }
-                    _pfnRefCtor = &RefCtorNoopStub; // we use null singleton pattern if no ctor call is necessary
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _pfnRefCtor = &RefCtorNoopStub; // we use null singleton pattern if no ctor call is necessary
+                    }
 
                     Debug.Assert(_ctorIsPublic); // implicit parameterless ctor is always considered public
                 }
 
                 if (rt.IsValueType)
                 {
-                    if (_pfnValueCtor == null)
+                    if (/* SAFETY: To be audited */ unsafe(_pfnValueCtor) == null)
                     {
                         static void ValueRefCtorNoopStub(ref byte uninitializedObject) { }
-                        _pfnValueCtor = &ValueRefCtorNoopStub; // we use null singleton pattern if no ctor call is necessary
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            _pfnValueCtor = &ValueRefCtorNoopStub; // we use null singleton pattern if no ctor call is necessary
+                        }
 
                         Debug.Assert(_ctorIsPublic); // implicit parameterless ctor is always considered public
                     }
                 }
                 else
                 {
-                    Debug.Assert(_pfnValueCtor == null); // Non-value types shouldn't have a value constructor.
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Debug.Assert(_pfnValueCtor == null); // Non-value types shouldn't have a value constructor.
+                    }
                 }
 
                 // We don't need to worry about invoking cctors here. The runtime will figure it
@@ -132,13 +152,25 @@ namespace System
 #if DEBUG
                 CheckOriginalRuntimeType(rt);
 #endif
-                object? retVal = _pfnAllocator(_allocatorFirstArg);
+                object? retVal;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    retVal = _pfnAllocator(_allocatorFirstArg);
+                }
                 GC.KeepAlive(rt);
                 return retVal;
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            internal void CallRefConstructor(object? uninitializedObject) => _pfnRefCtor(uninitializedObject);
+            internal void CallRefConstructor(object? uninitializedObject)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _pfnRefCtor(uninitializedObject);
+                }
+            }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             internal void CallValueConstructor(ref byte uninitializedObject)
@@ -146,7 +178,11 @@ namespace System
 #if DEBUG
                 Debug.Assert(_originalRuntimeType.IsValueType);
 #endif
-                _pfnValueCtor(ref uninitializedObject);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _pfnValueCtor(ref uninitializedObject);
+                }
             }
 
 #if DEBUG

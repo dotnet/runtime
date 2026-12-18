@@ -18,7 +18,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, EntryPoint = "MoveFileExW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool MoveFileExPrivate(
+        private static unsafe partial bool MoveFileExPrivate(
             string src, string dst, uint flags);
 
         /// <summary>
@@ -39,7 +39,11 @@ internal static partial class Interop
                 flags |= MOVEFILE_REPLACE_EXISTING;
             }
 
-            return MoveFileExPrivate(src, dst, flags);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return MoveFileExPrivate(src, dst, flags);
+            }
         }
     }
 }

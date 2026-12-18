@@ -235,7 +235,7 @@ namespace System.Globalization
             }
         }
 
-        private static unsafe bool CallEnumCalendarInfo(string localeName, CalendarId calendar, uint calType, uint lcType, out string[]? data)
+        private static bool CallEnumCalendarInfo(string localeName, CalendarId calendar, uint calType, uint lcType, out string[]? data)
         {
             EnumData context = default;
             context.userOverride = null;
@@ -265,7 +265,11 @@ namespace System.Globalization
             }
 
             // Now call the enumeration API. Work is done by our callback function
-            Interop.Kernel32.EnumCalendarInfoExEx(&EnumCalendarInfoCallback, localeName, (uint)calendar, null, calType, &context);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Kernel32.EnumCalendarInfoExEx(&EnumCalendarInfoCallback, localeName, (uint)calendar, null, calType, &context);
+            }
 
             // Now we have a list of data, fail if we didn't find anything.
             Debug.Assert(context.strings != null);
@@ -353,7 +357,7 @@ namespace System.Globalization
             return true;
         }
 
-        internal static unsafe int GetCalendarsCore(string localeName, bool useUserOverride, CalendarId[] calendars)
+        internal static int GetCalendarsCore(string localeName, bool useUserOverride, CalendarId[] calendars)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
 
@@ -415,6 +419,7 @@ namespace System.Globalization
                 }
             }
 
+            // SAFETY: To be audited
             unsafe
             {
                 Interop.Kernel32.EnumCalendarInfoExEx(&EnumCalendarsCallback, localeName, ENUM_ALL_CALENDARS, null, CAL_ICALINTVALUE, &data);

@@ -99,7 +99,11 @@ namespace System.Runtime.Loader
             // If this is a collectible ALC, we are creating a weak handle tracking resurrection otherwise we use a strong handle
             var thisHandle = GCHandle.Alloc(this, IsCollectible ? GCHandleType.WeakTrackResurrection : GCHandleType.Normal);
             var thisHandlePtr = GCHandle.ToIntPtr(thisHandle);
-            _nativeAssemblyLoadContext = InitializeAssemblyLoadContext(thisHandlePtr, representsTPALoadContext, isCollectible);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _nativeAssemblyLoadContext = InitializeAssemblyLoadContext(thisHandlePtr, representsTPALoadContext, isCollectible);
+            }
 
             // Add this instance to the list of alive ALC
             Dictionary<long, WeakReference<AssemblyLoadContext>> allContexts = AllContexts;
@@ -147,7 +151,11 @@ namespace System.Runtime.Loader
                     var thisStrongHandlePtr = GCHandle.ToIntPtr(thisStrongHandle);
                     // The underlying code will transform the original weak handle
                     // created by InitializeLoadContext to a strong handle
-                    PrepareForAssemblyLoadContextRelease(_nativeAssemblyLoadContext, thisStrongHandlePtr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        PrepareForAssemblyLoadContextRelease(_nativeAssemblyLoadContext, thisStrongHandlePtr);
+                    }
 
                     _state = InternalState.Unloading;
                 }
@@ -642,12 +650,16 @@ namespace System.Runtime.Loader
 #if CORECLR
                 if (IsTracingEnabled())
                 {
-                    TraceResolvingHandlerInvoked(
-                        assemblyName.FullName,
-                        handler.Method.DeclaringType is Type declaringType ? $"{declaringType.FullName}.{handler.Method.Name}" : handler.Method.Name,
-                        this != Default ? ToString() : Name,
-                        resolvedAssembly?.FullName,
-                        resolvedAssembly != null && !resolvedAssembly.IsDynamic ? resolvedAssembly.Location : null);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        TraceResolvingHandlerInvoked(
+                            assemblyName.FullName,
+                            handler.Method.DeclaringType is Type declaringType ? $"{declaringType.FullName}.{handler.Method.Name}" : handler.Method.Name,
+                            this != Default ? ToString() : Name,
+                            resolvedAssembly?.FullName,
+                            resolvedAssembly != null && !resolvedAssembly.IsDynamic ? resolvedAssembly.Location : null);
+                    }
                 }
 #endif // CORECLR
                 if (resolvedAssembly != null)
@@ -739,11 +751,15 @@ namespace System.Runtime.Loader
 #if CORECLR
                 if (eventHandler == AssemblyResolve && IsTracingEnabled())
                 {
-                    TraceAssemblyResolveHandlerInvoked(
-                        name,
-                        handler.Method.DeclaringType is Type declaringType ? $"{declaringType.FullName}.{handler.Method.Name}" : handler.Method.Name,
-                        asm?.FullName,
-                        asm != null && !asm.IsDynamic ? asm.Location : null);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        TraceAssemblyResolveHandlerInvoked(
+                            name,
+                            handler.Method.DeclaringType is Type declaringType ? $"{declaringType.FullName}.{handler.Method.Name}" : handler.Method.Name,
+                            asm?.FullName,
+                            asm != null && !asm.IsDynamic ? asm.Location : null);
+                    }
                 }
 #endif // CORECLR
                 RuntimeAssembly? ret = GetRuntimeAssembly(asm);
@@ -763,7 +779,11 @@ namespace System.Runtime.Loader
         {
             try
             {
-                OnAssemblyLoad(*pAssembly);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    OnAssemblyLoad(*pAssembly);
+                }
             }
             catch (Exception)
             {
@@ -776,12 +796,20 @@ namespace System.Runtime.Loader
         {
             try
             {
-                string name = Utf8StringMarshaller.ConvertToManaged(typeName)!;
-                *ppResult = OnTypeResolve(*pAssembly, name);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    string name = Utf8StringMarshaller.ConvertToManaged(typeName)!;
+                    *ppResult = OnTypeResolve(*pAssembly, name);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -790,12 +818,20 @@ namespace System.Runtime.Loader
         {
             try
             {
-                string name = Utf8StringMarshaller.ConvertToManaged(resourceName)!;
-                *ppResult = OnResourceResolve(*pAssembly, name);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    string name = Utf8StringMarshaller.ConvertToManaged(resourceName)!;
+                    *ppResult = OnResourceResolve(*pAssembly, name);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -804,11 +840,19 @@ namespace System.Runtime.Loader
         {
             try
             {
-                *ppResult = OnAssemblyResolve(*pAssembly, new string(assemblyFullName));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *ppResult = OnAssemblyResolve(*pAssembly, new string(assemblyFullName));
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -818,11 +862,19 @@ namespace System.Runtime.Loader
             try
             {
                 AssemblyLoadContext context = GCHandle<AssemblyLoadContext>.FromIntPtr(gchAssemblyLoadContext).Target;
-                *ppResult = context.ResolveUsingLoad(*pAssemblyName);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *ppResult = context.ResolveUsingLoad(*pAssemblyName);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -832,11 +884,19 @@ namespace System.Runtime.Loader
             try
             {
                 AssemblyLoadContext context = GCHandle<AssemblyLoadContext>.FromIntPtr(gchAssemblyLoadContext).Target;
-                *ppResult = context.ResolveSatelliteAssembly(*pAssemblyName);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *ppResult = context.ResolveSatelliteAssembly(*pAssemblyName);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -846,11 +906,19 @@ namespace System.Runtime.Loader
             try
             {
                 AssemblyLoadContext context = GCHandle<AssemblyLoadContext>.FromIntPtr(gchAssemblyLoadContext).Target;
-                *ppResult = context.ResolveUsingEvent(*pAssemblyName);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *ppResult = context.ResolveUsingEvent(*pAssemblyName);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 #endif // CORECLR
@@ -906,7 +974,11 @@ namespace System.Runtime.Loader
 #if CORECLR
                 if (IsTracingEnabled())
                 {
-                    TraceSatelliteSubdirectoryPathProbed(assemblyPath, HResults.COR_E_FILENOTFOUND);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        TraceSatelliteSubdirectoryPathProbed(assemblyPath, HResults.COR_E_FILENOTFOUND);
+                    }
                 }
 #endif // CORECLR
                 assemblyPath = Path.Combine(parentDirectory, assemblyName.CultureName!.ToLowerInvariant(), $"{assemblyName.Name}.dll");
@@ -917,7 +989,11 @@ namespace System.Runtime.Loader
 #if CORECLR
             if (IsTracingEnabled())
             {
-                TraceSatelliteSubdirectoryPathProbed(assemblyPath, exists ? HResults.S_OK : HResults.COR_E_FILENOTFOUND);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    TraceSatelliteSubdirectoryPathProbed(assemblyPath, exists ? HResults.S_OK : HResults.COR_E_FILENOTFOUND);
+                }
             }
 #endif // CORECLR
 

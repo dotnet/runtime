@@ -25,7 +25,7 @@ namespace System.Threading
         // Pointer to the TP_WAIT structure
         private IntPtr _tpWait;
 
-        internal unsafe RegisteredWaitHandle(SafeWaitHandle waitHandle, _ThreadPoolWaitOrTimerCallback callbackHelper,
+        internal RegisteredWaitHandle(SafeWaitHandle waitHandle, _ThreadPoolWaitOrTimerCallback callbackHelper,
             uint millisecondsTimeout, bool repeating)
         {
             Debug.Assert(ThreadPool.UseWindowsThreadPool);
@@ -42,7 +42,11 @@ namespace System.Threading
             // Allocate _gcHandle and _tpWait as the last step and make sure they are never leaked
             _gcHandle = new GCHandle<RegisteredWaitHandle>(this);
 
-            _tpWait = Interop.Kernel32.CreateThreadpoolWait(&RegisteredWaitCallback, GCHandle<RegisteredWaitHandle>.ToIntPtr(_gcHandle), IntPtr.Zero);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _tpWait = Interop.Kernel32.CreateThreadpoolWait(&RegisteredWaitCallback, GCHandle<RegisteredWaitHandle>.ToIntPtr(_gcHandle), IntPtr.Zero);
+            }
 
             if (_tpWait == IntPtr.Zero)
             {
@@ -101,7 +105,7 @@ namespace System.Threading
             _ThreadPoolWaitOrTimerCallback.PerformWaitOrTimerCallback(_callbackHelper!, timedOut);
         }
 
-        internal unsafe void RestartWait()
+        internal void RestartWait()
         {
             long timeout;
             long* pTimeout = null;  // Null indicates infinite timeout
@@ -113,7 +117,11 @@ namespace System.Threading
             }
 
             // We can use DangerousGetHandle because of DangerousAddRef in the constructor
-            Interop.Kernel32.SetThreadpoolWait(_tpWait, _waitHandle!.DangerousGetHandle(), (IntPtr)pTimeout);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Kernel32.SetThreadpoolWait(_tpWait, _waitHandle!.DangerousGetHandle(), (IntPtr)pTimeout);
+            }
         }
 
         private bool UnregisterWindowsThreadPool(WaitHandle waitObject)
@@ -127,7 +135,11 @@ namespace System.Threading
                     _unregistering = true;
 
                     // Cease queueing more callbacks
-                    Interop.Kernel32.SetThreadpoolWait(_tpWait, IntPtr.Zero, IntPtr.Zero);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Kernel32.SetThreadpoolWait(_tpWait, IntPtr.Zero, IntPtr.Zero);
+                    }
 
                     // Should we wait for callbacks synchronously? Note that we treat the zero handle as the asynchronous case.
                     SafeWaitHandle? safeWaitHandle = waitObject?.SafeWaitHandle;
@@ -154,10 +166,14 @@ namespace System.Threading
             Debug.Assert(_unregistering);
 
             // Wait for outstanding wait callbacks to complete
-            Interop.Kernel32.WaitForThreadpoolWaitCallbacks(_tpWait, false);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Kernel32.WaitForThreadpoolWaitCallbacks(_tpWait, false);
 
-            // Now it is safe to dispose resources
-            Interop.Kernel32.CloseThreadpoolWait(_tpWait);
+                // Now it is safe to dispose resources
+                Interop.Kernel32.CloseThreadpoolWait(_tpWait);
+            }
             _tpWait = IntPtr.Zero;
 
             _gcHandle.Dispose();
@@ -178,7 +194,11 @@ namespace System.Threading
 
             if ((safeWaitHandle != null) && !safeWaitHandle.IsInvalid)
             {
-                Interop.Kernel32.SetEvent(safeWaitHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Kernel32.SetEvent(safeWaitHandle);
+                }
             }
         }
 
@@ -202,7 +222,11 @@ namespace System.Threading
                         if (_tpWait != IntPtr.Zero)
                         {
                             // There must be no in-flight callbacks; just dispose resources
-                            Interop.Kernel32.CloseThreadpoolWait(_tpWait);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Interop.Kernel32.CloseThreadpoolWait(_tpWait);
+                            }
                             _tpWait = IntPtr.Zero;
                         }
 

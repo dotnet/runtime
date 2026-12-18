@@ -117,7 +117,11 @@ namespace System
             }
 #endif
 
-            GCHandle.SetTarget(th, target);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GCHandle.SetTarget(th, target);
+            }
 
             // must keep the instance alive as long as we use the handle.
             GC.KeepAlive(this);

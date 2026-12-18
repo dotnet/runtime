@@ -90,7 +90,7 @@ namespace System.Text
         // EncodingNLS, UTF7Encoding, UTF8Encoding, UTF32Encoding, ASCIIEncoding, UnicodeEncoding
         // parent method is safe
 
-        public override unsafe int GetByteCount(char[] chars, int index, int count)
+        public override int GetByteCount(char[] chars, int index, int count)
         {
             ArgumentNullException.ThrowIfNull(chars);
 
@@ -106,7 +106,13 @@ namespace System.Text
 
             // Just call the pointer version
             fixed (char* pChars = chars)
-                return GetByteCount(pChars + index, count, null);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetByteCount(pChars + index, count, null);
+                }
+            }
         }
 
         // All of our public Encodings that don't use EncodingNLS must have this (including EncodingNLS)
@@ -114,7 +120,7 @@ namespace System.Text
         // EncodingNLS, UTF7Encoding, UTF8Encoding, UTF32Encoding, ASCIIEncoding, UnicodeEncoding
         // parent method is safe
 
-        public override unsafe int GetByteCount(string s)
+        public override int GetByteCount(string s)
         {
             if (s is null)
             {
@@ -122,7 +128,13 @@ namespace System.Text
             }
 
             fixed (char* pChars = s)
-                return GetByteCount(pChars, s.Length, null);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetByteCount(pChars, s.Length, null);
+                }
+            }
         }
 
         // All of our public Encodings that don't use EncodingNLS must have this (including EncodingNLS)
@@ -137,7 +149,11 @@ namespace System.Text
             ArgumentOutOfRangeException.ThrowIfNegative(count);
 
             // Call it with empty encoder
-            return GetByteCount(chars, count, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetByteCount(chars, count, null);
+            }
         }
 
         // Parent method is safe.
@@ -145,7 +161,7 @@ namespace System.Text
         // So if you fix this, fix the others.  Currently those include:
         // EncodingNLS, UTF7Encoding, UTF8Encoding, UTF32Encoding, ASCIIEncoding, UnicodeEncoding
 
-        public override unsafe int GetBytes(string s, int charIndex, int charCount,
+        public override int GetBytes(string s, int charIndex, int charCount,
                                             byte[] bytes, int byteIndex)
         {
             ArgumentNullException.ThrowIfNull(s);
@@ -165,7 +181,11 @@ namespace System.Text
             fixed (char* pChars = s)
             fixed (byte* pBytes = &MemoryMarshal.GetArrayDataReference(bytes))
             {
-                return GetBytes(pChars + charIndex, charCount, pBytes + byteIndex, byteCount, null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetBytes(pChars + charIndex, charCount, pBytes + byteIndex, byteCount, null);
+                }
             }
         }
 
@@ -183,7 +203,7 @@ namespace System.Text
         // EncodingNLS, UTF7Encoding, UTF8Encoding, UTF32Encoding, ASCIIEncoding, UnicodeEncoding
         // parent method is safe
 
-        public override unsafe int GetBytes(char[] chars, int charIndex, int charCount,
+        public override int GetBytes(char[] chars, int charIndex, int charCount,
                                             byte[] bytes, int byteIndex)
         {
             ArgumentNullException.ThrowIfNull(chars);
@@ -209,7 +229,11 @@ namespace System.Text
             fixed (byte* pBytes = &MemoryMarshal.GetArrayDataReference(bytes))
             {
                 // Remember that byteCount is # to decode, not size of array.
-                return GetBytes(pChars + charIndex, charCount, pBytes + byteIndex, byteCount, null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetBytes(pChars + charIndex, charCount, pBytes + byteIndex, byteCount, null);
+                }
             }
         }
 
@@ -226,7 +250,11 @@ namespace System.Text
             ArgumentOutOfRangeException.ThrowIfNegative(charCount);
             ArgumentOutOfRangeException.ThrowIfNegative(byteCount);
 
-            return GetBytes(chars, charCount, bytes, byteCount, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetBytes(chars, charCount, bytes, byteCount, null);
+            }
         }
 
         // Returns the number of characters produced by decoding a range of bytes
@@ -237,7 +265,7 @@ namespace System.Text
         // EncodingNLS, UTF7Encoding, UTF8Encoding, UTF32Encoding, ASCIIEncoding, UnicodeEncoding
         // parent method is safe
 
-        public override unsafe int GetCharCount(byte[] bytes, int index, int count)
+        public override int GetCharCount(byte[] bytes, int index, int count)
         {
             ArgumentNullException.ThrowIfNull(bytes);
 
@@ -253,7 +281,13 @@ namespace System.Text
 
             // Just call pointer version
             fixed (byte* pBytes = bytes)
-                return GetCharCount(pBytes + index, count, null);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetCharCount(pBytes + index, count, null);
+                }
+            }
         }
 
         // All of our public Encodings that don't use EncodingNLS must have this (including EncodingNLS)
@@ -267,7 +301,11 @@ namespace System.Text
 
             ArgumentOutOfRangeException.ThrowIfNegative(count);
 
-            return GetCharCount(bytes, count, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetCharCount(bytes, count, null);
+            }
         }
 
         // All of our public Encodings that don't use EncodingNLS must have this (including EncodingNLS)
@@ -275,7 +313,7 @@ namespace System.Text
         // EncodingNLS, UTF7Encoding, UTF8Encoding, UTF32Encoding, ASCIIEncoding, UnicodeEncoding
         // parent method is safe
 
-        public override unsafe int GetChars(byte[] bytes, int byteIndex, int byteCount,
+        public override int GetChars(byte[] bytes, int byteIndex, int byteCount,
                                             char[] chars, int charIndex)
         {
             ArgumentNullException.ThrowIfNull(bytes);
@@ -301,7 +339,11 @@ namespace System.Text
             fixed (char* pChars = &MemoryMarshal.GetArrayDataReference(chars))
             {
                 // Remember that charCount is # to decode, not size of array
-                return GetChars(pBytes + byteIndex, byteCount, pChars + charIndex, charCount, null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetChars(pBytes + byteIndex, byteCount, pChars + charIndex, charCount, null);
+                }
             }
         }
 
@@ -318,7 +360,11 @@ namespace System.Text
             ArgumentOutOfRangeException.ThrowIfNegative(charCount);
             ArgumentOutOfRangeException.ThrowIfNegative(byteCount);
 
-            return GetChars(bytes, byteCount, chars, charCount, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetChars(bytes, byteCount, chars, charCount, null);
+            }
         }
 
         // Returns a string containing the decoded representation of a range of
@@ -329,7 +375,7 @@ namespace System.Text
         // EncodingNLS, UTF7Encoding, UTF8Encoding, UTF32Encoding, ASCIIEncoding, UnicodeEncoding
         // parent method is safe
 
-        public override unsafe string GetString(byte[] bytes, int index, int count)
+        public override string GetString(byte[] bytes, int index, int count)
         {
             ArgumentNullException.ThrowIfNull(bytes);
 
@@ -343,8 +389,14 @@ namespace System.Text
             if (count == 0) return string.Empty;
 
             fixed (byte* pBytes = bytes)
-                return string.CreateStringFromEncoding(
-                    pBytes + index, count, this);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return string.CreateStringFromEncoding(
+                        pBytes + index, count, this);
+                }
+            }
         }
 
         //
@@ -380,7 +432,11 @@ namespace System.Text
             }
 
             // Set our internal fallback interesting things.
-            fallbackBuffer.InternalInitialize(charStart, end, encoder, false);
+            // SAFETY: To be audited
+            unsafe
+            {
+                fallbackBuffer.InternalInitialize(charStart, end, encoder, false);
+            }
 
             char ch;
         TryAgain:
@@ -391,7 +447,11 @@ namespace System.Text
                 if (ch == 0)
                 {
                     // No fallback, just get next char
-                    ch = *chars;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ch = *chars;
+                    }
                     chars++;
                 }
 
@@ -422,7 +482,11 @@ namespace System.Text
 
                     // Do the fallback
                     charsForFallback = chars;
-                    fallbackBuffer.InternalFallback(highSurrogate, ref charsForFallback);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        fallbackBuffer.InternalFallback(highSurrogate, ref charsForFallback);
+                    }
                     chars = charsForFallback;
 
                     // We're going to fallback the old high surrogate.
@@ -445,7 +509,11 @@ namespace System.Text
                 {
                     // We have a leading low surrogate, do the fallback
                     charsForFallback = chars;
-                    fallbackBuffer.InternalFallback(ch, ref charsForFallback);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        fallbackBuffer.InternalFallback(ch, ref charsForFallback);
+                    }
                     chars = charsForFallback;
 
                     // Try again with fallback buffer
@@ -461,7 +529,11 @@ namespace System.Text
             {
                 // We have to do the fallback for the lonely high surrogate
                 charsForFallback = chars;
-                fallbackBuffer.InternalFallback(highSurrogate, ref charsForFallback);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    fallbackBuffer.InternalFallback(highSurrogate, ref charsForFallback);
+                }
                 chars = charsForFallback;
 
                 highSurrogate = (char)0;
@@ -515,7 +587,11 @@ namespace System.Text
             }
 
             // Set our internal fallback interesting things.
-            fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, true);
+            // SAFETY: To be audited
+            unsafe
+            {
+                fallbackBuffer.InternalInitialize(charStart, charEnd, encoder, true);
+            }
 
             char ch;
         TryAgain:
@@ -526,7 +602,11 @@ namespace System.Text
                 if (ch == 0)
                 {
                     // No fallback, just get next char
-                    ch = *chars;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ch = *chars;
+                    }
                     chars++;
                 }
 
@@ -568,17 +648,25 @@ namespace System.Text
 
                         if (_bigEndian)
                         {
-                            *(bytes++) = (byte)(0x00);
-                            *(bytes++) = (byte)(iTemp >> 16);       // Implies & 0xFF, which isn't needed cause high are all 0
-                            *(bytes++) = (byte)(iTemp >> 8);        // Implies & 0xFF
-                            *(bytes++) = (byte)(iTemp);             // Implies & 0xFF
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *(bytes++) = (byte)(0x00);
+                                *(bytes++) = (byte)(iTemp >> 16);       // Implies & 0xFF, which isn't needed cause high are all 0
+                                *(bytes++) = (byte)(iTemp >> 8);        // Implies & 0xFF
+                                *(bytes++) = (byte)(iTemp);             // Implies & 0xFF
+                            }
                         }
                         else
                         {
-                            *(bytes++) = (byte)(iTemp);             // Implies & 0xFF
-                            *(bytes++) = (byte)(iTemp >> 8);        // Implies & 0xFF
-                            *(bytes++) = (byte)(iTemp >> 16);       // Implies & 0xFF, which isn't needed cause high are all 0
-                            *(bytes++) = (byte)(0x00);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *(bytes++) = (byte)(iTemp);             // Implies & 0xFF
+                                *(bytes++) = (byte)(iTemp >> 8);        // Implies & 0xFF
+                                *(bytes++) = (byte)(iTemp >> 16);       // Implies & 0xFF, which isn't needed cause high are all 0
+                                *(bytes++) = (byte)(0x00);
+                            }
                         }
                         continue;
                     }
@@ -591,7 +679,11 @@ namespace System.Text
 
                     // Do the fallback
                     charsForFallback = chars;
-                    fallbackBuffer.InternalFallback(highSurrogate, ref charsForFallback);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        fallbackBuffer.InternalFallback(highSurrogate, ref charsForFallback);
+                    }
                     chars = charsForFallback;
 
                     // We're going to fallback the old high surrogate.
@@ -614,7 +706,11 @@ namespace System.Text
                 {
                     // We have a leading low surrogate, do the fallback
                     charsForFallback = chars;
-                    fallbackBuffer.InternalFallback(ch, ref charsForFallback);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        fallbackBuffer.InternalFallback(ch, ref charsForFallback);
+                    }
                     chars = charsForFallback;
 
                     // Try again with fallback buffer
@@ -640,17 +736,25 @@ namespace System.Text
 
                 if (_bigEndian)
                 {
-                    *(bytes++) = (byte)(0x00);
-                    *(bytes++) = (byte)(0x00);
-                    *(bytes++) = (byte)((uint)ch >> 8); // Implies & 0xFF
-                    *(bytes++) = (byte)(ch);            // Implies & 0xFF
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *(bytes++) = (byte)(0x00);
+                        *(bytes++) = (byte)(0x00);
+                        *(bytes++) = (byte)((uint)ch >> 8); // Implies & 0xFF
+                        *(bytes++) = (byte)(ch);            // Implies & 0xFF
+                    }
                 }
                 else
                 {
-                    *(bytes++) = (byte)(ch);            // Implies & 0xFF
-                    *(bytes++) = (byte)((uint)ch >> 8); // Implies & 0xFF
-                    *(bytes++) = (byte)(0x00);
-                    *(bytes++) = (byte)(0x00);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *(bytes++) = (byte)(ch);            // Implies & 0xFF
+                        *(bytes++) = (byte)((uint)ch >> 8); // Implies & 0xFF
+                        *(bytes++) = (byte)(0x00);
+                        *(bytes++) = (byte)(0x00);
+                    }
                 }
             }
 
@@ -659,7 +763,11 @@ namespace System.Text
             {
                 // We have to do the fallback for the lonely high surrogate
                 charsForFallback = chars;
-                fallbackBuffer.InternalFallback(highSurrogate, ref charsForFallback);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    fallbackBuffer.InternalFallback(highSurrogate, ref charsForFallback);
+                }
                 chars = charsForFallback;
 
                 highSurrogate = (char)0;
@@ -720,7 +828,11 @@ namespace System.Text
             }
 
             // Set our internal fallback interesting things.
-            fallbackBuffer.InternalInitialize(byteStart, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                fallbackBuffer.InternalInitialize(byteStart, null);
+            }
 
             // Loop through our input, 4 characters at a time!
             while (bytes < end && charCount >= 0)
@@ -730,13 +842,21 @@ namespace System.Text
                 {
                     // Scoot left and add it to the bottom
                     iChar <<= 8;
-                    iChar += *(bytes++);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        iChar += *(bytes++);
+                    }
                 }
                 else
                 {
                     // Scoot right and add it to the top
                     iChar >>= 8;
-                    iChar += (uint)(*(bytes++)) << 24;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        iChar += (uint)(*(bytes++)) << 24;
+                    }
                 }
 
                 readCount++;
@@ -766,7 +886,11 @@ namespace System.Text
                             unchecked((byte)(iChar >> 16)), unchecked((byte)(iChar >> 24)) ];
                     }
 
-                    charCount += fallbackBuffer.InternalFallback(fallbackBytes, bytes);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        charCount += fallbackBuffer.InternalFallback(fallbackBytes, bytes);
+                    }
 
                     // Ignore the illegal character
                     iChar = 0;
@@ -809,7 +933,11 @@ namespace System.Text
                     }
                 }
 
-                charCount += fallbackBuffer.InternalFallback(fallbackBytes, bytes);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    charCount += fallbackBuffer.InternalFallback(fallbackBytes, bytes);
+                }
             }
 
             // Check for overflows.
@@ -869,7 +997,11 @@ namespace System.Text
             }
 
             // Set our internal fallback interesting things.
-            fallbackBuffer.InternalInitialize(bytes, chars + charCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                fallbackBuffer.InternalInitialize(bytes, chars + charCount);
+            }
 
             // Loop through our input, 4 characters at a time!
             while (bytes < byteEnd)
@@ -879,13 +1011,21 @@ namespace System.Text
                 {
                     // Scoot left and add it to the bottom
                     iChar <<= 8;
-                    iChar += *(bytes++);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        iChar += *(bytes++);
+                    }
                 }
                 else
                 {
                     // Scoot right and add it to the top
                     iChar >>= 8;
-                    iChar += (uint)(*(bytes++)) << 24;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        iChar += (uint)(*(bytes++)) << 24;
+                    }
                 }
 
                 readCount++;
@@ -917,7 +1057,12 @@ namespace System.Text
 
                     // Chars won't be updated unless this works.
                     charsForFallback = chars;
-                    bool fallbackResult = fallbackBuffer.InternalFallback(fallbackBytes, bytes, ref charsForFallback);
+                    bool fallbackResult;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        fallbackResult = fallbackBuffer.InternalFallback(fallbackBytes, bytes, ref charsForFallback);
+                    }
                     chars = charsForFallback;
 
                     if (!fallbackResult)
@@ -956,7 +1101,11 @@ namespace System.Text
                         break;                                           // Stop here, didn't throw
                     }
 
-                    *(chars++) = GetHighSurrogate(iChar);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *(chars++) = GetHighSurrogate(iChar);
+                    }
                     iChar = GetLowSurrogate(iChar);
                 }
                 // Bounds check for normal character
@@ -974,7 +1123,11 @@ namespace System.Text
                 }
 
                 // Add the rest of the surrogate or our normal character
-                *(chars++) = (char)iChar;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *(chars++) = (char)iChar;
+                }
 
                 // iChar is back to 0
                 iChar = 0;
@@ -1004,7 +1157,12 @@ namespace System.Text
                 }
 
                 charsForFallback = chars;
-                bool fallbackResult = fallbackBuffer.InternalFallback(fallbackBytes, bytes, ref charsForFallback);
+                bool fallbackResult;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    fallbackResult = fallbackBuffer.InternalFallback(fallbackBytes, bytes, ref charsForFallback);
+                }
                 chars = charsForFallback;
 
                 if (!fallbackResult)

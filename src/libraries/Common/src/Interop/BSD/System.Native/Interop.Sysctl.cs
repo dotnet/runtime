@@ -31,14 +31,22 @@ internal static partial class Interop
                 if (autoSize)
                 {
                     // do one try to see how much data we need
-                    ret = Sysctl(name_ptr, name_len, value, &bytesLength);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ret = Sysctl(name_ptr, name_len, value, &bytesLength);
+                    }
                     if (ret != 0)
                     {
                         errno = Marshal.GetLastPInvokeError();
-                        if (allowMissingProcess && ConvertErrorPlatformToPal(errno) == Error.ESRCH)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            len = 0;
-                            return;
+                            if (allowMissingProcess && ConvertErrorPlatformToPal(errno) == Error.ESRCH)
+                            {
+                                len = 0;
+                                return;
+                            }
                         }
 
                         ThrowInvalidSysctlException(name, errno);
@@ -51,45 +59,65 @@ internal static partial class Interop
                         return;
                     }
 
-                    value = (byte*)NativeMemory.Alloc(bytesLength);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value = (byte*)NativeMemory.Alloc(bytesLength);
+                    }
                 }
 
-                ret = Sysctl(name_ptr, name_len, value, &bytesLength);
-                errno = ret != 0 ? Marshal.GetLastPInvokeError() : 0;
-                while (autoSize && ret != 0 && ConvertErrorPlatformToPal(errno) == Error.ENOMEM)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // Do not realloc here: we don't care about
-                    // previous contents, and proper checking of value returned
-                    // will make code more complex.
-                    NativeMemory.Free(value);
-                    value = null;
-                    if ((int)bytesLength == int.MaxValue)
-                    {
-                        throw new OutOfMemoryException();
-                    }
-                    if ((int)bytesLength >= int.MaxValue / 2)
-                    {
-                        bytesLength = int.MaxValue;
-                    }
-                    else
-                    {
-                        bytesLength *= 2;
-                    }
-                    value = (byte*)NativeMemory.Alloc(bytesLength);
                     ret = Sysctl(name_ptr, name_len, value, &bytesLength);
-                    errno = ret != 0 ? Marshal.GetLastPInvokeError() : 0;
+                }
+                errno = ret != 0 ? Marshal.GetLastPInvokeError() : 0;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    while (autoSize && ret != 0 && ConvertErrorPlatformToPal(errno) == Error.ENOMEM)
+                    {
+                        // Do not realloc here: we don't care about
+                        // previous contents, and proper checking of value returned
+                        // will make code more complex.
+                        NativeMemory.Free(value);
+                        value = null;
+                        if ((int)bytesLength == int.MaxValue)
+                        {
+                            throw new OutOfMemoryException();
+                        }
+                        if ((int)bytesLength >= int.MaxValue / 2)
+                        {
+                            bytesLength = int.MaxValue;
+                        }
+                        else
+                        {
+                            bytesLength *= 2;
+                        }
+                        value = (byte*)NativeMemory.Alloc(bytesLength);
+                        ret = Sysctl(name_ptr, name_len, value, &bytesLength);
+                        errno = ret != 0 ? Marshal.GetLastPInvokeError() : 0;
+                    }
                 }
                 if (ret != 0)
                 {
                     if (autoSize)
                     {
-                        NativeMemory.Free(value);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            NativeMemory.Free(value);
+                        }
                         value = null;
 
-                        if (allowMissingProcess && ConvertErrorPlatformToPal(errno) == Error.ESRCH)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            len = 0;
-                            return;
+                            if (allowMissingProcess && ConvertErrorPlatformToPal(errno) == Error.ESRCH)
+                            {
+                                len = 0;
+                                return;
+                            }
                         }
                     }
                     ThrowInvalidSysctlException(name, errno);

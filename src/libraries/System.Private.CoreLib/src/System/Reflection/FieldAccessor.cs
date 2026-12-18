@@ -33,15 +33,20 @@ namespace System.Reflection
 
         private void Initialize()
         {
-            if (!RuntimeFieldHandle.IsFastPathSupported(_fieldInfo))
+            // SAFETY: To be audited
+            unsafe
             {
-                // Currently this is true for [ThreadStatic] cases, for fields added from EnC, and for fields on unloadable types.
-                _fieldAccessType = FieldAccessorType.SlowPath;
-                return;
+                if (!RuntimeFieldHandle.IsFastPathSupported(_fieldInfo))
+                {
+                    // Currently this is true for [ThreadStatic] cases, for fields added from EnC, and for fields on unloadable types.
+                    _fieldAccessType = FieldAccessorType.SlowPath;
+                    return;
+                }
             }
 
             RuntimeType fieldType = (RuntimeType)_fieldInfo.FieldType;
 
+            // SAFETY: To be audited
             unsafe
             {
                 if (_fieldInfo.IsStatic)
@@ -121,6 +126,7 @@ namespace System.Reflection
         {
             bool isClassInitialized;
 
+            // SAFETY: To be audited
             unsafe
             {
                 switch (_fieldAccessType)
@@ -212,6 +218,7 @@ namespace System.Reflection
         {
             bool isClassInitialized;
 
+            // SAFETY: To be audited
             unsafe
             {
                 switch (_fieldAccessType)

@@ -33,7 +33,12 @@ namespace Microsoft.Win32.SafeHandles
             // When neither end is async, use the simple CreatePipe API
             if (!asyncRead && !asyncWrite)
             {
-                bool ret = Interop.Kernel32.CreatePipe(out tempReadHandle, out tempWriteHandle, ref securityAttributes, 0);
+                bool ret;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ret = Interop.Kernel32.CreatePipe(out tempReadHandle, out tempWriteHandle, ref securityAttributes, 0);
+                }
                 if (!ret)
                 {
                     throw new Win32Exception();
@@ -73,15 +78,19 @@ namespace Microsoft.Win32.SafeHandles
 
                 const int pipeMode = (int)(Interop.Kernel32.PipeOptions.PIPE_TYPE_BYTE | Interop.Kernel32.PipeOptions.PIPE_READMODE_BYTE); // Data is read from the pipe as a stream of bytes
 
-                tempReadHandle = Interop.Kernel32.CreateNamedPipeFileHandle(
-                    pipeName,
-                    openMode,
-                    pipeMode,
-                    maxInstances: 1, // we don't want anybody else to open this pipe
-                    outBufferSize: 0, // unused (we use it only for reading)
-                    inBufferSize: 4 * 4096, // CreatePipe uses a 4096 buffer by default, we use bigger buffer for better performance
-                    defaultTimeout: (int)TimeSpan.FromSeconds(120).TotalMilliseconds, // same as the default for CreatePipe
-                    ref securityAttributes);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    tempReadHandle = Interop.Kernel32.CreateNamedPipeFileHandle(
+                        pipeName,
+                        openMode,
+                        pipeMode,
+                        maxInstances: 1, // we don't want anybody else to open this pipe
+                        outBufferSize: 0, // unused (we use it only for reading)
+                        inBufferSize: 4 * 4096, // CreatePipe uses a 4096 buffer by default, we use bigger buffer for better performance
+                        defaultTimeout: (int)TimeSpan.FromSeconds(120).TotalMilliseconds, // same as the default for CreatePipe
+                        ref securityAttributes);
+                }
 
                 try
                 {
@@ -143,7 +152,7 @@ namespace Microsoft.Win32.SafeHandles
             }
         }
 
-        private static unsafe SafeFileHandle CreateFile(string fullPath, FileMode mode, FileAccess access, FileShare share, FileOptions options)
+        private static SafeFileHandle CreateFile(string fullPath, FileMode mode, FileAccess access, FileShare share, FileOptions options)
         {
             Interop.Kernel32.SECURITY_ATTRIBUTES secAttrs = Interop.Kernel32.SECURITY_ATTRIBUTES.Create((share & FileShare.Inheritable) != 0);
 
@@ -169,7 +178,12 @@ namespace Microsoft.Win32.SafeHandles
             // (note that this is the effective default on CreateFile2)
             flagsAndAttributes |= (Interop.Kernel32.SecurityOptions.SECURITY_SQOS_PRESENT | Interop.Kernel32.SecurityOptions.SECURITY_ANONYMOUS);
 
-            SafeFileHandle fileHandle = Interop.Kernel32.CreateFile(fullPath, fAccess, share, &secAttrs, mode, flagsAndAttributes, IntPtr.Zero);
+            SafeFileHandle fileHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                fileHandle = Interop.Kernel32.CreateFile(fullPath, fAccess, share, &secAttrs, mode, flagsAndAttributes, IntPtr.Zero);
+            }
             if (fileHandle.IsInvalid)
             {
                 // Return a meaningful exception with the full path.
@@ -194,38 +208,42 @@ namespace Microsoft.Win32.SafeHandles
             return fileHandle;
         }
 
-        private static unsafe void Preallocate(string fullPath, long preallocationSize, SafeFileHandle fileHandle)
+        private static void Preallocate(string fullPath, long preallocationSize, SafeFileHandle fileHandle)
         {
             var allocationInfo = new Interop.Kernel32.FILE_ALLOCATION_INFO
             {
                 AllocationSize = preallocationSize
             };
 
-            if (!Interop.Kernel32.SetFileInformationByHandle(
-                fileHandle,
-                Interop.Kernel32.FileAllocationInfo,
-                &allocationInfo,
-                (uint)sizeof(Interop.Kernel32.FILE_ALLOCATION_INFO)))
+            // SAFETY: To be audited
+            unsafe
             {
-                int errorCode = Marshal.GetLastPInvokeError();
-
-                // Only throw for errors that indicate there is not enough space or the file is too large.
-                // SetFileInformationByHandle fails with ERROR_DISK_FULL when the size is disallowed by filesystem,
-                // such as >4GB on a FAT32 volume, and with ERROR_INVALID_PARAMETER on NTFS when the requested
-                // allocation size exceeds the maximum file size supported by the filesystem or volume configuration.
-                if (errorCode is Interop.Errors.ERROR_DISK_FULL or
-                    Interop.Errors.ERROR_FILE_TOO_LARGE or
-                    Interop.Errors.ERROR_INVALID_PARAMETER)
+                if (!Interop.Kernel32.SetFileInformationByHandle(
+                    fileHandle,
+                    Interop.Kernel32.FileAllocationInfo,
+                    &allocationInfo,
+                    (uint)sizeof(Interop.Kernel32.FILE_ALLOCATION_INFO)))
                 {
-                    fileHandle.Dispose();
+                    int errorCode = Marshal.GetLastPInvokeError();
 
-                    // Delete the file we've created.
-                    Interop.Kernel32.DeleteFile(fullPath);
+                    // Only throw for errors that indicate there is not enough space or the file is too large.
+                    // SetFileInformationByHandle fails with ERROR_DISK_FULL when the size is disallowed by filesystem,
+                    // such as >4GB on a FAT32 volume, and with ERROR_INVALID_PARAMETER on NTFS when the requested
+                    // allocation size exceeds the maximum file size supported by the filesystem or volume configuration.
+                    if (errorCode is Interop.Errors.ERROR_DISK_FULL or
+                        Interop.Errors.ERROR_FILE_TOO_LARGE or
+                        Interop.Errors.ERROR_INVALID_PARAMETER)
+                    {
+                        fileHandle.Dispose();
 
-                    throw new IOException(SR.Format(errorCode == Interop.Errors.ERROR_DISK_FULL
-                                                        ? SR.IO_DiskFull_Path_AllocationSize
-                                                        : SR.IO_FileTooLarge_Path_AllocationSize,
-                                            fullPath, preallocationSize), Win32Marshal.MakeHRFromErrorCode(errorCode));
+                        // Delete the file we've created.
+                        Interop.Kernel32.DeleteFile(fullPath);
+
+                        throw new IOException(SR.Format(errorCode == Interop.Errors.ERROR_DISK_FULL
+                                                            ? SR.IO_DiskFull_Path_AllocationSize
+                                                            : SR.IO_FileTooLarge_Path_AllocationSize,
+                                                fullPath, preallocationSize), Win32Marshal.MakeHRFromErrorCode(errorCode));
+                    }
                 }
             }
         }
@@ -277,7 +295,7 @@ namespace Microsoft.Win32.SafeHandles
             }
         }
 
-        internal unsafe FileOptions GetFileOptions()
+        internal FileOptions GetFileOptions()
         {
             FileOptions fileOptions = _fileOptions;
             if (fileOptions != UninitializedOptions)
@@ -286,12 +304,17 @@ namespace Microsoft.Win32.SafeHandles
             }
 
             Interop.NtDll.CreateOptions options;
-            int ntStatus = Interop.NtDll.NtQueryInformationFile(
-                FileHandle: this,
-                IoStatusBlock: out _,
-                FileInformation: &options,
-                Length: sizeof(uint),
-                FileInformationClass: Interop.NtDll.FileModeInformation);
+            int ntStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ntStatus = Interop.NtDll.NtQueryInformationFile(
+                    FileHandle: this,
+                    IoStatusBlock: out _,
+                    FileInformation: &options,
+                    Length: sizeof(uint),
+                    FileInformationClass: Interop.NtDll.FileModeInformation);
+            }
 
             if (ntStatus != Interop.StatusOptions.STATUS_SUCCESS)
             {
@@ -340,13 +363,25 @@ namespace Microsoft.Win32.SafeHandles
         // 3. Switching from GetNamedPipeInfo to getsockopt to distinguish pipes from sockets. It would add a dependency on ws2_32.dll, which is not desirable.
         // That is why we use GetFileType directly. Using the cached Type value would make the result depend on whether Type was queried first:
         // handles such as symbolic links are FILE_TYPE_DISK, but their refined type is not RegularFile.
-        private bool GetCanSeekCore() => Interop.Kernel32.GetFileType(this) == Interop.Kernel32.FileTypes.FILE_TYPE_DISK;
+        private bool GetCanSeekCore()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Kernel32.GetFileType(this) == Interop.Kernel32.FileTypes.FILE_TYPE_DISK;
+            }
+        }
 
         internal FileHandleType GetFileTypeCore()
         {
             Debug.Assert(Path is null || _fileOptions != UninitializedOptions, "When Path is set, _fileOptions are also provided.");
 
-            int kernelFileType = Interop.Kernel32.GetFileType(this);
+            int kernelFileType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                kernelFileType = Interop.Kernel32.GetFileType(this);
+            }
             // GetFileType returns FILE_TYPE_UNKNOWN both when the type is unknown and when an error occurs.
             // Check GetLastError to distinguish the two cases.
             if (kernelFileType == Interop.Kernel32.FileTypes.FILE_TYPE_UNKNOWN)
@@ -377,14 +412,18 @@ namespace Microsoft.Win32.SafeHandles
             };
         }
 
-        private unsafe FileHandleType GetPipeOrSocketType()
+        private FileHandleType GetPipeOrSocketType()
         {
             // When GetFileType returns FILE_TYPE_PIPE, the handle can be either a pipe or a socket.
             // Use GetNamedPipeInfo to determine if it's a pipe.
             uint flags;
-            if (Interop.Kernel32.GetNamedPipeInfo(this, &flags, null, null, null))
+            // SAFETY: To be audited
+            unsafe
             {
-                return FileHandleType.Pipe;
+                if (Interop.Kernel32.GetNamedPipeInfo(this, &flags, null, null, null))
+                {
+                    return FileHandleType.Pipe;
+                }
             }
 
             int error = Marshal.GetLastPInvokeError();
@@ -396,31 +435,35 @@ namespace Microsoft.Win32.SafeHandles
             };
         }
 
-        private unsafe FileHandleType GetDiskBasedType()
+        private FileHandleType GetDiskBasedType()
         {
             // First check if it's a directory using GetFileInformationByHandle
-            if (Interop.Kernel32.GetFileInformationByHandle(this, out Interop.Kernel32.BY_HANDLE_FILE_INFORMATION fileInfo))
+            // SAFETY: To be audited
+            unsafe
             {
-                if ((fileInfo.dwFileAttributes & Interop.Kernel32.FileAttributes.FILE_ATTRIBUTE_DIRECTORY) != 0)
+                if (Interop.Kernel32.GetFileInformationByHandle(this, out Interop.Kernel32.BY_HANDLE_FILE_INFORMATION fileInfo))
                 {
-                    return FileHandleType.Directory;
-                }
-
-                // Check if it's a reparse point - only symlinks should return SymbolicLink
-                if ((fileInfo.dwFileAttributes & Interop.Kernel32.FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT) != 0)
-                {
-                    // Check the reparse tag to distinguish symlinks from other reparse points (junctions, mount points, etc.)
-                    Interop.Kernel32.FILE_ATTRIBUTE_TAG_INFO tagInfo;
-                    if (Interop.Kernel32.GetFileInformationByHandleEx(this, Interop.Kernel32.FileAttributeTagInfo, &tagInfo, (uint)sizeof(Interop.Kernel32.FILE_ATTRIBUTE_TAG_INFO)))
+                    if ((fileInfo.dwFileAttributes & Interop.Kernel32.FileAttributes.FILE_ATTRIBUTE_DIRECTORY) != 0)
                     {
-                        if (tagInfo.ReparseTag == Interop.Kernel32.IOReparseOptions.IO_REPARSE_TAG_SYMLINK)
-                        {
-                            return FileHandleType.SymbolicLink;
-                        }
+                        return FileHandleType.Directory;
                     }
 
-                    // Other reparse points (junctions, mount points, etc.) are not recognized as of now
-                    return FileHandleType.Unknown;
+                    // Check if it's a reparse point - only symlinks should return SymbolicLink
+                    if ((fileInfo.dwFileAttributes & Interop.Kernel32.FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+                    {
+                        // Check the reparse tag to distinguish symlinks from other reparse points (junctions, mount points, etc.)
+                        Interop.Kernel32.FILE_ATTRIBUTE_TAG_INFO tagInfo;
+                        if (Interop.Kernel32.GetFileInformationByHandleEx(this, Interop.Kernel32.FileAttributeTagInfo, &tagInfo, (uint)sizeof(Interop.Kernel32.FILE_ATTRIBUTE_TAG_INFO)))
+                        {
+                            if (tagInfo.ReparseTag == Interop.Kernel32.IOReparseOptions.IO_REPARSE_TAG_SYMLINK)
+                            {
+                                return FileHandleType.SymbolicLink;
+                            }
+                        }
+
+                        // Other reparse points (junctions, mount points, etc.) are not recognized as of now
+                        return FileHandleType.Unknown;
+                    }
                 }
             }
 
@@ -443,13 +486,17 @@ namespace Microsoft.Win32.SafeHandles
 
             return _length;
 
-            unsafe long GetFileLengthCore()
+            long GetFileLengthCore()
             {
                 Interop.Kernel32.FILE_STANDARD_INFO info;
 
-                if (Interop.Kernel32.GetFileInformationByHandleEx(this, Interop.Kernel32.FileStandardInfo, &info, (uint)sizeof(Interop.Kernel32.FILE_STANDARD_INFO)))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return info.EndOfFile;
+                    if (Interop.Kernel32.GetFileInformationByHandleEx(this, Interop.Kernel32.FileStandardInfo, &info, (uint)sizeof(Interop.Kernel32.FILE_STANDARD_INFO)))
+                    {
+                        return info.EndOfFile;
+                    }
                 }
 
                 // In theory when GetFileInformationByHandleEx fails, then
@@ -466,15 +513,21 @@ namespace Microsoft.Win32.SafeHandles
                 // Unlike IOCTL_STORAGE_READ_CAPACITY, which reports the whole disk, this gives the length
                 // of what was opened: a disk, a partition or a volume.
                 Interop.Kernel32.GET_LENGTH_INFORMATION lengthInformation;
-                bool success = Interop.Kernel32.DeviceIoControl(
-                    this,
-                    dwIoControlCode: Interop.Kernel32.IOCTL_DISK_GET_LENGTH_INFO,
-                    lpInBuffer: null,
-                    nInBufferSize: 0,
-                    lpOutBuffer: &lengthInformation,
-                    nOutBufferSize: (uint)sizeof(Interop.Kernel32.GET_LENGTH_INFORMATION),
-                    out uint bytesReturned,
-                    IntPtr.Zero);
+                uint bytesReturned;
+                bool success;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    success = Interop.Kernel32.DeviceIoControl(
+                        this,
+                        dwIoControlCode: Interop.Kernel32.IOCTL_DISK_GET_LENGTH_INFO,
+                        lpInBuffer: null,
+                        nInBufferSize: 0,
+                        lpOutBuffer: &lengthInformation,
+                        nOutBufferSize: (uint)sizeof(Interop.Kernel32.GET_LENGTH_INFORMATION),
+                        out bytesReturned,
+                        IntPtr.Zero);
+                }
 
                 if (!success)
                 {

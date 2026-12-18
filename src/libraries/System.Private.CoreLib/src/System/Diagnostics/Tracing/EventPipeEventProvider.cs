@@ -31,7 +31,11 @@ namespace System.Diagnostics.Tracing
             ulong id = 0;
             if (additionalData != null)
             {
-                id = BitConverter.ToUInt64(new ReadOnlySpan<byte>(additionalData, sizeof(ulong)));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    id = BitConverter.ToUInt64(new ReadOnlySpan<byte>(additionalData, sizeof(ulong)));
+                }
             }
 
             // EventPipe issues Interop.Advapi32.EVENT_CONTROL_CODE_ENABLE_PROVIDER if a session
@@ -47,7 +51,11 @@ namespace System.Diagnostics.Tracing
                 byte[]? filterDataBytes = null;
                 if (filterData != null)
                 {
-                    MarshalFilterData(filterData, out command, out filterDataBytes);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        MarshalFilterData(filterData, out command, out filterDataBytes);
+                    }
                 }
 
                 args = ParseFilterData(filterDataBytes);
@@ -68,21 +76,30 @@ namespace System.Diagnostics.Tracing
             EventPipeEventProvider _this = GCHandle<EventPipeEventProvider>.FromIntPtr((IntPtr)callbackContext).Target;
             if (_this._eventProvider.TryGetTarget(out EventProvider? target))
             {
-                _this.ProviderCallback(target, sourceId, isEnabled, level, matchAnyKeywords, matchAllKeywords, filterData);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _this.ProviderCallback(target, sourceId, isEnabled, level, matchAnyKeywords, matchAllKeywords, filterData);
+                }
             }
         }
 
         internal bool IsRegistered => _provHandle != IntPtr.Zero;
 
         // Register an event provider.
-        internal override unsafe void Register(Guid id, string name)
+        internal override void Register(Guid id, string name)
         {
             Debug.Assert(!_gcHandle.IsAllocated);
             _gcHandle = new GCHandle<EventPipeEventProvider>(this);
 
             try
             {
-                IntPtr handle = EventPipeInternal.CreateProvider(name, &Callback, (void*)GCHandle<EventPipeEventProvider>.ToIntPtr(_gcHandle));
+                IntPtr handle;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handle = EventPipeInternal.CreateProvider(name, &Callback, (void*)GCHandle<EventPipeEventProvider>.ToIntPtr(_gcHandle));
+                }
                 if (handle == IntPtr.Zero)
                     throw new OutOfMemoryException();
 
@@ -104,7 +121,11 @@ namespace System.Diagnostics.Tracing
         {
             if (_provHandle != 0)
             {
-                EventPipeInternal.DeleteProvider(_provHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    EventPipeInternal.DeleteProvider(_provHandle);
+                }
                 _provHandle = 0;
             }
             _gcHandle.Dispose();
@@ -123,7 +144,11 @@ namespace System.Diagnostics.Tracing
             {
                 if (userDataCount == 0)
                 {
-                    EventPipeInternal.WriteEventData(eventHandle, null, 0, activityId, relatedActivityId);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        EventPipeInternal.WriteEventData(eventHandle, null, 0, activityId, relatedActivityId);
+                    }
                     return EventProvider.WriteEventErrorCode.NoError;
                 }
 
@@ -136,7 +161,11 @@ namespace System.Diagnostics.Tracing
                     userDataCount -= 3;
                     Debug.Assert(userDataCount >= 0);
                 }
-                EventPipeInternal.WriteEventData(eventHandle, userData, (uint)userDataCount, activityId, relatedActivityId);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    EventPipeInternal.WriteEventData(eventHandle, userData, (uint)userDataCount, activityId, relatedActivityId);
+                }
             }
 
             return EventProvider.WriteEventErrorCode.NoError;
@@ -146,15 +175,23 @@ namespace System.Diagnostics.Tracing
         internal override unsafe IntPtr DefineEventHandle(uint eventID, string eventName, long keywords, uint eventVersion, uint level,
             byte* pMetadata, uint metadataLength)
         {
-            return IsRegistered
-                ? EventPipeInternal.DefineEvent(_provHandle, eventID, keywords, eventVersion, level, pMetadata, metadataLength)
-                : IntPtr.Zero;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return IsRegistered
+                    ? EventPipeInternal.DefineEvent(_provHandle, eventID, keywords, eventVersion, level, pMetadata, metadataLength)
+                    : IntPtr.Zero;
+            }
         }
 
         // Get or set the per-thread activity ID.
         internal static int EventActivityIdControl(Interop.Advapi32.ActivityControl controlCode, ref Guid activityId)
         {
-            return EventPipeInternal.EventActivityIdControl((uint)controlCode, ref activityId);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return EventPipeInternal.EventActivityIdControl((uint)controlCode, ref activityId);
+            }
         }
     }
 }

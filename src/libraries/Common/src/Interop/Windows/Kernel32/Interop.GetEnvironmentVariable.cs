@@ -10,6 +10,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, EntryPoint = "GetEnvironmentVariableW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial uint GetEnvironmentVariable(string lpName, ref char lpBuffer, uint nSize);
+        internal static unsafe partial uint GetEnvironmentVariable(string lpName, ref char lpBuffer, uint nSize);
     }
 }

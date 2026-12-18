@@ -25,7 +25,11 @@ namespace Internal.Runtime.CompilerHelpers
             string[] args = new string[argc];
             for (int i = 0; i < argc; ++i)
             {
-                args[i] = new string(argv[i]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    args[i] = new string(argv[i]);
+                }
             }
             Environment.s_commandLineArgs = args;
         }
@@ -35,7 +39,11 @@ namespace Internal.Runtime.CompilerHelpers
             string[] args = new string[argc];
             for (int i = 0; i < argc; ++i)
             {
-                args[i] = new string(argv[i]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    args[i] = new string(argv[i]);
+                }
             }
             Environment.s_commandLineArgs = args;
         }

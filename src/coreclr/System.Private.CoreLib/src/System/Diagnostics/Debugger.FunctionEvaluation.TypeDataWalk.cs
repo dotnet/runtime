@@ -10,67 +10,67 @@ namespace System.Diagnostics;
 
 public static partial class Debugger
 {
-    internal sealed unsafe partial class FunctionEvaluation
+    internal sealed partial class FunctionEvaluation
     {
         // DebuggerIPCE_TypeArgData uses fixed-width, little-endian debugger cookies, not native pointers.
         // corelib.h verifies this layout against the native record.
         [ExtendedLayout(ExtendedLayoutKind.CStruct)]
         internal struct NativeTypeArgument
         {
-            internal NativeExpandedTypeData Data;
-            internal uint ChildCount;
+            internal unsafe NativeExpandedTypeData Data;
+            internal unsafe uint ChildCount;
         }
 
         [ExtendedLayout(ExtendedLayoutKind.CStruct)]
         internal struct NativeExpandedTypeData
         {
-            internal uint ElementType;
-            internal NativeTypeDataUnion TypeData;
+            internal unsafe uint ElementType;
+            internal unsafe NativeTypeDataUnion TypeData;
         }
 
         [ExtendedLayout(ExtendedLayoutKind.CUnion)]
         internal struct NativeTypeDataUnion
         {
-            internal NativeClassTypeData ClassTypeData;
-            internal NativeUnaryTypeData UnaryTypeData;
-            internal NativeArrayTypeData ArrayTypeData;
-            internal NativeNaryTypeData NaryTypeData;
+            internal unsafe NativeClassTypeData ClassTypeData;
+            internal unsafe NativeUnaryTypeData UnaryTypeData;
+            internal unsafe NativeArrayTypeData ArrayTypeData;
+            internal unsafe NativeNaryTypeData NaryTypeData;
         }
 
         [ExtendedLayout(ExtendedLayoutKind.CStruct)]
         internal struct NativeBasicTypeData
         {
-            internal uint ElementType;
-            internal uint MetadataToken;
-            internal ulong Assembly;
-            internal ulong TypeHandle;
+            internal unsafe uint ElementType;
+            internal unsafe uint MetadataToken;
+            internal unsafe ulong Assembly;
+            internal unsafe ulong TypeHandle;
         }
 
         [ExtendedLayout(ExtendedLayoutKind.CStruct)]
         internal struct NativeClassTypeData
         {
-            internal uint MetadataToken;
-            internal ulong Assembly;
-            internal ulong TypeHandle;
+            internal unsafe uint MetadataToken;
+            internal unsafe ulong Assembly;
+            internal unsafe ulong TypeHandle;
         }
 
         [ExtendedLayout(ExtendedLayoutKind.CStruct)]
         internal struct NativeUnaryTypeData
         {
-            internal NativeBasicTypeData UnaryTypeArgument;
+            internal unsafe NativeBasicTypeData UnaryTypeArgument;
         }
 
         [ExtendedLayout(ExtendedLayoutKind.CStruct)]
         internal struct NativeArrayTypeData
         {
-            internal NativeBasicTypeData ArrayTypeArgument;
-            internal uint ArrayRank;
+            internal unsafe NativeBasicTypeData ArrayTypeArgument;
+            internal unsafe uint ArrayRank;
         }
 
         [ExtendedLayout(ExtendedLayoutKind.CStruct)]
         internal struct NativeNaryTypeData
         {
-            internal ulong TypeHandle;
+            internal unsafe ulong TypeHandle;
         }
 
         [DebuggerHidden]
@@ -91,8 +91,14 @@ public static partial class Debugger
             return types;
         }
 
-        private static ReadOnlySpan<byte> GetTypeData(byte* data, uint nodeCount) =>
-            new(data, checked((int)nodeCount * sizeof(NativeTypeArgument)));
+        private static unsafe ReadOnlySpan<byte> GetTypeData(byte* data, uint nodeCount)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new(data, checked((int)nodeCount * sizeof(NativeTypeArgument)));
+            }
+        }
 
         private static RuntimeModule GetModule(nint nativeAssembly)
         {
@@ -159,24 +165,38 @@ public static partial class Debugger
                 _remaining = _remaining[1..];
                 if (!BitConverter.IsLittleEndian)
                 {
-                    node.Data.ElementType = BinaryPrimitives.ReverseEndianness(node.Data.ElementType);
-                    node.Data.TypeData.ClassTypeData.MetadataToken =
-                        BinaryPrimitives.ReverseEndianness(node.Data.TypeData.ClassTypeData.MetadataToken);
-                    node.Data.TypeData.ClassTypeData.Assembly =
-                        BinaryPrimitives.ReverseEndianness(node.Data.TypeData.ClassTypeData.Assembly);
-                    node.Data.TypeData.ArrayTypeData.ArrayRank =
-                        BinaryPrimitives.ReverseEndianness(node.Data.TypeData.ArrayTypeData.ArrayRank);
-                    node.ChildCount = BinaryPrimitives.ReverseEndianness(node.ChildCount);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        node.Data.ElementType = BinaryPrimitives.ReverseEndianness(node.Data.ElementType);
+                        node.Data.TypeData.ClassTypeData.MetadataToken =
+                            BinaryPrimitives.ReverseEndianness(node.Data.TypeData.ClassTypeData.MetadataToken);
+                        node.Data.TypeData.ClassTypeData.Assembly =
+                            BinaryPrimitives.ReverseEndianness(node.Data.TypeData.ClassTypeData.Assembly);
+                        node.Data.TypeData.ArrayTypeData.ArrayRank =
+                            BinaryPrimitives.ReverseEndianness(node.Data.TypeData.ArrayTypeData.ArrayRank);
+                        node.ChildCount = BinaryPrimitives.ReverseEndianness(node.ChildCount);
+                    }
                 }
 
-                uint elementValue = node.Data.ElementType;
+                uint elementValue;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    elementValue = node.Data.ElementType;
+                }
                 if (elementValue > byte.MaxValue)
                 {
                     throw new ArgumentException();
                 }
 
                 CorElementType elementType = (CorElementType)elementValue;
-                uint childCount = node.ChildCount;
+                uint childCount;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    childCount = node.ChildCount;
+                }
                 if (childCount > (uint)_remaining.Length)
                 {
                     throw new ArgumentException();
@@ -194,20 +214,34 @@ public static partial class Debugger
                         }
 
                         RuntimeType element = ReadTypeHandle();
-                        return elementType switch
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            CorElementType.ELEMENT_TYPE_ARRAY => (RuntimeType)element.MakeArrayType(
-                                unchecked((int)node.Data.TypeData.ArrayTypeData.ArrayRank)),
-                            CorElementType.ELEMENT_TYPE_SZARRAY => (RuntimeType)element.MakeArrayType(),
-                            CorElementType.ELEMENT_TYPE_PTR => (RuntimeType)element.MakePointerType(),
-                            _ => (RuntimeType)element.MakeByRefType(),
-                        };
+                            return elementType switch
+                            {
+                                CorElementType.ELEMENT_TYPE_ARRAY => (RuntimeType)element.MakeArrayType(
+                                    unchecked((int)node.Data.TypeData.ArrayTypeData.ArrayRank)),
+                                CorElementType.ELEMENT_TYPE_SZARRAY => (RuntimeType)element.MakeArrayType(),
+                                CorElementType.ELEMENT_TYPE_PTR => (RuntimeType)element.MakePointerType(),
+                                _ => (RuntimeType)element.MakeByRefType(),
+                            };
+                        }
 
                     case CorElementType.ELEMENT_TYPE_CLASS:
                     case CorElementType.ELEMENT_TYPE_VALUETYPE:
-                        nint assembly = (nint)checked((nuint)node.Data.TypeData.ClassTypeData.Assembly);
+                        nint assembly;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            assembly = (nint)checked((nuint)node.Data.TypeData.ClassTypeData.Assembly);
+                        }
                         RuntimeModule module = GetModule(assembly);
-                        int token = unchecked((int)node.Data.TypeData.ClassTypeData.MetadataToken);
+                        int token;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            token = unchecked((int)node.Data.TypeData.ClassTypeData.MetadataToken);
+                        }
                         return ReadInstantiation(module, token, ReadTypeHandles((int)childCount));
 
                     case CorElementType.ELEMENT_TYPE_FNPTR:

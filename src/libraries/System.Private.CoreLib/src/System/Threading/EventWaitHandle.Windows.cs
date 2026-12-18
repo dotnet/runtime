@@ -27,7 +27,12 @@ namespace System.Threading
             uint flags = initialState ? Interop.Kernel32.CREATE_EVENT_INITIAL_SET : 0;
             if (mode == EventResetMode.ManualReset)
                 flags |= Interop.Kernel32.CREATE_EVENT_MANUAL_RESET;
-            SafeWaitHandle handle = Interop.Kernel32.CreateEventEx(lpSecurityAttributes: 0, name: null, flags, AccessRights);
+            SafeWaitHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = Interop.Kernel32.CreateEventEx(lpSecurityAttributes: 0, name: null, flags, AccessRights);
+            }
             if (handle.IsInvalid)
             {
                 int errorCode = Marshal.GetLastPInvokeError();
@@ -38,7 +43,7 @@ namespace System.Threading
             SafeWaitHandle = handle;
         }
 
-        private unsafe void CreateEventCore(
+        private void CreateEventCore(
             bool initialState,
             EventResetMode mode,
             string? name,
@@ -58,7 +63,11 @@ namespace System.Threading
                 if (options.CurrentUserOnly)
                 {
                     securityDescriptorInfo = new(CurrentUserOnlyAceRights);
-                    securityAttributes = Interop.Kernel32.SECURITY_ATTRIBUTES.Create((void*)securityDescriptorInfo.SecurityDescriptor);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        securityAttributes = Interop.Kernel32.SECURITY_ATTRIBUTES.Create((void*)securityDescriptorInfo.SecurityDescriptor);
+                    }
                     securityAttributesPtr = &securityAttributes;
                 }
             }
@@ -68,7 +77,11 @@ namespace System.Threading
                 uint eventFlags = initialState ? Interop.Kernel32.CREATE_EVENT_INITIAL_SET : 0;
                 if (mode == EventResetMode.ManualReset)
                     eventFlags |= Interop.Kernel32.CREATE_EVENT_MANUAL_RESET;
-                handle = Interop.Kernel32.CreateEventEx((nint)securityAttributesPtr, name, eventFlags, AccessRights);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handle = Interop.Kernel32.CreateEventEx((nint)securityAttributesPtr, name, eventFlags, AccessRights);
+                }
                 errorCode = Marshal.GetLastPInvokeError();
 
                 if (handle.IsInvalid)
@@ -116,7 +129,12 @@ namespace System.Threading
                 name = options.GetNameWithSessionPrefix(name);
             }
 
-            SafeWaitHandle myHandle = Interop.Kernel32.OpenEvent(AccessRights, false, name);
+            SafeWaitHandle myHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                myHandle = Interop.Kernel32.OpenEvent(AccessRights, false, name);
+            }
 
             if (myHandle.IsInvalid)
             {
@@ -161,7 +179,12 @@ namespace System.Threading
 
         public bool Reset()
         {
-            bool res = Interop.Kernel32.ResetEvent(SafeWaitHandle);
+            bool res;
+            // SAFETY: To be audited
+            unsafe
+            {
+                res = Interop.Kernel32.ResetEvent(SafeWaitHandle);
+            }
             if (!res)
                 throw Win32Marshal.GetExceptionForLastWin32Error();
             return res;
@@ -169,7 +192,12 @@ namespace System.Threading
 
         public bool Set()
         {
-            bool res = Interop.Kernel32.SetEvent(SafeWaitHandle);
+            bool res;
+            // SAFETY: To be audited
+            unsafe
+            {
+                res = Interop.Kernel32.SetEvent(SafeWaitHandle);
+            }
             if (!res)
                 throw Win32Marshal.GetExceptionForLastWin32Error();
             return res;
@@ -177,7 +205,11 @@ namespace System.Threading
 
         internal static bool Set(SafeWaitHandle waitHandle)
         {
-            return Interop.Kernel32.SetEvent(waitHandle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Kernel32.SetEvent(waitHandle);
+            }
         }
     }
 }

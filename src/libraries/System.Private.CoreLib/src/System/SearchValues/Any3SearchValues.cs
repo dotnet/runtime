@@ -14,22 +14,32 @@ namespace System.Buffers
     {
         private readonly TImpl _e0, _e1, _e2;
 
-        public unsafe Any3SearchValues(ReadOnlySpan<TImpl> values)
+        public Any3SearchValues(ReadOnlySpan<TImpl> values)
         {
             Debug.Assert(sizeof(T) == sizeof(TImpl));
             Debug.Assert(values.Length == 3);
             (_e0, _e1, _e2) = (values[0], values[1], values[2]);
         }
 
-        internal override unsafe T[] GetValues()
+        internal override T[] GetValues()
         {
             TImpl e0 = _e0, e1 = _e1, e2 = _e2;
-            return [*(T*)&e0, *(T*)&e1, *(T*)&e2];
+            // SAFETY: To be audited
+            unsafe
+            {
+                return [*(T*)&e0, *(T*)&e1, *(T*)&e2];
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal override unsafe bool ContainsCore(T value) =>
-            *(TImpl*)&value == _e0 || *(TImpl*)&value == _e1 || *(TImpl*)&value == _e2;
+        internal override bool ContainsCore(T value)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return *(TImpl*)&value == _e0 || *(TImpl*)&value == _e1 || *(TImpl*)&value == _e2;
+            }
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal override int IndexOfAny(ReadOnlySpan<T> span) =>

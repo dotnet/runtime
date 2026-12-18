@@ -450,7 +450,11 @@ namespace System
             if (Vector128.IsHardwareAccelerated)
             {
                 // Avx2 branch also operates on Sse2 sizes, so check is combined.
-                lengthToExamine = UnalignedCountVector128(searchSpace);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    lengthToExamine = UnalignedCountVector128(searchSpace);
+                }
             }
 
         SequentialScan:
@@ -458,22 +462,54 @@ namespace System
             {
                 lengthToExamine -= 8;
 
-                if (uValue == searchSpace[offset])
-                    goto Found;
-                if (uValue == searchSpace[offset + 1])
-                    goto Found1;
-                if (uValue == searchSpace[offset + 2])
-                    goto Found2;
-                if (uValue == searchSpace[offset + 3])
-                    goto Found3;
-                if (uValue == searchSpace[offset + 4])
-                    goto Found4;
-                if (uValue == searchSpace[offset + 5])
-                    goto Found5;
-                if (uValue == searchSpace[offset + 6])
-                    goto Found6;
-                if (uValue == searchSpace[offset + 7])
-                    goto Found7;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (uValue == searchSpace[offset])
+                        goto Found;
+                }
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (uValue == searchSpace[offset + 1])
+                        goto Found1;
+                }
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (uValue == searchSpace[offset + 2])
+                        goto Found2;
+                }
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (uValue == searchSpace[offset + 3])
+                        goto Found3;
+                }
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (uValue == searchSpace[offset + 4])
+                        goto Found4;
+                }
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (uValue == searchSpace[offset + 5])
+                        goto Found5;
+                }
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (uValue == searchSpace[offset + 6])
+                        goto Found6;
+                }
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (uValue == searchSpace[offset + 7])
+                        goto Found7;
+                }
 
                 offset += 8;
             }
@@ -482,14 +518,30 @@ namespace System
             {
                 lengthToExamine -= 4;
 
-                if (uValue == searchSpace[offset])
-                    goto Found;
-                if (uValue == searchSpace[offset + 1])
-                    goto Found1;
-                if (uValue == searchSpace[offset + 2])
-                    goto Found2;
-                if (uValue == searchSpace[offset + 3])
-                    goto Found3;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (uValue == searchSpace[offset])
+                        goto Found;
+                }
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (uValue == searchSpace[offset + 1])
+                        goto Found1;
+                }
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (uValue == searchSpace[offset + 2])
+                        goto Found2;
+                }
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (uValue == searchSpace[offset + 3])
+                        goto Found3;
+                }
 
                 offset += 4;
             }
@@ -498,8 +550,12 @@ namespace System
             {
                 lengthToExamine -= 1;
 
-                if (uValue == searchSpace[offset])
-                    goto Found;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (uValue == searchSpace[offset])
+                        goto Found;
+                }
 
                 offset += 1;
             }
@@ -517,7 +573,12 @@ namespace System
                         // with no upper bound e.g. String.strlen.
                         // Start with a check on Vector128 to align to Vector256, before moving to processing Vector256.
                         // This ensures we do not fault across memory pages while searching for an end of string.
-                        Vector128<byte> search = Vector128.Load(searchSpace + offset);
+                        Vector128<byte> search;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            search = Vector128.Load(searchSpace + offset);
+                        }
 
                         // Same method as below
                         uint matches = Vector128.Equals(Vector128<byte>.Zero, search).ExtractMostSignificantBits();
@@ -539,7 +600,12 @@ namespace System
                         // with no upper bound e.g. String.strlen.
                         // Start with a check on Vector256 to align to Vector512, before moving to processing Vector256.
                         // This ensures we do not fault across memory pages while searching for an end of string.
-                        Vector256<byte> search = Vector256.Load(searchSpace + offset);
+                        Vector256<byte> search;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            search = Vector256.Load(searchSpace + offset);
+                        }
 
                         // Same method as below
                         uint matches = Vector256.Equals(Vector256<byte>.Zero, search).ExtractMostSignificantBits();
@@ -559,7 +625,12 @@ namespace System
                     {
                         do
                         {
-                            Vector512<byte> search = Vector512.Load(searchSpace + offset);
+                            Vector512<byte> search;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                search = Vector512.Load(searchSpace + offset);
+                            }
                             ulong matches = Vector512.Equals(Vector512<byte>.Zero, search).ExtractMostSignificantBits();
                             // Note that MoveMask has converted the equal vector elements into a set of bit flags,
                             // So the bit position in 'matches' corresponds to the element offset.
@@ -578,7 +649,12 @@ namespace System
                     lengthToExamine = GetByteVector256SpanLength(offset, Length);
                     if (lengthToExamine > offset)
                     {
-                        Vector256<byte> search = Vector256.Load(searchSpace + offset);
+                        Vector256<byte> search;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            search = Vector256.Load(searchSpace + offset);
+                        }
 
                         // Same method as above
                         uint matches = Vector256.Equals(Vector256<byte>.Zero, search).ExtractMostSignificantBits();
@@ -597,7 +673,12 @@ namespace System
                     lengthToExamine = GetByteVector128SpanLength(offset, Length);
                     if (lengthToExamine > offset)
                     {
-                        Vector128<byte> search = Vector128.Load(searchSpace + offset);
+                        Vector128<byte> search;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            search = Vector128.Load(searchSpace + offset);
+                        }
 
                         // Same method as above
                         uint matches = Vector128.Equals(Vector128<byte>.Zero, search).ExtractMostSignificantBits();
@@ -630,7 +711,12 @@ namespace System
                         // with no upper bound e.g. String.strlen.
                         // Start with a check on Vector128 to align to Vector256, before moving to processing Vector256.
                         // This ensures we do not fault across memory pages while searching for an end of string.
-                        Vector128<byte> search = Vector128.Load(searchSpace + offset);
+                        Vector128<byte> search;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            search = Vector128.Load(searchSpace + offset);
+                        }
 
                         // Same method as below
                         uint matches = Vector128.Equals(Vector128<byte>.Zero, search).ExtractMostSignificantBits();
@@ -651,7 +737,12 @@ namespace System
                     {
                         do
                         {
-                            Vector256<byte> search = Vector256.Load(searchSpace + offset);
+                            Vector256<byte> search;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                search = Vector256.Load(searchSpace + offset);
+                            }
                             uint matches = Vector256.Equals(Vector256<byte>.Zero, search).ExtractMostSignificantBits();
                             // Note that MoveMask has converted the equal vector elements into a set of bit flags,
                             // So the bit position in 'matches' corresponds to the element offset.
@@ -670,7 +761,12 @@ namespace System
                     lengthToExamine = GetByteVector128SpanLength(offset, Length);
                     if (lengthToExamine > offset)
                     {
-                        Vector128<byte> search = Vector128.Load(searchSpace + offset);
+                        Vector128<byte> search;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            search = Vector128.Load(searchSpace + offset);
+                        }
 
                         // Same method as above
                         uint matches = Vector128.Equals(Vector128<byte>.Zero, search).ExtractMostSignificantBits();
@@ -701,7 +797,12 @@ namespace System
 
                     while (lengthToExamine > offset)
                     {
-                        Vector128<byte> search = Vector128.Load(searchSpace + offset);
+                        Vector128<byte> search;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            search = Vector128.Load(searchSpace + offset);
+                        }
 
                         // Same method as above
                         Vector128<byte> compareResult = Vector128.Equals(Vector128<byte>.Zero, search);
@@ -747,7 +848,7 @@ namespace System
         // Optimized byte-based SequenceEqual. The "length" parameter for this one is declared a nuint rather than int as we also use it for types other than byte
         // where the length can exceed 2Gb once scaled by sizeof(T).
         [Intrinsic] // Unrolled for constant length
-        public static unsafe bool SequenceEqual(ref byte first, ref byte second, nuint length)
+        public static bool SequenceEqual(ref byte first, ref byte second, nuint length)
         {
             bool result;
             // Use nint for arithmetic to avoid unnecessary 64->32->64 truncations
@@ -950,7 +1051,7 @@ namespace System
             return false;
         }
 
-        public static unsafe int SequenceCompareTo(ref byte first, int firstLength, ref byte second, int secondLength)
+        public static int SequenceCompareTo(ref byte first, int firstLength, ref byte second, int secondLength)
         {
             Debug.Assert(firstLength >= 0);
             Debug.Assert(secondLength >= 0);

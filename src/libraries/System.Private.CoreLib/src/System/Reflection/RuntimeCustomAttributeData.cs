@@ -503,22 +503,26 @@ namespace System.Reflection
 
         private static object EncodedValueToRawValue(PrimitiveValue val, CustomAttributeEncoding encodedType)
         {
-            return encodedType switch
+            // SAFETY: To be audited
+            unsafe
             {
-                CustomAttributeEncoding.Boolean => (byte)val.Byte4 != 0,
-                CustomAttributeEncoding.Char => (char)val.Byte4,
-                CustomAttributeEncoding.Byte => (byte)val.Byte4,
-                CustomAttributeEncoding.SByte => (sbyte)val.Byte4,
-                CustomAttributeEncoding.Int16 => (short)val.Byte4,
-                CustomAttributeEncoding.UInt16 => (ushort)val.Byte4,
-                CustomAttributeEncoding.Int32 => val.Byte4,
-                CustomAttributeEncoding.UInt32 => (uint)val.Byte4,
-                CustomAttributeEncoding.Int64 => val.Byte8,
-                CustomAttributeEncoding.UInt64 => (ulong)val.Byte8,
-                CustomAttributeEncoding.Float => BitConverter.Int32BitsToSingle(val.Byte4),
-                CustomAttributeEncoding.Double => BitConverter.Int64BitsToDouble(val.Byte8),
-                _ => throw new ArgumentException(SR.Format(SR.Arg_EnumIllegalVal, val.Byte8), nameof(val))
-            };
+                return encodedType switch
+                {
+                    CustomAttributeEncoding.Boolean => (byte)val.Byte4 != 0,
+                    CustomAttributeEncoding.Char => (char)val.Byte4,
+                    CustomAttributeEncoding.Byte => (byte)val.Byte4,
+                    CustomAttributeEncoding.SByte => (sbyte)val.Byte4,
+                    CustomAttributeEncoding.Int16 => (short)val.Byte4,
+                    CustomAttributeEncoding.UInt16 => (ushort)val.Byte4,
+                    CustomAttributeEncoding.Int32 => val.Byte4,
+                    CustomAttributeEncoding.UInt32 => (uint)val.Byte4,
+                    CustomAttributeEncoding.Int64 => val.Byte8,
+                    CustomAttributeEncoding.UInt64 => (ulong)val.Byte8,
+                    CustomAttributeEncoding.Float => BitConverter.Int32BitsToSingle(val.Byte4),
+                    CustomAttributeEncoding.Double => BitConverter.Int64BitsToDouble(val.Byte8),
+                    _ => throw new ArgumentException(SR.Format(SR.Arg_EnumIllegalVal, val.Byte8), nameof(val))
+                };
+            }
         }
 
         #endregion
@@ -623,10 +627,10 @@ namespace System.Reflection
     internal struct PrimitiveValue
     {
         [FieldOffset(0)]
-        public int Byte4;
+        public unsafe int Byte4;
 
         [FieldOffset(0)]
-        public long Byte8;
+        public unsafe long Byte8;
     }
 
     internal sealed partial class CustomAttributeEncodedArgument
@@ -651,26 +655,50 @@ namespace System.Reflection
                 case CustomAttributeEncoding.Boolean:
                 case CustomAttributeEncoding.Byte:
                 case CustomAttributeEncoding.SByte:
-                    arg.PrimitiveValue = new PrimitiveValue() { Byte4 = parser.GetU1() };
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        arg.PrimitiveValue = new PrimitiveValue() { Byte4 = parser.GetU1() };
+                    }
                     break;
                 case CustomAttributeEncoding.Char:
                 case CustomAttributeEncoding.Int16:
                 case CustomAttributeEncoding.UInt16:
-                    arg.PrimitiveValue = new PrimitiveValue() { Byte4 = parser.GetU2() };
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        arg.PrimitiveValue = new PrimitiveValue() { Byte4 = parser.GetU2() };
+                    }
                     break;
                 case CustomAttributeEncoding.Int32:
                 case CustomAttributeEncoding.UInt32:
-                    arg.PrimitiveValue = new PrimitiveValue() { Byte4 = parser.GetI4() };
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        arg.PrimitiveValue = new PrimitiveValue() { Byte4 = parser.GetI4() };
+                    }
                     break;
                 case CustomAttributeEncoding.Int64:
                 case CustomAttributeEncoding.UInt64:
-                    arg.PrimitiveValue = new PrimitiveValue() { Byte8 = parser.GetI8() };
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        arg.PrimitiveValue = new PrimitiveValue() { Byte8 = parser.GetI8() };
+                    }
                     break;
                 case CustomAttributeEncoding.Float:
-                    arg.PrimitiveValue = new PrimitiveValue() { Byte4 = BitConverter.SingleToInt32Bits(parser.GetR4()) };
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        arg.PrimitiveValue = new PrimitiveValue() { Byte4 = BitConverter.SingleToInt32Bits(parser.GetR4()) };
+                    }
                     break;
                 case CustomAttributeEncoding.Double:
-                    arg.PrimitiveValue = new PrimitiveValue() { Byte8 = BitConverter.DoubleToInt64Bits(parser.GetR8()) };
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        arg.PrimitiveValue = new PrimitiveValue() { Byte8 = BitConverter.DoubleToInt64Bits(parser.GetR8()) };
+                    }
                     break;
                 case CustomAttributeEncoding.String:
 #if !NATIVEAOT
@@ -785,6 +813,7 @@ namespace System.Reflection
 #else
             public CustomAttributeDataParser(ConstArray attributeBlob)
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     _blob = new ReadOnlySpan<byte>((void*)attributeBlob.Signature, attributeBlob.Length);
@@ -1165,7 +1194,7 @@ namespace System.Reflection
         public Type? EnumType { get; }
     }
 
-    internal static unsafe partial class RuntimeCustomAttribute
+    internal static partial class RuntimeCustomAttribute
     {
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070:MethodParameterDoesntMeetThisParameterRequirements",
             Justification = "Linker guarantees presence of all the constructor parameters, property setters and fields which are accessed by any " +
@@ -1368,10 +1397,19 @@ namespace System.Reflection
 
             fixed (IntPtr* argumentStorage = byrefs)
             {
-                GCFrameRegistration registration = new((void**)argumentStorage, (uint)argumentCount, areByRefs: true);
+                GCFrameRegistration registration;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    registration = new((void**)argumentStorage, (uint)argumentCount, areByRefs: true);
+                }
                 try
                 {
-                    GCFrameRegistration.RegisterForGCReporting(&registration);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        GCFrameRegistration.RegisterForGCReporting(&registration);
+                    }
                     for (int i = 0; i < argumentCount; i++)
                     {
                         RuntimeType argumentType = argumentTypes[i];
@@ -1385,12 +1423,20 @@ namespace System.Reflection
                             {
                                 value.Reverse();
                             }
-                            StoreArgumentReference(argumentStorage + i, ref MemoryMarshal.GetReference(value));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                StoreArgumentReference(argumentStorage + i, ref MemoryMarshal.GetReference(value));
+                            }
                         }
                         else
                         {
                             references[i] = ReadAttributeValue(ref parser, argumentType, module);
-                            StoreArgumentReference(argumentStorage + i, ref references[i]);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                StoreArgumentReference(argumentStorage + i, ref references[i]);
+                            }
                         }
                     }
 
@@ -1401,11 +1447,19 @@ namespace System.Reflection
                     }
 
                     blob += parser.Consumed;
-                    return constructor.InvokeDirectByRef(argumentStorage);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return constructor.InvokeDirectByRef(argumentStorage);
+                    }
                 }
                 finally
                 {
-                    GCFrameRegistration.UnregisterForGCReporting(&registration);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        GCFrameRegistration.UnregisterForGCReporting(&registration);
+                    }
                     GC.KeepAlive(module);
                     GC.KeepAlive(type);
                 }
@@ -1413,8 +1467,14 @@ namespace System.Reflection
         }
 
         // The caller registers this native vector as byrefs for the lifetime of the invocation.
-        private static void StoreArgumentReference<T>(IntPtr* storage, scoped ref T value) =>
-            *storage = (IntPtr)Unsafe.AsPointer(ref value);
+        private static unsafe void StoreArgumentReference<T>(IntPtr* storage, scoped ref T value)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                *storage = (IntPtr)Unsafe.AsPointer(ref value);
+            }
+        }
 
         private static void GetPropertyOrFieldData(
             ResolutionScope module, ref IntPtr blobStart, IntPtr blobEnd, out string name, out bool isProperty, out RuntimeType? type, out object? value)
@@ -1464,7 +1524,11 @@ namespace System.Reflection
                 throw new CustomAttributeFormatException();
             }
 
-            return new ReadOnlySpan<byte>((void*)start, (int)length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new ReadOnlySpan<byte>((void*)start, (int)length);
+            }
         }
 
         private static CustomAttributeEncoding GetPrimitiveEncoding(RuntimeType type) =>

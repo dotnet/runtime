@@ -15,7 +15,7 @@ using System.Threading;
 namespace System.IO.Enumeration
 {
     /// <summary>Enumerates the file system elements of the provided type that are being searched and filtered by a <see cref="FileSystemEnumerable{T}" />.</summary>
-    public abstract unsafe partial class FileSystemEnumerator<TResult> : CriticalFinalizerObject, IEnumerator<TResult>
+    public abstract partial class FileSystemEnumerator<TResult> : CriticalFinalizerObject, IEnumerator<TResult>
     {
         private const int StandardBufferSize = 4096;
 
@@ -30,10 +30,10 @@ namespace System.IO.Enumeration
 
         private readonly object _lock = new object();
 
-        private Interop.NtDll.FILE_FULL_DIR_INFORMATION* _entry;
+        private unsafe Interop.NtDll.FILE_FULL_DIR_INFORMATION* _entry;
         private TResult? _current;
 
-        private void* _buffer;
+        private unsafe void* _buffer;
         private int _bufferLength;
         private IntPtr _directoryHandle;
         private string? _currentPath;
@@ -102,7 +102,11 @@ namespace System.IO.Enumeration
             {
                 // NtQueryDirectoryFile needs its buffer to be 64bit aligned to work
                 // successfully with FileFullDirectoryInformation.
-                _buffer = NativeMemory.Alloc((nuint)_bufferLength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _buffer = NativeMemory.Alloc((nuint)_bufferLength);
+                }
             }
             catch
             {
@@ -142,18 +146,22 @@ namespace System.IO.Enumeration
                     }
                 }
 
-                status = Interop.NtDll.NtQueryDirectoryFile(
-                    FileHandle: _directoryHandle,
-                    Event: IntPtr.Zero,
-                    ApcRoutine: IntPtr.Zero,
-                    ApcContext: IntPtr.Zero,
-                    IoStatusBlock: &statusBlock,
-                    FileInformation: _buffer,
-                    Length: (uint)_bufferLength,
-                    FileInformationClass: Interop.NtDll.FILE_INFORMATION_CLASS.FileFullDirectoryInformation,
-                    ReturnSingleEntry: Interop.BOOLEAN.FALSE,
-                    FileName: fileNamePtr,
-                    RestartScan: Interop.BOOLEAN.FALSE);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = Interop.NtDll.NtQueryDirectoryFile(
+                        FileHandle: _directoryHandle,
+                        Event: IntPtr.Zero,
+                        ApcRoutine: IntPtr.Zero,
+                        ApcContext: IntPtr.Zero,
+                        IoStatusBlock: &statusBlock,
+                        FileInformation: _buffer,
+                        Length: (uint)_bufferLength,
+                        FileInformationClass: Interop.NtDll.FILE_INFORMATION_CLASS.FileFullDirectoryInformation,
+                        ReturnSingleEntry: Interop.BOOLEAN.FALSE,
+                        FileName: fileNamePtr,
+                        RestartScan: Interop.BOOLEAN.FALSE);
+                }
             }
 
             switch ((uint)status)
@@ -195,13 +203,19 @@ namespace System.IO.Enumeration
 
         private IntPtr CreateRelativeDirectoryHandle(ReadOnlySpan<char> relativePath, string fullPath)
         {
-            (uint status, IntPtr handle) = Interop.NtDll.CreateFile(
-                relativePath,
-                _directoryHandle,
-                Interop.NtDll.CreateDisposition.FILE_OPEN,
-                Interop.NtDll.DesiredAccess.FILE_LIST_DIRECTORY | Interop.NtDll.DesiredAccess.SYNCHRONIZE,
-                createOptions: Interop.NtDll.CreateOptions.FILE_SYNCHRONOUS_IO_NONALERT | Interop.NtDll.CreateOptions.FILE_DIRECTORY_FILE
-                    | Interop.NtDll.CreateOptions.FILE_OPEN_FOR_BACKUP_INTENT);
+            uint status;
+            IntPtr handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                (status, handle) = Interop.NtDll.CreateFile(
+                    relativePath,
+                    _directoryHandle,
+                    Interop.NtDll.CreateDisposition.FILE_OPEN,
+                    Interop.NtDll.DesiredAccess.FILE_LIST_DIRECTORY | Interop.NtDll.DesiredAccess.SYNCHRONIZE,
+                    createOptions: Interop.NtDll.CreateOptions.FILE_SYNCHRONOUS_IO_NONALERT | Interop.NtDll.CreateOptions.FILE_DIRECTORY_FILE
+                        | Interop.NtDll.CreateOptions.FILE_OPEN_FOR_BACKUP_INTENT);
+            }
 
             switch (status)
             {
@@ -228,7 +242,13 @@ namespace System.IO.Enumeration
             // As handles can be reused we want to be extra careful to close handles only once
             IntPtr handle = Interlocked.Exchange(ref _directoryHandle, IntPtr.Zero);
             if (handle != IntPtr.Zero)
-                Interop.Kernel32.CloseHandle(handle);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Kernel32.CloseHandle(handle);
+                }
+            }
         }
 
         /// <summary>
@@ -296,38 +316,50 @@ namespace System.IO.Enumeration
                         return false;
 
                     // Calling the constructor inside the try block would create a second instance on the stack.
-                    FileSystemEntry.Initialize(ref entry, _entry, _currentPath.AsSpan(), _rootDirectory.AsSpan(), _originalRootDirectory.AsSpan());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        FileSystemEntry.Initialize(ref entry, _entry, _currentPath.AsSpan(), _rootDirectory.AsSpan(), _originalRootDirectory.AsSpan());
+                    }
 
                     // Skip specified attributes
-                    if ((_entry->FileAttributes & _options.AttributesToSkip) != 0)
-                        continue;
-
-                    if ((_entry->FileAttributes & FileAttributes.Directory) != 0)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        // Subdirectory found
-                        if (!(_entry->FileName.Length > 2 || _entry->FileName[0] != '.' || (_entry->FileName.Length == 2 && _entry->FileName[1] != '.')))
+                        if ((_entry->FileAttributes & _options.AttributesToSkip) != 0)
+                            continue;
+                    }
+
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if ((_entry->FileAttributes & FileAttributes.Directory) != 0)
                         {
-                            // "." or "..", don't process unless the option is set
-                            if (!_options.ReturnSpecialDirectories)
-                                continue;
-                        }
-                        else if (_options.RecurseSubdirectories && _remainingRecursionDepth > 0 && ShouldRecurseIntoEntry(ref entry))
-                        {
-                            // Recursion is on and the directory was accepted, Queue it
-                            string subDirectory = Path.Join(_currentPath.AsSpan(), _entry->FileName);
-                            IntPtr subDirectoryHandle = CreateRelativeDirectoryHandle(_entry->FileName, subDirectory);
-                            if (subDirectoryHandle != IntPtr.Zero)
+                            // Subdirectory found
+                            if (!(_entry->FileName.Length > 2 || _entry->FileName[0] != '.' || (_entry->FileName.Length == 2 && _entry->FileName[1] != '.')))
                             {
-                                try
+                                // "." or "..", don't process unless the option is set
+                                if (!_options.ReturnSpecialDirectories)
+                                    continue;
+                            }
+                            else if (_options.RecurseSubdirectories && _remainingRecursionDepth > 0 && ShouldRecurseIntoEntry(ref entry))
+                            {
+                                // Recursion is on and the directory was accepted, Queue it
+                                string subDirectory = Path.Join(_currentPath.AsSpan(), _entry->FileName);
+                                IntPtr subDirectoryHandle = CreateRelativeDirectoryHandle(_entry->FileName, subDirectory);
+                                if (subDirectoryHandle != IntPtr.Zero)
                                 {
-                                    _pending ??= new Queue<(IntPtr, string, int)>();
-                                    _pending.Enqueue((subDirectoryHandle, subDirectory, _remainingRecursionDepth - 1));
-                                }
-                                catch
-                                {
-                                    // Couldn't queue the handle, close it and rethrow
-                                    Interop.Kernel32.CloseHandle(subDirectoryHandle);
-                                    throw;
+                                    try
+                                    {
+                                        _pending ??= new Queue<(IntPtr, string, int)>();
+                                        _pending.Enqueue((subDirectoryHandle, subDirectory, _remainingRecursionDepth - 1));
+                                    }
+                                    catch
+                                    {
+                                        // Couldn't queue the handle, close it and rethrow
+                                        Interop.Kernel32.CloseHandle(subDirectoryHandle);
+                                        throw;
+                                    }
                                 }
                             }
                         }
@@ -344,13 +376,27 @@ namespace System.IO.Enumeration
 
         private void FindNextEntry()
         {
-            _entry = Interop.NtDll.FILE_FULL_DIR_INFORMATION.GetNextInfo(_entry);
-            if (_entry != null)
-                return;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _entry = Interop.NtDll.FILE_FULL_DIR_INFORMATION.GetNextInfo(_entry);
+            }
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (_entry != null)
+                    return;
+            }
 
             // We need more data
             if (GetData())
-                _entry = (Interop.NtDll.FILE_FULL_DIR_INFORMATION*)_buffer;
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _entry = (Interop.NtDll.FILE_FULL_DIR_INFORMATION*)_buffer;
+                }
+            }
         }
 
         private bool DequeueNextDirectory()
@@ -377,16 +423,26 @@ namespace System.IO.Enumeration
                     if (_pending != null)
                     {
                         while (_pending.Count > 0)
-                            Interop.Kernel32.CloseHandle(_pending.Dequeue().Handle);
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Interop.Kernel32.CloseHandle(_pending.Dequeue().Handle);
+                            }
+                        }
                         _pending = null;
                     }
 
-                    if (_buffer != null)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        NativeMemory.Free(_buffer);
-                    }
+                        if (_buffer != null)
+                        {
+                            NativeMemory.Free(_buffer);
+                        }
 
-                    _buffer = null;
+                        _buffer = null;
+                    }
                 }
             }
 

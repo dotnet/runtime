@@ -35,7 +35,7 @@ namespace System
 
         public ApplicationId Copy() => new ApplicationId(_publicKeyToken, Name, Version, ProcessorArchitecture, Culture);
 
-        public override unsafe string ToString()
+        public override string ToString()
         {
             var sb = new ValueStringBuilder(stackalloc char[128]);
             sb.Append(Name);

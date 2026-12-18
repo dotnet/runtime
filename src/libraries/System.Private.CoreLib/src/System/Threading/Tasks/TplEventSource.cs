@@ -198,6 +198,7 @@ namespace System.Threading.Tasks
             // IsEnabled() call is an inlined quick check that makes this very fast when provider is off
             if (IsEnabled() && IsEnabled(EventLevel.Informational, Keywords.TaskTransfer | Keywords.Tasks))
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     EventData* eventPayload = stackalloc EventData[6];
@@ -269,6 +270,7 @@ namespace System.Threading.Tasks
         {
             if (IsEnabled() && IsEnabled(EventLevel.Informational, Keywords.Tasks))
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     EventData* eventPayload = stackalloc EventData[4];
@@ -314,6 +316,7 @@ namespace System.Threading.Tasks
         {
             if (IsEnabled() && IsEnabled(EventLevel.Informational, Keywords.TaskTransfer | Keywords.Tasks))
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     EventData* eventPayload = stackalloc EventData[5];
@@ -406,6 +409,7 @@ namespace System.Threading.Tasks
         {
             if (IsEnabled() && IsEnabled(EventLevel.Informational, Keywords.TaskTransfer | Keywords.Tasks))
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     EventData* eventPayload = stackalloc EventData[3];
@@ -437,6 +441,7 @@ namespace System.Threading.Tasks
         {
             if (IsEnabled() && IsEnabled(EventLevel.Informational, Keywords.AsyncCausalityOperation))
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     fixed (char* operationNamePtr = OperationName)
@@ -491,6 +496,7 @@ namespace System.Threading.Tasks
         {
             if (IsEnabled() && IsEnabled(EventLevel.Informational, Keywords.AsyncCausalitySynchronousWork))
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     EventData* eventPayload = stackalloc EventData[1];

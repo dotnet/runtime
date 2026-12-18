@@ -107,12 +107,12 @@ namespace System.Threading
     [StructLayout(LayoutKind.Explicit)]
     internal struct tcp_socket_state_union
     {
-        [FieldOffset(0)] public tcp_socket_state_unbound_t unbound;
-        [FieldOffset(0)] public tcp_socket_state_bound_t bound;
-        [FieldOffset(0)] public tcp_socket_state_connecting_t connecting;
-        [FieldOffset(0)] public tcp_socket_state_connected_t connected;
-        [FieldOffset(0)] public tcp_socket_state_connect_failed_t connect_failed;
-        [FieldOffset(0)] public tcp_socket_state_listening_t listening;
+        [FieldOffset(0)] public unsafe tcp_socket_state_unbound_t unbound;
+        [FieldOffset(0)] public unsafe tcp_socket_state_bound_t bound;
+        [FieldOffset(0)] public unsafe tcp_socket_state_connecting_t connecting;
+        [FieldOffset(0)] public unsafe tcp_socket_state_connected_t connected;
+        [FieldOffset(0)] public unsafe tcp_socket_state_connect_failed_t connect_failed;
+        [FieldOffset(0)] public unsafe tcp_socket_state_listening_t listening;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -185,10 +185,10 @@ namespace System.Threading
     [StructLayout(LayoutKind.Explicit)]
     internal struct udp_socket_state_union
     {
-        [FieldOffset(0)] public udp_socket_state_unbound_t unbound;
-        [FieldOffset(0)] public udp_socket_state_bound_nostreams_t bound_nostreams;
-        [FieldOffset(0)] public udp_socket_state_bound_streaming_t bound_streaming;
-        [FieldOffset(0)] public udp_socket_state_connected_t connected;
+        [FieldOffset(0)] public unsafe udp_socket_state_unbound_t unbound;
+        [FieldOffset(0)] public unsafe udp_socket_state_bound_nostreams_t bound_nostreams;
+        [FieldOffset(0)] public unsafe udp_socket_state_bound_streaming_t bound_streaming;
+        [FieldOffset(0)] public unsafe udp_socket_state_connected_t connected;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -245,6 +245,7 @@ namespace System.Threading
                 SafeHandle handle = Handle!;
                 Debug.Assert(handle != null);
                 IntPtr socketHandle = handle.DangerousGetHandle();
+                // SAFETY: To be audited
                 unsafe { error = Interop.Sys.GetWasiSocketDescriptor(socketHandle, &entryPtr, &socketType); }
                 if (error != Interop.Error.SUCCESS)
                 {
@@ -298,7 +299,11 @@ namespace System.Threading
         {
             if (pollableHandle == 0)
             {
-                pollableHandle = Interop.Sys.WasiSubscribeSocketPollable(kind, streamOrSocketHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pollableHandle = Interop.Sys.WasiSubscribeSocketPollable(kind, streamOrSocketHandle);
+                }
             }
             if (pollableHandle == 0)
             {
@@ -307,7 +312,7 @@ namespace System.Threading
             return pollableHandle;
         }
 
-        private static unsafe IList<int> BeforePollHook(object? state)
+        private static IList<int> BeforePollHook(object? state)
         {
             var asyncContext = (UnixHandleAsyncContext)state!;
             // The handle may have been collected (weakly referenced context, no pending operations).
@@ -320,7 +325,12 @@ namespace System.Threading
             nint entryPtr = default;
             int socketType = 0;
             IntPtr socketHandle = handle.DangerousGetHandle();
-            var error = Interop.Sys.GetWasiSocketDescriptor(socketHandle, &entryPtr, &socketType);
+            Error error;
+            // SAFETY: To be audited
+            unsafe
+            {
+                error = Interop.Sys.GetWasiSocketDescriptor(socketHandle, &entryPtr, &socketType);
+            }
             if (error != Interop.Error.SUCCESS)
             {
                 Environment.FailFast("Can't resolve libc descriptor for socket handle " + socketHandle);
@@ -334,72 +344,80 @@ namespace System.Threading
                 case 1:
                 {
                     tcp_socket_t* socket = (tcp_socket_t*)entryPtr;
-                    switch (socket->state.tag)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        case tcp_socket_state_tag.TCP_SOCKET_STATE_CONNECTING:
-                            pollableHandles.Add(EnsurePollable(SubscribeKindTcpSocket, socket->socket.handle, ref socket->socket_pollable.handle));
-                            break;
-                        case tcp_socket_state_tag.TCP_SOCKET_STATE_LISTENING:
-                            // A listener with a queued connection stays ready until it's accepted, so only wait on it
-                            // while an accept is pending. Otherwise it keeps every poll from blocking.
-                            if (asyncContext._readQueue.IsWaiting)
-                            {
+                        switch (socket->state.tag)
+                        {
+                            case tcp_socket_state_tag.TCP_SOCKET_STATE_CONNECTING:
                                 pollableHandles.Add(EnsurePollable(SubscribeKindTcpSocket, socket->socket.handle, ref socket->socket_pollable.handle));
-                            }
-                            break;
-                        case tcp_socket_state_tag.TCP_SOCKET_STATE_CONNECTED:
-                            // Only wait on directions that have a pending operation. An idle connected socket's
-                            // output stream is almost always writable, so always subscribing to it would keep
-                            // the event loop from ever blocking. The hook runs before every poll, so operations
-                            // enqueued later are picked up on the next iteration.
-                            if (asyncContext._readQueue.IsWaiting)
-                            {
-                                pollableHandles.Add(EnsurePollable(SubscribeKindInputStream, socket->state.state.connected.input.handle, ref socket->state.state.connected.input_pollable.handle));
-                            }
-                            if (asyncContext._writeQueue.IsWaiting)
-                            {
-                                pollableHandles.Add(EnsurePollable(SubscribeKindOutputStream, socket->state.state.connected.output.handle, ref socket->state.state.connected.output_pollable.handle));
-                            }
-                            break;
-                        case tcp_socket_state_tag.TCP_SOCKET_STATE_CONNECT_FAILED:
-                            asyncContext.HandleEventsInline(Sys.HandleEvents.Error);
-                            break;
-                        case tcp_socket_state_tag.TCP_SOCKET_STATE_UNBOUND:
-                        case tcp_socket_state_tag.TCP_SOCKET_STATE_BOUND:
-                            break;
-                        default:
-                            throw new NotImplementedException("TCP:" + socket->state.tag);
+                                break;
+                            case tcp_socket_state_tag.TCP_SOCKET_STATE_LISTENING:
+                                // A listener with a queued connection stays ready until it's accepted, so only wait on it
+                                // while an accept is pending. Otherwise it keeps every poll from blocking.
+                                if (asyncContext._readQueue.IsWaiting)
+                                {
+                                    pollableHandles.Add(EnsurePollable(SubscribeKindTcpSocket, socket->socket.handle, ref socket->socket_pollable.handle));
+                                }
+                                break;
+                            case tcp_socket_state_tag.TCP_SOCKET_STATE_CONNECTED:
+                                // Only wait on directions that have a pending operation. An idle connected socket's
+                                // output stream is almost always writable, so always subscribing to it would keep
+                                // the event loop from ever blocking. The hook runs before every poll, so operations
+                                // enqueued later are picked up on the next iteration.
+                                if (asyncContext._readQueue.IsWaiting)
+                                {
+                                    pollableHandles.Add(EnsurePollable(SubscribeKindInputStream, socket->state.state.connected.input.handle, ref socket->state.state.connected.input_pollable.handle));
+                                }
+                                if (asyncContext._writeQueue.IsWaiting)
+                                {
+                                    pollableHandles.Add(EnsurePollable(SubscribeKindOutputStream, socket->state.state.connected.output.handle, ref socket->state.state.connected.output_pollable.handle));
+                                }
+                                break;
+                            case tcp_socket_state_tag.TCP_SOCKET_STATE_CONNECT_FAILED:
+                                asyncContext.HandleEventsInline(Sys.HandleEvents.Error);
+                                break;
+                            case tcp_socket_state_tag.TCP_SOCKET_STATE_UNBOUND:
+                            case tcp_socket_state_tag.TCP_SOCKET_STATE_BOUND:
+                                break;
+                            default:
+                                throw new NotImplementedException("TCP:" + socket->state.tag);
+                        }
                     }
                     break;
                 }
                 case 2:
                 {
                     udp_socket_t* socket = (udp_socket_t*)entryPtr;
-                    switch (socket->state.tag)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        case udp_socket_state_tag.UDP_SOCKET_STATE_UNBOUND:
-                        case udp_socket_state_tag.UDP_SOCKET_STATE_BOUND_NOSTREAMS:
-                            asyncContext.HandleEventsInline(Sys.HandleEvents.Read | Sys.HandleEvents.Write);
-                            break;
-                        case udp_socket_state_tag.UDP_SOCKET_STATE_BOUND_STREAMING:
-                        case udp_socket_state_tag.UDP_SOCKET_STATE_CONNECTED:
+                        switch (socket->state.tag)
                         {
-                            udp_socket_streams_t* streams;
-                            if (socket->state.tag == udp_socket_state_tag.UDP_SOCKET_STATE_BOUND_STREAMING)
+                            case udp_socket_state_tag.UDP_SOCKET_STATE_UNBOUND:
+                            case udp_socket_state_tag.UDP_SOCKET_STATE_BOUND_NOSTREAMS:
+                                asyncContext.HandleEventsInline(Sys.HandleEvents.Read | Sys.HandleEvents.Write);
+                                break;
+                            case udp_socket_state_tag.UDP_SOCKET_STATE_BOUND_STREAMING:
+                            case udp_socket_state_tag.UDP_SOCKET_STATE_CONNECTED:
                             {
-                                streams = &(socket->state.state.bound_streaming.streams);
+                                udp_socket_streams_t* streams;
+                                if (socket->state.tag == udp_socket_state_tag.UDP_SOCKET_STATE_BOUND_STREAMING)
+                                {
+                                    streams = &(socket->state.state.bound_streaming.streams);
+                                }
+                                else
+                                {
+                                    streams = &(socket->state.state.connected.streams);
+                                }
+                                pollableHandles.Add(EnsurePollable(SubscribeKindIncomingDatagramStream, streams->incoming.handle, ref streams->incoming_pollable.handle));
+                                pollableHandles.Add(EnsurePollable(SubscribeKindOutgoingDatagramStream, streams->outgoing.handle, ref streams->outgoing_pollable.handle));
+                                break;
                             }
-                            else
-                            {
-                                streams = &(socket->state.state.connected.streams);
-                            }
-                            pollableHandles.Add(EnsurePollable(SubscribeKindIncomingDatagramStream, streams->incoming.handle, ref streams->incoming_pollable.handle));
-                            pollableHandles.Add(EnsurePollable(SubscribeKindOutgoingDatagramStream, streams->outgoing.handle, ref streams->outgoing_pollable.handle));
-                            break;
-                        }
 
-                        default:
-                            throw new NotImplementedException("UDP" + socket->state.tag);
+                            default:
+                                throw new NotImplementedException("UDP" + socket->state.tag);
+                        }
                     }
                     break;
                 }

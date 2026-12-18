@@ -15,7 +15,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, EntryPoint = "CopyFileExW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool CopyFileExPrivate(
+        private static unsafe partial bool CopyFileExPrivate(
             string src,
             string dst,
             IntPtr progressRoutine,
@@ -33,7 +33,11 @@ internal static partial class Interop
         {
             src = PathInternal.EnsureExtendedPrefixIfNeeded(src);
             dst = PathInternal.EnsureExtendedPrefixIfNeeded(dst);
-            return CopyFileExPrivate(src, dst, progressRoutine, progressData, ref cancel, flags);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CopyFileExPrivate(src, dst, progressRoutine, progressData, ref cancel, flags);
+            }
         }
     }
 }

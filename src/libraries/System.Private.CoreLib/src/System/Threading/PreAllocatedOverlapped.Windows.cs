@@ -92,13 +92,17 @@ namespace System.Threading
         public static PreAllocatedOverlapped UnsafeCreate(IOCompletionCallback callback, object? state, object? pinData) =>
             new(callback, state, pinData, flowExecutionContext: false);
 
-        private unsafe PreAllocatedOverlapped(IOCompletionCallback callback, object? state, object? pinData, bool flowExecutionContext)
+        private PreAllocatedOverlapped(IOCompletionCallback callback, object? state, object? pinData, bool flowExecutionContext)
         {
             if (ThreadPool.UseWindowsThreadPool)
             {
                 ArgumentNullException.ThrowIfNull(callback);
 
-                _overlappedWindowsThreadPool = Win32ThreadPoolNativeOverlapped.Allocate(callback, state, pinData, this, flowExecutionContext);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _overlappedWindowsThreadPool = Win32ThreadPoolNativeOverlapped.Allocate(callback, state, pinData, this, flowExecutionContext);
+                }
             }
             else
             {

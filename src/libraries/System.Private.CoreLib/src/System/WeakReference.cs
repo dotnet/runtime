@@ -213,7 +213,11 @@ namespace System
                 }
 #endif
 
-                GCHandle.SetTarget(th, value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GCHandle.SetTarget(th, value);
+                }
 
                 // must keep the instance alive as long as we use the handle.
                 GC.KeepAlive(this);
@@ -235,7 +239,11 @@ namespace System
             nint handle = _taggedHandle & ~HandleTagBits;
             if (handle != 0)
             {
-                GCHandle.FreeHandle(handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GCHandle.FreeHandle(handle);
+                }
 
                 // keep the bit that indicates whether this reference was tracking resurrection, clear the rest.
                 _taggedHandle &= TracksResurrectionBit;

@@ -30,7 +30,7 @@ namespace System.Numerics
     [SuppressReadyToRunCanonicalRooting]
     [DebuggerDisplay("{DisplayString,nq}")]
     [DebuggerTypeProxy(typeof(VectorDebugView<>))]
-    public readonly unsafe struct Vector<T> : ISimdVector<Vector<T>, T>, IFormattable
+    public readonly struct Vector<T> : ISimdVector<Vector<T>, T>, IFormattable
     {
         // These fields exist to ensure the alignment is 8, rather than 1.
         internal readonly ulong _00;
@@ -751,7 +751,7 @@ namespace System.Numerics
         /// <param name="format">The format of individual elements.</param>
         /// <param name="formatProvider">The format provider to use when formatting elements.</param>
         /// <returns>The string representation.</returns>
-        public unsafe string ToString([StringSyntax(StringSyntaxAttribute.NumericFormat)] string? format, IFormatProvider? formatProvider)
+        public string ToString([StringSyntax(StringSyntaxAttribute.NumericFormat)] string? format, IFormatProvider? formatProvider)
         {
             ThrowHelper.ThrowForUnsupportedNumericsVectorBaseType<T>();
 
@@ -1064,15 +1064,36 @@ namespace System.Numerics
 
         /// <inheritdoc cref="ISimdVector{TSelf, T}.Load(T*)" />
         [Intrinsic]
-        static Vector<T> ISimdVector<Vector<T>, T>.Load(T* source) => Vector.Load(source);
+        static unsafe Vector<T> ISimdVector<Vector<T>, T>.Load(T* source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Vector.Load(source);
+            }
+        }
 
         /// <inheritdoc cref="ISimdVector{TSelf, T}.LoadAligned(T*)" />
         [Intrinsic]
-        static Vector<T> ISimdVector<Vector<T>, T>.LoadAligned(T* source) => Vector.LoadAligned(source);
+        static unsafe Vector<T> ISimdVector<Vector<T>, T>.LoadAligned(T* source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Vector.LoadAligned(source);
+            }
+        }
 
         /// <inheritdoc cref="ISimdVector{TSelf, T}.LoadAlignedNonTemporal(T*)" />
         [Intrinsic]
-        static Vector<T> ISimdVector<Vector<T>, T>.LoadAlignedNonTemporal(T* source) => Vector.LoadAlignedNonTemporal(source);
+        static unsafe Vector<T> ISimdVector<Vector<T>, T>.LoadAlignedNonTemporal(T* source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Vector.LoadAlignedNonTemporal(source);
+            }
+        }
 
         /// <inheritdoc cref="ISimdVector{TSelf, T}.LoadUnsafe(ref readonly T)" />
         [Intrinsic]
@@ -1172,15 +1193,36 @@ namespace System.Numerics
 
         /// <inheritdoc cref="ISimdVector{TSelf, T}.Store(TSelf, T*)" />
         [Intrinsic]
-        static void ISimdVector<Vector<T>, T>.Store(Vector<T> source, T* destination) => source.Store(destination);
+        static unsafe void ISimdVector<Vector<T>, T>.Store(Vector<T> source, T* destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                source.Store(destination);
+            }
+        }
 
         /// <inheritdoc cref="ISimdVector{TSelf, T}.StoreAligned(TSelf, T*)" />
         [Intrinsic]
-        static void ISimdVector<Vector<T>, T>.StoreAligned(Vector<T> source, T* destination) => source.StoreAligned(destination);
+        static unsafe void ISimdVector<Vector<T>, T>.StoreAligned(Vector<T> source, T* destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                source.StoreAligned(destination);
+            }
+        }
 
         /// <inheritdoc cref="ISimdVector{TSelf, T}.StoreAlignedNonTemporal(TSelf, T*)" />
         [Intrinsic]
-        static void ISimdVector<Vector<T>, T>.StoreAlignedNonTemporal(Vector<T> source, T* destination) => source.StoreAlignedNonTemporal(destination);
+        static unsafe void ISimdVector<Vector<T>, T>.StoreAlignedNonTemporal(Vector<T> source, T* destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                source.StoreAlignedNonTemporal(destination);
+            }
+        }
 
         /// <inheritdoc cref="ISimdVector{TSelf, T}.StoreUnsafe(TSelf, ref T)" />
         [Intrinsic]

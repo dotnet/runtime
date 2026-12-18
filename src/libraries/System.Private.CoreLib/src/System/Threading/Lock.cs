@@ -282,11 +282,19 @@ namespace System.Threading
         {
             try
             {
-                pLock->InitializeForMonitor(managedThreadId, recursionCount);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pLock->InitializeForMonitor(managedThreadId, recursionCount);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 #endif

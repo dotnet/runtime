@@ -7,27 +7,27 @@ namespace System.Runtime
 {
     internal class ThunksHeap
     {
-        public static unsafe ThunksHeap CreateThunksHeap()
+        public static ThunksHeap CreateThunksHeap()
         {
             throw new PlatformNotSupportedException(SR.PlatformNotSupported_DynamicEntrypoint);
         }
 
-        public unsafe IntPtr AllocateThunk()
+        public IntPtr AllocateThunk()
         {
             throw new PlatformNotSupportedException(SR.PlatformNotSupported_DynamicEntrypoint);
         }
 
-        public unsafe void FreeThunk(IntPtr thunkAddress)
+        public void FreeThunk(IntPtr thunkAddress)
         {
             throw new PlatformNotSupportedException(SR.PlatformNotSupported_DynamicEntrypoint);
         }
 
-        public unsafe bool TryGetThunkData(IntPtr thunkAddress, out IntPtr context, out IntPtr target)
+        public bool TryGetThunkData(IntPtr thunkAddress, out IntPtr context, out IntPtr target)
         {
             throw new PlatformNotSupportedException(SR.PlatformNotSupported_DynamicEntrypoint);
         }
 
-        public unsafe void SetThunkData(IntPtr thunkAddress, IntPtr context, IntPtr target)
+        public void SetThunkData(IntPtr thunkAddress, IntPtr context, IntPtr target)
         {
             throw new PlatformNotSupportedException(SR.PlatformNotSupported_DynamicEntrypoint);
         }

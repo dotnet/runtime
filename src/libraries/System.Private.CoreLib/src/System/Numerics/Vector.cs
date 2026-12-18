@@ -2207,7 +2207,14 @@ namespace System.Numerics
         /// <exception cref="NotSupportedException">The type of <paramref name="source" /> (<typeparamref name="T" />) is not supported.</exception>
         [Intrinsic]
         [CLSCompliant(false)]
-        public static unsafe Vector<T> Load<T>(T* source) => LoadUnsafe(ref *source);
+        public static unsafe Vector<T> Load<T>(T* source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadUnsafe(ref *source);
+            }
+        }
 
         /// <summary>Loads a vector from the given aligned source.</summary>
         /// <typeparam name="T">The type of the elements in the vector.</typeparam>
@@ -2226,7 +2233,11 @@ namespace System.Numerics
                 ThrowHelper.ThrowAccessViolationException();
             }
 
-            return *(Vector<T>*)source;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return *(Vector<T>*)source;
+            }
         }
 
         /// <summary>Loads a vector from the given aligned source.</summary>
@@ -2237,7 +2248,14 @@ namespace System.Numerics
         /// <exception cref="NotSupportedException">The type of <paramref name="source" /> (<typeparamref name="T" />) is not supported.</exception>
         [Intrinsic]
         [CLSCompliant(false)]
-        public static unsafe Vector<T> LoadAlignedNonTemporal<T>(T* source) => LoadAligned(source);
+        public static unsafe Vector<T> LoadAlignedNonTemporal<T>(T* source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadAligned(source);
+            }
+        }
 
         /// <summary>Loads a vector from the given source.</summary>
         /// <typeparam name="T">The type of the elements in the vector.</typeparam>
@@ -3261,7 +3279,14 @@ namespace System.Numerics
         /// <exception cref="NotSupportedException">The type of <paramref name="source" /> (<typeparamref name="T" />) is not supported.</exception>
         [Intrinsic]
         [CLSCompliant(false)]
-        public static unsafe void Store<T>(this Vector<T> source, T* destination) => source.StoreUnsafe(ref *destination);
+        public static unsafe void Store<T>(this Vector<T> source, T* destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                source.StoreUnsafe(ref *destination);
+            }
+        }
 
         /// <summary>Stores a vector at the given aligned destination.</summary>
         /// <typeparam name="T">The type of the elements in the vector.</typeparam>
@@ -3280,7 +3305,11 @@ namespace System.Numerics
                 ThrowHelper.ThrowAccessViolationException();
             }
 
-            *(Vector<T>*)destination = source;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *(Vector<T>*)destination = source;
+            }
         }
 
         /// <summary>Stores a vector at the given aligned destination.</summary>
@@ -3291,7 +3320,14 @@ namespace System.Numerics
         /// <exception cref="NotSupportedException">The type of <paramref name="source" /> (<typeparamref name="T" />) is not supported.</exception>
         [Intrinsic]
         [CLSCompliant(false)]
-        public static unsafe void StoreAlignedNonTemporal<T>(this Vector<T> source, T* destination) => source.StoreAligned(destination);
+        public static unsafe void StoreAlignedNonTemporal<T>(this Vector<T> source, T* destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                source.StoreAligned(destination);
+            }
+        }
 
         /// <summary>Stores a vector at the given destination.</summary>
         /// <typeparam name="T">The type of the elements in the vector.</typeparam>

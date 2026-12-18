@@ -192,19 +192,34 @@ namespace System.Threading
             }
         }
 
-        private static unsafe void RequestWorkerThread()
+        private static void RequestWorkerThread()
         {
             if (s_work == IntPtr.Zero)
             {
-                IntPtr work = Interop.Kernel32.CreateThreadpoolWork(&DispatchCallback, IntPtr.Zero, IntPtr.Zero);
+                IntPtr work;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    work = Interop.Kernel32.CreateThreadpoolWork(&DispatchCallback, IntPtr.Zero, IntPtr.Zero);
+                }
                 if (work == IntPtr.Zero)
                     throw new OutOfMemoryException();
 
                 if (Interlocked.CompareExchange(ref s_work, work, IntPtr.Zero) != IntPtr.Zero)
-                    Interop.Kernel32.CloseThreadpoolWork(work);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Kernel32.CloseThreadpoolWork(work);
+                    }
+                }
             }
 
-            Interop.Kernel32.SubmitThreadpoolWork(s_work);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Kernel32.SubmitThreadpoolWork(s_work);
+            }
         }
 
         internal static RegisteredWaitHandle RegisterWaitForSingleObject(
@@ -225,12 +240,22 @@ namespace System.Threading
             return registeredWaitHandle;
         }
 
-        private static unsafe void NativeOverlappedCallback(nint overlappedPtr)
+        private static void NativeOverlappedCallback(nint overlappedPtr)
         {
             if (NativeRuntimeEventSource.Log.IsEnabled())
-                NativeRuntimeEventSource.Log.ThreadPoolIODequeue((NativeOverlapped*)overlappedPtr);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeRuntimeEventSource.Log.ThreadPoolIODequeue((NativeOverlapped*)overlappedPtr);
+                }
+            }
 
-            IOCompletionCallbackHelper.PerformSingleIOCompletionCallback(0, 0, (NativeOverlapped*)overlappedPtr);
+            // SAFETY: To be audited
+            unsafe
+            {
+                IOCompletionCallbackHelper.PerformSingleIOCompletionCallback(0, 0, (NativeOverlapped*)overlappedPtr);
+            }
         }
 
         [SupportedOSPlatform("windows")]
@@ -242,10 +267,20 @@ namespace System.Threading
             }
 
             // OS doesn't signal handle, so do it here
-            overlapped->InternalLow = (IntPtr)0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                overlapped->InternalLow = (IntPtr)0;
+            }
 
             if (NativeRuntimeEventSource.Log.IsEnabled())
-                NativeRuntimeEventSource.Log.ThreadPoolIOEnqueue(overlapped);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeRuntimeEventSource.Log.ThreadPoolIOEnqueue(overlapped);
+                }
+            }
 
             // Both types of callbacks are executed on the same thread pool
             return ThreadPool.UnsafeQueueUserWorkItem(NativeOverlappedCallback, (nint)overlapped, preferLocal: false);

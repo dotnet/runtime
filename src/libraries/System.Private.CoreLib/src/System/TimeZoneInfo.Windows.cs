@@ -244,7 +244,13 @@ namespace System
             //
 
             // call kernel32!GetDynamicTimeZoneInformation...
-            uint result = Interop.Kernel32.GetDynamicTimeZoneInformation(out TIME_DYNAMIC_ZONE_INFORMATION dynamicTimeZoneInformation);
+            TIME_DYNAMIC_ZONE_INFORMATION dynamicTimeZoneInformation;
+            uint result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Kernel32.GetDynamicTimeZoneInformation(out dynamicTimeZoneInformation);
+            }
             if (result == Interop.Kernel32.TIME_ZONE_ID_INVALID)
             {
                 // return a dummy entry
@@ -596,7 +602,7 @@ namespace System
             return true;
         }
 
-        private static unsafe bool TryGetTimeZoneEntryFromRegistry(RegistryKey key, string name, out REG_TZI_FORMAT dtzi)
+        private static bool TryGetTimeZoneEntryFromRegistry(RegistryKey key, string name, out REG_TZI_FORMAT dtzi)
         {
             if (key.GetValue(name, null) is not byte[] regValue || regValue.Length != sizeof(REG_TZI_FORMAT))
             {
@@ -604,7 +610,13 @@ namespace System
                 return false;
             }
             fixed (byte* pBytes = &regValue[0])
-                dtzi = *(REG_TZI_FORMAT*)pBytes;
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dtzi = *(REG_TZI_FORMAT*)pBytes;
+                }
+            }
             return true;
         }
 
@@ -676,7 +688,7 @@ namespace System
         /// If a localized resource file exists, we LoadString resource with the id specified inside resource input
         /// string and and return it to our caller.
         /// </summary>
-        private static unsafe string GetLocalizedNameByMuiNativeResource(string resource)
+        private static string GetLocalizedNameByMuiNativeResource(string resource)
         {
             if (string.IsNullOrEmpty(resource) || Invariant || (GlobalizationMode.Invariant && GlobalizationMode.PredefinedCulturesOnly))
             {
@@ -741,23 +753,36 @@ namespace System
         /// "resource.dll" is a language-specific resource DLL.
         /// If the localized resource DLL exists, LoadString(resource) is returned.
         /// </summary>
-        private static unsafe string GetLocalizedNameByNativeResource(string filePath, int resource)
+        private static string GetLocalizedNameByNativeResource(string filePath, int resource)
         {
             Debug.Assert(!Invariant);
 
             IntPtr handle = IntPtr.Zero;
             try
             {
-                handle = Interop.Kernel32.LoadLibraryEx(filePath, IntPtr.Zero, Interop.Kernel32.LOAD_LIBRARY_AS_DATAFILE);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handle = Interop.Kernel32.LoadLibraryEx(filePath, IntPtr.Zero, Interop.Kernel32.LOAD_LIBRARY_AS_DATAFILE);
+                }
                 if (handle != IntPtr.Zero)
                 {
                     const int LoadStringMaxLength = 500;
                     char* localizedResource = stackalloc char[LoadStringMaxLength];
 
-                    int charsWritten = Interop.User32.LoadString(handle, (uint)resource, localizedResource, LoadStringMaxLength);
+                    int charsWritten;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        charsWritten = Interop.User32.LoadString(handle, (uint)resource, localizedResource, LoadStringMaxLength);
+                    }
                     if (charsWritten != 0)
                     {
-                        return new string(localizedResource, 0, charsWritten);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return new string(localizedResource, 0, charsWritten);
+                        }
                     }
                 }
             }
@@ -765,7 +790,11 @@ namespace System
             {
                 if (handle != IntPtr.Zero)
                 {
-                    Interop.Kernel32.FreeLibrary(handle);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Kernel32.FreeLibrary(handle);
+                    }
                 }
             }
 

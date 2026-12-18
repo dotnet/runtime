@@ -105,6 +105,7 @@ namespace System.Runtime.InteropServices
 
         private static void RegisterGCCallbacks()
         {
+            // SAFETY: To be audited
             unsafe
             {
                 delegate* unmanaged<int, void> gcStartCallback = &GCStartCollection;
@@ -150,7 +151,7 @@ namespace System.Runtime.InteropServices
         }
 
         // Used during GC callback
-        internal static unsafe void WalkExternalTrackerObjects()
+        internal static void WalkExternalTrackerObjects()
         {
             bool walkFailed = false;
 
@@ -184,13 +185,17 @@ namespace System.Runtime.InteropServices
             foreach (GCHandle weakNativeObjectWrapperHandle in s_referenceTrackerNativeObjectWrapperCache)
             {
                 ReferenceTrackerNativeObjectWrapper? nativeObjectWrapper = Unsafe.As<ReferenceTrackerNativeObjectWrapper>(weakNativeObjectWrapperHandle.Target);
-                if (nativeObjectWrapper != null &&
-                    nativeObjectWrapper.TrackerObject != IntPtr.Zero &&
-                    nativeObjectWrapper.ProxyHandle.TryGetTarget(out object? proxyTarget) &&
-                    !RuntimeImports.RhIsPromoted(proxyTarget))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // Notify the wrapper it was not promoted and is being collected.
-                    BeforeWrapperFinalized(nativeObjectWrapper.TrackerObject);
+                    if (nativeObjectWrapper != null &&
+                        nativeObjectWrapper.TrackerObject != IntPtr.Zero &&
+                        nativeObjectWrapper.ProxyHandle.TryGetTarget(out object? proxyTarget) &&
+                        !RuntimeImports.RhIsPromoted(proxyTarget))
+                    {
+                        // Notify the wrapper it was not promoted and is being collected.
+                        BeforeWrapperFinalized(nativeObjectWrapper.TrackerObject);
+                    }
                 }
             }
         }
@@ -198,7 +203,7 @@ namespace System.Runtime.InteropServices
 
     // Callback implementation of IFindReferenceTargetsCallback
     [EagerStaticClassConstruction]
-    internal static unsafe class FindReferenceTargetsCallback
+    internal static class FindReferenceTargetsCallback
     {
         // Define an on-stack compatible COM instance to avoid allocating
         // a temporary instance.
@@ -220,28 +225,37 @@ namespace System.Runtime.InteropServices
 #pragma warning restore CS3016
         private static unsafe int IFindReferenceTargetsCallback_QueryInterface(IntPtr pThis, Guid* guid, IntPtr* ppObject)
         {
-            if (*guid == IID_IFindReferenceTargetsCallback || *guid == IID_IUnknown)
+            // SAFETY: To be audited
+            unsafe
             {
-                *ppObject = pThis;
-                return HResults.S_OK;
-            }
-            else
-            {
-                return HResults.COR_E_INVALIDCAST;
+                if (*guid == IID_IFindReferenceTargetsCallback || *guid == IID_IUnknown)
+                {
+                    *ppObject = pThis;
+                    return HResults.S_OK;
+                }
+                else
+                {
+                    return HResults.COR_E_INVALIDCAST;
+                }
             }
         }
 
 #pragma warning disable CS3016
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvMemberFunction)])]
 #pragma warning restore CS3016
-        private static unsafe int IFindReferenceTargetsCallback_FoundTrackerTarget(IntPtr pThis, IntPtr referenceTrackerTarget)
+        private static int IFindReferenceTargetsCallback_FoundTrackerTarget(IntPtr pThis, IntPtr referenceTrackerTarget)
         {
             if (referenceTrackerTarget == IntPtr.Zero)
             {
                 return HResults.E_POINTER;
             }
 
-            _ = ((FindReferenceTargetsCallback.Instance*)pThis)->RootObject.TryGetTarget(out object? sourceObject);
+            object? sourceObject;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _ = ((FindReferenceTargetsCallback.Instance*)pThis)->RootObject.TryGetTarget(out sourceObject);
+            }
 
             // The callback is only ever set up with the handle of an RCW that was alive at the time, and
             // that RCW keeps its wrapper alive, so the handle is expected to still have its target here
@@ -263,10 +277,10 @@ namespace System.Runtime.InteropServices
 
         internal struct ReferenceTargetsVftbl
         {
-            public delegate* unmanaged[MemberFunction]<IntPtr, Guid*, IntPtr*, int> QueryInterface;
-            public delegate* unmanaged[MemberFunction]<IntPtr, uint> AddRef;
-            public delegate* unmanaged[MemberFunction]<IntPtr, uint> Release;
-            public delegate* unmanaged[MemberFunction]<IntPtr, IntPtr, int> FoundTrackerTarget;
+            public unsafe delegate* unmanaged[MemberFunction]<IntPtr, Guid*, IntPtr*, int> QueryInterface;
+            public unsafe delegate* unmanaged[MemberFunction]<IntPtr, uint> AddRef;
+            public unsafe delegate* unmanaged[MemberFunction]<IntPtr, uint> Release;
+            public unsafe delegate* unmanaged[MemberFunction]<IntPtr, IntPtr, int> FoundTrackerTarget;
         }
 
         [FixedAddressValueType]
@@ -277,18 +291,22 @@ namespace System.Runtime.InteropServices
         static FindReferenceTargetsCallback()
 #pragma warning restore CA1810 // Initialize reference type static fields inline
         {
-            ComWrappers.GetUntrackedIUnknownImpl(out Vftbl.AddRef, out Vftbl.Release);
-            Vftbl.QueryInterface = &IFindReferenceTargetsCallback_QueryInterface;
-            Vftbl.FoundTrackerTarget = &IFindReferenceTargetsCallback_FoundTrackerTarget;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ComWrappers.GetUntrackedIUnknownImpl(out Vftbl.AddRef, out Vftbl.Release);
+                Vftbl.QueryInterface = &IFindReferenceTargetsCallback_QueryInterface;
+                Vftbl.FoundTrackerTarget = &IFindReferenceTargetsCallback_FoundTrackerTarget;
+            }
         }
     }
 
     // This is used during a GC callback so it needs to be free of any managed allocations.
-    internal unsafe struct DependentHandleList
+    internal struct DependentHandleList
     {
         private int _freeIndex;                // The next available slot
         private int _capacity;                 // Total numbers of slots available in the list
-        private IntPtr* _pHandles;             // All handles
+        private unsafe IntPtr* _pHandles;             // All handles
         private int _shrinkHint;               // How many times we've consistently seen "hints" that a
                                                // shrink is needed
 
@@ -305,18 +323,35 @@ namespace System.Runtime.InteropServices
                     return false;
             }
 
-            IntPtr handle = _pHandles[_freeIndex];
+            IntPtr handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = _pHandles[_freeIndex];
+            }
             if (handle != default)
             {
-                GCHandle.SetTarget(handle, target);
-                DependentHandle.SetDependent(handle, dependent);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GCHandle.SetTarget(handle, target);
+                    DependentHandle.SetDependent(handle, dependent);
+                }
             }
             else
             {
-                _pHandles[_freeIndex] = DependentHandle.AllocNoThrow(target, dependent);
-                if (_pHandles[_freeIndex] == default)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return false;
+                    _pHandles[_freeIndex] = DependentHandle.AllocNoThrow(target, dependent);
+                }
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (_pHandles[_freeIndex] == default)
+                    {
+                        return false;
+                    }
                 }
             }
 
@@ -327,16 +362,20 @@ namespace System.Runtime.InteropServices
         public bool Reset()
         {
             // Allocation for the first time
-            if (_pHandles == null)
+            // SAFETY: To be audited
+            unsafe
             {
-                _capacity = DefaultCapacity;
+                if (_pHandles == null)
+                {
+                    _capacity = DefaultCapacity;
 #if TARGET_WINDOWS
-                _pHandles = (IntPtr*)Interop.Ucrtbase.calloc((nuint)_capacity, (nuint)sizeof(IntPtr));
+                    _pHandles = (IntPtr*)Interop.Ucrtbase.calloc((nuint)_capacity, (nuint)sizeof(IntPtr));
 #else
-                _pHandles = (IntPtr*)Interop.Sys.Calloc((nuint)_capacity, (nuint)sizeof(IntPtr));
+                    _pHandles = (IntPtr*)Interop.Sys.Calloc((nuint)_capacity, (nuint)sizeof(IntPtr));
 #endif
 
-                return _pHandles != null;
+                    return _pHandles != null;
+                }
             }
 
             // If we are not using half of the handles last time, it is a hint that probably we need to shrink
@@ -360,11 +399,20 @@ namespace System.Runtime.InteropServices
             // Clear all the handles that were used
             for (int index = 0; index < _freeIndex; index++)
             {
-                IntPtr handle = _pHandles[index];
+                IntPtr handle;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handle = _pHandles[index];
+                }
                 if (handle != default)
                 {
-                    GCHandle.SetTarget(handle, null);
-                    DependentHandle.SetDependent(handle, null);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        GCHandle.SetTarget(handle, null);
+                        DependentHandle.SetDependent(handle, null);
+                    }
                 }
             }
 
@@ -379,24 +427,42 @@ namespace System.Runtime.InteropServices
             // Free all handles that will go away
             for (int index = newCapacity; index < _capacity; index++)
             {
-                if (_pHandles[index] != default)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    GCHandle.FreeHandle(_pHandles[index]);
-                    // Assign them back to null in case the reallocation fails
-                    _pHandles[index] = default;
+                    if (_pHandles[index] != default)
+                    {
+                        GCHandle.FreeHandle(_pHandles[index]);
+                        // Assign them back to null in case the reallocation fails
+                        _pHandles[index] = default;
+                    }
                 }
             }
 
             // Shrink the size of the memory
 #if TARGET_WINDOWS
-            IntPtr* pNewHandles = (IntPtr*)Interop.Ucrtbase.realloc(_pHandles, (nuint)(newCapacity * sizeof(IntPtr)));
+            IntPtr* pNewHandles;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pNewHandles = (IntPtr*)Interop.Ucrtbase.realloc(_pHandles, (nuint)(newCapacity * sizeof(IntPtr)));
+            }
 #else
-            IntPtr* pNewHandles = (IntPtr*)Interop.Sys.Realloc(_pHandles, (nuint)(newCapacity * sizeof(IntPtr)));
+            IntPtr* pNewHandles;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pNewHandles = (IntPtr*)Interop.Sys.Realloc(_pHandles, (nuint)(newCapacity * sizeof(IntPtr)));
+            }
 #endif
             if (pNewHandles == null)
                 return false;
 
-            _pHandles = pNewHandles;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _pHandles = pNewHandles;
+            }
             _capacity = newCapacity;
 
             return true;
@@ -406,19 +472,37 @@ namespace System.Runtime.InteropServices
         {
             int newCapacity = _capacity * 2;
 #if TARGET_WINDOWS
-            IntPtr* pNewHandles = (IntPtr*)Interop.Ucrtbase.realloc(_pHandles, (nuint)(newCapacity * sizeof(IntPtr)));
+            IntPtr* pNewHandles;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pNewHandles = (IntPtr*)Interop.Ucrtbase.realloc(_pHandles, (nuint)(newCapacity * sizeof(IntPtr)));
+            }
 #else
-            IntPtr* pNewHandles = (IntPtr*)Interop.Sys.Realloc(_pHandles, (nuint)(newCapacity * sizeof(IntPtr)));
+            IntPtr* pNewHandles;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pNewHandles = (IntPtr*)Interop.Sys.Realloc(_pHandles, (nuint)(newCapacity * sizeof(IntPtr)));
+            }
 #endif
             if (pNewHandles == null)
                 return false;
 
             for (int index = _capacity; index < newCapacity; index++)
             {
-                pNewHandles[index] = default;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pNewHandles[index] = default;
+                }
             }
 
-            _pHandles = pNewHandles;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _pHandles = pNewHandles;
+            }
             _capacity = newCapacity;
 
             return true;

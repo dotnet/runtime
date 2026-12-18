@@ -40,7 +40,7 @@ namespace System.Runtime
         // Used by __Finalizer that is shared with Test.CoreLib
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = "RhIsPromoted")]
-        internal static extern bool RhIsPromoted(object obj);
+        internal static extern unsafe bool RhIsPromoted(object obj);
 
         [LibraryImport(RuntimeLibrary)]
         internal static unsafe partial void RhAllocateNewArray(MethodTable* pArrayEEType, uint numElements, uint flags, void* pResult);
@@ -69,11 +69,11 @@ namespace System.Runtime
 
         [RuntimeImport(EntryPoint = "RhpGetThunkDataBlockAddress")]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern IntPtr RhpGetThunkDataBlockAddress(IntPtr thunkStubAddress);
+        internal static extern unsafe IntPtr RhpGetThunkDataBlockAddress(IntPtr thunkStubAddress);
 
         [RuntimeImport(EntryPoint = "RhpGetThunkStubsBlockAddress")]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern IntPtr RhpGetThunkStubsBlockAddress(IntPtr thunkDataAddress);
+        internal static extern unsafe IntPtr RhpGetThunkStubsBlockAddress(IntPtr thunkDataAddress);
 
         // SAFETY: Returns a constant.
         [RuntimeImport(EntryPoint = "RhpGetThunkBlockSize")]
@@ -90,7 +90,7 @@ namespace System.Runtime
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = "RhTypeCast_CheckArrayStore")]
-        internal static extern void RhCheckArrayStore(object array, object? obj);
+        internal static extern unsafe void RhCheckArrayStore(object array, object? obj);
 
         //
         // calls to runtime for allocation
@@ -136,7 +136,7 @@ namespace System.Runtime
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = "RhpResolveInterfaceMethod")]
-        internal static extern IntPtr RhpResolveInterfaceMethod(object pObject, IntPtr pCell);
+        internal static extern unsafe IntPtr RhpResolveInterfaceMethod(object pObject, IntPtr pCell);
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = "RhResolveDispatchOnType")]
@@ -152,7 +152,7 @@ namespace System.Runtime
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = "RhpRegisterDispatchCache")]
-        internal static extern void RhpRegisterDispatchCache(ref byte cache);
+        internal static extern unsafe void RhpRegisterDispatchCache(ref byte cache);
 
         //
         // Support for GC and HandleTable callouts.
@@ -168,11 +168,11 @@ namespace System.Runtime
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = "RhRegisterGcCallout")]
-        internal static extern bool RhRegisterGcCallout(GcRestrictedCalloutKind eKind, IntPtr pCalloutMethod);
+        internal static extern unsafe bool RhRegisterGcCallout(GcRestrictedCalloutKind eKind, IntPtr pCalloutMethod);
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = "RhUnregisterGcCallout")]
-        internal static extern void RhUnregisterGcCallout(GcRestrictedCalloutKind eKind, IntPtr pCalloutMethod);
+        internal static extern unsafe void RhUnregisterGcCallout(GcRestrictedCalloutKind eKind, IntPtr pCalloutMethod);
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = "RhRegisterRefCountedHandleCallback")]
@@ -190,7 +190,7 @@ namespace System.Runtime
             "RhIUnknown_AddRef"
 #endif
         )]
-        internal static extern uint RhIUnknown_AddRef(nint pThis);
+        internal static extern unsafe uint RhIUnknown_AddRef(nint pThis);
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint =
@@ -200,12 +200,12 @@ namespace System.Runtime
             "RhUntracked_AddRefRelease"
 #endif
         )]
-        internal static extern uint RhUntracked_AddRefRelease(nint pThis);
+        internal static extern unsafe uint RhUntracked_AddRefRelease(nint pThis);
 
 #if FEATURE_OBJCMARSHAL
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = "RhRegisterObjectiveCMarshalBeginEndCallback")]
-        internal static extern bool RhRegisterObjectiveCMarshalBeginEndCallback(IntPtr pCalloutMethod);
+        internal static extern unsafe bool RhRegisterObjectiveCMarshalBeginEndCallback(IntPtr pCalloutMethod);
 #endif
 
         //
@@ -217,7 +217,11 @@ namespace System.Runtime
 
         internal static unsafe bool RhFindBlob(TypeManagerHandle typeManagerHandle, uint blobId, byte** ppbBlob, uint* pcbBlob)
         {
-            return RhFindBlob(ref typeManagerHandle, blobId, ppbBlob, pcbBlob);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RhFindBlob(ref typeManagerHandle, blobId, ppbBlob, pcbBlob);
+            }
         }
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
@@ -230,28 +234,32 @@ namespace System.Runtime
 
         [RuntimeImport(EntryPoint = "RhpGetModuleSection")]
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
-        private static extern IntPtr RhGetModuleSection(ref TypeManagerHandle module, ReadyToRunSectionType section, out int length);
+        private static extern unsafe IntPtr RhGetModuleSection(ref TypeManagerHandle module, ReadyToRunSectionType section, out int length);
 
         internal static IntPtr RhGetModuleSection(TypeManagerHandle module, ReadyToRunSectionType section, out int length)
         {
-            return RhGetModuleSection(ref module, section, out length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RhGetModuleSection(ref module, section, out length);
+            }
         }
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = "RhGetLoadedOSModules")]
-        internal static extern uint RhGetLoadedOSModules(IntPtr[] resultArray);
+        internal static extern unsafe uint RhGetLoadedOSModules(IntPtr[] resultArray);
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = "RhGetOSModuleFromPointer")]
-        internal static extern IntPtr RhGetOSModuleFromPointer(IntPtr pointerVal);
+        internal static extern unsafe IntPtr RhGetOSModuleFromPointer(IntPtr pointerVal);
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = "RhGetCodeTarget")]
-        public static extern IntPtr RhGetCodeTarget(IntPtr pCode);
+        public static extern unsafe IntPtr RhGetCodeTarget(IntPtr pCode);
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = "RhGetTargetOfUnboxingAndInstantiatingStub")]
-        public static extern IntPtr RhGetTargetOfUnboxingAndInstantiatingStub(IntPtr pCode);
+        public static extern unsafe IntPtr RhGetTargetOfUnboxingAndInstantiatingStub(IntPtr pCode);
 
         //
         // EH helpers
@@ -274,7 +282,7 @@ namespace System.Runtime
         // the passed-in buffer is too small.
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = "RhGetCurrentThreadStackTrace")]
-        internal static extern int RhGetCurrentThreadStackTrace(IntPtr[] outputBuffer);
+        internal static extern unsafe int RhGetCurrentThreadStackTrace(IntPtr[] outputBuffer);
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = "RhpGetCurrentExInfo")]
@@ -292,7 +300,7 @@ namespace System.Runtime
         //
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = "RhpLockCmpXchg32")]
-        internal static extern int InterlockedCompareExchange(ref int location1, int value, int comparand);
+        internal static extern unsafe int InterlockedCompareExchange(ref int location1, int value, int comparand);
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = "RhpLockCmpXchg32")]
@@ -300,15 +308,15 @@ namespace System.Runtime
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = "RhpLockCmpXchg64")]
-        internal static extern long InterlockedCompareExchange(ref long location1, long value, long comparand);
+        internal static extern unsafe long InterlockedCompareExchange(ref long location1, long value, long comparand);
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = "RhpCheckedLockCmpXchg")]
-        internal static extern object InterlockedCompareExchange(ref object? location1, object? value, object? comparand);
+        internal static extern unsafe object InterlockedCompareExchange(ref object? location1, object? value, object? comparand);
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = "RhpCheckedXchg")]
-        internal static extern object InterlockedExchange([NotNullIfNotNull(nameof(value))] ref object? location1, object? value);
+        internal static extern unsafe object InterlockedExchange([NotNullIfNotNull(nameof(value))] ref object? location1, object? value);
 
         // SAFETY: No memory access or side-effects.
         [MethodImplAttribute(MethodImplOptions.InternalCall)]

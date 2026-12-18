@@ -53,7 +53,11 @@ namespace System.Diagnostics
             }
             else
             {
-                Interop.Sys.SysLog(Interop.Sys.SysLogPriority.LOG_DEBUG, "%s", message);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.SysLog(Interop.Sys.SysLogPriority.LOG_DEBUG, "%s", message);
+                }
             }
         }
 
@@ -66,6 +70,7 @@ namespace System.Diagnostics
 
             const int BufferLength = 256;
 
+            // SAFETY: To be audited
             unsafe
             {
                 byte* buf = stackalloc byte[BufferLength];

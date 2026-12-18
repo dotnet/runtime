@@ -10,10 +10,10 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.OleAut32, StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial IntPtr SysAllocStringLen(IntPtr src, uint len);
+        internal static unsafe partial IntPtr SysAllocStringLen(IntPtr src, uint len);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.OleAut32, StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial IntPtr SysAllocStringLen(string src, uint len);
+        internal static unsafe partial IntPtr SysAllocStringLen(string src, uint len);
     }
 }

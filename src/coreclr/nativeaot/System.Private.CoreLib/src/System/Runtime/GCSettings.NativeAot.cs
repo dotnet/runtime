@@ -18,13 +18,13 @@ namespace System.Runtime
         private static extern safe GCLatencyMode GetGCLatencyMode();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern SetLatencyModeStatus SetGCLatencyMode(GCLatencyMode value);
+        private static extern unsafe SetLatencyModeStatus SetGCLatencyMode(GCLatencyMode value);
 
         // SAFETY: Reads GC settings.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe GCLargeObjectHeapCompactionMode GetLOHCompactionMode();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern void SetLOHCompactionMode(GCLargeObjectHeapCompactionMode value);
+        private static extern unsafe void SetLOHCompactionMode(GCLargeObjectHeapCompactionMode value);
     }
 }

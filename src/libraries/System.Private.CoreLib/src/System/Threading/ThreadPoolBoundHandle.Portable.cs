@@ -24,7 +24,11 @@ namespace System.Threading
 
             ThreadPoolBoundHandleOverlapped overlapped = new ThreadPoolBoundHandleOverlapped(callback, state, pinData, preAllocated: null, flowExecutionContext);
             overlapped._boundHandle = this;
-            return overlapped._nativeOverlapped;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return overlapped._nativeOverlapped;
+            }
         }
 
         private unsafe NativeOverlapped* AllocateNativeOverlappedPortableCore(PreAllocatedOverlapped preAllocated)
@@ -42,7 +46,11 @@ namespace System.Threading
 
                 overlapped._boundHandle = this;
 
-                return overlapped._nativeOverlapped;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return overlapped._nativeOverlapped;
+                }
             }
             catch
             {
@@ -57,7 +65,12 @@ namespace System.Threading
 
             // Note: we explicitly allow FreeNativeOverlapped calls after the ThreadPoolBoundHandle has been Disposed.
 
-            ThreadPoolBoundHandleOverlapped wrapper = GetOverlappedWrapper(overlapped);
+            ThreadPoolBoundHandleOverlapped wrapper;
+            // SAFETY: To be audited
+            unsafe
+            {
+                wrapper = GetOverlappedWrapper(overlapped);
+            }
 
             if (wrapper._boundHandle != this)
                 throw new ArgumentException(SR.Argument_NativeOverlappedWrongBoundHandle, nameof(overlapped));
@@ -65,14 +78,25 @@ namespace System.Threading
             if (wrapper._preAllocated != null)
                 wrapper._preAllocated.Release();
             else
-                Overlapped.Free(overlapped);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Overlapped.Free(overlapped);
+                }
+            }
         }
 
         private static unsafe object? GetNativeOverlappedStatePortableCore(NativeOverlapped* overlapped)
         {
             ArgumentNullException.ThrowIfNull(overlapped);
 
-            ThreadPoolBoundHandleOverlapped wrapper = GetOverlappedWrapper(overlapped);
+            ThreadPoolBoundHandleOverlapped wrapper;
+            // SAFETY: To be audited
+            unsafe
+            {
+                wrapper = GetOverlappedWrapper(overlapped);
+            }
             Debug.Assert(wrapper._boundHandle != null);
             return wrapper._userState;
         }
@@ -82,7 +106,11 @@ namespace System.Threading
             ThreadPoolBoundHandleOverlapped wrapper;
             try
             {
-                wrapper = (ThreadPoolBoundHandleOverlapped)Overlapped.Unpack(overlapped);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wrapper = (ThreadPoolBoundHandleOverlapped)Overlapped.Unpack(overlapped);
+                }
             }
             catch (NullReferenceException ex)
             {

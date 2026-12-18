@@ -14,28 +14,44 @@ namespace System.Threading
     /// A compare-and-wait synchronization primitive.
     /// Provides simple functionality to block and wake threads.
     /// </summary>
-    internal static unsafe class LowLevelFutex
+    internal static class LowLevelFutex
     {
-        internal static void WaitOnAddress(int* address, int comparand)
+        internal static unsafe void WaitOnAddress(int* address, int comparand)
         {
-            Interop.Sys.LowLevelFutex_WaitOnAddress(address, comparand);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.LowLevelFutex_WaitOnAddress(address, comparand);
+            }
         }
 
-        internal static bool WaitOnAddressTimeout(int* address, int comparand, int milliseconds)
+        internal static unsafe bool WaitOnAddressTimeout(int* address, int comparand, int milliseconds)
         {
             Debug.Assert(milliseconds >= -1);
             if (milliseconds == -1)
             {
-                WaitOnAddress(address, comparand);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    WaitOnAddress(address, comparand);
+                }
                 return true;
             }
 
-            return Interop.Sys.LowLevelFutex_WaitOnAddressTimeout(address, comparand, milliseconds);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Sys.LowLevelFutex_WaitOnAddressTimeout(address, comparand, milliseconds);
+            }
         }
 
-        internal static void WakeByAddressSingle(int* address)
+        internal static unsafe void WakeByAddressSingle(int* address)
         {
-            Interop.Sys.LowLevelFutex_WakeByAddressSingle(address);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.LowLevelFutex_WakeByAddressSingle(address);
+            }
         }
     }
 }

@@ -33,7 +33,7 @@ namespace System
             }
 
             /// <summary>Create a copy of <see cref="Values"/>.</summary>
-            public unsafe TResult[] CloneValues<TResult>() where TResult : struct
+            public TResult[] CloneValues<TResult>() where TResult : struct
             {
                 Debug.Assert(sizeof(TStorage) == sizeof(TResult));
                 return MemoryMarshal.Cast<TStorage, TResult>(Values).ToArray();

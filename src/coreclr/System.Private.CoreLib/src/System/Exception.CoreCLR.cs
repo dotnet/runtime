@@ -46,18 +46,22 @@ namespace System
 
         private IDictionary CreateDataContainer()
         {
-            if (IsImmutableException(this))
-                return new EmptyReadOnlyDictionaryInternal();
-            else
-                return new ListDictionaryInternal();
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (IsImmutableException(this))
+                    return new EmptyReadOnlyDictionaryInternal();
+                else
+                    return new ListDictionaryInternal();
+            }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool IsImmutableException(Exception e);
+        private static extern unsafe bool IsImmutableException(Exception e);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ExceptionNative_GetMethodFromStackTrace")]
-        private static partial void GetMethodFromStackTrace(ObjectHandleOnStack stackTrace, ObjectHandleOnStack method);
+        private static unsafe partial void GetMethodFromStackTrace(ObjectHandleOnStack stackTrace, ObjectHandleOnStack method);
 
         private MethodBase? GetExceptionMethodFromStackTrace()
         {
@@ -68,7 +72,11 @@ namespace System
             }
 
             IRuntimeMethodInfo? methodInfo = null;
-            GetMethodFromStackTrace(ObjectHandleOnStack.Create(ref stackTraceLocal), ObjectHandleOnStack.Create(ref methodInfo));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetMethodFromStackTrace(ObjectHandleOnStack.Create(ref stackTraceLocal), ObjectHandleOnStack.Create(ref methodInfo));
+            }
             Debug.Assert(methodInfo != null);
 
             return RuntimeType.GetMethodBase(methodInfo);
@@ -120,16 +128,24 @@ namespace System
         {
             try
             {
-                pException->InternalPreserveStackTrace();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pException->InternalPreserveStackTrace();
+                }
             }
             catch (Exception ex)
             {
-                *pOutException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pOutException = ex;
+                }
             }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern void PrepareForForeignExceptionRaise();
+        private static extern unsafe void PrepareForForeignExceptionRaise();
 
         // SAFETY: Reads a global counter.
         [MethodImpl(MethodImplOptions.InternalCall)]
@@ -140,24 +156,28 @@ namespace System
         internal void RestoreDispatchState(in DispatchState dispatchState)
         {
             // Restore only for non-preallocated exceptions
-            if (!IsImmutableException(this))
+            // SAFETY: To be audited
+            unsafe
             {
-                // When restoring back the fields, we again create a copy and set reference to them
-                // in the exception object. This will ensure that when this exception is thrown and these
-                // fields are modified, then EDI's references remain intact.
-                //
+                if (!IsImmutableException(this))
+                {
+                    // When restoring back the fields, we again create a copy and set reference to them
+                    // in the exception object. This will ensure that when this exception is thrown and these
+                    // fields are modified, then EDI's references remain intact.
+                    //
 
-                // Watson buckets and remoteStackTraceString fields are captured and restored without any locks. It is possible for them to
-                // get out of sync without violating overall integrity of the system.
-                _watsonBuckets = dispatchState.WatsonBuckets;
-                _ipForWatsonBuckets = dispatchState.IpForWatsonBuckets;
-                _remoteStackTraceString = dispatchState.RemoteStackTrace;
-                _stackTrace = dispatchState.StackTrace;
-                _stackTraceString = null;
+                    // Watson buckets and remoteStackTraceString fields are captured and restored without any locks. It is possible for them to
+                    // get out of sync without violating overall integrity of the system.
+                    _watsonBuckets = dispatchState.WatsonBuckets;
+                    _ipForWatsonBuckets = dispatchState.IpForWatsonBuckets;
+                    _remoteStackTraceString = dispatchState.RemoteStackTrace;
+                    _stackTrace = dispatchState.StackTrace;
+                    _stackTraceString = null;
 
-                // Marks the TES state to indicate we have restored foreign exception
-                // dispatch information.
-                PrepareForForeignExceptionRaise();
+                    // Marks the TES state to indicate we have restored foreign exception
+                    // dispatch information.
+                    PrepareForForeignExceptionRaise();
+                }
             }
         }
 
@@ -211,13 +231,17 @@ namespace System
         internal static string GetMessageFromNativeResources(ExceptionMessageKind kind)
         {
             string? retMesg = null;
-            GetMessageFromNativeResources(kind, new StringHandleOnStack(ref retMesg));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetMessageFromNativeResources(kind, new StringHandleOnStack(ref retMesg));
+            }
             return retMesg!;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ExceptionNative_GetMessageFromNativeResources")]
-        private static partial void GetMessageFromNativeResources(ExceptionMessageKind kind, StringHandleOnStack retMesg);
+        private static unsafe partial void GetMessageFromNativeResources(ExceptionMessageKind kind, StringHandleOnStack retMesg);
 
         internal readonly struct DispatchState
         {
@@ -241,13 +265,17 @@ namespace System
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ExceptionNative_GetFrozenStackTrace")]
-        private static partial void GetFrozenStackTrace(ObjectHandleOnStack exception, ObjectHandleOnStack stackTrace);
+        private static unsafe partial void GetFrozenStackTrace(ObjectHandleOnStack exception, ObjectHandleOnStack stackTrace);
 
         internal DispatchState CaptureDispatchState()
         {
             Exception _this = this;
             object? stackTrace = null;
-            GetFrozenStackTrace(ObjectHandleOnStack.Create(ref _this), ObjectHandleOnStack.Create(ref stackTrace));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetFrozenStackTrace(ObjectHandleOnStack.Create(ref _this), ObjectHandleOnStack.Create(ref stackTrace));
+            }
 
             return new DispatchState(stackTrace,
                 _remoteStackTraceString, _ipForWatsonBuckets, _watsonBuckets);
@@ -260,9 +288,13 @@ namespace System
         {
             // If this is a preallocated singleton exception, silently skip the operation,
             // regardless of the value of throwIfHasExistingStack.
-            if (IsImmutableException(this))
+            // SAFETY: To be audited
+            unsafe
             {
-                return false;
+                if (IsImmutableException(this))
+                {
+                    return false;
+                }
             }
 
             // Check to see if the exception already has a stack set in it.
@@ -279,11 +311,19 @@ namespace System
         {
             try
             {
-                *pResult = new System.Runtime.CompilerServices.RuntimeWrappedException(*pThrownObject);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = new System.Runtime.CompilerServices.RuntimeWrappedException(*pThrownObject);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -292,13 +332,21 @@ namespace System
         {
             try
             {
-                string? typeName = pTypeName is not null ? new string(pTypeName) : null;
-                Exception? innerException = pInnerException is not null ? *pInnerException : null;
-                *pResult = new TypeInitializationException(typeName, innerException);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    string? typeName = pTypeName is not null ? new string(pTypeName) : null;
+                    Exception? innerException = pInnerException is not null ? *pInnerException : null;
+                    *pResult = new TypeInitializationException(typeName, innerException);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -309,16 +357,31 @@ namespace System
         {
             try
             {
-                string message = obj->Message;
+                string message;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    message = obj->Message;
+                }
                 if (string.IsNullOrEmpty(message))
-                    message = obj->GetClassName();
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        message = obj->GetClassName();
+                    }
+                }
 
                 // Allocate the description BSTR.
                 return Marshal.StringToBSTR(message);
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
                 return IntPtr.Zero;
             }
         }
@@ -329,13 +392,22 @@ namespace System
         {
             try
             {
-                string? source = obj->Source;
+                string? source;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    source = obj->Source;
+                }
 
                 return Marshal.StringToBSTR(source);
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
                 return IntPtr.Zero;
             }
         }
@@ -370,16 +442,28 @@ namespace System
         [UnmanagedCallersOnly]
         internal static unsafe void GetHelpContextBstr(Exception* obj, IntPtr* bstr, uint* helpContext, Exception* pException)
         {
-            *bstr = IntPtr.Zero;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *bstr = IntPtr.Zero;
+            }
             try
             {
-                string? helpFile = obj->GetHelpContext(out *helpContext);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    string? helpFile = obj->GetHelpContext(out *helpContext);
 
-                *bstr = Marshal.StringToBSTR(helpFile);
+                    *bstr = Marshal.StringToBSTR(helpFile);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 #endif
@@ -389,12 +473,20 @@ namespace System
         {
             try
             {
-                Exception? inner = pInnerException is not null ? *pInnerException : null;
-                *pResult = new System.Reflection.TargetInvocationException(inner);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Exception? inner = pInnerException is not null ? *pInnerException : null;
+                    *pResult = new System.Reflection.TargetInvocationException(inner);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -411,20 +503,28 @@ namespace System
         {
             try
             {
-                string? message = pResourceName is not null ? SR.GetResourceString(new string(pResourceName)) : null;
-                string? paramName = pParamName is not null ? new string(pParamName) : null;
-
-                Debug.Assert(Enum.IsDefined(kind));
-                *pThrowable = kind switch
+                // SAFETY: To be audited
+                unsafe
                 {
-                    ArgumentExceptionKind.ArgumentNull => new ArgumentNullException(paramName, message),
-                    ArgumentExceptionKind.ArgumentOutOfRange => new ArgumentOutOfRangeException(paramName, message),
-                    _ /* ArgumentExceptionKind.Argument */ => new ArgumentException(message, paramName)
-                };
+                    string? message = pResourceName is not null ? SR.GetResourceString(new string(pResourceName)) : null;
+                    string? paramName = pParamName is not null ? new string(pParamName) : null;
+
+                    Debug.Assert(Enum.IsDefined(kind));
+                    *pThrowable = kind switch
+                    {
+                        ArgumentExceptionKind.ArgumentNull => new ArgumentNullException(paramName, message),
+                        ArgumentExceptionKind.ArgumentOutOfRange => new ArgumentOutOfRangeException(paramName, message),
+                        _ /* ArgumentExceptionKind.Argument */ => new ArgumentException(message, paramName)
+                    };
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
     }

@@ -179,10 +179,18 @@ namespace System.Buffers
                     return false;
                 }
 
-                bitmapLocal[c & 0xF] |= (byte)(1 << (c >> 4));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    bitmapLocal[c & 0xF] |= (byte)(1 << (c >> 4));
+                }
             }
 
-            needleContainsZero = (bitmap[0] & 1) != 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                needleContainsZero = (bitmap[0] & 1) != 0;
+            }
             return true;
         }
 
@@ -203,7 +211,7 @@ namespace System.Buffers
             TryLastIndexOfAny<Negate>(ref Unsafe.As<char, short>(ref searchSpace), searchSpaceLength, asciiValues, out index);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static unsafe bool TryIndexOfAny<TNegator>(ref short searchSpace, int searchSpaceLength, ReadOnlySpan<char> asciiValues, out int index)
+        private static bool TryIndexOfAny<TNegator>(ref short searchSpace, int searchSpaceLength, ReadOnlySpan<char> asciiValues, out int index)
             where TNegator : struct, INegator
         {
             Debug.Assert(searchSpaceLength >= Vector128<short>.Count);
@@ -212,16 +220,20 @@ namespace System.Buffers
             {
                 AsciiState state = default;
 
-                if (TryComputeBitmap(asciiValues, (byte*)&state.Bitmap._lower, out bool needleContainsZero))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // Only initializing the bitmap here is okay as we can only get here if the search space is long enough
-                    // and we support vectorization, so the IndexOfAnyVectorized implementation will never touch state.Lookup.
-                    state.Bitmap = Vector256.Create(state.Bitmap.GetLower());
+                    if (TryComputeBitmap(asciiValues, (byte*)&state.Bitmap._lower, out bool needleContainsZero))
+                    {
+                        // Only initializing the bitmap here is okay as we can only get here if the search space is long enough
+                        // and we support vectorization, so the IndexOfAnyVectorized implementation will never touch state.Lookup.
+                        state.Bitmap = Vector256.Create(state.Bitmap.GetLower());
 
-                    index = (Ssse3.IsSupported || PackedSimd.IsSupported) && needleContainsZero
-                        ? IndexOfAny<TNegator, Ssse3AndWasmHandleZeroInNeedle, SearchValues.FalseConst>(ref searchSpace, searchSpaceLength, ref state)
-                        : IndexOfAny<TNegator, Default, SearchValues.FalseConst>(ref searchSpace, searchSpaceLength, ref state);
-                    return true;
+                        index = (Ssse3.IsSupported || PackedSimd.IsSupported) && needleContainsZero
+                            ? IndexOfAny<TNegator, Ssse3AndWasmHandleZeroInNeedle, SearchValues.FalseConst>(ref searchSpace, searchSpaceLength, ref state)
+                            : IndexOfAny<TNegator, Default, SearchValues.FalseConst>(ref searchSpace, searchSpaceLength, ref state);
+                        return true;
+                    }
                 }
             }
 
@@ -230,7 +242,7 @@ namespace System.Buffers
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static unsafe bool TryLastIndexOfAny<TNegator>(ref short searchSpace, int searchSpaceLength, ReadOnlySpan<char> asciiValues, out int index)
+        private static bool TryLastIndexOfAny<TNegator>(ref short searchSpace, int searchSpaceLength, ReadOnlySpan<char> asciiValues, out int index)
             where TNegator : struct, INegator
         {
             Debug.Assert(searchSpaceLength >= Vector128<short>.Count);
@@ -239,16 +251,20 @@ namespace System.Buffers
             {
                 AsciiState state = default;
 
-                if (TryComputeBitmap(asciiValues, (byte*)&state.Bitmap._lower, out bool needleContainsZero))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // Only initializing the bitmap here is okay as we can only get here if the search space is long enough
-                    // and we support vectorization, so the LastIndexOfAnyVectorized implementation will never touch state.Lookup.
-                    state.Bitmap = Vector256.Create(state.Bitmap.GetLower());
+                    if (TryComputeBitmap(asciiValues, (byte*)&state.Bitmap._lower, out bool needleContainsZero))
+                    {
+                        // Only initializing the bitmap here is okay as we can only get here if the search space is long enough
+                        // and we support vectorization, so the LastIndexOfAnyVectorized implementation will never touch state.Lookup.
+                        state.Bitmap = Vector256.Create(state.Bitmap.GetLower());
 
-                    index = (Ssse3.IsSupported || PackedSimd.IsSupported) && needleContainsZero
-                        ? LastIndexOfAny<TNegator, Ssse3AndWasmHandleZeroInNeedle, SearchValues.FalseConst>(ref searchSpace, searchSpaceLength, ref state)
-                        : LastIndexOfAny<TNegator, Default, SearchValues.FalseConst>(ref searchSpace, searchSpaceLength, ref state);
-                    return true;
+                        index = (Ssse3.IsSupported || PackedSimd.IsSupported) && needleContainsZero
+                            ? LastIndexOfAny<TNegator, Ssse3AndWasmHandleZeroInNeedle, SearchValues.FalseConst>(ref searchSpace, searchSpaceLength, ref state)
+                            : LastIndexOfAny<TNegator, Default, SearchValues.FalseConst>(ref searchSpace, searchSpaceLength, ref state);
+                        return true;
+                    }
                 }
             }
 
@@ -1247,7 +1263,7 @@ namespace System.Buffers
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static unsafe int ComputeLastIndex<T, TNegator>(ref T searchSpace, ref T current, Vector128<byte> result)
+        private static int ComputeLastIndex<T, TNegator>(ref T searchSpace, ref T current, Vector128<byte> result)
             where TNegator : struct, INegator
         {
             int offsetInVector = TNegator.IndexOfLastMatch(result);
@@ -1255,7 +1271,7 @@ namespace System.Buffers
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static unsafe int ComputeLastIndexOverlapped<T, TNegator>(ref T searchSpace, ref T secondVector, Vector128<byte> result)
+        private static int ComputeLastIndexOverlapped<T, TNegator>(ref T searchSpace, ref T secondVector, Vector128<byte> result)
             where TNegator : struct, INegator
         {
             int offsetInVector = TNegator.IndexOfLastMatch(result);
@@ -1271,7 +1287,7 @@ namespace System.Buffers
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         [CompExactlyDependsOn(typeof(Avx2))]
-        private static unsafe int ComputeLastIndex<T, TNegator>(ref T searchSpace, ref T current, Vector256<byte> result)
+        private static int ComputeLastIndex<T, TNegator>(ref T searchSpace, ref T current, Vector256<byte> result)
             where TNegator : struct, INegator
         {
             if (typeof(T) == typeof(short))
@@ -1285,7 +1301,7 @@ namespace System.Buffers
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         [CompExactlyDependsOn(typeof(Avx2))]
-        private static unsafe int ComputeLastIndexOverlapped<T, TNegator>(ref T searchSpace, ref T secondVector, Vector256<byte> result)
+        private static int ComputeLastIndexOverlapped<T, TNegator>(ref T searchSpace, ref T secondVector, Vector256<byte> result)
             where TNegator : struct, INegator
         {
             if (typeof(T) == typeof(short))
@@ -1476,7 +1492,7 @@ namespace System.Buffers
             public static bool FirstIndexOverlapped<TNegator>(ref T searchSpace, ref T current0, ref T current1, Vector256<byte> result) where TNegator : struct, INegator => true;
         }
 
-        private readonly unsafe struct IndexOfAnyResultMapper<T> : IResultMapper<T, int>
+        private readonly struct IndexOfAnyResultMapper<T> : IResultMapper<T, int>
         {
             public static int NotFound => -1;
 

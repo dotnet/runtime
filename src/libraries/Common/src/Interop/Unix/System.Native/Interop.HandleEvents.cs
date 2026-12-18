@@ -31,7 +31,7 @@ internal static partial class Interop
         internal static unsafe partial Error CreateHandleEventPort(IntPtr* port);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_CloseHandleEventPort")]
-        internal static partial Error CloseHandleEventPort(IntPtr port);
+        internal static unsafe partial Error CloseHandleEventPort(IntPtr port);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_CreateHandleEventBuffer")]
         internal static unsafe partial Error CreateHandleEventBuffer(int count, HandleEvent** buffer);
@@ -40,10 +40,10 @@ internal static partial class Interop
         internal static unsafe partial Error FreeHandleEventBuffer(HandleEvent* buffer);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_TryChangeHandleEventRegistration")]
-        internal static partial Error TryChangeHandleEventRegistration(IntPtr port, SafeHandle socket, HandleEvents currentEvents, HandleEvents newEvents, IntPtr data);
+        internal static unsafe partial Error TryChangeHandleEventRegistration(IntPtr port, SafeHandle socket, HandleEvents currentEvents, HandleEvents newEvents, IntPtr data);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_TryChangeHandleEventRegistration")]
-        internal static partial Error TryChangeHandleEventRegistration(IntPtr port, IntPtr socket, HandleEvents currentEvents, HandleEvents newEvents, IntPtr data);
+        internal static unsafe partial Error TryChangeHandleEventRegistration(IntPtr port, IntPtr socket, HandleEvents currentEvents, HandleEvents newEvents, IntPtr data);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_WaitForHandleEvents")]
         internal static unsafe partial Error WaitForHandleEvents(IntPtr port, HandleEvent* buffer, int* count);

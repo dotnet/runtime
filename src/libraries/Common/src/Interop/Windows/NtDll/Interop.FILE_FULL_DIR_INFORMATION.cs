@@ -64,7 +64,12 @@ internal static partial class Interop
                 if (info == null)
                     return null;
 
-                uint nextOffset = (*info).NextEntryOffset;
+                uint nextOffset;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    nextOffset = (*info).NextEntryOffset;
+                }
                 if (nextOffset == 0)
                     return null;
 

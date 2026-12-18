@@ -31,7 +31,7 @@ namespace System.IO
             }
         }
 
-        private static unsafe void ThrowExceptionEncryptDecryptFail(string fullPath)
+        private static void ThrowExceptionEncryptDecryptFail(string fullPath)
         {
             int errorCode = Marshal.GetLastPInvokeError();
             if (errorCode == Interop.Errors.ERROR_ACCESS_DENIED)
@@ -41,10 +41,15 @@ namespace System.IO
 
                 using (DisableMediaInsertionPrompt.Create())
                 {
-                    if (!Interop.Kernel32.GetVolumeInformation(name, null, 0, null, null, out int fileSystemFlags, null, 0))
+                    int fileSystemFlags;
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        errorCode = Marshal.GetLastPInvokeError();
-                        throw Win32Marshal.GetExceptionForWin32Error(errorCode, name);
+                        if (!Interop.Kernel32.GetVolumeInformation(name, null, 0, null, null, out fileSystemFlags, null, 0))
+                        {
+                            errorCode = Marshal.GetLastPInvokeError();
+                            throw Win32Marshal.GetExceptionForWin32Error(errorCode, name);
+                        }
                     }
 
                     if ((fileSystemFlags & Interop.Kernel32.FILE_SUPPORTS_ENCRYPTION) == 0)
@@ -152,11 +157,16 @@ namespace System.IO
 
         private static int FillAttributeInfo(SafeFileHandle fileHandle, ref Interop.Kernel32.WIN32_FILE_ATTRIBUTE_DATA data)
         {
-            if (!Interop.Kernel32.GetFileInformationByHandle(
-                fileHandle,
-                out Interop.Kernel32.BY_HANDLE_FILE_INFORMATION fileInformationData))
+            Interop.Kernel32.BY_HANDLE_FILE_INFORMATION fileInformationData;
+            // SAFETY: To be audited
+            unsafe
             {
-                return Marshal.GetLastPInvokeError();
+                if (!Interop.Kernel32.GetFileInformationByHandle(
+                    fileHandle,
+                    out fileInformationData))
+                {
+                    return Marshal.GetLastPInvokeError();
+                }
             }
 
             PopulateAttributeData(ref data, fileInformationData);
@@ -314,88 +324,92 @@ namespace System.IO
                 if (handle.IsInvalid)
                     throw Win32Marshal.GetExceptionForLastWin32Error(fullPath);
 
-                do
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if ((findData.dwFileAttributes & Interop.Kernel32.FileAttributes.FILE_ATTRIBUTE_DIRECTORY) == 0)
+                    do
                     {
-                        // File
-                        string fileName = findData.cFileName.GetStringFromFixedBuffer();
-                        if (!Interop.Kernel32.DeleteFile(Path.Combine(fullPath, fileName)) && exception == null)
+                        if ((findData.dwFileAttributes & Interop.Kernel32.FileAttributes.FILE_ATTRIBUTE_DIRECTORY) == 0)
                         {
-                            errorCode = Marshal.GetLastPInvokeError();
-
-                            // We don't care if something else deleted the file first
-                            if (errorCode != Interop.Errors.ERROR_FILE_NOT_FOUND)
+                            // File
+                            string fileName = findData.cFileName.GetStringFromFixedBuffer();
+                            if (!Interop.Kernel32.DeleteFile(Path.Combine(fullPath, fileName)) && exception == null)
                             {
-                                exception = Win32Marshal.GetExceptionForWin32Error(errorCode, fileName);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        // Directory, skip ".", "..".
-                        if (findData.cFileName.FixedBufferEqualsString(".") || findData.cFileName.FixedBufferEqualsString(".."))
-                            continue;
+                                errorCode = Marshal.GetLastPInvokeError();
 
-                        string fileName = findData.cFileName.GetStringFromFixedBuffer();
-
-                        if (!IsNameSurrogateReparsePoint(ref findData))
-                        {
-                            // Not a reparse point, or the reparse point isn't a name surrogate, recurse.
-                            try
-                            {
-                                RemoveDirectoryRecursive(
-                                    Path.Combine(fullPath, fileName),
-                                    findData: ref findData,
-                                    topLevel: false);
-                            }
-                            catch (Exception e)
-                            {
-                                exception ??= e;
+                                // We don't care if something else deleted the file first
+                                if (errorCode != Interop.Errors.ERROR_FILE_NOT_FOUND)
+                                {
+                                    exception = Win32Marshal.GetExceptionForWin32Error(errorCode, fileName);
+                                }
                             }
                         }
                         else
                         {
-                            // Name surrogate reparse point, don't recurse, simply remove the directory.
-                            // If a volume mount point, we have to delete the mount point first.
-                            // Note that IO_REPARSE_TAG_MOUNT_POINT is used for both volume mount points
-                            // and directory junctions. DeleteVolumeMountPoint only works for volume mount
-                            // points; for directory junctions, RemoveDirectory handles removal directly.
-                            Exception? mountPointException = null;
-                            if (findData.dwReserved0 == Interop.Kernel32.IOReparseOptions.IO_REPARSE_TAG_MOUNT_POINT)
+                            // Directory, skip ".", "..".
+                            if (findData.cFileName.FixedBufferEqualsString(".") || findData.cFileName.FixedBufferEqualsString(".."))
+                                continue;
+
+                            string fileName = findData.cFileName.GetStringFromFixedBuffer();
+
+                            if (!IsNameSurrogateReparsePoint(ref findData))
                             {
-                                // Mount point. Unmount using full path plus a trailing '\'.
-                                // (Note: This doesn't remove the underlying directory)
-                                string mountPoint = Path.Join(fullPath, fileName, PathInternal.DirectorySeparatorCharAsString);
-                                if (!Interop.Kernel32.DeleteVolumeMountPoint(mountPoint))
+                                // Not a reparse point, or the reparse point isn't a name surrogate, recurse.
+                                try
                                 {
-                                    errorCode = Marshal.GetLastPInvokeError();
-                                    if (errorCode != Interop.Errors.ERROR_SUCCESS &&
-                                        errorCode != Interop.Errors.ERROR_PATH_NOT_FOUND)
+                                    RemoveDirectoryRecursive(
+                                        Path.Combine(fullPath, fileName),
+                                        findData: ref findData,
+                                        topLevel: false);
+                                }
+                                catch (Exception e)
+                                {
+                                    exception ??= e;
+                                }
+                            }
+                            else
+                            {
+                                // Name surrogate reparse point, don't recurse, simply remove the directory.
+                                // If a volume mount point, we have to delete the mount point first.
+                                // Note that IO_REPARSE_TAG_MOUNT_POINT is used for both volume mount points
+                                // and directory junctions. DeleteVolumeMountPoint only works for volume mount
+                                // points; for directory junctions, RemoveDirectory handles removal directly.
+                                Exception? mountPointException = null;
+                                if (findData.dwReserved0 == Interop.Kernel32.IOReparseOptions.IO_REPARSE_TAG_MOUNT_POINT)
+                                {
+                                    // Mount point. Unmount using full path plus a trailing '\'.
+                                    // (Note: This doesn't remove the underlying directory)
+                                    string mountPoint = Path.Join(fullPath, fileName, PathInternal.DirectorySeparatorCharAsString);
+                                    if (!Interop.Kernel32.DeleteVolumeMountPoint(mountPoint))
                                     {
-                                        mountPointException = Win32Marshal.GetExceptionForWin32Error(errorCode, fileName);
+                                        errorCode = Marshal.GetLastPInvokeError();
+                                        if (errorCode != Interop.Errors.ERROR_SUCCESS &&
+                                            errorCode != Interop.Errors.ERROR_PATH_NOT_FOUND)
+                                        {
+                                            mountPointException = Win32Marshal.GetExceptionForWin32Error(errorCode, fileName);
+                                        }
                                     }
                                 }
-                            }
 
-                            // Note that RemoveDirectory on a symbolic link will remove the link itself.
-                            if (!Interop.Kernel32.RemoveDirectory(Path.Combine(fullPath, fileName)) && exception == null)
-                            {
-                                errorCode = Marshal.GetLastPInvokeError();
-                                if (errorCode != Interop.Errors.ERROR_PATH_NOT_FOUND)
+                                // Note that RemoveDirectory on a symbolic link will remove the link itself.
+                                if (!Interop.Kernel32.RemoveDirectory(Path.Combine(fullPath, fileName)) && exception == null)
                                 {
-                                    // For a true volume mount point, use its error (it indicates why the
-                                    // unmount step failed). If this is a directory junction, RemoveDirectory
-                                    // succeeds and this code path is not reached.
-                                    exception = mountPointException ?? Win32Marshal.GetExceptionForWin32Error(errorCode, fileName);
+                                    errorCode = Marshal.GetLastPInvokeError();
+                                    if (errorCode != Interop.Errors.ERROR_PATH_NOT_FOUND)
+                                    {
+                                        // For a true volume mount point, use its error (it indicates why the
+                                        // unmount step failed). If this is a directory junction, RemoveDirectory
+                                        // succeeds and this code path is not reached.
+                                        exception = mountPointException ?? Win32Marshal.GetExceptionForWin32Error(errorCode, fileName);
+                                    }
                                 }
+                                // If RemoveDirectory succeeded, mountPointException is discarded. This correctly
+                                // handles directory junctions: DeleteVolumeMountPoint fails for them (since they
+                                // are not volume mount points), but RemoveDirectory removes them successfully.
                             }
-                            // If RemoveDirectory succeeded, mountPointException is discarded. This correctly
-                            // handles directory junctions: DeleteVolumeMountPoint fails for them (since they
-                            // are not volume mount points), but RemoveDirectory removes them successfully.
                         }
-                    }
-                } while (Interop.Kernel32.FindNextFile(handle, ref findData));
+                    } while (Interop.Kernel32.FindNextFile(handle, ref findData));
+                }
 
                 if (exception != null)
                     throw exception;
@@ -453,20 +467,24 @@ namespace System.IO
             throw Win32Marshal.GetExceptionForWin32Error(errorCode, fullPath);
         }
 
-        public static unsafe void SetAttributes(SafeFileHandle fileHandle, FileAttributes attributes)
+        public static void SetAttributes(SafeFileHandle fileHandle, FileAttributes attributes)
         {
             var basicInfo = new Interop.Kernel32.FILE_BASIC_INFO
             {
                 FileAttributes = (uint)attributes
             };
 
-            if (!Interop.Kernel32.SetFileInformationByHandle(
-                    fileHandle,
-                    Interop.Kernel32.FileBasicInfo,
-                    &basicInfo,
-                    (uint)sizeof(Interop.Kernel32.FILE_BASIC_INFO)))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw Win32Marshal.GetExceptionForLastWin32Error(fileHandle.Path);
+                if (!Interop.Kernel32.SetFileInformationByHandle(
+                        fileHandle,
+                        Interop.Kernel32.FileBasicInfo,
+                        &basicInfo,
+                        (uint)sizeof(Interop.Kernel32.FILE_BASIC_INFO)))
+                {
+                    throw Win32Marshal.GetExceptionForLastWin32Error(fileHandle.Path);
+                }
             }
         }
 
@@ -482,7 +500,7 @@ namespace System.IO
             SetFileTime(handle, fullPath, creationTime, lastAccessTime, lastWriteTime);
         }
 
-        private static unsafe void SetFileTime(
+        private static void SetFileTime(
             SafeFileHandle fileHandle,
             string? fullPath = null,
             long creationTime = 0,
@@ -496,9 +514,13 @@ namespace System.IO
                 LastWriteTime = lastWriteTime,
             };
 
-            if (!Interop.Kernel32.SetFileInformationByHandle(fileHandle, Interop.Kernel32.FileBasicInfo, &basicInfo, (uint)sizeof(Interop.Kernel32.FILE_BASIC_INFO)))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw Win32Marshal.GetExceptionForLastWin32Error(fullPath ?? fileHandle.Path);
+                if (!Interop.Kernel32.SetFileInformationByHandle(fileHandle, Interop.Kernel32.FileBasicInfo, &basicInfo, (uint)sizeof(Interop.Kernel32.FILE_BASIC_INFO)))
+                {
+                    throw Win32Marshal.GetExceptionForLastWin32Error(fullPath ?? fileHandle.Path);
+                }
             }
         }
 
@@ -550,7 +572,7 @@ namespace System.IO
         /// Gets reparse point information associated to <paramref name="linkPath"/>.
         /// </summary>
         /// <returns>The immediate link target, absolute or relative or null if the file is not a supported link.</returns>
-        internal static unsafe string? GetImmediateLinkTarget(string linkPath, bool isDirectory, bool throwOnError, bool returnFullPath)
+        internal static string? GetImmediateLinkTarget(string linkPath, bool isDirectory, bool throwOnError, bool returnFullPath)
         {
             using SafeFileHandle handle = OpenSafeFileHandle(linkPath,
                     Interop.Kernel32.FileOperations.FILE_FLAG_BACKUP_SEMANTICS |
@@ -580,15 +602,19 @@ namespace System.IO
 
                 fixed (byte* pBuffer = buffer)
                 {
-                    success = Interop.Kernel32.DeviceIoControl(
-                        handle,
-                        dwIoControlCode: Interop.Kernel32.FSCTL_GET_REPARSE_POINT,
-                        lpInBuffer: null,
-                        nInBufferSize: 0,
-                        lpOutBuffer: pBuffer,
-                        nOutBufferSize: Interop.Kernel32.MAXIMUM_REPARSE_DATA_BUFFER_SIZE,
-                        out _,
-                        IntPtr.Zero);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        success = Interop.Kernel32.DeviceIoControl(
+                            handle,
+                            dwIoControlCode: Interop.Kernel32.FSCTL_GET_REPARSE_POINT,
+                            lpInBuffer: null,
+                            nInBufferSize: 0,
+                            lpOutBuffer: pBuffer,
+                            nOutBufferSize: Interop.Kernel32.MAXIMUM_REPARSE_DATA_BUFFER_SIZE,
+                            out _,
+                            IntPtr.Zero);
+                    }
                 }
 
                 if (!success)
@@ -674,7 +700,7 @@ namespace System.IO
             }
         }
 
-        private static unsafe string? GetFinalLinkTarget(string linkPath, bool isDirectory)
+        private static string? GetFinalLinkTarget(string linkPath, bool isDirectory)
         {
             Interop.Kernel32.WIN32_FIND_DATA data = default;
             GetFindData(linkPath, isDirectory, ignoreAccessDenied: false, ref data);
@@ -745,7 +771,11 @@ namespace System.IO
             {
                 fixed (char* bufPtr = buffer)
                 {
-                    return Interop.Kernel32.GetFinalPathNameByHandle(handle, bufPtr, (uint)buffer.Length, Interop.Kernel32.FILE_NAME_NORMALIZED);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Kernel32.GetFinalPathNameByHandle(handle, bufPtr, (uint)buffer.Length, Interop.Kernel32.FILE_NAME_NORMALIZED);
+                    }
                 }
             }
 
@@ -768,16 +798,21 @@ namespace System.IO
             }
         }
 
-        private static unsafe SafeFileHandle OpenSafeFileHandle(string path, int flags)
+        private static SafeFileHandle OpenSafeFileHandle(string path, int flags)
         {
-            SafeFileHandle handle = Interop.Kernel32.CreateFile(
-                path,
-                dwDesiredAccess: 0,
-                FileShare.ReadWrite | FileShare.Delete,
-                lpSecurityAttributes: null,
-                FileMode.Open,
-                dwFlagsAndAttributes: flags,
-                hTemplateFile: IntPtr.Zero);
+            SafeFileHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = Interop.Kernel32.CreateFile(
+                    path,
+                    dwDesiredAccess: 0,
+                    FileShare.ReadWrite | FileShare.Delete,
+                    lpSecurityAttributes: null,
+                    FileMode.Open,
+                    dwFlagsAndAttributes: flags,
+                    hTemplateFile: IntPtr.Zero);
+            }
 
             return handle;
         }

@@ -85,7 +85,11 @@ namespace System.Diagnostics.Tracing
         private void ContentionLockCreated(nint LockID, nint AssociatedObjectID, ushort ClrInstanceID = DefaultClrInstanceId)
         {
             Debug.Assert(IsEnabled(EventLevel.Informational, Keywords.ContentionKeyword));
-            LogContentionLockCreated(LockID, AssociatedObjectID, ClrInstanceID);
+            // SAFETY: To be audited
+            unsafe
+            {
+                LogContentionLockCreated(LockID, AssociatedObjectID, ClrInstanceID);
+            }
         }
 
         [NonEvent]
@@ -106,7 +110,11 @@ namespace System.Diagnostics.Tracing
             ulong LockOwnerThreadID)
         {
             Debug.Assert(IsEnabled(EventLevel.Informational, Keywords.ContentionKeyword));
-            LogContentionStart(ContentionFlags, ClrInstanceID, LockID, AssociatedObjectID, LockOwnerThreadID);
+            // SAFETY: To be audited
+            unsafe
+            {
+                LogContentionStart(ContentionFlags, ClrInstanceID, LockID, AssociatedObjectID, LockOwnerThreadID);
+            }
         }
 
         [NonEvent]
@@ -125,7 +133,11 @@ namespace System.Diagnostics.Tracing
         private void ContentionStop(ContentionFlagsMap ContentionFlags, ushort ClrInstanceID, double DurationNs)
         {
             Debug.Assert(IsEnabled(EventLevel.Informational, Keywords.ContentionKeyword));
-            LogContentionStop(ContentionFlags, ClrInstanceID, DurationNs);
+            // SAFETY: To be audited
+            unsafe
+            {
+                LogContentionStop(ContentionFlags, ClrInstanceID, DurationNs);
+            }
         }
 
         [NonEvent]
@@ -141,7 +153,11 @@ namespace System.Diagnostics.Tracing
         {
             if (IsEnabled(EventLevel.Informational, Keywords.ThreadingKeyword))
             {
-                LogThreadPoolWorkerThreadStart(ActiveWorkerThreadCount, RetiredWorkerThreadCount, ClrInstanceID);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    LogThreadPoolWorkerThreadStart(ActiveWorkerThreadCount, RetiredWorkerThreadCount, ClrInstanceID);
+                }
             }
         }
 
@@ -153,7 +169,11 @@ namespace System.Diagnostics.Tracing
         {
             if (IsEnabled(EventLevel.Informational, Keywords.ThreadingKeyword))
             {
-                LogThreadPoolWorkerThreadStop(ActiveWorkerThreadCount, RetiredWorkerThreadCount, ClrInstanceID);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    LogThreadPoolWorkerThreadStop(ActiveWorkerThreadCount, RetiredWorkerThreadCount, ClrInstanceID);
+                }
             }
         }
 
@@ -166,7 +186,11 @@ namespace System.Diagnostics.Tracing
         {
             if (IsEnabled(EventLevel.Informational, Keywords.ThreadingKeyword))
             {
-                LogThreadPoolWorkerThreadWait(ActiveWorkerThreadCount, RetiredWorkerThreadCount, ClrInstanceID);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    LogThreadPoolWorkerThreadWait(ActiveWorkerThreadCount, RetiredWorkerThreadCount, ClrInstanceID);
+                }
             }
         }
 
@@ -179,7 +203,11 @@ namespace System.Diagnostics.Tracing
             {
                 return;
             }
-            LogThreadPoolWorkerThreadAdjustmentSample(Throughput, ClrInstanceID);
+            // SAFETY: To be audited
+            unsafe
+            {
+                LogThreadPoolWorkerThreadAdjustmentSample(Throughput, ClrInstanceID);
+            }
         }
 
         [Event(55, Level = EventLevel.Informational, Message = Messages.WorkerThreadAdjustmentAdjustment, Task = Tasks.ThreadPoolWorkerThreadAdjustment, Opcode = Opcodes.Adjustment, Version = 0, Keywords = Keywords.ThreadingKeyword)]
@@ -193,7 +221,11 @@ namespace System.Diagnostics.Tracing
             {
                 return;
             }
-            LogThreadPoolWorkerThreadAdjustmentAdjustment(AverageThroughput, NewWorkerThreadCount, Reason, ClrInstanceID);
+            // SAFETY: To be audited
+            unsafe
+            {
+                LogThreadPoolWorkerThreadAdjustmentAdjustment(AverageThroughput, NewWorkerThreadCount, Reason, ClrInstanceID);
+            }
         }
 
         [Event(56, Level = EventLevel.Verbose, Message = Messages.WorkerThreadAdjustmentStats, Task = Tasks.ThreadPoolWorkerThreadAdjustment, Opcode = Opcodes.Stats, Version = 0, Keywords = Keywords.ThreadingKeyword)]
@@ -214,7 +246,11 @@ namespace System.Diagnostics.Tracing
             {
                 return;
             }
-            LogThreadPoolWorkerThreadAdjustmentStats(Duration, Throughput, ThreadWave, ThroughputWave, ThroughputErrorEstimate, AverageThroughputErrorEstimate, ThroughputRatio, Confidence, NewControlSetting, NewThreadWaveMagnitude, ClrInstanceID);
+            // SAFETY: To be audited
+            unsafe
+            {
+                LogThreadPoolWorkerThreadAdjustmentStats(Duration, Throughput, ThreadWave, ThroughputWave, ThroughputErrorEstimate, AverageThroughputErrorEstimate, ThroughputRatio, Confidence, NewControlSetting, NewThreadWaveMagnitude, ClrInstanceID);
+            }
         }
 
         [Event(63, Level = EventLevel.Verbose, Message = Messages.IOEnqueue, Task = Tasks.ThreadPool, Opcode = Opcodes.IOEnqueue, Version = 0, Keywords = Keywords.ThreadingKeyword | Keywords.ThreadTransferKeyword)]
@@ -224,7 +260,11 @@ namespace System.Diagnostics.Tracing
             bool MultiDequeues,
             ushort ClrInstanceID = DefaultClrInstanceId)
         {
-            LogThreadPoolIOEnqueue(NativeOverlapped, Overlapped, MultiDequeues, ClrInstanceID);
+            // SAFETY: To be audited
+            unsafe
+            {
+                LogThreadPoolIOEnqueue(NativeOverlapped, Overlapped, MultiDequeues, ClrInstanceID);
+            }
         }
 
         [NonEvent]
@@ -234,9 +274,19 @@ namespace System.Diagnostics.Tracing
             if (IsEnabled(EventLevel.Verbose, Keywords.ThreadingKeyword | Keywords.ThreadTransferKeyword))
             {
 #if TARGET_WINDOWS
-                IntPtr overlapped = ThreadPool.UseWindowsThreadPool ? 0 : (IntPtr)Overlapped.GetOverlappedFromNative(nativeOverlapped).GetHashCode();
+                IntPtr overlapped;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    overlapped = ThreadPool.UseWindowsThreadPool ? 0 : (IntPtr)Overlapped.GetOverlappedFromNative(nativeOverlapped).GetHashCode();
+                }
 #else
-                IntPtr overlapped = (IntPtr)Overlapped.GetOverlappedFromNative(nativeOverlapped).GetHashCode();
+                IntPtr overlapped;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    overlapped = (IntPtr)Overlapped.GetOverlappedFromNative(nativeOverlapped).GetHashCode();
+                }
 #endif
                 ThreadPoolIOEnqueue(
                     (IntPtr)nativeOverlapped,
@@ -265,7 +315,11 @@ namespace System.Diagnostics.Tracing
             IntPtr Overlapped, // 0 if the Windows thread pool is used, the relevant info could be obtained from the NativeOverlapped* if necessary
             ushort ClrInstanceID = DefaultClrInstanceId)
         {
-            LogThreadPoolIODequeue(NativeOverlapped, Overlapped, ClrInstanceID);
+            // SAFETY: To be audited
+            unsafe
+            {
+                LogThreadPoolIODequeue(NativeOverlapped, Overlapped, ClrInstanceID);
+            }
         }
 
         [NonEvent]
@@ -275,9 +329,19 @@ namespace System.Diagnostics.Tracing
             if (IsEnabled(EventLevel.Verbose, Keywords.ThreadingKeyword | Keywords.ThreadTransferKeyword))
             {
 #if TARGET_WINDOWS
-                IntPtr overlapped = ThreadPool.UseWindowsThreadPool ? 0 : (IntPtr)Overlapped.GetOverlappedFromNative(nativeOverlapped).GetHashCode();
+                IntPtr overlapped;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    overlapped = ThreadPool.UseWindowsThreadPool ? 0 : (IntPtr)Overlapped.GetOverlappedFromNative(nativeOverlapped).GetHashCode();
+                }
 #else
-                IntPtr overlapped = (IntPtr)Overlapped.GetOverlappedFromNative(nativeOverlapped).GetHashCode();
+                IntPtr overlapped;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    overlapped = (IntPtr)Overlapped.GetOverlappedFromNative(nativeOverlapped).GetHashCode();
+                }
 #endif
                 ThreadPoolIODequeue(
                     (IntPtr)nativeOverlapped,
@@ -304,7 +368,11 @@ namespace System.Diagnostics.Tracing
             {
                 return;
             }
-            LogThreadPoolWorkingThreadCount(Count, ClrInstanceID);
+            // SAFETY: To be audited
+            unsafe
+            {
+                LogThreadPoolWorkingThreadCount(Count, ClrInstanceID);
+            }
         }
 
         [NonEvent]
@@ -314,9 +382,19 @@ namespace System.Diagnostics.Tracing
             if (IsEnabled(EventLevel.Verbose, Keywords.ThreadingKeyword))
             {
 #if TARGET_WINDOWS
-                IntPtr overlapped = ThreadPool.UseWindowsThreadPool ? 0 : (IntPtr)Overlapped.GetOverlappedFromNative(nativeOverlapped).GetHashCode();
+                IntPtr overlapped;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    overlapped = ThreadPool.UseWindowsThreadPool ? 0 : (IntPtr)Overlapped.GetOverlappedFromNative(nativeOverlapped).GetHashCode();
+                }
 #else
-                IntPtr overlapped = (IntPtr)Overlapped.GetOverlappedFromNative(nativeOverlapped).GetHashCode();
+                IntPtr overlapped;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    overlapped = (IntPtr)Overlapped.GetOverlappedFromNative(nativeOverlapped).GetHashCode();
+                }
 #endif
                 ThreadPoolIOPack(
                     (IntPtr)nativeOverlapped,
@@ -330,7 +408,11 @@ namespace System.Diagnostics.Tracing
             IntPtr Overlapped,  // 0 if the Windows thread pool is used, the relevant info could be obtained from the NativeOverlapped* if necessary
             ushort ClrInstanceID = DefaultClrInstanceId)
         {
-            LogThreadPoolIOPack(NativeOverlapped, Overlapped, ClrInstanceID);
+            // SAFETY: To be audited
+            unsafe
+            {
+                LogThreadPoolIOPack(NativeOverlapped, Overlapped, ClrInstanceID);
+            }
         }
 
 
@@ -344,7 +426,11 @@ namespace System.Diagnostics.Tracing
         {
             if (IsEnabled(EventLevel.Informational, Keywords.ThreadingKeyword))
             {
-                LogThreadPoolMinMaxThreads(MinWorkerThreads, MaxWorkerThreads, MinIOCompletionThreads, MaxIOCompletionThreads, ClrInstanceID);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    LogThreadPoolMinMaxThreads(MinWorkerThreads, MaxWorkerThreads, MinIOCompletionThreads, MaxIOCompletionThreads, ClrInstanceID);
+                }
             }
         }
 
@@ -354,7 +440,11 @@ namespace System.Diagnostics.Tracing
         {
             Debug.Assert(IsEnabled(EventLevel.Verbose, Keywords.GCKeyword));
             _ = ClrInstanceID;
-            LogIncreaseMemoryPressure(BytesAllocated);
+            // SAFETY: To be audited
+            unsafe
+            {
+                LogIncreaseMemoryPressure(BytesAllocated);
+            }
         }
 
         [Event(201, Level = EventLevel.Verbose, Message = Messages.DecreaseMemoryPressure, Task = Tasks.GarbageCollection, Opcode = Opcodes.DecreaseMemoryPressure, Version = 0, Keywords = Keywords.GCKeyword)]
@@ -362,7 +452,11 @@ namespace System.Diagnostics.Tracing
         {
             Debug.Assert(IsEnabled(EventLevel.Verbose, Keywords.GCKeyword));
             _ = ClrInstanceID;
-            LogDecreaseMemoryPressure(BytesFreed);
+            // SAFETY: To be audited
+            unsafe
+            {
+                LogDecreaseMemoryPressure(BytesFreed);
+            }
         }
 
         [Event(301, Level = EventLevel.Verbose, Message = Messages.WaitHandleWaitStart, Task = Tasks.WaitHandleWait, Opcode = EventOpcode.Start, Version = 0, Keywords = Keywords.WaitHandleKeyword)]
@@ -372,7 +466,11 @@ namespace System.Diagnostics.Tracing
             ushort ClrInstanceID = DefaultClrInstanceId)
         {
             Debug.Assert(IsEnabled(EventLevel.Verbose, Keywords.WaitHandleKeyword));
-            LogWaitHandleWaitStart(WaitSource, AssociatedObjectID, ClrInstanceID);
+            // SAFETY: To be audited
+            unsafe
+            {
+                LogWaitHandleWaitStart(WaitSource, AssociatedObjectID, ClrInstanceID);
+            }
         }
 
         [NonEvent]
@@ -386,7 +484,11 @@ namespace System.Diagnostics.Tracing
         public void WaitHandleWaitStop(ushort ClrInstanceID = DefaultClrInstanceId)
         {
             Debug.Assert(IsEnabled(EventLevel.Verbose, Keywords.WaitHandleKeyword));
-            LogWaitHandleWaitStop(ClrInstanceID);
+            // SAFETY: To be audited
+            unsafe
+            {
+                LogWaitHandleWaitStop(ClrInstanceID);
+            }
         }
     }
 }

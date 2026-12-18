@@ -27,7 +27,12 @@ namespace System.IO.Strategies
                     // However, some files such as certain pseudofiles on AzureLinux may report CanSeek = true
                     // but still fail with ESPIPE when attempting to seek. We tolerate this specific error
                     // to match the behavior in RandomAccess where we ignore pwrite and pread failures on certain file types.
-                    long result = Interop.Sys.LSeek(_fileHandle, _filePosition, Interop.Sys.SeekWhence.SEEK_SET);
+                    long result;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        result = Interop.Sys.LSeek(_fileHandle, _filePosition, Interop.Sys.SeekWhence.SEEK_SET);
+                    }
                     if (result < 0)
                     {
                         Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();

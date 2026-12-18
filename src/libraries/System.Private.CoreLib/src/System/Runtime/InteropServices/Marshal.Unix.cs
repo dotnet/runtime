@@ -37,60 +37,85 @@ namespace System.Runtime.InteropServices
         {
             Debug.Assert(bufferLength >= (s.Length + 1) * SystemMaxDBCSCharSize, "Insufficient buffer length passed to StringToAnsiString");
 
-            int convertedBytes = Encoding.UTF8.GetBytes(s, new Span<byte>(buffer, bufferLength));
-            buffer[convertedBytes] = 0;
+            int convertedBytes;
+            // SAFETY: To be audited
+            unsafe
+            {
+                convertedBytes = Encoding.UTF8.GetBytes(s, new Span<byte>(buffer, bufferLength));
+                buffer[convertedBytes] = 0;
+            }
 
             return convertedBytes;
         }
 
         // Returns number of bytes required to convert given string to Ansi string. The return value includes null terminator.
-        internal static unsafe int GetAnsiStringByteCount(ReadOnlySpan<char> chars)
+        internal static int GetAnsiStringByteCount(ReadOnlySpan<char> chars)
         {
             int byteLength = Encoding.UTF8.GetByteCount(chars);
             return checked(byteLength + 1);
         }
 
         // Converts given string to Ansi string. The destination buffer must be large enough to hold the converted value, including null terminator.
-        internal static unsafe void GetAnsiStringBytes(ReadOnlySpan<char> chars, Span<byte> bytes)
+        internal static void GetAnsiStringBytes(ReadOnlySpan<char> chars, Span<byte> bytes)
         {
             int actualByteLength = Encoding.UTF8.GetBytes(chars, bytes);
             bytes[actualByteLength] = 0;
         }
 
-        public static unsafe IntPtr AllocHGlobal(nint cb)
+        public static IntPtr AllocHGlobal(nint cb)
         {
-            return (nint)NativeMemory.Alloc((nuint)cb);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (nint)NativeMemory.Alloc((nuint)cb);
+            }
         }
 
-        public static unsafe void FreeHGlobal(IntPtr hglobal)
+        public static void FreeHGlobal(IntPtr hglobal)
         {
-            NativeMemory.Free((void*)(nint)hglobal);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeMemory.Free((void*)(nint)hglobal);
+            }
         }
 
-        public static unsafe IntPtr ReAllocHGlobal(IntPtr pv, nint cb)
+        public static IntPtr ReAllocHGlobal(IntPtr pv, nint cb)
         {
-            return (nint)NativeMemory.Realloc((void*)(nint)pv, (nuint)cb);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (nint)NativeMemory.Realloc((void*)(nint)pv, (nuint)cb);
+            }
         }
 
         public static IntPtr AllocCoTaskMem(int cb) => AllocHGlobal((nint)(uint)cb);
 
         public static void FreeCoTaskMem(IntPtr ptr) => FreeHGlobal(ptr);
 
-        public static unsafe IntPtr ReAllocCoTaskMem(IntPtr pv, int cb)
+        public static IntPtr ReAllocCoTaskMem(IntPtr pv, int cb)
         {
             nuint cbNative = (nuint)(uint)cb;
             void* pvNative = (void*)(nint)pv;
 
             if ((cbNative == 0) && (pvNative != null))
             {
-                Interop.Sys.Free(pvNative);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.Free(pvNative);
+                }
                 return IntPtr.Zero;
             }
 
-            return (nint)NativeMemory.Realloc((void*)(nint)pv, cbNative);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (nint)NativeMemory.Realloc((void*)(nint)pv, cbNative);
+            }
         }
 
-        internal static unsafe IntPtr AllocBSTR(int length)
+        internal static IntPtr AllocBSTR(int length)
         {
             // SysAllocString on Windows aligns the memory block size up
             const nuint WIN32_ALLOC_ALIGN = 15;
@@ -102,7 +127,12 @@ namespace System.Runtime.InteropServices
                 throw new OutOfMemoryException();
             }
 
-            void* p = Interop.Sys.Malloc((nuint)cbNative & ~WIN32_ALLOC_ALIGN);
+            void* p;
+            // SAFETY: To be audited
+            unsafe
+            {
+                p = Interop.Sys.Malloc((nuint)cbNative & ~WIN32_ALLOC_ALIGN);
+            }
 
             if (p == null)
             {
@@ -110,13 +140,17 @@ namespace System.Runtime.InteropServices
             }
 
             void* s = (byte*)p + sizeof(nuint);
-            *(((uint*)s) - 1) = (uint)(length * sizeof(char));
-            ((char*)s)[length] = '\0';
+            // SAFETY: To be audited
+            unsafe
+            {
+                *(((uint*)s) - 1) = (uint)(length * sizeof(char));
+                ((char*)s)[length] = '\0';
+            }
 
             return (nint)s;
         }
 
-        internal static unsafe IntPtr AllocBSTRByteLen(uint length)
+        internal static IntPtr AllocBSTRByteLen(uint length)
         {
             // SysAllocString on Windows aligns the memory block size up
             const nuint WIN32_ALLOC_ALIGN = 15;
@@ -128,7 +162,12 @@ namespace System.Runtime.InteropServices
                 throw new OutOfMemoryException();
             }
 
-            void* p = Interop.Sys.Malloc((nuint)cbNative & ~WIN32_ALLOC_ALIGN);
+            void* p;
+            // SAFETY: To be audited
+            unsafe
+            {
+                p = Interop.Sys.Malloc((nuint)cbNative & ~WIN32_ALLOC_ALIGN);
+            }
 
             if (p == null)
             {
@@ -136,22 +175,30 @@ namespace System.Runtime.InteropServices
             }
 
             void* s = (byte*)p + sizeof(nuint);
-            *(((uint*)s) - 1) = (uint)length;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *(((uint*)s) - 1) = (uint)length;
 
-            // NULL-terminate with both a narrow and wide zero.
-            *(byte*)((byte*)s + length) = (byte)'\0';
-            *(short*)((byte*)s + ((length + 1) & ~1)) = 0;
+                // NULL-terminate with both a narrow and wide zero.
+                *(byte*)((byte*)s + length) = (byte)'\0';
+                *(short*)((byte*)s + ((length + 1) & ~1)) = 0;
+            }
 
             return (nint)s;
         }
 
-        public static unsafe void FreeBSTR(IntPtr ptr)
+        public static void FreeBSTR(IntPtr ptr)
         {
             void* ptrNative = (void*)(nint)ptr;
 
             if (ptrNative != null)
             {
-                Interop.Sys.Free((byte*)ptr - sizeof(nuint));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.Free((byte*)ptr - sizeof(nuint));
+                }
             }
         }
 

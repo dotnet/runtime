@@ -27,12 +27,18 @@ internal static partial class ObjectHeader
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static unsafe bool TryAcquireThinLockCore(object obj)
+    private static bool TryAcquireThinLockCore(object obj)
     {
         fixed (nint* ppMethodTable = &obj.GetMethodTableRef())
         {
-            int* header = GetHeaderPtr(ppMethodTable);
-            int bits = *header;
+            int* header;
+            int bits;
+            // SAFETY: To be audited
+            unsafe
+            {
+                header = GetHeaderPtr(ppMethodTable);
+                bits = *header;
+            }
 
             Debug.Assert((bits & BIT_SBLK_SPIN_LOCK) == 0);
 
@@ -44,7 +50,11 @@ internal static partial class ObjectHeader
             int owner = bits & SBLK_MASK_LOCK_THREADID;
             if (owner == 0)
             {
-                *header = bits | ManagedThreadId.SingleThreadId;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *header = bits | ManagedThreadId.SingleThreadId;
+                }
                 return true;
             }
 
@@ -56,26 +66,40 @@ internal static partial class ObjectHeader
                 return false;
             }
 
-            *header = newBits;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *header = newBits;
+            }
             return true;
         }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static unsafe void Release(object obj)
+    public static void Release(object obj)
     {
         fixed (nint* ppMethodTable = &obj.GetMethodTableRef())
         {
-            int* header = GetHeaderPtr(ppMethodTable);
-            int bits = *header;
+            int* header;
+            int bits;
+            // SAFETY: To be audited
+            unsafe
+            {
+                header = GetHeaderPtr(ppMethodTable);
+                bits = *header;
+            }
 
             Debug.Assert((bits & BIT_SBLK_SPIN_LOCK) == 0);
 
             if ((bits & (BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX | SBLK_MASK_LOCK_THREADID)) == ManagedThreadId.SingleThreadId)
             {
-                *header = (bits & SBLK_MASK_LOCK_RECLEVEL) != 0
-                    ? bits - SBLK_LOCK_RECLEVEL_INC
-                    : bits & ~SBLK_MASK_LOCK_THREADID;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *header = (bits & SBLK_MASK_LOCK_RECLEVEL) != 0
+                        ? bits - SBLK_LOCK_RECLEVEL_INC
+                        : bits & ~SBLK_MASK_LOCK_THREADID;
+                }
                 return;
             }
         }

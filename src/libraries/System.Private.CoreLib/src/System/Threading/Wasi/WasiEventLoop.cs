@@ -166,12 +166,20 @@ namespace System.Threading
                     // Periodically use a new zero-duration pollable instead, which isn't ready on its first check.
                     if (++s_consecutiveNonBlockingPolls % NonBlockingPollsBeforeFreshPollable == 0)
                     {
-                        freshPollable = MonotonicClockInterop.SubscribeDuration(0);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            freshPollable = MonotonicClockInterop.SubscribeDuration(0);
+                        }
                         pending.Add(freshPollable);
                     }
                     else
                     {
-                        s_resolvedPollable ??= MonotonicClockInterop.SubscribeDuration(0);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            s_resolvedPollable ??= MonotonicClockInterop.SubscribeDuration(0);
+                        }
                         pending.Add(s_resolvedPollable);
                     }
                 }
@@ -182,7 +190,12 @@ namespace System.Threading
 
                 // this could block, this is blocking WASI API call
                 // FIXME: this will also block soft-debugger ability to pause the execution. Solutions: A) upgrade to WASIp3 B) register debugger connection's pollable
-                var readyIndexes = IPollImports.Poll(pending);
+                uint[]? readyIndexes;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    readyIndexes = IPollImports.Poll(pending);
+                }
                 freshPollable?.Dispose();
 
                 var holdersCount = holders.Count;

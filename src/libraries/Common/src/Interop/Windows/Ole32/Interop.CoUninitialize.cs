@@ -11,6 +11,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Ole32)]
-        internal static partial int CoUninitialize();
+        internal static unsafe partial int CoUninitialize();
     }
 }

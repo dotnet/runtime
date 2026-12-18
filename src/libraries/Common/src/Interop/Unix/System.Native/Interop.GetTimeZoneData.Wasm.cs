@@ -9,6 +9,6 @@ internal static partial class Interop
     internal static partial class Sys
     {
         [LibraryImport(Interop.Libraries.SystemNative, EntryPoint = "SystemNative_GetTimeZoneData", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
-        internal static partial IntPtr GetTimeZoneData(string fileName, out int length);
+        internal static unsafe partial IntPtr GetTimeZoneData(string fileName, out int length);
     }
 }

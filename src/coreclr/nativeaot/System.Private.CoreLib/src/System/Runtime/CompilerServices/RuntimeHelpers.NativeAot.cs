@@ -46,19 +46,28 @@ namespace System.Runtime.CompilerServices
         }
 
         [return: NotNullIfNotNull(nameof(obj))]
-        public static unsafe object? GetObjectValue(object? obj)
+        public static object? GetObjectValue(object? obj)
         {
             if (obj == null)
                 return null;
 
-            MethodTable* eeType = obj.GetMethodTable();
-            if ((!eeType->IsValueType) || eeType->IsPrimitive)
-                return obj;
+            MethodTable* eeType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                eeType = obj.GetMethodTable();
+            }
+            // SAFETY: To be audited
+            unsafe
+            {
+                if ((!eeType->IsValueType) || eeType->IsPrimitive)
+                    return obj;
+            }
 
             return obj.MemberwiseClone();
         }
 
-        public static new unsafe bool Equals(object? o1, object? o2)
+        public static new bool Equals(object? o1, object? o2)
         {
             if (o1 == o2)
                 return true;
@@ -67,20 +76,32 @@ namespace System.Runtime.CompilerServices
                 return false;
 
             // If it's not a value class, don't compare by value
-            if (!o1.GetMethodTable()->IsValueType)
-                return false;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!o1.GetMethodTable()->IsValueType)
+                    return false;
+            }
 
             // Make sure they are the same type.
-            if (o1.GetMethodTable() != o2.GetMethodTable())
-                return false;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (o1.GetMethodTable() != o2.GetMethodTable())
+                    return false;
+            }
 
-            return CompareObjectContentsAndPadding(o1, o2);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CompareObjectContentsAndPadding(o1, o2);
+            }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool CompareObjectContentsAndPadding(object obj1, object obj2);
+        private static extern unsafe bool CompareObjectContentsAndPadding(object obj1, object obj2);
 
-        public static unsafe int GetHashCode(object o)
+        public static int GetHashCode(object o)
         {
             return ObjectHeader.GetHashCode(o);
         }
@@ -123,35 +144,61 @@ namespace System.Runtime.CompilerServices
         [ThreadStatic]
         private static unsafe byte* t_sufficientStackLimit;
 
-        public static unsafe void EnsureSufficientExecutionStack()
+        public static void EnsureSufficientExecutionStack()
         {
-            byte* limit = t_sufficientStackLimit;
+            byte* limit;
+            // SAFETY: To be audited
+            unsafe
+            {
+                limit = t_sufficientStackLimit;
+            }
             if (limit == null)
-                limit = GetSufficientStackLimit();
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    limit = GetSufficientStackLimit();
+                }
+            }
 
             byte* currentStackPtr = (byte*)(&limit);
             if (currentStackPtr < limit)
                 throw new InsufficientExecutionStackException();
         }
 
-        public static unsafe bool TryEnsureSufficientExecutionStack()
+        public static bool TryEnsureSufficientExecutionStack()
         {
-            byte* limit = t_sufficientStackLimit;
+            byte* limit;
+            // SAFETY: To be audited
+            unsafe
+            {
+                limit = t_sufficientStackLimit;
+            }
             if (limit == null)
-                limit = GetSufficientStackLimit();
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    limit = GetSufficientStackLimit();
+                }
+            }
 
             byte* currentStackPtr = (byte*)(&limit);
             return (currentStackPtr >= limit);
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern void GetCurrentThreadStackBounds(out IntPtr pStackLow, out IntPtr pStackHigh);
+        private static extern unsafe void GetCurrentThreadStackBounds(out IntPtr pStackLow, out IntPtr pStackHigh);
 
         [MethodImpl(MethodImplOptions.NoInlining)] // Only called once per thread, no point in inlining.
         private static unsafe byte* GetSufficientStackLimit()
         {
             IntPtr lower, upper;
-            GetCurrentThreadStackBounds(out lower, out upper);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetCurrentThreadStackBounds(out lower, out upper);
+            }
 
             // Compute the limit used by EnsureSufficientExecutionStack and cache it on the thread. This minimum
             // stack size should be sufficient to allow a typical non-recursive call chain to execute, including
@@ -166,7 +213,11 @@ namespace System.Runtime.CompilerServices
             byte* limit = (((byte*)upper - (byte*)lower > MinExecutionStackSize)) ?
                 ((byte*)lower + MinExecutionStackSize) : ((byte*)upper);
 
-            return (t_sufficientStackLimit = limit);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (t_sufficientStackLimit = limit);
+            }
         }
 
         [Intrinsic]
@@ -181,44 +232,74 @@ namespace System.Runtime.CompilerServices
         internal static ref byte GetRawData(this object obj) =>
             ref Unsafe.As<RawData>(obj).Data;
 
-        internal static unsafe nuint GetRawObjectDataSize(this object obj)
+        internal static nuint GetRawObjectDataSize(this object obj)
         {
-            MethodTable* pMT = GetMethodTable(obj);
 
             // See comment on RawArrayData for details
-            nuint rawSize = pMT->BaseSize - (nuint)(2 * sizeof(IntPtr));
-            if (pMT->HasComponentSize)
-                rawSize += (uint)Unsafe.As<RawArrayData>(obj).Length * (nuint)pMT->ComponentSize;
+            nuint rawSize;
+            // SAFETY: To be audited
+            unsafe
+            {
+                MethodTable* pMT = GetMethodTable(obj);
+                rawSize = pMT->BaseSize - (nuint)(2 * sizeof(IntPtr));
+                if (pMT->HasComponentSize)
+                    rawSize += (uint)Unsafe.As<RawArrayData>(obj).Length * (nuint)pMT->ComponentSize;
+            }
 
             GC.KeepAlive(obj); // Keep MethodTable alive
 
             return rawSize;
         }
 
-        internal static unsafe ushort GetElementSize(this Array array)
+        internal static ushort GetElementSize(this Array array)
         {
-            return array.GetMethodTable()->ComponentSize;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return array.GetMethodTable()->ComponentSize;
+            }
         }
 
         [Intrinsic]
-        internal static unsafe MethodTable* GetMethodTable(this object obj) => obj.GetMethodTable();
+        internal static unsafe MethodTable* GetMethodTable(this object obj)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return obj.GetMethodTable();
+            }
+        }
 
         internal static unsafe ref MethodTable* GetMethodTableRef(this object obj)
-            => ref obj.m_pEEType;
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ref obj.m_pEEType;
+            }
+        }
 
         // Returns true iff the object has a component size;
         // i.e., is variable length like System.String or Array.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static unsafe bool ObjectHasComponentSize(object obj)
+        internal static bool ObjectHasComponentSize(object obj)
         {
-            return GetMethodTable(obj)->HasComponentSize;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetMethodTable(obj)->HasComponentSize;
+            }
         }
 
         // Returns true iff the type of the object requires finalization,
         // which includes a finalizer inherited from a base type.
-        internal static unsafe bool ObjectHasFinalizer(object obj)
+        internal static bool ObjectHasFinalizer(object obj)
         {
-            return GetMethodTable(obj)->IsFinalizable;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetMethodTable(obj)->IsFinalizable;
+            }
         }
 
         public static void PrepareMethod(RuntimeMethodHandle method)
@@ -239,7 +320,7 @@ namespace System.Runtime.CompilerServices
         /// <returns>The allocated memory.</returns>
         /// <exception cref="ArgumentException"><paramref name="type" /> must be a type provided by the runtime.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="size" /> is negative.</exception>
-        public static unsafe IntPtr AllocateTypeAssociatedMemory(Type type, int size)
+        public static IntPtr AllocateTypeAssociatedMemory(Type type, int size)
         {
             if (type is not RuntimeType)
             {
@@ -249,7 +330,11 @@ namespace System.Runtime.CompilerServices
             ArgumentOutOfRangeException.ThrowIfNegative(size);
 
             // We don't support unloading; the memory will never be freed.
-            return (IntPtr)NativeMemory.AllocZeroed((uint)size);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (IntPtr)NativeMemory.AllocZeroed((uint)size);
+            }
         }
 
         /// <summary>Allocates aligned memory that's associated with the <paramref name="type" /> and is freed if and when the <see cref="Type" /> is unloaded.</summary>
@@ -260,7 +345,7 @@ namespace System.Runtime.CompilerServices
         /// <exception cref="ArgumentException"><paramref name="type" /> must be a type provided by the runtime.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="size" /> is negative.</exception>
         /// <exception cref="ArgumentException"><paramref name="alignment" /> is not a power of <c>2</c>.</exception>
-        public static unsafe IntPtr AllocateTypeAssociatedMemory(Type type, int size, int alignment)
+        public static IntPtr AllocateTypeAssociatedMemory(Type type, int size, int alignment)
         {
             if (type is not RuntimeType)
             {
@@ -276,8 +361,13 @@ namespace System.Runtime.CompilerServices
             }
 
             // We don't support unloading; the memory will never be freed.
-            void* result = NativeMemory.AlignedAlloc((uint)size, (uint)alignment);
-            NativeMemory.Clear(result, (uint)size);
+            void* result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = NativeMemory.AlignedAlloc((uint)size, (uint)alignment);
+                NativeMemory.Clear(result, (uint)size);
+            }
             return (IntPtr)result;
         }
 
@@ -287,7 +377,7 @@ namespace System.Runtime.CompilerServices
 
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2072:UnrecognizedReflectionPattern",
             Justification = "Constructed MethodTable of a Nullable forces a constructed MethodTable of the element type")]
-        public static unsafe object GetUninitializedObject(
+        public static object GetUninitializedObject(
             // This API doesn't call any constructors, but the type needs to be seen as constructed.
             // A type is seen as constructed if a constructor is kept.
             // This obviously won't cover a type with no constructor. Reference types with no
@@ -326,43 +416,68 @@ namespace System.Runtime.CompilerServices
                 throw new MemberAccessException(SR.Acc_CreateAbst);
             }
 
-            MethodTable* mt = type.TypeHandle.ToMethodTable();
-
-            if (mt->ElementType == Internal.Runtime.EETypeElementType.Void)
+            MethodTable* mt;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new ArgumentException(SR.Argument_InvalidValue);
+                mt = type.TypeHandle.ToMethodTable();
+            }
+
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (mt->ElementType == Internal.Runtime.EETypeElementType.Void)
+                {
+                    throw new ArgumentException(SR.Argument_InvalidValue);
+                }
             }
 
             // Don't allow strings (we already checked for arrays above)
-            if (mt->HasComponentSize)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new ArgumentException(SR.Argument_NoUninitializedStrings);
+                if (mt->HasComponentSize)
+                {
+                    throw new ArgumentException(SR.Argument_NoUninitializedStrings);
+                }
             }
 
-            if (RuntimeImports.AreTypesAssignable(mt, MethodTable.Of<Delegate>()))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new MemberAccessException();
+                if (RuntimeImports.AreTypesAssignable(mt, MethodTable.Of<Delegate>()))
+                {
+                    throw new MemberAccessException();
+                }
             }
 
-            if (mt->IsByRefLike)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new NotSupportedException(SR.NotSupported_ByRefLike);
+                if (mt->IsByRefLike)
+                {
+                    throw new NotSupportedException(SR.NotSupported_ByRefLike);
+                }
             }
 
-            RuntimeAugments.EnsureMethodTableSafeToAllocate(mt);
-
-            if (mt->IsNullable)
+            // SAFETY: To be audited
+            unsafe
             {
-                mt = mt->NullableType;
-                return GetUninitializedObject(Type.GetTypeFromMethodTable(mt));
+                RuntimeAugments.EnsureMethodTableSafeToAllocate(mt);
+
+                if (mt->IsNullable)
+                {
+                    mt = mt->NullableType;
+                    return GetUninitializedObject(Type.GetTypeFromMethodTable(mt));
+                }
+
+                // Triggering the .cctor here is slightly different than desktop/CoreCLR, which
+                // decide based on BeforeFieldInit, but we don't want to include BeforeFieldInit
+                // in MethodTable just for this API to behave slightly differently.
+                RunClassConstructor(type.TypeHandle);
+
+                return RuntimeImports.RhNewObject(mt);
             }
-
-            // Triggering the .cctor here is slightly different than desktop/CoreCLR, which
-            // decide based on BeforeFieldInit, but we don't want to include BeforeFieldInit
-            // in MethodTable just for this API to behave slightly differently.
-            RunClassConstructor(type.TypeHandle);
-
-            return RuntimeImports.RhNewObject(mt);
         }
 
         /// <summary>
@@ -374,27 +489,52 @@ namespace System.Runtime.CompilerServices
         /// <exception cref="ArgumentNullException">The specified type handle is <c>null</c>.</exception>
         /// <exception cref="ArgumentException">The specified type cannot have a boxed instance of itself created.</exception>
         /// <exception cref="NotSupportedException">The passed in type is a by-ref-like type.</exception>
-        public static unsafe object? Box(ref byte target, RuntimeTypeHandle type)
+        public static object? Box(ref byte target, RuntimeTypeHandle type)
         {
             if (type.IsNull)
                 ThrowHelper.ThrowArgumentNullException(ExceptionArgument.type);
 
-            MethodTable* mt = type.ToMethodTable();
-
-            if (mt->ElementType == EETypeElementType.Void || mt->IsGenericTypeDefinition || mt->IsByRef || mt->IsPointer || mt->IsFunctionPointer)
-                throw new ArgumentException(SR.Arg_TypeNotSupported);
-
-            RuntimeAugments.EnsureMethodTableSafeToAllocate(mt);
-
-            if (!mt->IsValueType)
+            MethodTable* mt;
+            // SAFETY: To be audited
+            unsafe
             {
-                return Unsafe.As<byte, object>(ref target);
+                mt = type.ToMethodTable();
             }
 
-            if (mt->IsByRefLike)
-                throw new NotSupportedException(SR.NotSupported_ByRefLike);
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (mt->ElementType == EETypeElementType.Void || mt->IsGenericTypeDefinition || mt->IsByRef || mt->IsPointer || mt->IsFunctionPointer)
+                    throw new ArgumentException(SR.Arg_TypeNotSupported);
+            }
 
-            return RuntimeExports.RhBox(mt, ref target);
+            // SAFETY: To be audited
+            unsafe
+            {
+                RuntimeAugments.EnsureMethodTableSafeToAllocate(mt);
+            }
+
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!mt->IsValueType)
+                {
+                    return Unsafe.As<byte, object>(ref target);
+                }
+            }
+
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (mt->IsByRefLike)
+                    throw new NotSupportedException(SR.NotSupported_ByRefLike);
+            }
+
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeExports.RhBox(mt, ref target);
+            }
         }
 
         /// <summary>
@@ -406,22 +546,35 @@ namespace System.Runtime.CompilerServices
         /// <remarks>
         /// This API returns the same value as <c>sizeof(T)</c> for the type that <paramref name="type"/> represents.
         /// </remarks>
-        public static unsafe int SizeOf(RuntimeTypeHandle type)
+        public static int SizeOf(RuntimeTypeHandle type)
         {
             if (type.IsNull)
                 ThrowHelper.ThrowArgumentNullException(ExceptionArgument.type);
 
-            MethodTable* mt = type.ToMethodTable();
-
-            if (mt->ElementType == EETypeElementType.Void
-                || mt->IsGenericTypeDefinition)
+            MethodTable* mt;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new ArgumentException(SR.Arg_TypeNotSupported);
+                mt = type.ToMethodTable();
             }
 
-            if (mt->IsValueType)
+            // SAFETY: To be audited
+            unsafe
             {
-                return (int)mt->ValueTypeSize;
+                if (mt->ElementType == EETypeElementType.Void
+                    || mt->IsGenericTypeDefinition)
+                {
+                    throw new ArgumentException(SR.Arg_TypeNotSupported);
+                }
+            }
+
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (mt->IsValueType)
+                {
+                    return (int)mt->ValueTypeSize;
+                }
             }
 
             return nint.Size;

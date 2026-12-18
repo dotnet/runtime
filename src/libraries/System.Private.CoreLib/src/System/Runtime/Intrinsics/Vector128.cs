@@ -2504,7 +2504,14 @@ namespace System.Runtime.Intrinsics
         /// <exception cref="NotSupportedException">The type of <paramref name="source" /> (<typeparamref name="T" />) is not supported.</exception>
         [Intrinsic]
         [CLSCompliant(false)]
-        public static unsafe Vector128<T> Load<T>(T* source) => LoadUnsafe(ref *source);
+        public static unsafe Vector128<T> Load<T>(T* source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadUnsafe(ref *source);
+            }
+        }
 
         /// <summary>Loads a vector from the given aligned source.</summary>
         /// <typeparam name="T">The type of the elements in the vector.</typeparam>
@@ -2523,7 +2530,11 @@ namespace System.Runtime.Intrinsics
                 ThrowHelper.ThrowAccessViolationException();
             }
 
-            return *(Vector128<T>*)source;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return *(Vector128<T>*)source;
+            }
         }
 
         /// <summary>Loads a vector from the given aligned source.</summary>
@@ -2534,7 +2545,14 @@ namespace System.Runtime.Intrinsics
         /// <exception cref="NotSupportedException">The type of <paramref name="source" /> (<typeparamref name="T" />) is not supported.</exception>
         [Intrinsic]
         [CLSCompliant(false)]
-        public static unsafe Vector128<T> LoadAlignedNonTemporal<T>(T* source) => LoadAligned(source);
+        public static unsafe Vector128<T> LoadAlignedNonTemporal<T>(T* source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadAligned(source);
+            }
+        }
 
         /// <summary>Loads a vector from the given source.</summary>
         /// <typeparam name="T">The type of the elements in the vector.</typeparam>
@@ -3757,7 +3775,14 @@ namespace System.Runtime.Intrinsics
         /// <exception cref="NotSupportedException">The type of <paramref name="source" /> (<typeparamref name="T" />) is not supported.</exception>
         [Intrinsic]
         [CLSCompliant(false)]
-        public static unsafe void Store<T>(this Vector128<T> source, T* destination) => source.StoreUnsafe(ref *destination);
+        public static unsafe void Store<T>(this Vector128<T> source, T* destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                source.StoreUnsafe(ref *destination);
+            }
+        }
 
         /// <summary>Stores a vector at the given aligned destination.</summary>
         /// <typeparam name="T">The type of the elements in the vector.</typeparam>
@@ -3776,7 +3801,11 @@ namespace System.Runtime.Intrinsics
                 ThrowHelper.ThrowAccessViolationException();
             }
 
-            *(Vector128<T>*)(destination) = source;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *(Vector128<T>*)(destination) = source;
+            }
         }
 
         /// <summary>Stores a vector at the given aligned destination.</summary>
@@ -3787,7 +3816,14 @@ namespace System.Runtime.Intrinsics
         /// <exception cref="NotSupportedException">The type of <paramref name="source" /> (<typeparamref name="T" />) is not supported.</exception>
         [Intrinsic]
         [CLSCompliant(false)]
-        public static unsafe void StoreAlignedNonTemporal<T>(this Vector128<T> source, T* destination) => source.StoreAligned(destination);
+        public static unsafe void StoreAlignedNonTemporal<T>(this Vector128<T> source, T* destination)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                source.StoreAligned(destination);
+            }
+        }
 
         /// <summary>
         /// Stores to lower 64 bits of <paramref name="source" /> to memory destination of <paramref name="destination" />[<paramref name="elementOffset" />]
@@ -4369,7 +4405,7 @@ namespace System.Runtime.Intrinsics
         /// <summary>Enumerates element indices with all bits set in descending order; each lane must be Zero or AllBitsSet.</summary>
         internal static ReverseMatchEnumerator<T> EnumerateMatchesReverse<T>(this Vector128<T> vector) => new ReverseMatchEnumerator<T>(vector);
 
-        internal unsafe struct MatchEnumerator<T>
+        internal struct MatchEnumerator<T>
         {
             // AdvSimd uses a 64-bit nibble mask; other platforms keep a 32-bit mask to avoid widening on the hot path.
             private ulong _mask;
@@ -4441,7 +4477,7 @@ namespace System.Runtime.Intrinsics
             }
         }
 
-        internal unsafe struct ReverseMatchEnumerator<T>
+        internal struct ReverseMatchEnumerator<T>
         {
             // AdvSimd uses a 64-bit nibble mask; other platforms keep a 32-bit mask to avoid widening on the hot path.
             private ulong _mask;

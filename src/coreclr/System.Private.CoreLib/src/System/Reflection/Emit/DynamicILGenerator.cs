@@ -661,15 +661,23 @@ namespace System.Reflection.Emit
                     return;
 
                 // It is not safe to destroy the method if the managed resolver is alive.
-                if (RuntimeMethodHandle.GetResolver(m_methodHandle) != null)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // Somebody might have been holding a reference on us via weak handle.
-                    // We will keep trying. It will be hopefully released eventually.
-                    GC.ReRegisterForFinalize(this);
-                    return;
+                    if (RuntimeMethodHandle.GetResolver(m_methodHandle) != null)
+                    {
+                        // Somebody might have been holding a reference on us via weak handle.
+                        // We will keep trying. It will be hopefully released eventually.
+                        GC.ReRegisterForFinalize(this);
+                        return;
+                    }
                 }
 
-                RuntimeMethodHandle.Destroy(m_methodHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    RuntimeMethodHandle.Destroy(m_methodHandle);
+                }
             }
         }
 
@@ -764,16 +772,20 @@ namespace System.Reflection.Emit
                 if (excNumber < excCount)
                 {
                     // found the right exception block
-                    exception->Flags = m_exceptions[i].GetExceptionTypes()[excNumber];
-                    exception->TryOffset = m_exceptions[i].GetStartAddress();
-                    if ((exception->Flags & __ExceptionInfo.Finally) != __ExceptionInfo.Finally)
-                        exception->TryLength = m_exceptions[i].GetEndAddress() - exception->TryOffset;
-                    else
-                        exception->TryLength = m_exceptions[i].GetFinallyEndAddress() - exception->TryOffset;
-                    exception->HandlerOffset = m_exceptions[i].GetCatchAddresses()[excNumber];
-                    exception->HandlerLength = m_exceptions[i].GetCatchEndAddresses()[excNumber] - exception->HandlerOffset;
-                    // this is cheating because the filter address is the token of the class only for light code gen
-                    exception->ClassTokenOrFilterOffset = m_exceptions[i].GetFilterAddresses()[excNumber];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        exception->Flags = m_exceptions[i].GetExceptionTypes()[excNumber];
+                        exception->TryOffset = m_exceptions[i].GetStartAddress();
+                        if ((exception->Flags & __ExceptionInfo.Finally) != __ExceptionInfo.Finally)
+                            exception->TryLength = m_exceptions[i].GetEndAddress() - exception->TryOffset;
+                        else
+                            exception->TryLength = m_exceptions[i].GetFinallyEndAddress() - exception->TryOffset;
+                        exception->HandlerOffset = m_exceptions[i].GetCatchAddresses()[excNumber];
+                        exception->HandlerLength = m_exceptions[i].GetCatchEndAddresses()[excNumber] - exception->HandlerOffset;
+                        // this is cheating because the filter address is the token of the class only for light code gen
+                        exception->ClassTokenOrFilterOffset = m_exceptions[i].GetFilterAddresses()[excNumber];
+                    }
                     break;
                 }
                 excNumber -= excCount;
@@ -908,7 +920,11 @@ namespace System.Reflection.Emit
             if (codeSize > 0)
                 ArgumentNullException.ThrowIfNull(code);
 
-            m_code = new Span<byte>(code, codeSize).ToArray();
+            // SAFETY: To be audited
+            unsafe
+            {
+                m_code = new Span<byte>(code, codeSize).ToArray();
+            }
             m_maxStackSize = maxStackSize;
         }
 
@@ -925,7 +941,11 @@ namespace System.Reflection.Emit
             if (exceptionsSize > 0)
                 ArgumentNullException.ThrowIfNull(exceptions);
 
-            m_exceptions = new Span<byte>(exceptions, exceptionsSize).ToArray();
+            // SAFETY: To be audited
+            unsafe
+            {
+                m_exceptions = new Span<byte>(exceptions, exceptionsSize).ToArray();
+            }
         }
 
         public void SetLocalSignature(byte[]? localSignature)
@@ -940,7 +960,11 @@ namespace System.Reflection.Emit
             if (signatureSize > 0)
                 ArgumentNullException.ThrowIfNull(localSignature);
 
-            m_localSignature = new Span<byte>(localSignature, signatureSize).ToArray();
+            // SAFETY: To be audited
+            unsafe
+            {
+                m_localSignature = new Span<byte>(localSignature, signatureSize).ToArray();
+            }
         }
         #endregion
 
@@ -1026,16 +1050,20 @@ namespace System.Reflection.Emit
             if (methodReal != null)
             {
                 RuntimeMethodHandleInternal rmhi = IRuntimeMethodInfo.GetValue(methodReal);
-                if (!RuntimeMethodHandle.IsDynamicMethod(rmhi))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    RuntimeType type = RuntimeMethodHandle.GetDeclaringType(rmhi);
-                    if (type.IsGenericType)
+                    if (!RuntimeMethodHandle.IsDynamicMethod(rmhi))
                     {
-                        // Do we really need to retrieve this much info just to throw an exception?
-                        MethodBase m = RuntimeType.GetMethodBase(methodReal)!;
-                        Type t = m.DeclaringType!.GetGenericTypeDefinition();
+                        RuntimeType type = RuntimeMethodHandle.GetDeclaringType(rmhi);
+                        if (type.IsGenericType)
+                        {
+                            // Do we really need to retrieve this much info just to throw an exception?
+                            MethodBase m = RuntimeType.GetMethodBase(methodReal)!;
+                            Type t = m.DeclaringType!.GetGenericTypeDefinition();
 
-                        throw new ArgumentException(SR.Format(SR.Argument_MethodDeclaringTypeGenericLcg, m, t));
+                            throw new ArgumentException(SR.Format(SR.Argument_MethodDeclaringTypeGenericLcg, m, t));
+                        }
                     }
                 }
             }

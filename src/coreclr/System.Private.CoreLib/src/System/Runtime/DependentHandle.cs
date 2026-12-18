@@ -63,7 +63,12 @@ namespace System.Runtime
         /// <param name="dependent">The dependent object instance to associate with <paramref name="target"/>.</param>
         public DependentHandle(object? target, object? dependent)
         {
-            IntPtr handle = TryAlloc(target, dependent);
+            IntPtr handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = TryAlloc(target, dependent);
+            }
             if (handle == 0)
                 handle = AllocWithGCTransition(target, dependent);
             _handle = handle;
@@ -106,7 +111,11 @@ namespace System.Runtime
                     ThrowHelper.ThrowInvalidOperationException();
                 }
 
-                SetTargetToNull(handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SetTargetToNull(handle);
+                }
             }
         }
 
@@ -132,7 +141,11 @@ namespace System.Runtime
                     ThrowHelper.ThrowInvalidOperationException();
                 }
 
-                return GetDependent(handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetDependent(handle);
+                }
             }
             set
             {
@@ -143,7 +156,11 @@ namespace System.Runtime
                     ThrowHelper.ThrowInvalidOperationException();
                 }
 
-                SetDependent(handle, value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SetDependent(handle, value);
+                }
             }
         }
 
@@ -168,7 +185,13 @@ namespace System.Runtime
                     ThrowHelper.ThrowInvalidOperationException();
                 }
 
-                object? target = GetTargetAndDependent(handle, out object? dependent);
+                object? dependent;
+                object? target;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    target = GetTargetAndDependent(handle, out dependent);
+                }
 
                 return (target, dependent);
             }
@@ -196,7 +219,11 @@ namespace System.Runtime
         /// </remarks>
         internal readonly object? UnsafeGetTargetAndDependent(out object? dependent)
         {
-            return GetTargetAndDependent(_handle, out dependent);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetTargetAndDependent(_handle, out dependent);
+            }
         }
 
         /// <summary>
@@ -205,7 +232,11 @@ namespace System.Runtime
         /// <remarks>This method mirrors the <see cref="Target"/> setter, but without allocation and input checks.</remarks>
         internal readonly void UnsafeSetTargetToNull()
         {
-            SetTargetToNull(_handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                SetTargetToNull(_handle);
+            }
         }
 
         /// <summary>
@@ -214,7 +245,11 @@ namespace System.Runtime
         /// <remarks>This method mirrors <see cref="Dependent"/>, but without the allocation check.</remarks>
         internal readonly void UnsafeSetDependent(object? dependent)
         {
-            SetDependent(_handle, dependent);
+            // SAFETY: To be audited
+            unsafe
+            {
+                SetDependent(_handle, dependent);
+            }
         }
 
         /// <inheritdoc cref="IDisposable.Dispose"/>
@@ -229,57 +264,87 @@ namespace System.Runtime
             {
                 _handle = 0;
 
-                if (!TryFree(handle))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    FreeWithGCTransition(handle);
+                    if (!TryFree(handle))
+                    {
+                        FreeWithGCTransition(handle);
+                    }
                 }
             }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern IntPtr TryAlloc(object? target, object? dependent);
+        private static extern unsafe IntPtr TryAlloc(object? target, object? dependent);
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static IntPtr AllocWithGCTransition(object? target, object? dependent)
-            => AllocWithGCTransition(ObjectHandleOnStack.Create(ref target), ObjectHandleOnStack.Create(ref dependent));
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return AllocWithGCTransition(ObjectHandleOnStack.Create(ref target), ObjectHandleOnStack.Create(ref dependent));
+            }
+        }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "DependentHandle_AllocWithGCTransition")]
-        private static partial IntPtr AllocWithGCTransition(ObjectHandleOnStack target, ObjectHandleOnStack dependent);
+        private static unsafe partial IntPtr AllocWithGCTransition(ObjectHandleOnStack target, ObjectHandleOnStack dependent);
 
 #if DEBUG
-        private static object? GetTarget(IntPtr dependentHandle) => GetTargetWithDebugValidation(dependentHandle);
+        private static object? GetTarget(IntPtr dependentHandle)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetTargetWithDebugValidation(dependentHandle);
+            }
+        }
 #else
         // This optimization is the same that is used in GCHandle in RELEASE mode.
         // This is not used in DEBUG builds as the runtime performs additional checks.
         // The logic below is the inlined copy of ObjectFromHandle in the unmanaged runtime.
-        private static unsafe object? GetTarget(IntPtr dependentHandle) => *(object*)dependentHandle;
+        private static object? GetTarget(IntPtr dependentHandle)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return *(object*)dependentHandle;
+            }
+        }
 #endif
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern object? GetTargetWithDebugValidation(IntPtr dependentHandle);
+        private static extern unsafe object? GetTargetWithDebugValidation(IntPtr dependentHandle);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern object? GetDependent(IntPtr dependentHandle);
+        private static extern unsafe object? GetDependent(IntPtr dependentHandle);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern object? GetTargetAndDependent(IntPtr dependentHandle, out object? dependent);
+        private static extern unsafe object? GetTargetAndDependent(IntPtr dependentHandle, out object? dependent);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern void SetDependent(IntPtr dependentHandle, object? dependent);
+        private static extern unsafe void SetDependent(IntPtr dependentHandle, object? dependent);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern void SetTargetToNull(IntPtr dependentHandle);
+        private static extern unsafe void SetTargetToNull(IntPtr dependentHandle);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool TryFree(IntPtr dependentHandle);
+        private static extern unsafe bool TryFree(IntPtr dependentHandle);
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void FreeWithGCTransition(IntPtr dependentHandle)
-            => FreeWithGCTransitionInternal(dependentHandle);
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                FreeWithGCTransitionInternal(dependentHandle);
+            }
+        }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "DependentHandle_FreeWithGCTransition")]
-        private static partial void FreeWithGCTransitionInternal(IntPtr dependentHandle);
+        private static unsafe partial void FreeWithGCTransitionInternal(IntPtr dependentHandle);
     }
 }

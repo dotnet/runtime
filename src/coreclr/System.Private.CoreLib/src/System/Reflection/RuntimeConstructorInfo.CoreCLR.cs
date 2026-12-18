@@ -66,8 +66,14 @@ namespace System.Reflection
         #endregion
 
         #region NonPublic Methods
-        internal unsafe object InvokeDirectByRef(IntPtr* arguments) =>
-            Invoker.InvokeDirectByRef(obj: null, arguments)!;
+        internal unsafe object InvokeDirectByRef(IntPtr* arguments)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Invoker.InvokeDirectByRef(obj: null, arguments)!;
+            }
+        }
 
         [StackTraceHidden]
         [DebuggerHidden]
@@ -193,7 +199,11 @@ namespace System.Reflection
 
         public override MethodImplAttributes GetMethodImplementationFlags()
         {
-            return RuntimeMethodHandle.GetImplAttributes(this);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeMethodHandle.GetImplAttributes(this);
+            }
         }
 
         public override RuntimeMethodHandle MethodHandle => new RuntimeMethodHandle(this);

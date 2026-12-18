@@ -25,16 +25,29 @@ namespace System.Threading
 
         internal static unsafe Win32ThreadPoolNativeOverlapped* Allocate(IOCompletionCallback callback, object? state, object? pinData, PreAllocatedOverlapped? preAllocated, bool flowExecutionControl)
         {
-            Win32ThreadPoolNativeOverlapped* overlapped =
-                (Win32ThreadPoolNativeOverlapped*)NativeMemory.AllocZeroed((nuint)sizeof(Win32ThreadPoolNativeOverlapped));
+            Win32ThreadPoolNativeOverlapped* overlapped;
+            // SAFETY: To be audited
+            unsafe
+            {
+                overlapped =
+                    (Win32ThreadPoolNativeOverlapped*)NativeMemory.AllocZeroed((nuint)sizeof(Win32ThreadPoolNativeOverlapped));
+            }
             try
             {
-                overlapped->_dataHandle = GCHandle.Alloc(new OverlappedData());
-                overlapped->SetData(callback, state, pinData, preAllocated, flowExecutionControl);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    overlapped->_dataHandle = GCHandle.Alloc(new OverlappedData());
+                    overlapped->SetData(callback, state, pinData, preAllocated, flowExecutionControl);
+                }
             }
             catch
             {
-                Free(overlapped);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Free(overlapped);
+                }
                 throw;
             }
             return overlapped;
@@ -73,24 +86,32 @@ namespace System.Threading
 
         internal static unsafe void Free(Win32ThreadPoolNativeOverlapped* overlapped)
         {
-            if (overlapped->_dataHandle.IsAllocated)
+            // SAFETY: To be audited
+            unsafe
             {
-                OverlappedData data = overlapped->Data;
-                Debug.Assert(data._boundHandle is null);
-
-                if (data._pinnedData is GCHandle[] pinnedData)
+                if (overlapped->_dataHandle.IsAllocated)
                 {
-                    for (int i = 0; i < pinnedData.Length; i++)
-                    {
-                        if (pinnedData[i].IsAllocated)
-                            pinnedData[i].Free();
-                    }
-                }
+                    OverlappedData data = overlapped->Data;
+                    Debug.Assert(data._boundHandle is null);
 
-                overlapped->_dataHandle.Free();
+                    if (data._pinnedData is GCHandle[] pinnedData)
+                    {
+                        for (int i = 0; i < pinnedData.Length; i++)
+                        {
+                            if (pinnedData[i].IsAllocated)
+                                pinnedData[i].Free();
+                        }
+                    }
+
+                    overlapped->_dataHandle.Free();
+                }
             }
 
-            NativeMemory.Free(overlapped);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeMemory.Free(overlapped);
+            }
         }
 
         internal static unsafe NativeOverlapped* ToNativeOverlapped(Win32ThreadPoolNativeOverlapped* overlapped)
@@ -105,7 +126,12 @@ namespace System.Threading
 
         internal static unsafe void CompleteWithCallback(uint errorCode, uint bytesWritten, Win32ThreadPoolNativeOverlapped* overlapped)
         {
-            OverlappedData data = overlapped->Data;
+            OverlappedData data;
+            // SAFETY: To be audited
+            unsafe
+            {
+                data = overlapped->Data;
+            }
 
             Debug.Assert(!data._completed);
             data._completed = true;
@@ -113,7 +139,11 @@ namespace System.Threading
             if (data._executionContext == null)
             {
                 Debug.Assert(data._callback != null, "Does CompleteWithCallback called after Reset?");
-                data._callback(errorCode, bytesWritten, ToNativeOverlapped(overlapped));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    data._callback(errorCode, bytesWritten, ToNativeOverlapped(overlapped));
+                }
                 return;
             }
 
@@ -129,20 +159,29 @@ namespace System.Threading
 
             args._errorCode = errorCode;
             args._bytesWritten = bytesWritten;
-            args._overlapped = overlapped;
+            // SAFETY: To be audited
+            unsafe
+            {
+                args._overlapped = overlapped;
+            }
             args._data = data;
 
             ExecutionContext.Run(data._executionContext, callback, args);
         }
 
-        private static unsafe void OnExecutionContextCallback(object? state)
+        private static void OnExecutionContextCallback(object? state)
         {
             Debug.Assert(state != null);
             ExecutionContextCallbackArgs args = (ExecutionContextCallbackArgs)state;
 
             uint errorCode = args._errorCode;
             uint bytesWritten = args._bytesWritten;
-            Win32ThreadPoolNativeOverlapped* overlapped = args._overlapped;
+            Win32ThreadPoolNativeOverlapped* overlapped;
+            // SAFETY: To be audited
+            unsafe
+            {
+                overlapped = args._overlapped;
+            }
             OverlappedData data = args._data!;
 
             // Put the args object back in the per-thread cache, now that we're done with it.
@@ -150,7 +189,11 @@ namespace System.Threading
             t_executionContextCallbackArgs = args;
 
             Debug.Assert(data._callback != null, "Does OnExecutionContextCallback called after Reset?");
-            data._callback(errorCode, bytesWritten, ToNativeOverlapped(overlapped));
+            // SAFETY: To be audited
+            unsafe
+            {
+                data._callback(errorCode, bytesWritten, ToNativeOverlapped(overlapped));
+            }
         }
 
         internal bool IsUserObject(byte[]? buffer) => ReferenceEquals(Data._pinnedData, buffer);

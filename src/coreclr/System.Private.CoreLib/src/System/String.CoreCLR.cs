@@ -17,40 +17,56 @@ namespace System
 
         [DebuggerHidden]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static unsafe string FastAllocateString(nint length)
+        internal static string FastAllocateString(nint length)
         {
-            return FastAllocateString(TypeHandle.TypeHandleOf<string>().AsMethodTable(), length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return FastAllocateString(TypeHandle.TypeHandleOf<string>().AsMethodTable(), length);
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "String_Intern")]
-        private static partial void Intern(StringHandleOnStack src);
+        private static unsafe partial void Intern(StringHandleOnStack src);
 
         public static string Intern(string str)
         {
             ArgumentNullException.ThrowIfNull(str);
-            Intern(new StringHandleOnStack(ref str!));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Intern(new StringHandleOnStack(ref str!));
+            }
             return str;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "String_IsInterned")]
-        private static partial void IsInterned(StringHandleOnStack src);
+        private static unsafe partial void IsInterned(StringHandleOnStack src);
 
         public static string? IsInterned(string str)
         {
             ArgumentNullException.ThrowIfNull(str);
-            IsInterned(new StringHandleOnStack(ref str!));
+            // SAFETY: To be audited
+            unsafe
+            {
+                IsInterned(new StringHandleOnStack(ref str!));
+            }
             return str;
         }
 
         // Copies the source String (byte buffer) to the destination IntPtr memory allocated with len bytes.
         // Used by ilmarshalers.cpp
-        internal static unsafe void InternalCopy(string src, IntPtr dest, int len)
+        internal static void InternalCopy(string src, IntPtr dest, int len)
         {
             if (len != 0)
             {
-                SpanHelpers.Memmove(ref *(byte*)dest, ref src.GetRawStringDataAsUInt8(), (nuint)len);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SpanHelpers.Memmove(ref *(byte*)dest, ref src.GetRawStringDataAsUInt8(), (nuint)len);
+                }
             }
         }
 
@@ -59,7 +75,11 @@ namespace System
             // encoding == Encoding.UTF8
             fixed (char* pwzChar = &_firstChar)
             {
-                return encoding.GetBytes(pwzChar, Length, pbNativeBuffer, cbNativeBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return encoding.GetBytes(pwzChar, Length, pbNativeBuffer, cbNativeBuffer);
+                }
             }
         }
     }

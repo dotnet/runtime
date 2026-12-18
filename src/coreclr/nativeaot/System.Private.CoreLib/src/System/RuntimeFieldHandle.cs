@@ -31,7 +31,7 @@ namespace System
             return Equals((RuntimeFieldHandle)obj);
         }
 
-        public unsafe bool Equals(RuntimeFieldHandle handle)
+        public bool Equals(RuntimeFieldHandle handle)
         {
             if (_value == handle._value)
                 return true;
@@ -39,21 +39,29 @@ namespace System
             if (_value == IntPtr.Zero || handle._value == IntPtr.Zero)
                 return false;
 
-            FieldHandleInfo* thisInfo = ToFieldHandleInfo();
-            FieldHandleInfo* thatInfo = handle.ToFieldHandleInfo();
+            // SAFETY: To be audited
+            unsafe
+            {
+                FieldHandleInfo* thisInfo = ToFieldHandleInfo();
+                FieldHandleInfo* thatInfo = handle.ToFieldHandleInfo();
 
-            return thisInfo->DeclaringType.Equals(thatInfo->DeclaringType) && thisInfo->Handle.Equals(thatInfo->Handle);
+                return thisInfo->DeclaringType.Equals(thatInfo->DeclaringType) && thisInfo->Handle.Equals(thatInfo->Handle);
+            }
         }
 
-        public override unsafe int GetHashCode()
+        public override int GetHashCode()
         {
             if (_value == IntPtr.Zero)
                 return 0;
 
-            FieldHandleInfo* info = ToFieldHandleInfo();
+            // SAFETY: To be audited
+            unsafe
+            {
+                FieldHandleInfo* info = ToFieldHandleInfo();
 
-            int hashcode = info->DeclaringType.GetHashCode();
-            return (hashcode + int.RotateLeft(hashcode, 13)) ^ info->Handle.GetHashCode();
+                int hashcode = info->DeclaringType.GetHashCode();
+                return (hashcode + int.RotateLeft(hashcode, 13)) ^ info->Handle.GetHashCode();
+            }
         }
 
         public static RuntimeFieldHandle FromIntPtr(IntPtr value) => new RuntimeFieldHandle(value);

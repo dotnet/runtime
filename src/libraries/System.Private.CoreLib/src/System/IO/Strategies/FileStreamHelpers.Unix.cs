@@ -30,8 +30,14 @@ namespace System.IO.Strategies
             return result;
         }
 
-        internal static long Seek(SafeFileHandle handle, long offset, SeekOrigin origin) =>
-            CheckFileCall(Interop.Sys.LSeek(handle, offset, (Interop.Sys.SeekWhence)(int)origin), handle.Path); // SeekOrigin values are the same as Interop.libc.SeekWhence values
+        internal static long Seek(SafeFileHandle handle, long offset, SeekOrigin origin)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CheckFileCall(Interop.Sys.LSeek(handle, offset, (Interop.Sys.SeekWhence)(int)origin), handle.Path);
+            }
+        } // SeekOrigin values are the same as Interop.libc.SeekWhence values
 
         internal static void ThrowInvalidArgument(SafeFileHandle handle) =>
             throw Interop.GetExceptionForIoErrno(new Interop.ErrorInfo(Interop.Error.EINVAL), handle.Path);
@@ -39,19 +45,23 @@ namespace System.IO.Strategies
         /// <summary>Flushes the file's OS buffer.</summary>
         internal static void FlushToDisk(SafeFileHandle handle)
         {
-            if (Interop.Sys.FSync(handle) < 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
-                switch (errorInfo.Error)
+                if (Interop.Sys.FSync(handle) < 0)
                 {
-                    case Interop.Error.EROFS:
-                    case Interop.Error.EINVAL:
-                    case Interop.Error.ENOTSUP:
-                        // Ignore failures for special files that don't support synchronization.
-                        // In such cases there's nothing to flush.
-                        break;
-                    default:
-                        throw Interop.GetExceptionForIoErrno(errorInfo, handle.Path);
+                    Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
+                    switch (errorInfo.Error)
+                    {
+                        case Interop.Error.EROFS:
+                        case Interop.Error.EINVAL:
+                        case Interop.Error.ENOTSUP:
+                            // Ignore failures for special files that don't support synchronization.
+                            // In such cases there's nothing to flush.
+                            break;
+                        default:
+                            throw Interop.GetExceptionForIoErrno(errorInfo, handle.Path);
+                    }
                 }
             }
         }
@@ -63,7 +73,11 @@ namespace System.IO.Strategies
                 throw new PlatformNotSupportedException(SR.PlatformNotSupported_OSXFileLocking);
             }
 
-            CheckFileCall(Interop.Sys.LockFileRegion(handle, position, length, canWrite ? Interop.Sys.LockType.F_WRLCK : Interop.Sys.LockType.F_RDLCK), handle.Path);
+            // SAFETY: To be audited
+            unsafe
+            {
+                CheckFileCall(Interop.Sys.LockFileRegion(handle, position, length, canWrite ? Interop.Sys.LockType.F_WRLCK : Interop.Sys.LockType.F_RDLCK), handle.Path);
+            }
         }
 
         internal static void Unlock(SafeFileHandle handle, long position, long length)
@@ -73,7 +87,11 @@ namespace System.IO.Strategies
                 throw new PlatformNotSupportedException(SR.PlatformNotSupported_OSXFileLocking);
             }
 
-            CheckFileCall(Interop.Sys.LockFileRegion(handle, position, length, Interop.Sys.LockType.F_UNLCK), handle.Path);
+            // SAFETY: To be audited
+            unsafe
+            {
+                CheckFileCall(Interop.Sys.LockFileRegion(handle, position, length, Interop.Sys.LockType.F_UNLCK), handle.Path);
+            }
         }
     }
 }

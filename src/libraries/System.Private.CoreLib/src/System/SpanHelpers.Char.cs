@@ -451,7 +451,7 @@ namespace System
             }
         }
 
-        public static unsafe int SequenceCompareTo(ref char first, int firstLength, ref char second, int secondLength)
+        public static int SequenceCompareTo(ref char first, int firstLength, ref char second, int secondLength)
         {
             Debug.Assert(firstLength >= 0);
             Debug.Assert(secondLength >= 0);
@@ -533,7 +533,11 @@ namespace System
             {
                 // Avx2 branch also operates on Sse2 sizes, so check is combined.
                 // Needs to be double length to allow us to align the data first.
-                lengthToExamine = UnalignedCountVector128(searchSpace);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    lengthToExamine = UnalignedCountVector128(searchSpace);
+                }
             }
 
         SequentialScan:
@@ -543,14 +547,30 @@ namespace System
             // remaining data that is shorter than a Vector length.
             while (lengthToExamine >= 4)
             {
-                if (value == searchSpace[offset])
-                    goto Found;
-                if (value == searchSpace[offset + 1])
-                    goto Found1;
-                if (value == searchSpace[offset + 2])
-                    goto Found2;
-                if (value == searchSpace[offset + 3])
-                    goto Found3;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (value == searchSpace[offset])
+                        goto Found;
+                }
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (value == searchSpace[offset + 1])
+                        goto Found1;
+                }
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (value == searchSpace[offset + 2])
+                        goto Found2;
+                }
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (value == searchSpace[offset + 3])
+                        goto Found3;
+                }
 
                 offset += 4;
                 lengthToExamine -= 4;
@@ -558,8 +578,12 @@ namespace System
 
             while (lengthToExamine > 0)
             {
-                if (value == searchSpace[offset])
-                    goto Found;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (value == searchSpace[offset])
+                        goto Found;
+                }
 
                 offset++;
                 lengthToExamine--;
@@ -584,7 +608,12 @@ namespace System
                         // unowned page. If the search is unbounded (e.g. null terminator in wcslen) and the search value is not found,
                         // again this will likely cause an AccessViolation. However, correctly bounded searches will return -1 rather
                         // than ever causing an AV.
-                        Vector128<ushort> search = *(Vector128<ushort>*)(searchSpace + (nuint)offset);
+                        Vector128<ushort> search;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            search = *(Vector128<ushort>*)(searchSpace + (nuint)offset);
+                        }
 
                         // Same method as below
                         uint matches = Vector128.Equals(Vector128<ushort>.Zero, search).AsByte().ExtractMostSignificantBits();
@@ -611,7 +640,12 @@ namespace System
                         // unowned page. If the search is unbounded (e.g. null terminator in wcslen) and the search value is not found,
                         // again this will likely cause an AccessViolation. However, correctly bounded searches will return -1 rather
                         // than ever causing an AV.
-                        Vector256<ushort> search = *(Vector256<ushort>*)(searchSpace + (nuint)offset);
+                        Vector256<ushort> search;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            search = *(Vector256<ushort>*)(searchSpace + (nuint)offset);
+                        }
 
                         // Same method as below
                         uint matches = Vector256.Equals(Vector256<ushort>.Zero, search).AsByte().ExtractMostSignificantBits();
@@ -634,7 +668,12 @@ namespace System
                         {
                             Debug.Assert(lengthToExamine >= Vector512<ushort>.Count);
 
-                            Vector512<ushort> search = *(Vector512<ushort>*)(searchSpace + (nuint)offset);
+                            Vector512<ushort> search;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                search = *(Vector512<ushort>*)(searchSpace + (nuint)offset);
+                            }
 
                             // AVX-512 returns comparison results in a mask register, so we want to optimize
                             // the core check to simply be an "none match" check. This will slightly increase
@@ -663,7 +702,12 @@ namespace System
                     {
                         Debug.Assert(lengthToExamine >= Vector256<ushort>.Count);
 
-                        Vector256<ushort> search = *(Vector256<ushort>*)(searchSpace + (nuint)offset);
+                        Vector256<ushort> search;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            search = *(Vector256<ushort>*)(searchSpace + (nuint)offset);
+                        }
 
                         // Same method as above
                         uint matches = Vector256.Equals(Vector256<ushort>.Zero, search).AsByte().ExtractMostSignificantBits();
@@ -686,7 +730,12 @@ namespace System
                     {
                         Debug.Assert(lengthToExamine >= Vector128<ushort>.Count);
 
-                        Vector128<ushort> search = *(Vector128<ushort>*)(searchSpace + (nuint)offset);
+                        Vector128<ushort> search;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            search = *(Vector128<ushort>*)(searchSpace + (nuint)offset);
+                        }
 
                         // Same method as above
                         uint matches = Vector128.Equals(Vector128<ushort>.Zero, search).AsByte().ExtractMostSignificantBits();
@@ -728,7 +777,12 @@ namespace System
                         // unowned page. If the search is unbounded (e.g. null terminator in wcslen) and the search value is not found,
                         // again this will likely cause an AccessViolation. However, correctly bounded searches will return -1 rather
                         // than ever causing an AV.
-                        Vector128<ushort> search = *(Vector128<ushort>*)(searchSpace + (nuint)offset);
+                        Vector128<ushort> search;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            search = *(Vector128<ushort>*)(searchSpace + (nuint)offset);
+                        }
 
                         // Same method as below
                         uint matches = Vector128.Equals(Vector128<ushort>.Zero, search).AsByte().ExtractMostSignificantBits();
@@ -751,7 +805,12 @@ namespace System
                         {
                             Debug.Assert(lengthToExamine >= Vector256<ushort>.Count);
 
-                            Vector256<ushort> search = *(Vector256<ushort>*)(searchSpace + (nuint)offset);
+                            Vector256<ushort> search;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                search = *(Vector256<ushort>*)(searchSpace + (nuint)offset);
+                            }
                             uint matches = Vector256.Equals(Vector256<ushort>.Zero, search).AsByte().ExtractMostSignificantBits();
                             // Note that MoveMask has converted the equal vector elements into a set of bit flags,
                             // So the bit position in 'matches' corresponds to the element offset.
@@ -774,7 +833,12 @@ namespace System
                     {
                         Debug.Assert(lengthToExamine >= Vector128<ushort>.Count);
 
-                        Vector128<ushort> search = *(Vector128<ushort>*)(searchSpace + (nuint)offset);
+                        Vector128<ushort> search;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            search = *(Vector128<ushort>*)(searchSpace + (nuint)offset);
+                        }
 
                         // Same method as above
                         uint matches = Vector128.Equals(Vector128<ushort>.Zero, search).AsByte().ExtractMostSignificantBits();
@@ -812,7 +876,12 @@ namespace System
                         {
                             Debug.Assert(lengthToExamine >= Vector128<ushort>.Count);
 
-                            Vector128<ushort> search = *(Vector128<ushort>*)(searchSpace + (nuint)offset);
+                            Vector128<ushort> search;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                search = *(Vector128<ushort>*)(searchSpace + (nuint)offset);
+                            }
 
                             // Same method as above
                             Vector128<ushort> compareResult = Vector128.Equals(Vector128<ushort>.Zero, search);

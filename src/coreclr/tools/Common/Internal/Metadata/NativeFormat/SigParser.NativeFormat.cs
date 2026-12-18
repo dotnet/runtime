@@ -9,14 +9,25 @@ namespace System.Reflection
 #if SYSTEM_PRIVATE_CORELIB
     [CLSCompliant(false)]
 #endif
-    public unsafe partial struct SigParser
+    public partial struct SigParser
     {
         public SigParser(SigPointer sig)
-            : this(sig._ptr, sig._len)
         {
+            // SAFETY: To be audited
+            unsafe
+            {
+                this = new SigParser(sig._ptr, sig._len);
+            }
         }
 
-        public readonly SigPointer GetSigPointer() => new SigPointer(_ptr, _len);
+        public readonly SigPointer GetSigPointer()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new SigPointer(_ptr, _len);
+            }
+        }
 
         // ECMA-335 II.23.2.7.
         public bool TryGetCustomModifier(out bool isOptional, out Handle modifierType)
@@ -38,9 +49,14 @@ namespace System.Reflection
         // ECMA-335 II.23.2.8, with NativeFormat offsets and integer encoding.
         public Handle GetToken()
         {
-            byte* ptr = _ptr;
-            uint rawValue = NativePrimitiveDecoder.DecodeUnsigned(ref ptr, _ptr + _len);
-            SkipBytes((uint)(ptr - _ptr));
+            uint rawValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                byte* ptr = _ptr;
+                rawValue = NativePrimitiveDecoder.DecodeUnsigned(ref ptr, _ptr + _len);
+                SkipBytes((uint)(ptr - _ptr));
+            }
             HandleType type = (TypeDefOrRefOrSpecTag)(rawValue & 3) switch
             {
                 TypeDefOrRefOrSpecTag.TypeDefinition => HandleType.TypeDefinition,

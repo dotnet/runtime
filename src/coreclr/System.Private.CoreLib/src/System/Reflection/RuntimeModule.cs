@@ -82,6 +82,7 @@ namespace System.Reflection
                         throw new ArgumentException(SR.Format(SR.Argument_ResolveMethod, tk, this),
                             nameof(metadataToken));
 
+                    // SAFETY: To be audited
                     unsafe
                     {
                         ConstArray sig = MetadataImport.GetMemberRefProps(tk);
@@ -183,6 +184,7 @@ namespace System.Reflection
                         throw new ArgumentException(SR.Format(SR.Argument_ResolveField, tk, this),
                             nameof(metadataToken));
 
+                    // SAFETY: To be audited
                     unsafe
                     {
                         ConstArray sig = MetadataImport.GetMemberRefProps(tk);
@@ -275,6 +277,7 @@ namespace System.Reflection
 
                 ConstArray sig = MetadataImport.GetMemberRefProps(tk);
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     if (*(MdSigCallingConvention*)sig.Signature == MdSigCallingConvention.Field)
@@ -402,14 +405,18 @@ namespace System.Reflection
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "RuntimeModule_GetFullyQualifiedName")]
-        private static partial void GetFullyQualifiedName(QCallModule module, StringHandleOnStack retString);
+        private static unsafe partial void GetFullyQualifiedName(QCallModule module, StringHandleOnStack retString);
 
         [RequiresAssemblyFiles(UnknownStringMessageInRAF)]
         internal string GetFullyQualifiedName()
         {
             string? fullyQualifiedName = null;
             RuntimeModule thisAsLocal = this;
-            GetFullyQualifiedName(new QCallModule(ref thisAsLocal), new StringHandleOnStack(ref fullyQualifiedName));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetFullyQualifiedName(new QCallModule(ref thisAsLocal), new StringHandleOnStack(ref fullyQualifiedName));
+            }
             return fullyQualifiedName!;
         }
 
@@ -418,14 +425,18 @@ namespace System.Reflection
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "RuntimeModule_GetTypes")]
-        private static partial void GetTypes(QCallModule module, ObjectHandleOnStack retTypes, ObjectHandleOnStack retExceptions);
+        private static unsafe partial void GetTypes(QCallModule module, ObjectHandleOnStack retTypes, ObjectHandleOnStack retExceptions);
 
         internal RuntimeType[] GetDefinedTypes()
         {
             RuntimeType[]? types = null;
             Exception[]? exceptions = null;
             RuntimeModule thisAsLocal = this;
-            GetTypes(new QCallModule(ref thisAsLocal), ObjectHandleOnStack.Create(ref types), ObjectHandleOnStack.Create(ref exceptions));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetTypes(new QCallModule(ref thisAsLocal), ObjectHandleOnStack.Create(ref types), ObjectHandleOnStack.Create(ref exceptions));
+            }
 
             if (exceptions is not null)
                 throw new ReflectionTypeLoadException(types, exceptions, SR.ReflectionTypeLoad_LoadFailed);
@@ -485,7 +496,7 @@ namespace System.Reflection
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "RuntimeModule_GetScopeName")]
-        private static partial void GetScopeName(QCallModule module, StringHandleOnStack retString);
+        private static unsafe partial void GetScopeName(QCallModule module, StringHandleOnStack retString);
 
         public override string ScopeName
         {
@@ -493,7 +504,11 @@ namespace System.Reflection
             {
                 string? scopeName = null;
                 RuntimeModule thisAsLocal = this;
-                GetScopeName(new QCallModule(ref thisAsLocal), new StringHandleOnStack(ref scopeName));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GetScopeName(new QCallModule(ref thisAsLocal), new StringHandleOnStack(ref scopeName));
+                }
                 return scopeName!;
             }
         }

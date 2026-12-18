@@ -20,7 +20,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            Interop.Kernel32.CloseThreadpoolIo(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Kernel32.CloseThreadpoolIo(handle);
+            }
             return true;
         }
     }

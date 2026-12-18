@@ -72,7 +72,7 @@ namespace System.Threading
         /// <summary>
         /// This method is called to request a new thread pool worker to handle pending work.
         /// </summary>
-        internal static unsafe void EnsureWorkerRequested()
+        internal static void EnsureWorkerRequested()
         {
             PortableThreadPool.ThreadPoolInstance.EnsureWorkerRequested();
         }

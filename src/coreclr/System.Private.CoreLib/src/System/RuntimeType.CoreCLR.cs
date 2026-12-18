@@ -71,7 +71,11 @@ namespace System
 
                 public unsafe Filter(byte* pUtf8Name, int cUtf8Name, MemberListType listType)
                 {
-                    m_name = new MdUtf8String(pUtf8Name, cUtf8Name);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        m_name = new MdUtf8String(pUtf8Name, cUtf8Name);
+                    }
                     m_listType = listType;
                 }
 
@@ -170,7 +174,12 @@ namespace System
                     }
 
                     T[] list = null!;
-                    MethodAttributes methodAttributes = RuntimeMethodHandle.GetAttributes(method);
+                    MethodAttributes methodAttributes;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        methodAttributes = RuntimeMethodHandle.GetAttributes(method);
+                    }
                     bool isPublic = (methodAttributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Public;
                     bool isStatic = (methodAttributes & MethodAttributes.Static) != 0;
                     bool isInherited = declaringType != ReflectedType;
@@ -223,13 +232,23 @@ namespace System
                     }
 
                     // create the runtime field info
-                    FieldAttributes fieldAttributes = RuntimeFieldHandle.GetAttributes(field);
+                    FieldAttributes fieldAttributes;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        fieldAttributes = RuntimeFieldHandle.GetAttributes(field);
+                    }
                     bool isPublic = (fieldAttributes & FieldAttributes.FieldAccessMask) == FieldAttributes.Public;
                     bool isStatic = (fieldAttributes & FieldAttributes.Static) != 0;
                     RuntimeType approxDeclaringType = RuntimeFieldHandle.GetApproxDeclaringType(field);
-                    bool isInherited = RuntimeFieldHandle.AcquiresContextFromThis(field) ?
-                        !RuntimeTypeHandle.CompareCanonicalHandles(approxDeclaringType, ReflectedType) :
-                        approxDeclaringType != ReflectedType;
+                    bool isInherited;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        isInherited = RuntimeFieldHandle.AcquiresContextFromThis(field) ?
+                            !RuntimeTypeHandle.CompareCanonicalHandles(approxDeclaringType, ReflectedType) :
+                            approxDeclaringType != ReflectedType;
+                    }
 
                     BindingFlags bindingFlags = FilterPreCalculate(isPublic, isInherited, isStatic);
 
@@ -242,7 +261,7 @@ namespace System
                     return (FieldInfo)(object)list[0];
                 }
 
-                private unsafe T[] Populate(string? name, MemberListType listType, CacheType cacheType)
+                private T[] Populate(string? name, MemberListType listType, CacheType cacheType)
                 {
                     T[] list;
 
@@ -266,14 +285,19 @@ namespace System
                     return list;
                 }
 
-                private unsafe T[] GetListByName(string name, Span<byte> utf8Name, MemberListType listType, CacheType cacheType)
+                private T[] GetListByName(string name, Span<byte> utf8Name, MemberListType listType, CacheType cacheType)
                 {
                     if (name.Length != 0)
                         Encoding.UTF8.GetBytes(name, utf8Name);
 
                     fixed (byte* pUtf8Name = utf8Name)
                     {
-                        Filter filter = new Filter(pUtf8Name, utf8Name.Length, listType);
+                        Filter filter;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            filter = new Filter(pUtf8Name, utf8Name.Length, listType);
+                        }
                         object list = null!;
 
                         switch (cacheType)
@@ -493,7 +517,7 @@ namespace System
 
                 #region Population Logic
 
-                private unsafe RuntimeMethodInfo[] PopulateMethods(Filter filter)
+                private RuntimeMethodInfo[] PopulateMethods(Filter filter)
                 {
                     ListBuilder<RuntimeMethodInfo> list = default;
 
@@ -515,37 +539,41 @@ namespace System
                             #region Loop through all methods on the interface
                             Debug.Assert(!methodHandle.IsNullHandle());
 
-                            MethodAttributes methodAttributes = RuntimeMethodHandle.GetAttributes(methodHandle);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                MethodAttributes methodAttributes = RuntimeMethodHandle.GetAttributes(methodHandle);
 
                             #region Continue if this is a constructor
-                            Debug.Assert(
-                                (RuntimeMethodHandle.GetAttributes(methodHandle) & MethodAttributes.RTSpecialName) == 0 ||
-                                RuntimeMethodHandle.GetName(methodHandle).Equals(".cctor"));
+                                Debug.Assert(
+                                    (RuntimeMethodHandle.GetAttributes(methodHandle) & MethodAttributes.RTSpecialName) == 0 ||
+                                    RuntimeMethodHandle.GetName(methodHandle).Equals(".cctor"));
 
-                            if ((methodAttributes & MethodAttributes.RTSpecialName) != 0)
-                                continue;
+                                if ((methodAttributes & MethodAttributes.RTSpecialName) != 0)
+                                    continue;
                             #endregion
 
-                            if (MetadataUpdater.IsSupported &&
-                                RuntimeTypeMetadataUpdateHandler.FilterDeletedMembers &&
-                                RuntimeTypeMetadataUpdateHandler.IsMetadataUpdateDeleted(declaringType.GetRuntimeModule(), RuntimeMethodHandle.GetMethodDef(methodHandle)))
-                            {
-                                continue;
-                            }
+                                if (MetadataUpdater.IsSupported &&
+                                    RuntimeTypeMetadataUpdateHandler.FilterDeletedMembers &&
+                                    RuntimeTypeMetadataUpdateHandler.IsMetadataUpdateDeleted(declaringType.GetRuntimeModule(), RuntimeMethodHandle.GetMethodDef(methodHandle)))
+                                {
+                                    continue;
+                                }
 
                             #region Calculate Binding Flags
-                            bool isPublic = (methodAttributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Public;
-                            bool isStatic = (methodAttributes & MethodAttributes.Static) != 0;
-                            BindingFlags bindingFlags = FilterPreCalculate(isPublic, isInherited: false, isStatic);
+                                bool isPublic = (methodAttributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Public;
+                                bool isStatic = (methodAttributes & MethodAttributes.Static) != 0;
+                                BindingFlags bindingFlags = FilterPreCalculate(isPublic, isInherited: false, isStatic);
                             #endregion
 
-                            // get the unboxing stub or instantiating stub if needed
-                            RuntimeMethodHandleInternal instantiatedHandle = RuntimeMethodHandle.GetStubIfNeeded(methodHandle, declaringType, null);
+                                // get the unboxing stub or instantiating stub if needed
+                                RuntimeMethodHandleInternal instantiatedHandle = RuntimeMethodHandle.GetStubIfNeeded(methodHandle, declaringType, null);
 
-                            RuntimeMethodInfo runtimeMethodInfo = new RuntimeMethodInfo(
-                                instantiatedHandle, declaringType, m_runtimeTypeCache, methodAttributes, bindingFlags, null);
+                                RuntimeMethodInfo runtimeMethodInfo = new RuntimeMethodInfo(
+                                    instantiatedHandle, declaringType, m_runtimeTypeCache, methodAttributes, bindingFlags, null);
 
-                            list.Add(runtimeMethodInfo);
+                                list.Add(runtimeMethodInfo);
+                            }
                             #endregion
                         }
                         #endregion
@@ -553,10 +581,19 @@ namespace System
                     else
                     {
                         #region IsClass or GenericParameter
-                        while (RuntimeTypeHandle.IsGenericVariable(declaringType))
-                            declaringType = declaringType.GetBaseType()!;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            while (RuntimeTypeHandle.IsGenericVariable(declaringType))
+                                declaringType = declaringType.GetBaseType()!;
+                        }
 
-                        int numVirtuals = RuntimeTypeHandle.GetNumVirtuals(declaringType);
+                        int numVirtuals;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            numVirtuals = RuntimeTypeHandle.GetNumVirtuals(declaringType);
+                        }
 
                         // We don't expect too many virtual methods on a type, but let's be safe
                         // and switch to heap allocation if we have more than 512 (arbitrary limit).
@@ -567,7 +604,12 @@ namespace System
 
                         do
                         {
-                            int vtableSlots = RuntimeTypeHandle.GetNumVirtuals(declaringType);
+                            int vtableSlots;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vtableSlots = RuntimeTypeHandle.GetNumVirtuals(declaringType);
+                            }
 
                             foreach (RuntimeMethodHandleInternal methodHandle in RuntimeTypeHandle.GetIntroducedMethods(declaringType))
                             {
@@ -580,14 +622,23 @@ namespace System
                                 #region Loop through all methods on the current type
                                 Debug.Assert(!methodHandle.IsNullHandle());
 
-                                MethodAttributes methodAttributes = RuntimeMethodHandle.GetAttributes(methodHandle);
+                                MethodAttributes methodAttributes;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    methodAttributes = RuntimeMethodHandle.GetAttributes(methodHandle);
+                                }
                                 MethodAttributes methodAccess = methodAttributes & MethodAttributes.MemberAccessMask;
 
                                 #region Continue if this is a constructor
-                                Debug.Assert(
-                                    (RuntimeMethodHandle.GetAttributes(methodHandle) & MethodAttributes.RTSpecialName) == 0 ||
-                                    RuntimeMethodHandle.GetName(methodHandle).Equals(".ctor") ||
-                                    RuntimeMethodHandle.GetName(methodHandle).Equals(".cctor"));
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Debug.Assert(
+                                        (RuntimeMethodHandle.GetAttributes(methodHandle) & MethodAttributes.RTSpecialName) == 0 ||
+                                        RuntimeMethodHandle.GetName(methodHandle).Equals(".ctor") ||
+                                        RuntimeMethodHandle.GetName(methodHandle).Equals(".cctor"));
+                                }
 
                                 if ((methodAttributes & MethodAttributes.RTSpecialName) != 0)
                                     continue;
@@ -601,7 +652,11 @@ namespace System
                                     // only virtual if actually in the vtableslot range, but GetSlot will
                                     // assert if an EnC method, which can't be virtual, so narrow down first
                                     // before calling GetSlot
-                                    methodSlot = RuntimeMethodHandle.GetSlot(methodHandle);
+                                    // SAFETY: To be audited
+                                    unsafe
+                                    {
+                                        methodSlot = RuntimeMethodHandle.GetSlot(methodHandle);
+                                    }
                                     isVirtual = (methodSlot < vtableSlots);
                                 }
 
@@ -614,11 +669,15 @@ namespace System
                                 #endregion
 
                                 // Filter out deleted method before setting override state, so that a deleted override in a subclass does not hide override in an ancestor.
-                                if (MetadataUpdater.IsSupported &&
-                                    RuntimeTypeMetadataUpdateHandler.FilterDeletedMembers &&
-                                    RuntimeTypeMetadataUpdateHandler.IsMetadataUpdateDeleted(declaringType.GetRuntimeModule(), RuntimeMethodHandle.GetMethodDef(methodHandle)))
+                                // SAFETY: To be audited
+                                unsafe
                                 {
-                                    continue;
+                                    if (MetadataUpdater.IsSupported &&
+                                        RuntimeTypeMetadataUpdateHandler.FilterDeletedMembers &&
+                                        RuntimeTypeMetadataUpdateHandler.IsMetadataUpdateDeleted(declaringType.GetRuntimeModule(), RuntimeMethodHandle.GetMethodDef(methodHandle)))
+                                    {
+                                        continue;
+                                    }
                                 }
 
                                 #region Continue if this is a virtual and is already overridden
@@ -688,7 +747,12 @@ namespace System
                                 continue;
                         }
 
-                        MethodAttributes methodAttributes = RuntimeMethodHandle.GetAttributes(methodHandle);
+                        MethodAttributes methodAttributes;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            methodAttributes = RuntimeMethodHandle.GetAttributes(methodHandle);
+                        }
 
                         Debug.Assert(!methodHandle.IsNullHandle());
 
@@ -700,11 +764,15 @@ namespace System
                             (methodAttributes & MethodAttributes.Abstract) == 0 &&
                             (methodAttributes & MethodAttributes.Virtual) == 0);
 
-                        if (MetadataUpdater.IsSupported &&
-                            RuntimeTypeMetadataUpdateHandler.FilterDeletedMembers &&
-                            RuntimeTypeMetadataUpdateHandler.IsMetadataUpdateDeleted(declaringType.GetRuntimeModule(), RuntimeMethodHandle.GetMethodDef(methodHandle)))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            continue;
+                            if (MetadataUpdater.IsSupported &&
+                                RuntimeTypeMetadataUpdateHandler.FilterDeletedMembers &&
+                                RuntimeTypeMetadataUpdateHandler.IsMetadataUpdateDeleted(declaringType.GetRuntimeModule(), RuntimeMethodHandle.GetMethodDef(methodHandle)))
+                            {
+                                continue;
+                            }
                         }
 
                         #region Calculate Binding Flags
@@ -736,8 +804,12 @@ namespace System
                     RuntimeType declaringType = ReflectedType;
 
                     #region Populate all static, instance and literal fields
-                    while (RuntimeTypeHandle.IsGenericVariable(declaringType))
-                        declaringType = declaringType.GetBaseType()!;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        while (RuntimeTypeHandle.IsGenericVariable(declaringType))
+                            declaringType = declaringType.GetBaseType()!;
+                    }
 
                     RuntimeType? populatingType = declaringType;
                     while (populatingType != null)
@@ -772,7 +844,7 @@ namespace System
                     return list.ToArray();
                 }
 
-                private unsafe void PopulateRtFields(Filter filter, RuntimeType declaringType, ref ListBuilder<RuntimeFieldInfo> list)
+                private void PopulateRtFields(Filter filter, RuntimeType declaringType, ref ListBuilder<RuntimeFieldInfo> list)
                 {
                     Span<IntPtr> result = stackalloc IntPtr[64];
                     int count;
@@ -794,7 +866,12 @@ namespace System
                     Debug.Assert(declaringType != null);
                     Debug.Assert(ReflectedType != null);
 
-                    bool needsStaticFieldForGeneric = declaringType.IsGenericType && !RuntimeTypeHandle.ContainsGenericVariables(declaringType);
+                    bool needsStaticFieldForGeneric;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        needsStaticFieldForGeneric = declaringType.IsGenericType && !RuntimeTypeHandle.ContainsGenericVariables(declaringType);
+                    }
                     bool isInherited = declaringType != ReflectedType;
 
                     foreach (IntPtr handle in fieldHandles)
@@ -809,7 +886,12 @@ namespace System
 
                         Debug.Assert(!runtimeFieldHandle.IsNullHandle());
 
-                        FieldAttributes fieldAttributes = RuntimeFieldHandle.GetAttributes(runtimeFieldHandle);
+                        FieldAttributes fieldAttributes;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            fieldAttributes = RuntimeFieldHandle.GetAttributes(runtimeFieldHandle);
+                        }
                         FieldAttributes fieldAccess = fieldAttributes & FieldAttributes.FieldAccessMask;
 
                         if (isInherited)
@@ -818,11 +900,15 @@ namespace System
                                 continue;
                         }
 
-                        if (MetadataUpdater.IsSupported &&
-                            RuntimeTypeMetadataUpdateHandler.FilterDeletedMembers &&
-                            RuntimeTypeMetadataUpdateHandler.IsMetadataUpdateDeleted(declaringType.GetRuntimeModule(), RuntimeFieldHandle.GetToken(handle)))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            continue;
+                            if (MetadataUpdater.IsSupported &&
+                                RuntimeTypeMetadataUpdateHandler.FilterDeletedMembers &&
+                                RuntimeTypeMetadataUpdateHandler.IsMetadataUpdateDeleted(declaringType.GetRuntimeModule(), RuntimeFieldHandle.GetToken(handle)))
+                            {
+                                continue;
+                            }
                         }
 
                         #region Calculate Binding Flags
@@ -846,7 +932,12 @@ namespace System
                     Debug.Assert(declaringType != null);
                     Debug.Assert(ReflectedType != null);
 
-                    int tkDeclaringType = RuntimeTypeHandle.GetToken(declaringType);
+                    int tkDeclaringType;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        tkDeclaringType = RuntimeTypeHandle.GetToken(declaringType);
+                    }
 
                     // Our policy is that TypeDescs do not have metadata tokens
                     if (MdToken.IsNullToken(tkDeclaringType))
@@ -941,63 +1032,67 @@ namespace System
 
                     RuntimeType declaringType = ReflectedType;
 
-                    if (!RuntimeTypeHandle.IsGenericVariable(declaringType))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        Type[] ifaces = RuntimeTypeHandle.GetInterfaces(declaringType);
-                        foreach (Type iface in ifaces)
+                        if (!RuntimeTypeHandle.IsGenericVariable(declaringType))
                         {
-                            RuntimeType interfaceType = (RuntimeType)iface;
-
-                            if (filter.RequiresStringComparison())
+                            Type[] ifaces = RuntimeTypeHandle.GetInterfaces(declaringType);
+                            foreach (Type iface in ifaces)
                             {
-                                if (!filter.Match(RuntimeTypeHandle.GetUtf8Name(interfaceType)))
-                                    continue;
+                                RuntimeType interfaceType = (RuntimeType)iface;
+
+                                if (filter.RequiresStringComparison())
+                                {
+                                    if (!filter.Match(RuntimeTypeHandle.GetUtf8Name(interfaceType)))
+                                        continue;
+                                }
+
+                                Debug.Assert(interfaceType.IsActualInterface);
+                                list.Add(interfaceType);
                             }
 
-                            Debug.Assert(interfaceType.IsActualInterface);
-                            list.Add(interfaceType);
-                        }
-
-                        if (ReflectedType.IsSZArray)
-                        {
-                            RuntimeType arrayType = (RuntimeType)ReflectedType.GetElementType()!;
-
-                            if (!arrayType.IsPointer)
+                            if (ReflectedType.IsSZArray)
                             {
-                                AddSpecialInterface(ref list, filter, (RuntimeType)typeof(IList<>).MakeGenericType(arrayType), true);
+                                RuntimeType arrayType = (RuntimeType)ReflectedType.GetElementType()!;
 
-                                // To avoid adding a duplicate IEnumerable<T>, we don't add the sub interfaces of IReadOnlyList.
-                                // Instead, we add IReadOnlyCollection<T> separately.
-                                AddSpecialInterface(ref list, filter, (RuntimeType)typeof(IReadOnlyList<>).MakeGenericType(arrayType), false);
-                                AddSpecialInterface(ref list, filter, (RuntimeType)typeof(IReadOnlyCollection<>).MakeGenericType(arrayType), false);
+                                if (!arrayType.IsPointer)
+                                {
+                                    AddSpecialInterface(ref list, filter, (RuntimeType)typeof(IList<>).MakeGenericType(arrayType), true);
+
+                                    // To avoid adding a duplicate IEnumerable<T>, we don't add the sub interfaces of IReadOnlyList.
+                                    // Instead, we add IReadOnlyCollection<T> separately.
+                                    AddSpecialInterface(ref list, filter, (RuntimeType)typeof(IReadOnlyList<>).MakeGenericType(arrayType), false);
+                                    AddSpecialInterface(ref list, filter, (RuntimeType)typeof(IReadOnlyCollection<>).MakeGenericType(arrayType), false);
+                                }
                             }
                         }
-                    }
-                    else
-                    {
-                        var al = new HashSet<RuntimeType>();
-
-                        // Get all constraints
-                        Type[] constraints = declaringType.GetGenericParameterConstraints();
-
-                        // Populate transitive closure of all interfaces in constraint set
-                        for (int i = 0; i < constraints.Length; i++)
+                        else
                         {
-                            RuntimeType constraint = (RuntimeType)constraints[i];
-                            if (constraint.IsActualInterface)
-                                al.Add(constraint);
+                            var al = new HashSet<RuntimeType>();
 
-                            Type[] temp = constraint.GetInterfaces();
-                            for (int j = 0; j < temp.Length; j++)
-                                al.Add((RuntimeType)temp[j]);
-                        }
+                            // Get all constraints
+                            Type[] constraints = declaringType.GetGenericParameterConstraints();
 
-                        // Populate list, without duplicates
-                        foreach (RuntimeType rt in al)
-                        {
-                            if (!filter.RequiresStringComparison() || filter.Match(RuntimeTypeHandle.GetUtf8Name(rt)))
+                            // Populate transitive closure of all interfaces in constraint set
+                            for (int i = 0; i < constraints.Length; i++)
                             {
-                                list.Add(rt);
+                                RuntimeType constraint = (RuntimeType)constraints[i];
+                                if (constraint.IsActualInterface)
+                                    al.Add(constraint);
+
+                                Type[] temp = constraint.GetInterfaces();
+                                for (int j = 0; j < temp.Length; j++)
+                                    al.Add((RuntimeType)temp[j]);
+                            }
+
+                            // Populate list, without duplicates
+                            foreach (RuntimeType rt in al)
+                            {
+                                if (!filter.RequiresStringComparison() || filter.Match(RuntimeTypeHandle.GetUtf8Name(rt)))
+                                {
+                                    list.Add(rt);
+                                }
                             }
                         }
                     }
@@ -1013,12 +1108,21 @@ namespace System
                 {
                     RuntimeType declaringType = ReflectedType;
 
-                    while (RuntimeTypeHandle.IsGenericVariable(declaringType))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        declaringType = declaringType.GetBaseType()!;
+                        while (RuntimeTypeHandle.IsGenericVariable(declaringType))
+                        {
+                            declaringType = declaringType.GetBaseType()!;
+                        }
                     }
 
-                    int tkEnclosingType = RuntimeTypeHandle.GetToken(declaringType);
+                    int tkEnclosingType;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        tkEnclosingType = RuntimeTypeHandle.GetToken(declaringType);
+                    }
 
                     // For example, TypeDescs do not have metadata tokens
                     if (MdToken.IsNullToken(tkEnclosingType))
@@ -1071,8 +1175,12 @@ namespace System
 
                     if (!declaringType.IsActualInterface)
                     {
-                        while (RuntimeTypeHandle.IsGenericVariable(declaringType))
-                            declaringType = declaringType.GetBaseType()!;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            while (RuntimeTypeHandle.IsGenericVariable(declaringType))
+                                declaringType = declaringType.GetBaseType()!;
+                        }
 
                         // Populate associates off of the class hierarchy
                         RuntimeType? populatingType = declaringType;
@@ -1094,7 +1202,12 @@ namespace System
                 private void PopulateEvents(
                     Filter filter, RuntimeType declaringType, Dictionary<string, RuntimeEventInfo>? csEventInfos, ref ListBuilder<RuntimeEventInfo> list)
                 {
-                    int tkDeclaringType = RuntimeTypeHandle.GetToken(declaringType);
+                    int tkDeclaringType;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        tkDeclaringType = RuntimeTypeHandle.GetToken(declaringType);
+                    }
 
                     // Arrays, Pointers, ByRef types and others generated only the fly by the RT do not have tokens.
                     if (MdToken.IsNullToken(tkDeclaringType))
@@ -1169,15 +1282,24 @@ namespace System
 
                     if (!declaringType.IsActualInterface)
                     {
-                        while (RuntimeTypeHandle.IsGenericVariable(declaringType))
-                            declaringType = declaringType.GetBaseType()!;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            while (RuntimeTypeHandle.IsGenericVariable(declaringType))
+                                declaringType = declaringType.GetBaseType()!;
+                        }
 
                         // Do not create the dictionary if we are filtering the properties by name already
                         Dictionary<string, List<RuntimePropertyInfo>>? csPropertyInfos = filter.CaseSensitive() ? null :
                             new Dictionary<string, List<RuntimePropertyInfo>>();
 
                         // All elements initialized to false.
-                        int numVirtuals = RuntimeTypeHandle.GetNumVirtuals(declaringType);
+                        int numVirtuals;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            numVirtuals = RuntimeTypeHandle.GetNumVirtuals(declaringType);
+                        }
                         Span<bool> usedSlots = (uint)numVirtuals > 128 ? new bool[numVirtuals] : stackalloc bool[numVirtuals];
                         usedSlots.Clear(); // we don't have to clear it for > 128, but we assume it's a rare case.
 
@@ -1206,7 +1328,12 @@ namespace System
                     bool isInterface,
                     ref ListBuilder<RuntimePropertyInfo> list)
                 {
-                    int tkDeclaringType = RuntimeTypeHandle.GetToken(declaringType);
+                    int tkDeclaringType;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        tkDeclaringType = RuntimeTypeHandle.GetToken(declaringType);
+                    }
 
                     // Arrays, Pointers, ByRef types and others generated only the fly by the RT do not have tokens.
                     if (MdToken.IsNullToken(tkDeclaringType))
@@ -1217,7 +1344,12 @@ namespace System
 
                     scope.EnumProperties(tkDeclaringType, out MetadataEnumResult tkProperties);
 
-                    int numVirtuals = RuntimeTypeHandle.GetNumVirtuals(declaringType);
+                    int numVirtuals;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        numVirtuals = RuntimeTypeHandle.GetNumVirtuals(declaringType);
+                    }
 
                     Debug.Assert((declaringType.IsActualInterface && isInterface && csPropertyInfos == null) ||
                                  (!declaringType.IsActualInterface && !isInterface && usedSlots.Length >= numVirtuals));
@@ -1570,7 +1702,11 @@ namespace System
                     else
                     {
                         RuntimeType type = m_runtimeType;
-                        RuntimeTypeHandle.GetGenericTypeDefinition(new QCallTypeHandle(ref type), ObjectHandleOnStack.Create(ref genericDefinition));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            RuntimeTypeHandle.GetGenericTypeDefinition(new QCallTypeHandle(ref type), ObjectHandleOnStack.Create(ref genericDefinition));
+                        }
                     }
                     return _genericTypeDefinition = genericDefinition;
                 }
@@ -1582,9 +1718,14 @@ namespace System
             {
                 LoaderAllocator la = RuntimeMethodHandle.GetLoaderAllocator(genericMethod);
 
-                RuntimeMethodInfo rmi = new RuntimeMethodInfo(
-                    genericMethod, RuntimeMethodHandle.GetDeclaringType(genericMethod), this,
-                    RuntimeMethodHandle.GetAttributes(genericMethod), (BindingFlags)(-1), la);
+                RuntimeMethodInfo rmi;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    rmi = new RuntimeMethodInfo(
+                        genericMethod, RuntimeMethodHandle.GetDeclaringType(genericMethod), this,
+                        RuntimeMethodHandle.GetAttributes(genericMethod), (BindingFlags)(-1), la);
+                }
 
                 RuntimeMethodInfo crmi;
                 if (la != null)
@@ -1695,7 +1836,7 @@ namespace System
 
         // Returns the type from which the current type directly inherits from (without reflection quirks).
         // The parent type is null for interfaces, pointers, byrefs and generic parameters.
-        internal unsafe RuntimeType? GetParentType()
+        internal RuntimeType? GetParentType()
         {
             TypeHandle typeHandle = GetNativeTypeHandle();
             if (typeHandle.IsTypeDesc)
@@ -1703,13 +1844,18 @@ namespace System
                 return null;
             }
 
-            MethodTable* pParentMT = typeHandle.AsMethodTable()->ParentMethodTable;
-            if (pParentMT == null)
-            {
-                return null;
-            }
 
-            RuntimeType result = RuntimeTypeHandle.GetRuntimeType(pParentMT);
+            RuntimeType result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                MethodTable* pParentMT = typeHandle.AsMethodTable()->ParentMethodTable;
+                if (pParentMT == null)
+                {
+                    return null;
+                }
+                result = RuntimeTypeHandle.GetRuntimeType(pParentMT);
+            }
             GC.KeepAlive(this);
             return result;
         }
@@ -1739,14 +1885,18 @@ namespace System
         {
             Debug.Assert(!methodHandle.IsNullHandle());
 
-            if (RuntimeMethodHandle.IsDynamicMethod(methodHandle))
+            // SAFETY: To be audited
+            unsafe
             {
-                Resolver resolver = RuntimeMethodHandle.GetResolver(methodHandle);
+                if (RuntimeMethodHandle.IsDynamicMethod(methodHandle))
+                {
+                    Resolver resolver = RuntimeMethodHandle.GetResolver(methodHandle);
 
-                if (resolver != null)
-                    return resolver.GetDynamicMethod();
+                    if (resolver != null)
+                        return resolver.GetDynamicMethod();
 
-                return null;
+                    return null;
+                }
             }
 
             // verify the type/method relationship
@@ -1819,13 +1969,21 @@ namespace System
                     // if the original methodHandle was the definition then we don't need to rebind generic method arguments
                     // because all RuntimeMethodHandles retrieved off of the canonical method table are definitions. That's
                     // why for everything else we need to rebind the generic method arguments.
-                    if (!RuntimeMethodHandle.IsGenericMethodDefinition(methodHandle))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        methodInstantiation = RuntimeMethodHandle.GetMethodInstantiationInternal(methodHandle);
+                        if (!RuntimeMethodHandle.IsGenericMethodDefinition(methodHandle))
+                        {
+                            methodInstantiation = RuntimeMethodHandle.GetMethodInstantiationInternal(methodHandle);
+                        }
                     }
 
                     // lookup via v-table slot the RuntimeMethodHandle on the new declaring type
-                    methodHandle = RuntimeMethodHandle.GetMethodFromCanonical(methodHandle, declaredType);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        methodHandle = RuntimeMethodHandle.GetMethodFromCanonical(methodHandle, declaredType);
+                    }
                 }
                 else if (!declaredType.IsAssignableFrom(reflectedType))
                 {
@@ -1846,18 +2004,22 @@ namespace System
             methodHandle = RuntimeMethodHandle.GetStubIfNeeded(methodHandle, declaredType, methodInstantiation);
             MethodBase retval;
 
-            if (RuntimeMethodHandle.IsConstructor(methodHandle))
+            // SAFETY: To be audited
+            unsafe
             {
-                // Constructor case: constructors cannot be generic
-                retval = reflectedType.Cache.GetConstructor(declaredType, methodHandle);
-            }
-            else
-            {
-                // Method case
-                if (RuntimeMethodHandle.HasMethodInstantiation(methodHandle) && !RuntimeMethodHandle.IsGenericMethodDefinition(methodHandle))
-                    retval = reflectedType.Cache.GetGenericMethodInfo(methodHandle);
+                if (RuntimeMethodHandle.IsConstructor(methodHandle))
+                {
+                    // Constructor case: constructors cannot be generic
+                    retval = reflectedType.Cache.GetConstructor(declaredType, methodHandle);
+                }
                 else
-                    retval = reflectedType.Cache.GetMethod(declaredType, methodHandle);
+                {
+                    // Method case
+                    if (RuntimeMethodHandle.HasMethodInstantiation(methodHandle) && !RuntimeMethodHandle.IsGenericMethodDefinition(methodHandle))
+                        retval = reflectedType.Cache.GetGenericMethodInfo(methodHandle);
+                    else
+                        retval = reflectedType.Cache.GetMethod(declaredType, methodHandle);
+                }
             }
 
             GC.KeepAlive(methodInstantiation);
@@ -1902,13 +2064,17 @@ namespace System
                 RuntimeType declaredType = RuntimeFieldHandle.GetApproxDeclaringType(fieldHandle);
                 if (reflectedType != declaredType)
                 {
-                    if (!RuntimeFieldHandle.AcquiresContextFromThis(fieldHandle) ||
-                        !RuntimeTypeHandle.CompareCanonicalHandles(declaredType, reflectedType))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw new ArgumentException(SR.Format(
-                            SR.Argument_ResolveFieldHandle,
-                            reflectedType,
-                            declaredType));
+                        if (!RuntimeFieldHandle.AcquiresContextFromThis(fieldHandle) ||
+                            !RuntimeTypeHandle.CompareCanonicalHandles(declaredType, reflectedType))
+                        {
+                            throw new ArgumentException(SR.Format(
+                                SR.Argument_ResolveFieldHandle,
+                                reflectedType,
+                                declaredType));
+                        }
                     }
                 }
             }
@@ -2354,9 +2520,13 @@ namespace System
 
         #region Private\Internal Members
 
-        internal unsafe TypeHandle GetNativeTypeHandle()
+        internal TypeHandle GetNativeTypeHandle()
         {
-            return new TypeHandle((void*)m_handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new TypeHandle((void*)m_handle);
+            }
         }
 
         internal IntPtr GetUnderlyingNativeHandle()
@@ -2418,7 +2588,12 @@ namespace System
             if (cache == null)
             {
                 cache = new RuntimeTypeCache(this);
-                RuntimeTypeCache? existingCache = (RuntimeTypeCache?)GCHandle.CompareExchangeTarget(m_cache, cache, null);
+                RuntimeTypeCache? existingCache;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    existingCache = (RuntimeTypeCache?)GCHandle.CompareExchangeTarget(m_cache, cache, null);
+                }
                 if (existingCache != null)
                     cache = existingCache;
             }
@@ -2436,7 +2611,11 @@ namespace System
             }
 
             // Set the GCHandle to null. The cache will be re-created next time it is needed.
-            GCHandle.SetTarget(m_cache, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GCHandle.SetTarget(m_cache, null);
+            }
         }
 
         private string? GetDefaultMemberName()
@@ -3243,13 +3422,18 @@ namespace System
 
         #region Identity
 
-        public sealed override unsafe bool IsCollectible
+        public sealed override bool IsCollectible
         {
             get
             {
                 TypeHandle th = GetNativeTypeHandle();
 
-                bool isCollectible = th.IsTypeDesc ? th.AsTypeDesc()->IsCollectible : th.AsMethodTable()->IsCollectible;
+                bool isCollectible;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    isCollectible = th.IsTypeDesc ? th.AsTypeDesc()->IsCollectible : th.AsMethodTable()->IsCollectible;
+                }
                 GC.KeepAlive(this);
                 return isCollectible;
             }
@@ -3300,9 +3484,14 @@ namespace System
             return false;
         }
 
-        public override unsafe bool IsInstanceOfType([NotNullWhen(true)] object? o)
+        public override bool IsInstanceOfType([NotNullWhen(true)] object? o)
         {
-            bool ret = CastHelpers.IsInstanceOfAny(GetUnderlyingNativeHandle().ToPointer(), o) is not null;
+            bool ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CastHelpers.IsInstanceOfAny(GetUnderlyingNativeHandle().ToPointer(), o) is not null;
+            }
             GC.KeepAlive(this);
             return ret;
         }
@@ -3351,14 +3540,18 @@ namespace System
 
         #region Attributes
 
-        public override unsafe Guid GUID
+        public override Guid GUID
         {
             get
             {
                 TypeHandle th = GetNativeTypeHandle();
-                if (th.IsTypeDesc || th.AsMethodTable()->IsArray)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return Guid.Empty;
+                    if (th.IsTypeDesc || th.AsMethodTable()->IsArray)
+                    {
+                        return Guid.Empty;
+                    }
                 }
 
                 Guid result;
@@ -3366,12 +3559,20 @@ namespace System
                 Debug.Assert(OperatingSystem.IsWindows());
                 if (IsGenericCOMObjectImpl())
                 {
-                    GetComObjectGuidWorker(this, &result);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        GetComObjectGuidWorker(this, &result);
+                    }
                 }
                 else
 #endif // FEATURE_COMINTEROP
                 {
-                    GetGuid(th.AsMethodTable(), &result);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        GetGuid(th.AsMethodTable(), &result);
+                    }
                 }
                 GC.KeepAlive(this); // Ensure TypeHandle remains alive.
                 return result;
@@ -3388,7 +3589,11 @@ namespace System
         {
             Debug.Assert(type.IsGenericCOMObjectImpl());
             Debug.Assert(result is not null);
-            GetComObjectGuid(ObjectHandleOnStack.Create(ref type), result);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetComObjectGuid(ObjectHandleOnStack.Create(ref type), result);
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
@@ -3396,7 +3601,7 @@ namespace System
         private static unsafe partial void GetComObjectGuid(ObjectHandleOnStack type, Guid* result);
 #endif // FEATURE_COMINTEROP
 
-        protected override unsafe bool IsValueTypeImpl()
+        protected override bool IsValueTypeImpl()
         {
             TypeHandle th = GetNativeTypeHandle();
 
@@ -3404,25 +3609,35 @@ namespace System
             if (th.IsTypeDesc)
                 return IsSubclassOf(typeof(ValueType));
 
-            bool isValueType = th.AsMethodTable()->IsValueType;
+            bool isValueType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                isValueType = th.AsMethodTable()->IsValueType;
+            }
             GC.KeepAlive(this);
             return isValueType;
         }
 
         // This returns true for actual value types only, ignoring generic parameter constraints.
-        internal unsafe bool IsActualValueType
+        internal bool IsActualValueType
         {
             get
             {
                 TypeHandle th = GetNativeTypeHandle();
 
-                bool isValueType = !th.IsTypeDesc && th.AsMethodTable()->IsValueType;
+                bool isValueType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    isValueType = !th.IsTypeDesc && th.AsMethodTable()->IsValueType;
+                }
                 GC.KeepAlive(this);
                 return isValueType;
             }
         }
 
-        public override unsafe bool IsEnum
+        public override bool IsEnum
         {
             get
             {
@@ -3432,90 +3647,130 @@ namespace System
                 if (th.IsTypeDesc)
                     return IsSubclassOf(typeof(Enum));
 
-                bool isEnum = th.AsMethodTable()->ParentMethodTable == Runtime.CompilerServices.TypeHandle.TypeHandleOf<Enum>().AsMethodTable();
+                bool isEnum;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    isEnum = th.AsMethodTable()->ParentMethodTable == Runtime.CompilerServices.TypeHandle.TypeHandleOf<Enum>().AsMethodTable();
+                }
                 GC.KeepAlive(this);
                 return isEnum;
             }
         }
 
         // This returns true for actual enum types only, ignoring generic parameter constraints.
-        internal unsafe bool IsActualEnum
+        internal bool IsActualEnum
         {
             [Intrinsic]
             get
             {
                 TypeHandle th = GetNativeTypeHandle();
 
-                bool isEnum = !th.IsTypeDesc && th.AsMethodTable()->ParentMethodTable == Runtime.CompilerServices.TypeHandle.TypeHandleOf<Enum>().AsMethodTable();
+                bool isEnum;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    isEnum = !th.IsTypeDesc && th.AsMethodTable()->ParentMethodTable == Runtime.CompilerServices.TypeHandle.TypeHandleOf<Enum>().AsMethodTable();
+                }
                 GC.KeepAlive(this);
                 return isEnum;
             }
         }
 
-        internal unsafe bool IsActualInterface
+        internal bool IsActualInterface
         {
             get
             {
                 TypeHandle th = GetNativeTypeHandle();
 
-                bool isInterface = !th.IsTypeDesc && th.AsMethodTable()->IsInterface;
+                bool isInterface;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    isInterface = !th.IsTypeDesc && th.AsMethodTable()->IsInterface;
+                }
                 GC.KeepAlive(this);
                 return isInterface;
             }
         }
 
-        public override unsafe bool IsByRefLike
+        public override bool IsByRefLike
         {
             get
             {
                 TypeHandle th = GetNativeTypeHandle();
 
-                bool isByRefLike = !th.IsTypeDesc && th.AsMethodTable()->IsByRefLike;
+                bool isByRefLike;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    isByRefLike = !th.IsTypeDesc && th.AsMethodTable()->IsByRefLike;
+                }
                 GC.KeepAlive(this);
                 return isByRefLike;
             }
         }
 
-        internal unsafe bool IsDelegate()
+        internal bool IsDelegate()
         {
             TypeHandle th = GetNativeTypeHandle();
 
-            bool isDelegate = !th.IsTypeDesc && th.AsMethodTable()->ParentMethodTable == Runtime.CompilerServices.TypeHandle.TypeHandleOf<MulticastDelegate>().AsMethodTable();
+            bool isDelegate;
+            // SAFETY: To be audited
+            unsafe
+            {
+                isDelegate = !th.IsTypeDesc && th.AsMethodTable()->ParentMethodTable == Runtime.CompilerServices.TypeHandle.TypeHandleOf<MulticastDelegate>().AsMethodTable();
+            }
             GC.KeepAlive(this);
             return isDelegate;
         }
 
-        public override unsafe bool IsConstructedGenericType
+        public override bool IsConstructedGenericType
         {
             get
             {
                 TypeHandle th = GetNativeTypeHandle();
 
-                bool isConstructedGenericType = !th.IsTypeDesc && th.AsMethodTable()->IsConstructedGenericType;
+                bool isConstructedGenericType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    isConstructedGenericType = !th.IsTypeDesc && th.AsMethodTable()->IsConstructedGenericType;
+                }
                 GC.KeepAlive(this);
                 return isConstructedGenericType;
             }
         }
 
-        public override unsafe bool IsGenericType
+        public override bool IsGenericType
         {
             get
             {
                 TypeHandle th = GetNativeTypeHandle();
 
-                bool isGenericType = !th.IsTypeDesc && th.AsMethodTable()->HasInstantiation;
+                bool isGenericType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    isGenericType = !th.IsTypeDesc && th.AsMethodTable()->HasInstantiation;
+                }
                 GC.KeepAlive(this);
                 return isGenericType;
             }
         }
 
-        public override unsafe bool IsGenericTypeDefinition
+        public override bool IsGenericTypeDefinition
         {
             get
             {
                 TypeHandle th = GetNativeTypeHandle();
 
-                bool isGenericTypeDefinition = !th.IsTypeDesc && th.AsMethodTable()->IsGenericTypeDefinition;
+                bool isGenericTypeDefinition;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    isGenericTypeDefinition = !th.IsTypeDesc && th.AsMethodTable()->IsGenericTypeDefinition;
+                }
                 GC.KeepAlive(this);
                 return isGenericTypeDefinition;
             }
@@ -3556,24 +3811,28 @@ namespace System
 
         #region Generics
 
-        public override unsafe Type? GetNullableUnderlyingType()
+        public override Type? GetNullableUnderlyingType()
         {
             TypeHandle th = GetNativeTypeHandle();
             if (!th.IsTypeDesc)
             {
-                MethodTable* pMT = th.AsMethodTable();
-                if (pMT->IsNullable)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // The open generic Nullable<> is also classified as Nullable, and a constructed
-                    // Nullable<T> instantiated over a generic variable holds a TypeDesc (not a
-                    // MethodTable*) for its argument. Fall back to managed reflection in those cases.
-                    if (pMT->ContainsGenericVariables)
+                    MethodTable* pMT = th.AsMethodTable();
+                    if (pMT->IsNullable)
                     {
-                        return GetGenericArguments()[0];
+                        // The open generic Nullable<> is also classified as Nullable, and a constructed
+                        // Nullable<T> instantiated over a generic variable holds a TypeDesc (not a
+                        // MethodTable*) for its argument. Fall back to managed reflection in those cases.
+                        if (pMT->ContainsGenericVariables)
+                        {
+                            return GetGenericArguments()[0];
+                        }
+                        RuntimeType result = RuntimeTypeHandle.GetRuntimeTypeFromHandle((IntPtr)pMT->NullableType.AsMethodTable());
+                        GC.KeepAlive(this);
+                        return result;
                     }
-                    RuntimeType result = RuntimeTypeHandle.GetRuntimeTypeFromHandle((IntPtr)pMT->NullableType.AsMethodTable());
-                    GC.KeepAlive(this);
-                    return result;
                 }
             }
             return null;
@@ -3684,13 +3943,18 @@ namespace System
         #endregion
 
         #region Misc
-        internal unsafe bool IsNullableOfT
+        internal bool IsNullableOfT
         {
             get
             {
                 TypeHandle th = GetNativeTypeHandle();
 
-                bool isNullable = !th.IsTypeDesc && th.AsMethodTable()->IsNullable;
+                bool isNullable;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    isNullable = !th.IsTypeDesc && th.AsMethodTable()->IsNullable;
+                }
                 GC.KeepAlive(this);
                 return isNullable;
             }
@@ -3778,7 +4042,7 @@ namespace System
             }
         }
 
-        private unsafe CheckValueStatus TryChangeTypeSpecial(ref object value)
+        private CheckValueStatus TryChangeTypeSpecial(ref object value)
         {
             Pointer? pointer = value as Pointer;
             RuntimeType srcType = pointer != null ? (RuntimeType)pointer.PointerType : (RuntimeType)value.GetType();
@@ -3808,7 +4072,17 @@ namespace System
 
         #region Function Pointer
         public override bool IsFunctionPointer => RuntimeTypeHandle.IsFunctionPointer(this);
-        public override bool IsUnmanagedFunctionPointer => RuntimeTypeHandle.IsUnmanagedFunctionPointer(this);
+        public override bool IsUnmanagedFunctionPointer
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return RuntimeTypeHandle.IsUnmanagedFunctionPointer(this);
+                }
+            }
+        }
 
         public override Type[] GetFunctionPointerCallingConventions()
         {
@@ -4104,7 +4378,7 @@ namespace System
 #if FEATURE_COMINTEROP
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ReflectionInvocation_InvokeDispMethod")]
-        private static partial void InvokeDispMethod(
+        private static unsafe partial void InvokeDispMethod(
             ObjectHandleOnStack type,
             ObjectHandleOnStack name,
             BindingFlags invokeAttr,
@@ -4126,16 +4400,20 @@ namespace System
         {
             RuntimeType _this = this;
             object? result = null;
-            InvokeDispMethod(
-                ObjectHandleOnStack.Create(ref _this),
-                ObjectHandleOnStack.Create(ref name),
-                invokeAttr,
-                ObjectHandleOnStack.Create(ref target),
-                ObjectHandleOnStack.Create(ref args),
-                ObjectHandleOnStack.Create(ref byrefModifiers),
-                culture,
-                ObjectHandleOnStack.Create(ref namedParameters),
-                ObjectHandleOnStack.Create(ref result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                InvokeDispMethod(
+                    ObjectHandleOnStack.Create(ref _this),
+                    ObjectHandleOnStack.Create(ref name),
+                    invokeAttr,
+                    ObjectHandleOnStack.Create(ref target),
+                    ObjectHandleOnStack.Create(ref args),
+                    ObjectHandleOnStack.Create(ref byrefModifiers),
+                    culture,
+                    ObjectHandleOnStack.Create(ref namedParameters),
+                    ObjectHandleOnStack.Create(ref result));
+            }
             return result!;
         }
 
@@ -4331,34 +4609,46 @@ namespace System
     }
 
     #region Library
-    internal readonly unsafe partial struct MdUtf8String
+    internal readonly partial struct MdUtf8String
     {
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MdUtf8String_EqualsCaseInsensitive")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool EqualsCaseInsensitive(void* szLhs, void* szRhs, int cSz);
+        private static unsafe partial bool EqualsCaseInsensitive(void* szLhs, void* szRhs, int cSz);
 
-        private readonly byte* m_pStringHeap;        // This is the raw UTF8 string.
+        private readonly unsafe byte* m_pStringHeap;        // This is the raw UTF8 string.
         private readonly int m_StringHeapByteLength;
 
-        internal MdUtf8String(void* pStringHeap)
+        internal unsafe MdUtf8String(void* pStringHeap)
         {
             byte* pStringBytes = (byte*)pStringHeap;
             if (pStringHeap != null)
             {
-                m_StringHeapByteLength = string.strlen(pStringBytes);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    m_StringHeapByteLength = string.strlen(pStringBytes);
+                }
             }
             else
             {
                 m_StringHeapByteLength = 0;
             }
 
-            m_pStringHeap = pStringBytes;
+            // SAFETY: To be audited
+            unsafe
+            {
+                m_pStringHeap = pStringBytes;
+            }
         }
 
-        internal MdUtf8String(byte* pUtf8String, int cUtf8String)
+        internal unsafe MdUtf8String(byte* pUtf8String, int cUtf8String)
         {
-            m_pStringHeap = pUtf8String;
+            // SAFETY: To be audited
+            unsafe
+            {
+                m_pStringHeap = pUtf8String;
+            }
             m_StringHeapByteLength = cUtf8String;
         }
 
@@ -4372,7 +4662,11 @@ namespace System
             }
             else
             {
-                return SpanHelpers.SequenceEqual(ref *s.m_pStringHeap, ref *m_pStringHeap, (uint)m_StringHeapByteLength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return SpanHelpers.SequenceEqual(ref *s.m_pStringHeap, ref *m_pStringHeap, (uint)m_StringHeapByteLength);
+                }
             }
         }
 
@@ -4384,12 +4678,22 @@ namespace System
             }
             else
             {
-                return (m_StringHeapByteLength == 0) || EqualsCaseInsensitive(s.m_pStringHeap, m_pStringHeap, m_StringHeapByteLength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (m_StringHeapByteLength == 0) || EqualsCaseInsensitive(s.m_pStringHeap, m_pStringHeap, m_StringHeapByteLength);
+                }
             }
         }
 
         public override string ToString()
-            => Encoding.UTF8.GetString(new ReadOnlySpan<byte>(m_pStringHeap, m_StringHeapByteLength));
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Encoding.UTF8.GetString(new ReadOnlySpan<byte>(m_pStringHeap, m_StringHeapByteLength));
+            }
+        }
     }
     #endregion
 }

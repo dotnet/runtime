@@ -158,7 +158,7 @@ namespace System.Globalization
         // . is a delimiter, but the value of . doesn't matter.
         // '_' marks the space between the japanese era name, japanese abbreviated era name
         //     english name, and abbreviated english names.
-        private static unsafe EraInfo? GetEraFromValue(string? value, string? data)
+        private static EraInfo? GetEraFromValue(string? value, string? data)
         {
             // Need inputs
             if (value == null || data == null) return null;

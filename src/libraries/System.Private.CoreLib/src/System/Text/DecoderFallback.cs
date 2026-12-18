@@ -66,9 +66,13 @@ namespace System.Text
         private int _originalByteCount;
 
         // Internal Reset
-        internal unsafe void InternalReset()
+        internal void InternalReset()
         {
-            byteStart = null;
+            // SAFETY: To be audited
+            unsafe
+            {
+                byteStart = null;
+            }
             Reset();
         }
 
@@ -76,8 +80,12 @@ namespace System.Text
         // This can't be part of the constructor because DecoderFallbacks would have to know how to implement these.
         internal unsafe void InternalInitialize(byte* byteStart, char* charEnd)
         {
-            this.byteStart = byteStart;
-            this.charEnd = charEnd;
+            // SAFETY: To be audited
+            unsafe
+            {
+                this.byteStart = byteStart;
+                this.charEnd = charEnd;
+            }
         }
 
         internal static DecoderFallbackBuffer CreateAndInitialize(Encoding encoding, DecoderNLS? decoder, int originalByteCount)
@@ -106,51 +114,59 @@ namespace System.Text
         // Don't touch ref chars unless we succeed
         internal unsafe bool InternalFallback(byte[] bytes, byte* pBytes, ref char* chars)
         {
-            Debug.Assert(byteStart != null, "[DecoderFallback.InternalFallback]Used InternalFallback without calling InternalInitialize");
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(byteStart != null, "[DecoderFallback.InternalFallback]Used InternalFallback without calling InternalInitialize");
+            }
 
             // See if there's a fallback character and we have an output buffer then copy our string.
-            if (this.Fallback(bytes, (int)(pBytes - byteStart - bytes.Length)))
+            // SAFETY: To be audited
+            unsafe
             {
-                // Copy the chars to our output
-                char ch;
-                char* charTemp = chars;
-                bool bHighSurrogate = false;
-                while ((ch = GetNextChar()) != 0)
+                if (this.Fallback(bytes, (int)(pBytes - byteStart - bytes.Length)))
                 {
-                    // Make sure no mixed up surrogates
-                    if (char.IsSurrogate(ch))
+                    // Copy the chars to our output
+                    char ch;
+                    char* charTemp = chars;
+                    bool bHighSurrogate = false;
+                    while ((ch = GetNextChar()) != 0)
                     {
-                        if (char.IsHighSurrogate(ch))
+                        // Make sure no mixed up surrogates
+                        if (char.IsSurrogate(ch))
                         {
-                            // High Surrogate
-                            if (bHighSurrogate)
-                                throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
-                            bHighSurrogate = true;
+                            if (char.IsHighSurrogate(ch))
+                            {
+                                // High Surrogate
+                                if (bHighSurrogate)
+                                    throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
+                                bHighSurrogate = true;
+                            }
+                            else
+                            {
+                                // Low surrogate
+                                if (!bHighSurrogate)
+                                    throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
+                                bHighSurrogate = false;
+                            }
                         }
-                        else
+
+                        if (charTemp >= charEnd)
                         {
-                            // Low surrogate
-                            if (!bHighSurrogate)
-                                throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
-                            bHighSurrogate = false;
+                            // No buffer space
+                            return false;
                         }
+
+                        *(charTemp++) = ch;
                     }
 
-                    if (charTemp >= charEnd)
-                    {
-                        // No buffer space
-                        return false;
-                    }
+                    // Need to make sure that bHighSurrogate isn't true
+                    if (bHighSurrogate)
+                        throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
 
-                    *(charTemp++) = ch;
+                    // Now we aren't going to be false, so its OK to update chars
+                    chars = charTemp;
                 }
-
-                // Need to make sure that bHighSurrogate isn't true
-                if (bHighSurrogate)
-                    throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
-
-                // Now we aren't going to be false, so its OK to update chars
-                chars = charTemp;
             }
 
             return true;
@@ -161,44 +177,52 @@ namespace System.Text
         // Right now this has both bytes and bytes[], since we might have extra bytes, hence the
         // array, and we might need the index, hence the byte*
         {
-            Debug.Assert(byteStart != null, "[DecoderFallback.InternalFallback]Used InternalFallback without calling InternalInitialize");
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(byteStart != null, "[DecoderFallback.InternalFallback]Used InternalFallback without calling InternalInitialize");
+            }
 
             // See if there's a fallback character and we have an output buffer then copy our string.
-            if (this.Fallback(bytes, (int)(pBytes - byteStart - bytes.Length)))
+            // SAFETY: To be audited
+            unsafe
             {
-                int count = 0;
-
-                char ch;
-                bool bHighSurrogate = false;
-                while ((ch = GetNextChar()) != 0)
+                if (this.Fallback(bytes, (int)(pBytes - byteStart - bytes.Length)))
                 {
-                    // Make sure no mixed up surrogates
-                    if (char.IsSurrogate(ch))
+                    int count = 0;
+
+                    char ch;
+                    bool bHighSurrogate = false;
+                    while ((ch = GetNextChar()) != 0)
                     {
-                        if (char.IsHighSurrogate(ch))
+                        // Make sure no mixed up surrogates
+                        if (char.IsSurrogate(ch))
                         {
-                            // High Surrogate
-                            if (bHighSurrogate)
-                                throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
-                            bHighSurrogate = true;
+                            if (char.IsHighSurrogate(ch))
+                            {
+                                // High Surrogate
+                                if (bHighSurrogate)
+                                    throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
+                                bHighSurrogate = true;
+                            }
+                            else
+                            {
+                                // Low surrogate
+                                if (!bHighSurrogate)
+                                    throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
+                                bHighSurrogate = false;
+                            }
                         }
-                        else
-                        {
-                            // Low surrogate
-                            if (!bHighSurrogate)
-                                throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
-                            bHighSurrogate = false;
-                        }
+
+                        count++;
                     }
 
-                    count++;
+                    // Need to make sure that bHighSurrogate isn't true
+                    if (bHighSurrogate)
+                        throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
+
+                    return count;
                 }
-
-                // Need to make sure that bHighSurrogate isn't true
-                if (bHighSurrogate)
-                    throw new ArgumentException(SR.Argument_InvalidCharSequenceNoIndex);
-
-                return count;
             }
 
             // If no fallback return 0

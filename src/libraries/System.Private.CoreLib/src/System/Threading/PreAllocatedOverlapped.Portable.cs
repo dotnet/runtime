@@ -11,19 +11,27 @@ namespace System.Threading
     {
         internal ThreadPoolBoundHandleOverlapped? _overlappedPortableCore;
 
-        private unsafe void IDeferredDisposableOnFinalReleasePortableCore(bool disposed)
+        private void IDeferredDisposableOnFinalReleasePortableCore(bool disposed)
         {
             if (_overlappedPortableCore != null) // protect against ctor throwing exception and leaving field uninitialized
             {
                 if (disposed)
                 {
-                    Overlapped.Free(_overlappedPortableCore._nativeOverlapped);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Overlapped.Free(_overlappedPortableCore._nativeOverlapped);
+                    }
                 }
                 else
                 {
                     _overlappedPortableCore._boundHandle = null;
                     _overlappedPortableCore._completed = false;
-                    *_overlappedPortableCore._nativeOverlapped = default;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *_overlappedPortableCore._nativeOverlapped = default;
+                    }
                 }
             }
         }

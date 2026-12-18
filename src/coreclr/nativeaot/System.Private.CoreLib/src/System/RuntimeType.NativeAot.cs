@@ -20,14 +20,18 @@ using Debug = System.Diagnostics.Debug;
 
 namespace System
 {
-    internal sealed unsafe partial class RuntimeType : TypeInfo, ICloneable
+    internal sealed partial class RuntimeType : TypeInfo, ICloneable
     {
-        private MethodTable* _pUnderlyingEEType;
+        private unsafe MethodTable* _pUnderlyingEEType;
         private IntPtr _runtimeTypeInfoHandle;
 
-        internal RuntimeType(MethodTable* pEEType)
+        internal unsafe RuntimeType(MethodTable* pEEType)
         {
-            _pUnderlyingEEType = pEEType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _pUnderlyingEEType = pEEType;
+            }
         }
 
         internal RuntimeType(RuntimeTypeInfo runtimeTypeInfo)
@@ -36,18 +40,33 @@ namespace System
             _runtimeTypeInfoHandle = GCHandle.AllocHandle(runtimeTypeInfo, GCHandleType.Normal);
         }
 
-        internal void DangerousSetUnderlyingEEType(MethodTable* pEEType)
+        internal unsafe void DangerousSetUnderlyingEEType(MethodTable* pEEType)
         {
-            Debug.Assert(_pUnderlyingEEType == null);
-            _pUnderlyingEEType = pEEType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(_pUnderlyingEEType == null);
+                _pUnderlyingEEType = pEEType;
+            }
         }
 
         internal void Free()
         {
-            GCHandle.FreeHandle(_runtimeTypeInfoHandle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GCHandle.FreeHandle(_runtimeTypeInfoHandle);
+            }
         }
 
-        internal MethodTable* ToMethodTableMayBeNull() => _pUnderlyingEEType;
+        internal unsafe MethodTable* ToMethodTableMayBeNull()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return _pUnderlyingEEType;
+            }
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal RuntimeTypeInfo GetRuntimeTypeInfo()
@@ -55,7 +74,12 @@ namespace System
             IntPtr handle = _runtimeTypeInfoHandle;
             if (handle != default)
             {
-                object? runtimeTypeInfo = GCHandle.GetTarget(handle);
+                object? runtimeTypeInfo;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    runtimeTypeInfo = GCHandle.GetTarget(handle);
+                }
                 if (runtimeTypeInfo != null)
                 {
                     return Unsafe.As<RuntimeTypeInfo>(runtimeTypeInfo);
@@ -67,7 +91,12 @@ namespace System
         [MethodImpl(MethodImplOptions.NoInlining)]
         private RuntimeTypeInfo InitializeRuntimeTypeInfoHandle()
         {
-            RuntimeTypeInfo runtimeTypeInfo = ExecutionDomain.GetRuntimeTypeInfo(_pUnderlyingEEType);
+            RuntimeTypeInfo runtimeTypeInfo;
+            // SAFETY: To be audited
+            unsafe
+            {
+                runtimeTypeInfo = ExecutionDomain.GetRuntimeTypeInfo(_pUnderlyingEEType);
+            }
 
             // We assume that the RuntimeTypeInfo unifiers pick a winner when multiple threads
             // race to create RuntimeTypeInfo.
@@ -77,11 +106,21 @@ namespace System
             {
                 IntPtr tempHandle = GCHandle.AllocHandle(runtimeTypeInfo, GCHandleType.Weak);
                 if (Interlocked.CompareExchange(ref _runtimeTypeInfoHandle, tempHandle, default) != default)
-                    GCHandle.FreeHandle(tempHandle);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        GCHandle.FreeHandle(tempHandle);
+                    }
+                }
             }
             else
             {
-                GCHandle.SetTarget(handle, runtimeTypeInfo);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GCHandle.SetTarget(handle, runtimeTypeInfo);
+                }
             }
 
             return runtimeTypeInfo;
@@ -125,13 +164,26 @@ namespace System
 
         public override Type? GetNullableUnderlyingType()
         {
-            MethodTable* pEEType = _pUnderlyingEEType;
+            MethodTable* pEEType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pEEType = _pUnderlyingEEType;
+            }
             if (pEEType != null)
             {
-                if (!pEEType->IsNullable)
-                    return null;
-                if (!pEEType->IsGenericTypeDefinition)
-                    return GetTypeFromMethodTable(pEEType->NullableType);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!pEEType->IsNullable)
+                        return null;
+                }
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!pEEType->IsGenericTypeDefinition)
+                        return GetTypeFromMethodTable(pEEType->NullableType);
+                }
             }
             return GetRuntimeTypeInfo().GetNullableUnderlyingType();
         }
@@ -166,14 +218,22 @@ namespace System
 
                 if (value is Enum)
                 {
-                    if (value.GetMethodTable() != this.ToMethodTableMayBeNull())
-                        throw new ArgumentException(SR.Format(SR.Arg_EnumAndObjectMustBeSameType, value.GetType(), this));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (value.GetMethodTable() != this.ToMethodTableMayBeNull())
+                            throw new ArgumentException(SR.Format(SR.Arg_EnumAndObjectMustBeSameType, value.GetType(), this));
+                    }
                 }
                 else
                 {
                     Type underlyingType = Enum.InternalGetUnderlyingType(this);
-                    if (!(underlyingType.TypeHandle.ToMethodTable() == value.GetMethodTable()))
-                        throw new ArgumentException(SR.Format(SR.Arg_EnumUnderlyingTypeAndObjectMustBeSameType, value.GetType(), underlyingType));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!(underlyingType.TypeHandle.ToMethodTable() == value.GetMethodTable()))
+                            throw new ArgumentException(SR.Format(SR.Arg_EnumUnderlyingTypeAndObjectMustBeSameType, value.GetType(), underlyingType));
+                    }
                 }
 
                 return Enum.GetName(this, rawValue) != null;
@@ -210,7 +270,12 @@ namespace System
 
         public override int GetHashCode()
         {
-            MethodTable* pEEType = _pUnderlyingEEType;
+            MethodTable* pEEType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pEEType = _pUnderlyingEEType;
+            }
             if (pEEType != null)
             {
                 // Fibonacci hashing moves the entropy in aligned handles into the high bits.
@@ -228,29 +293,62 @@ namespace System
         {
             get
             {
-                MethodTable* pEEType = _pUnderlyingEEType;
+                MethodTable* pEEType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEEType = _pUnderlyingEEType;
+                }
                 if (pEEType != null)
-                    return new RuntimeTypeHandle(pEEType);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return new RuntimeTypeHandle(pEEType);
+                    }
+                }
                 return GetRuntimeTypeInfo().TypeHandle;
             }
         }
 
-        internal unsafe bool IsActualInterface
+        internal bool IsActualInterface
         {
             get
             {
-                MethodTable* pEEType = _pUnderlyingEEType;
+                MethodTable* pEEType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEEType = _pUnderlyingEEType;
+                }
                 if (pEEType != null)
-                    return pEEType->IsInterface;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return pEEType->IsInterface;
+                    }
+                }
                 return GetRuntimeTypeInfo().IsInterface;
             }
         }
 
         protected override bool IsValueTypeImpl()
         {
-            MethodTable* pEEType = _pUnderlyingEEType;
+            MethodTable* pEEType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pEEType = _pUnderlyingEEType;
+            }
             if (pEEType != null)
-                return pEEType->IsValueType;
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return pEEType->IsValueType;
+                }
+            }
             return GetRuntimeTypeInfo().IsValueType;
         }
 
@@ -258,80 +356,179 @@ namespace System
         {
             get
             {
-                MethodTable* pEEType = _pUnderlyingEEType;
+                MethodTable* pEEType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEEType = _pUnderlyingEEType;
+                }
                 if (pEEType != null)
-                    return pEEType->IsValueType;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return pEEType->IsValueType;
+                    }
+                }
                 return GetRuntimeTypeInfo().IsActualValueType;
             }
         }
 
-        public override unsafe bool IsEnum
+        public override bool IsEnum
         {
             get
             {
-                MethodTable* pEEType = _pUnderlyingEEType;
+                MethodTable* pEEType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEEType = _pUnderlyingEEType;
+                }
                 if (pEEType != null)
-                    return pEEType->IsEnum;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return pEEType->IsEnum;
+                    }
+                }
                 return GetRuntimeTypeInfo().IsEnum;
             }
         }
 
-        internal unsafe bool IsActualEnum
+        internal bool IsActualEnum
         {
             get
             {
-                MethodTable* pEEType = _pUnderlyingEEType;
+                MethodTable* pEEType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEEType = _pUnderlyingEEType;
+                }
                 if (pEEType != null)
-                    return pEEType->IsEnum;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return pEEType->IsEnum;
+                    }
+                }
                 return GetRuntimeTypeInfo().IsActualEnum;
             }
         }
 
-        protected override unsafe bool IsArrayImpl()
+        protected override bool IsArrayImpl()
         {
-            MethodTable* pEEType = _pUnderlyingEEType;
+            MethodTable* pEEType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pEEType = _pUnderlyingEEType;
+            }
             if (pEEType != null)
-                return pEEType->IsArray;
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return pEEType->IsArray;
+                }
+            }
             return GetRuntimeTypeInfo().IsArray;
         }
 
-        protected override unsafe bool IsByRefImpl()
+        protected override bool IsByRefImpl()
         {
-            MethodTable* pEEType = _pUnderlyingEEType;
+            MethodTable* pEEType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pEEType = _pUnderlyingEEType;
+            }
             if (pEEType != null)
-                return pEEType->IsByRef;
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return pEEType->IsByRef;
+                }
+            }
             return GetRuntimeTypeInfo().IsByRef;
         }
 
-        protected override unsafe bool IsPointerImpl()
+        protected override bool IsPointerImpl()
         {
-            MethodTable* pEEType = _pUnderlyingEEType;
+            MethodTable* pEEType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pEEType = _pUnderlyingEEType;
+            }
             if (pEEType != null)
-                return pEEType->IsPointer;
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return pEEType->IsPointer;
+                }
+            }
             return GetRuntimeTypeInfo().IsPointer;
         }
 
-        protected override unsafe bool HasElementTypeImpl()
+        protected override bool HasElementTypeImpl()
         {
-            MethodTable* pEEType = _pUnderlyingEEType;
+            MethodTable* pEEType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pEEType = _pUnderlyingEEType;
+            }
             if (pEEType != null)
-                return pEEType->IsParameterizedType;
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return pEEType->IsParameterizedType;
+                }
+            }
             return GetRuntimeTypeInfo().HasElementType;
         }
 
         public override Type? GetElementType()
         {
-            MethodTable* pEEType = _pUnderlyingEEType;
+            MethodTable* pEEType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pEEType = _pUnderlyingEEType;
+            }
             if (pEEType != null)
-                return pEEType->IsParameterizedType ? GetTypeFromMethodTable(pEEType->RelatedParameterType) : null;
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return pEEType->IsParameterizedType ? GetTypeFromMethodTable(pEEType->RelatedParameterType) : null;
+                }
+            }
             return GetRuntimeTypeInfo().GetElementType();
         }
 
         public override int GetArrayRank()
         {
-            MethodTable* pEEType = _pUnderlyingEEType;
+            MethodTable* pEEType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pEEType = _pUnderlyingEEType;
+            }
             if (pEEType != null)
-                return pEEType->IsArray ? pEEType->ArrayRank : throw new ArgumentException(SR.Argument_HasToBeArrayClass);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return pEEType->IsArray ? pEEType->ArrayRank : throw new ArgumentException(SR.Argument_HasToBeArrayClass);
+                }
+            }
             return GetRuntimeTypeInfo().GetArrayRank();
         }
 
@@ -339,23 +536,40 @@ namespace System
         {
             get
             {
-                MethodTable* pEEType = _pUnderlyingEEType;
+                MethodTable* pEEType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEEType = _pUnderlyingEEType;
+                }
                 if (pEEType != null)
                 {
-                    if (pEEType->IsCanonical)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        MethodTable* pBaseType = pEEType->NonArrayBaseType;
-                        return (pBaseType != null) ? GetTypeFromMethodTable(pBaseType) : null;
+                        if (pEEType->IsCanonical)
+                        {
+                            MethodTable* pBaseType = pEEType->NonArrayBaseType;
+                            return (pBaseType != null) ? GetTypeFromMethodTable(pBaseType) : null;
+                        }
                     }
 
-                    if (pEEType->IsArray)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        return typeof(Array);
+                        if (pEEType->IsArray)
+                        {
+                            return typeof(Array);
+                        }
                     }
 
-                    if (!pEEType->IsGenericTypeDefinition)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        return null;
+                        if (!pEEType->IsGenericTypeDefinition)
+                        {
+                            return null;
+                        }
                     }
                 }
 
@@ -366,19 +580,28 @@ namespace System
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)]
         public override Type[] GetInterfaces()
         {
-            MethodTable* pEEType = _pUnderlyingEEType;
-            if (pEEType != null && !pEEType->IsGenericTypeDefinition)
+            MethodTable* pEEType;
+            // SAFETY: To be audited
+            unsafe
             {
-                int count = pEEType->NumInterfaces;
-                if (count == 0)
-                    return [];
-
-                Type[] result = new Type[count];
-                for (int i = 0; i < result.Length; i++)
+                pEEType = _pUnderlyingEEType;
+            }
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (pEEType != null && !pEEType->IsGenericTypeDefinition)
                 {
-                    result[i] = GetTypeFromMethodTable(pEEType->InterfaceMap[i]);
+                    int count = pEEType->NumInterfaces;
+                    if (count == 0)
+                        return [];
+
+                    Type[] result = new Type[count];
+                    for (int i = 0; i < result.Length; i++)
+                    {
+                        result[i] = GetTypeFromMethodTable(pEEType->InterfaceMap[i]);
+                    }
+                    return result;
                 }
-                return result;
             }
 
             return GetRuntimeTypeInfo().GetInterfaces();
@@ -394,29 +617,52 @@ namespace System
                 return EmptyTypes;
             }
 
-            MethodTable* pEEType = _pUnderlyingEEType;
-            MethodTable* pInterfaceEEType = runtimeInterfaceType._pUnderlyingEEType;
-            if (pEEType == null || pEEType->IsGenericTypeDefinition || pInterfaceEEType == null)
+            MethodTable* pEEType;
+            MethodTable* pInterfaceEEType;
+            // SAFETY: To be audited
+            unsafe
             {
-                return base.GetInterfacesWithSameMetadataDefinitionAs(interfaceType);
+                pEEType = _pUnderlyingEEType;
+                pInterfaceEEType = runtimeInterfaceType._pUnderlyingEEType;
+            }
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (pEEType == null || pEEType->IsGenericTypeDefinition || pInterfaceEEType == null)
+                {
+                    return base.GetInterfacesWithSameMetadataDefinitionAs(interfaceType);
+                }
             }
 
             // Any instantiation of a generic interface matches the same interfaces as its generic type definition.
-            if (pInterfaceEEType->IsGeneric)
+            // SAFETY: To be audited
+            unsafe
             {
-                pInterfaceEEType = pInterfaceEEType->GenericDefinition;
+                if (pInterfaceEEType->IsGeneric)
+                {
+                    pInterfaceEEType = pInterfaceEEType->GenericDefinition;
+                }
             }
 
             // Compare MethodTables directly and only create Type objects for the matches.
             // Usually a single interface matches, which ListBuilder handles without allocating backing storage.
             ListBuilder<Type> matches = default;
-            int count = pEEType->NumInterfaces;
+            int count;
+            // SAFETY: To be audited
+            unsafe
+            {
+                count = pEEType->NumInterfaces;
+            }
             for (int i = 0; i < count; i++)
             {
-                MethodTable* pImplementedInterface = pEEType->InterfaceMap[i];
-                if ((pImplementedInterface->IsGeneric ? pImplementedInterface->GenericDefinition : pImplementedInterface) == pInterfaceEEType)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    matches.Add(GetTypeFromMethodTable(pImplementedInterface));
+                    MethodTable* pImplementedInterface = pEEType->InterfaceMap[i];
+                    if ((pImplementedInterface->IsGeneric ? pImplementedInterface->GenericDefinition : pImplementedInterface) == pInterfaceEEType)
+                    {
+                        matches.Add(GetTypeFromMethodTable(pImplementedInterface));
+                    }
                 }
             }
 
@@ -427,9 +673,20 @@ namespace System
         {
             get
             {
-                MethodTable* pEEType = _pUnderlyingEEType;
+                MethodTable* pEEType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEEType = _pUnderlyingEEType;
+                }
                 if (pEEType != null)
-                    return (pEEType->IsCanonical && !pEEType->IsGeneric) || pEEType->IsGenericTypeDefinition;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return (pEEType->IsCanonical && !pEEType->IsGeneric) || pEEType->IsGenericTypeDefinition;
+                    }
+                }
                 return GetRuntimeTypeInfo().IsTypeDefinition;
             }
         }
@@ -438,9 +695,20 @@ namespace System
         {
             get
             {
-                MethodTable* pEEType = _pUnderlyingEEType;
+                MethodTable* pEEType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEEType = _pUnderlyingEEType;
+                }
                 if (pEEType != null)
-                    return pEEType->IsGeneric || pEEType->IsGenericTypeDefinition;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return pEEType->IsGeneric || pEEType->IsGenericTypeDefinition;
+                    }
+                }
                 return GetRuntimeTypeInfo().IsGenericType;
             }
         }
@@ -449,9 +717,20 @@ namespace System
         {
             get
             {
-                MethodTable* pEEType = _pUnderlyingEEType;
+                MethodTable* pEEType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEEType = _pUnderlyingEEType;
+                }
                 if (pEEType != null)
-                    return pEEType->IsGenericTypeDefinition;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return pEEType->IsGenericTypeDefinition;
+                    }
+                }
                 return GetRuntimeTypeInfo().IsGenericTypeDefinition;
             }
         }
@@ -460,21 +739,41 @@ namespace System
         {
             get
             {
-                MethodTable* pEEType = _pUnderlyingEEType;
+                MethodTable* pEEType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEEType = _pUnderlyingEEType;
+                }
                 if (pEEType != null)
-                    return pEEType->IsGeneric;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return pEEType->IsGeneric;
+                    }
+                }
                 return GetRuntimeTypeInfo().IsConstructedGenericType;
             }
         }
 
         public override Type GetGenericTypeDefinition()
         {
-            MethodTable* pEEType = _pUnderlyingEEType;
+            MethodTable* pEEType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pEEType = _pUnderlyingEEType;
+            }
             if (pEEType != null)
             {
-                return pEEType->IsGeneric ? GetTypeFromMethodTable(pEEType->GenericDefinition) :
-                    pEEType->IsGenericTypeDefinition ? this :
-                        throw new InvalidOperationException(SR.InvalidOperation_NotGenericType);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return pEEType->IsGeneric ? GetTypeFromMethodTable(pEEType->GenericDefinition) :
+                        pEEType->IsGenericTypeDefinition ? this :
+                            throw new InvalidOperationException(SR.InvalidOperation_NotGenericType);
+                }
             }
             return GetRuntimeTypeInfo().GetGenericTypeDefinition();
         }
@@ -483,18 +782,37 @@ namespace System
         {
             get
             {
-                MethodTable* pEEType = _pUnderlyingEEType;
+                MethodTable* pEEType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEEType = _pUnderlyingEEType;
+                }
                 if (pEEType != null)
                 {
-                    if (!pEEType->IsGeneric)
-                        return [];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!pEEType->IsGeneric)
+                            return [];
+                    }
 
-                    MethodTableList genericArguments = pEEType->GenericArguments;
+                    MethodTableList genericArguments;
 
-                    Type[] result = new Type[pEEType->GenericArity];
+                    Type[] result;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        genericArguments = pEEType->GenericArguments;
+                        result = new Type[pEEType->GenericArity];
+                    }
                     for (int i = 0; i < result.Length; i++)
                     {
-                        result[i] = GetTypeFromMethodTable(genericArguments[i]);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result[i] = GetTypeFromMethodTable(genericArguments[i]);
+                        }
                     }
                     return result;
                 }
@@ -516,8 +834,12 @@ namespace System
         {
             get
             {
-                if (_pUnderlyingEEType != null)
-                    return false;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (_pUnderlyingEEType != null)
+                        return false;
+                }
                 return GetRuntimeTypeInfo().IsGenericParameter;
             }
         }
@@ -526,8 +848,12 @@ namespace System
         {
             get
             {
-                if (_pUnderlyingEEType != null)
-                    return false;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (_pUnderlyingEEType != null)
+                        return false;
+                }
                 return GetRuntimeTypeInfo().IsGenericTypeParameter;
             }
         }
@@ -536,8 +862,12 @@ namespace System
         {
             get
             {
-                if (_pUnderlyingEEType != null)
-                    return false;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (_pUnderlyingEEType != null)
+                        return false;
+                }
                 return GetRuntimeTypeInfo().IsGenericMethodParameter;
             }
         }
@@ -546,18 +876,40 @@ namespace System
         {
             get
             {
-                MethodTable* pEEType = _pUnderlyingEEType;
+                MethodTable* pEEType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEEType = _pUnderlyingEEType;
+                }
                 if (pEEType != null)
-                    return pEEType->IsGenericTypeDefinition;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return pEEType->IsGenericTypeDefinition;
+                    }
+                }
                 return GetRuntimeTypeInfo().ContainsGenericParameters;
             }
         }
 
         protected override bool IsPrimitiveImpl()
         {
-            MethodTable* pEEType = _pUnderlyingEEType;
+            MethodTable* pEEType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pEEType = _pUnderlyingEEType;
+            }
             if (pEEType != null)
-                return pEEType->IsActualPrimitive;
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return pEEType->IsActualPrimitive;
+                }
+            }
             return GetRuntimeTypeInfo().IsPrimitive;
         }
 
@@ -565,9 +917,20 @@ namespace System
         {
             get
             {
-                MethodTable* pEEType = _pUnderlyingEEType;
+                MethodTable* pEEType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEEType = _pUnderlyingEEType;
+                }
                 if (pEEType != null)
-                    return pEEType->ElementType == EETypeElementType.SzArray;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return pEEType->ElementType == EETypeElementType.SzArray;
+                    }
+                }
                 return GetRuntimeTypeInfo().IsSZArray;
             }
         }
@@ -576,9 +939,20 @@ namespace System
         {
             get
             {
-                MethodTable* pEEType = _pUnderlyingEEType;
+                MethodTable* pEEType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEEType = _pUnderlyingEEType;
+                }
                 if (pEEType != null)
-                    return pEEType->ElementType == EETypeElementType.Array;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return pEEType->ElementType == EETypeElementType.Array;
+                    }
+                }
                 return GetRuntimeTypeInfo().IsVariableBoundArray;
             }
         }
@@ -587,9 +961,20 @@ namespace System
         {
             get
             {
-                MethodTable* pEEType = _pUnderlyingEEType;
+                MethodTable* pEEType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEEType = _pUnderlyingEEType;
+                }
                 if (pEEType != null)
-                    return pEEType->IsByRefLike;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return pEEType->IsByRefLike;
+                    }
+                }
                 return GetRuntimeTypeInfo().IsByRefLike;
             }
         }
@@ -598,9 +983,20 @@ namespace System
         {
             get
             {
-                MethodTable* pEEType = _pUnderlyingEEType;
+                MethodTable* pEEType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEEType = _pUnderlyingEEType;
+                }
                 if (pEEType != null)
-                    return pEEType->IsFunctionPointer;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return pEEType->IsFunctionPointer;
+                    }
+                }
                 return GetRuntimeTypeInfo().IsFunctionPointer;
             }
         }
@@ -609,31 +1005,61 @@ namespace System
         {
             get
             {
-                MethodTable* pEEType = _pUnderlyingEEType;
+                MethodTable* pEEType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pEEType = _pUnderlyingEEType;
+                }
                 if (pEEType != null)
-                    return pEEType->IsFunctionPointer && pEEType->IsUnmanagedFunctionPointer;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return pEEType->IsFunctionPointer && pEEType->IsUnmanagedFunctionPointer;
+                    }
+                }
                 return GetRuntimeTypeInfo().IsUnmanagedFunctionPointer;
             }
         }
 
         public override Type[] GetFunctionPointerParameterTypes()
         {
-            MethodTable* pEEType = _pUnderlyingEEType;
+            MethodTable* pEEType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pEEType = _pUnderlyingEEType;
+            }
             if (pEEType != null)
             {
-                if (!pEEType->IsFunctionPointer)
-                    throw new InvalidOperationException(SR.InvalidOperation_NotFunctionPointer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!pEEType->IsFunctionPointer)
+                        throw new InvalidOperationException(SR.InvalidOperation_NotFunctionPointer);
+                }
 
-                uint count = pEEType->NumFunctionPointerParameters;
-                if (count == 0)
-                    return [];
+                uint count;
 
-                MethodTableList parameterTypes = pEEType->FunctionPointerParameters;
+                MethodTableList parameterTypes;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    count = pEEType->NumFunctionPointerParameters;
+                    if (count == 0)
+                        return [];
+                    parameterTypes = pEEType->FunctionPointerParameters;
+                }
 
                 Type[] result = new Type[count];
                 for (int i = 0; i < result.Length; i++)
                 {
-                    result[i] = GetTypeFromMethodTable(parameterTypes[i]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        result[i] = GetTypeFromMethodTable(parameterTypes[i]);
+                    }
                 }
                 return result;
             }
@@ -643,13 +1069,26 @@ namespace System
 
         public override Type GetFunctionPointerReturnType()
         {
-            MethodTable* pEEType = _pUnderlyingEEType;
+            MethodTable* pEEType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pEEType = _pUnderlyingEEType;
+            }
             if (pEEType != null)
             {
-                if (!pEEType->IsFunctionPointer)
-                    throw new InvalidOperationException(SR.InvalidOperation_NotFunctionPointer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!pEEType->IsFunctionPointer)
+                        throw new InvalidOperationException(SR.InvalidOperation_NotFunctionPointer);
+                }
 
-                return GetTypeFromMethodTable(pEEType->FunctionPointerReturnType);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetTypeFromMethodTable(pEEType->FunctionPointerReturnType);
+                }
             }
 
             return GetRuntimeTypeInfo().GetFunctionPointerReturnType();
@@ -666,18 +1105,22 @@ namespace System
             if (c.UnderlyingSystemType is not RuntimeType fromRuntimeType)
                 return false;  // Desktop compat: If typeInfo is null, or implemented by a different Reflection implementation, return "false."
 
-            if (fromRuntimeType._pUnderlyingEEType != null && _pUnderlyingEEType != null)
+            // SAFETY: To be audited
+            unsafe
             {
-                // If both types have type handles, let MRT handle this. It's not dependent on metadata.
-                if (RuntimeImports.AreTypesAssignable(fromRuntimeType._pUnderlyingEEType, _pUnderlyingEEType))
-                    return true;
+                if (fromRuntimeType._pUnderlyingEEType != null && _pUnderlyingEEType != null)
+                {
+                    // If both types have type handles, let MRT handle this. It's not dependent on metadata.
+                    if (RuntimeImports.AreTypesAssignable(fromRuntimeType._pUnderlyingEEType, _pUnderlyingEEType))
+                        return true;
 
-                // Runtime IsAssignableFrom does not handle casts from generic type definitions: always returns false. For those, we fall through to the
-                // managed implementation. For everyone else, return "false".
-                //
-                // Runtime IsAssignableFrom does not handle pointer -> UIntPtr cast.
-                if (!fromRuntimeType._pUnderlyingEEType->IsGenericTypeDefinition || fromRuntimeType._pUnderlyingEEType->IsPointer)
-                    return false;
+                    // Runtime IsAssignableFrom does not handle casts from generic type definitions: always returns false. For those, we fall through to the
+                    // managed implementation. For everyone else, return "false".
+                    //
+                    // Runtime IsAssignableFrom does not handle pointer -> UIntPtr cast.
+                    if (!fromRuntimeType._pUnderlyingEEType->IsGenericTypeDefinition || fromRuntimeType._pUnderlyingEEType->IsPointer)
+                        return false;
+                }
             }
 
             // If we got here, the types are open, or reduced away, or otherwise lacking in type handles. Perform the IsAssignability check using metadata.
@@ -686,12 +1129,25 @@ namespace System
 
         public override bool IsInstanceOfType([NotNullWhen(true)] object? o)
         {
-            MethodTable* pEEType = _pUnderlyingEEType;
-            if (pEEType == null || pEEType->IsGenericTypeDefinition)
-                return false;
-            if (pEEType->IsNullable)
-                pEEType = pEEType->NullableType;
-            return TypeCast.IsInstanceOfAny(pEEType, o) != null;
+            MethodTable* pEEType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pEEType = _pUnderlyingEEType;
+            }
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (pEEType == null || pEEType->IsGenericTypeDefinition)
+                    return false;
+            }
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (pEEType->IsNullable)
+                    pEEType = pEEType->NullableType;
+                return TypeCast.IsInstanceOfAny(pEEType, o) != null;
+            }
         }
 
         //

@@ -1815,10 +1815,10 @@ namespace System.Numerics
         /// <param name="translation">When the method returns, contains the translation component of the transformation matrix if the operation succeeded.</param>
         /// <returns><see langword="true" /> if <paramref name="matrix" /> was decomposed successfully; otherwise,  <see langword="false" />.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe bool Decompose(Matrix4x4 matrix, out Vector3 scale, out Quaternion rotation, out Vector3 translation)
+        public static bool Decompose(Matrix4x4 matrix, out Vector3 scale, out Quaternion rotation, out Vector3 translation)
             => Decompose(matrix.AsImpl(), out scale, out rotation, out translation);
 
-        internal static unsafe bool Decompose(in Impl matrix, out Vector3 scale, out Quaternion rotation, out Vector3 translation)
+        internal static bool Decompose(in Impl matrix, out Vector3 scale, out Quaternion rotation, out Vector3 translation)
         {
             Impl matTemp = Identity.AsImpl();
 
@@ -1836,133 +1836,137 @@ namespace System.Numerics
                 &matTemp.Z,
             };
 
-            *(vectorBasis[0]) = matrix.X.WithElement(3, 0.0f);
-            *(vectorBasis[1]) = matrix.Y.WithElement(3, 0.0f);
-            *(vectorBasis[2]) = matrix.Z.WithElement(3, 0.0f);
+            // SAFETY: To be audited
+            unsafe
+            {
+                *(vectorBasis[0]) = matrix.X.WithElement(3, 0.0f);
+                *(vectorBasis[1]) = matrix.Y.WithElement(3, 0.0f);
+                *(vectorBasis[2]) = matrix.Z.WithElement(3, 0.0f);
 
-            float* scales = stackalloc float[3] {
-                Vector128.Length(*(vectorBasis[0])),
-                Vector128.Length(*(vectorBasis[1])),
-                Vector128.Length(*(vectorBasis[2])),
-            };
+                float* scales = stackalloc float[3] {
+                    Vector128.Length(*(vectorBasis[0])),
+                    Vector128.Length(*(vectorBasis[1])),
+                    Vector128.Length(*(vectorBasis[2])),
+                };
 
             #region Ranking
-            int a = 0;
-            int b = 1;
-            int c = 2;
+                int a = 0;
+                int b = 1;
+                int c = 2;
 
-            float x = scales[0];
-            float y = scales[1];
-            float z = scales[2];
+                float x = scales[0];
+                float y = scales[1];
+                float z = scales[2];
 
-            if (x < y)
-            {
-                if (y < z)
+                if (x < y)
                 {
-                    // 2, 1, 0
-                    (a, c) = (c, a);
+                    if (y < z)
+                    {
+                        // 2, 1, 0
+                        (a, c) = (c, a);
+                    }
+                    else if (x < z)
+                    {
+                        // 1, 2, 0
+                        (a, b) = (b, a);
+                    }
+                    else
+                    {
+                        // 1, 0, 2
+                        (a, b) = (b, a);
+                        (b, c) = (c, b);
+                    }
                 }
                 else if (x < z)
                 {
-                    // 1, 2, 0
-                    (a, b) = (b, a);
+                    // 2, 0, 1
+                    (b, c) = (c, b);
+                    (a, c) = (c, a);
                 }
-                else
+                else if (y < z)
                 {
-                    // 1, 0, 2
-                    (a, b) = (b, a);
+                    // 0, 2, 1
                     (b, c) = (c, b);
                 }
-            }
-            else if (x < z)
-            {
-                // 2, 0, 1
-                (b, c) = (c, b);
-                (a, c) = (c, a);
-            }
-            else if (y < z)
-            {
-                // 0, 2, 1
-                (b, c) = (c, b);
-            }
-            else
-            {
-                // 0, 1, 2
-            }
+                else
+                {
+                    // 0, 1, 2
+                }
             #endregion
 
-            if (scales[a] < DecomposeEpsilon)
-            {
-                *(vectorBasis[a]) = canonicalBasis[a];
-            }
+                if (scales[a] < DecomposeEpsilon)
+                {
+                    *(vectorBasis[a]) = canonicalBasis[a];
+                }
 
-            *vectorBasis[a] = Vector128.Normalize(*vectorBasis[a]);
+                *vectorBasis[a] = Vector128.Normalize(*vectorBasis[a]);
 
-            if (scales[b] < DecomposeEpsilon)
-            {
-                Vector128<float> fAbs = Vector128.Abs(*vectorBasis[a]);
+                if (scales[b] < DecomposeEpsilon)
+                {
+                    Vector128<float> fAbs = Vector128.Abs(*vectorBasis[a]);
 
-                float fAbsX = fAbs.GetElement(0);
-                float fAbsY = fAbs.GetElement(1);
-                float fAbsZ = fAbs.GetElement(2);
+                    float fAbsX = fAbs.GetElement(0);
+                    float fAbsY = fAbs.GetElement(1);
+                    float fAbsZ = fAbs.GetElement(2);
 
                 #region Ranking
-                int cc;
+                    int cc;
 
-                if (fAbsX < fAbsY)
+                    if (fAbsX < fAbsY)
+                    {
+                        cc = ((fAbsY < fAbsZ) || (fAbsX < fAbsZ)) ? 0 : 2;
+                    }
+                    else
+                    {
+                        cc = ((fAbsX < fAbsZ) || (fAbsY < fAbsZ)) ? 1 : 2;
+                    }
+                #endregion
+
+                    *vectorBasis[b] = Vector3.Cross(*vectorBasis[a], canonicalBasis[cc]);
+                }
+
+                *vectorBasis[b] = Vector128.Normalize(*vectorBasis[b]);
+
+                if (scales[c] < DecomposeEpsilon)
                 {
-                    cc = ((fAbsY < fAbsZ) || (fAbsX < fAbsZ)) ? 0 : 2;
+                    *vectorBasis[c] = Vector3.Cross(*vectorBasis[a], *vectorBasis[b]);
+                }
+
+                *vectorBasis[c] = Vector128.Normalize(*vectorBasis[c]);
+
+                float det = GetDeterminant(in matTemp);
+
+                // use Kramer's rule to check for handedness of coordinate system
+                if (float.IsNegative(det))
+                {
+                    // switch coordinate system by negating the scale and inverting the basis vector on the x-axis
+                    scales[a] = -scales[a];
+                    *vectorBasis[a] = -(*vectorBasis[a]);
+
+                    det = -det;
+                }
+
+                det -= 1.0f;
+                det *= det;
+
+                bool result;
+
+                if (DecomposeEpsilon < det)
+                {
+                    // Non-SRT matrix encountered
+                    rotation = Vector128.Create(0.0f, 0.0f, 0.0f, 1.0f).AsQuaternion();
+                    result = false;
                 }
                 else
                 {
-                    cc = ((fAbsX < fAbsZ) || (fAbsY < fAbsZ)) ? 1 : 2;
+                    // generate the quaternion from the matrix
+                    rotation = Quaternion.CreateFromRotationMatrix(in matTemp).AsQuaternion();
+                    result = true;
                 }
-                #endregion
 
-                *vectorBasis[b] = Vector3.Cross(*vectorBasis[a], canonicalBasis[cc]);
+                scale = *(Vector3*)scales;
+                return result;
             }
-
-            *vectorBasis[b] = Vector128.Normalize(*vectorBasis[b]);
-
-            if (scales[c] < DecomposeEpsilon)
-            {
-                *vectorBasis[c] = Vector3.Cross(*vectorBasis[a], *vectorBasis[b]);
-            }
-
-            *vectorBasis[c] = Vector128.Normalize(*vectorBasis[c]);
-
-            float det = GetDeterminant(in matTemp);
-
-            // use Kramer's rule to check for handedness of coordinate system
-            if (float.IsNegative(det))
-            {
-                // switch coordinate system by negating the scale and inverting the basis vector on the x-axis
-                scales[a] = -scales[a];
-                *vectorBasis[a] = -(*vectorBasis[a]);
-
-                det = -det;
-            }
-
-            det -= 1.0f;
-            det *= det;
-
-            bool result;
-
-            if (DecomposeEpsilon < det)
-            {
-                // Non-SRT matrix encountered
-                rotation = Vector128.Create(0.0f, 0.0f, 0.0f, 1.0f).AsQuaternion();
-                result = false;
-            }
-            else
-            {
-                // generate the quaternion from the matrix
-                rotation = Quaternion.CreateFromRotationMatrix(in matTemp).AsQuaternion();
-                result = true;
-            }
-
-            scale = *(Vector3*)scales;
-            return result;
         }
 
         /// <summary>Tries to invert the specified matrix. The return value indicates whether the operation succeeded.</summary>

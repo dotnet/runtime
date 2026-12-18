@@ -34,6 +34,7 @@ namespace System.Reflection.Runtime.General
 
         public static int AsInt(this MethodHandle methodHandle)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return *(int*)&methodHandle;

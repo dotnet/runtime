@@ -11,7 +11,7 @@ using SignatureTypeHandle = Internal.Metadata.NativeFormat.Handle;
 
 namespace System
 {
-    internal sealed unsafe partial class Signature
+    internal sealed partial class Signature
     {
         internal RuntimeType[] Arguments
         {
@@ -141,9 +141,20 @@ namespace System
         private SigParser GetParser(int offset)
         {
             Debug.Assert((uint)offset < (uint)_csig);
-            return new SigParser((byte*)_sig + offset, (uint)(_csig - offset));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new SigParser((byte*)_sig + offset, (uint)(_csig - offset));
+            }
         }
 
-        private int GetOffset(SigParser sp) => (int)(sp.GetPtr() - (byte*)_sig);
+        private int GetOffset(SigParser sp)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (int)(sp.GetPtr() - (byte*)_sig);
+            }
+        }
     }
 }

@@ -527,7 +527,7 @@ namespace System.Numerics
             return upper;
         }
 
-        private static unsafe BFloat16 RoundFromSigned<TInteger>(TInteger value)
+        private static BFloat16 RoundFromSigned<TInteger>(TInteger value)
             where TInteger : unmanaged, IBinaryInteger<TInteger>, ISignedNumber<TInteger>
         {
             bool sign = TInteger.IsNegative(value);
@@ -595,7 +595,7 @@ namespace System.Numerics
             return new BFloat16((ushort)(!float.IsNaN(value) ? roundedBits : ((bits >> 16) | QuietBit)));
         }
 
-        private static unsafe BFloat16 RoundFromUnsigned<TInteger>(TInteger value)
+        private static BFloat16 RoundFromUnsigned<TInteger>(TInteger value)
             where TInteger : unmanaged, IBinaryInteger<TInteger>, IUnsignedNumber<TInteger>
         {
             int scale = int.CreateTruncating(TInteger.LeadingZeroCount(value));

@@ -41,7 +41,7 @@ namespace Internal.NativeFormat
             return value;
         }
 
-        public unsafe ReadOnlySpan<byte> ReadLengthPrefixedBytes(uint offset)
+        public ReadOnlySpan<byte> ReadLengthPrefixedBytes(uint offset)
         {
             uint numBytes;
             offset = DecodeUnsigned(offset, out numBytes);
@@ -52,13 +52,17 @@ namespace Internal.NativeFormat
                 if (endOffset < numBytes || endOffset > _size)
                     ThrowBadImageFormatException();
 
-                return new(_base + offset, (int)numBytes);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new(_base + offset, (int)numBytes);
+                }
             }
 
             return [];
         }
 
-        public unsafe uint DecodeString(uint offset, out string value)
+        public uint DecodeString(uint offset, out string value)
         {
             uint numBytes;
             offset = DecodeUnsigned(offset, out numBytes);
@@ -73,7 +77,11 @@ namespace Internal.NativeFormat
             if (endOffset < numBytes || endOffset > _size)
                 ThrowBadImageFormatException();
 
-            value = Encoding.UTF8.GetString(_base + offset, (int)numBytes);
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = Encoding.UTF8.GetString(_base + offset, (int)numBytes);
+            }
 
             return endOffset;
         }
@@ -96,7 +104,7 @@ namespace Internal.NativeFormat
             return endOffset;
         }
 
-        public unsafe bool StringEquals(uint offset, ReadOnlySpan<char> value)
+        public bool StringEquals(uint offset, ReadOnlySpan<char> value)
         {
             uint originalOffset = offset;
 
@@ -112,7 +120,12 @@ namespace Internal.NativeFormat
 
             for (int i = 0; i < value.Length; i++)
             {
-                int ch = *(_base + offset + i);
+                int ch;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ch = *(_base + offset + i);
+                }
                 if (ch > 0x7F)
                     return value.SequenceEqual(ReadString(originalOffset));
 

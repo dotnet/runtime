@@ -120,7 +120,7 @@ namespace System.Reflection.Emit
                                                                  AssemblyBuilderAccess access,
                                                                  ObjectHandleOnStack retAssembly);
 
-        private static unsafe RuntimeAssembly CreateDynamicAssembly(AssemblyLoadContext assemblyLoadContext, AssemblyName name, AssemblyBuilderAccess access)
+        private static RuntimeAssembly CreateDynamicAssembly(AssemblyLoadContext assemblyLoadContext, AssemblyName name, AssemblyBuilderAccess access)
         {
             RuntimeAssembly? retAssembly = null;
 
@@ -142,11 +142,15 @@ namespace System.Reflection.Emit
                 nameParts.SetVersion(name.Version, defaultValue: 0);
 
 #pragma warning disable SYSLIB0037 // AssemblyName.HashAlgorithm is obsolete
-                CreateDynamicAssembly(ObjectHandleOnStack.Create(ref assemblyLoadContext),
-                                  &nameParts,
-                                  name.HashAlgorithm,
-                                  access,
-                                  ObjectHandleOnStack.Create(ref retAssembly));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    CreateDynamicAssembly(ObjectHandleOnStack.Create(ref assemblyLoadContext),
+                                      &nameParts,
+                                      name.HashAlgorithm,
+                                      access,
+                                      ObjectHandleOnStack.Create(ref retAssembly));
+                }
 #pragma warning restore SYSLIB0037
             }
 

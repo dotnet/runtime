@@ -35,7 +35,11 @@ namespace System.Diagnostics.Tracing
                 {
                     if (!eventsReceived)
                     {
-                        EventPipeInternal.WaitForSessionSignal(sessionID, Timeout.Infinite);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            EventPipeInternal.WaitForSessionSignal(sessionID, Timeout.Infinite);
+                        }
                     }
 
                     Thread.Sleep(10);
@@ -52,7 +56,11 @@ namespace System.Diagnostics.Tracing
 
             // Disable the old session. This can happen asynchronously since we aren't using the old session
             // anymore.
-            EventPipeInternal.Disable(sessionID);
+            // SAFETY: To be audited
+            unsafe
+            {
+                EventPipeInternal.Disable(sessionID);
+            }
         }
     }
 }

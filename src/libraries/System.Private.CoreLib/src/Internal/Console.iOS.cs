@@ -10,21 +10,29 @@ namespace Internal
     public static partial class Console
     {
         [MethodImplAttribute(MethodImplOptions.NoInlining)]
-        public static unsafe void Write(string s)
+        public static void Write(string s)
         {
             fixed (char* ptr = s)
             {
-                Interop.Sys.Log((byte*)ptr, s.Length * 2);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.Log((byte*)ptr, s.Length * 2);
+                }
             }
         }
         public static partial class Error
         {
             [MethodImplAttribute(MethodImplOptions.NoInlining)]
-            public static unsafe void Write(string s)
+            public static void Write(string s)
             {
                 fixed (char* ptr = s)
                 {
-                    Interop.Sys.LogError((byte*)ptr, s.Length * 2);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Sys.LogError((byte*)ptr, s.Length * 2);
+                    }
                 }
             }
         }

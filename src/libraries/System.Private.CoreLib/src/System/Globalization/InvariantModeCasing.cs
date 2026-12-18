@@ -221,7 +221,7 @@ namespace System.Globalization
             return lengthA - lengthB;
         }
 
-        internal static unsafe int IndexOfIgnoreCase(ReadOnlySpan<char> source, ReadOnlySpan<char> value)
+        internal static int IndexOfIgnoreCase(ReadOnlySpan<char> source, ReadOnlySpan<char> value)
         {
             Debug.Assert(value.Length > 0);
             Debug.Assert(value.Length <= source.Length);
@@ -241,30 +241,42 @@ namespace System.Globalization
 
                     while (pVal <= pValueLimit)
                     {
-                        if (!char.IsHighSurrogate(*pVal) || pVal == pValueLimit)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            if (*pVal != *pSrc && ToUpper(*pVal) != ToUpper(*pSrc))
-                                break; // no match
+                            if (!char.IsHighSurrogate(*pVal) || pVal == pValueLimit)
+                            {
+                                if (*pVal != *pSrc && ToUpper(*pVal) != ToUpper(*pSrc))
+                                    break; // no match
 
-                            pVal++;
-                            pSrc++;
-                            continue;
+                                pVal++;
+                                pSrc++;
+                                continue;
+                            }
                         }
 
-                        if (char.IsHighSurrogate(*pSrc) && char.IsLowSurrogate(*(pSrc + 1)) && char.IsLowSurrogate(*(pVal + 1)))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            // Well formed surrogates
-                            // both the source and the Value have well-formed surrogates.
-                            if (!SurrogateCasing.Equal(*pSrc, *(pSrc + 1), *pVal, *(pVal + 1)))
-                                break; // no match
+                            if (char.IsHighSurrogate(*pSrc) && char.IsLowSurrogate(*(pSrc + 1)) && char.IsLowSurrogate(*(pVal + 1)))
+                            {
+                                // Well formed surrogates
+                                // both the source and the Value have well-formed surrogates.
+                                if (!SurrogateCasing.Equal(*pSrc, *(pSrc + 1), *pVal, *(pVal + 1)))
+                                    break; // no match
 
-                            pSrc += 2;
-                            pVal += 2;
-                            continue;
+                                pSrc += 2;
+                                pVal += 2;
+                                continue;
+                            }
                         }
 
-                        if (*pVal != *pSrc)
-                            break; // no match
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            if (*pVal != *pSrc)
+                                break; // no match
+                        }
 
                         pSrc++;
                         pVal++;
@@ -283,7 +295,7 @@ namespace System.Globalization
             }
         }
 
-        internal static unsafe int LastIndexOfIgnoreCase(ReadOnlySpan<char> source, ReadOnlySpan<char> value)
+        internal static int LastIndexOfIgnoreCase(ReadOnlySpan<char> source, ReadOnlySpan<char> value)
         {
             Debug.Assert(value.Length > 0);
             Debug.Assert(value.Length <= source.Length);
@@ -302,30 +314,42 @@ namespace System.Globalization
 
                     while (pVal <= pValueLimit)
                     {
-                        if (!char.IsHighSurrogate(*pVal) || pVal == pValueLimit)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            if (*pVal != *pSrc && ToUpper(*pVal) != ToUpper(*pSrc))
-                                break; // no match
+                            if (!char.IsHighSurrogate(*pVal) || pVal == pValueLimit)
+                            {
+                                if (*pVal != *pSrc && ToUpper(*pVal) != ToUpper(*pSrc))
+                                    break; // no match
 
-                            pVal++;
-                            pSrc++;
-                            continue;
+                                pVal++;
+                                pSrc++;
+                                continue;
+                            }
                         }
 
-                        if (char.IsHighSurrogate(*pSrc) && char.IsLowSurrogate(*(pSrc + 1)) && char.IsLowSurrogate(*(pVal + 1)))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            // Well formed surrogates
-                            // both the source and the Value have well-formed surrogates.
-                            if (!SurrogateCasing.Equal(*pSrc, *(pSrc + 1), *pVal, *(pVal + 1)))
-                                break; // no match
+                            if (char.IsHighSurrogate(*pSrc) && char.IsLowSurrogate(*(pSrc + 1)) && char.IsLowSurrogate(*(pVal + 1)))
+                            {
+                                // Well formed surrogates
+                                // both the source and the Value have well-formed surrogates.
+                                if (!SurrogateCasing.Equal(*pSrc, *(pSrc + 1), *pVal, *(pVal + 1)))
+                                    break; // no match
 
-                            pSrc += 2;
-                            pVal += 2;
-                            continue;
+                                pSrc += 2;
+                                pVal += 2;
+                                continue;
+                            }
                         }
 
-                        if (*pVal != *pSrc)
-                            break; // no match
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            if (*pVal != *pSrc)
+                                break; // no match
+                        }
 
                         pSrc++;
                         pVal++;

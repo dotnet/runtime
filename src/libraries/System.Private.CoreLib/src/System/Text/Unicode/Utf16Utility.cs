@@ -296,11 +296,16 @@ namespace System.Text.Unicode
         /// or -1 if the buffer contains no invalid sequences.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe int GetIndexOfFirstInvalidUtf16Sequence(ReadOnlySpan<char> utf16Data)
+        public static int GetIndexOfFirstInvalidUtf16Sequence(ReadOnlySpan<char> utf16Data)
         {
             fixed (char* pValue = &MemoryMarshal.GetReference(utf16Data))
             {
-                char* pFirstInvalidChar = GetPointerToFirstInvalidChar(pValue, utf16Data.Length, out _, out _);
+                char* pFirstInvalidChar;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pFirstInvalidChar = GetPointerToFirstInvalidChar(pValue, utf16Data.Length, out _, out _);
+                }
                 int index = (int)(pFirstInvalidChar - pValue);
 
                 return (index < utf16Data.Length) ? index : -1;

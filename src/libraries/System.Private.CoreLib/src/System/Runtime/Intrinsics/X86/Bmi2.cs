@@ -50,7 +50,14 @@ namespace System.Runtime.Intrinsics.X86
             ///   <para>The above native signature does not directly correspond to the managed signature.</para>
             ///   <para>This intrinsic is only available on 64-bit processes</para>
             /// </summary>
-            public static unsafe ulong MultiplyNoFlags(ulong left, ulong right, ulong* low) => MultiplyNoFlags(left, right, low);
+            public static unsafe ulong MultiplyNoFlags(ulong left, ulong right, ulong* low)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return MultiplyNoFlags(left, right, low);
+                }
+            }
 
             /// <summary>
             ///   <para>unsigned __int64 _pdep_u64 (unsigned __int64 a, unsigned __int64 mask)</para>
@@ -85,7 +92,14 @@ namespace System.Runtime.Intrinsics.X86
         ///   <para>  MULX r32a, r32b, r/m32</para>
         ///   <para>The above native signature does not directly correspond to the managed signature.</para>
         /// </summary>
-        public static unsafe uint MultiplyNoFlags(uint left, uint right, uint* low) => MultiplyNoFlags(left, right, low);
+        public static unsafe uint MultiplyNoFlags(uint left, uint right, uint* low)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return MultiplyNoFlags(left, right, low);
+            }
+        }
 
         /// <summary>
         ///   <para>unsigned int _pdep_u32 (unsigned int a, unsigned int mask)</para>

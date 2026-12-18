@@ -77,7 +77,7 @@ namespace System.Threading
 
         public static long CompletedWorkItemCount => 0;
 
-        internal static unsafe void EnsureWorkerRequested()
+        internal static void EnsureWorkerRequested()
         {
         }
 
@@ -106,8 +106,14 @@ namespace System.Threading
             throw new PlatformNotSupportedException();
         }
 
-        private static unsafe void NativeOverlappedCallback(nint overlappedPtr) =>
-            IOCompletionCallbackHelper.PerformSingleIOCompletionCallback(0, 0, (NativeOverlapped*)overlappedPtr);
+        private static void NativeOverlappedCallback(nint overlappedPtr)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                IOCompletionCallbackHelper.PerformSingleIOCompletionCallback(0, 0, (NativeOverlapped*)overlappedPtr);
+            }
+        }
 
         [CLSCompliant(false)]
         [SupportedOSPlatform("windows")]

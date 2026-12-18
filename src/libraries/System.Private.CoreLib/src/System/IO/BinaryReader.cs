@@ -109,7 +109,7 @@ namespace System.IO
             return ch;
         }
 
-        public virtual unsafe int Read()
+        public virtual int Read()
         {
             ThrowIfDisposed();
 
@@ -222,11 +222,11 @@ namespace System.IO
         public virtual long ReadInt64() => BinaryPrimitives.ReadInt64LittleEndian(InternalRead(stackalloc byte[sizeof(long)]));
         [CLSCompliant(false)]
         public virtual ulong ReadUInt64() => BinaryPrimitives.ReadUInt64LittleEndian(InternalRead(stackalloc byte[sizeof(ulong)]));
-        public virtual unsafe Half ReadHalf() => BinaryPrimitives.ReadHalfLittleEndian(InternalRead(stackalloc byte[sizeof(Half)]));
-        public virtual unsafe float ReadSingle() => BinaryPrimitives.ReadSingleLittleEndian(InternalRead(stackalloc byte[sizeof(float)]));
-        public virtual unsafe double ReadDouble() => BinaryPrimitives.ReadDoubleLittleEndian(InternalRead(stackalloc byte[sizeof(double)]));
+        public virtual Half ReadHalf() => BinaryPrimitives.ReadHalfLittleEndian(InternalRead(stackalloc byte[sizeof(Half)]));
+        public virtual float ReadSingle() => BinaryPrimitives.ReadSingleLittleEndian(InternalRead(stackalloc byte[sizeof(float)]));
+        public virtual double ReadDouble() => BinaryPrimitives.ReadDoubleLittleEndian(InternalRead(stackalloc byte[sizeof(double)]));
 
-        public virtual unsafe decimal ReadDecimal()
+        public virtual decimal ReadDecimal()
         {
             ReadOnlySpan<byte> span = InternalRead(stackalloc byte[sizeof(decimal)]);
             try
@@ -240,7 +240,7 @@ namespace System.IO
             }
         }
 
-        public virtual unsafe string ReadString()
+        public virtual string ReadString()
         {
             ThrowIfDisposed();
 
@@ -312,7 +312,7 @@ namespace System.IO
             return InternalReadChars(buffer);
         }
 
-        private unsafe int InternalReadChars(Span<char> buffer)
+        private int InternalReadChars(Span<char> buffer)
         {
             Debug.Assert(!_disposed);
 

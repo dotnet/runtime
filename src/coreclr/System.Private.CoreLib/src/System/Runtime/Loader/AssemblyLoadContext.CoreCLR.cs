@@ -13,42 +13,46 @@ namespace System.Runtime.Loader
     {
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_InitializeAssemblyLoadContext")]
-        private static partial IntPtr InitializeAssemblyLoadContext(IntPtr ptrAssemblyLoadContext, [MarshalAs(UnmanagedType.Bool)] bool fRepresentsTPALoadContext, [MarshalAs(UnmanagedType.Bool)] bool isCollectible);
+        private static unsafe partial IntPtr InitializeAssemblyLoadContext(IntPtr ptrAssemblyLoadContext, [MarshalAs(UnmanagedType.Bool)] bool fRepresentsTPALoadContext, [MarshalAs(UnmanagedType.Bool)] bool isCollectible);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_PrepareForAssemblyLoadContextRelease")]
-        private static partial void PrepareForAssemblyLoadContextRelease(IntPtr ptrNativeAssemblyBinder, IntPtr ptrAssemblyLoadContextStrong);
+        private static unsafe partial void PrepareForAssemblyLoadContextRelease(IntPtr ptrNativeAssemblyBinder, IntPtr ptrAssemblyLoadContextStrong);
 
         [RequiresUnreferencedCode("Types and members the loaded assembly depends on might be removed")]
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_LoadFromStream")]
-        private static partial void LoadFromStream(IntPtr ptrNativeAssemblyBinder, IntPtr ptrAssemblyArray, int iAssemblyArrayLen, IntPtr ptrSymbols, int iSymbolArrayLen, ObjectHandleOnStack retAssembly);
+        private static unsafe partial void LoadFromStream(IntPtr ptrNativeAssemblyBinder, IntPtr ptrAssemblyArray, int iAssemblyArrayLen, IntPtr ptrSymbols, int iSymbolArrayLen, ObjectHandleOnStack retAssembly);
 
 #if FEATURE_MULTITHREADING
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MultiCoreJIT_SetProfileRoot", StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial void SetProfileRoot(string directoryPath);
+        internal static unsafe partial void SetProfileRoot(string directoryPath);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MultiCoreJIT_StartProfile", StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial void StartProfile(string? profile, IntPtr ptrNativeAssemblyBinder);
+        internal static unsafe partial void StartProfile(string? profile, IntPtr ptrNativeAssemblyBinder);
 #endif
 
         [RequiresUnreferencedCode("Types and members the loaded assembly depends on might be removed")]
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_LoadFromPath", StringMarshalling = StringMarshalling.Utf16)]
-        private static partial void LoadFromPath(IntPtr ptrNativeAssemblyBinder, string? ilPath, ObjectHandleOnStack retAssembly);
+        private static unsafe partial void LoadFromPath(IntPtr ptrNativeAssemblyBinder, string? ilPath, ObjectHandleOnStack retAssembly);
 
         internal static Assembly[] GetLoadedAssemblies()
         {
             Assembly[]? assemblies = null;
-            GetLoadedAssemblies(ObjectHandleOnStack.Create(ref assemblies));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetLoadedAssemblies(ObjectHandleOnStack.Create(ref assemblies));
+            }
             return assemblies!;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetLoadedAssemblies")]
-        private static partial void GetLoadedAssemblies(ObjectHandleOnStack retAssemblies);
+        private static unsafe partial void GetLoadedAssemblies(ObjectHandleOnStack retAssemblies);
 
         // SAFETY: Reads tracing state.
         [MethodImpl(MethodImplOptions.InternalCall)]
@@ -56,37 +60,45 @@ namespace System.Runtime.Loader
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_TraceResolvingHandlerInvoked", StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial void TraceResolvingHandlerInvoked(string assemblyName, string handlerName, string? alcName, string? resultAssemblyName, string? resultAssemblyPath);
+        internal static unsafe partial void TraceResolvingHandlerInvoked(string assemblyName, string handlerName, string? alcName, string? resultAssemblyName, string? resultAssemblyPath);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_TraceAssemblyResolveHandlerInvoked", StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial void TraceAssemblyResolveHandlerInvoked(string assemblyName, string handlerName, string? resultAssemblyName, string? resultAssemblyPath);
+        internal static unsafe partial void TraceAssemblyResolveHandlerInvoked(string assemblyName, string handlerName, string? resultAssemblyName, string? resultAssemblyPath);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_TraceAssemblyLoadFromResolveHandlerInvoked", StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial void TraceAssemblyLoadFromResolveHandlerInvoked(string assemblyName, [MarshalAs(UnmanagedType.Bool)] bool isTrackedAssembly, string requestingAssemblyPath, string? requestedAssemblyPath);
+        internal static unsafe partial void TraceAssemblyLoadFromResolveHandlerInvoked(string assemblyName, [MarshalAs(UnmanagedType.Bool)] bool isTrackedAssembly, string requestingAssemblyPath, string? requestedAssemblyPath);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_TraceSatelliteSubdirectoryPathProbed", StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial void TraceSatelliteSubdirectoryPathProbed(string filePath, int hResult);
+        internal static unsafe partial void TraceSatelliteSubdirectoryPathProbed(string filePath, int hResult);
 
         [RequiresUnreferencedCode("Types and members the loaded assembly depends on might be removed")]
         private RuntimeAssembly InternalLoadFromPath(string? assemblyPath)
         {
             RuntimeAssembly? loadedAssembly = null;
-            LoadFromPath(_nativeAssemblyLoadContext, assemblyPath, ObjectHandleOnStack.Create(ref loadedAssembly));
+            // SAFETY: To be audited
+            unsafe
+            {
+                LoadFromPath(_nativeAssemblyLoadContext, assemblyPath, ObjectHandleOnStack.Create(ref loadedAssembly));
+            }
             return loadedAssembly!;
         }
 
         [RequiresUnreferencedCode("Types and members the loaded assembly depends on might be removed")]
-        internal unsafe Assembly InternalLoad(ReadOnlySpan<byte> arrAssembly, ReadOnlySpan<byte> arrSymbols)
+        internal Assembly InternalLoad(ReadOnlySpan<byte> arrAssembly, ReadOnlySpan<byte> arrSymbols)
         {
             RuntimeAssembly? loadedAssembly = null;
 
             fixed (byte* ptrAssembly = arrAssembly, ptrSymbols = arrSymbols)
             {
-                LoadFromStream(_nativeAssemblyLoadContext, new IntPtr(ptrAssembly), arrAssembly.Length,
-                    new IntPtr(ptrSymbols), arrSymbols.Length, ObjectHandleOnStack.Create(ref loadedAssembly));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    LoadFromStream(_nativeAssemblyLoadContext, new IntPtr(ptrAssembly), arrAssembly.Length,
+                        new IntPtr(ptrSymbols), arrSymbols.Length, ObjectHandleOnStack.Create(ref loadedAssembly));
+                }
             }
 
             return loadedAssembly!;
@@ -95,7 +107,7 @@ namespace System.Runtime.Loader
 #if TARGET_WINDOWS
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_LoadFromInMemoryModule")]
-        private static partial IntPtr LoadFromInMemoryModuleInternal(IntPtr ptrNativeAssemblyBinder, IntPtr hModule, ObjectHandleOnStack retAssembly);
+        private static unsafe partial IntPtr LoadFromInMemoryModuleInternal(IntPtr ptrNativeAssemblyBinder, IntPtr hModule, ObjectHandleOnStack retAssembly);
 
 
         /// <summary>
@@ -110,10 +122,14 @@ namespace System.Runtime.Loader
                 VerifyIsAlive();
 
                 RuntimeAssembly? loadedAssembly = null;
-                LoadFromInMemoryModuleInternal(
-                    _nativeAssemblyLoadContext,
-                    moduleHandle,
-                    ObjectHandleOnStack.Create(ref loadedAssembly));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    LoadFromInMemoryModuleInternal(
+                        _nativeAssemblyLoadContext,
+                        moduleHandle,
+                        ObjectHandleOnStack.Create(ref loadedAssembly));
+                }
                 return loadedAssembly!;
             }
         }
@@ -127,11 +143,19 @@ namespace System.Runtime.Loader
             try
             {
                 AssemblyLoadContext context = (AssemblyLoadContext)(GCHandle.FromIntPtr(gchAssemblyLoadContext).Target)!;
-                return context.LoadUnmanagedDll(new string(pUnmanagedDllName));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return context.LoadUnmanagedDll(new string(pUnmanagedDllName));
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
                 return default;
             }
         }
@@ -144,18 +168,26 @@ namespace System.Runtime.Loader
             try
             {
                 AssemblyLoadContext context = (AssemblyLoadContext)(GCHandle.FromIntPtr(gchAssemblyLoadContext).Target)!;
-                return context.GetResolvedUnmanagedDll(*pAssembly, new string(pUnmanagedDllName));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return context.GetResolvedUnmanagedDll(*pAssembly, new string(pUnmanagedDllName));
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
                 return default;
             }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetLoadContextForAssembly")]
-        private static partial IntPtr GetLoadContextForAssembly(QCallAssembly assembly);
+        private static unsafe partial IntPtr GetLoadContextForAssembly(QCallAssembly assembly);
 
         // Returns the load context in which the specified assembly has been loaded
         public static AssemblyLoadContext? GetLoadContext(Assembly assembly)
@@ -169,7 +201,12 @@ namespace System.Runtime.Loader
             if (rtAsm != null)
             {
                 RuntimeAssembly runtimeAssembly = rtAsm;
-                IntPtr ptrAssemblyLoadContext = GetLoadContextForAssembly(new QCallAssembly(ref runtimeAssembly));
+                IntPtr ptrAssemblyLoadContext;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ptrAssemblyLoadContext = GetLoadContextForAssembly(new QCallAssembly(ref runtimeAssembly));
+                }
                 if (ptrAssemblyLoadContext == IntPtr.Zero)
                 {
                     // If the load context is returned null, then the assembly was bound using the TPA binder
@@ -189,7 +226,11 @@ namespace System.Runtime.Loader
         public void SetProfileOptimizationRoot(string directoryPath)
         {
 #if FEATURE_MULTITHREADING
-            SetProfileRoot(directoryPath);
+            // SAFETY: To be audited
+            unsafe
+            {
+                SetProfileRoot(directoryPath);
+            }
 #endif
         }
 
@@ -197,7 +238,11 @@ namespace System.Runtime.Loader
         public void StartProfileOptimization(string? profile)
         {
 #if FEATURE_MULTITHREADING
-            StartProfile(profile, _nativeAssemblyLoadContext);
+            // SAFETY: To be audited
+            unsafe
+            {
+                StartProfile(profile, _nativeAssemblyLoadContext);
+            }
 #endif
         }
 
@@ -225,11 +270,19 @@ namespace System.Runtime.Loader
                 ActivityTracker.Instance.Enable();
 
                 // Don't use trace to TPL event source in ActivityTracker - that event source is a singleton and its instantiation may have triggered the load.
-                ActivityTracker.Instance.OnStart(NativeRuntimeEventSource.Log.Name, AssemblyLoadName, 0, ref *activityId, ref *relatedActivityId, EventActivityOptions.Recursive, useTplSource: false);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ActivityTracker.Instance.OnStart(NativeRuntimeEventSource.Log.Name, AssemblyLoadName, 0, ref *activityId, ref *relatedActivityId, EventActivityOptions.Recursive, useTplSource: false);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -242,11 +295,19 @@ namespace System.Runtime.Loader
             try
             {
                 // Don't use trace to TPL event source in ActivityTracker - that event source is a singleton and its instantiation may have triggered the load.
-                ActivityTracker.Instance.OnStop(NativeRuntimeEventSource.Log.Name, AssemblyLoadName, 0, ref *activityId, useTplSource: false);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ActivityTracker.Instance.OnStop(NativeRuntimeEventSource.Log.Name, AssemblyLoadName, 0, ref *activityId, useTplSource: false);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -262,7 +323,11 @@ namespace System.Runtime.Loader
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
     }

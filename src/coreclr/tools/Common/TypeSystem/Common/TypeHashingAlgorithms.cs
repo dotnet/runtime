@@ -52,12 +52,22 @@ namespace Internal.NativeFormat
 
             for (int i = 0; i < length; i += 2)
             {
-                int b1 = data[i];
+                int b1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    b1 = data[i];
+                }
                 asciiMask |= b1;
                 hash1 = (hash1 + _rotl(hash1, 5)) ^ b1;
                 if ((i + 1) < length)
                 {
-                    int b2 = data[i];
+                    int b2;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        b2 = data[i];
+                    }
                     asciiMask |= b2;
                     hash2 = (hash2 + _rotl(hash2, 5)) ^ b2;
                 }

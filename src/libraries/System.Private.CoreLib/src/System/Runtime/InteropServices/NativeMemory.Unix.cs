@@ -8,7 +8,7 @@ using System.Runtime.CompilerServices;
 namespace System.Runtime.InteropServices
 {
     /// <summary>This class contains methods that are mainly used to manage native memory.</summary>
-    public static unsafe partial class NativeMemory
+    public static partial class NativeMemory
     {
         /// <summary>Allocates an aligned block of memory of the specified size and alignment, in bytes.</summary>
         /// <param name="byteCount">The size, in bytes, of the block to allocate.</param>
@@ -22,7 +22,7 @@ namespace System.Runtime.InteropServices
         ///     <para>This method is not compatible with <see cref="Free" /> or <see cref="Realloc" />, instead <see cref="AlignedFree" /> or <see cref="AlignedRealloc" /> should be called.</para>
         /// </remarks>
         [CLSCompliant(false)]
-        public static void* AlignedAlloc(nuint byteCount, nuint alignment)
+        public static unsafe void* AlignedAlloc(nuint byteCount, nuint alignment)
         {
             if (!BitOperations.IsPow2(alignment))
             {
@@ -44,7 +44,12 @@ namespace System.Runtime.InteropServices
             nuint adjustedAlignment = Math.Max(alignment, (uint)sizeof(void*));
             nuint adjustedByteCount = (byteCount != 0) ? (byteCount + (adjustedAlignment - 1)) & ~(adjustedAlignment - 1) : adjustedAlignment;
 
-            void* result = (adjustedByteCount < byteCount) ? null : Interop.Sys.AlignedAlloc(adjustedAlignment, adjustedByteCount);
+            void* result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = (adjustedByteCount < byteCount) ? null : Interop.Sys.AlignedAlloc(adjustedAlignment, adjustedByteCount);
+            }
 
             if (result == null)
             {
@@ -61,11 +66,15 @@ namespace System.Runtime.InteropServices
         ///    <para>This method is a thin wrapper over the C <c>free</c> API or a platform dependent aligned free API such as <c>_aligned_free</c> on Win32.</para>
         /// </remarks>
         [CLSCompliant(false)]
-        public static void AlignedFree(void* ptr)
+        public static unsafe void AlignedFree(void* ptr)
         {
             if (ptr != null)
             {
-                Interop.Sys.AlignedFree(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.AlignedFree(ptr);
+                }
             }
         }
 
@@ -83,7 +92,7 @@ namespace System.Runtime.InteropServices
         ///     <para>This method is not compatible with <see cref="Free" /> or <see cref="Realloc" />, instead <see cref="AlignedFree" /> or <see cref="AlignedRealloc" /> should be called.</para>
         /// </remarks>
         [CLSCompliant(false)]
-        public static void* AlignedRealloc(void* ptr, nuint byteCount, nuint alignment)
+        public static unsafe void* AlignedRealloc(void* ptr, nuint byteCount, nuint alignment)
         {
             if (!BitOperations.IsPow2(alignment))
             {
@@ -105,7 +114,12 @@ namespace System.Runtime.InteropServices
             nuint adjustedAlignment = Math.Max(alignment, (uint)sizeof(void*));
             nuint adjustedByteCount = (byteCount != 0) ? (byteCount + (adjustedAlignment - 1)) & ~(adjustedAlignment - 1) : adjustedAlignment;
 
-            void* result = (adjustedByteCount < byteCount) ? null : Interop.Sys.AlignedRealloc(ptr, adjustedAlignment, adjustedByteCount);
+            void* result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = (adjustedByteCount < byteCount) ? null : Interop.Sys.AlignedRealloc(ptr, adjustedAlignment, adjustedByteCount);
+            }
 
             if (result == null)
             {
@@ -124,10 +138,15 @@ namespace System.Runtime.InteropServices
         ///     <para>This method is a thin wrapper over the C <c>malloc</c> API.</para>
         /// </remarks>
         [CLSCompliant(false)]
-        public static void* Alloc(nuint byteCount)
+        public static unsafe void* Alloc(nuint byteCount)
         {
             // The C standard does not define what happens when size == 0, we want an "empty" allocation
-            void* result = Interop.Sys.Malloc((byteCount != 0) ? byteCount : 1);
+            void* result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Sys.Malloc((byteCount != 0) ? byteCount : 1);
+            }
 
             if (result == null)
             {
@@ -147,18 +166,26 @@ namespace System.Runtime.InteropServices
         ///     <para>This method is a thin wrapper over the C <c>calloc</c> API.</para>
         /// </remarks>
         [CLSCompliant(false)]
-        public static void* AllocZeroed(nuint elementCount, nuint elementSize)
+        public static unsafe void* AllocZeroed(nuint elementCount, nuint elementSize)
         {
             void* result;
 
             if ((elementCount != 0) && (elementSize != 0))
             {
-                result = Interop.Sys.Calloc(elementCount, elementSize);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Sys.Calloc(elementCount, elementSize);
+                }
             }
             else
             {
                 // The C standard does not define what happens when num == 0 or size == 0, we want an "empty" allocation
-                result = Interop.Sys.Malloc(1);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Sys.Malloc(1);
+                }
             }
 
             if (result == null)
@@ -176,11 +203,15 @@ namespace System.Runtime.InteropServices
         ///    <para>This method is a thin wrapper over the C <c>free</c> API.</para>
         /// </remarks>
         [CLSCompliant(false)]
-        public static void Free(void* ptr)
+        public static unsafe void Free(void* ptr)
         {
             if (ptr != null)
             {
-                Interop.Sys.Free(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.Free(ptr);
+                }
             }
         }
 
@@ -195,10 +226,15 @@ namespace System.Runtime.InteropServices
         ///     <para>This method is a thin wrapper over the C <c>realloc</c> API.</para>
         /// </remarks>
         [CLSCompliant(false)]
-        public static void* Realloc(void* ptr, nuint byteCount)
+        public static unsafe void* Realloc(void* ptr, nuint byteCount)
         {
             // The C standard does not define what happens when size == 0, we want an "empty" allocation
-            void* result = Interop.Sys.Realloc(ptr, (byteCount != 0) ? byteCount : 1);
+            void* result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Sys.Realloc(ptr, (byteCount != 0) ? byteCount : 1);
+            }
 
             if (result == null)
             {

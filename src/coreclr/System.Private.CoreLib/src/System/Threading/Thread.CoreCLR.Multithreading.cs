@@ -21,7 +21,11 @@ namespace System.Threading
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -70,24 +74,32 @@ namespace System.Threading
         {
             if (_DONT_USE_InternalThread != IntPtr.Zero)
             {
-                FinalizeInternal();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FinalizeInternal();
+                }
                 GC.RemoveMemoryPressure(EstimatedMemoryPressure);
             }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private extern void FinalizeInternal();
+        private extern unsafe void FinalizeInternal();
 
         private void Initialize()
         {
             Thread _this = this;
-            Initialize(ObjectHandleOnStack.Create(ref _this));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Initialize(ObjectHandleOnStack.Create(ref _this));
+            }
             GC.AddMemoryPressure(EstimatedMemoryPressure);
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_Initialize")]
-        private static partial void Initialize(ObjectHandleOnStack thread);
+        private static unsafe partial void Initialize(ObjectHandleOnStack thread);
 
         private static class DirectOnThreadLocalData
         {
@@ -112,18 +124,23 @@ namespace System.Threading
         private static Thread InitializeCurrentThread()
         {
             Thread? thread = null;
-            GetCurrentThread(ObjectHandleOnStack.Create(ref thread));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetCurrentThread(ObjectHandleOnStack.Create(ref thread));
+            }
             return t_currentThread = thread!;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_GetCurrentThread")]
-        private static partial void GetCurrentThread(ObjectHandleOnStack thread);
+        private static unsafe partial void GetCurrentThread(ObjectHandleOnStack thread);
 
         partial void StartCore()
         {
             lock (this)
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     fixed (char* pThreadName = _name)
@@ -145,46 +162,63 @@ namespace System.Threading
         [UnmanagedCallersOnly]
         private static unsafe void StartCallback(Thread* pThread)
         {
-            StartHelper? startHelper = pThread->_startHelper;
-            Debug.Assert(startHelper != null);
-            pThread->_startHelper = null;
+            // SAFETY: To be audited
+            unsafe
+            {
+                StartHelper? startHelper = pThread->_startHelper;
+                Debug.Assert(startHelper != null);
+                pThread->_startHelper = null;
 
-            startHelper.Run();
+                startHelper.Run();
 
-            // When this thread is about to exit, inform any subsystems that need to know.
-            // For external threads that have been attached to the runtime, we'll call this
-            // after the thread has been detached as it won't come through this path.
-            pThread->OnThreadExited();
+                // When this thread is about to exit, inform any subsystems that need to know.
+                // For external threads that have been attached to the runtime, we'll call this
+                // after the thread has been detached as it won't come through this path.
+                pThread->OnThreadExited();
+            }
         }
 
         partial void ThreadNameChanged(string? value)
         {
-            InformThreadNameChange(GetNativeHandle(), value, value?.Length ?? 0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                InformThreadNameChange(GetNativeHandle(), value, value?.Length ?? 0);
+            }
             GC.KeepAlive(this);
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_InformThreadNameChange", StringMarshalling = StringMarshalling.Utf16)]
-        private static partial void InformThreadNameChange(ThreadHandle t, string? name, int len);
+        private static unsafe partial void InformThreadNameChange(ThreadHandle t, string? name, int len);
 
         [SuppressGCTransition]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_GetIsBackground")]
-        private static partial Interop.BOOL GetIsBackground(ThreadHandle t);
+        private static unsafe partial Interop.BOOL GetIsBackground(ThreadHandle t);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_SetIsBackground")]
-        private static partial void SetIsBackground(ThreadHandle t, Interop.BOOL value);
+        private static unsafe partial void SetIsBackground(ThreadHandle t, Interop.BOOL value);
 
         private bool GetIsBackgroundCore()
         {
-            Interop.BOOL res = GetIsBackground(GetNativeHandle());
+            Interop.BOOL res;
+            // SAFETY: To be audited
+            unsafe
+            {
+                res = GetIsBackground(GetNativeHandle());
+            }
             GC.KeepAlive(this);
             return res != Interop.BOOL.FALSE;
         }
 
         private void SetIsBackgroundCore(bool value)
         {
-            SetIsBackground(GetNativeHandle(), value ? Interop.BOOL.TRUE : Interop.BOOL.FALSE);
+            // SAFETY: To be audited
+            unsafe
+            {
+                SetIsBackground(GetNativeHandle(), value ? Interop.BOOL.TRUE : Interop.BOOL.FALSE);
+            }
             GC.KeepAlive(this);
             if (!value)
             {
@@ -195,7 +229,11 @@ namespace System.Threading
         private void SetPriorityCore(ThreadPriority value)
         {
             Thread _this = this;
-            SetPriority(ObjectHandleOnStack.Create(ref _this), (int)value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                SetPriority(ObjectHandleOnStack.Create(ref _this), (int)value);
+            }
             _mayNeedResetForThreadPool = true;
         }
 
@@ -264,11 +302,16 @@ namespace System.Threading
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_SetPriority")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial void SetPriority(ObjectHandleOnStack thread, int priority);
+        private static unsafe partial void SetPriority(ObjectHandleOnStack thread, int priority);
 
         private ThreadState GetThreadStateCore()
         {
-            ThreadState state = (ThreadState)GetThreadState(GetNativeHandle());
+            ThreadState state;
+            // SAFETY: To be audited
+            unsafe
+            {
+                state = (ThreadState)GetThreadState(GetNativeHandle());
+            }
             GC.KeepAlive(this);
             return state;
         }
@@ -280,16 +323,20 @@ namespace System.Threading
 #if FEATURE_COMINTEROP_APARTMENT_SUPPORT
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_GetApartmentState")]
-        private static partial int GetApartmentState(ObjectHandleOnStack t);
+        private static unsafe partial int GetApartmentState(ObjectHandleOnStack t);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_SetApartmentState")]
-        private static partial int SetApartmentState(ObjectHandleOnStack t, int state);
+        private static unsafe partial int SetApartmentState(ObjectHandleOnStack t, int state);
 
         public ApartmentState GetApartmentState()
         {
             Thread _this = this;
-            return (ApartmentState)GetApartmentState(ObjectHandleOnStack.Create(ref _this));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (ApartmentState)GetApartmentState(ObjectHandleOnStack.Create(ref _this));
+            }
         }
 
         private bool SetApartmentStateUnchecked(ApartmentState state, bool throwOnError)
@@ -298,7 +345,11 @@ namespace System.Threading
             lock (this) // This lock is only needed when the this is not the current thread.
             {
                 Thread _this = this;
-                retState = (ApartmentState)SetApartmentState(ObjectHandleOnStack.Create(ref _this), (int)state);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    retState = (ApartmentState)SetApartmentState(ObjectHandleOnStack.Create(ref _this), (int)state);
+                }
             }
 
             // Special case where we pass in Unknown and get back MTA.
@@ -351,13 +402,17 @@ namespace System.Threading
 #if FEATURE_COMINTEROP
         public void DisableComObjectEagerCleanup()
         {
-            DisableComObjectEagerCleanup(GetNativeHandle());
+            // SAFETY: To be audited
+            unsafe
+            {
+                DisableComObjectEagerCleanup(GetNativeHandle());
+            }
             GC.KeepAlive(this);
         }
 
         [SuppressGCTransition]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_DisableComObjectEagerCleanup")]
-        private static partial void DisableComObjectEagerCleanup(ThreadHandle t);
+        private static unsafe partial void DisableComObjectEagerCleanup(ThreadHandle t);
 #else // !FEATURE_COMINTEROP
         public void DisableComObjectEagerCleanup() { }
 #endif // FEATURE_COMINTEROP
@@ -372,7 +427,11 @@ namespace System.Threading
 #if TARGET_UNIX || TARGET_BROWSER || TARGET_WASI
             WaitSubsystem.Interrupt(this);
 #else
-            Interrupt(GetNativeHandle());
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interrupt(GetNativeHandle());
+            }
             GC.KeepAlive(this);
 #endif
         }
@@ -380,15 +439,20 @@ namespace System.Threading
 #if TARGET_WINDOWS
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_Interrupt")]
-        private static partial void Interrupt(ThreadHandle t);
+        private static unsafe partial void Interrupt(ThreadHandle t);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_GetOSHandle")]
-        private static partial SafeWaitHandle GetOSHandle(ThreadHandle t);
+        private static unsafe partial SafeWaitHandle GetOSHandle(ThreadHandle t);
 
         private SafeWaitHandle GetJoinHandle()
         {
-            SafeWaitHandle handle = GetOSHandle(GetNativeHandle());
+            SafeWaitHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = GetOSHandle(GetNativeHandle());
+            }
             GC.KeepAlive(this);
             return handle;
         }

@@ -9,75 +9,99 @@ namespace System.Runtime.CompilerServices
 {
     [StackTraceHidden]
     [DebuggerStepThrough]
-    internal static unsafe partial class StaticsHelpers
+    internal static partial class StaticsHelpers
     {
         [Intrinsic]
         private static ref byte VolatileReadAsByref(ref IntPtr address) => ref VolatileReadAsByref(ref address);
 
         [DebuggerHidden]
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static ref byte GetNonGCStaticBaseSlow(MethodTable* mt)
+        private static unsafe ref byte GetNonGCStaticBaseSlow(MethodTable* mt)
         {
-            InitHelpers.InitClassSlow(mt);
-            return ref DynamicStaticsInfo.MaskStaticsPointer(ref VolatileReadAsByref(ref mt->AuxiliaryData->GetDynamicStaticsInfo()._pNonGCStatics));
+            // SAFETY: To be audited
+            unsafe
+            {
+                InitHelpers.InitClassSlow(mt);
+                return ref DynamicStaticsInfo.MaskStaticsPointer(ref VolatileReadAsByref(ref mt->AuxiliaryData->GetDynamicStaticsInfo()._pNonGCStatics));
+            }
         }
 
         [DebuggerHidden]
-        private static ref byte GetNonGCStaticBase(MethodTable* mt)
+        private static unsafe ref byte GetNonGCStaticBase(MethodTable* mt)
         {
-            ref byte nonGCStaticBase = ref VolatileReadAsByref(ref mt->AuxiliaryData->GetDynamicStaticsInfo()._pNonGCStatics);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref byte nonGCStaticBase = ref VolatileReadAsByref(ref mt->AuxiliaryData->GetDynamicStaticsInfo()._pNonGCStatics);
 
-            if ((((nuint)Unsafe.AsPointer(ref nonGCStaticBase)) & DynamicStaticsInfo.ISCLASSNOTINITED) != 0)
-                return ref GetNonGCStaticBaseSlow(mt);
-            else
-                return ref nonGCStaticBase;
+                if ((((nuint)Unsafe.AsPointer(ref nonGCStaticBase)) & DynamicStaticsInfo.ISCLASSNOTINITED) != 0)
+                    return ref GetNonGCStaticBaseSlow(mt);
+                else
+                    return ref nonGCStaticBase;
+            }
         }
 
         [DebuggerHidden]
-        private static ref byte GetDynamicNonGCStaticBase(DynamicStaticsInfo* dynamicStaticsInfo)
+        private static unsafe ref byte GetDynamicNonGCStaticBase(DynamicStaticsInfo* dynamicStaticsInfo)
         {
-            ref byte nonGCStaticBase = ref VolatileReadAsByref(ref dynamicStaticsInfo->_pNonGCStatics);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref byte nonGCStaticBase = ref VolatileReadAsByref(ref dynamicStaticsInfo->_pNonGCStatics);
 
-            if ((((nuint)Unsafe.AsPointer(ref nonGCStaticBase)) & DynamicStaticsInfo.ISCLASSNOTINITED) != 0)
-                return ref GetNonGCStaticBaseSlow(dynamicStaticsInfo->_methodTable);
-            else
-                return ref nonGCStaticBase;
+                if ((((nuint)Unsafe.AsPointer(ref nonGCStaticBase)) & DynamicStaticsInfo.ISCLASSNOTINITED) != 0)
+                    return ref GetNonGCStaticBaseSlow(dynamicStaticsInfo->_methodTable);
+                else
+                    return ref nonGCStaticBase;
+            }
         }
 
         [DebuggerHidden]
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static ref byte GetGCStaticBaseSlow(MethodTable* mt)
+        private static unsafe ref byte GetGCStaticBaseSlow(MethodTable* mt)
         {
-            InitHelpers.InitClassSlow(mt);
-            return ref DynamicStaticsInfo.MaskStaticsPointer(ref VolatileReadAsByref(ref mt->AuxiliaryData->GetDynamicStaticsInfo()._pGCStatics));
+            // SAFETY: To be audited
+            unsafe
+            {
+                InitHelpers.InitClassSlow(mt);
+                return ref DynamicStaticsInfo.MaskStaticsPointer(ref VolatileReadAsByref(ref mt->AuxiliaryData->GetDynamicStaticsInfo()._pGCStatics));
+            }
         }
 
         [DebuggerHidden]
-        private static ref byte GetGCStaticBase(MethodTable* mt)
+        private static unsafe ref byte GetGCStaticBase(MethodTable* mt)
         {
-            ref byte gcStaticBase = ref VolatileReadAsByref(ref mt->AuxiliaryData->GetDynamicStaticsInfo()._pGCStatics);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref byte gcStaticBase = ref VolatileReadAsByref(ref mt->AuxiliaryData->GetDynamicStaticsInfo()._pGCStatics);
 
-            if ((((nuint)Unsafe.AsPointer(ref gcStaticBase)) & DynamicStaticsInfo.ISCLASSNOTINITED) != 0)
-                return ref GetGCStaticBaseSlow(mt);
-            else
-                return ref gcStaticBase;
+                if ((((nuint)Unsafe.AsPointer(ref gcStaticBase)) & DynamicStaticsInfo.ISCLASSNOTINITED) != 0)
+                    return ref GetGCStaticBaseSlow(mt);
+                else
+                    return ref gcStaticBase;
+            }
         }
 
         [DebuggerHidden]
-        private static ref byte GetDynamicGCStaticBase(DynamicStaticsInfo* dynamicStaticsInfo)
+        private static unsafe ref byte GetDynamicGCStaticBase(DynamicStaticsInfo* dynamicStaticsInfo)
         {
-            ref byte gcStaticBase = ref VolatileReadAsByref(ref dynamicStaticsInfo->_pGCStatics);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref byte gcStaticBase = ref VolatileReadAsByref(ref dynamicStaticsInfo->_pGCStatics);
 
-            if ((((nuint)Unsafe.AsPointer(ref gcStaticBase)) & DynamicStaticsInfo.ISCLASSNOTINITED) != 0)
-                return ref GetGCStaticBaseSlow(dynamicStaticsInfo->_methodTable);
-            else
-                return ref gcStaticBase;
+                if ((((nuint)Unsafe.AsPointer(ref gcStaticBase)) & DynamicStaticsInfo.ISCLASSNOTINITED) != 0)
+                    return ref GetGCStaticBaseSlow(dynamicStaticsInfo->_methodTable);
+                else
+                    return ref gcStaticBase;
+            }
         }
 
         [StructLayout(LayoutKind.Sequential)]
         private struct StaticFieldAddressArgs
         {
-            public delegate*<IntPtr, ref byte> staticBaseHelper; // Function pointer to get the static base address
+            public unsafe delegate*<IntPtr, ref byte> staticBaseHelper; // Function pointer to get the static base address
             public IntPtr arg0; // Argument to pass to the staticBaseHelper function
             public nint offset; // Offset from the static base address
         }
@@ -85,13 +109,22 @@ namespace System.Runtime.CompilerServices
         [DebuggerHidden]
         private static unsafe ref byte StaticFieldAddress_Dynamic(StaticFieldAddressArgs* pArgs)
         {
-            return ref Unsafe.Add(ref pArgs->staticBaseHelper(pArgs->arg0), pArgs->offset);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ref Unsafe.Add(ref pArgs->staticBaseHelper(pArgs->arg0), pArgs->offset);
+            }
         }
 
         [DebuggerHidden]
         private static unsafe ref byte StaticFieldAddressUnbox_Dynamic(StaticFieldAddressArgs* pArgs)
         {
-            object boxedObject = Unsafe.As<byte, object>(ref Unsafe.Add(ref pArgs->staticBaseHelper(pArgs->arg0), pArgs->offset));
+            object boxedObject;
+            // SAFETY: To be audited
+            unsafe
+            {
+                boxedObject = Unsafe.As<byte, object>(ref Unsafe.Add(ref pArgs->staticBaseHelper(pArgs->arg0), pArgs->offset));
+            }
             return ref boxedObject.GetRawData();
         }
 
@@ -100,11 +133,11 @@ namespace System.Runtime.CompilerServices
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall)]
-        private static partial void GetThreadStaticsByIndex(ByteRefOnStack result, int index, [MarshalAs(UnmanagedType.Bool)] bool gcStatics);
+        private static unsafe partial void GetThreadStaticsByIndex(ByteRefOnStack result, int index, [MarshalAs(UnmanagedType.Bool)] bool gcStatics);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall)]
-        private static partial void GetThreadStaticsByMethodTable(ByteRefOnStack result, MethodTable* pMT, [MarshalAs(UnmanagedType.Bool)] bool gcStatics);
+        private static unsafe partial void GetThreadStaticsByMethodTable(ByteRefOnStack result, MethodTable* pMT, [MarshalAs(UnmanagedType.Bool)] bool gcStatics);
 
         /// <summary>
         /// Return beginning of the object as a reference to byte
@@ -123,7 +156,7 @@ namespace System.Runtime.CompilerServices
             internal int _cNonCollectibleTlsData; // Size of offset into the non-collectible TLS array which is valid, NOTE: this is relative to the start of the nonCollectibleTlsArrayData object, not the start of the data in the array
             internal int _cCollectibleTlsData; // Size of offset into the TLS array which is valid
             private IntPtr _nonCollectibleTlsArrayData_private; // This is object[], but using object[] directly causes the structure to be laid out via auto-layout, which is not what we want.
-            internal IntPtr* _collectibleTlsArrayData; // Points at the Thread local array data.
+            internal unsafe IntPtr* _collectibleTlsArrayData; // Points at the Thread local array data.
 
             internal object[] NonCollectibleTlsArrayData
             {
@@ -164,7 +197,11 @@ namespace System.Runtime.CompilerServices
         private static ref byte GetNonGCThreadStaticsByIndexSlow(int index)
         {
             ByteRef result = default;
-            GetThreadStaticsByIndex(ByteRefOnStack.Create(ref result), index, false);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetThreadStaticsByIndex(ByteRefOnStack.Create(ref result), index, false);
+            }
             return ref result.Value;
         }
 
@@ -173,25 +210,37 @@ namespace System.Runtime.CompilerServices
         private static ref byte GetGCThreadStaticsByIndexSlow(int index)
         {
             ByteRef result = default;
-            GetThreadStaticsByIndex(ByteRefOnStack.Create(ref result), index, true);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetThreadStaticsByIndex(ByteRefOnStack.Create(ref result), index, true);
+            }
             return ref result.Value;
         }
 
         [DebuggerHidden]
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static ref byte GetNonGCThreadStaticBaseSlow(MethodTable* mt)
+        private static unsafe ref byte GetNonGCThreadStaticBaseSlow(MethodTable* mt)
         {
             ByteRef result = default;
-            GetThreadStaticsByMethodTable(ByteRefOnStack.Create(ref result), mt, false);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetThreadStaticsByMethodTable(ByteRefOnStack.Create(ref result), mt, false);
+            }
             return ref result.Value;
         }
 
         [DebuggerHidden]
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static ref byte GetGCThreadStaticBaseSlow(MethodTable* mt)
+        private static unsafe ref byte GetGCThreadStaticBaseSlow(MethodTable* mt)
         {
             ByteRef result = default;
-            GetThreadStaticsByMethodTable(ByteRefOnStack.Create(ref result), mt, true);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetThreadStaticsByMethodTable(ByteRefOnStack.Create(ref result), mt, true);
+            }
             return ref result.Value;
         }
 
@@ -199,32 +248,55 @@ namespace System.Runtime.CompilerServices
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static ref byte GetThreadLocalStaticBaseByIndex(int index, bool gcStatics)
         {
-            ThreadLocalData* t_ThreadStatics = System.Threading.Thread.GetThreadStaticsBase();
+            ThreadLocalData* t_ThreadStatics;
+            // SAFETY: To be audited
+            unsafe
+            {
+                t_ThreadStatics = System.Threading.Thread.GetThreadStaticsBase();
+            }
             int indexOffset = GetIndexOffset(index);
             if (GetIndexType(index) == NonCollectibleTLSIndexType)
             {
-                if (t_ThreadStatics->_cNonCollectibleTlsData > GetIndexOffset(index))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    object? threadStaticObjectNonCollectible = Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(t_ThreadStatics->NonCollectibleTlsArrayData), indexOffset - ThreadLocalData.NUMBER_OF_TLSOFFSETS_NOT_USED_IN_NONCOLLECTIBLE_ARRAY);
-                    if (threadStaticObjectNonCollectible != null)
+                    if (t_ThreadStatics->_cNonCollectibleTlsData > GetIndexOffset(index))
                     {
-                        return ref GetObjectAsRefByte(threadStaticObjectNonCollectible);
+                        object? threadStaticObjectNonCollectible = Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(t_ThreadStatics->NonCollectibleTlsArrayData), indexOffset - ThreadLocalData.NUMBER_OF_TLSOFFSETS_NOT_USED_IN_NONCOLLECTIBLE_ARRAY);
+                        if (threadStaticObjectNonCollectible != null)
+                        {
+                            return ref GetObjectAsRefByte(threadStaticObjectNonCollectible);
+                        }
                     }
                 }
             }
             else if (GetIndexType(index) == DirectOnThreadLocalDataTLSIndexType)
             {
-                return ref Unsafe.Add(ref Unsafe.AsRef<byte>(t_ThreadStatics), indexOffset);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref Unsafe.Add(ref Unsafe.AsRef<byte>(t_ThreadStatics), indexOffset);
+                }
             }
             else
             {
-                int cCollectibleTlsData = t_ThreadStatics->_cCollectibleTlsData;
+                int cCollectibleTlsData;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    cCollectibleTlsData = t_ThreadStatics->_cCollectibleTlsData;
+                }
                 if (cCollectibleTlsData > indexOffset)
                 {
-                    IntPtr* pCollectibleTlsArrayData = t_ThreadStatics->_collectibleTlsArrayData;
+                    IntPtr objHandle;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        IntPtr* pCollectibleTlsArrayData = t_ThreadStatics->_collectibleTlsArrayData;
 
-                    pCollectibleTlsArrayData += indexOffset;
-                    IntPtr objHandle = *pCollectibleTlsArrayData;
+                        pCollectibleTlsArrayData += indexOffset;
+                        objHandle = *pCollectibleTlsArrayData;
+                    }
                     if (objHandle != IntPtr.Zero)
                     {
                         object? threadStaticObject = GCHandle.GetTarget(objHandle);
@@ -243,43 +315,87 @@ namespace System.Runtime.CompilerServices
         }
 
         [DebuggerHidden]
-        private static ref byte GetNonGCThreadStaticBase(MethodTable* mt)
+        private static unsafe ref byte GetNonGCThreadStaticBase(MethodTable* mt)
         {
-            int index = mt->AuxiliaryData->GetThreadStaticsInfo()._nonGCTlsIndex;
+            int index;
+            // SAFETY: To be audited
+            unsafe
+            {
+                index = mt->AuxiliaryData->GetThreadStaticsInfo()._nonGCTlsIndex;
+            }
             if (IsIndexAllocated(index))
                 return ref GetThreadLocalStaticBaseByIndex(index, false);
             else
-                return ref GetNonGCThreadStaticBaseSlow(mt);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref GetNonGCThreadStaticBaseSlow(mt);
+                }
+            }
         }
 
         [DebuggerHidden]
-        private static ref byte GetGCThreadStaticBase(MethodTable* mt)
+        private static unsafe ref byte GetGCThreadStaticBase(MethodTable* mt)
         {
-            int index = mt->AuxiliaryData->GetThreadStaticsInfo()._gcTlsIndex;
+            int index;
+            // SAFETY: To be audited
+            unsafe
+            {
+                index = mt->AuxiliaryData->GetThreadStaticsInfo()._gcTlsIndex;
+            }
             if (IsIndexAllocated(index))
                 return ref GetThreadLocalStaticBaseByIndex(index, true);
             else
-                return ref GetGCThreadStaticBaseSlow(mt);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref GetGCThreadStaticBaseSlow(mt);
+                }
+            }
         }
 
         [DebuggerHidden]
-        private static ref byte GetDynamicNonGCThreadStaticBase(ThreadStaticsInfo* threadStaticsInfo)
+        private static unsafe ref byte GetDynamicNonGCThreadStaticBase(ThreadStaticsInfo* threadStaticsInfo)
         {
-            int index = threadStaticsInfo->_nonGCTlsIndex;
+            int index;
+            // SAFETY: To be audited
+            unsafe
+            {
+                index = threadStaticsInfo->_nonGCTlsIndex;
+            }
             if (IsIndexAllocated(index))
                 return ref GetThreadLocalStaticBaseByIndex(index, false);
             else
-                return ref GetNonGCThreadStaticBaseSlow(threadStaticsInfo->_genericStatics._dynamicStatics._methodTable);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref GetNonGCThreadStaticBaseSlow(threadStaticsInfo->_genericStatics._dynamicStatics._methodTable);
+                }
+            }
         }
 
         [DebuggerHidden]
-        private static ref byte GetDynamicGCThreadStaticBase(ThreadStaticsInfo* threadStaticsInfo)
+        private static unsafe ref byte GetDynamicGCThreadStaticBase(ThreadStaticsInfo* threadStaticsInfo)
         {
-            int index = threadStaticsInfo->_gcTlsIndex;
+            int index;
+            // SAFETY: To be audited
+            unsafe
+            {
+                index = threadStaticsInfo->_gcTlsIndex;
+            }
             if (IsIndexAllocated(index))
                 return ref GetThreadLocalStaticBaseByIndex(index, true);
             else
-                return ref GetGCThreadStaticBaseSlow(threadStaticsInfo->_genericStatics._dynamicStatics._methodTable);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref GetGCThreadStaticBaseSlow(threadStaticsInfo->_genericStatics._dynamicStatics._methodTable);
+                }
+            }
         }
 
         [DebuggerHidden]

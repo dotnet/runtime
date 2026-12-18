@@ -50,9 +50,14 @@ namespace Internal.Runtime.CompilerHelpers
             throw new NotSupportedException(SR.Format(SR.StructMarshalling_MissingInteropData, Type.GetTypeFromHandle(structureTypeHandle)!));
         }
 
-        public static unsafe int GetStructUnsafeStructSize(RuntimeTypeHandle structureTypeHandle)
+        public static int GetStructUnsafeStructSize(RuntimeTypeHandle structureTypeHandle)
         {
-            MethodTable* structureMT = structureTypeHandle.ToMethodTable();
+            MethodTable* structureMT;
+            // SAFETY: To be audited
+            unsafe
+            {
+                structureMT = structureTypeHandle.ToMethodTable();
+            }
             if (TryGetStructData(structureTypeHandle, out _, out NativeParser entryParser))
             {
                 uint mask = entryParser.GetUnsigned();
@@ -67,17 +72,25 @@ namespace Internal.Runtime.CompilerHelpers
                 }
 
                 // We expect a blittable value type at this point
-                Debug.Assert(!structureMT->ContainsGCPointers);
-                Debug.Assert(structureMT->IsValueType);
-                return (int)structureMT->ValueTypeSize;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(!structureMT->ContainsGCPointers);
+                    Debug.Assert(structureMT->IsValueType);
+                    return (int)structureMT->ValueTypeSize;
+                }
             }
 
             // No interop data.
             // If the type is an interface or a generic type, the reason is likely that.
             Type structureType = Type.GetTypeFromHandle(structureTypeHandle)!;
-            if (structureMT->IsInterface || structureMT->IsGeneric)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new ArgumentException(SR.Format(SR.Arg_CannotMarshal, structureType));
+                if (structureMT->IsInterface || structureMT->IsGeneric)
+                {
+                    throw new ArgumentException(SR.Format(SR.Arg_CannotMarshal, structureType));
+                }
             }
 
             // Otherwise assume we miss interop data for the type.
@@ -119,22 +132,26 @@ namespace Internal.Runtime.CompilerHelpers
             return pStub;
         }
 
-        private static unsafe bool TryGetNativeReaderForBlob(TypeManagerHandle module, ReflectionMapBlob blob, out NativeReader reader)
+        private static bool TryGetNativeReaderForBlob(TypeManagerHandle module, ReflectionMapBlob blob, out NativeReader reader)
         {
             byte* pBlob;
             uint cbBlob;
 
-            if (RuntimeImports.RhFindBlob(module, (uint)blob, &pBlob, &cbBlob))
+            // SAFETY: To be audited
+            unsafe
             {
-                reader = new NativeReader(pBlob, cbBlob);
-                return true;
+                if (RuntimeImports.RhFindBlob(module, (uint)blob, &pBlob, &cbBlob))
+                {
+                    reader = new NativeReader(pBlob, cbBlob);
+                    return true;
+                }
             }
 
             reader = default(NativeReader);
             return false;
         }
 
-        private static unsafe bool GetMarshallersForDelegate(RuntimeTypeHandle delegateTypeHandle, out IntPtr openStub, out IntPtr closedStub, out IntPtr delegateCreationStub)
+        private static bool GetMarshallersForDelegate(RuntimeTypeHandle delegateTypeHandle, out IntPtr openStub, out IntPtr closedStub, out IntPtr delegateCreationStub)
         {
             int delegateHashcode = delegateTypeHandle.GetHashCode();
             openStub = IntPtr.Zero;
@@ -170,7 +187,7 @@ namespace Internal.Runtime.CompilerHelpers
             return false;
         }
 
-        private static unsafe bool TryGetStructData(RuntimeTypeHandle structTypeHandle, out ExternalReferencesTable externalReferences, out NativeParser entryParser)
+        private static bool TryGetStructData(RuntimeTypeHandle structTypeHandle, out ExternalReferencesTable externalReferences, out NativeParser entryParser)
         {
             int structHashcode = structTypeHandle.GetHashCode();
             externalReferences = default(ExternalReferencesTable);
@@ -199,7 +216,7 @@ namespace Internal.Runtime.CompilerHelpers
             return false;
         }
 
-        private static unsafe void GetMarshallersForStruct(RuntimeTypeHandle structTypeHandle, out IntPtr marshalStub, out IntPtr unmarshalStub, out IntPtr destroyStub)
+        private static void GetMarshallersForStruct(RuntimeTypeHandle structTypeHandle, out IntPtr marshalStub, out IntPtr unmarshalStub, out IntPtr destroyStub)
         {
             marshalStub = IntPtr.Zero;
             unmarshalStub = IntPtr.Zero;

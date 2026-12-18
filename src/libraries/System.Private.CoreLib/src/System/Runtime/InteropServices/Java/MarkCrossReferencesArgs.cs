@@ -12,7 +12,7 @@ namespace System.Runtime.InteropServices.Java
     [CLSCompliant(false)]
     [SupportedOSPlatform("android")]
     [StructLayout(LayoutKind.Sequential)]
-    public unsafe struct MarkCrossReferencesArgs
+    public struct MarkCrossReferencesArgs
     {
         /// <summary>
         /// The number of strongly connected components being reported.

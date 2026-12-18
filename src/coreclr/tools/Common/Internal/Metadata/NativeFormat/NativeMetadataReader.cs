@@ -160,9 +160,13 @@ namespace Internal.Metadata.NativeFormat
         internal NativeReader _streamReader;
 
         // Creates a metadata reader on a memory-mapped file block
-        public unsafe MetadataReader(IntPtr pBuffer, int cbBuffer)
+        public MetadataReader(IntPtr pBuffer, int cbBuffer)
         {
-            _streamReader = new NativeReader((byte*)pBuffer, (uint)cbBuffer);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _streamReader = new NativeReader((byte*)pBuffer, (uint)cbBuffer);
+            }
 
             _header = new MetadataHeader();
             _header.Decode(_streamReader);

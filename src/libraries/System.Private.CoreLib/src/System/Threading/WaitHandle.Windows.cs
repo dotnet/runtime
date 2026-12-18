@@ -10,11 +10,15 @@ namespace System.Threading
 {
     public abstract partial class WaitHandle
     {
-        private static unsafe int WaitMultipleIgnoringSyncContextCore(ReadOnlySpan<IntPtr> handles, bool waitAll, int millisecondsTimeout)
+        private static int WaitMultipleIgnoringSyncContextCore(ReadOnlySpan<IntPtr> handles, bool waitAll, int millisecondsTimeout)
         {
             fixed (IntPtr* pHandles = &MemoryMarshal.GetReference(handles))
             {
-                return WaitForMultipleObjectsIgnoringSyncContext(pHandles, handles.Length, waitAll, millisecondsTimeout, useTrivialWaits: false);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return WaitForMultipleObjectsIgnoringSyncContext(pHandles, handles.Length, waitAll, millisecondsTimeout, useTrivialWaits: false);
+                }
             }
         }
 
@@ -63,11 +67,19 @@ namespace System.Threading
                     if (reentrantWait)
                     {
                         Debug.Assert(!waitAll);
-                        result = Thread.ReentrantWaitAny(true, millisecondsTimeout, numHandles, pHandles);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = Thread.ReentrantWaitAny(true, millisecondsTimeout, numHandles, pHandles);
+                        }
                     }
                     else
                     {
-                        result = (int)Interop.Kernel32.WaitForMultipleObjectsEx((uint)numHandles, (IntPtr)pHandles, waitAll ? Interop.BOOL.TRUE : Interop.BOOL.FALSE, (uint)millisecondsTimeout, Interop.BOOL.TRUE);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = (int)Interop.Kernel32.WaitForMultipleObjectsEx((uint)numHandles, (IntPtr)pHandles, waitAll ? Interop.BOOL.TRUE : Interop.BOOL.FALSE, (uint)millisecondsTimeout, Interop.BOOL.TRUE);
+                        }
                     }
 
                     if (result != Interop.Kernel32.WAIT_IO_COMPLETION)
@@ -106,12 +118,21 @@ namespace System.Threading
                     // <see cref="WaitHandle.MaxWaitHandles"/>.
                     for (int i = 1; i < numHandles; ++i)
                     {
-                        IntPtr handle = pHandles[i];
+                        IntPtr handle;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            handle = pHandles[i];
+                        }
                         for (int j = 0; j < i; ++j)
                         {
-                            if (pHandles[j] == handle)
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                throw new DuplicateWaitObjectException("waitHandles[" + i + ']');
+                                if (pHandles[j] == handle)
+                                {
+                                    throw new DuplicateWaitObjectException("waitHandles[" + i + ']');
+                                }
                             }
                         }
                     }
@@ -123,9 +144,13 @@ namespace System.Threading
             return result;
         }
 
-        internal static unsafe int WaitOneCore(IntPtr handle, int millisecondsTimeout, bool useTrivialWaits)
+        internal static int WaitOneCore(IntPtr handle, int millisecondsTimeout, bool useTrivialWaits)
         {
-            return WaitForMultipleObjectsIgnoringSyncContext(&handle, 1, false, millisecondsTimeout, useTrivialWaits);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return WaitForMultipleObjectsIgnoringSyncContext(&handle, 1, false, millisecondsTimeout, useTrivialWaits);
+            }
         }
 
         private static int SignalAndWaitCore(IntPtr handleToSignal, IntPtr handleToWaitOn, int millisecondsTimeout)
@@ -141,7 +166,12 @@ namespace System.Threading
             Thread.CheckForPendingInterrupt();
 
             // Signal the object and wait for the first time
-            int ret = (int)Interop.Kernel32.SignalObjectAndWait(handleToSignal, handleToWaitOn, (uint)millisecondsTimeout, Interop.BOOL.TRUE);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = (int)Interop.Kernel32.SignalObjectAndWait(handleToSignal, handleToWaitOn, (uint)millisecondsTimeout, Interop.BOOL.TRUE);
+            }
 
             // Handle APC completion by retrying with WaitForSingleObjectEx (without signaling again)
             while (ret == Interop.Kernel32.WAIT_IO_COMPLETION)
@@ -163,7 +193,11 @@ namespace System.Threading
                 }
 
                 // For retries, only wait on the handle (don't signal again)
-                ret = (int)Interop.Kernel32.WaitForSingleObjectEx(handleToWaitOn, (uint)millisecondsTimeout, Interop.BOOL.TRUE);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ret = (int)Interop.Kernel32.WaitForSingleObjectEx(handleToWaitOn, (uint)millisecondsTimeout, Interop.BOOL.TRUE);
+                }
             }
             if (ret == Interop.Kernel32.WAIT_FAILED)
             {

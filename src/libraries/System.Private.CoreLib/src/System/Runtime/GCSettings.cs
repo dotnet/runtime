@@ -40,7 +40,12 @@ namespace System.Runtime
                     ThrowHelper.ArgumentOutOfRangeException_Enum_Value();
                 }
 
-                SetLatencyModeStatus status = SetGCLatencyMode(value);
+                SetLatencyModeStatus status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = SetGCLatencyMode(value);
+                }
                 if (status == SetLatencyModeStatus.NoGCInProgress)
                 {
                     throw new InvalidOperationException(SR.InvalidOperation_SetLatencyModeNoGC);
@@ -61,7 +66,11 @@ namespace System.Runtime
                     ThrowHelper.ArgumentOutOfRangeException_Enum_Value();
                 }
 
-                SetLOHCompactionMode(value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SetLOHCompactionMode(value);
+                }
             }
         }
     }

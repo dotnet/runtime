@@ -49,13 +49,21 @@ namespace System.Runtime.InteropServices
                 IntPtr handle = _handle;
                 GCHandle.CheckUninitialized(handle);
                 // Skip the type check to provide lowest overhead.
-                return Unsafe.As<T>(GCHandle.GetTarget(handle)!);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Unsafe.As<T>(GCHandle.GetTarget(handle)!);
+                }
             }
             set
             {
                 IntPtr handle = _handle;
                 GCHandle.CheckUninitialized(handle);
-                GCHandle.SetTarget(handle, value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GCHandle.SetTarget(handle, value);
+                }
             }
         }
 
@@ -94,7 +102,11 @@ namespace System.Runtime.InteropServices
             if (handle != IntPtr.Zero)
             {
                 _handle = IntPtr.Zero;
-                GCHandle.FreeHandle(handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GCHandle.FreeHandle(handle);
+                }
             }
         }
 

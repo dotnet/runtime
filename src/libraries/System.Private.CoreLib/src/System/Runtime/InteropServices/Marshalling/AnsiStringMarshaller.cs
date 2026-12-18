@@ -12,23 +12,27 @@ namespace System.Runtime.InteropServices.Marshalling
     [CLSCompliant(false)]
     [CustomMarshaller(typeof(string), MarshalMode.Default, typeof(AnsiStringMarshaller))]
     [CustomMarshaller(typeof(string), MarshalMode.ManagedToUnmanagedIn, typeof(ManagedToUnmanagedIn))]
-    public static unsafe class AnsiStringMarshaller
+    public static class AnsiStringMarshaller
     {
         /// <summary>
         /// Converts a string to an unmanaged version.
         /// </summary>
         /// <param name="managed">The managed string to convert.</param>
         /// <returns>An unmanaged string.</returns>
-        public static byte* ConvertToUnmanaged(string? managed)
+        public static unsafe byte* ConvertToUnmanaged(string? managed)
         {
             if (managed is null)
                 return null;
 
             int exactByteCount = Marshal.GetAnsiStringByteCount(managed); // Includes null terminator
             byte* mem = (byte*)Marshal.AllocCoTaskMem(exactByteCount);
-            Span<byte> buffer = new(mem, exactByteCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Span<byte> buffer = new(mem, exactByteCount);
 
-            Marshal.GetAnsiStringBytes(managed, buffer); // Includes null terminator
+                Marshal.GetAnsiStringBytes(managed, buffer); // Includes null terminator
+            }
             return mem;
         }
 
@@ -37,14 +41,14 @@ namespace System.Runtime.InteropServices.Marshalling
         /// </summary>
         /// <param name="unmanaged">The unmanaged string to convert.</param>
         /// <returns>A managed string.</returns>
-        public static string? ConvertToManaged(byte* unmanaged)
+        public static unsafe string? ConvertToManaged(byte* unmanaged)
             => Marshal.PtrToStringAnsi((IntPtr)unmanaged);
 
         /// <summary>
         /// Frees the memory for the unmanaged string.
         /// </summary>
         /// <param name="unmanaged">The memory allocated for the unmanaged string.</param>
-        public static void Free(byte* unmanaged)
+        public static unsafe void Free(byte* unmanaged)
             => Marshal.FreeCoTaskMem((IntPtr)unmanaged);
 
         /// <summary>
@@ -57,7 +61,7 @@ namespace System.Runtime.InteropServices.Marshalling
             /// </summary>
             public static int BufferSize => 0x100;
 
-            private byte* _unmanagedValue;
+            private unsafe byte* _unmanagedValue;
             private bool _allocated;
 
             /// <summary>
@@ -71,7 +75,11 @@ namespace System.Runtime.InteropServices.Marshalling
 
                 if (managed is null)
                 {
-                    _unmanagedValue = null;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _unmanagedValue = null;
+                    }
                     return;
                 }
 
@@ -83,13 +91,21 @@ namespace System.Runtime.InteropServices.Marshalling
                     int exactByteCount = Marshal.GetAnsiStringByteCount(managed); // Includes null terminator
                     if (exactByteCount > buffer.Length)
                     {
-                        buffer = new Span<byte>((byte*)NativeMemory.Alloc((nuint)exactByteCount), exactByteCount);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            buffer = new Span<byte>((byte*)NativeMemory.Alloc((nuint)exactByteCount), exactByteCount);
+                        }
                         _allocated = true;
                     }
                 }
 
                 // Unsafe.AsPointer is safe since buffer must be pinned
-                _unmanagedValue = (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(buffer));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _unmanagedValue = (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(buffer));
+                }
 
                 Marshal.GetAnsiStringBytes(managed, buffer); // Includes null terminator
             }
@@ -98,7 +114,14 @@ namespace System.Runtime.InteropServices.Marshalling
             /// Converts the current managed string to an unmanaged string.
             /// </summary>
             /// <returns>The converted unmanaged string.</returns>
-            public byte* ToUnmanaged() => _unmanagedValue;
+            public unsafe byte* ToUnmanaged()
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _unmanagedValue;
+                }
+            }
 
             /// <summary>
             /// Frees any allocated unmanaged string memory.
@@ -106,7 +129,13 @@ namespace System.Runtime.InteropServices.Marshalling
             public void Free()
             {
                 if (_allocated)
-                    NativeMemory.Free(_unmanagedValue);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeMemory.Free(_unmanagedValue);
+                    }
+                }
             }
         }
     }

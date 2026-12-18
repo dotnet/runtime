@@ -5205,7 +5205,7 @@ namespace System.Threading.Tasks
         /// <returns>The successfully completed task.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)] // method looks long, but for a given TResult it results in a relatively small amount of asm
         [Intrinsic]
-        public static unsafe Task<TResult> FromResult<TResult>(TResult result)
+        public static Task<TResult> FromResult<TResult>(TResult result)
         {
             // The goal of this function is to be give back a cached task if possible, or to otherwise give back a new task.
             // To give back a cached task, we need to be able to evaluate the incoming result value, and we need to avoid as
@@ -5222,19 +5222,32 @@ namespace System.Threading.Tasks
             // For Boolean, we cache all possible values.
             if (typeof(TResult) == typeof(bool)) // only the relevant branches are kept for each value-type generic instantiation
             {
-                Task<bool> task = *(bool*)&result ? TaskCache.s_trueTask : TaskCache.s_falseTask;
-                return *(Task<TResult>*)&task;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Task<bool> task = *(bool*)&result ? TaskCache.s_trueTask : TaskCache.s_falseTask;
+                    return *(Task<TResult>*)&task;
+                }
             }
 
             // For Int32, we cache a range of common values, [-1,9).
             if (typeof(TResult) == typeof(int))
             {
                 // Compare to constants to avoid static field access if outside of cached range.
-                int value = *(int*)&result;
+                int value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = *(int*)&result;
+                }
                 if ((uint)(value - TaskCache.InclusiveInt32Min) < (TaskCache.ExclusiveInt32Max - TaskCache.InclusiveInt32Min))
                 {
                     Task<int> task = TaskCache.s_int32Tasks[value - TaskCache.InclusiveInt32Min];
-                    return *(Task<TResult>*)&task;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return *(Task<TResult>*)&task;
+                    }
                 }
             }
             else if (!RuntimeHelpers.IsReferenceOrContainsReferences<TResult>())
@@ -5243,13 +5256,17 @@ namespace System.Threading.Tasks
                 // which means any value type that's 1, 2, 4, 8, or 16 bytes in size and that doesn't contain references.
                 // We don't need to go through the equality operator of the TResult because we cached a task for default(TResult),
                 // so we only need to confirm that this TResult has the same bits as default(TResult).
-                if ((sizeof(TResult) == sizeof(byte) && *(byte*)&result == default(byte)) ||
-                    (sizeof(TResult) == sizeof(ushort) && *(ushort*)&result == default(ushort)) ||
-                    (sizeof(TResult) == sizeof(uint) && *(uint*)&result == default) ||
-                    (sizeof(TResult) == sizeof(ulong) && *(ulong*)&result == default) ||
-                    (sizeof(TResult) == sizeof(UInt128) && *(UInt128*)&result == default))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return Task<TResult>.s_defaultResultTask;
+                    if ((sizeof(TResult) == sizeof(byte) && *(byte*)&result == default(byte)) ||
+                        (sizeof(TResult) == sizeof(ushort) && *(ushort*)&result == default(ushort)) ||
+                        (sizeof(TResult) == sizeof(uint) && *(uint*)&result == default) ||
+                        (sizeof(TResult) == sizeof(ulong) && *(ulong*)&result == default) ||
+                        (sizeof(TResult) == sizeof(UInt128) && *(UInt128*)&result == default))
+                    {
+                        return Task<TResult>.s_defaultResultTask;
+                    }
                 }
             }
 

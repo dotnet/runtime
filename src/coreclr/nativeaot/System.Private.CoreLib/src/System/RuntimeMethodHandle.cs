@@ -34,7 +34,7 @@ namespace System
             return Equals((RuntimeMethodHandle)obj);
         }
 
-        public unsafe bool Equals(RuntimeMethodHandle handle)
+        public bool Equals(RuntimeMethodHandle handle)
         {
             if (_value == handle._value)
                 return true;
@@ -42,40 +42,67 @@ namespace System
             if (_value == IntPtr.Zero || handle._value == IntPtr.Zero)
                 return false;
 
-            MethodHandleInfo* thisInfo = ToMethodHandleInfo();
-            MethodHandleInfo* thatInfo = handle.ToMethodHandleInfo();
-
-            if (!thisInfo->DeclaringType.Equals(thatInfo->DeclaringType))
-                return false;
-            if (!thisInfo->Handle.Equals(thatInfo->Handle))
-                return false;
-            if (thisInfo->NumGenericArgs != thatInfo->NumGenericArgs)
-                return false;
-
-            RuntimeTypeHandle* thisFirstArg = &thisInfo->FirstArgument;
-            RuntimeTypeHandle* thatFirstArg = &thatInfo->FirstArgument;
-            for (int i = 0; i < thisInfo->NumGenericArgs; i++)
+            MethodHandleInfo* thisInfo;
+            MethodHandleInfo* thatInfo;
+            // SAFETY: To be audited
+            unsafe
             {
-                if (!thisFirstArg[i].Equals(thatFirstArg[i]))
+                thisInfo = ToMethodHandleInfo();
+                thatInfo = handle.ToMethodHandleInfo();
+            }
+
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!thisInfo->DeclaringType.Equals(thatInfo->DeclaringType))
                     return false;
+            }
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!thisInfo->Handle.Equals(thatInfo->Handle))
+                    return false;
+            }
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (thisInfo->NumGenericArgs != thatInfo->NumGenericArgs)
+                    return false;
+            }
+
+            // SAFETY: To be audited
+            unsafe
+            {
+                RuntimeTypeHandle* thisFirstArg = &thisInfo->FirstArgument;
+                RuntimeTypeHandle* thatFirstArg = &thatInfo->FirstArgument;
+                for (int i = 0; i < thisInfo->NumGenericArgs; i++)
+                {
+                    if (!thisFirstArg[i].Equals(thatFirstArg[i]))
+                        return false;
+                }
             }
 
             return true;
         }
 
-        public override unsafe int GetHashCode()
+        public override int GetHashCode()
         {
             if (_value == IntPtr.Zero)
                 return 0;
 
-            MethodHandleInfo* info = ToMethodHandleInfo();
 
-            int hashcode = info->DeclaringType.GetHashCode();
-            hashcode = (hashcode + int.RotateLeft(hashcode, 13)) ^ info->Handle.GetHashCode();
-            for (int i = 0; i < info->NumGenericArgs; i++)
+            int hashcode;
+            // SAFETY: To be audited
+            unsafe
             {
-                int argumentHashCode = (&info->FirstArgument)[i].GetHashCode();
-                hashcode = (hashcode + int.RotateLeft(hashcode, 13)) ^ argumentHashCode;
+                MethodHandleInfo* info = ToMethodHandleInfo();
+                hashcode = info->DeclaringType.GetHashCode();
+                hashcode = (hashcode + int.RotateLeft(hashcode, 13)) ^ info->Handle.GetHashCode();
+                for (int i = 0; i < info->NumGenericArgs; i++)
+                {
+                    int argumentHashCode = (&info->FirstArgument)[i].GetHashCode();
+                    hashcode = (hashcode + int.RotateLeft(hashcode, 13)) ^ argumentHashCode;
+                }
             }
 
             return hashcode;
@@ -95,12 +122,16 @@ namespace System
             return !left.Equals(right);
         }
 
-        public unsafe IntPtr GetFunctionPointer()
+        public IntPtr GetFunctionPointer()
         {
             if (_value == IntPtr.Zero)
                 throw new ArgumentNullException(null, SR.Arg_InvalidHandle);
 
-            return ReflectionAugments.GetFunctionPointer(this, ToMethodHandleInfo()->DeclaringType);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ReflectionAugments.GetFunctionPointer(this, ToMethodHandleInfo()->DeclaringType);
+            }
         }
 
         [Obsolete(Obsoletions.LegacyFormatterImplMessage, DiagnosticId = Obsoletions.LegacyFormatterImplDiagId, UrlFormat = Obsoletions.SharedUrlFormat)]
@@ -116,18 +147,22 @@ namespace System
             return (MethodHandleInfo*)_value;
         }
 
-        internal readonly unsafe IntPtr ResolveGenericVirtualMethodTarget(object target)
+        internal readonly IntPtr ResolveGenericVirtualMethodTarget(object target)
         {
-            MethodHandleInfo* info = ToMethodHandleInfo();
-            void* methodInstantiation = info->NumGenericArgs != 0 ? (MethodTable*)&info->FirstArgument : null;
+            // SAFETY: To be audited
+            unsafe
+            {
+                MethodHandleInfo* info = ToMethodHandleInfo();
+                void* methodInstantiation = info->NumGenericArgs != 0 ? (MethodTable*)&info->FirstArgument : null;
 
-            return RuntimeAugments.TypeLoaderCallbacks.ResolveGenericVirtualMethodTarget(
-                new RuntimeTypeHandle(target.GetMethodTable()),
-                info->DeclaringType,
-                info->Handle,
-                isAsyncVariant: false,
-                methodInstantiation,
-                isMethodInstantiationDataRelative: false);
+                return RuntimeAugments.TypeLoaderCallbacks.ResolveGenericVirtualMethodTarget(
+                    new RuntimeTypeHandle(target.GetMethodTable()),
+                    info->DeclaringType,
+                    info->Handle,
+                    isAsyncVariant: false,
+                    methodInstantiation,
+                    isMethodInstantiationDataRelative: false);
+            }
         }
     }
 

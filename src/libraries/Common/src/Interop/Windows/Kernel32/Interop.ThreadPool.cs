@@ -14,11 +14,11 @@ internal static partial class Interop
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32)]
-        internal static partial void SubmitThreadpoolWork(IntPtr pwk);
+        internal static unsafe partial void SubmitThreadpoolWork(IntPtr pwk);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32)]
-        internal static partial void CloseThreadpoolWork(IntPtr pwk);
+        internal static unsafe partial void CloseThreadpoolWork(IntPtr pwk);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32)]
@@ -26,14 +26,14 @@ internal static partial class Interop
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32)]
-        internal static partial void SetThreadpoolWait(IntPtr pwa, IntPtr h, IntPtr pftTimeout);
+        internal static unsafe partial void SetThreadpoolWait(IntPtr pwa, IntPtr h, IntPtr pftTimeout);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32)]
-        internal static partial void WaitForThreadpoolWaitCallbacks(IntPtr pwa, [MarshalAs(UnmanagedType.Bool)] bool fCancelPendingCallbacks);
+        internal static unsafe partial void WaitForThreadpoolWaitCallbacks(IntPtr pwa, [MarshalAs(UnmanagedType.Bool)] bool fCancelPendingCallbacks);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32)]
-        internal static partial void CloseThreadpoolWait(IntPtr pwa);
+        internal static unsafe partial void CloseThreadpoolWait(IntPtr pwa);
     }
 }

@@ -35,7 +35,7 @@ using ReflectionPointer = System.Reflection.Pointer;
 
 namespace Internal.Runtime.Augments
 {
-    public static unsafe class RuntimeAugments
+    public static class RuntimeAugments
     {
         /// <summary>
         /// Callbacks used for metadata-based stack trace resolution.
@@ -68,21 +68,29 @@ namespace Internal.Runtime.Augments
         //
         public static object RawNewObject(RuntimeTypeHandle typeHandle)
         {
-            return RuntimeImports.RhNewObject(typeHandle.ToMethodTable());
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeImports.RhNewObject(typeHandle.ToMethodTable());
+            }
         }
 
-        internal static void EnsureMethodTableSafeToAllocate(MethodTable* mt)
+        internal static unsafe void EnsureMethodTableSafeToAllocate(MethodTable* mt)
         {
             // We might be dealing with a "necessary" MethodTable (in the ILCompiler terms).
             // This MethodTable is okay for casting, but must not be allocated on the GC heap.
-            Debug.Assert(MethodTable.Of<object>()->NumVtableSlots > 0);
-            if (mt->NumVtableSlots == 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                // This is a type without a vtable or GCDesc. We must not allow creating an instance of it
-                throw ReflectionCoreExecution.ExecutionEnvironment.CreateMissingMetadataException(Type.GetTypeFromMethodTable(mt));
+                Debug.Assert(MethodTable.Of<object>()->NumVtableSlots > 0);
+                if (mt->NumVtableSlots == 0)
+                {
+                    // This is a type without a vtable or GCDesc. We must not allow creating an instance of it
+                    throw ReflectionCoreExecution.ExecutionEnvironment.CreateMissingMetadataException(Type.GetTypeFromMethodTable(mt));
+                }
+                // Paranoid check: not-meant-for-GC-heap types should be reliably identifiable by empty vtable.
+                Debug.Assert(!mt->ContainsGCPointers || RuntimeImports.RhGetGCDescSize(mt) != 0);
             }
-            // Paranoid check: not-meant-for-GC-heap types should be reliably identifiable by empty vtable.
-            Debug.Assert(!mt->ContainsGCPointers || RuntimeImports.RhGetGCDescSize(mt) != 0);
         }
 
         //
@@ -91,13 +99,17 @@ namespace Internal.Runtime.Augments
         public static Array NewArray(RuntimeTypeHandle typeHandleForArrayType, int count)
         {
             // Don't make the easy mistake of passing in the element MethodTable rather than the "array of element" MethodTable.
-            Debug.Assert(typeHandleForArrayType.ToMethodTable()->IsSzArray);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(typeHandleForArrayType.ToMethodTable()->IsSzArray);
 
-            MethodTable* mt = typeHandleForArrayType.ToMethodTable();
+                MethodTable* mt = typeHandleForArrayType.ToMethodTable();
 
-            EnsureMethodTableSafeToAllocate(mt);
+                EnsureMethodTableSafeToAllocate(mt);
 
-            return RuntimeImports.RhNewArray(mt, count);
+                return RuntimeImports.RhNewArray(mt, count);
+            }
         }
 
         //
@@ -110,7 +122,7 @@ namespace Internal.Runtime.Augments
         //
         [UnconditionalSuppressMessage("AotAnalysis", "IL3050:RequiresDynamicCode",
             Justification = "The compiler ensures that if we have a TypeHandle of a Rank-1 MdArray, we also generated the SzArray.")]
-        public static unsafe Array NewMultiDimArray(RuntimeTypeHandle typeHandleForArrayType, int[] lengths, int[]? lowerBounds)
+        public static Array NewMultiDimArray(RuntimeTypeHandle typeHandleForArrayType, int[] lengths, int[]? lowerBounds)
         {
             Debug.Assert(lengths != null);
             Debug.Assert(lowerBounds == null || lowerBounds.Length == lengths.Length);
@@ -128,47 +140,75 @@ namespace Internal.Runtime.Augments
             {
                 // We just checked above that all lower bounds are zero. In that case, we should actually allocate
                 // a new SzArray instead.
-                Type elementType = Type.GetTypeFromHandle(new RuntimeTypeHandle(typeHandleForArrayType.ToMethodTable()->RelatedParameterType))!;
+                Type elementType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    elementType = Type.GetTypeFromHandle(new RuntimeTypeHandle(typeHandleForArrayType.ToMethodTable()->RelatedParameterType))!;
+                }
                 return NewArray(elementType.MakeArrayType().TypeHandle, lengths[0]);
             }
 
             // Create a local copy of the lengths that cannot be modified by the caller
             int* pImmutableLengths = stackalloc int[lengths.Length];
             for (int i = 0; i < lengths.Length; i++)
-                pImmutableLengths[i] = lengths[i];
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pImmutableLengths[i] = lengths[i];
+                }
+            }
 
-            return Array.NewMultiDimArray(typeHandleForArrayType.ToMethodTable(), pImmutableLengths, lengths.Length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Array.NewMultiDimArray(typeHandleForArrayType.ToMethodTable(), pImmutableLengths, lengths.Length);
+            }
         }
 
-        public static unsafe void SetArrayValue(Array array, int[] indices, object value)
+        public static void SetArrayValue(Array array, int[] indices, object value)
         {
-            MethodTable* elementMT = array.ElementMethodTable;
-
-            if (elementMT->IsPointer || elementMT->IsFunctionPointer)
+            MethodTable* elementMT;
+            // SAFETY: To be audited
+            unsafe
             {
-                Debug.Assert(value.GetMethodTable()->ValueTypeSize == IntPtr.Size);
-                elementMT = value.GetMethodTable();
+                elementMT = array.ElementMethodTable;
+
+                if (elementMT->IsPointer || elementMT->IsFunctionPointer)
+                {
+                    Debug.Assert(value.GetMethodTable()->ValueTypeSize == IntPtr.Size);
+                    elementMT = value.GetMethodTable();
+                }
             }
 
-            if (elementMT->IsValueType)
+            // SAFETY: To be audited
+            unsafe
             {
-                Debug.Assert(value.GetMethodTable()->IsValueType && elementMT->ValueTypeSize == value.GetMethodTable()->ValueTypeSize);
-                nint flattenedIndex = array.GetFlattenedIndex(indices);
-                ref byte element = ref Unsafe.AddByteOffset(ref MemoryMarshal.GetArrayDataReference(array), (nuint)flattenedIndex * array.ElementSize);
-                RuntimeImports.RhUnbox(value, ref element, elementMT);
-            }
-            else
-            {
-                RuntimeImports.RhCheckArrayStore(array, value);
-                nint flattenedIndex = array.GetFlattenedIndex(indices);
-                ref object element = ref Unsafe.Add(ref Unsafe.As<byte, object>(ref MemoryMarshal.GetArrayDataReference(array)), flattenedIndex);
-                element = value;
+                if (elementMT->IsValueType)
+                {
+                    Debug.Assert(value.GetMethodTable()->IsValueType && elementMT->ValueTypeSize == value.GetMethodTable()->ValueTypeSize);
+                    nint flattenedIndex = array.GetFlattenedIndex(indices);
+                    ref byte element = ref Unsafe.AddByteOffset(ref MemoryMarshal.GetArrayDataReference(array), (nuint)flattenedIndex * array.ElementSize);
+                    RuntimeImports.RhUnbox(value, ref element, elementMT);
+                }
+                else
+                {
+                    RuntimeImports.RhCheckArrayStore(array, value);
+                    nint flattenedIndex = array.GetFlattenedIndex(indices);
+                    ref object element = ref Unsafe.Add(ref Unsafe.As<byte, object>(ref MemoryMarshal.GetArrayDataReference(array)), flattenedIndex);
+                    element = value;
+                }
             }
         }
 
         public static IntPtr GetAllocateObjectHelperForType(RuntimeTypeHandle type)
         {
-            return RuntimeImports.RhGetNewObjectHelper(type.ToMethodTable());
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeImports.RhGetNewObjectHelper(type.ToMethodTable());
+            }
         }
 
         public static IntPtr GetFallbackDefaultConstructor()
@@ -181,7 +221,11 @@ namespace Internal.Runtime.Augments
         //
         public static Delegate CreateDelegate(RuntimeTypeHandle typeHandleForDelegate, IntPtr ldftnResult, object thisObject, bool isStatic, bool isOpen)
         {
-            return Delegate.CreateDelegate(typeHandleForDelegate.ToMethodTable(), ldftnResult, thisObject, isStatic: isStatic, isOpen: isOpen);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Delegate.CreateDelegate(typeHandleForDelegate.ToMethodTable(), ldftnResult, thisObject, isStatic: isStatic, isOpen: isOpen);
+            }
         }
 
         //
@@ -206,77 +250,129 @@ namespace Internal.Runtime.Augments
 
         public static IntPtr GetOSModuleFromPointer(IntPtr pointerVal)
         {
-            return RuntimeImports.RhGetOSModuleFromPointer(pointerVal);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeImports.RhGetOSModuleFromPointer(pointerVal);
+            }
         }
 
-        public static unsafe bool FindBlob(TypeManagerHandle typeManager, int blobId, IntPtr ppbBlob, IntPtr pcbBlob)
+        public static bool FindBlob(TypeManagerHandle typeManager, int blobId, IntPtr ppbBlob, IntPtr pcbBlob)
         {
-            return RuntimeImports.RhFindBlob(typeManager, (uint)blobId, (byte**)ppbBlob, (uint*)pcbBlob);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeImports.RhFindBlob(typeManager, (uint)blobId, (byte**)ppbBlob, (uint*)pcbBlob);
+            }
         }
 
         public static IntPtr GetPointerFromTypeHandle(RuntimeTypeHandle typeHandle)
         {
-            return (IntPtr)typeHandle.ToMethodTable();
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (IntPtr)typeHandle.ToMethodTable();
+            }
         }
 
-        public static unsafe TypeManagerHandle GetModuleFromTypeHandle(RuntimeTypeHandle typeHandle)
+        public static TypeManagerHandle GetModuleFromTypeHandle(RuntimeTypeHandle typeHandle)
         {
-            return typeHandle.ToMethodTable()->TypeManager;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return typeHandle.ToMethodTable()->TypeManager;
+            }
         }
 
-        public static unsafe RuntimeTypeHandle CreateRuntimeTypeHandle(IntPtr ldTokenResult)
+        public static RuntimeTypeHandle CreateRuntimeTypeHandle(IntPtr ldTokenResult)
         {
-            return new RuntimeTypeHandle((MethodTable*)ldTokenResult);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new RuntimeTypeHandle((MethodTable*)ldTokenResult);
+            }
         }
 
-        public static unsafe void StoreValueTypeField(IntPtr address, object fieldValue, RuntimeTypeHandle fieldType)
+        public static void StoreValueTypeField(IntPtr address, object fieldValue, RuntimeTypeHandle fieldType)
         {
-            RuntimeImports.RhUnbox(fieldValue, ref *(byte*)address, fieldType.ToMethodTable());
+            // SAFETY: To be audited
+            unsafe
+            {
+                RuntimeImports.RhUnbox(fieldValue, ref *(byte*)address, fieldType.ToMethodTable());
+            }
         }
 
-        public static unsafe object LoadValueTypeField(IntPtr address, RuntimeTypeHandle fieldType)
+        public static object LoadValueTypeField(IntPtr address, RuntimeTypeHandle fieldType)
         {
-            return RuntimeExports.RhBox(fieldType.ToMethodTable(), ref *(byte*)address);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeExports.RhBox(fieldType.ToMethodTable(), ref *(byte*)address);
+            }
         }
 
-        public static unsafe object LoadPointerTypeField(IntPtr address, RuntimeTypeHandle fieldType)
+        public static object LoadPointerTypeField(IntPtr address, RuntimeTypeHandle fieldType)
         {
-            if (fieldType.ToMethodTable()->IsFunctionPointer)
-                return *(IntPtr*)address;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (fieldType.ToMethodTable()->IsFunctionPointer)
+                    return *(IntPtr*)address;
 
-            return ReflectionPointer.Box(*(void**)address, Type.GetTypeFromHandle(fieldType));
+                return ReflectionPointer.Box(*(void**)address, Type.GetTypeFromHandle(fieldType));
+            }
         }
 
-        public static unsafe void StoreValueTypeField(object obj, int fieldOffset, object fieldValue, RuntimeTypeHandle fieldType)
+        public static void StoreValueTypeField(object obj, int fieldOffset, object fieldValue, RuntimeTypeHandle fieldType)
         {
             ref byte address = ref Unsafe.AddByteOffset(ref obj.GetRawData(), new IntPtr(fieldOffset - ObjectHeaderSize));
-            RuntimeImports.RhUnbox(fieldValue, ref address, fieldType.ToMethodTable());
+            // SAFETY: To be audited
+            unsafe
+            {
+                RuntimeImports.RhUnbox(fieldValue, ref address, fieldType.ToMethodTable());
+            }
         }
 
-        public static unsafe object LoadValueTypeField(object obj, int fieldOffset, RuntimeTypeHandle fieldType)
+        public static object LoadValueTypeField(object obj, int fieldOffset, RuntimeTypeHandle fieldType)
         {
             ref byte address = ref Unsafe.AddByteOffset(ref obj.GetRawData(), new IntPtr(fieldOffset - ObjectHeaderSize));
-            return RuntimeExports.RhBox(fieldType.ToMethodTable(), ref address);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeExports.RhBox(fieldType.ToMethodTable(), ref address);
+            }
         }
 
-        public static unsafe object LoadPointerTypeField(object obj, int fieldOffset, RuntimeTypeHandle fieldType)
+        public static object LoadPointerTypeField(object obj, int fieldOffset, RuntimeTypeHandle fieldType)
         {
             ref byte address = ref Unsafe.AddByteOffset(ref obj.GetRawData(), new IntPtr(fieldOffset - ObjectHeaderSize));
 
-            if (fieldType.ToMethodTable()->IsFunctionPointer)
-                return RuntimeExports.RhBox(MethodTable.Of<IntPtr>(), ref address);
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (fieldType.ToMethodTable()->IsFunctionPointer)
+                    return RuntimeExports.RhBox(MethodTable.Of<IntPtr>(), ref address);
 
-            return ReflectionPointer.Box((void*)Unsafe.As<byte, IntPtr>(ref address), Type.GetTypeFromHandle(fieldType));
+                return ReflectionPointer.Box((void*)Unsafe.As<byte, IntPtr>(ref address), Type.GetTypeFromHandle(fieldType));
+            }
         }
 
-        public static unsafe void StoreReferenceTypeField(IntPtr address, object fieldValue)
+        public static void StoreReferenceTypeField(IntPtr address, object fieldValue)
         {
-            Volatile.Write<object>(ref Unsafe.As<IntPtr, object>(ref *(IntPtr*)address), fieldValue);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Volatile.Write<object>(ref Unsafe.As<IntPtr, object>(ref *(IntPtr*)address), fieldValue);
+            }
         }
 
-        public static unsafe object LoadReferenceTypeField(IntPtr address)
+        public static object LoadReferenceTypeField(IntPtr address)
         {
-            return Volatile.Read<object>(ref Unsafe.As<IntPtr, object>(ref *(IntPtr*)address));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Volatile.Read<object>(ref Unsafe.As<IntPtr, object>(ref *(IntPtr*)address));
+            }
         }
 
         public static void StoreReferenceTypeField(object obj, int fieldOffset, object fieldValue)
@@ -294,24 +390,36 @@ namespace Internal.Runtime.Augments
         [CLSCompliant(false)]
         public static void StoreValueTypeFieldValueIntoValueType(TypedReference typedReference, int fieldOffset, object fieldValue, RuntimeTypeHandle fieldTypeHandle)
         {
-            Debug.Assert(TypedReference.TargetTypeToken(typedReference).ToMethodTable()->IsValueType);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(TypedReference.TargetTypeToken(typedReference).ToMethodTable()->IsValueType);
 
-            RuntimeImports.RhUnbox(fieldValue, ref Unsafe.Add<byte>(ref typedReference.Value, fieldOffset), fieldTypeHandle.ToMethodTable());
+                RuntimeImports.RhUnbox(fieldValue, ref Unsafe.Add<byte>(ref typedReference.Value, fieldOffset), fieldTypeHandle.ToMethodTable());
+            }
         }
 
         [CLSCompliant(false)]
         public static object LoadValueTypeFieldValueFromValueType(TypedReference typedReference, int fieldOffset, RuntimeTypeHandle fieldTypeHandle)
         {
-            Debug.Assert(TypedReference.TargetTypeToken(typedReference).ToMethodTable()->IsValueType);
-            Debug.Assert(fieldTypeHandle.ToMethodTable()->IsValueType);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(TypedReference.TargetTypeToken(typedReference).ToMethodTable()->IsValueType);
+                Debug.Assert(fieldTypeHandle.ToMethodTable()->IsValueType);
 
-            return RuntimeExports.RhBox(fieldTypeHandle.ToMethodTable(), ref Unsafe.Add<byte>(ref typedReference.Value, fieldOffset));
+                return RuntimeExports.RhBox(fieldTypeHandle.ToMethodTable(), ref Unsafe.Add<byte>(ref typedReference.Value, fieldOffset));
+            }
         }
 
         [CLSCompliant(false)]
         public static void StoreReferenceTypeFieldValueIntoValueType(TypedReference typedReference, int fieldOffset, object fieldValue)
         {
-            Debug.Assert(TypedReference.TargetTypeToken(typedReference).ToMethodTable()->IsValueType);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(TypedReference.TargetTypeToken(typedReference).ToMethodTable()->IsValueType);
+            }
 
             Unsafe.As<byte, object>(ref Unsafe.Add<byte>(ref typedReference.Value, fieldOffset)) = fieldValue;
         }
@@ -319,27 +427,47 @@ namespace Internal.Runtime.Augments
         [CLSCompliant(false)]
         public static object LoadReferenceTypeFieldValueFromValueType(TypedReference typedReference, int fieldOffset)
         {
-            Debug.Assert(TypedReference.TargetTypeToken(typedReference).ToMethodTable()->IsValueType);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(TypedReference.TargetTypeToken(typedReference).ToMethodTable()->IsValueType);
+            }
 
             return Unsafe.As<byte, object>(ref Unsafe.Add<byte>(ref typedReference.Value, fieldOffset));
         }
 
         [CLSCompliant(false)]
-        public static unsafe object LoadPointerTypeFieldValueFromValueType(TypedReference typedReference, int fieldOffset, RuntimeTypeHandle fieldTypeHandle)
+        public static object LoadPointerTypeFieldValueFromValueType(TypedReference typedReference, int fieldOffset, RuntimeTypeHandle fieldTypeHandle)
         {
-            Debug.Assert(TypedReference.TargetTypeToken(typedReference).ToMethodTable()->IsValueType);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(TypedReference.TargetTypeToken(typedReference).ToMethodTable()->IsValueType);
+            }
             IntPtr ptrValue = Unsafe.As<byte, IntPtr>(ref Unsafe.Add<byte>(ref typedReference.Value, fieldOffset));
 
-            if (fieldTypeHandle.ToMethodTable()->IsFunctionPointer)
-                return ptrValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (fieldTypeHandle.ToMethodTable()->IsFunctionPointer)
+                    return ptrValue;
+            }
 
-            return ReflectionPointer.Box((void*)ptrValue, Type.GetTypeFromHandle(fieldTypeHandle));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ReflectionPointer.Box((void*)ptrValue, Type.GetTypeFromHandle(fieldTypeHandle));
+            }
         }
 
 #if FEATURE_MULTITHREADING
-        public static unsafe object GetThreadStaticBase(IntPtr cookie)
+        public static object GetThreadStaticBase(IntPtr cookie)
         {
-            return ThreadStatics.GetThreadStaticBaseForType(*(TypeManagerSlot**)cookie, (int)*((IntPtr*)(cookie) + 1));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ThreadStatics.GetThreadStaticBaseForType(*(TypeManagerSlot**)cookie, (int)*((IntPtr*)(cookie) + 1));
+            }
         }
 
         public static int GetHighestStaticThreadStaticIndex(TypeManagerHandle typeManager)
@@ -349,39 +477,63 @@ namespace Internal.Runtime.Augments
         }
 #endif
 
-        public static unsafe int ObjectHeaderSize => sizeof(ObjHeader);
+        public static int ObjectHeaderSize => sizeof(ObjHeader);
 
-        public static unsafe void EnsureClassConstructorRun(IntPtr staticClassConstructionContext)
+        public static void EnsureClassConstructorRun(IntPtr staticClassConstructionContext)
         {
             StaticClassConstructionContext* context = (StaticClassConstructionContext*)staticClassConstructionContext;
-            ClassConstructorRunner.EnsureClassConstructorRun(context);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ClassConstructorRunner.EnsureClassConstructorRun(context);
+            }
         }
 
         public static RuntimeTypeHandle GetRelatedParameterTypeHandle(RuntimeTypeHandle parameterTypeHandle)
         {
-            MethodTable* elementType = parameterTypeHandle.ToMethodTable()->RelatedParameterType;
-            return new RuntimeTypeHandle(elementType);
+            // SAFETY: To be audited
+            unsafe
+            {
+                MethodTable* elementType = parameterTypeHandle.ToMethodTable()->RelatedParameterType;
+                return new RuntimeTypeHandle(elementType);
+            }
         }
 
-        public static unsafe int GetArrayRankOrMinusOneForSzArray(RuntimeTypeHandle arrayHandle)
+        public static int GetArrayRankOrMinusOneForSzArray(RuntimeTypeHandle arrayHandle)
         {
             Debug.Assert(IsArrayType(arrayHandle));
-            return arrayHandle.ToMethodTable()->IsSzArray ? -1 : arrayHandle.ToMethodTable()->ArrayRank;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return arrayHandle.ToMethodTable()->IsSzArray ? -1 : arrayHandle.ToMethodTable()->ArrayRank;
+            }
         }
 
         public static bool IsValueType(RuntimeTypeHandle type)
         {
-            return type.ToMethodTable()->IsValueType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return type.ToMethodTable()->IsValueType;
+            }
         }
 
         public static bool IsInterface(RuntimeTypeHandle type)
         {
-            return type.ToMethodTable()->IsInterface;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return type.ToMethodTable()->IsInterface;
+            }
         }
 
-        public static unsafe object Box(RuntimeTypeHandle type, IntPtr address)
+        public static object Box(RuntimeTypeHandle type, IntPtr address)
         {
-            return RuntimeExports.RhBox(type.ToMethodTable(), ref *(byte*)address);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeExports.RhBox(type.ToMethodTable(), ref *(byte*)address);
+            }
         }
 
         //==============================================================================================
@@ -405,10 +557,14 @@ namespace Internal.Runtime.Augments
         //
         public static bool IsAssignableFrom(RuntimeTypeHandle dstType, RuntimeTypeHandle srcType)
         {
-            MethodTable* dstEEType = dstType.ToMethodTable();
-            MethodTable* srcEEType = srcType.ToMethodTable();
+            // SAFETY: To be audited
+            unsafe
+            {
+                MethodTable* dstEEType = dstType.ToMethodTable();
+                MethodTable* srcEEType = srcType.ToMethodTable();
 
-            return RuntimeImports.AreTypesAssignable(srcEEType, dstEEType);
+                return RuntimeImports.AreTypesAssignable(srcEEType, dstEEType);
+            }
         }
 
         //
@@ -419,29 +575,54 @@ namespace Internal.Runtime.Augments
         //
         public static bool TryGetBaseType(RuntimeTypeHandle typeHandle, out RuntimeTypeHandle baseTypeHandle)
         {
-            MethodTable* eeType = typeHandle.ToMethodTable();
-            if (eeType->IsGenericTypeDefinition || eeType->IsPointer || eeType->IsByRef || eeType->IsFunctionPointer)
+            MethodTable* eeType;
+            // SAFETY: To be audited
+            unsafe
             {
-                baseTypeHandle = default(RuntimeTypeHandle);
-                return false;
+                eeType = typeHandle.ToMethodTable();
             }
-            baseTypeHandle = new RuntimeTypeHandle(eeType->BaseType);
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (eeType->IsGenericTypeDefinition || eeType->IsPointer || eeType->IsByRef || eeType->IsFunctionPointer)
+                {
+                    baseTypeHandle = default(RuntimeTypeHandle);
+                    return false;
+                }
+            }
+            // SAFETY: To be audited
+            unsafe
+            {
+                baseTypeHandle = new RuntimeTypeHandle(eeType->BaseType);
+            }
             return true;
         }
 
         public static int GetGCDescSize(RuntimeTypeHandle typeHandle)
         {
-            return RuntimeImports.RhGetGCDescSize(typeHandle.ToMethodTable());
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeImports.RhGetGCDescSize(typeHandle.ToMethodTable());
+            }
         }
 
         public static int GetInterfaceCount(RuntimeTypeHandle typeHandle)
         {
-            return typeHandle.ToMethodTable()->NumInterfaces;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return typeHandle.ToMethodTable()->NumInterfaces;
+            }
         }
 
         public static RuntimeTypeHandle GetInterface(RuntimeTypeHandle typeHandle, int index)
         {
-            return new RuntimeTypeHandle(typeHandle.ToMethodTable()->InterfaceMap[index]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new RuntimeTypeHandle(typeHandle.ToMethodTable()->InterfaceMap[index]);
+            }
         }
 
         [Intrinsic]
@@ -453,145 +634,248 @@ namespace Internal.Runtime.Augments
 
         public static RuntimeTypeHandle GetGenericDefinition(RuntimeTypeHandle typeHandle)
         {
-            MethodTable* eeType = typeHandle.ToMethodTable();
-            Debug.Assert(eeType->IsGeneric);
-            return new RuntimeTypeHandle(eeType->GenericDefinition);
+            // SAFETY: To be audited
+            unsafe
+            {
+                MethodTable* eeType = typeHandle.ToMethodTable();
+                Debug.Assert(eeType->IsGeneric);
+                return new RuntimeTypeHandle(eeType->GenericDefinition);
+            }
         }
 
         public static RuntimeTypeHandle GetGenericArgument(RuntimeTypeHandle typeHandle, int argumentIndex)
         {
-            MethodTable* eeType = typeHandle.ToMethodTable();
-            Debug.Assert(eeType->IsGeneric);
-            return new RuntimeTypeHandle(eeType->GenericArguments[argumentIndex]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                MethodTable* eeType = typeHandle.ToMethodTable();
+                Debug.Assert(eeType->IsGeneric);
+                return new RuntimeTypeHandle(eeType->GenericArguments[argumentIndex]);
+            }
         }
 
         public static RuntimeTypeHandle GetGenericInstantiation(RuntimeTypeHandle typeHandle, out RuntimeTypeHandle[] genericTypeArgumentHandles)
         {
-            MethodTable* eeType = typeHandle.ToMethodTable();
-
-            Debug.Assert(eeType->IsGeneric);
-
-            MethodTableList instantiation = eeType->GenericArguments;
-            genericTypeArgumentHandles = new RuntimeTypeHandle[eeType->GenericArity];
-            for (int i = 0; i < genericTypeArgumentHandles.Length; i++)
+            // SAFETY: To be audited
+            unsafe
             {
-                genericTypeArgumentHandles[i] = new RuntimeTypeHandle(instantiation[i]);
-            }
+                MethodTable* eeType = typeHandle.ToMethodTable();
 
-            return new RuntimeTypeHandle(eeType->GenericDefinition);
+                Debug.Assert(eeType->IsGeneric);
+
+                MethodTableList instantiation = eeType->GenericArguments;
+                genericTypeArgumentHandles = new RuntimeTypeHandle[eeType->GenericArity];
+                for (int i = 0; i < genericTypeArgumentHandles.Length; i++)
+                {
+                    genericTypeArgumentHandles[i] = new RuntimeTypeHandle(instantiation[i]);
+                }
+
+                return new RuntimeTypeHandle(eeType->GenericDefinition);
+            }
         }
 
         public static bool IsGenericType(RuntimeTypeHandle typeHandle)
         {
-            return typeHandle.ToMethodTable()->IsGeneric;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return typeHandle.ToMethodTable()->IsGeneric;
+            }
         }
 
         public static bool IsArrayType(RuntimeTypeHandle typeHandle)
         {
-            return typeHandle.ToMethodTable()->IsArray;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return typeHandle.ToMethodTable()->IsArray;
+            }
         }
 
-        public static bool IsByRefLike(RuntimeTypeHandle typeHandle) => typeHandle.ToMethodTable()->IsByRefLike;
+        public static bool IsByRefLike(RuntimeTypeHandle typeHandle)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return typeHandle.ToMethodTable()->IsByRefLike;
+            }
+        }
 
         public static bool IsDynamicType(RuntimeTypeHandle typeHandle)
         {
-            return typeHandle.ToMethodTable()->IsDynamicType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return typeHandle.ToMethodTable()->IsDynamicType;
+            }
         }
 
-        public static unsafe IntPtr ResolveStaticDispatchOnType(RuntimeTypeHandle instanceType, RuntimeTypeHandle interfaceType, int slot, out RuntimeTypeHandle genericContext)
+        public static IntPtr ResolveStaticDispatchOnType(RuntimeTypeHandle instanceType, RuntimeTypeHandle interfaceType, int slot, out RuntimeTypeHandle genericContext)
         {
             MethodTable* genericContextPtr = default;
-            IntPtr result = RuntimeImports.RhResolveStaticDispatchOnType(instanceType.ToMethodTable(), interfaceType.ToMethodTable(), checked((ushort)slot), &genericContextPtr);
+            IntPtr result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = RuntimeImports.RhResolveStaticDispatchOnType(instanceType.ToMethodTable(), interfaceType.ToMethodTable(), checked((ushort)slot), &genericContextPtr);
+            }
             if (result != IntPtr.Zero)
-                genericContext = new RuntimeTypeHandle(genericContextPtr);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    genericContext = new RuntimeTypeHandle(genericContextPtr);
+                }
+            }
             else
                 genericContext = default;
             return result;
         }
 
-        public static unsafe IntPtr ResolveDispatchOnType(RuntimeTypeHandle instanceType, RuntimeTypeHandle interfaceType, int slot)
+        public static IntPtr ResolveDispatchOnType(RuntimeTypeHandle instanceType, RuntimeTypeHandle interfaceType, int slot)
         {
-            return RuntimeImports.RhResolveDispatchOnType(instanceType.ToMethodTable(), interfaceType.ToMethodTable(), checked((ushort)slot));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeImports.RhResolveDispatchOnType(instanceType.ToMethodTable(), interfaceType.ToMethodTable(), checked((ushort)slot));
+            }
         }
 
         public static bool IsUnmanagedPointerType(RuntimeTypeHandle typeHandle)
         {
-            return typeHandle.ToMethodTable()->IsPointer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return typeHandle.ToMethodTable()->IsPointer;
+            }
         }
 
         public static bool IsFunctionPointerType(RuntimeTypeHandle typeHandle)
         {
-            return typeHandle.ToMethodTable()->IsFunctionPointer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return typeHandle.ToMethodTable()->IsFunctionPointer;
+            }
         }
 
-        public static unsafe RuntimeTypeHandle GetFunctionPointerReturnType(RuntimeTypeHandle typeHandle)
+        public static RuntimeTypeHandle GetFunctionPointerReturnType(RuntimeTypeHandle typeHandle)
         {
-            return new RuntimeTypeHandle(typeHandle.ToMethodTable()->FunctionPointerReturnType);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new RuntimeTypeHandle(typeHandle.ToMethodTable()->FunctionPointerReturnType);
+            }
         }
 
-        public static unsafe int GetFunctionPointerParameterCount(RuntimeTypeHandle typeHandle)
+        public static int GetFunctionPointerParameterCount(RuntimeTypeHandle typeHandle)
         {
-            return (int)typeHandle.ToMethodTable()->NumFunctionPointerParameters;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (int)typeHandle.ToMethodTable()->NumFunctionPointerParameters;
+            }
         }
 
-        public static unsafe RuntimeTypeHandle GetFunctionPointerParameterType(RuntimeTypeHandle typeHandle, int argumentIndex)
+        public static RuntimeTypeHandle GetFunctionPointerParameterType(RuntimeTypeHandle typeHandle, int argumentIndex)
         {
             Debug.Assert(argumentIndex < GetFunctionPointerParameterCount(typeHandle));
-            return new RuntimeTypeHandle(typeHandle.ToMethodTable()->FunctionPointerParameters[argumentIndex]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new RuntimeTypeHandle(typeHandle.ToMethodTable()->FunctionPointerParameters[argumentIndex]);
+            }
         }
 
-        public static unsafe RuntimeTypeHandle[] GetFunctionPointerParameterTypes(RuntimeTypeHandle typeHandle)
+        public static RuntimeTypeHandle[] GetFunctionPointerParameterTypes(RuntimeTypeHandle typeHandle)
         {
             int paramCount = GetFunctionPointerParameterCount(typeHandle);
             if (paramCount == 0)
                 return Array.Empty<RuntimeTypeHandle>();
 
             RuntimeTypeHandle[] result = new RuntimeTypeHandle[paramCount];
-            MethodTableList parameters = typeHandle.ToMethodTable()->FunctionPointerParameters;
+            MethodTableList parameters;
+            // SAFETY: To be audited
+            unsafe
+            {
+                parameters = typeHandle.ToMethodTable()->FunctionPointerParameters;
+            }
             for (int i = 0; i < result.Length; i++)
             {
-                result[i] = new RuntimeTypeHandle(parameters[i]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result[i] = new RuntimeTypeHandle(parameters[i]);
+                }
             }
 
             return result;
         }
 
-        public static unsafe bool IsUnmanagedFunctionPointerType(RuntimeTypeHandle typeHandle)
+        public static bool IsUnmanagedFunctionPointerType(RuntimeTypeHandle typeHandle)
         {
-            return typeHandle.ToMethodTable()->IsUnmanagedFunctionPointer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return typeHandle.ToMethodTable()->IsUnmanagedFunctionPointer;
+            }
         }
 
         public static bool IsByRefType(RuntimeTypeHandle typeHandle)
         {
-            return typeHandle.ToMethodTable()->IsByRef;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return typeHandle.ToMethodTable()->IsByRef;
+            }
         }
 
         public static bool IsGenericTypeDefinition(RuntimeTypeHandle typeHandle)
         {
-            return typeHandle.ToMethodTable()->IsGenericTypeDefinition;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return typeHandle.ToMethodTable()->IsGenericTypeDefinition;
+            }
         }
 
         public static object CheckArgument(object srcObject, RuntimeTypeHandle dstType, BinderBundle? binderBundle)
         {
-            return InvokeUtils.CheckArgument(srcObject, dstType.ToMethodTable(), InvokeUtils.CheckArgumentSemantics.DynamicInvoke, binderBundle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return InvokeUtils.CheckArgument(srcObject, dstType.ToMethodTable(), InvokeUtils.CheckArgumentSemantics.DynamicInvoke, binderBundle);
+            }
         }
 
         public static object CheckArgument(object srcObject, RuntimeTypeHandle dstType, BinderBundle? binderBundle, out bool copyBack)
         {
-            return InvokeUtils.CheckArgument(srcObject, dstType.ToMethodTable(), InvokeUtils.CheckArgumentSemantics.DynamicInvoke, binderBundle, out copyBack);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return InvokeUtils.CheckArgument(srcObject, dstType.ToMethodTable(), InvokeUtils.CheckArgumentSemantics.DynamicInvoke, binderBundle, out copyBack);
+            }
         }
 
         // FieldInfo.SetValueDirect() has a completely different set of rules on how to coerce the argument from
         // the other Reflection api.
         public static object CheckArgumentForDirectFieldAccess(object srcObject, RuntimeTypeHandle dstType)
         {
-            return InvokeUtils.CheckArgument(srcObject, dstType.ToMethodTable(), InvokeUtils.CheckArgumentSemantics.SetFieldDirect, binderBundle: null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return InvokeUtils.CheckArgument(srcObject, dstType.ToMethodTable(), InvokeUtils.CheckArgumentSemantics.SetFieldDirect, binderBundle: null);
+            }
         }
 
         public static bool IsAssignable(object srcObject, RuntimeTypeHandle dstType)
         {
-            MethodTable* srcEEType = srcObject.GetMethodTable();
-            return RuntimeImports.AreTypesAssignable(srcEEType, dstType.ToMethodTable());
+            // SAFETY: To be audited
+            unsafe
+            {
+                MethodTable* srcEEType = srcObject.GetMethodTable();
+                return RuntimeImports.AreTypesAssignable(srcEEType, dstType.ToMethodTable());
+            }
         }
 
         //==============================================================================================
@@ -599,13 +883,21 @@ namespace Internal.Runtime.Augments
         //==============================================================================================
         public static bool IsNullable(RuntimeTypeHandle declaringTypeHandle)
         {
-            return declaringTypeHandle.ToMethodTable()->IsNullable;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return declaringTypeHandle.ToMethodTable()->IsNullable;
+            }
         }
 
         public static RuntimeTypeHandle GetNullableType(RuntimeTypeHandle nullableType)
         {
-            MethodTable* theT = nullableType.ToMethodTable()->NullableType;
-            return new RuntimeTypeHandle(theT);
+            // SAFETY: To be audited
+            unsafe
+            {
+                MethodTable* theT = nullableType.ToMethodTable()->NullableType;
+                return new RuntimeTypeHandle(theT);
+            }
         }
 
         /// <summary>
@@ -615,20 +907,34 @@ namespace Internal.Runtime.Augments
         /// <param name="moduleBase">Module base address</param>
         public static unsafe string TryGetFullPathToApplicationModule(IntPtr ip, out IntPtr moduleBase)
         {
-            moduleBase = RuntimeImports.RhGetOSModuleFromPointer(ip);
+            // SAFETY: To be audited
+            unsafe
+            {
+                moduleBase = RuntimeImports.RhGetOSModuleFromPointer(ip);
+            }
             if (moduleBase == IntPtr.Zero)
                 return null;
 #if TARGET_WINDOWS
             char* pModuleName;
-            int numChars = RuntimeImports.RhGetModuleFileName(moduleBase, out pModuleName);
-            string modulePath = new string(pModuleName, 0, numChars);
+            string modulePath;
+            // SAFETY: To be audited
+            unsafe
+            {
+                int numChars = RuntimeImports.RhGetModuleFileName(moduleBase, out pModuleName);
+                modulePath = new string(pModuleName, 0, numChars);
+            }
 #else
             // RhGetModuleFileName on Unix calls dladdr that accepts any ip. Avoid the redundant lookup
             // and pass the ip into RhGetModuleFileName directly. Also, older versions of Musl have a bug
             // that leads to crash with the redundant lookup.
             byte* pModuleNameUtf8;
-            int numUtf8Chars = RuntimeImports.RhGetModuleFileName(ip, out pModuleNameUtf8);
-            string modulePath = System.Text.Encoding.UTF8.GetString(pModuleNameUtf8, numUtf8Chars);
+            string modulePath;
+            // SAFETY: To be audited
+            unsafe
+            {
+                int numUtf8Chars = RuntimeImports.RhGetModuleFileName(ip, out pModuleNameUtf8);
+                modulePath = System.Text.Encoding.UTF8.GetString(pModuleNameUtf8, numUtf8Chars);
+            }
 #endif
             return modulePath;
         }
@@ -644,11 +950,16 @@ namespace Internal.Runtime.Augments
             return UnboxingStubMap.GetTarget(functionPointer, includeInstantiatingStubs, out isInstantiatingStub);
 #else
             isInstantiatingStub = false;
-            IntPtr target = RuntimeImports.RhGetCodeTarget(functionPointer);
-            if (target != functionPointer || !includeInstantiatingStubs)
-                return target;
+            IntPtr target;
+            // SAFETY: To be audited
+            unsafe
+            {
+                target = RuntimeImports.RhGetCodeTarget(functionPointer);
+                if (target != functionPointer || !includeInstantiatingStubs)
+                    return target;
 
-            target = RuntimeImports.RhGetTargetOfUnboxingAndInstantiatingStub(functionPointer);
+                target = RuntimeImports.RhGetTargetOfUnboxingAndInstantiatingStub(functionPointer);
+            }
             isInstantiatingStub = target != IntPtr.Zero;
             return isInstantiatingStub ? target : functionPointer;
 #endif
@@ -710,7 +1021,11 @@ namespace Internal.Runtime.Augments
 
         public static void RhHandleFree(IntPtr handle)
         {
-            GCHandle.FreeHandle(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GCHandle.FreeHandle(handle);
+            }
         }
 
         public static void ThrowTypeLoadExceptionWithArgument(ExceptionStringID id, string className, string typeName, string messageArg)

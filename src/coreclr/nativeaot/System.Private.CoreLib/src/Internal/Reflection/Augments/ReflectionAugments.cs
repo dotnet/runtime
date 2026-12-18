@@ -43,11 +43,16 @@ namespace Internal.Reflection.Augments
 {
     internal static class ReflectionAugments
     {
-        internal static unsafe TypeCode GetRuntimeTypeCode(RuntimeType type)
+        internal static TypeCode GetRuntimeTypeCode(RuntimeType type)
         {
             Debug.Assert(type != null);
 
-            MethodTable* eeType = type.ToMethodTableMayBeNull();
+            MethodTable* eeType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                eeType = type.ToMethodTableMayBeNull();
+            }
             if (eeType == null)
             {
                 // Type exists in metadata only. Aside from the enums, there is no chance a type with a TypeCode would not have an MethodTable,
@@ -55,12 +60,21 @@ namespace Internal.Reflection.Augments
                 if (!type.IsActualEnum)
                     return TypeCode.Object;
                 Type underlyingType = Enum.GetUnderlyingType(type);
-                eeType = underlyingType.TypeHandle.ToMethodTable();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    eeType = underlyingType.TypeHandle.ToMethodTable();
+                }
             }
 
             // Note: Type.GetTypeCode() is expected to return the underlying type's TypeCode for enums. EETypePtr.CorElementType does the same,
             // so this one switch handles both cases.
-            EETypeElementType rhType = eeType->ElementType;
+            EETypeElementType rhType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rhType = eeType->ElementType;
+            }
             switch (rhType)
             {
                 case EETypeElementType.Boolean: return TypeCode.Boolean;
@@ -417,7 +431,7 @@ namespace Internal.Reflection.Augments
 
         public static Assembly[] GetLoadedAssemblies() => RuntimeAssemblyInfo.GetLoadedAssemblies();
 
-        internal static unsafe EnumInfo CreateAndCacheEnumInfo(RuntimeTypeInfo runtimeTypeInfo)
+        internal static EnumInfo CreateAndCacheEnumInfo(RuntimeTypeInfo runtimeTypeInfo)
         {
             Debug.Assert(runtimeTypeInfo.IsActualEnum);
 
@@ -439,20 +453,24 @@ namespace Internal.Reflection.Augments
 
                 // Generic enums are guaranteed to have generic type definition MethodTable,
                 // so we can get the underlying type directly from it.
-                MethodTable* methodTable = runtimeTypeInfo.TypeHandle.ToMethodTable();
-                Debug.Assert(methodTable->IsEnum);
-                enumInfo = methodTable->ElementType switch
+                // SAFETY: To be audited
+                unsafe
                 {
-                    EETypeElementType.SByte => CreateEnumInfoTyped<byte>(typeof(sbyte), unsortedNames, unsortedValues, isFlags),
-                    EETypeElementType.Byte => CreateEnumInfoTyped<byte>(typeof(byte), unsortedNames, unsortedValues, isFlags),
-                    EETypeElementType.Int16 => CreateEnumInfoTyped<ushort>(typeof(short), unsortedNames, unsortedValues, isFlags),
-                    EETypeElementType.UInt16 => CreateEnumInfoTyped<ushort>(typeof(ushort), unsortedNames, unsortedValues, isFlags),
-                    EETypeElementType.Int32 => CreateEnumInfoTyped<uint>(typeof(int), unsortedNames, unsortedValues, isFlags),
-                    EETypeElementType.UInt32 => CreateEnumInfoTyped<uint>(typeof(uint), unsortedNames, unsortedValues, isFlags),
-                    EETypeElementType.Int64 => CreateEnumInfoTyped<ulong>(typeof(long), unsortedNames, unsortedValues, isFlags),
-                    EETypeElementType.UInt64 => CreateEnumInfoTyped<ulong>(typeof(ulong), unsortedNames, unsortedValues, isFlags),
-                    _ => throw new NotSupportedException()
-                };
+                    MethodTable* methodTable = runtimeTypeInfo.TypeHandle.ToMethodTable();
+                    Debug.Assert(methodTable->IsEnum);
+                    enumInfo = methodTable->ElementType switch
+                    {
+                        EETypeElementType.SByte => CreateEnumInfoTyped<byte>(typeof(sbyte), unsortedNames, unsortedValues, isFlags),
+                        EETypeElementType.Byte => CreateEnumInfoTyped<byte>(typeof(byte), unsortedNames, unsortedValues, isFlags),
+                        EETypeElementType.Int16 => CreateEnumInfoTyped<ushort>(typeof(short), unsortedNames, unsortedValues, isFlags),
+                        EETypeElementType.UInt16 => CreateEnumInfoTyped<ushort>(typeof(ushort), unsortedNames, unsortedValues, isFlags),
+                        EETypeElementType.Int32 => CreateEnumInfoTyped<uint>(typeof(int), unsortedNames, unsortedValues, isFlags),
+                        EETypeElementType.UInt32 => CreateEnumInfoTyped<uint>(typeof(uint), unsortedNames, unsortedValues, isFlags),
+                        EETypeElementType.Int64 => CreateEnumInfoTyped<ulong>(typeof(long), unsortedNames, unsortedValues, isFlags),
+                        EETypeElementType.UInt64 => CreateEnumInfoTyped<ulong>(typeof(ulong), unsortedNames, unsortedValues, isFlags),
+                        _ => throw new NotSupportedException()
+                    };
+                }
             }
 
             runtimeTypeInfo.GenericCache = enumInfo;

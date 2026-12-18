@@ -5,12 +5,17 @@ namespace System
 {
     public partial struct Guid
     {
-        public static unsafe Guid NewGuid()
+        public static Guid NewGuid()
         {
             // CoCreateGuid should never return Guid.Empty, since it attempts to maintain some uniqueness guarantees.
 
             Guid g;
-            int hr = Interop.Ole32.CoCreateGuid(&g);
+            int hr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                hr = Interop.Ole32.CoCreateGuid(&g);
+            }
             if (hr != 0)
             {
                 ThrowForHr(hr);

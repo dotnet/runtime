@@ -59,7 +59,11 @@ namespace System.Globalization
         {
             Debug.Assert(localeName != null);
 
-            return Interop.Globalization.GetCalendarInfoNative(localeName, calendarId, calendarDataType);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Globalization.GetCalendarInfoNative(localeName, calendarId, calendarDataType);
+            }
         }
     }
 }

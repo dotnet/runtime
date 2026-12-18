@@ -70,7 +70,7 @@ namespace System.Runtime.InteropServices
         }
 
         // See assemblynative.hpp for native version.
-        public unsafe struct ProcessAttributesCallbackArg
+        public struct ProcessAttributesCallbackArg
         {
             /// <safety>Holds only a pointer value addressing a native UTF-8 string; reading or writing the field never dereferences it, so field access alone cannot read or write that memory (any dereference requires an unsafe context).</safety>
             public void* Utf8String1;
@@ -150,11 +150,19 @@ namespace System.Runtime.InteropServices
 
             try
             {
-                context->ExternalTypeMap.AddPreCachedModule((RuntimeModule)context->CurrentAssembly.ManifestModule);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context->ExternalTypeMap.AddPreCachedModule((RuntimeModule)context->CurrentAssembly.ManifestModule);
+                }
             }
             catch (Exception ex)
             {
-                context->CreationException = ExceptionDispatchInfo.Capture(ex);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context->CreationException = ExceptionDispatchInfo.Capture(ex);
+                }
                 return Interop.BOOL.FALSE; // Stop processing.
             }
 
@@ -168,11 +176,19 @@ namespace System.Runtime.InteropServices
 
             try
             {
-                context->ProxyTypeMap.AddPreCachedModule((RuntimeModule)context->CurrentAssembly.ManifestModule);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context->ProxyTypeMap.AddPreCachedModule((RuntimeModule)context->CurrentAssembly.ManifestModule);
+                }
             }
             catch (Exception ex)
             {
-                context->CreationException = ExceptionDispatchInfo.Capture(ex);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context->CreationException = ExceptionDispatchInfo.Capture(ex);
+                }
                 return Interop.BOOL.FALSE; // Stop processing.
             }
 
@@ -184,22 +200,34 @@ namespace System.Runtime.InteropServices
         {
             Debug.Assert(context != null);
             Debug.Assert(arg != null);
-            Debug.Assert(arg->Utf8String1 != null);
-            Debug.Assert(arg->Utf8String2 != null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(arg->Utf8String1 != null);
+                Debug.Assert(arg->Utf8String2 != null);
+            }
 
             try
             {
-                string externalTypeName = new((sbyte*)arg->Utf8String1, 0, arg->StringLen1, Encoding.UTF8);
-                TypeNameUtf8 targetTypeName = new()
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Utf8TypeName = arg->Utf8String2,
-                    Utf8TypeNameLen = arg->StringLen2
-                };
-                context->ExternalTypeMap.Add(externalTypeName, targetTypeName, context->CurrentAssembly);
+                    string externalTypeName = new((sbyte*)arg->Utf8String1, 0, arg->StringLen1, Encoding.UTF8);
+                    TypeNameUtf8 targetTypeName = new()
+                    {
+                        Utf8TypeName = arg->Utf8String2,
+                        Utf8TypeNameLen = arg->StringLen2
+                    };
+                    context->ExternalTypeMap.Add(externalTypeName, targetTypeName, context->CurrentAssembly);
+                }
             }
             catch (Exception ex)
             {
-                context->CreationException = ExceptionDispatchInfo.Capture(ex);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context->CreationException = ExceptionDispatchInfo.Capture(ex);
+                }
                 return Interop.BOOL.FALSE; // Stop processing.
             }
 
@@ -211,30 +239,46 @@ namespace System.Runtime.InteropServices
         {
             Debug.Assert(context != null);
             Debug.Assert(arg != null);
-            Debug.Assert(arg->Utf8String1 != null);
-            Debug.Assert(arg->Utf8String2 != null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(arg->Utf8String1 != null);
+                Debug.Assert(arg->Utf8String2 != null);
+            }
 
             Utf16SharedBuffer sourceTypeBuffer = new();
             try
             {
-                ConvertUtf8ToUtf16(new ReadOnlySpan<byte>(arg->Utf8String1, arg->StringLen1), out sourceTypeBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ConvertUtf8ToUtf16(new ReadOnlySpan<byte>(arg->Utf8String1, arg->StringLen1), out sourceTypeBuffer);
+                }
                 TypeName parsedSource = TypeNameParser.Parse(sourceTypeBuffer.Buffer, throwOnError: true)!;
 
-                TypeNameUtf8 sourceTypeName = new()
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Utf8TypeName = arg->Utf8String1,
-                    Utf8TypeNameLen = arg->StringLen1
-                };
-                TypeNameUtf8 proxyTypeName = new()
-                {
-                    Utf8TypeName = arg->Utf8String2,
-                    Utf8TypeNameLen = arg->StringLen2
-                };
-                context->ProxyTypeMap.Add(parsedSource, sourceTypeName, proxyTypeName, context->CurrentAssembly);
+                    TypeNameUtf8 sourceTypeName = new()
+                    {
+                        Utf8TypeName = arg->Utf8String1,
+                        Utf8TypeNameLen = arg->StringLen1
+                    };
+                    TypeNameUtf8 proxyTypeName = new()
+                    {
+                        Utf8TypeName = arg->Utf8String2,
+                        Utf8TypeNameLen = arg->StringLen2
+                    };
+                    context->ProxyTypeMap.Add(parsedSource, sourceTypeName, proxyTypeName, context->CurrentAssembly);
+                }
             }
             catch (Exception ex)
             {
-                context->CreationException = ExceptionDispatchInfo.Capture(ex);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context->CreationException = ExceptionDispatchInfo.Capture(ex);
+                }
                 return Interop.BOOL.FALSE; // Stop processing.
             }
             finally
@@ -266,14 +310,18 @@ namespace System.Runtime.InteropServices
             }
 
             CallbackContext context = new(groupType);
-            ProcessAttributes(
-                new QCallAssembly(ref startingAssembly),
-                new QCallTypeHandle(ref groupType),
-                newExternalTypeEntry,
-                newProxyTypeEntry,
-                &NewPrecachedExternalTypeMap,
-                &NewPrecachedProxyTypeMap,
-                &context);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ProcessAttributes(
+                    new QCallAssembly(ref startingAssembly),
+                    new QCallTypeHandle(ref groupType),
+                    newExternalTypeEntry,
+                    newProxyTypeEntry,
+                    &NewPrecachedExternalTypeMap,
+                    &NewPrecachedProxyTypeMap,
+                    &context);
+            }
 
             // If an exception was thrown during the processing of
             // the attributes, rethrow it.
@@ -284,6 +332,7 @@ namespace System.Runtime.InteropServices
 
         public static IReadOnlyDictionary<string, Type> CreateExternalTypeMap(RuntimeType groupType)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return CreateMaps(
@@ -295,6 +344,7 @@ namespace System.Runtime.InteropServices
 
         public static IReadOnlyDictionary<Type, Type> CreateProxyTypeMap(RuntimeType groupType)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return CreateMaps(
@@ -366,7 +416,7 @@ namespace System.Runtime.InteropServices
             IEnumerator IEnumerable.GetEnumerator() => throw new NotSupportedException();
         }
 
-        private unsafe struct TypeNameUtf8
+        private struct TypeNameUtf8
         {
             /// <safety>Reads or stores only a pointer value addressing a native UTF-8 type name; it never dereferences the pointed-to memory, so accessing the property cannot itself read or write that memory (any dereference requires an unsafe context).</safety>
             public required void* Utf8TypeName { get; init; }
@@ -388,14 +438,18 @@ namespace System.Runtime.InteropServices
                 _type = null;
             }
 
-            public unsafe Type GetOrLoadType()
+            public Type GetOrLoadType()
             {
                 if (_type is null)
                 {
                     Utf16SharedBuffer typeNameBuffer = new();
                     try
                     {
-                        ConvertUtf8ToUtf16(new ReadOnlySpan<byte>(_typeNameUtf8.Utf8TypeName, _typeNameUtf8.Utf8TypeNameLen), out typeNameBuffer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            ConvertUtf8ToUtf16(new ReadOnlySpan<byte>(_typeNameUtf8.Utf8TypeName, _typeNameUtf8.Utf8TypeNameLen), out typeNameBuffer);
+                        }
                         _type = TypeNameResolver.GetTypeHelper(
                             typeNameBuffer.Buffer,
                             _fallbackAssembly,
@@ -418,7 +472,12 @@ namespace System.Runtime.InteropServices
 
             protected override bool TryGetOrLoadTypeFromPreCachedDictionary(RuntimeModule module, string key, [NotNullWhen(true)] out Type? type)
             {
-                IntPtr handle = FindPrecachedExternalTypeMapEntry(new QCallModule(ref module), new QCallTypeHandle(ref _groupType), key);
+                IntPtr handle;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handle = FindPrecachedExternalTypeMapEntry(new QCallModule(ref module), new QCallTypeHandle(ref _groupType), key);
+                }
                 if (handle == IntPtr.Zero)
                 {
                     type = null;
@@ -499,7 +558,12 @@ namespace System.Runtime.InteropServices
             protected override bool TryGetOrLoadTypeFromPreCachedDictionary(RuntimeModule module, Type key, [NotNullWhen(true)] out Type? type)
             {
                 RuntimeType rtKey = (RuntimeType)key;
-                IntPtr handle = FindPrecachedProxyTypeMapEntry(new QCallModule(ref module), new QCallTypeHandle(ref _groupType), new QCallTypeHandle(ref rtKey));
+                IntPtr handle;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handle = FindPrecachedProxyTypeMapEntry(new QCallModule(ref module), new QCallTypeHandle(ref _groupType), new QCallTypeHandle(ref rtKey));
+                }
                 if (handle == IntPtr.Zero)
                 {
                     type = null;

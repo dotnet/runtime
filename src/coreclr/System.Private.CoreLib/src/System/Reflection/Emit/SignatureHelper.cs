@@ -594,7 +594,7 @@ namespace System.Reflection.Emit
             AddToken(clsToken);
         }
 
-        private unsafe void InternalAddRuntimeType(Type type)
+        private void InternalAddRuntimeType(Type type)
         {
             // Add a runtime type into the signature.
 
@@ -611,7 +611,13 @@ namespace System.Reflection.Emit
 
             byte* phandle = (byte*)&handle;
             for (int i = 0; i < sizeof(void*); i++)
-                m_signature[m_currSig++] = phandle[i];
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    m_signature[m_currSig++] = phandle[i];
+                }
+            }
         }
 
         private static byte[] ExpandArray(byte[] inArray)

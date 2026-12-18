@@ -22,7 +22,7 @@ namespace System.Buffers.Text
     internal static partial class Base64Helper
     {
         [SuppressReadyToRunCanonicalRooting]
-        internal static unsafe OperationStatus DecodeFrom<TBase64Decoder, T>(TBase64Decoder decoder, ReadOnlySpan<T> source, Span<byte> bytes,
+        internal static OperationStatus DecodeFrom<TBase64Decoder, T>(TBase64Decoder decoder, ReadOnlySpan<T> source, Span<byte> bytes,
             out int bytesConsumed, out int bytesWritten, bool isFinalBlock, bool ignoreWhiteSpace)
             where TBase64Decoder : IBase64Decoder<T>
             where T : unmanaged
@@ -70,7 +70,11 @@ namespace System.Buffers.Text
                     T* end = srcMax - 88;
                     if (Vector512.IsHardwareAccelerated && Avx512Vbmi.IsSupported && (end >= src))
                     {
-                        Avx512Decode(decoder, ref src, ref dest, end, maxSrcLength, destLength, srcBytes, destBytes);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Avx512Decode(decoder, ref src, ref dest, end, maxSrcLength, destLength, srcBytes, destBytes);
+                        }
 
                         if (src == srcEnd)
                         {
@@ -81,7 +85,11 @@ namespace System.Buffers.Text
                     end = srcMax - 45;
                     if (Avx2.IsSupported && (end >= src))
                     {
-                        Avx2Decode(decoder, ref src, ref dest, end, maxSrcLength, destLength, srcBytes, destBytes);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Avx2Decode(decoder, ref src, ref dest, end, maxSrcLength, destLength, srcBytes, destBytes);
+                        }
 
                         if (src == srcEnd)
                         {
@@ -92,7 +100,11 @@ namespace System.Buffers.Text
                     end = srcMax - 66;
                     if (AdvSimd.Arm64.IsSupported && (end >= src))
                     {
-                        AdvSimdDecode(decoder, ref src, ref dest, end, maxSrcLength, destLength, srcBytes, destBytes);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            AdvSimdDecode(decoder, ref src, ref dest, end, maxSrcLength, destLength, srcBytes, destBytes);
+                        }
 
                         if (src == srcEnd)
                         {
@@ -103,7 +115,11 @@ namespace System.Buffers.Text
                     end = srcMax - 24;
                     if ((Ssse3.IsSupported || AdvSimd.Arm64.IsSupported || PackedSimd.IsSupported) && BitConverter.IsLittleEndian && (end >= src))
                     {
-                        Vector128Decode(decoder, ref src, ref dest, end, maxSrcLength, destLength, srcBytes, destBytes);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Vector128Decode(decoder, ref src, ref dest, end, maxSrcLength, destLength, srcBytes, destBytes);
+                        }
 
                         if (src == srcEnd)
                         {
@@ -144,14 +160,18 @@ namespace System.Buffers.Text
 
                 while (src < srcMax)
                 {
-                    int result = decoder.DecodeFourElements(src, ref decodingMap);
-
-                    if (result < 0)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        goto InvalidDataExit;
-                    }
+                        int result = decoder.DecodeFourElements(src, ref decodingMap);
 
-                    WriteThreeLowOrderBytes(dest, result);
+                        if (result < 0)
+                        {
+                            goto InvalidDataExit;
+                        }
+
+                        WriteThreeLowOrderBytes(dest, result);
+                    }
                     src += 4;
                     dest += 3;
                 }
@@ -181,7 +201,14 @@ namespace System.Buffers.Text
                 // If more than 4 bytes remained it will end up in DestinationTooSmallExit or InvalidDataExit (might succeed after whitespace removed)
                 long remaining = srcEnd - src;
                 Debug.Assert(typeof(TBase64Decoder) == typeof(Base64DecoderByte) ? remaining == 4 : remaining < 8);
-                int i0 = decoder.DecodeRemaining(srcEnd, ref decodingMap, remaining, out uint t2, out uint t3);
+                uint t2;
+                uint t3;
+                int i0;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    i0 = decoder.DecodeRemaining(srcEnd, ref decodingMap, remaining, out t2, out t3);
+                }
 
                 if (i0 < 0)
                 {
@@ -209,7 +236,11 @@ namespace System.Buffers.Text
                         goto DestinationTooSmallExit;
                     }
 
-                    WriteThreeLowOrderBytes(dest, i0);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        WriteThreeLowOrderBytes(dest, i0);
+                    }
                     dest += 3;
                     src += 4;
                 }
@@ -230,8 +261,12 @@ namespace System.Buffers.Text
                         goto DestinationTooSmallExit;
                     }
 
-                    dest[0] = (byte)(i0 >> 16);
-                    dest[1] = (byte)(i0 >> 8);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        dest[0] = (byte)(i0 >> 16);
+                        dest[1] = (byte)(i0 >> 8);
+                    }
                     dest += 2;
                     src += remaining;
                 }
@@ -246,7 +281,11 @@ namespace System.Buffers.Text
                         goto DestinationTooSmallExit;
                     }
 
-                    dest[0] = (byte)(i0 >> 16);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        dest[0] = (byte)(i0 >> 16);
+                    }
                     dest += 1;
                     src += remaining;
                 }
@@ -348,7 +387,7 @@ namespace System.Buffers.Text
         }
 
         [SuppressReadyToRunCanonicalRooting]
-        internal static unsafe OperationStatus DecodeFromUtf8InPlace<TBase64Decoder>(TBase64Decoder decoder, Span<byte> buffer, out int bytesWritten, bool ignoreWhiteSpace)
+        internal static OperationStatus DecodeFromUtf8InPlace<TBase64Decoder>(TBase64Decoder decoder, Span<byte> buffer, out int bytesWritten, bool ignoreWhiteSpace)
             where TBase64Decoder : IBase64Decoder<byte>
         {
             if (buffer.IsEmpty)
@@ -385,25 +424,41 @@ namespace System.Buffers.Text
                     byte* end = srcMax - 88;
                     if (Vector512.IsHardwareAccelerated && Avx512Vbmi.IsSupported && (end >= src))
                     {
-                        Avx512Decode(decoder, ref src, ref dest, end, length, length, bufferBytes, bufferBytes);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Avx512Decode(decoder, ref src, ref dest, end, length, length, bufferBytes, bufferBytes);
+                        }
                     }
 
                     end = srcMax - 45;
                     if (Avx2.IsSupported && (end >= src))
                     {
-                        Avx2Decode(decoder, ref src, ref dest, end, length, length, bufferBytes, bufferBytes);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Avx2Decode(decoder, ref src, ref dest, end, length, length, bufferBytes, bufferBytes);
+                        }
                     }
 
                     end = srcMax - 66;
                     if (AdvSimd.Arm64.IsSupported && (end >= src))
                     {
-                        AdvSimdDecode(decoder, ref src, ref dest, end, length, length, bufferBytes, bufferBytes);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            AdvSimdDecode(decoder, ref src, ref dest, end, length, length, bufferBytes, bufferBytes);
+                        }
                     }
 
                     end = srcMax - 24;
                     if ((Ssse3.IsSupported || AdvSimd.Arm64.IsSupported || PackedSimd.IsSupported) && BitConverter.IsLittleEndian && (end >= src))
                     {
-                        Vector128Decode(decoder, ref src, ref dest, end, length, length, bufferBytes, bufferBytes);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Vector128Decode(decoder, ref src, ref dest, end, length, length, bufferBytes, bufferBytes);
+                        }
                     }
 
                     sourceIndex = (uint)(src - bufferBytes);
@@ -415,13 +470,17 @@ namespace System.Buffers.Text
                 {
                     while (sourceIndex < bufferLength - 4)
                     {
-                        int result = decoder.DecodeFourElements(bufferBytes + sourceIndex, ref decodingMap);
-                        if (result < 0)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            goto InvalidExit;
-                        }
+                            int result = decoder.DecodeFourElements(bufferBytes + sourceIndex, ref decodingMap);
+                            if (result < 0)
+                            {
+                                goto InvalidExit;
+                            }
 
-                        WriteThreeLowOrderBytes(bufferBytes + destIndex, result);
+                            WriteThreeLowOrderBytes(bufferBytes + destIndex, result);
+                        }
                         destIndex += 3;
                         sourceIndex += 4;
                     }
@@ -435,22 +494,34 @@ namespace System.Buffers.Text
                 switch (bufferLength - sourceIndex)
                 {
                     case 2:
-                        t0 = bufferBytes[bufferLength - 2];
-                        t1 = bufferBytes[bufferLength - 1];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            t0 = bufferBytes[bufferLength - 2];
+                            t1 = bufferBytes[bufferLength - 1];
+                        }
                         t2 = EncodingPad;
                         t3 = EncodingPad;
                         break;
                     case 3:
-                        t0 = bufferBytes[bufferLength - 3];
-                        t1 = bufferBytes[bufferLength - 2];
-                        t2 = bufferBytes[bufferLength - 1];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            t0 = bufferBytes[bufferLength - 3];
+                            t1 = bufferBytes[bufferLength - 2];
+                            t2 = bufferBytes[bufferLength - 1];
+                        }
                         t3 = EncodingPad;
                         break;
                     case 4:
-                        t0 = bufferBytes[bufferLength - 4];
-                        t1 = bufferBytes[bufferLength - 3];
-                        t2 = bufferBytes[bufferLength - 2];
-                        t3 = bufferBytes[bufferLength - 1];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            t0 = bufferBytes[bufferLength - 4];
+                            t1 = bufferBytes[bufferLength - 3];
+                            t2 = bufferBytes[bufferLength - 2];
+                            t3 = bufferBytes[bufferLength - 1];
+                        }
                         break;
                     default:
                         goto InvalidExit;
@@ -479,7 +550,11 @@ namespace System.Buffers.Text
                         goto InvalidExit;
                     }
 
-                    WriteThreeLowOrderBytes(bufferBytes + destIndex, i0);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        WriteThreeLowOrderBytes(bufferBytes + destIndex, i0);
+                    }
                     destIndex += 3;
                 }
                 else if (!decoder.IsValidPadding(t2))
@@ -495,8 +570,12 @@ namespace System.Buffers.Text
                         goto InvalidExit;
                     }
 
-                    bufferBytes[destIndex] = (byte)(i0 >> 16);
-                    bufferBytes[destIndex + 1] = (byte)(i0 >> 8);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        bufferBytes[destIndex] = (byte)(i0 >> 16);
+                        bufferBytes[destIndex + 1] = (byte)(i0 >> 8);
+                    }
                     destIndex += 2;
                 }
                 else
@@ -506,7 +585,11 @@ namespace System.Buffers.Text
                         goto InvalidExit;
                     }
 
-                    bufferBytes[destIndex] = (byte)(i0 >> 16);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        bufferBytes[destIndex] = (byte)(i0 >> 16);
+                    }
                     destIndex += 1;
                 }
 
@@ -522,7 +605,7 @@ namespace System.Buffers.Text
         }
 
         [SuppressReadyToRunCanonicalRooting]
-        internal static unsafe OperationStatus DecodeWithWhiteSpaceBlockwise<TBase64Decoder>(TBase64Decoder decoder, ReadOnlySpan<byte> source, Span<byte> bytes, ref int bytesConsumed, ref int bytesWritten, bool isFinalBlock = true)
+        internal static OperationStatus DecodeWithWhiteSpaceBlockwise<TBase64Decoder>(TBase64Decoder decoder, ReadOnlySpan<byte> source, Span<byte> bytes, ref int bytesConsumed, ref int bytesWritten, bool isFinalBlock = true)
             where TBase64Decoder : IBase64Decoder<byte>
         {
             const int BlockSize = 4;
@@ -628,7 +711,7 @@ namespace System.Buffers.Text
         }
 
         [SuppressReadyToRunCanonicalRooting]
-        internal static unsafe OperationStatus DecodeWithWhiteSpaceBlockwise<TBase64Decoder>(TBase64Decoder decoder, ReadOnlySpan<ushort> source, Span<byte> bytes, ref int bytesConsumed, ref int bytesWritten, bool isFinalBlock = true)
+        internal static OperationStatus DecodeWithWhiteSpaceBlockwise<TBase64Decoder>(TBase64Decoder decoder, ReadOnlySpan<ushort> source, Span<byte> bytes, ref int bytesConsumed, ref int bytesWritten, bool isFinalBlock = true)
             where TBase64Decoder : IBase64Decoder<ushort>
         {
             const int BlockSize = 4;
@@ -773,7 +856,7 @@ namespace System.Buffers.Text
         }
 
         [SuppressReadyToRunCanonicalRooting]
-        private static unsafe OperationStatus DecodeWithWhiteSpaceFromUtf8InPlace<TBase64Decoder>(TBase64Decoder decoder, Span<byte> source, ref int destIndex, uint sourceIndex)
+        private static OperationStatus DecodeWithWhiteSpaceFromUtf8InPlace<TBase64Decoder>(TBase64Decoder decoder, Span<byte> source, ref int destIndex, uint sourceIndex)
             where TBase64Decoder : IBase64Decoder<byte>
         {
             int BlockSize = Math.Min(source.Length - (int)sourceIndex, 4);
@@ -885,9 +968,14 @@ namespace System.Buffers.Text
             // Vbmi was first introduced in CannonLake and is available from IceLake on.
             do
             {
-                if (!decoder.TryLoadVector512(src, srcStart, sourceLength, out Vector512<sbyte> str))
+                Vector512<sbyte> str;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    break;
+                    if (!decoder.TryLoadVector512(src, srcStart, sourceLength, out str))
+                    {
+                        break;
+                    }
                 }
 
                 // Step 1: Translate encoded Base64 input to their original indices
@@ -910,8 +998,12 @@ namespace System.Buffers.Text
                 // Step 3: Pack 48 bytes
                 str = Avx512Vbmi.PermuteVar64x8(multiAdd2.AsByte(), vbmiPackedLanesControl).AsSByte();
 
-                AssertWrite<Vector512<sbyte>>(dest, destStart, destLength);
-                str.Store((sbyte*)dest);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertWrite<Vector512<sbyte>>(dest, destStart, destLength);
+                    str.Store((sbyte*)dest);
+                }
                 src += 64;
                 dest += 48;
             }
@@ -974,9 +1066,14 @@ namespace System.Buffers.Text
             //while (remaining >= 45)
             do
             {
-                if (!decoder.TryLoadAvxVector256(src, srcStart, sourceLength, out Vector256<sbyte> str))
+                Vector256<sbyte> str;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    break;
+                    if (!decoder.TryLoadAvxVector256(src, srcStart, sourceLength, out str))
+                    {
+                        break;
+                    }
                 }
 
                 Vector256<sbyte> hiNibbles = ((str.AsInt32()) >>> 4).AsSByte() & maskSlashOrUnderscore;
@@ -1014,8 +1111,12 @@ namespace System.Buffers.Text
                 // Pack lanes
                 str = Avx2.PermuteVar8x32(output, packLanesControl).AsSByte();
 
-                AssertWrite<Vector256<sbyte>>(dest, destStart, destLength);
-                Avx.Store(dest, str.AsByte());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertWrite<Vector256<sbyte>>(dest, destStart, destLength);
+                    Avx.Store(dest, str.AsByte());
+                }
 
                 src += 32;
                 dest += 24;
@@ -1106,10 +1207,18 @@ namespace System.Buffers.Text
             do
             {
                 // Step 1: Load 64 bytes and de-interleave.
-                if (!decoder.TryLoadArmVector128x4(src, srcStart, sourceLength,
-                    out Vector128<byte> str1, out Vector128<byte> str2, out Vector128<byte> str3, out Vector128<byte> str4))
+                Vector128<byte> str1;
+                Vector128<byte> str2;
+                Vector128<byte> str3;
+                Vector128<byte> str4;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    break;
+                    if (!decoder.TryLoadArmVector128x4(src, srcStart, sourceLength,
+                        out str1, out str2, out str3, out str4))
+                    {
+                        break;
+                    }
                 }
 
                 // Step 2: Map each valid input to its Base64 value.
@@ -1177,8 +1286,12 @@ namespace System.Buffers.Text
                 Vector128<byte> res3 = ((str3 << 6) | str4);
 
                 // Step 6: Interleave and store decoded results.
-                AssertWrite(dest, destStart, destLength, 48);
-                AdvSimd.Arm64.StoreVectorAndZip(dest, (res1, res2, res3));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertWrite(dest, destStart, destLength, 48);
+                    AdvSimd.Arm64.StoreVectorAndZip(dest, (res1, res2, res3));
+                }
 
                 src += 64;
                 dest += 48;
@@ -1289,9 +1402,14 @@ namespace System.Buffers.Text
             //while (remaining >= 24)
             do
             {
-                if (!decoder.TryLoadVector128(src, srcStart, sourceLength, out Vector128<byte> str))
+                Vector128<byte> str;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    break;
+                    if (!decoder.TryLoadVector128(src, srcStart, sourceLength, out str))
+                    {
+                        break;
+                    }
                 }
 
                 // lookup
@@ -1375,8 +1493,12 @@ namespace System.Buffers.Text
                 // HHHHhhhh GGGGGGgg FFffffff EEEEeeee
                 // DDDDDDdd CCcccccc BBBBbbbb AAAAAAaa
 
-                AssertWrite<Vector128<sbyte>>(dest, destStart, destLength);
-                str.Store(dest);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertWrite<Vector128<sbyte>>(dest, destStart, destLength);
+                    str.Store(dest);
+                }
 
                 src += 16;
                 dest += 12;
@@ -1391,9 +1513,13 @@ namespace System.Buffers.Text
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static unsafe void WriteThreeLowOrderBytes(byte* destination, int value)
         {
-            destination[0] = (byte)(value >> 16);
-            destination[1] = (byte)(value >> 8);
-            destination[2] = (byte)value;
+            // SAFETY: To be audited
+            unsafe
+            {
+                destination[0] = (byte)(value >> 16);
+                destination[1] = (byte)(value >> 8);
+                destination[2] = (byte)value;
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1569,8 +1695,12 @@ namespace System.Buffers.Text
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public unsafe bool TryLoadVector512(byte* src, byte* srcStart, int sourceLength, out Vector512<sbyte> str)
             {
-                AssertRead<Vector512<sbyte>>(src, srcStart, sourceLength);
-                str = Vector512.Load(src).AsSByte();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertRead<Vector512<sbyte>>(src, srcStart, sourceLength);
+                    str = Vector512.Load(src).AsSByte();
+                }
                 return true;
             }
 
@@ -1578,16 +1708,24 @@ namespace System.Buffers.Text
             [CompExactlyDependsOn(typeof(Avx2))]
             public unsafe bool TryLoadAvxVector256(byte* src, byte* srcStart, int sourceLength, out Vector256<sbyte> str)
             {
-                AssertRead<Vector256<sbyte>>(src, srcStart, sourceLength);
-                str = Avx.LoadVector256(src).AsSByte();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertRead<Vector256<sbyte>>(src, srcStart, sourceLength);
+                    str = Avx.LoadVector256(src).AsSByte();
+                }
                 return true;
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public unsafe bool TryLoadVector128(byte* src, byte* srcStart, int sourceLength, out Vector128<byte> str)
             {
-                AssertRead<Vector128<sbyte>>(src, srcStart, sourceLength);
-                str = Vector128.LoadUnsafe(ref *src);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertRead<Vector128<sbyte>>(src, srcStart, sourceLength);
+                    str = Vector128.LoadUnsafe(ref *src);
+                }
                 return true;
             }
 
@@ -1596,8 +1734,12 @@ namespace System.Buffers.Text
             public unsafe bool TryLoadArmVector128x4(byte* src, byte* srcStart, int sourceLength,
                 out Vector128<byte> str1, out Vector128<byte> str2, out Vector128<byte> str3, out Vector128<byte> str4)
             {
-                AssertRead<Vector128<byte>>(src, srcStart, sourceLength);
-                (str1, str2, str3, str4) = AdvSimd.Arm64.Load4xVector128AndUnzip(src);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertRead<Vector128<byte>>(src, srcStart, sourceLength);
+                    (str1, str2, str3, str4) = AdvSimd.Arm64.Load4xVector128AndUnzip(src);
+                }
 
                 return true;
             }
@@ -1607,10 +1749,18 @@ namespace System.Buffers.Text
             public unsafe int DecodeFourElements(byte* source, ref sbyte decodingMap)
             {
                 // The 'source' span expected to have at least 4 elements, and the 'decodingMap' consists 256 sbytes
-                uint t0 = source[0];
-                uint t1 = source[1];
-                uint t2 = source[2];
-                uint t3 = source[3];
+                uint t0;
+                uint t1;
+                uint t2;
+                uint t3;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    t0 = source[0];
+                    t1 = source[1];
+                    t2 = source[2];
+                    t3 = source[3];
+                }
 
                 int i0 = Unsafe.Add(ref decodingMap, (int)t0);
                 int i1 = Unsafe.Add(ref decodingMap, (int)t1);
@@ -1638,19 +1788,31 @@ namespace System.Buffers.Text
                 switch (remaining)
                 {
                     case 2:
-                        t0 = srcEnd[-2];
-                        t1 = srcEnd[-1];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            t0 = srcEnd[-2];
+                            t1 = srcEnd[-1];
+                        }
                         break;
                     case 3:
-                        t0 = srcEnd[-3];
-                        t1 = srcEnd[-2];
-                        t2 = srcEnd[-1];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            t0 = srcEnd[-3];
+                            t1 = srcEnd[-2];
+                            t2 = srcEnd[-1];
+                        }
                         break;
                     case 4:
-                        t0 = srcEnd[-4];
-                        t1 = srcEnd[-3];
-                        t2 = srcEnd[-2];
-                        t3 = srcEnd[-1];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            t0 = srcEnd[-4];
+                            t1 = srcEnd[-3];
+                            t2 = srcEnd[-2];
+                            t3 = srcEnd[-1];
+                        }
                         break;
                     default:
                         return -1;
@@ -1740,9 +1902,15 @@ namespace System.Buffers.Text
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public unsafe bool TryLoadVector512(ushort* src, ushort* srcStart, int sourceLength, out Vector512<sbyte> str)
             {
-                AssertRead<Vector512<ushort>>(src, srcStart, sourceLength);
-                Vector512<ushort> utf16VectorLower = Vector512.Load(src);
-                Vector512<ushort> utf16VectorUpper = Vector512.Load(src + 32);
+                Vector512<ushort> utf16VectorLower;
+                Vector512<ushort> utf16VectorUpper;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertRead<Vector512<ushort>>(src, srcStart, sourceLength);
+                    utf16VectorLower = Vector512.Load(src);
+                    utf16VectorUpper = Vector512.Load(src + 32);
+                }
                 if (Ascii.VectorContainsNonAsciiChar(utf16VectorLower | utf16VectorUpper))
                 {
                     str = default;
@@ -1757,9 +1925,15 @@ namespace System.Buffers.Text
             [CompExactlyDependsOn(typeof(Avx2))]
             public unsafe bool TryLoadAvxVector256(ushort* src, ushort* srcStart, int sourceLength, out Vector256<sbyte> str)
             {
-                AssertRead<Vector256<sbyte>>(src, srcStart, sourceLength);
-                Vector256<ushort> utf16VectorLower = Avx.LoadVector256(src);
-                Vector256<ushort> utf16VectorUpper = Avx.LoadVector256(src + 16);
+                Vector256<ushort> utf16VectorLower;
+                Vector256<ushort> utf16VectorUpper;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertRead<Vector256<sbyte>>(src, srcStart, sourceLength);
+                    utf16VectorLower = Avx.LoadVector256(src);
+                    utf16VectorUpper = Avx.LoadVector256(src + 16);
+                }
 
                 if (Ascii.VectorContainsNonAsciiChar(utf16VectorLower | utf16VectorUpper))
                 {
@@ -1774,9 +1948,15 @@ namespace System.Buffers.Text
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public unsafe bool TryLoadVector128(ushort* src, ushort* srcStart, int sourceLength, out Vector128<byte> str)
             {
-                AssertRead<Vector128<sbyte>>(src, srcStart, sourceLength);
-                Vector128<ushort> utf16VectorLower = Vector128.LoadUnsafe(ref *src);
-                Vector128<ushort> utf16VectorUpper = Vector128.LoadUnsafe(ref *src, 8);
+                Vector128<ushort> utf16VectorLower;
+                Vector128<ushort> utf16VectorUpper;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertRead<Vector128<sbyte>>(src, srcStart, sourceLength);
+                    utf16VectorLower = Vector128.LoadUnsafe(ref *src);
+                    utf16VectorUpper = Vector128.LoadUnsafe(ref *src, 8);
+                }
                 if (Ascii.VectorContainsNonAsciiChar(utf16VectorLower | utf16VectorUpper))
                 {
                     str = default;
@@ -1792,9 +1972,21 @@ namespace System.Buffers.Text
             public unsafe bool TryLoadArmVector128x4(ushort* src, ushort* srcStart, int sourceLength,
                 out Vector128<byte> str1, out Vector128<byte> str2, out Vector128<byte> str3, out Vector128<byte> str4)
             {
-                AssertRead<Vector128<sbyte>>(src, srcStart, sourceLength);
-                var (s11, s12, s21, s22) = AdvSimd.Arm64.Load4xVector128AndUnzip(src);
-                var (s31, s32, s41, s42) = AdvSimd.Arm64.Load4xVector128AndUnzip(src + 32);
+                Vector128<ushort> s11;
+                Vector128<ushort> s12;
+                Vector128<ushort> s21;
+                Vector128<ushort> s22;
+                Vector128<ushort> s31;
+                Vector128<ushort> s32;
+                Vector128<ushort> s41;
+                Vector128<ushort> s42;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssertRead<Vector128<sbyte>>(src, srcStart, sourceLength);
+                    (s11, s12, s21, s22) = AdvSimd.Arm64.Load4xVector128AndUnzip(src);
+                    (s31, s32, s41, s42) = AdvSimd.Arm64.Load4xVector128AndUnzip(src + 32);
+                }
 
                 if (Ascii.VectorContainsNonAsciiChar(s11 | s12 | s21 | s22 | s31 | s32 | s41 | s42))
                 {
@@ -1815,10 +2007,18 @@ namespace System.Buffers.Text
             public unsafe int DecodeFourElements(ushort* source, ref sbyte decodingMap)
             {
                 // The 'source' span expected to have at least 4 elements, and the 'decodingMap' consists 256 sbytes
-                uint t0 = source[0];
-                uint t1 = source[1];
-                uint t2 = source[2];
-                uint t3 = source[3];
+                uint t0;
+                uint t1;
+                uint t2;
+                uint t3;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    t0 = source[0];
+                    t1 = source[1];
+                    t2 = source[2];
+                    t3 = source[3];
+                }
 
                 if (((t0 | t1 | t2 | t3) & 0xffffff00) != 0)
                 {
@@ -1851,19 +2051,31 @@ namespace System.Buffers.Text
                 switch (remaining)
                 {
                     case 2:
-                        t0 = srcEnd[-2];
-                        t1 = srcEnd[-1];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            t0 = srcEnd[-2];
+                            t1 = srcEnd[-1];
+                        }
                         break;
                     case 3:
-                        t0 = srcEnd[-3];
-                        t1 = srcEnd[-2];
-                        t2 = srcEnd[-1];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            t0 = srcEnd[-3];
+                            t1 = srcEnd[-2];
+                            t2 = srcEnd[-1];
+                        }
                         break;
                     case 4:
-                        t0 = srcEnd[-4];
-                        t1 = srcEnd[-3];
-                        t2 = srcEnd[-2];
-                        t3 = srcEnd[-1];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            t0 = srcEnd[-4];
+                            t1 = srcEnd[-3];
+                            t2 = srcEnd[-2];
+                            t3 = srcEnd[-1];
+                        }
                         break;
                     default:
                         return -1;

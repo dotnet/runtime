@@ -80,7 +80,11 @@ namespace System.Resources
                 "the user to only get one error.")]
             void InitializeBinaryFormatter()
             {
-                _binaryFormatter = CreateBinaryFormatter();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _binaryFormatter = CreateBinaryFormatter();
+                }
             }
 
             [UnconditionalSuppressMessage("AotAnalysis", "IL3050:RequiresDynamicCode",
@@ -95,7 +99,14 @@ namespace System.Resources
                 Justification = "InitializeBinaryFormatter will get trimmed out when AllowCustomResourceTypes is set to false. " +
                 "When set to true, we will already throw a warning for this feature switch, so we suppress this one in order for" +
                 "the user to only get one error.")]
-            object DeserializeLocal(Stream stream) => Deserialize(_binaryFormatter, stream);
+            object DeserializeLocal(Stream stream)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Deserialize(_binaryFormatter, stream);
+                }
+            }
         }
 
         [FeatureSwitchDefinition("System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization")]
@@ -105,13 +116,13 @@ namespace System.Resources
 
         [RequiresUnreferencedCode("BinaryFormatter serialization is not trim compatible because the type of objects being processed cannot be statically discovered.")]
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "Deserialize")]
-        private static extern object Deserialize(
+        private static extern unsafe object Deserialize(
             [UnsafeAccessorType(BinaryFormatterTypeName)] object formatter,
             Stream serializationStream);
 
         [UnsafeAccessor(UnsafeAccessorKind.Constructor)]
         [return: UnsafeAccessorType(BinaryFormatterTypeName)]
-        private static extern object CreateBinaryFormatter();
+        private static extern unsafe object CreateBinaryFormatter();
 
         private static bool ValidateReaderType(string readerType)
         {

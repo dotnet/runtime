@@ -51,7 +51,7 @@ namespace Internal.Runtime.CompilerServices
 
         private static LowLevelDictionary<GenericMethodDescriptorInfo, IntPtr> s_genericFunctionPointerDictionary = new LowLevelDictionary<GenericMethodDescriptorInfo, IntPtr>();
 
-        public static unsafe IntPtr GetGenericMethodFunctionPointer(IntPtr canonFunctionPointer, IntPtr instantiationArgument)
+        public static IntPtr GetGenericMethodFunctionPointer(IntPtr canonFunctionPointer, IntPtr instantiationArgument)
         {
             Debug.Assert(canonFunctionPointer != IntPtr.Zero);
 
@@ -68,24 +68,32 @@ namespace Internal.Runtime.CompilerServices
 
                 if (!s_genericFunctionPointerDictionary.TryGetValue(key, out IntPtr descriptor))
                 {
-                    descriptor = (IntPtr)NativeMemory.Alloc((uint)sizeof(GenericMethodDescriptor));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        descriptor = (IntPtr)NativeMemory.Alloc((uint)sizeof(GenericMethodDescriptor));
 
-                    *(GenericMethodDescriptor*)descriptor =
-                        new GenericMethodDescriptor(canonFunctionPointer, instantiationArgument);
+                        *(GenericMethodDescriptor*)descriptor =
+                            new GenericMethodDescriptor(canonFunctionPointer, instantiationArgument);
+                    }
 
                     s_genericFunctionPointerDictionary.LookupOrAdd(key, descriptor);
                 }
 
                 GenericMethodDescriptor* genericFunctionPointer = (GenericMethodDescriptor*)descriptor;
 
-                Debug.Assert(canonFunctionPointer == genericFunctionPointer->MethodFunctionPointer);
-                Debug.Assert(instantiationArgument == genericFunctionPointer->InstantiationArgument);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(canonFunctionPointer == genericFunctionPointer->MethodFunctionPointer);
+                    Debug.Assert(instantiationArgument == genericFunctionPointer->InstantiationArgument);
+                }
 
                 return (IntPtr)((byte*)genericFunctionPointer + FatFunctionPointerOffset);
             }
         }
 
-        public static unsafe bool IsGenericMethodPointer(IntPtr functionPointer)
+        public static bool IsGenericMethodPointer(IntPtr functionPointer)
         {
             // Check the low bit to find out what kind of function pointer we have here.
             if ((functionPointer & FatFunctionPointerOffset) == FatFunctionPointerOffset)
@@ -101,7 +109,7 @@ namespace Internal.Runtime.CompilerServices
             return (GenericMethodDescriptor*)((byte*)functionPointer - FatFunctionPointerOffset);
         }
 
-        public static unsafe bool Compare(IntPtr functionPointerA, IntPtr functionPointerB)
+        public static bool Compare(IntPtr functionPointerA, IntPtr functionPointerB)
         {
             if (!IsGenericMethodPointer(functionPointerA))
             {
@@ -113,26 +121,44 @@ namespace Internal.Runtime.CompilerServices
                 return false;
             }
 
-            GenericMethodDescriptor* pointerDefA = ConvertToGenericDescriptor(functionPointerA);
-            GenericMethodDescriptor* pointerDefB = ConvertToGenericDescriptor(functionPointerB);
-
-            if (pointerDefA->InstantiationArgument != pointerDefB->InstantiationArgument)
+            GenericMethodDescriptor* pointerDefA;
+            GenericMethodDescriptor* pointerDefB;
+            // SAFETY: To be audited
+            unsafe
             {
-                return false;
+                pointerDefA = ConvertToGenericDescriptor(functionPointerA);
+                pointerDefB = ConvertToGenericDescriptor(functionPointerB);
             }
 
-            return pointerDefA->MethodFunctionPointer == pointerDefB->MethodFunctionPointer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (pointerDefA->InstantiationArgument != pointerDefB->InstantiationArgument)
+                {
+                    return false;
+                }
+            }
+
+            // SAFETY: To be audited
+            unsafe
+            {
+                return pointerDefA->MethodFunctionPointer == pointerDefB->MethodFunctionPointer;
+            }
         }
 
-        public static unsafe int GetHashCode(IntPtr functionPointer)
+        public static int GetHashCode(IntPtr functionPointer)
         {
             if (!IsGenericMethodPointer(functionPointer))
             {
                 return functionPointer.GetHashCode();
             }
 
-            GenericMethodDescriptor* pointerDef = ConvertToGenericDescriptor(functionPointer);
-            return pointerDef->GetHashCode();
+            // SAFETY: To be audited
+            unsafe
+            {
+                GenericMethodDescriptor* pointerDef = ConvertToGenericDescriptor(functionPointer);
+                return pointerDef->GetHashCode();
+            }
         }
     }
 }

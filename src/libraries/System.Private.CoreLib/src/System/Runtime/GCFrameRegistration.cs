@@ -8,22 +8,26 @@ using System.Runtime.InteropServices;
 namespace System.Runtime
 {
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe struct GCFrameRegistration
+    internal struct GCFrameRegistration
     {
         private nuint _reserved1;
         private nuint _reserved2;
-        private void** _pObjRefs;
+        private unsafe void** _pObjRefs;
         private uint _numObjRefs;
         private int _maybeInterior;
 #if FEATURE_INTERPRETER
         private nuint _osStackLocation;
 #endif
 
-        public GCFrameRegistration(void** allocation, uint elemCount, bool areByRefs = true)
+        public unsafe GCFrameRegistration(void** allocation, uint elemCount, bool areByRefs = true)
         {
             _reserved1 = 0;
             _reserved2 = 0;
-            _pObjRefs = allocation;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _pObjRefs = allocation;
+            }
             _numObjRefs = elemCount;
             _maybeInterior = areByRefs ? 1 : 0;
 #if FEATURE_INTERPRETER
@@ -32,9 +36,9 @@ namespace System.Runtime
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern void RegisterForGCReporting(GCFrameRegistration* pRegistration);
+        internal static unsafe extern void RegisterForGCReporting(GCFrameRegistration* pRegistration);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern void UnregisterForGCReporting(GCFrameRegistration* pRegistration);
+        internal static unsafe extern void UnregisterForGCReporting(GCFrameRegistration* pRegistration);
     }
 }

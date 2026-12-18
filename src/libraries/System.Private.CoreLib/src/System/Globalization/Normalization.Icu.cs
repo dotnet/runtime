@@ -10,7 +10,7 @@ namespace System.Globalization
 {
     internal static partial class Normalization
     {
-        private static unsafe bool IcuIsNormalized(ReadOnlySpan<char> source, NormalizationForm normalizationForm)
+        private static bool IcuIsNormalized(ReadOnlySpan<char> source, NormalizationForm normalizationForm)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(!GlobalizationMode.UseNls);
@@ -27,12 +27,20 @@ namespace System.Globalization
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
                 if (GlobalizationMode.Hybrid)
                 {
-                    ret = Interop.Globalization.IsNormalizedNative(normalizationForm, pInput, source.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ret = Interop.Globalization.IsNormalizedNative(normalizationForm, pInput, source.Length);
+                    }
                 }
                 else
 #endif
                 {
-                    ret = Interop.Globalization.IsNormalized(normalizationForm, pInput, source.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ret = Interop.Globalization.IsNormalized(normalizationForm, pInput, source.Length);
+                    }
                 }
             }
 
@@ -44,7 +52,7 @@ namespace System.Globalization
             return ret == 1;
         }
 
-        private static unsafe string IcuNormalize(string strInput, NormalizationForm normalizationForm)
+        private static string IcuNormalize(string strInput, NormalizationForm normalizationForm)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(!GlobalizationMode.UseNls);
@@ -70,12 +78,20 @@ namespace System.Globalization
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
                         if (GlobalizationMode.Hybrid)
                         {
-                            realLen = Interop.Globalization.NormalizeStringNative(normalizationForm, pInput, strInput.Length, pDest, buffer.Length);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                realLen = Interop.Globalization.NormalizeStringNative(normalizationForm, pInput, strInput.Length, pDest, buffer.Length);
+                            }
                         }
                         else
 #endif
                         {
-                            realLen = Interop.Globalization.NormalizeString(normalizationForm, pInput, strInput.Length, pDest, buffer.Length);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                realLen = Interop.Globalization.NormalizeString(normalizationForm, pInput, strInput.Length, pDest, buffer.Length);
+                            }
                         }
                     }
 
@@ -119,7 +135,7 @@ namespace System.Globalization
             }
         }
 
-        private static unsafe bool IcuTryNormalize(ReadOnlySpan<char> source, Span<char> destination, out int charsWritten, NormalizationForm normalizationForm = NormalizationForm.FormC)
+        private static bool IcuTryNormalize(ReadOnlySpan<char> source, Span<char> destination, out int charsWritten, NormalizationForm normalizationForm = NormalizationForm.FormC)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(!GlobalizationMode.UseNls);
@@ -141,12 +157,20 @@ namespace System.Globalization
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
                 if (GlobalizationMode.Hybrid)
                 {
-                    realLen = Interop.Globalization.NormalizeStringNative(normalizationForm, pInput, source.Length, pDest, destination.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        realLen = Interop.Globalization.NormalizeStringNative(normalizationForm, pInput, source.Length, pDest, destination.Length);
+                    }
                 }
                 else
 #endif
                 {
-                    realLen = Interop.Globalization.NormalizeString(normalizationForm, pInput, source.Length, pDest, destination.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        realLen = Interop.Globalization.NormalizeString(normalizationForm, pInput, source.Length, pDest, destination.Length);
+                    }
                 }
             }
 
@@ -165,7 +189,7 @@ namespace System.Globalization
             return false;
         }
 
-        private static unsafe int IcuGetNormalizedLength(ReadOnlySpan<char> source, NormalizationForm normalizationForm)
+        private static int IcuGetNormalizedLength(ReadOnlySpan<char> source, NormalizationForm normalizationForm)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(!GlobalizationMode.UseNls);
@@ -180,12 +204,20 @@ namespace System.Globalization
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
                 if (GlobalizationMode.Hybrid)
                 {
-                    realLen = Interop.Globalization.NormalizeStringNative(normalizationForm, pInput, source.Length, null, 0);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        realLen = Interop.Globalization.NormalizeStringNative(normalizationForm, pInput, source.Length, null, 0);
+                    }
                 }
                 else
 #endif
                 {
-                    realLen = Interop.Globalization.NormalizeString(normalizationForm, pInput, source.Length, null, 0);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        realLen = Interop.Globalization.NormalizeString(normalizationForm, pInput, source.Length, null, 0);
+                    }
                 }
             }
 

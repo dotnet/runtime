@@ -34,7 +34,11 @@ namespace System.Text
                 m_ChunkChars = new char[GetReplaceBufferCapacity(newLength)];
             }
 
-            new Span<char>(newBuffer, newLength).CopyTo(m_ChunkChars);
+            // SAFETY: To be audited
+            unsafe
+            {
+                new Span<char>(newBuffer, newLength).CopyTo(m_ChunkChars);
+            }
             m_ChunkLength = newLength;
             m_ChunkPrevious = null;
             m_ChunkOffset = 0;
@@ -82,15 +86,23 @@ namespace System.Text
                 // platforms default to replacing invalid characters with the Unicode replacement
                 // character U+FFFD.
 #if TARGET_WINDOWS
-                convertedChars = Interop.Kernel32.MultiByteToWideChar(
-                    Interop.Kernel32.CP_ACP,
-                    Interop.Kernel32.MB_PRECOMPOSED,
-                    (byte*)newBuffer,
-                    newLength,
-                    pChunkChars,
-                    newLength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    convertedChars = Interop.Kernel32.MultiByteToWideChar(
+                        Interop.Kernel32.CP_ACP,
+                        Interop.Kernel32.MB_PRECOMPOSED,
+                        (byte*)newBuffer,
+                        newLength,
+                        pChunkChars,
+                        newLength);
+                }
 #else
-                convertedChars = Encoding.UTF8.GetChars((byte*)newBuffer, newLength, pChunkChars, newLength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    convertedChars = Encoding.UTF8.GetChars((byte*)newBuffer, newLength, pChunkChars, newLength);
+                }
 #endif
             }
 
@@ -104,7 +116,13 @@ namespace System.Text
         /// </summary>
         /// <param name="dest">The destination buffer.</param>
         /// <param name="charLen">The number of chars in the destination buffer.</param>
-        internal unsafe void InternalCopy(IntPtr dest, int charLen) =>
-            CopyTo(0, new Span<char>((char*)dest, charLen), charLen);
+        internal void InternalCopy(IntPtr dest, int charLen)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                CopyTo(0, new Span<char>((char*)dest, charLen), charLen);
+            }
+        }
     }
 }

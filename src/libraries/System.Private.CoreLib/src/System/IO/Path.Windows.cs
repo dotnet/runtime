@@ -8,9 +8,9 @@ using System.Text;
 
 namespace System.IO
 {
-    public static unsafe partial class Path
+    public static partial class Path
     {
-        private static volatile delegate* unmanaged<int, char*, uint> s_GetTempPathWFunc;
+        private static volatile unsafe delegate* unmanaged<int, char*, uint> s_GetTempPathWFunc;
 
         public static char[] GetInvalidFileNameChars() =>
         [
@@ -143,7 +143,7 @@ namespace System.IO
             return PathHelper.Normalize(path);
         }
 
-        public static unsafe string GetTempPath()
+        public static string GetTempPath()
         {
             var builder = new ValueStringBuilder(stackalloc char[PathInternal.MaxShortPath]);
 
@@ -154,9 +154,14 @@ namespace System.IO
             return path;
         }
 
-        private static delegate* unmanaged<int, char*, uint> GetGetTempPathWFunc()
+        private static unsafe delegate* unmanaged<int, char*, uint> GetGetTempPathWFunc()
         {
-            IntPtr kernel32 = Interop.Kernel32.LoadLibraryEx(Interop.Libraries.Kernel32, 0, Interop.Kernel32.LOAD_LIBRARY_SEARCH_SYSTEM32);
+            IntPtr kernel32;
+            // SAFETY: To be audited
+            unsafe
+            {
+                kernel32 = Interop.Kernel32.LoadLibraryEx(Interop.Libraries.Kernel32, 0, Interop.Kernel32.LOAD_LIBRARY_SEARCH_SYSTEM32);
+            }
 
             if (!NativeLibrary.TryGetExport(kernel32, "GetTempPath2W", out IntPtr func))
             {
@@ -182,11 +187,20 @@ namespace System.IO
 
             static uint GetTempPathW(int bufferLen, ref char buffer)
             {
-                delegate* unmanaged<int, char*, uint> func = s_GetTempPathWFunc;
+                delegate* unmanaged<int, char*, uint> func;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    func = s_GetTempPathWFunc;
+                }
 #pragma warning disable IDE0074 // Use compound assignment
                 if (func == null)
                 {
-                    func = s_GetTempPathWFunc = GetGetTempPathWFunc();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        func = s_GetTempPathWFunc = GetGetTempPathWFunc();
+                    }
                 }
 #pragma warning restore IDE0074
 
@@ -195,7 +209,11 @@ namespace System.IO
                 fixed (char* ptr = &buffer)
                 {
                     Marshal.SetLastSystemError(0);
-                    retVal = func(bufferLen, ptr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        retVal = func(bufferLen, ptr);
+                    }
                     lastError = Marshal.GetLastSystemError();
                 }
 
@@ -206,7 +224,7 @@ namespace System.IO
 
         // Returns a unique temporary file name, and creates a 0-byte file by that
         // name on disk.
-        public static unsafe string GetTempFileName()
+        public static string GetTempFileName()
         {
             // Avoid GetTempFileNameW because it is limited to 0xFFFF possibilities, which both
             // means that it may have to make many attempts to create the file before
@@ -231,12 +249,20 @@ namespace System.IO
             int i = 0;
             while (true)
             {
-                Interop.GetRandomBytes(bytes, KeyLength);  // 4 bytes = more than 6 x 5 bits
 
-                byte b0 = bytes[0];
-                byte b1 = bytes[1];
-                byte b2 = bytes[2];
-                byte b3 = bytes[3];
+                byte b0;
+                byte b1;
+                byte b2;
+                byte b3;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.GetRandomBytes(bytes, KeyLength);  // 4 bytes = more than 6 x 5 bits
+                    b0 = bytes[0];
+                    b1 = bytes[1];
+                    b2 = bytes[2];
+                    b3 = bytes[3];
+                }
 
                 span[3] = (char)Base32Char[b0 & 0b0001_1111];
                 span[4] = (char)Base32Char[b1 & 0b0001_1111];

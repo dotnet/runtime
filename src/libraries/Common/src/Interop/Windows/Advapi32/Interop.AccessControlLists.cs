@@ -11,7 +11,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool InitializeAcl(nint pAcl, int nAclLength, int dwAclRevision);
+        internal static unsafe partial bool InitializeAcl(nint pAcl, int nAclLength, int dwAclRevision);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32, EntryPoint = "SetEntriesInAclW", SetLastError = true)]
@@ -29,7 +29,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool AddMandatoryAce(
+        internal static unsafe partial bool AddMandatoryAce(
             nint pAcl,
             int dwAceRevision,
             int AceFlags,

@@ -16,7 +16,7 @@ namespace System.Globalization
             _sortHandle = NlsGetSortHandle(_sortName);
         }
 
-        internal static unsafe IntPtr NlsGetSortHandle(string cultureName)
+        internal static IntPtr NlsGetSortHandle(string cultureName)
         {
             if (GlobalizationMode.Invariant)
             {
@@ -24,7 +24,12 @@ namespace System.Globalization
             }
 
             IntPtr handle;
-            int ret = Interop.Kernel32.LCMapStringEx(cultureName, Interop.Kernel32.LCMAP_SORTHANDLE, null, 0, &handle, IntPtr.Size, null, null, IntPtr.Zero);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = Interop.Kernel32.LCMapStringEx(cultureName, Interop.Kernel32.LCMAP_SORTHANDLE, null, 0, &handle, IntPtr.Size, null, null, IntPtr.Zero);
+            }
             if (ret > 0)
             {
                 // Even if we can get the sort handle, it is not guaranteed to work when Windows compatibility shim is applied
@@ -32,7 +37,11 @@ namespace System.Globalization
                 // otherwise the whole framework app will not start.
                 int hashValue = 0;
                 char a = 'a';
-                ret = Interop.Kernel32.LCMapStringEx(null, Interop.Kernel32.LCMAP_HASH, &a, 1, &hashValue, sizeof(int), null, null, handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ret = Interop.Kernel32.LCMapStringEx(null, Interop.Kernel32.LCMAP_HASH, &a, 1, &hashValue, sizeof(int), null, null, handle);
+                }
                 if (ret > 1)
                 {
                     return handle;
@@ -42,7 +51,7 @@ namespace System.Globalization
             return IntPtr.Zero;
         }
 
-        private static unsafe int FindStringOrdinal(
+        private static int FindStringOrdinal(
             uint dwFindStringOrdinalFlags,
             ReadOnlySpan<char> source,
             ReadOnlySpan<char> value,
@@ -58,13 +67,18 @@ namespace System.Globalization
                 Debug.Assert(pSource != null);
                 Debug.Assert(pValue != null);
 
-                int ret = Interop.Kernel32.FindStringOrdinal(
-                            dwFindStringOrdinalFlags,
-                            pSource,
-                            source.Length,
-                            pValue,
-                            value.Length,
-                            bIgnoreCase ? Interop.BOOL.TRUE : Interop.BOOL.FALSE);
+                int ret;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ret = Interop.Kernel32.FindStringOrdinal(
+                                dwFindStringOrdinalFlags,
+                                pSource,
+                                source.Length,
+                                pValue,
+                                value.Length,
+                                bIgnoreCase ? Interop.BOOL.TRUE : Interop.BOOL.FALSE);
+                }
 
                 Debug.Assert(ret >= -1 && ret <= source.Length);
 
@@ -104,7 +118,7 @@ namespace System.Globalization
             return result;
         }
 
-        private unsafe int NlsGetHashCodeOfString(ReadOnlySpan<char> source, CompareOptions options)
+        private int NlsGetHashCodeOfString(ReadOnlySpan<char> source, CompareOptions options)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(GlobalizationMode.UseNls);
@@ -125,11 +139,16 @@ namespace System.Globalization
 
             fixed (char* pSource = &MemoryMarshal.GetReference(source))
             {
-                int sortKeyLength = Interop.Kernel32.LCMapStringEx(_sortHandle != IntPtr.Zero ? null : _sortName,
-                                                  flags,
-                                                  pSource, sourceLength /* in chars */,
-                                                  null, 0,
-                                                  null, null, _sortHandle);
+                int sortKeyLength;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    sortKeyLength = Interop.Kernel32.LCMapStringEx(_sortHandle != IntPtr.Zero ? null : _sortName,
+                                                      flags,
+                                                      pSource, sourceLength /* in chars */,
+                                                      null, 0,
+                                                      null, null, _sortHandle);
+                }
                 if (sortKeyLength == 0)
                 {
                     throw new ArgumentException(SR.Arg_ExternalException);
@@ -147,13 +166,17 @@ namespace System.Globalization
 
                 fixed (byte* pSortKey = &MemoryMarshal.GetReference(span))
                 {
-                    if (Interop.Kernel32.LCMapStringEx(_sortHandle != IntPtr.Zero ? null : _sortName,
-                                                      flags,
-                                                      pSource, sourceLength /* in chars */,
-                                                      pSortKey, sortKeyLength,
-                                                      null, null, _sortHandle) != sortKeyLength)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw new ArgumentException(SR.Arg_ExternalException);
+                        if (Interop.Kernel32.LCMapStringEx(_sortHandle != IntPtr.Zero ? null : _sortName,
+                                                          flags,
+                                                          pSource, sourceLength /* in chars */,
+                                                          pSortKey, sortKeyLength,
+                                                          null, null, _sortHandle) != sortKeyLength)
+                        {
+                            throw new ArgumentException(SR.Arg_ExternalException);
+                        }
                     }
                 }
 
@@ -169,7 +192,7 @@ namespace System.Globalization
             }
         }
 
-        internal static unsafe int NlsCompareStringOrdinalIgnoreCase(ref char string1, int count1, ref char string2, int count2)
+        internal static int NlsCompareStringOrdinalIgnoreCase(ref char string1, int count1, ref char string2, int count2)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(GlobalizationMode.UseNls);
@@ -184,7 +207,12 @@ namespace System.Globalization
                 Debug.Assert(char2 != null);
 
                 // Use the OS to compare and then convert the result to expected value by subtracting 2
-                int result = Interop.Kernel32.CompareStringOrdinal(char1, count1, char2, count2, bIgnoreCase: true);
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Kernel32.CompareStringOrdinal(char1, count1, char2, count2, bIgnoreCase: true);
+                }
                 if (result == 0)
                 {
                     throw new ArgumentException(SR.Arg_ExternalException);
@@ -193,7 +221,7 @@ namespace System.Globalization
             }
         }
 
-        private unsafe int NlsCompareString(ReadOnlySpan<char> string1, ReadOnlySpan<char> string2, CompareOptions options)
+        private int NlsCompareString(ReadOnlySpan<char> string1, ReadOnlySpan<char> string2, CompareOptions options)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(GlobalizationMode.UseNls);
@@ -219,19 +247,24 @@ namespace System.Globalization
             fixed (char* pString1 = &MemoryMarshal.GetReference(string1))
             fixed (char* pString2 = &MemoryMarshal.GetReference(string2))
             {
-                Debug.Assert(*pString1 >= 0); // assert that we can always dereference this
-                Debug.Assert(*pString2 >= 0); // assert that we can always dereference this
 
-                int result = Interop.Kernel32.CompareStringEx(
-                                    pLocaleName,
-                                    (uint)GetNativeCompareFlags(options),
-                                    pString1,
-                                    string1.Length,
-                                    pString2,
-                                    string2.Length,
-                                    null,
-                                    null,
-                                    _sortHandle);
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(*pString1 >= 0); // assert that we can always dereference this
+                    Debug.Assert(*pString2 >= 0); // assert that we can always dereference this
+                    result = Interop.Kernel32.CompareStringEx(
+                                        pLocaleName,
+                                        (uint)GetNativeCompareFlags(options),
+                                        pString1,
+                                        string1.Length,
+                                        pString2,
+                                        string2.Length,
+                                        null,
+                                        null,
+                                        _sortHandle);
+                }
 
                 if (result == 0)
                 {
@@ -273,17 +306,22 @@ namespace System.Globalization
             {
                 Debug.Assert(pSource != null && pValue != null);
 
-                int result = Interop.Kernel32.FindNLSStringEx(
-                                    pLocaleName,
-                                    dwFindNLSStringFlags,
-                                    pSource,
-                                    lpStringSourceLength,
-                                    pValue,
-                                    lpStringValue.Length,
-                                    pcchFound,
-                                    null,
-                                    null,
-                                    _sortHandle);
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Kernel32.FindNLSStringEx(
+                                        pLocaleName,
+                                        dwFindNLSStringFlags,
+                                        pSource,
+                                        lpStringSourceLength,
+                                        pValue,
+                                        lpStringValue.Length,
+                                        pcchFound,
+                                        null,
+                                        null,
+                                        _sortHandle);
+                }
 
                 Debug.Assert(result >= -1 && result <= lpStringSource.Length);
 
@@ -302,7 +340,11 @@ namespace System.Globalization
             Debug.Assert(target.Length != 0);
 
             uint positionFlag = fromBeginning ? (uint)FIND_FROMSTART : FIND_FROMEND;
-            return FindString(positionFlag | (uint)GetNativeCompareFlags(options), source, target, matchLengthPtr);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return FindString(positionFlag | (uint)GetNativeCompareFlags(options), source, target, matchLengthPtr);
+            }
         }
 
         private unsafe bool NlsStartsWith(ReadOnlySpan<char> source, ReadOnlySpan<char> prefix, CompareOptions options, int* matchLengthPtr)
@@ -313,12 +355,21 @@ namespace System.Globalization
             Debug.Assert(!prefix.IsEmpty);
             Debug.Assert((options & (CompareOptions.Ordinal | CompareOptions.OrdinalIgnoreCase)) == 0);
 
-            int idx = FindString(FIND_STARTSWITH | (uint)GetNativeCompareFlags(options), source, prefix, matchLengthPtr);
+            int idx;
+            // SAFETY: To be audited
+            unsafe
+            {
+                idx = FindString(FIND_STARTSWITH | (uint)GetNativeCompareFlags(options), source, prefix, matchLengthPtr);
+            }
             if (idx >= 0)
             {
                 if (matchLengthPtr != null)
                 {
-                    *matchLengthPtr += idx; // account for chars we skipped at the front of the string
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *matchLengthPtr += idx; // account for chars we skipped at the front of the string
+                    }
                 }
                 return true;
             }
@@ -334,12 +385,21 @@ namespace System.Globalization
             Debug.Assert(!suffix.IsEmpty);
             Debug.Assert((options & (CompareOptions.Ordinal | CompareOptions.OrdinalIgnoreCase)) == 0);
 
-            int idx = FindString(FIND_ENDSWITH | (uint)GetNativeCompareFlags(options), source, suffix, pcchFound: null);
+            int idx;
+            // SAFETY: To be audited
+            unsafe
+            {
+                idx = FindString(FIND_ENDSWITH | (uint)GetNativeCompareFlags(options), source, suffix, pcchFound: null);
+            }
             if (idx >= 0)
             {
                 if (matchLengthPtr != null)
                 {
-                    *matchLengthPtr = source.Length - idx; // all chars from idx to the end of the string are consumed
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *matchLengthPtr = source.Length - idx; // all chars from idx to the end of the string are consumed
+                    }
                 }
                 return true;
             }
@@ -354,7 +414,7 @@ namespace System.Globalization
         private const int FIND_FROMSTART = 0x00400000;
         private const int FIND_FROMEND = 0x00800000;
 
-        private unsafe SortKey NlsCreateSortKey(string source, CompareOptions options)
+        private SortKey NlsCreateSortKey(string source, CompareOptions options)
         {
             ArgumentNullException.ThrowIfNull(source);
 
@@ -380,11 +440,16 @@ namespace System.Globalization
 
             fixed (char* pSource = source)
             {
-                int sortKeyLength = Interop.Kernel32.LCMapStringEx(_sortHandle != IntPtr.Zero ? null : _sortName,
-                                            flags,
-                                            pSource, sourceLength,
-                                            null, 0,
-                                            null, null, _sortHandle);
+                int sortKeyLength;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    sortKeyLength = Interop.Kernel32.LCMapStringEx(_sortHandle != IntPtr.Zero ? null : _sortName,
+                                                flags,
+                                                pSource, sourceLength,
+                                                null, 0,
+                                                null, null, _sortHandle);
+                }
                 if (sortKeyLength == 0)
                 {
                     throw new ArgumentException(SR.Arg_ExternalException);
@@ -394,13 +459,17 @@ namespace System.Globalization
 
                 fixed (byte* pBytes = keyData)
                 {
-                    if (Interop.Kernel32.LCMapStringEx(_sortHandle != IntPtr.Zero ? null : _sortName,
-                                            flags,
-                                            pSource, sourceLength,
-                                            pBytes, keyData.Length,
-                                            null, null, _sortHandle) != sortKeyLength)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw new ArgumentException(SR.Arg_ExternalException);
+                        if (Interop.Kernel32.LCMapStringEx(_sortHandle != IntPtr.Zero ? null : _sortName,
+                                                flags,
+                                                pSource, sourceLength,
+                                                pBytes, keyData.Length,
+                                                null, null, _sortHandle) != sortKeyLength)
+                        {
+                            throw new ArgumentException(SR.Arg_ExternalException);
+                        }
                     }
                 }
             }
@@ -408,7 +477,7 @@ namespace System.Globalization
             return new SortKey(this, source, options, keyData);
         }
 
-        private unsafe int NlsGetSortKey(ReadOnlySpan<char> source, Span<byte> destination, CompareOptions options)
+        private int NlsGetSortKey(ReadOnlySpan<char> source, Span<byte> destination, CompareOptions options)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert((options & ValidCompareMaskOffFlags) == 0);
@@ -442,11 +511,15 @@ namespace System.Globalization
                 Debug.Assert(pSource != null);
                 Debug.Assert(pSortKey != null);
 
-                actualSortKeyLength = Interop.Kernel32.LCMapStringEx(_sortHandle != IntPtr.Zero ? null : _sortName,
-                                                                     flags,
-                                                                     pSource, sourceLength,
-                                                                     pSortKey, destination.Length,
-                                                                     null, null, _sortHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    actualSortKeyLength = Interop.Kernel32.LCMapStringEx(_sortHandle != IntPtr.Zero ? null : _sortName,
+                                                                         flags,
+                                                                         pSource, sourceLength,
+                                                                         pSortKey, destination.Length,
+                                                                         null, null, _sortHandle);
+                }
             }
 
             if (actualSortKeyLength <= 0)
@@ -471,7 +544,7 @@ namespace System.Globalization
             return actualSortKeyLength;
         }
 
-        private unsafe int NlsGetSortKeyLength(ReadOnlySpan<char> source, CompareOptions options)
+        private int NlsGetSortKeyLength(ReadOnlySpan<char> source, CompareOptions options)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert((options & ValidCompareMaskOffFlags) == 0);
@@ -494,11 +567,15 @@ namespace System.Globalization
             fixed (char* pSource = &MemoryMarshal.GetReference(source))
             {
                 Debug.Assert(pSource != null);
-                sortKeyLength = Interop.Kernel32.LCMapStringEx(_sortHandle != IntPtr.Zero ? null : _sortName,
-                                                               flags,
-                                                               pSource, sourceLength,
-                                                               null, 0,
-                                                               null, null, _sortHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    sortKeyLength = Interop.Kernel32.LCMapStringEx(_sortHandle != IntPtr.Zero ? null : _sortName,
+                                                                   flags,
+                                                                   pSource, sourceLength,
+                                                                   null, 0,
+                                                                   null, null, _sortHandle);
+                }
             }
 
             if (sortKeyLength <= 0)
@@ -514,7 +591,7 @@ namespace System.Globalization
             return sortKeyLength;
         }
 
-        private static unsafe bool NlsIsSortable(ReadOnlySpan<char> text)
+        private static bool NlsIsSortable(ReadOnlySpan<char> text)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(GlobalizationMode.UseNls);
@@ -522,7 +599,11 @@ namespace System.Globalization
 
             fixed (char* pText = &MemoryMarshal.GetReference(text))
             {
-                return Interop.Kernel32.IsNLSDefinedString(Interop.Kernel32.COMPARE_STRING, 0, IntPtr.Zero, pText, text.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Kernel32.IsNLSDefinedString(Interop.Kernel32.COMPARE_STRING, 0, IntPtr.Zero, pText, text.Length);
+                }
             }
         }
 
@@ -567,14 +648,18 @@ namespace System.Globalization
             return nativeCompareFlags;
         }
 
-        private unsafe SortVersion NlsGetSortVersion()
+        private SortVersion NlsGetSortVersion()
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(GlobalizationMode.UseNls);
 
             Interop.Kernel32.NlsVersionInfoEx nlsVersion = default;
             nlsVersion.dwNLSVersionInfoSize = sizeof(Interop.Kernel32.NlsVersionInfoEx);
-            Interop.Kernel32.GetNLSVersionEx(Interop.Kernel32.COMPARE_STRING, _sortName, &nlsVersion);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Kernel32.GetNLSVersionEx(Interop.Kernel32.COMPARE_STRING, _sortName, &nlsVersion);
+            }
             return new SortVersion(
                         nlsVersion.dwNLSVersion,
                         nlsVersion.dwEffectiveId == 0 ? LCID : nlsVersion.dwEffectiveId,

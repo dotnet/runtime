@@ -8,15 +8,15 @@ namespace System.Threading
     /// <summary>
     /// Overlapped subclass adding data needed by ThreadPoolBoundHandle.
     /// </summary>
-    internal sealed unsafe class ThreadPoolBoundHandleOverlapped : Overlapped
+    internal sealed class ThreadPoolBoundHandleOverlapped : Overlapped
     {
-        private static readonly IOCompletionCallback s_completionCallback = CompletionCallback;
+        private static readonly IOCompletionCallback s_completionCallback = /* SAFETY: To be audited */ unsafe((IOCompletionCallback)CompletionCallback);
 
         private readonly IOCompletionCallback _userCallback;
         internal readonly object? _userState;
         internal readonly PreAllocatedOverlapped? _preAllocated;
 
-        internal NativeOverlapped* _nativeOverlapped;
+        internal unsafe NativeOverlapped* _nativeOverlapped;
         internal ThreadPoolBoundHandle? _boundHandle;
         internal bool _completed;
 
@@ -26,16 +26,25 @@ namespace System.Threading
             _userState = state;
             _preAllocated = preAllocated;
 
-            _nativeOverlapped = flowExecutionContext ?
-                Pack(s_completionCallback, pinData) :
-                UnsafePack(s_completionCallback, pinData);
-            _nativeOverlapped->OffsetLow = 0; // CLR reuses NativeOverlapped instances and does not reset these
-            _nativeOverlapped->OffsetHigh = 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _nativeOverlapped = flowExecutionContext ?
+                    Pack(s_completionCallback, pinData) :
+                    UnsafePack(s_completionCallback, pinData);
+                _nativeOverlapped->OffsetLow = 0; // CLR reuses NativeOverlapped instances and does not reset these
+                _nativeOverlapped->OffsetHigh = 0;
+            }
         }
 
-        private static void CompletionCallback(uint errorCode, uint numBytes, NativeOverlapped* nativeOverlapped)
+        private static unsafe void CompletionCallback(uint errorCode, uint numBytes, NativeOverlapped* nativeOverlapped)
         {
-            ThreadPoolBoundHandleOverlapped overlapped = (ThreadPoolBoundHandleOverlapped)Unpack(nativeOverlapped);
+            ThreadPoolBoundHandleOverlapped overlapped;
+            // SAFETY: To be audited
+            unsafe
+            {
+                overlapped = (ThreadPoolBoundHandleOverlapped)Unpack(nativeOverlapped);
+            }
 
             //
             // The Win32 thread pool implementation of ThreadPoolBoundHandle does not permit reuse of NativeOverlapped

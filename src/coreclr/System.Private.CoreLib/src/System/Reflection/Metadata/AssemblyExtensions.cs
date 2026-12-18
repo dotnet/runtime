@@ -45,7 +45,11 @@ namespace System.Reflection.Metadata
 
             RuntimeAssembly rtAsm = runtimeAssembly;
 
-            return TryGetRawMetadata(new QCallAssembly(ref rtAsm), ref blob, ref length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return TryGetRawMetadata(new QCallAssembly(ref rtAsm), ref blob, ref length);
+            }
         }
     }
 }

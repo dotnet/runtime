@@ -820,7 +820,7 @@ namespace System.IO
         // contain the terminating carriage return and/or line feed. The returned
         // value is null if the end of the input stream has been reached.
         //
-        public override unsafe string? ReadLine()
+        public override string? ReadLine()
         {
             ThrowIfDisposed();
             CheckAsyncTaskInProgress();

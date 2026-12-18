@@ -224,7 +224,7 @@ namespace System.Text
         public int Value => (int)_value;
 
 #if SYSTEM_PRIVATE_CORELIB
-        private static unsafe Rune ChangeCaseCultureAware(Rune rune, TextInfo textInfo, bool toUpper)
+        private static Rune ChangeCaseCultureAware(Rune rune, TextInfo textInfo, bool toUpper)
         {
             Debug.Assert(!GlobalizationMode.Invariant, "This should've been checked by the caller.");
             Debug.Assert(textInfo != null, "This should've been checked by the caller.");
@@ -795,7 +795,7 @@ namespace System.Text
         /// <param name="other">The rune to compare with the current instance.</param>
         /// <param name="comparisonType">One of the enumeration values that specifies the rules to use in the comparison.</param>
         /// <returns><see langword="true"/> if the current instance and <paramref name="other"/> are equal; otherwise, <see langword="false"/>.</returns>
-        public unsafe bool Equals(Rune other, StringComparison comparisonType)
+        public bool Equals(Rune other, StringComparison comparisonType)
         {
             if (comparisonType is StringComparison.Ordinal)
             {
@@ -938,7 +938,7 @@ namespace System.Text
         /// <summary>
         /// Returns a <see cref="string"/> representation of this <see cref="Rune"/> instance.
         /// </summary>
-        public override unsafe string ToString()
+        public override string ToString()
         {
 #if SYSTEM_PRIVATE_CORELIB
             if (IsBmp)

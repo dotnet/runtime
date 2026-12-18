@@ -54,7 +54,11 @@ namespace System.Diagnostics.Tracing
                 // the SignalSession() call could be on a disabled session.
                 await Task.Yield();
 
-                EventPipeInternal.Disable(sessionID);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    EventPipeInternal.Disable(sessionID);
+                }
             }
         }
     }

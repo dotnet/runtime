@@ -25,9 +25,13 @@ namespace System.Text
             // pmovmskb which we know are optimized, and (b) we can avoid downclocking the processor while
             // this method is running.
 
-            return (Sse2.IsSupported)
-                ? GetIndexOfFirstNonLatin1Char_Sse2(pBuffer, bufferLength)
-                : GetIndexOfFirstNonLatin1Char_Default(pBuffer, bufferLength);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (Sse2.IsSupported)
+                    ? GetIndexOfFirstNonLatin1Char_Sse2(pBuffer, bufferLength)
+                    : GetIndexOfFirstNonLatin1Char_Default(pBuffer, bufferLength);
+            }
         }
 
         private static unsafe nuint GetIndexOfFirstNonLatin1Char_Default(char* pBuffer, nuint bufferLength /* in chars */)
@@ -50,36 +54,40 @@ namespace System.Text
 
                 Vector<ushort> maxLatin1 = new Vector<ushort>(0x00FF);
 
-                if (Vector.LessThanOrEqualAll(Unsafe.ReadUnaligned<Vector<ushort>>(pBuffer), maxLatin1))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // The first several elements of the input buffer were Latin-1. Bump up the pointer to the
-                    // next aligned boundary, then perform aligned reads from here on out until we find non-Latin-1
-                    // data or we approach the end of the buffer. It's possible we'll reread data; this is ok.
+                    if (Vector.LessThanOrEqualAll(Unsafe.ReadUnaligned<Vector<ushort>>(pBuffer), maxLatin1))
+                    {
+                        // The first several elements of the input buffer were Latin-1. Bump up the pointer to the
+                        // next aligned boundary, then perform aligned reads from here on out until we find non-Latin-1
+                        // data or we approach the end of the buffer. It's possible we'll reread data; this is ok.
 
-                    char* pFinalVectorReadPos = pBuffer + bufferLength - SizeOfVectorInChars;
-                    pBuffer = (char*)(((nuint)pBuffer + SizeOfVectorInBytes) & ~(nuint)(SizeOfVectorInBytes - 1));
+                        char* pFinalVectorReadPos = pBuffer + bufferLength - SizeOfVectorInChars;
+                        pBuffer = (char*)(((nuint)pBuffer + SizeOfVectorInBytes) & ~(nuint)(SizeOfVectorInBytes - 1));
 
 #if DEBUG
-                    long numCharsRead = pBuffer - pOriginalBuffer;
-                    Debug.Assert(0 < numCharsRead && numCharsRead <= SizeOfVectorInChars, "We should've made forward progress of at least one char.");
-                    Debug.Assert((nuint)numCharsRead <= bufferLength, "We shouldn't have read past the end of the input buffer.");
+                        long numCharsRead = pBuffer - pOriginalBuffer;
+                        Debug.Assert(0 < numCharsRead && numCharsRead <= SizeOfVectorInChars, "We should've made forward progress of at least one char.");
+                        Debug.Assert((nuint)numCharsRead <= bufferLength, "We shouldn't have read past the end of the input buffer.");
 #endif
 
-                    Debug.Assert(pBuffer <= pFinalVectorReadPos, "Should be able to read at least one vector.");
+                        Debug.Assert(pBuffer <= pFinalVectorReadPos, "Should be able to read at least one vector.");
 
-                    do
-                    {
-                        Debug.Assert((nuint)pBuffer % SizeOfVectorInChars == 0, "Vector read should be aligned.");
-                        if (Vector.GreaterThanAny(Unsafe.Read<Vector<ushort>>(pBuffer), maxLatin1))
+                        do
                         {
-                            break; // found non-Latin-1 data
-                        }
-                        pBuffer += SizeOfVectorInChars;
-                    } while (pBuffer <= pFinalVectorReadPos);
+                            Debug.Assert((nuint)pBuffer % SizeOfVectorInChars == 0, "Vector read should be aligned.");
+                            if (Vector.GreaterThanAny(Unsafe.Read<Vector<ushort>>(pBuffer), maxLatin1))
+                            {
+                                break; // found non-Latin-1 data
+                            }
+                            pBuffer += SizeOfVectorInChars;
+                        } while (pBuffer <= pFinalVectorReadPos);
 
-                    // Adjust the remaining buffer length for the number of elements we just consumed.
+                        // Adjust the remaining buffer length for the number of elements we just consumed.
 
-                    bufferLength -= ((nuint)pBuffer - (nuint)pOriginalBuffer) / sizeof(char);
+                        bufferLength -= ((nuint)pBuffer - (nuint)pOriginalBuffer) / sizeof(char);
+                    }
                 }
             }
 
@@ -96,8 +104,13 @@ namespace System.Text
 
             for (; bufferLength >= 4; bufferLength -= 4) // 64 bits = 4 * 16-bit chars
             {
-                currentUInt32 = Unsafe.ReadUnaligned<uint>(pBuffer);
-                uint nextUInt32 = Unsafe.ReadUnaligned<uint>(pBuffer + 4 / sizeof(char));
+                uint nextUInt32;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    currentUInt32 = Unsafe.ReadUnaligned<uint>(pBuffer);
+                    nextUInt32 = Unsafe.ReadUnaligned<uint>(pBuffer + 4 / sizeof(char));
+                }
 
                 if (!AllCharsInUInt32AreLatin1(currentUInt32 | nextUInt32))
                 {
@@ -121,7 +134,11 @@ namespace System.Text
 
             if ((bufferLength & 2) != 0) // 32 bits = 2 * 16-bit chars
             {
-                currentUInt32 = Unsafe.ReadUnaligned<uint>(pBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    currentUInt32 = Unsafe.ReadUnaligned<uint>(pBuffer);
+                }
                 if (!AllCharsInUInt32AreLatin1(currentUInt32))
                 {
                     goto FoundNonLatin1Data;
@@ -138,9 +155,13 @@ namespace System.Text
                 // If the buffer contains non-Latin-1 data, the comparison below will fail, and
                 // we'll end up not incrementing the buffer reference.
 
-                if (*pBuffer <= byte.MaxValue)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    pBuffer++;
+                    if (*pBuffer <= byte.MaxValue)
+                    {
+                        pBuffer++;
+                    }
                 }
             }
 
@@ -206,7 +227,11 @@ namespace System.Text
 
             // Read the first vector unaligned.
 
-            firstVector = Sse2.LoadVector128((ushort*)pBuffer); // unaligned load
+            // SAFETY: To be audited
+            unsafe
+            {
+                firstVector = Sse2.LoadVector128((ushort*)pBuffer); // unaligned load
+            }
 
             // The operation below forces the 0x8000 bit of each WORD to be set iff the WORD element
             // has value >= 0x0100 (non-Latin-1). Then we'll treat the vector as a BYTE vector in order
@@ -258,8 +283,12 @@ namespace System.Text
 
                 do
                 {
-                    firstVector = Sse2.LoadAlignedVector128((ushort*)pBuffer);
-                    secondVector = Sse2.LoadAlignedVector128((ushort*)pBuffer + SizeOfVector128InChars);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        firstVector = Sse2.LoadAlignedVector128((ushort*)pBuffer);
+                        secondVector = Sse2.LoadAlignedVector128((ushort*)pBuffer + SizeOfVector128InChars);
+                    }
                     Vector128<ushort> combinedVector = firstVector | secondVector;
 
 #pragma warning disable IntrinsicsInSystemPrivateCoreLibAttributeNotSpecificEnough // In this case, we have an else clause which has the same semantic meaning whether or not Sse41 is considered supported or unsupported
@@ -305,7 +334,11 @@ namespace System.Text
             // At least one full vector's worth of data remains, so we can safely read it.
             // Remember, at this point pBuffer is still aligned.
 
-            firstVector = Sse2.LoadAlignedVector128((ushort*)pBuffer);
+            // SAFETY: To be audited
+            unsafe
+            {
+                firstVector = Sse2.LoadAlignedVector128((ushort*)pBuffer);
+            }
 
 #pragma warning disable IntrinsicsInSystemPrivateCoreLibAttributeNotSpecificEnough // In this case, we have an else clause which has the same semantic meaning whether or not Sse41 is considered supported or unsupported
             if (Sse41.IsSupported)
@@ -340,7 +373,11 @@ namespace System.Text
                 // We need to adjust the pointer because we're re-reading data.
 
                 pBuffer = (char*)((byte*)pBuffer + (bufferLength & (SizeOfVector128InBytes - 1)) - SizeOfVector128InBytes);
-                firstVector = Sse2.LoadVector128((ushort*)pBuffer); // unaligned load
+                // SAFETY: To be audited
+                unsafe
+                {
+                    firstVector = Sse2.LoadVector128((ushort*)pBuffer); // unaligned load
+                }
 
 #pragma warning disable IntrinsicsInSystemPrivateCoreLibAttributeNotSpecificEnough // In this case, we have an else clause which has the same semantic meaning whether or not Sse41 is considered supported or unsupported
                 if (Sse41.IsSupported)
@@ -461,7 +498,12 @@ namespace System.Text
                 {
                     // If we can use 64-bit tzcnt to count the number of leading Latin-1 chars, prefer it.
 
-                    ulong candidateUInt64 = Unsafe.ReadUnaligned<ulong>(pBuffer);
+                    ulong candidateUInt64;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        candidateUInt64 = Unsafe.ReadUnaligned<ulong>(pBuffer);
+                    }
                     if (!AllCharsInUInt64AreLatin1(candidateUInt64))
                     {
                         // Clear the low 8 bits (the Latin-1 bits) of each char, then tzcnt.
@@ -478,8 +520,13 @@ namespace System.Text
                 {
                     // If we can't use 64-bit tzcnt, no worries. We'll just do 2x 32-bit reads instead.
 
-                    currentDWord = Unsafe.ReadUnaligned<uint>(pBuffer);
-                    uint nextDWord = Unsafe.ReadUnaligned<uint>(pBuffer + 4 / sizeof(char));
+                    uint nextDWord;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        currentDWord = Unsafe.ReadUnaligned<uint>(pBuffer);
+                        nextDWord = Unsafe.ReadUnaligned<uint>(pBuffer + 4 / sizeof(char));
+                    }
 
                     if (!AllCharsInUInt32AreLatin1(currentDWord | nextDWord))
                     {
@@ -503,7 +550,11 @@ namespace System.Text
 
             if ((bufferLength & 2) != 0)
             {
-                currentDWord = Unsafe.ReadUnaligned<uint>(pBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    currentDWord = Unsafe.ReadUnaligned<uint>(pBuffer);
+                }
 
                 if (!AllCharsInUInt32AreLatin1(currentDWord))
                 {
@@ -518,9 +569,13 @@ namespace System.Text
 
             if ((bufferLength & 1) != 0)
             {
-                if (*pBuffer <= byte.MaxValue)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    pBuffer++; // successfully consumed a single char
+                    if (*pBuffer <= byte.MaxValue)
+                    {
+                        pBuffer++; // successfully consumed a single char
+                    }
                 }
             }
 
@@ -558,7 +613,11 @@ namespace System.Text
 
                     if (IntPtr.Size >= 8)
                     {
-                        utf16Data64Bits = Unsafe.ReadUnaligned<ulong>(pUtf16Buffer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            utf16Data64Bits = Unsafe.ReadUnaligned<ulong>(pUtf16Buffer);
+                        }
                         if (!AllCharsInUInt64AreLatin1(utf16Data64Bits))
                         {
                             goto FoundNonLatin1DataIn64BitRead;
@@ -566,15 +625,23 @@ namespace System.Text
                     }
                     else
                     {
-                        utf16Data32BitsHigh = Unsafe.ReadUnaligned<uint>(pUtf16Buffer);
-                        utf16Data32BitsLow = Unsafe.ReadUnaligned<uint>(pUtf16Buffer + 4 / sizeof(char));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            utf16Data32BitsHigh = Unsafe.ReadUnaligned<uint>(pUtf16Buffer);
+                            utf16Data32BitsLow = Unsafe.ReadUnaligned<uint>(pUtf16Buffer + 4 / sizeof(char));
+                        }
                         if (!AllCharsInUInt32AreLatin1(utf16Data32BitsHigh | utf16Data32BitsLow))
                         {
                             goto FoundNonLatin1DataIn64BitRead;
                         }
                     }
 
-                    currentOffset = NarrowUtf16ToLatin1_Sse2(pUtf16Buffer, pLatin1Buffer, elementCount);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        currentOffset = NarrowUtf16ToLatin1_Sse2(pUtf16Buffer, pLatin1Buffer, elementCount);
+                    }
                 }
             }
             else if (Vector.IsHardwareAccelerated)
@@ -590,7 +657,11 @@ namespace System.Text
 
                     if (IntPtr.Size >= 8)
                     {
-                        utf16Data64Bits = Unsafe.ReadUnaligned<ulong>(pUtf16Buffer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            utf16Data64Bits = Unsafe.ReadUnaligned<ulong>(pUtf16Buffer);
+                        }
                         if (!AllCharsInUInt64AreLatin1(utf16Data64Bits))
                         {
                             goto FoundNonLatin1DataIn64BitRead;
@@ -598,8 +669,12 @@ namespace System.Text
                     }
                     else
                     {
-                        utf16Data32BitsHigh = Unsafe.ReadUnaligned<uint>(pUtf16Buffer);
-                        utf16Data32BitsLow = Unsafe.ReadUnaligned<uint>(pUtf16Buffer + 4 / sizeof(char));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            utf16Data32BitsHigh = Unsafe.ReadUnaligned<uint>(pUtf16Buffer);
+                            utf16Data32BitsLow = Unsafe.ReadUnaligned<uint>(pUtf16Buffer + 4 / sizeof(char));
+                        }
                         if (!AllCharsInUInt32AreLatin1(utf16Data32BitsHigh | utf16Data32BitsLow))
                         {
                             goto FoundNonLatin1DataIn64BitRead;
@@ -611,8 +686,14 @@ namespace System.Text
                     nuint finalOffsetWhereCanLoop = elementCount - 2 * SizeOfVector;
                     do
                     {
-                        Vector<ushort> utf16VectorHigh = Unsafe.ReadUnaligned<Vector<ushort>>(pUtf16Buffer + currentOffset);
-                        Vector<ushort> utf16VectorLow = Unsafe.ReadUnaligned<Vector<ushort>>(pUtf16Buffer + currentOffset + Vector<ushort>.Count);
+                        Vector<ushort> utf16VectorHigh;
+                        Vector<ushort> utf16VectorLow;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            utf16VectorHigh = Unsafe.ReadUnaligned<Vector<ushort>>(pUtf16Buffer + currentOffset);
+                            utf16VectorLow = Unsafe.ReadUnaligned<Vector<ushort>>(pUtf16Buffer + currentOffset + Vector<ushort>.Count);
+                        }
 
                         if (Vector.GreaterThanAny(Vector.BitwiseOr(utf16VectorHigh, utf16VectorLow), maxLatin1))
                         {
@@ -621,7 +702,11 @@ namespace System.Text
 
                         // TODO: Is the below logic also valid for big-endian platforms?
                         Vector<byte> latin1Vector = Vector.Narrow(utf16VectorHigh, utf16VectorLow);
-                        Unsafe.WriteUnaligned(pLatin1Buffer + currentOffset, latin1Vector);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Unsafe.WriteUnaligned(pLatin1Buffer + currentOffset, latin1Vector);
+                        }
 
                         currentOffset += SizeOfVector;
                     } while (currentOffset <= finalOffsetWhereCanLoop);
@@ -642,25 +727,33 @@ namespace System.Text
                     if (IntPtr.Size >= 8)
                     {
                         // Only perform QWORD reads on a 64-bit platform.
-                        utf16Data64Bits = Unsafe.ReadUnaligned<ulong>(pUtf16Buffer + currentOffset);
-                        if (!AllCharsInUInt64AreLatin1(utf16Data64Bits))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            goto FoundNonLatin1DataIn64BitRead;
-                        }
+                            utf16Data64Bits = Unsafe.ReadUnaligned<ulong>(pUtf16Buffer + currentOffset);
+                            if (!AllCharsInUInt64AreLatin1(utf16Data64Bits))
+                            {
+                                goto FoundNonLatin1DataIn64BitRead;
+                            }
 
-                        NarrowFourUtf16CharsToLatin1AndWriteToBuffer(ref pLatin1Buffer[currentOffset], utf16Data64Bits);
+                            NarrowFourUtf16CharsToLatin1AndWriteToBuffer(ref pLatin1Buffer[currentOffset], utf16Data64Bits);
+                        }
                     }
                     else
                     {
-                        utf16Data32BitsHigh = Unsafe.ReadUnaligned<uint>(pUtf16Buffer + currentOffset);
-                        utf16Data32BitsLow = Unsafe.ReadUnaligned<uint>(pUtf16Buffer + currentOffset + 4 / sizeof(char));
-                        if (!AllCharsInUInt32AreLatin1(utf16Data32BitsHigh | utf16Data32BitsLow))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            goto FoundNonLatin1DataIn64BitRead;
-                        }
+                            utf16Data32BitsHigh = Unsafe.ReadUnaligned<uint>(pUtf16Buffer + currentOffset);
+                            utf16Data32BitsLow = Unsafe.ReadUnaligned<uint>(pUtf16Buffer + currentOffset + 4 / sizeof(char));
+                            if (!AllCharsInUInt32AreLatin1(utf16Data32BitsHigh | utf16Data32BitsLow))
+                            {
+                                goto FoundNonLatin1DataIn64BitRead;
+                            }
 
-                        NarrowTwoUtf16CharsToLatin1AndWriteToBuffer(ref pLatin1Buffer[currentOffset], utf16Data32BitsHigh);
-                        NarrowTwoUtf16CharsToLatin1AndWriteToBuffer(ref pLatin1Buffer[currentOffset + 2], utf16Data32BitsLow);
+                            NarrowTwoUtf16CharsToLatin1AndWriteToBuffer(ref pLatin1Buffer[currentOffset], utf16Data32BitsHigh);
+                            NarrowTwoUtf16CharsToLatin1AndWriteToBuffer(ref pLatin1Buffer[currentOffset + 2], utf16Data32BitsLow);
+                        }
                     }
 
                     currentOffset += 4;
@@ -671,13 +764,17 @@ namespace System.Text
 
             if (((uint)remainingElementCount & 2) != 0)
             {
-                utf16Data32BitsHigh = Unsafe.ReadUnaligned<uint>(pUtf16Buffer + currentOffset);
-                if (!AllCharsInUInt32AreLatin1(utf16Data32BitsHigh))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    goto FoundNonLatin1DataInHigh32Bits;
-                }
+                    utf16Data32BitsHigh = Unsafe.ReadUnaligned<uint>(pUtf16Buffer + currentOffset);
+                    if (!AllCharsInUInt32AreLatin1(utf16Data32BitsHigh))
+                    {
+                        goto FoundNonLatin1DataInHigh32Bits;
+                    }
 
-                NarrowTwoUtf16CharsToLatin1AndWriteToBuffer(ref pLatin1Buffer[currentOffset], utf16Data32BitsHigh);
+                    NarrowTwoUtf16CharsToLatin1AndWriteToBuffer(ref pLatin1Buffer[currentOffset], utf16Data32BitsHigh);
+                }
                 currentOffset += 2;
             }
 
@@ -685,10 +782,18 @@ namespace System.Text
 
             if (((uint)remainingElementCount & 1) != 0)
             {
-                utf16Data32BitsHigh = pUtf16Buffer[currentOffset];
+                // SAFETY: To be audited
+                unsafe
+                {
+                    utf16Data32BitsHigh = pUtf16Buffer[currentOffset];
+                }
                 if (utf16Data32BitsHigh <= byte.MaxValue)
                 {
-                    pLatin1Buffer[currentOffset] = (byte)utf16Data32BitsHigh;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pLatin1Buffer[currentOffset] = (byte)utf16Data32BitsHigh;
+                    }
                     currentOffset++;
                 }
             }
@@ -715,7 +820,11 @@ namespace System.Text
 
                 if (AllCharsInUInt32AreLatin1(utf16Data32BitsHigh))
                 {
-                    NarrowTwoUtf16CharsToLatin1AndWriteToBuffer(ref pLatin1Buffer[currentOffset], utf16Data32BitsHigh);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NarrowTwoUtf16CharsToLatin1AndWriteToBuffer(ref pLatin1Buffer[currentOffset], utf16Data32BitsHigh);
+                    }
 
                     if (BitConverter.IsLittleEndian)
                     {
@@ -736,7 +845,11 @@ namespace System.Text
 
                 if (AllCharsInUInt32AreLatin1(utf16Data32BitsHigh))
                 {
-                    NarrowTwoUtf16CharsToLatin1AndWriteToBuffer(ref pLatin1Buffer[currentOffset], utf16Data32BitsHigh);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NarrowTwoUtf16CharsToLatin1AndWriteToBuffer(ref pLatin1Buffer[currentOffset], utf16Data32BitsHigh);
+                    }
                     utf16Data32BitsHigh = utf16Data32BitsLow;
                     currentOffset += 2;
                 }
@@ -755,7 +868,11 @@ namespace System.Text
                     utf16Data32BitsHigh >>= 16; // move high char down to low char
                 }
 
-                pLatin1Buffer[currentOffset] = (byte)utf16Data32BitsHigh;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pLatin1Buffer[currentOffset] = (byte)utf16Data32BitsHigh;
+                }
                 currentOffset++;
             }
 
@@ -787,7 +904,12 @@ namespace System.Text
 
             // First, perform an unaligned read of the first part of the input buffer.
 
-            Vector128<short> utf16VectorFirst = Sse2.LoadVector128((short*)pUtf16Buffer); // unaligned load
+            Vector128<short> utf16VectorFirst;
+            // SAFETY: To be audited
+            unsafe
+            {
+                utf16VectorFirst = Sse2.LoadVector128((short*)pUtf16Buffer); // unaligned load
+            }
 
             // If there's non-Latin-1 data in the first 8 elements of the vector, there's nothing we can do.
             // See comments in GetIndexOfFirstNonLatin1Char_Sse2 for information about how this works.
@@ -812,7 +934,11 @@ namespace System.Text
             // Turn the 8 Latin-1 chars we just read into 8 Latin-1 bytes, then copy it to the destination.
 
             Vector128<byte> latin1Vector = Sse2.PackUnsignedSaturate(utf16VectorFirst, utf16VectorFirst);
-            Sse2.StoreScalar((ulong*)pLatin1Buffer, latin1Vector.AsUInt64()); // ulong* calculated here is UNALIGNED
+            // SAFETY: To be audited
+            unsafe
+            {
+                Sse2.StoreScalar((ulong*)pLatin1Buffer, latin1Vector.AsUInt64()); // ulong* calculated here is UNALIGNED
+            }
 
             nuint currentOffsetInElements = SizeOfVector128 / 2; // we processed 8 elements so far
 
@@ -831,7 +957,11 @@ namespace System.Text
             {
                 // We need to perform one more partial vector write before we can get the alignment we want.
 
-                utf16VectorFirst = Sse2.LoadVector128((short*)pUtf16Buffer + currentOffsetInElements); // unaligned load
+                // SAFETY: To be audited
+                unsafe
+                {
+                    utf16VectorFirst = Sse2.LoadVector128((short*)pUtf16Buffer + currentOffsetInElements); // unaligned load
+                }
 
                 // See comments earlier in this method for information about how this works.
 #pragma warning disable IntrinsicsInSystemPrivateCoreLibAttributeNotSpecificEnough // In this case, we have an else clause which has the same semantic meaning whether or not Sse41 is considered supported or unsupported
@@ -853,7 +983,11 @@ namespace System.Text
 
                 // Turn the 8 Latin-1 chars we just read into 8 Latin-1 bytes, then copy it to the destination.
                 latin1Vector = Sse2.PackUnsignedSaturate(utf16VectorFirst, utf16VectorFirst);
-                Sse2.StoreScalar((ulong*)(pLatin1Buffer + currentOffsetInElements), latin1Vector.AsUInt64()); // ulong* calculated here is UNALIGNED
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Sse2.StoreScalar((ulong*)(pLatin1Buffer + currentOffsetInElements), latin1Vector.AsUInt64()); // ulong* calculated here is UNALIGNED
+                }
             }
 
             // Calculate how many elements we wrote in order to get pLatin1Buffer to its next alignment
@@ -870,8 +1004,13 @@ namespace System.Text
             {
                 // In a loop, perform two unaligned reads, narrow to a single vector, then aligned write one vector.
 
-                utf16VectorFirst = Sse2.LoadVector128((short*)pUtf16Buffer + currentOffsetInElements); // unaligned load
-                Vector128<short> utf16VectorSecond = Sse2.LoadVector128((short*)pUtf16Buffer + currentOffsetInElements + SizeOfVector128 / sizeof(short)); // unaligned load
+                Vector128<short> utf16VectorSecond;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    utf16VectorFirst = Sse2.LoadVector128((short*)pUtf16Buffer + currentOffsetInElements); // unaligned load
+                    utf16VectorSecond = Sse2.LoadVector128((short*)pUtf16Buffer + currentOffsetInElements + SizeOfVector128 / sizeof(short)); // unaligned load
+                }
                 Vector128<short> combinedVector = utf16VectorFirst | utf16VectorSecond;
 
                 // See comments in GetIndexOfFirstNonLatin1Char_Sse2 for information about how this works.
@@ -897,7 +1036,11 @@ namespace System.Text
                 latin1Vector = Sse2.PackUnsignedSaturate(utf16VectorFirst, utf16VectorSecond);
 
                 Debug.Assert(((nuint)pLatin1Buffer + currentOffsetInElements) % SizeOfVector128 == 0, "Write should be aligned.");
-                Sse2.StoreAligned(pLatin1Buffer + currentOffsetInElements, latin1Vector); // aligned
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Sse2.StoreAligned(pLatin1Buffer + currentOffsetInElements, latin1Vector); // aligned
+                }
 
                 currentOffsetInElements += SizeOfVector128;
             } while (currentOffsetInElements <= finalOffsetWhereCanRunLoop);
@@ -933,7 +1076,11 @@ namespace System.Text
 
             Debug.Assert(((nuint)pLatin1Buffer + currentOffsetInElements) % sizeof(ulong) == 0, "Destination should be ulong-aligned.");
 
-            Sse2.StoreScalar((ulong*)(pLatin1Buffer + currentOffsetInElements), latin1Vector.AsUInt64()); // ulong* calculated here is aligned
+            // SAFETY: To be audited
+            unsafe
+            {
+                Sse2.StoreScalar((ulong*)(pLatin1Buffer + currentOffsetInElements), latin1Vector.AsUInt64()); // ulong* calculated here is aligned
+            }
             currentOffsetInElements += SizeOfVector128 / 2;
 
             goto Finish;
@@ -953,11 +1100,19 @@ namespace System.Text
 
             if (Sse2.IsSupported)
             {
-                WidenLatin1ToUtf16_Sse2(pLatin1Buffer, pUtf16Buffer, elementCount);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    WidenLatin1ToUtf16_Sse2(pLatin1Buffer, pUtf16Buffer, elementCount);
+                }
             }
             else
             {
-                WidenLatin1ToUtf16_Fallback(pLatin1Buffer, pUtf16Buffer, elementCount);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    WidenLatin1ToUtf16_Fallback(pLatin1Buffer, pUtf16Buffer, elementCount);
+                }
             }
         }
 
@@ -986,8 +1141,12 @@ namespace System.Text
                 // First, perform an unaligned 1x 64-bit read from the input buffer and an unaligned
                 // 1x 128-bit write to the destination buffer.
 
-                latin1Vector = Sse2.LoadScalarVector128((ulong*)pLatin1Buffer).AsByte(); // unaligned load
-                Sse2.Store((byte*)pUtf16Buffer, Sse2.UnpackLow(latin1Vector, zeroVector)); // unaligned write
+                // SAFETY: To be audited
+                unsafe
+                {
+                    latin1Vector = Sse2.LoadScalarVector128((ulong*)pLatin1Buffer).AsByte(); // unaligned load
+                    Sse2.Store((byte*)pUtf16Buffer, Sse2.UnpackLow(latin1Vector, zeroVector)); // unaligned write
+                }
 
                 // Calculate how many elements we wrote in order to get pOutputBuffer to its next alignment
                 // point, then use that as the base offset going forward. Remember the >> 1 to account for
@@ -1008,17 +1167,29 @@ namespace System.Text
                 nuint finalOffsetWhereCanIterateLoop = elementCount - SizeOfVector128;
                 while (currentOffset <= finalOffsetWhereCanIterateLoop)
                 {
-                    latin1Vector = Sse2.LoadVector128(pLatin1Buffer + currentOffset); // unaligned load
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        latin1Vector = Sse2.LoadVector128(pLatin1Buffer + currentOffset); // unaligned load
+                    }
 
                     // Calculating the destination address in the below manner results in significant
                     // performance wins vs. other patterns. See for more information:
                     // https://github.com/dotnet/runtime/issues/33002
 
                     Vector128<byte> low = Sse2.UnpackLow(latin1Vector, zeroVector);
-                    Sse2.StoreAligned((byte*)pCurrentWriteAddress, low);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Sse2.StoreAligned((byte*)pCurrentWriteAddress, low);
+                    }
 
                     Vector128<byte> high = Sse2.UnpackHigh(latin1Vector, zeroVector);
-                    Sse2.StoreAligned((byte*)pCurrentWriteAddress + SizeOfVector128, high);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Sse2.StoreAligned((byte*)pCurrentWriteAddress + SizeOfVector128, high);
+                    }
 
                     currentOffset += SizeOfVector128;
                     pCurrentWriteAddress += SizeOfVector128;
@@ -1034,8 +1205,12 @@ namespace System.Text
             {
                 // Read a single 64-bit vector; write a single 128-bit vector.
 
-                latin1Vector = Sse2.LoadScalarVector128((ulong*)(pLatin1Buffer + currentOffset)).AsByte(); // unaligned load
-                Sse2.Store((byte*)(pUtf16Buffer + currentOffset), Sse2.UnpackLow(latin1Vector, zeroVector)); // unaligned write
+                // SAFETY: To be audited
+                unsafe
+                {
+                    latin1Vector = Sse2.LoadScalarVector128((ulong*)(pLatin1Buffer + currentOffset)).AsByte(); // unaligned load
+                    Sse2.Store((byte*)(pUtf16Buffer + currentOffset), Sse2.UnpackLow(latin1Vector, zeroVector)); // unaligned write
+                }
                 currentOffset += 8;
             }
 
@@ -1043,25 +1218,41 @@ namespace System.Text
             {
                 // Read a single 32-bit vector; write a single 64-bit vector.
 
-                latin1Vector = Sse2.LoadScalarVector128((uint*)(pLatin1Buffer + currentOffset)).AsByte(); // unaligned load
-                Sse2.StoreScalar((ulong*)(pUtf16Buffer + currentOffset), Sse2.UnpackLow(latin1Vector, zeroVector).AsUInt64()); // unaligned write
+                // SAFETY: To be audited
+                unsafe
+                {
+                    latin1Vector = Sse2.LoadScalarVector128((uint*)(pLatin1Buffer + currentOffset)).AsByte(); // unaligned load
+                    Sse2.StoreScalar((ulong*)(pUtf16Buffer + currentOffset), Sse2.UnpackLow(latin1Vector, zeroVector).AsUInt64()); // unaligned write
+                }
                 currentOffset += 4;
             }
 
             if ((remaining & 3) != 0)
             {
                 // 1, 2, or 3 bytes were left over
-                pUtf16Buffer[currentOffset] = (char)pLatin1Buffer[currentOffset];
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pUtf16Buffer[currentOffset] = (char)pLatin1Buffer[currentOffset];
+                }
 
                 if ((remaining & 2) != 0)
                 {
                     // 2 or 3 bytes were left over
-                    pUtf16Buffer[currentOffset + 1] = (char)pLatin1Buffer[currentOffset + 1];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pUtf16Buffer[currentOffset + 1] = (char)pLatin1Buffer[currentOffset + 1];
+                    }
 
                     if ((remaining & 1) != 0)
                     {
                         // 1 or 3 bytes were left over (and since '1' doesn't go down this branch, we know it was actually '3')
-                        pUtf16Buffer[currentOffset + 2] = (char)pLatin1Buffer[currentOffset + 2];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pUtf16Buffer[currentOffset + 2] = (char)pLatin1Buffer[currentOffset + 2];
+                        }
                     }
                 }
             }
@@ -1085,12 +1276,16 @@ namespace System.Text
                     nuint finalOffsetWhereCanIterate = elementCount - SizeOfVector;
                     do
                     {
-                        Vector<byte> latin1Vector = Unsafe.ReadUnaligned<Vector<byte>>(pLatin1Buffer + currentOffset);
-                        Vector.Widen(Vector.AsVectorByte(latin1Vector), out Vector<ushort> utf16LowVector, out Vector<ushort> utf16HighVector);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Vector<byte> latin1Vector = Unsafe.ReadUnaligned<Vector<byte>>(pLatin1Buffer + currentOffset);
+                            Vector.Widen(Vector.AsVectorByte(latin1Vector), out Vector<ushort> utf16LowVector, out Vector<ushort> utf16HighVector);
 
-                        // TODO: Is the below logic also valid for big-endian platforms?
-                        Unsafe.WriteUnaligned(pUtf16Buffer + currentOffset, utf16LowVector);
-                        Unsafe.WriteUnaligned(pUtf16Buffer + currentOffset + Vector<ushort>.Count, utf16HighVector);
+                            // TODO: Is the below logic also valid for big-endian platforms?
+                            Unsafe.WriteUnaligned(pUtf16Buffer + currentOffset, utf16LowVector);
+                            Unsafe.WriteUnaligned(pUtf16Buffer + currentOffset + Vector<ushort>.Count, utf16HighVector);
+                        }
 
                         currentOffset += SizeOfVector;
                     } while (currentOffset <= finalOffsetWhereCanIterate);
@@ -1103,7 +1298,11 @@ namespace System.Text
 
             while (currentOffset < elementCount)
             {
-                pUtf16Buffer[currentOffset] = (char)pLatin1Buffer[currentOffset];
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pUtf16Buffer[currentOffset] = (char)pLatin1Buffer[currentOffset];
+                }
                 currentOffset++;
             }
         }

@@ -13,15 +13,15 @@ namespace System
         /// <summary>
         /// A cache which allows optimizing <see cref="RuntimeHelpers.GetUninitializedObject(Type)"/>.
         /// </summary>
-        internal sealed unsafe partial class CreateUninitializedCache : IGenericCacheEntry<CreateUninitializedCache>
+        internal sealed partial class CreateUninitializedCache : IGenericCacheEntry<CreateUninitializedCache>
         {
             public static CreateUninitializedCache Create(RuntimeType type) => new(type);
             public void InitializeCompositeCache(RuntimeType.CompositeCacheEntry compositeEntry) => compositeEntry._createUninitializedCache = this;
             public static ref CreateUninitializedCache? GetStorageRef(RuntimeType.CompositeCacheEntry compositeEntry) => ref compositeEntry._createUninitializedCache;
 
             // The managed calli to the newobj allocator, plus its first argument (MethodTable*).
-            private readonly delegate*<void*, object> _pfnAllocator;
-            private readonly void* _allocatorFirstArg;
+            private readonly unsafe delegate*<void*, object> _pfnAllocator;
+            private readonly unsafe void* _allocatorFirstArg;
 
 #if DEBUG
             private readonly RuntimeType _originalRuntimeType;
@@ -35,7 +35,11 @@ namespace System
                 _originalRuntimeType = rt;
 #endif
 
-                GetCreateUninitializedInfo(rt, out _pfnAllocator, out _allocatorFirstArg);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GetCreateUninitializedInfo(rt, out _pfnAllocator, out _allocatorFirstArg);
+                }
             }
 
             internal object CreateUninitializedObject(RuntimeType rt)
@@ -48,7 +52,12 @@ namespace System
                         + Environment.NewLineConst + "Actual: " + (rt ?? (object)"<null>"));
                 }
 #endif
-                object retVal = _pfnAllocator(_allocatorFirstArg);
+                object retVal;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    retVal = _pfnAllocator(_allocatorFirstArg);
+                }
                 GC.KeepAlive(rt);
                 return retVal;
             }
@@ -57,7 +66,7 @@ namespace System
             /// Given a RuntimeType, returns information about how to create uninitialized instances
             /// of it via calli semantics.
             /// </summary>
-            private static void GetCreateUninitializedInfo(
+            private static unsafe void GetCreateUninitializedInfo(
                 RuntimeType rt,
                 out delegate*<void*, object> pfnAllocator,
                 out void* vAllocatorFirstArg)
@@ -67,9 +76,13 @@ namespace System
                 delegate*<void*, object> pfnAllocatorTemp = default;
                 void* vAllocatorFirstArgTemp = default;
 
-                GetCreateUninitializedInfo(
-                    new QCallTypeHandle(ref rt),
-                    &pfnAllocatorTemp, &vAllocatorFirstArgTemp);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GetCreateUninitializedInfo(
+                        new QCallTypeHandle(ref rt),
+                        &pfnAllocatorTemp, &vAllocatorFirstArgTemp);
+                }
 
                 pfnAllocator = pfnAllocatorTemp;
                 vAllocatorFirstArg = vAllocatorFirstArgTemp;
@@ -77,7 +90,7 @@ namespace System
 
             [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
             [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ReflectionSerialization_GetCreateUninitializedObjectInfo")]
-            private static partial void GetCreateUninitializedInfo(
+            private static unsafe partial void GetCreateUninitializedInfo(
                 QCallTypeHandle type,
                 delegate*<void*, object>* ppfnAllocator,
                 void** pvAllocatorFirstArg);

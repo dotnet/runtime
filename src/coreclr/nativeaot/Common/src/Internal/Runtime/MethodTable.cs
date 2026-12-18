@@ -20,10 +20,10 @@ namespace Internal.Runtime
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe struct DispatchMap
+    internal struct DispatchMap
     {
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct DispatchMapEntry
+        internal struct DispatchMapEntry
         {
             internal ushort _usInterfaceIndex;
             internal ushort _usInterfaceMethodSlot;
@@ -85,13 +85,13 @@ namespace Internal.Runtime
             }
         }
 
-        public DispatchMapEntry* GetEntry(int index)
+        public unsafe DispatchMapEntry* GetEntry(int index)
         {
             Debug.Assert(index <= _defaultEntryCount + _standardEntryCount);
             return (DispatchMapEntry*)Unsafe.AsPointer(ref Unsafe.Add(ref _dispatchMap, index));
         }
 
-        public DispatchMapEntry* GetStaticEntry(int index)
+        public unsafe DispatchMapEntry* GetStaticEntry(int index)
         {
             Debug.Assert(index <= _defaultStaticEntryCount + _standardStaticEntryCount);
             return (DispatchMapEntry*)(((StaticDispatchMapEntry*)Unsafe.AsPointer(ref Unsafe.Add(ref _dispatchMap, _standardEntryCount + _defaultEntryCount))) + index);
@@ -99,7 +99,7 @@ namespace Internal.Runtime
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe partial struct MethodTable
+    internal partial struct MethodTable
     {
 #if TARGET_64BIT
         private const int POINTER_SIZE = 8;
@@ -111,15 +111,15 @@ namespace Internal.Runtime
         internal const int SZARRAY_BASE_SIZE = POINTER_SIZE + POINTER_SIZE + (1 + PADDING) * 4;
 
         [StructLayout(LayoutKind.Explicit)]
-        private unsafe struct RelatedTypeUnion
+        private struct RelatedTypeUnion
         {
             // Kinds.CanonicalEEType
             [FieldOffset(0)]
-            public MethodTable* _pBaseType;
+            public unsafe MethodTable* _pBaseType;
 
             // Kinds.ArrayEEType
             [FieldOffset(0)]
-            public MethodTable* _pRelatedParameterType;
+            public unsafe MethodTable* _pRelatedParameterType;
         }
 
         /// <summary>
@@ -135,7 +135,7 @@ namespace Internal.Runtime
         }
 
         [Intrinsic]
-        internal static extern MethodTable* Of<T>();
+        internal static unsafe extern MethodTable* Of<T>();
 
         // upper ushort is used for Flags
         // lower ushort is used for
@@ -408,7 +408,7 @@ namespace Internal.Runtime
             }
         }
 
-        internal MethodTable* GenericDefinition
+        internal unsafe MethodTable* GenericDefinition
         {
             get
             {
@@ -417,9 +417,19 @@ namespace Internal.Runtime
                 uint offset = GetFieldOffset(EETypeField.ETF_GenericDefinition);
 
                 if (IsDynamicType || !SupportsRelativePointers)
-                    return GetField<Pointer<MethodTable>>(offset).Value;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return GetField<Pointer<MethodTable>>(offset).Value;
+                    }
+                }
 
-                return GetField<RelativePointer<MethodTable>>(offset).Value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetField<RelativePointer<MethodTable>>(offset).Value;
+                }
             }
 #if TYPE_LOADER_IMPLEMENTATION
             set
@@ -448,7 +458,11 @@ namespace Internal.Runtime
             get
             {
                 Debug.Assert(IsGeneric);
-                return GenericDefinition->GenericParameterCount;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GenericDefinition->GenericParameterCount;
+                }
             }
         }
 
@@ -458,7 +472,12 @@ namespace Internal.Runtime
             {
                 Debug.Assert(IsGeneric);
 
-                void* pField = (byte*)Unsafe.AsPointer(ref this) + GetFieldOffset(EETypeField.ETF_GenericComposition);
+                void* pField;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pField = (byte*)Unsafe.AsPointer(ref this) + GetFieldOffset(EETypeField.ETF_GenericComposition);
+                }
                 uint arity = GenericArity;
 
                 // If arity is 1, the field value is the component. For arity > 1, components are stored out-of-line
@@ -466,20 +485,28 @@ namespace Internal.Runtime
                 if (IsDynamicType || !SupportsRelativePointers)
                 {
                     // This is a full pointer [that points to a list of full pointers]
-                    MethodTable* pListStart = arity == 1 ? (MethodTable*)pField : *(MethodTable**)pField;
-                    return new MethodTableList(pListStart);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        MethodTable* pListStart = arity == 1 ? (MethodTable*)pField : *(MethodTable**)pField;
+                        return new MethodTableList(pListStart);
+                    }
                 }
                 else
                 {
                     // This is a relative pointer [that points to a list of relative pointers]
-                    RelativePointer<MethodTable>* pListStart = arity == 1 ?
-                        (RelativePointer<MethodTable>*)pField : (RelativePointer<MethodTable>*)((RelativePointer*)pField)->Value;
-                    return new MethodTableList(pListStart);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        RelativePointer<MethodTable>* pListStart = arity == 1 ?
+                            (RelativePointer<MethodTable>*)pField : (RelativePointer<MethodTable>*)((RelativePointer*)pField)->Value;
+                        return new MethodTableList(pListStart);
+                    }
                 }
             }
         }
 
-        internal GenericVariance* GenericVariance
+        internal unsafe GenericVariance* GenericVariance
         {
             get
             {
@@ -489,14 +516,30 @@ namespace Internal.Runtime
                     return null;
 
                 if (IsGeneric)
-                    return GenericDefinition->GenericVariance;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return GenericDefinition->GenericVariance;
+                    }
+                }
 
                 uint offset = GetFieldOffset(EETypeField.ETF_GenericComposition);
 
                 if (IsDynamicType || !SupportsRelativePointers)
-                    return GetField<Pointer<GenericVariance>>(offset).Value;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return GetField<Pointer<GenericVariance>>(offset).Value;
+                    }
+                }
 
-                return GetField<RelativePointer<GenericVariance>>(offset).Value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetField<RelativePointer<GenericVariance>>(offset).Value;
+                }
             }
         }
 
@@ -598,19 +641,38 @@ namespace Internal.Runtime
         {
             get
             {
-                void* pStart = (byte*)Unsafe.AsPointer(ref this) + GetFieldOffset(EETypeField.ETF_FunctionPointerParameters);
+                void* pStart;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pStart = (byte*)Unsafe.AsPointer(ref this) + GetFieldOffset(EETypeField.ETF_FunctionPointerParameters);
+                }
                 if (IsDynamicType || !SupportsRelativePointers)
-                    return new MethodTableList((MethodTable*)pStart);
-                return new MethodTableList((RelativePointer<MethodTable>*)pStart);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return new MethodTableList((MethodTable*)pStart);
+                    }
+                }
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new MethodTableList((RelativePointer<MethodTable>*)pStart);
+                }
             }
         }
 
-        internal MethodTable* FunctionPointerReturnType
+        internal unsafe MethodTable* FunctionPointerReturnType
         {
             get
             {
                 Debug.Assert(IsFunctionPointer);
-                return _relatedType._pRelatedParameterType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _relatedType._pRelatedParameterType;
+                }
             }
 #if TYPE_LOADER_IMPLEMENTATION
             set
@@ -719,7 +781,7 @@ namespace Internal.Runtime
             }
         }
 
-        internal MethodTable** InterfaceMap
+        internal unsafe MethodTable** InterfaceMap
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get
@@ -737,7 +799,7 @@ namespace Internal.Runtime
             }
         }
 
-        internal DispatchMap* DispatchMap
+        internal unsafe DispatchMap* DispatchMap
         {
             get
             {
@@ -747,9 +809,19 @@ namespace Internal.Runtime
                 uint offset = GetFieldOffset(EETypeField.ETF_DispatchMap);
 
                 if (IsDynamicType || !SupportsRelativePointers)
-                    return GetField<Pointer<DispatchMap>>(offset).Value;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return GetField<Pointer<DispatchMap>>(offset).Value;
+                    }
+                }
 
-                return GetField<RelativePointer<DispatchMap>>(offset).Value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetField<RelativePointer<DispatchMap>>(offset).Value;
+                }
             }
 #if TYPE_LOADER_IMPLEMENTATION
             set
@@ -783,19 +855,29 @@ namespace Internal.Runtime
 #endif
         }
 
-        internal MethodTable* BaseType
+        internal unsafe MethodTable* BaseType
         {
             get
             {
                 if (!IsCanonical)
                 {
                     if (IsArray)
-                        return GetArrayEEType();
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return GetArrayEEType();
+                        }
+                    }
                     else
                         return null;
                 }
 
-                return _relatedType._pBaseType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _relatedType._pBaseType;
+                }
             }
 #if TYPE_LOADER_IMPLEMENTATION
             set
@@ -809,24 +891,32 @@ namespace Internal.Runtime
 #endif
         }
 
-        internal MethodTable* NonArrayBaseType
+        internal unsafe MethodTable* NonArrayBaseType
         {
             get
             {
                 Debug.Assert(!IsArray, "array type not supported in NonArrayBaseType");
                 Debug.Assert(IsCanonical || IsGenericTypeDefinition, "we expect type definitions here");
-                Debug.Assert(!IsGenericTypeDefinition || _relatedType._pBaseType == null, "callers assume this would be null for a generic definition");
-                return _relatedType._pBaseType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(!IsGenericTypeDefinition || _relatedType._pBaseType == null, "callers assume this would be null for a generic definition");
+                    return _relatedType._pBaseType;
+                }
             }
         }
 
-        internal MethodTable* NullableType
+        internal unsafe MethodTable* NullableType
         {
             get
             {
                 Debug.Assert(IsNullable);
                 Debug.Assert(GenericArity == 1);
-                return GenericArguments[0];
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GenericArguments[0];
+                }
             }
         }
 
@@ -843,12 +933,16 @@ namespace Internal.Runtime
             }
         }
 
-        internal MethodTable* RelatedParameterType
+        internal unsafe MethodTable* RelatedParameterType
         {
             get
             {
                 Debug.Assert(IsParameterizedType);
-                return _relatedType._pRelatedParameterType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _relatedType._pRelatedParameterType;
+                }
             }
 #if TYPE_LOADER_IMPLEMENTATION
             set
@@ -865,9 +959,14 @@ namespace Internal.Runtime
             return (IntPtr*)((byte*)Unsafe.AsPointer(ref this) + sizeof(MethodTable));
         }
 
-        private static IntPtr FollowRelativePointer(int* pDist)
+        private static unsafe IntPtr FollowRelativePointer(int* pDist)
         {
-            int dist = *pDist;
+            int dist;
+            // SAFETY: To be audited
+            unsafe
+            {
+                dist = *pDist;
+            }
             IntPtr result = (IntPtr)((byte*)pDist + dist);
             return result;
         }
@@ -875,7 +974,7 @@ namespace Internal.Runtime
 #if TYPE_LOADER_IMPLEMENTATION
         internal
 #else
-        private
+        private unsafe
 #endif
         void* GetSealedVirtualTable()
         {
@@ -885,33 +984,58 @@ namespace Internal.Runtime
             byte* pThis = (byte*)Unsafe.AsPointer(ref this);
             if (IsDynamicType || !SupportsRelativePointers)
             {
-                return *(void**)(pThis + cbSealedVirtualSlotsTypeOffset);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return *(void**)(pThis + cbSealedVirtualSlotsTypeOffset);
+                }
             }
             else
             {
-                return (void*)FollowRelativePointer((int*)(pThis + cbSealedVirtualSlotsTypeOffset));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (void*)FollowRelativePointer((int*)(pThis + cbSealedVirtualSlotsTypeOffset));
+                }
             }
         }
 
         internal IntPtr GetSealedVirtualSlot(ushort slotNumber)
         {
-            void* pSealedVtable = GetSealedVirtualTable();
+            void* pSealedVtable;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pSealedVtable = GetSealedVirtualTable();
+            }
             if (!SupportsRelativePointers)
             {
-                return ((IntPtr*)pSealedVtable)[slotNumber];
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ((IntPtr*)pSealedVtable)[slotNumber];
+                }
             }
             else
             {
-                return FollowRelativePointer(&((int*)pSealedVtable)[slotNumber]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return FollowRelativePointer(&((int*)pSealedVtable)[slotNumber]);
+                }
             }
         }
 
-        internal MethodTable* DynamicTemplateType
+        internal unsafe MethodTable* DynamicTemplateType
         {
             get
             {
                 Debug.Assert(IsDynamicType);
-                return GetField<Pointer<MethodTable>>(EETypeField.ETF_DynamicTemplateType).Value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetField<Pointer<MethodTable>>(EETypeField.ETF_DynamicTemplateType).Value;
+                }
             }
 #if TYPE_LOADER_IMPLEMENTATION
             set
@@ -990,7 +1114,11 @@ namespace Internal.Runtime
                 else
                     typeManagerIndirection = GetField<RelativePointer>(offset).Value;
 
-                return *(TypeManagerHandle*)typeManagerIndirection;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return *(TypeManagerHandle*)typeManagerIndirection;
+                }
             }
         }
 #if TYPE_LOADER_IMPLEMENTATION
@@ -1018,7 +1146,7 @@ namespace Internal.Runtime
         /// The purpose of the segment is controlled by the class library. The runtime doesn't
         /// use this memory for any purpose.
         /// </summary>
-        internal void* WritableData
+        internal unsafe void* WritableData
         {
             get
             {
@@ -1200,13 +1328,21 @@ namespace Internal.Runtime
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ref T GetField<T>(EETypeField eField)
         {
-            return ref Unsafe.As<byte, T>(ref *((byte*)Unsafe.AsPointer(ref this) + GetFieldOffset(eField)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ref Unsafe.As<byte, T>(ref *((byte*)Unsafe.AsPointer(ref this) + GetFieldOffset(eField)));
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ref T GetField<T>(uint offset)
         {
-            return ref Unsafe.As<byte, T>(ref *((byte*)Unsafe.AsPointer(ref this) + offset));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ref Unsafe.As<byte, T>(ref *((byte*)Unsafe.AsPointer(ref this) + offset));
+            }
         }
 
 #if TYPE_LOADER_IMPLEMENTATION
@@ -1251,11 +1387,21 @@ namespace Internal.Runtime
 
     // Wrapper around pointers
     [StructLayout(LayoutKind.Sequential)]
-    internal readonly unsafe struct Pointer<T> where T : unmanaged
+    internal readonly struct Pointer<T> where T : unmanaged
     {
-        private readonly T* _value;
+        private readonly unsafe T* _value;
 
-        public T* Value => _value;
+        public unsafe T* Value
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _value;
+                }
+            }
+        }
     }
 
     // Wrapper around relative pointers
@@ -1264,49 +1410,71 @@ namespace Internal.Runtime
     {
         private readonly int _value;
 
-        public unsafe IntPtr Value => (IntPtr)((byte*)Unsafe.AsPointer(in _value) + _value);
+        public IntPtr Value
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (IntPtr)((byte*)Unsafe.AsPointer(in _value) + _value);
+                }
+            }
+        }
     }
 
     // Wrapper around relative pointers
     [StructLayout(LayoutKind.Sequential)]
-    internal readonly unsafe struct RelativePointer<T> where T : unmanaged
+    internal readonly struct RelativePointer<T> where T : unmanaged
     {
         private readonly int _value;
 
-        public T* Value => (T*)((byte*)Unsafe.AsPointer(in _value) + _value);
+        public unsafe T* Value => (T*)((byte*)Unsafe.AsPointer(in _value) + _value);
     }
 
     // Abstracts a list of MethodTable pointers that could either be relative
     // pointers or full pointers. We store the IsRelative bit in the lowest
     // bit so this assumes the list is at least 2 byte aligned.
-    internal readonly unsafe struct MethodTableList
+    internal readonly struct MethodTableList
     {
         private const int IsRelative = 1;
 
-        private readonly void* _pFirst;
+        private readonly unsafe void* _pFirst;
 
-        public MethodTableList(MethodTable* pFirst)
+        public unsafe MethodTableList(MethodTable* pFirst)
         {
             // If the first element is not aligned, we don't have the spare bit we need
             Debug.Assert(((nint)pFirst & IsRelative) == 0);
-            _pFirst = pFirst;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _pFirst = pFirst;
+            }
         }
 
-        public MethodTableList(RelativePointer<MethodTable>* pFirst)
+        public unsafe MethodTableList(RelativePointer<MethodTable>* pFirst)
         {
             // If the first element is not aligned, we don't have the spare bit we need
             Debug.Assert(((nint)pFirst & IsRelative) == 0);
-            _pFirst = (void*)((nint)pFirst | IsRelative);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _pFirst = (void*)((nint)pFirst | IsRelative);
+            }
         }
 
-        public MethodTable* this[int index]
+        public unsafe MethodTable* this[int index]
         {
             get
             {
-                if (((nint)_pFirst & IsRelative) != 0)
-                    return (((RelativePointer<MethodTable>*)((nint)_pFirst - IsRelative)) + index)->Value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (((nint)_pFirst & IsRelative) != 0)
+                        return (((RelativePointer<MethodTable>*)((nint)_pFirst - IsRelative)) + index)->Value;
 
-                return *((MethodTable**)_pFirst + index);
+                    return *((MethodTable**)_pFirst + index);
+                }
             }
 #if TYPE_LOADER_IMPLEMENTATION
             set

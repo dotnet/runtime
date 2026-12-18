@@ -8,6 +8,6 @@ internal static partial class Interop
     internal static partial class Sys
     {
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_ThreadSleep")]
-        internal static partial Error ThreadSleep(int timeoutMilliseconds);
+        internal static unsafe partial Error ThreadSleep(int timeoutMilliseconds);
     }
 }

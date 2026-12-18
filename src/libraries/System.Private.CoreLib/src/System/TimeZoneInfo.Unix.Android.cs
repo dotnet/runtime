@@ -130,7 +130,12 @@ namespace System
         {
             if (Invariant) return Utc;
 
-            string? id = Interop.Sys.GetDefaultTimeZone();
+            string? id;
+            // SAFETY: To be audited
+            unsafe
+            {
+                id = Interop.Sys.GetDefaultTimeZone();
+            }
             if (!string.IsNullOrEmpty(id))
             {
                 TimeZoneInfo? defaultTimeZone = GetTimeZone(id, id);
@@ -335,7 +340,7 @@ namespace System
             [MemberNotNull(nameof(_byteOffsets))]
             [MemberNotNull(nameof(_lengths))]
             [MemberNotNull(nameof(_isBackwards))]
-            private unsafe void LoadTzFile(string tzFileDir, Stream fs)
+            private void LoadTzFile(string tzFileDir, Stream fs)
             {
                 const int HeaderSize = 24;
                 Span<byte> buffer = stackalloc byte[HeaderSize];
@@ -425,7 +430,7 @@ namespace System
                 }
             }
 
-            private unsafe void LoadEntryAt(Stream fs, long position, out string id, out int byteOffset, out int length)
+            private void LoadEntryAt(Stream fs, long position, out string id, out int byteOffset, out int length)
             {
                 const int size = 52; // data entry size
                 Span<byte> entryBuffer = stackalloc byte[size];

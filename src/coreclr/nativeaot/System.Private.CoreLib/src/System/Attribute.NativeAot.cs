@@ -23,7 +23,7 @@ namespace System
             return 0;
         }
 
-        public override unsafe bool Equals([NotNullWhen(true)] object? obj)
+        public override bool Equals([NotNullWhen(true)] object? obj)
         {
             if (obj == null)
                 return false;
@@ -31,20 +31,31 @@ namespace System
             if (this.GetType() != obj.GetType())
                 return false;
 
-            int numFields = __GetFieldHelper(-1, out _);
+            int numFields;
+            // SAFETY: To be audited
+            unsafe
+            {
+                numFields = __GetFieldHelper(-1, out _);
+            }
 
             ref byte thisRawData = ref this.GetRawData();
             ref byte thatRawData = ref obj.GetRawData();
 
             for (int i = 0; i < numFields; i++)
             {
-                int fieldOffset = __GetFieldHelper(i, out MethodTable* fieldType);
-
-                Debug.Assert(!fieldType->IsPointer && !fieldType->IsFunctionPointer);
 
                 // Fetch the value of the field on both types
-                object thisResult = RuntimeImports.RhBoxAny(ref Unsafe.Add(ref thisRawData, fieldOffset), fieldType);
-                object thatResult = RuntimeImports.RhBoxAny(ref Unsafe.Add(ref thatRawData, fieldOffset), fieldType);
+                object thisResult;
+                object thatResult;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    int fieldOffset = __GetFieldHelper(i, out MethodTable* fieldType);
+
+                    Debug.Assert(!fieldType->IsPointer && !fieldType->IsFunctionPointer);
+                    thisResult = RuntimeImports.RhBoxAny(ref Unsafe.Add(ref thisRawData, fieldOffset), fieldType);
+                    thatResult = RuntimeImports.RhBoxAny(ref Unsafe.Add(ref thatRawData, fieldOffset), fieldType);
+                }
 
                 if (!AreFieldValuesEqual(thisResult, thatResult))
                 {
@@ -55,9 +66,14 @@ namespace System
             return true;
         }
 
-        public override unsafe int GetHashCode()
+        public override int GetHashCode()
         {
-            int numFields = __GetFieldHelper(-1, out _);
+            int numFields;
+            // SAFETY: To be audited
+            unsafe
+            {
+                numFields = __GetFieldHelper(-1, out _);
+            }
 
             ref byte thisRawData = ref this.GetRawData();
 
@@ -65,11 +81,16 @@ namespace System
 
             for (int i = 0; i < numFields; i++)
             {
-                int fieldOffset = __GetFieldHelper(i, out MethodTable* fieldType);
 
-                Debug.Assert(!fieldType->IsPointer && !fieldType->IsFunctionPointer);
+                object? fieldValue;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    int fieldOffset = __GetFieldHelper(i, out MethodTable* fieldType);
 
-                object? fieldValue = RuntimeImports.RhBoxAny(ref Unsafe.Add(ref thisRawData, fieldOffset), fieldType);
+                    Debug.Assert(!fieldType->IsPointer && !fieldType->IsFunctionPointer);
+                    fieldValue = RuntimeImports.RhBoxAny(ref Unsafe.Add(ref thisRawData, fieldOffset), fieldType);
+                }
 
                 // The hashcode of an array ignores the contents of the array, so it can produce
                 // different hashcodes for arrays with the same contents.

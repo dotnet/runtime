@@ -10,7 +10,7 @@ using System.Runtime.Intrinsics.Arm;
 
 namespace System.Text.Unicode
 {
-    internal static unsafe partial class Utf16Utility
+    internal static partial class Utf16Utility
     {
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -70,7 +70,7 @@ namespace System.Text.Unicode
         /// <remarks>
         /// Returns a pointer to the end of <paramref name="pInputBuffer"/> if the buffer is well-formed.
         /// </remarks>
-        public static char* GetPointerToFirstInvalidChar(char* pInputBuffer, int inputLength, out long utf8CodeUnitCountAdjustment, out int scalarCountAdjustment)
+        public static unsafe char* GetPointerToFirstInvalidChar(char* pInputBuffer, int inputLength, out long utf8CodeUnitCountAdjustment, out int scalarCountAdjustment)
         {
             Debug.Assert(inputLength >= 0, "Input length must not be negative.");
             Debug.Assert(pInputBuffer != null || inputLength == 0, "Input length must be zero if input buffer pointer is null.");
@@ -78,7 +78,12 @@ namespace System.Text.Unicode
             // First, we'll handle the common case of all-ASCII. If this is able to
             // consume the entire buffer, we'll skip the remainder of this method's logic.
 
-            int numAsciiCharsConsumedJustNow = (int)Ascii.GetIndexOfFirstNonAsciiChar(pInputBuffer, (uint)inputLength);
+            int numAsciiCharsConsumedJustNow;
+            // SAFETY: To be audited
+            unsafe
+            {
+                numAsciiCharsConsumedJustNow = (int)Ascii.GetIndexOfFirstNonAsciiChar(pInputBuffer, (uint)inputLength);
+            }
             Debug.Assert(0 <= numAsciiCharsConsumedJustNow && numAsciiCharsConsumedJustNow <= inputLength);
 
             pInputBuffer += (uint)numAsciiCharsConsumedJustNow;
@@ -122,7 +127,12 @@ namespace System.Text.Unicode
 
                     do
                     {
-                        Vector128<ushort> utf16Data = Vector128.Load((ushort*)pInputBuffer);
+                        Vector128<ushort> utf16Data;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            utf16Data = Vector128.Load((ushort*)pInputBuffer);
+                        }
 
                         // Calculate the popcnt for UTF-8 adjustments, which is the number of *additional*
                         // UTF-8 bytes that each UTF-16 code unit requires as it expands.
@@ -257,7 +267,12 @@ namespace System.Text.Unicode
 
             for (; pInputBuffer < pEndOfInputBuffer; pInputBuffer++)
             {
-                uint thisChar = pInputBuffer[0];
+                uint thisChar;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    thisChar = pInputBuffer[0];
+                }
                 if (thisChar <= 0x7F)
                 {
                     continue;
@@ -285,7 +300,11 @@ namespace System.Text.Unicode
                     goto Error; // input buffer too small to read a surrogate pair
                 }
 
-                thisChar = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    thisChar = Unsafe.ReadUnaligned<uint>(pInputBuffer);
+                }
                 if (((thisChar - (BitConverter.IsLittleEndian ? 0xDC00_D800u : 0xD800_DC00u)) & 0xFC00_FC00u) != 0)
                 {
                     goto Error; // not a well-formed surrogate pair

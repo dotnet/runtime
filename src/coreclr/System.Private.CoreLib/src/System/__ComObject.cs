@@ -114,11 +114,19 @@ namespace System
         {
             try
             {
-                pComObject->ReleaseAllData();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pComObject->ReleaseAllData();
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -237,6 +245,7 @@ namespace System
                 object? resultAsObject = null;
                 try
                 {
+                    // SAFETY: To be audited
                     unsafe
                     {
                         void* resultLocal = &result;

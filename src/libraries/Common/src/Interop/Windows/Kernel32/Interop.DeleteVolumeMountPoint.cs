@@ -15,12 +15,16 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, EntryPoint = "DeleteVolumeMountPointW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool DeleteVolumeMountPointPrivate(string mountPoint);
+        internal static unsafe partial bool DeleteVolumeMountPointPrivate(string mountPoint);
 
         internal static bool DeleteVolumeMountPoint(string mountPoint)
         {
             mountPoint = PathInternal.EnsureExtendedPrefixIfNeeded(mountPoint);
-            return DeleteVolumeMountPointPrivate(mountPoint);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return DeleteVolumeMountPointPrivate(mountPoint);
+            }
         }
     }
 }

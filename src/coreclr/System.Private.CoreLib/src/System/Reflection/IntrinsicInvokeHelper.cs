@@ -42,6 +42,7 @@ namespace System.Reflection
             IntPtr* args,
             bool backwardsCompat)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 var thunk = (delegate*<IntPtr, object?, IntPtr*, RuntimeType?, object?>)Volatile.Read(ref state.Thunk);
@@ -98,6 +99,7 @@ namespace System.Reflection
             ref InvokerEmitUtil.InvokeFunc_RefArgs? invokeFunc,
             MethodBase method, object? obj, IntPtr* args, bool backwardsCompat)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 InvokerEmitUtil.InvokeFunc_RefArgs emitDelegate;
@@ -118,6 +120,7 @@ namespace System.Reflection
             out delegate*<IntPtr, object?, IntPtr*, RuntimeType?, object?> thunk,
             out IntPtr functionPointer)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 thunk = null;
@@ -240,6 +243,7 @@ namespace System.Reflection
 
         private static unsafe delegate*<IntPtr, object?, IntPtr*, RuntimeType?, object?> ClassifyConstructor(ReadOnlySpan<RuntimeType> arguments)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 if (arguments.Length == 1)
@@ -283,6 +287,7 @@ namespace System.Reflection
 
         private static unsafe delegate*<IntPtr, object?, IntPtr*, RuntimeType?, object?> ClassifyStaticReferenceArguments(int count, Type returnType)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 if (count == 0)
@@ -315,6 +320,7 @@ namespace System.Reflection
 
         private static unsafe delegate*<IntPtr, object?, IntPtr*, RuntimeType?, object?> ClassifyInstanceReferenceArguments(int count, Type returnType)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 if (returnType == typeof(void))
@@ -373,6 +379,7 @@ namespace System.Reflection
 
         private static unsafe delegate*<IntPtr, object?, IntPtr*, RuntimeType?, object?> ClassifyInstancePrimitive(Type type)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 if (type == typeof(bool)) return &Instance_Void_Bool;
@@ -398,6 +405,7 @@ namespace System.Reflection
 
         private static unsafe delegate*<IntPtr, object?, IntPtr*, RuntimeType?, object?> ClassifyStatic0Return(Type returnType)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 if (returnType == typeof(void)) return &Static_Void_0;
@@ -427,6 +435,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_Void_0(IntPtr fn, object? _, IntPtr* __, RuntimeType? ___)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 ((delegate*<void>)fn)();
@@ -436,6 +445,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_Bool_0(IntPtr fn, object? _, IntPtr* __, RuntimeType? ___)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return ((delegate*<bool>)fn)();
@@ -444,6 +454,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_Byte_0(IntPtr fn, object? _, IntPtr* __, RuntimeType? ___)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return ((delegate*<byte>)fn)();
@@ -452,6 +463,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_SByte_0(IntPtr fn, object? _, IntPtr* __, RuntimeType? ___)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return ((delegate*<sbyte>)fn)();
@@ -460,6 +472,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_Char_0(IntPtr fn, object? _, IntPtr* __, RuntimeType? ___)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return ((delegate*<char>)fn)();
@@ -468,6 +481,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_Short_0(IntPtr fn, object? _, IntPtr* __, RuntimeType? ___)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return ((delegate*<short>)fn)();
@@ -476,6 +490,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_UShort_0(IntPtr fn, object? _, IntPtr* __, RuntimeType? ___)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return ((delegate*<ushort>)fn)();
@@ -484,6 +499,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_Int_0(IntPtr fn, object? _, IntPtr* __, RuntimeType? ___)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return ((delegate*<int>)fn)();
@@ -492,6 +508,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_UInt_0(IntPtr fn, object? _, IntPtr* __, RuntimeType? ___)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return ((delegate*<uint>)fn)();
@@ -500,6 +517,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_Long_0(IntPtr fn, object? _, IntPtr* __, RuntimeType? ___)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return ((delegate*<long>)fn)();
@@ -508,6 +526,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_ULong_0(IntPtr fn, object? _, IntPtr* __, RuntimeType? ___)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return ((delegate*<ulong>)fn)();
@@ -516,6 +535,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_Float_0(IntPtr fn, object? _, IntPtr* __, RuntimeType? ___)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return ((delegate*<float>)fn)();
@@ -524,6 +544,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_Double_0(IntPtr fn, object? _, IntPtr* __, RuntimeType? ___)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return ((delegate*<double>)fn)();
@@ -532,6 +553,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_NInt_0(IntPtr fn, object? _, IntPtr* __, RuntimeType? ___)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return ((delegate*<nint>)fn)();
@@ -540,6 +562,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_NUInt_0(IntPtr fn, object? _, IntPtr* __, RuntimeType? ___)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return ((delegate*<nuint>)fn)();
@@ -548,6 +571,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_Object_0(IntPtr fn, object? _, IntPtr* __, RuntimeType? ___)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return ((delegate*<object?>)fn)();
@@ -556,6 +580,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_Void_1Obj(IntPtr fn, object? _, IntPtr* args, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -567,6 +592,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_Object_1Obj(IntPtr fn, object? _, IntPtr* args, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -577,6 +603,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_Void_2Obj(IntPtr fn, object? _, IntPtr* args, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -590,6 +617,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_Object_2Obj(IntPtr fn, object? _, IntPtr* args, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -600,6 +628,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_Object_3Obj(IntPtr fn, object? _, IntPtr* args, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -610,6 +639,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_Object_4Obj(IntPtr fn, object? _, IntPtr* args, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -620,6 +650,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_Void_3Obj(IntPtr fn, object? _, IntPtr* args, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -631,6 +662,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_Void_4Obj(IntPtr fn, object? _, IntPtr* args, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -642,6 +674,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_Object_Int(IntPtr fn, object? _, IntPtr* args, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return ((delegate*<int, object?>)fn)(*(int*)(void*)args[0]);
@@ -650,6 +683,7 @@ namespace System.Reflection
 
         private static unsafe object? Static_Bool_ObjByRefObj(IntPtr fn, object? _, IntPtr* args, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -660,6 +694,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Object_0(IntPtr fn, object? obj, IntPtr* _, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return InstanceCalliHelper.Call((delegate*<object, object?>)fn, obj!);
@@ -669,6 +704,7 @@ namespace System.Reflection
 #pragma warning disable CA1859 // These thunks must match the shared object-returning function-pointer signature.
         private static unsafe object? Instance_Bool_0(IntPtr fn, object? obj, IntPtr* _, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return InstanceCalliHelper.Call((delegate*<object, bool>)fn, obj!);
@@ -677,6 +713,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Byte_0(IntPtr fn, object? obj, IntPtr* _, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return InstanceCalliHelper.Call((delegate*<object, byte>)fn, obj!);
@@ -685,6 +722,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_SByte_0(IntPtr fn, object? obj, IntPtr* _, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return InstanceCalliHelper.Call((delegate*<object, sbyte>)fn, obj!);
@@ -693,6 +731,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Char_0(IntPtr fn, object? obj, IntPtr* _, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return InstanceCalliHelper.Call((delegate*<object, char>)fn, obj!);
@@ -701,6 +740,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Short_0(IntPtr fn, object? obj, IntPtr* _, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return InstanceCalliHelper.Call((delegate*<object, short>)fn, obj!);
@@ -709,6 +749,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_UShort_0(IntPtr fn, object? obj, IntPtr* _, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return InstanceCalliHelper.Call((delegate*<object, ushort>)fn, obj!);
@@ -717,6 +758,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Int_0(IntPtr fn, object? obj, IntPtr* _, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return InstanceCalliHelper.Call((delegate*<object, int>)fn, obj!);
@@ -725,6 +767,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_UInt_0(IntPtr fn, object? obj, IntPtr* _, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return InstanceCalliHelper.Call((delegate*<object, uint>)fn, obj!);
@@ -733,6 +776,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Long_0(IntPtr fn, object? obj, IntPtr* _, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return InstanceCalliHelper.Call((delegate*<object, long>)fn, obj!);
@@ -741,6 +785,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_ULong_0(IntPtr fn, object? obj, IntPtr* _, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return InstanceCalliHelper.Call((delegate*<object, ulong>)fn, obj!);
@@ -749,6 +794,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Float_0(IntPtr fn, object? obj, IntPtr* _, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return InstanceCalliHelper.Call((delegate*<object, float>)fn, obj!);
@@ -757,6 +803,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Double_0(IntPtr fn, object? obj, IntPtr* _, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return InstanceCalliHelper.Call((delegate*<object, double>)fn, obj!);
@@ -765,6 +812,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_NInt_0(IntPtr fn, object? obj, IntPtr* _, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return InstanceCalliHelper.Call((delegate*<object, nint>)fn, obj!);
@@ -773,6 +821,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_NUInt_0(IntPtr fn, object? obj, IntPtr* _, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return InstanceCalliHelper.Call((delegate*<object, nuint>)fn, obj!);
@@ -781,6 +830,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Int_2Obj(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -792,6 +842,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Object_1Obj(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -802,6 +853,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Object_2Obj(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -812,6 +864,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Object_3Obj(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -822,6 +875,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Object_4Obj(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -832,6 +886,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Void_0(IntPtr fn, object? obj, IntPtr* _, RuntimeType? __)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 InstanceCalliHelper.Call((delegate*<object, void>)fn, obj!);
@@ -841,6 +896,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Void_1Obj(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -852,6 +908,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Void_2Obj(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -863,6 +920,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Void_3Obj(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -874,6 +932,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Void_4Obj(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -885,6 +944,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Void_Bool(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 InstanceCalliHelper.Call((delegate*<object, bool, void>)fn, obj!, *(bool*)(void*)args[0]);
@@ -894,6 +954,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Void_Byte(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 InstanceCalliHelper.Call((delegate*<object, byte, void>)fn, obj!, *(byte*)(void*)args[0]);
@@ -903,6 +964,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Void_SByte(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 InstanceCalliHelper.Call((delegate*<object, sbyte, void>)fn, obj!, *(sbyte*)(void*)args[0]);
@@ -912,6 +974,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Void_Char(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 InstanceCalliHelper.Call((delegate*<object, char, void>)fn, obj!, *(char*)(void*)args[0]);
@@ -921,6 +984,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Void_Short(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 InstanceCalliHelper.Call((delegate*<object, short, void>)fn, obj!, *(short*)(void*)args[0]);
@@ -930,6 +994,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Void_UShort(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 InstanceCalliHelper.Call((delegate*<object, ushort, void>)fn, obj!, *(ushort*)(void*)args[0]);
@@ -939,6 +1004,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Void_Int(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 InstanceCalliHelper.Call((delegate*<object, int, void>)fn, obj!, *(int*)(void*)args[0]);
@@ -948,6 +1014,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Void_UInt(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 InstanceCalliHelper.Call((delegate*<object, uint, void>)fn, obj!, *(uint*)(void*)args[0]);
@@ -957,6 +1024,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Void_Long(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 InstanceCalliHelper.Call((delegate*<object, long, void>)fn, obj!, *(long*)(void*)args[0]);
@@ -966,6 +1034,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Void_ULong(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 InstanceCalliHelper.Call((delegate*<object, ulong, void>)fn, obj!, *(ulong*)(void*)args[0]);
@@ -975,6 +1044,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Void_Float(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 InstanceCalliHelper.Call((delegate*<object, float, void>)fn, obj!, *(float*)(void*)args[0]);
@@ -984,6 +1054,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Void_Double(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 InstanceCalliHelper.Call((delegate*<object, double, void>)fn, obj!, *(double*)(void*)args[0]);
@@ -993,6 +1064,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Void_NInt(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 InstanceCalliHelper.Call((delegate*<object, nint, void>)fn, obj!, *(nint*)(void*)args[0]);
@@ -1002,6 +1074,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Void_NUInt(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 InstanceCalliHelper.Call((delegate*<object, nuint, void>)fn, obj!, *(nuint*)(void*)args[0]);
@@ -1011,6 +1084,7 @@ namespace System.Reflection
 
         private static unsafe object? Instance_Void_FloatFloatFloatInt(IntPtr fn, object? obj, IntPtr* args, RuntimeType? _)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 InstanceCalliHelper.Call((delegate*<object, float, float, float, int, void>)fn, obj!,
@@ -1035,6 +1109,7 @@ namespace System.Reflection
 
         private static unsafe object? Ctor_0(IntPtr fn, object? obj, IntPtr* _, RuntimeType? declaringType)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 object instance = GetConstructorInstance(obj, declaringType);
@@ -1045,6 +1120,7 @@ namespace System.Reflection
 
         private static unsafe object? Ctor_1(IntPtr fn, object? obj, IntPtr* args, RuntimeType? declaringType)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -1060,6 +1136,7 @@ namespace System.Reflection
 
         private static unsafe object? Ctor_2(IntPtr fn, object? obj, IntPtr* args, RuntimeType? declaringType)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -1076,6 +1153,7 @@ namespace System.Reflection
 
         private static unsafe object? Ctor_3(IntPtr fn, object? obj, IntPtr* args, RuntimeType? declaringType)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -1093,6 +1171,7 @@ namespace System.Reflection
 
         private static unsafe object? Ctor_4(IntPtr fn, object? obj, IntPtr* args, RuntimeType? declaringType)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 object instance = GetConstructorInstance(obj, declaringType);
@@ -1103,6 +1182,7 @@ namespace System.Reflection
 
         private static unsafe object? Ctor_5(IntPtr fn, object? obj, IntPtr* args, RuntimeType? declaringType)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -1116,6 +1196,7 @@ namespace System.Reflection
 
         private static unsafe object? Ctor_6(IntPtr fn, object? obj, IntPtr* args, RuntimeType? declaringType)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -1129,6 +1210,7 @@ namespace System.Reflection
 
         private static unsafe object? Ctor_7(IntPtr fn, object? obj, IntPtr* args, RuntimeType? declaringType)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -1142,6 +1224,7 @@ namespace System.Reflection
 
         private static unsafe object? Ctor_8(IntPtr fn, object? obj, IntPtr* args, RuntimeType? declaringType)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -1155,6 +1238,7 @@ namespace System.Reflection
 
         private static unsafe object? Ctor_Bool(IntPtr fn, object? obj, IntPtr* args, RuntimeType? declaringType)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 object instance = GetConstructorInstance(obj, declaringType);
@@ -1165,6 +1249,7 @@ namespace System.Reflection
 
         private static unsafe object? Ctor_Int(IntPtr fn, object? obj, IntPtr* args, RuntimeType? declaringType)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 object instance = GetConstructorInstance(obj, declaringType);
@@ -1175,6 +1260,7 @@ namespace System.Reflection
 
         private static unsafe object? Ctor_Long(IntPtr fn, object? obj, IntPtr* args, RuntimeType? declaringType)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 object instance = GetConstructorInstance(obj, declaringType);
@@ -1185,6 +1271,7 @@ namespace System.Reflection
 
         private static unsafe object? Ctor_IntInt(IntPtr fn, object? obj, IntPtr* args, RuntimeType? declaringType)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 object instance = GetConstructorInstance(obj, declaringType);
@@ -1195,6 +1282,7 @@ namespace System.Reflection
 
         private static unsafe object? Ctor_LongLong(IntPtr fn, object? obj, IntPtr* args, RuntimeType? declaringType)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 object instance = GetConstructorInstance(obj, declaringType);
@@ -1205,6 +1293,7 @@ namespace System.Reflection
 
         private static unsafe object? Ctor_ObjInt(IntPtr fn, object? obj, IntPtr* args, RuntimeType? declaringType)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -1217,6 +1306,7 @@ namespace System.Reflection
 
         private static unsafe object? Ctor_ObjIntObjObj(IntPtr fn, object? obj, IntPtr* args, RuntimeType? declaringType)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -1230,6 +1320,7 @@ namespace System.Reflection
 
         private static unsafe object? Ctor_ObjObjBoolObj(IntPtr fn, object? obj, IntPtr* args, RuntimeType? declaringType)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500
@@ -1243,6 +1334,7 @@ namespace System.Reflection
 
         private static unsafe object? Ctor_ObjObjObjBoolObj(IntPtr fn, object? obj, IntPtr* args, RuntimeType? declaringType)
         {
+            // SAFETY: To be audited
             unsafe
             {
 #pragma warning disable CS8500

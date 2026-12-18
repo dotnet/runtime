@@ -11,7 +11,7 @@ namespace System.IO
         private static DirectoryInfo CreateDirectoryCore(string path, UnixFileMode unixCreateMode)
             => throw new PlatformNotSupportedException(SR.PlatformNotSupported_UnixFileMode);
 
-        private static unsafe string CreateTempSubdirectoryCore(string? prefix)
+        private static string CreateTempSubdirectoryCore(string? prefix)
         {
             ValueStringBuilder builder = new ValueStringBuilder(stackalloc char[PathInternal.MaxShortPath]);
             Path.GetTempPath(ref builder);
@@ -36,13 +36,22 @@ namespace System.IO
             while (attempts < MaxAttempts)
             {
                 // simulate a call to Path.GetRandomFileName() without allocating an intermediate string
-                Interop.GetRandomBytes(pKey, RandomKeyLength);
-                Path.Populate83FileNameFromRandomBytes(pKey, RandomKeyLength, builder.RawChars.Slice(builder.Length, RandomFileNameLength));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.GetRandomBytes(pKey, RandomKeyLength);
+                    Path.Populate83FileNameFromRandomBytes(pKey, RandomKeyLength, builder.RawChars.Slice(builder.Length, RandomFileNameLength));
+                }
                 builder.Length += RandomFileNameLength;
 
                 string path = PathHelper.Normalize(ref builder);
 
-                bool directoryCreated = Interop.Kernel32.CreateDirectory(path, null);
+                bool directoryCreated;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    directoryCreated = Interop.Kernel32.CreateDirectory(path, null);
+                }
                 if (!directoryCreated)
                 {
                     // in the off-chance that the directory already exists, try again

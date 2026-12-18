@@ -12,7 +12,7 @@ namespace System.Reflection
     internal sealed partial class MethodBaseInvoker
     {
         // The rarely used scenario of calling the constructor on an existing instance.
-        internal unsafe object? InvokeConstructorWithoutAlloc(
+        internal object? InvokeConstructorWithoutAlloc(
             object? obj,
             BindingFlags invokeAttr,
             Binder? binder,
@@ -25,50 +25,58 @@ namespace System.Reflection
 
             scoped Span<bool> shouldCopyBack = stackalloc bool[argCount];
             IntPtr* pStorage = stackalloc IntPtr[2 * argCount];
-            NativeMemory.Clear(pStorage, (nuint)(2 * argCount) * (nuint)sizeof(IntPtr));
-            Span<object?> copyOfArgs = new(ref Unsafe.AsRef<object?>(pStorage), argCount);
-            GCFrameRegistration regArgStorage = new((void**)pStorage, (uint)argCount, areByRefs: false);
-            IntPtr* pByRefStorage = pStorage + argCount;
-            GCFrameRegistration regByRefStorage = new((void**)pByRefStorage, (uint)argCount, areByRefs: true);
-
-            try
+            // SAFETY: To be audited
+            unsafe
             {
-                GCFrameRegistration.RegisterForGCReporting(&regArgStorage);
-                GCFrameRegistration.RegisterForGCReporting(&regByRefStorage);
-
-                CheckArguments(parameters, copyOfArgs, shouldCopyBack, binder, culture, invokeAttr);
-
-                for (int i = 0; i < argCount; i++)
-                {
-                    *(ByReference*)(pByRefStorage + i) = (_invokerArgFlags[i] & InvokerArgFlags.IsValueType) != 0 ?
-                        ByReference.Create(ref Unsafe.AsRef<object>(pStorage + i).GetRawData()) :
-                        ByReference.Create(ref Unsafe.AsRef<object>(pStorage + i));
-                }
+                NativeMemory.Clear(pStorage, (nuint)(2 * argCount) * (nuint)sizeof(IntPtr));
+                Span<object?> copyOfArgs = new(ref Unsafe.AsRef<object?>(pStorage), argCount);
+                GCFrameRegistration regArgStorage = new((void**)pStorage, (uint)argCount, areByRefs: false);
+                IntPtr* pByRefStorage = pStorage + argCount;
+                GCFrameRegistration regByRefStorage = new((void**)pByRefStorage, (uint)argCount, areByRefs: true);
 
                 try
                 {
-                    ret = InvokeDirectByRef(obj, pByRefStorage);
-                }
-                catch (Exception e) when (wrapInTargetInvocationException)
-                {
-                    throw new TargetInvocationException(e);
-                }
+                    GCFrameRegistration.RegisterForGCReporting(&regArgStorage);
+                    GCFrameRegistration.RegisterForGCReporting(&regByRefStorage);
 
-                CopyBack(parameters, copyOfArgs, shouldCopyBack);
-                return ret;
-            }
-            finally
-            {
-                GCFrameRegistration.UnregisterForGCReporting(&regByRefStorage);
-                GCFrameRegistration.UnregisterForGCReporting(&regArgStorage);
+                    CheckArguments(parameters, copyOfArgs, shouldCopyBack, binder, culture, invokeAttr);
+
+                    for (int i = 0; i < argCount; i++)
+                    {
+                        *(ByReference*)(pByRefStorage + i) = (_invokerArgFlags[i] & InvokerArgFlags.IsValueType) != 0 ?
+                            ByReference.Create(ref Unsafe.AsRef<object>(pStorage + i).GetRawData()) :
+                            ByReference.Create(ref Unsafe.AsRef<object>(pStorage + i));
+                    }
+
+                    try
+                    {
+                        ret = InvokeDirectByRef(obj, pByRefStorage);
+                    }
+                    catch (Exception e) when (wrapInTargetInvocationException)
+                    {
+                        throw new TargetInvocationException(e);
+                    }
+
+                    CopyBack(parameters, copyOfArgs, shouldCopyBack);
+                    return ret;
+                }
+                finally
+                {
+                    GCFrameRegistration.UnregisterForGCReporting(&regByRefStorage);
+                    GCFrameRegistration.UnregisterForGCReporting(&regArgStorage);
+                }
             }
         }
 
-        internal unsafe object? InvokeConstructorWithoutAlloc(object? obj, bool wrapInTargetInvocationException)
+        internal object? InvokeConstructorWithoutAlloc(object? obj, bool wrapInTargetInvocationException)
         {
             try
             {
-                return InvokeDirectByRef(obj, null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return InvokeDirectByRef(obj, null);
+                }
             }
             catch (Exception e) when (wrapInTargetInvocationException)
             {

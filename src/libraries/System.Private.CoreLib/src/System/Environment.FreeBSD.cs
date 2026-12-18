@@ -7,18 +7,31 @@ namespace System
 {
     public static partial class Environment
     {
-        public static unsafe long WorkingSet
+        public static long WorkingSet
         {
             get
             {
-                Interop.FreeBSDProcess.kinfo_proc* processInfo = Interop.FreeBSDProcess.GetProcInfo(ProcessId, true, out _);
+                Interop.FreeBSDProcess.kinfo_proc* processInfo;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    processInfo = Interop.FreeBSDProcess.GetProcInfo(ProcessId, true, out _);
+                }
                 try
                 {
-                    return processInfo->ki_rssize;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return processInfo->ki_rssize;
+                    }
                 }
                 finally
                 {
-                    NativeMemory.Free(processInfo);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeMemory.Free(processInfo);
+                    }
                 }
             }
         }

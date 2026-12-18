@@ -37,12 +37,16 @@ namespace System.Reflection.Emit
             _methodBuilder = methodBuilder;
             _attributes = attributes;
             RuntimeModuleBuilder module = _methodBuilder.GetModuleBuilder();
-            _token = RuntimeTypeBuilder.SetParamInfo(
-                        new QCallModule(ref module),
-                        _methodBuilder.MetadataToken,
-                        sequence,
-                        attributes,
-                        paramName);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _token = RuntimeTypeBuilder.SetParamInfo(
+                            new QCallModule(ref module),
+                            _methodBuilder.MetadataToken,
+                            sequence,
+                            attributes,
+                            paramName);
+            }
         }
 
         internal int GetToken()

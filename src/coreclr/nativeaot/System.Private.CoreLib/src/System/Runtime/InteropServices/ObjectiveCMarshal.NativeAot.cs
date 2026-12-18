@@ -8,11 +8,11 @@ using System.Threading;
 
 namespace System.Runtime.InteropServices.ObjectiveC
 {
-    public static unsafe partial class ObjectiveCMarshal
+    public static partial class ObjectiveCMarshal
     {
         private static readonly IntPtr[] s_ObjcMessageSendFunctions = new IntPtr[(int)MessageSendFunction.MsgSendSuperStret + 1];
-        private static delegate* unmanaged[SuppressGCTransition]<void*, int> s_IsTrackedReferenceCallback;
-        private static delegate* unmanaged[SuppressGCTransition]<void*, void> s_OnEnteredFinalizerQueueCallback;
+        private static unsafe delegate* unmanaged[SuppressGCTransition]<void*, int> s_IsTrackedReferenceCallback;
+        private static unsafe delegate* unmanaged[SuppressGCTransition]<void*, void> s_OnEnteredFinalizerQueueCallback;
 
         [ThreadStatic]
         private static Exception? t_pendingExceptionObject;
@@ -54,30 +54,42 @@ namespace System.Runtime.InteropServices.ObjectiveC
         }
 
         [RuntimeExport("ObjectiveCMarshalTryGetTaggedMemory")]
-        private static bool TryGetTaggedMemory(IntPtr pObj, IntPtr* tagged)
+        private static unsafe bool TryGetTaggedMemory(IntPtr pObj, IntPtr* tagged)
         {
             // We are paused in the GC, so this is safe.
-            object obj = Unsafe.AsRef<object>((void*)&pObj);
-
-            if (!s_objects.TryGetValue(obj, out ObjcTrackingInformation? info))
+            // SAFETY: To be audited
+            unsafe
             {
-                return false;
-            }
+                object obj = Unsafe.AsRef<object>((void*)&pObj);
 
-            *tagged = info._memory;
+                if (!s_objects.TryGetValue(obj, out ObjcTrackingInformation? info))
+                {
+                    return false;
+                }
+
+                *tagged = info._memory;
+            }
             return true;
         }
 
         [RuntimeExport("ObjectiveCMarshalGetIsTrackedReferenceCallback")]
-        private static delegate* unmanaged[SuppressGCTransition]<void*, int> GetIsTrackedReferenceCallback()
+        private static unsafe delegate* unmanaged[SuppressGCTransition]<void*, int> GetIsTrackedReferenceCallback()
         {
-            return s_IsTrackedReferenceCallback;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return s_IsTrackedReferenceCallback;
+            }
         }
 
         [RuntimeExport("ObjectiveCMarshalGetOnEnteredFinalizerQueueCallback")]
-        private static delegate* unmanaged[SuppressGCTransition]<void*, void> GetOnEnteredFinalizerQueueCallback()
+        private static unsafe delegate* unmanaged[SuppressGCTransition]<void*, void> GetOnEnteredFinalizerQueueCallback()
         {
-            return s_OnEnteredFinalizerQueueCallback;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return s_OnEnteredFinalizerQueueCallback;
+            }
         }
 
         [RuntimeExport("ObjectiveCMarshalGetUnhandledExceptionPropagationHandler")]
@@ -102,22 +114,36 @@ namespace System.Runtime.InteropServices.ObjectiveC
             return (IntPtr)s_unhandledExceptionPropagationHandler(ex, lastMethod, out context);
         }
 
-        private static bool TryInitializeReferenceTracker(
+        private static unsafe bool TryInitializeReferenceTracker(
             delegate* unmanaged<void> beginEndCallback,
             delegate* unmanaged<IntPtr, int> isReferencedCallback,
             delegate* unmanaged<IntPtr, void> trackedObjectEnteredFinalization)
         {
-            if (!RuntimeImports.RhRegisterObjectiveCMarshalBeginEndCallback((IntPtr)beginEndCallback))
+            // SAFETY: To be audited
+            unsafe
             {
-                return false;
+                if (!RuntimeImports.RhRegisterObjectiveCMarshalBeginEndCallback((IntPtr)beginEndCallback))
+                {
+                    return false;
+                }
             }
 
-            s_IsTrackedReferenceCallback = (delegate* unmanaged[SuppressGCTransition]<void*, int>)isReferencedCallback;
-            s_OnEnteredFinalizerQueueCallback = (delegate* unmanaged[SuppressGCTransition]<void*, void>)trackedObjectEnteredFinalization;
+            // SAFETY: To be audited
+            unsafe
+            {
+                s_IsTrackedReferenceCallback = (delegate* unmanaged[SuppressGCTransition]<void*, int>)isReferencedCallback;
+                s_OnEnteredFinalizerQueueCallback = (delegate* unmanaged[SuppressGCTransition]<void*, void>)trackedObjectEnteredFinalization;
+            }
             return true;
         }
 
         private static bool IsTrackedReferenceWithFinalizer(object obj)
-            => RuntimeHelpers.GetMethodTable(obj)->IsTrackedReferenceWithFinalizer;
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeHelpers.GetMethodTable(obj)->IsTrackedReferenceWithFinalizer;
+            }
+        }
     }
 }

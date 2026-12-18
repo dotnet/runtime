@@ -45,6 +45,7 @@ namespace System.Runtime.InteropServices
                     bool isValid = entryParser.GetUnsigned() == 1;
                     if (!isValid)
                     {
+                        // SAFETY: To be audited
                         unsafe
                         {
                             delegate*<void> exceptionStub = (delegate*<void>)externalReferences.GetFunctionPointerFromIndex(entryParser.GetUnsigned());
@@ -88,6 +89,7 @@ namespace System.Runtime.InteropServices
                     bool isValid = entryParser.GetUnsigned() == 1;
                     if (!isValid)
                     {
+                        // SAFETY: To be audited
                         unsafe
                         {
                             delegate*<void> exceptionStub = (delegate*<void>)externalReferences.GetFunctionPointerFromIndex(entryParser.GetUnsigned());
@@ -104,13 +106,17 @@ namespace System.Runtime.InteropServices
             throw ReflectionCoreExecution.ExecutionEnvironment.CreateMissingMetadataException(typeMapGroup);
         }
 
-        private static unsafe bool TryGetNativeReaderForBlob(TypeManagerHandle module, ReadyToRunSectionType sectionType, out NativeReader reader)
+        private static bool TryGetNativeReaderForBlob(TypeManagerHandle module, ReadyToRunSectionType sectionType, out NativeReader reader)
         {
             byte* pBlob = (byte*)RuntimeImports.RhGetModuleSection(module, sectionType, out int length);
 
             if (pBlob != null)
             {
-                reader = new NativeReader(pBlob, (uint)length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    reader = new NativeReader(pBlob, (uint)length);
+                }
                 return true;
             }
 

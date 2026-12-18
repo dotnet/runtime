@@ -33,13 +33,13 @@ internal static partial class Interop
                 /// some other informational, warning, or error status.
                 /// </summary>
                 [FieldOffset(0)]
-                public uint Status;
+                public unsafe uint Status;
 
                 /// <summary>
                 /// Reserved for internal use.
                 /// </summary>
                 [FieldOffset(0)]
-                public IntPtr Pointer;
+                public unsafe IntPtr Pointer;
             }
         }
     }

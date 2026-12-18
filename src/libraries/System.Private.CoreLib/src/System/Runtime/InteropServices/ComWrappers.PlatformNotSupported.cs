@@ -32,13 +32,13 @@ namespace System.Runtime.InteropServices
 
         protected internal abstract void ReleaseObjects(IEnumerable objects);
 
-        public static unsafe bool TryGetComInstance(object obj, out IntPtr unknown)
+        public static bool TryGetComInstance(object obj, out IntPtr unknown)
         {
             unknown = default;
             return false;
         }
 
-        public static unsafe bool TryGetObject(IntPtr unknown, [NotNullWhen(true)] out object? obj)
+        public static bool TryGetObject(IntPtr unknown, [NotNullWhen(true)] out object? obj)
         {
             obj = default;
             return false;

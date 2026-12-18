@@ -94,19 +94,35 @@ namespace System
 
 #if !TARGET_WASMARCH
                     case ExceptionIDs.AccessViolation:
-                        FailFast("Access Violation: Attempted to read or write protected memory. This is often an indication that other memory is corrupt. The application will be terminated since this platform does not support throwing an AccessViolationException.");
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            FailFast("Access Violation: Attempted to read or write protected memory. This is often an indication that other memory is corrupt. The application will be terminated since this platform does not support throwing an AccessViolationException.");
+                        }
                         return null;
 
                     case ExceptionIDs.IllegalInstruction:
-                        FailFast("Illegal instruction: Attempted to execute an instruction code not defined by the processor.");
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            FailFast("Illegal instruction: Attempted to execute an instruction code not defined by the processor.");
+                        }
                         return null;
 
                     case ExceptionIDs.PrivilegedInstruction:
-                        FailFast("Privileged instruction: Attempted to execute an instruction code that cannot be executed in user mode.");
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            FailFast("Privileged instruction: Attempted to execute an instruction code that cannot be executed in user mode.");
+                        }
                         return null;
 
                     case ExceptionIDs.InPageError:
-                        FailFast("In page error: Attempted to access a memory page that is not present, and the system is unable to load the page. For example, this exception might occur if a network connection is lost while running a program over a network.");
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            FailFast("In page error: Attempted to access a memory page that is not present, and the system is unable to load the page. For example, this exception might occur if a network connection is lost while running a program over a network.");
+                        }
                         return null;
 
                     case ExceptionIDs.DataMisaligned:
@@ -120,7 +136,11 @@ namespace System
                         return new AmbiguousImplementationException();
 
                     default:
-                        FailFast("The runtime requires an exception for a case that this class library does not understand.");
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            FailFast("The runtime requires an exception for a case that this class library does not understand.");
+                        }
                         return null;
                 }
             }
@@ -144,7 +164,11 @@ namespace System
         // exception that escapes from a ThreadPool workitem, or from a void-returning async method.
         public static void ReportUnhandledException(Exception exception)
         {
-            FailFast(exception: exception, reason: RhFailFastReason.UnhandledException);
+            // SAFETY: To be audited
+            unsafe
+            {
+                FailFast(exception: exception, reason: RhFailFastReason.UnhandledException);
+            }
         }
 
         // This is the classlib-provided fail-fast function that will be invoked whenever the runtime
@@ -160,7 +184,11 @@ namespace System
             // back into the dispatcher.
             try
             {
-                FailFast(exception: exception, reason: reason, pExAddress: pExAddress, pExContext: pExContext);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FailFast(exception: exception, reason: reason, pExAddress: pExAddress, pExContext: pExContext);
+                }
             }
             catch
             {
@@ -174,7 +202,7 @@ namespace System
         internal const uint FAST_FAIL_EXCEPTION_DOTNET_AOT = 0x48;
 
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct EXCEPTION_RECORD
+        internal struct EXCEPTION_RECORD
         {
             internal uint ExceptionCode;
             internal uint ExceptionFlags;
@@ -300,7 +328,11 @@ namespace System
                             try
                             {
                                 // Use an allocation-free MethodTable comparison.
-                                Internal.Console.Error.Write(exception.GetMethodTable() == Internal.Runtime.MethodTable.Of<OutOfMemoryException>() ? "Out of memory." : exception.GetType().FullName);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Internal.Console.Error.Write(exception.GetMethodTable() == Internal.Runtime.MethodTable.Of<OutOfMemoryException>() ? "Out of memory." : exception.GetType().FullName);
+                                }
                                 Internal.Console.Error.WriteLine();
                             }
                             catch { }
@@ -369,16 +401,24 @@ namespace System
             exceptionRecord.ExceptionInformation[3] = (uint)s_triageBufferSize;
 
 #if TARGET_WINDOWS
-            Interop.Kernel32.RaiseFailFastException(new IntPtr(&exceptionRecord), pExContext, pExAddress == IntPtr.Zero ? FAIL_FAST_GENERATE_EXCEPTION_ADDRESS : 0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Kernel32.RaiseFailFastException(new IntPtr(&exceptionRecord), pExContext, pExAddress == IntPtr.Zero ? FAIL_FAST_GENERATE_EXCEPTION_ADDRESS : 0);
+            }
 #else
-            CreateCrashDumpIfEnabled(new IntPtr(&exceptionRecord));
+            // SAFETY: To be audited
+            unsafe
+            {
+                CreateCrashDumpIfEnabled(new IntPtr(&exceptionRecord));
+            }
             Interop.Sys.Abort();
 #endif
         }
 
 #if !TARGET_WINDOWS
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern void CreateCrashDumpIfEnabled(IntPtr pExceptionRecord);
+        private static extern unsafe void CreateCrashDumpIfEnabled(IntPtr pExceptionRecord);
 #endif
 
         // This returns "true" once enough of the framework has been initialized to safely perform operations

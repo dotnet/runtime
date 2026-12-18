@@ -8,7 +8,7 @@ using System.Threading;
 
 namespace System.IO.Enumeration
 {
-    public abstract unsafe partial class FileSystemEnumerator<TResult> : CriticalFinalizerObject, IEnumerator<TResult>
+    public abstract partial class FileSystemEnumerator<TResult> : CriticalFinalizerObject, IEnumerator<TResult>
     {
         // The largest supported path on Unix is 4K bytes of UTF-8 (most only support 1K)
         private const int StandardBufferSize = 4096;
@@ -77,7 +77,12 @@ namespace System.IO.Enumeration
 
         private IntPtr CreateDirectoryHandle(string path, bool ignoreNotFound = false)
         {
-            IntPtr handle = Interop.Sys.OpenDir(path);
+            IntPtr handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = Interop.Sys.OpenDir(path);
+            }
             if (handle == IntPtr.Zero)
             {
                 Interop.ErrorInfo info = Interop.Sys.GetLastErrorInfo();
@@ -94,7 +99,13 @@ namespace System.IO.Enumeration
         {
             IntPtr handle = Interlocked.Exchange(ref _directoryHandle, IntPtr.Zero);
             if (handle != IntPtr.Zero)
-                Interop.Sys.CloseDir(handle);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.CloseDir(handle);
+                }
+            }
         }
 
         public bool MoveNext()
@@ -127,12 +138,16 @@ namespace System.IO.Enumeration
                         if (isDirectory)
                         {
                             // Subdirectory found
-                            if (_entry.Name[0] == '.' && (_entry.Name[1] == 0 || (_entry.Name[1] == '.' && _entry.Name[2] == 0)))
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                // "." or "..", don't process unless the option is set
-                                if (!_options.ReturnSpecialDirectories)
-                                    continue;
-                                isSpecialDirectory = true;
+                                if (_entry.Name[0] == '.' && (_entry.Name[1] == 0 || (_entry.Name[1] == '.' && _entry.Name[2] == 0)))
+                                {
+                                    // "." or "..", don't process unless the option is set
+                                    if (!_options.ReturnSpecialDirectories)
+                                        continue;
+                                    isSpecialDirectory = true;
+                                }
                             }
                         }
 
@@ -170,12 +185,16 @@ namespace System.IO.Enumeration
             bool ShouldSkip(FileAttributes attributeToSkip) => (_options.AttributesToSkip & attributeToSkip) != 0;
         }
 
-        private unsafe void FindNextEntry()
+        private void FindNextEntry()
         {
             int result;
             fixed (Interop.Sys.DirectoryEntry* e = &_entry)
             {
-                result = Interop.Sys.ReadDir(_directoryHandle, e);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Sys.ReadDir(_directoryHandle, e);
+                }
             }
 
             switch (result)

@@ -77,7 +77,11 @@ namespace System.Runtime.InteropServices
             // Free the handle if it hasn't already been freed.
             IntPtr handle = Interlocked.Exchange(ref _handle, IntPtr.Zero);
             ThrowIfInvalid(handle);
-            FreeHandle(GetHandleValue(handle));
+            // SAFETY: To be audited
+            unsafe
+            {
+                FreeHandle(GetHandleValue(handle));
+            }
         }
 
         // Target property - allows getting / updating of the handle's referent.
@@ -88,7 +92,11 @@ namespace System.Runtime.InteropServices
                 IntPtr handle = _handle;
                 ThrowIfInvalid(handle);
 
-                return GetTarget(GetHandleValue(handle));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetTarget(GetHandleValue(handle));
+                }
             }
             set
             {
@@ -100,7 +108,11 @@ namespace System.Runtime.InteropServices
                     throw new ArgumentException(SR.ArgumentException_NotIsomorphic, nameof(value));
                 }
 
-                SetTarget(GetHandleValue(handle), value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SetTarget(GetHandleValue(handle), value);
+                }
             }
         }
 
@@ -122,12 +134,18 @@ namespace System.Runtime.InteropServices
 
             // Get the address.
 
-            object? target = GetTarget(GetHandleValue(handle));
+            object? target;
+            // SAFETY: To be audited
+            unsafe
+            {
+                target = GetTarget(GetHandleValue(handle));
+            }
             if (target is null)
             {
                 return default;
             }
 
+            // SAFETY: To be audited
             unsafe
             {
                 // Unsafe.AsPointer calls are safe since object is pinned.
@@ -196,13 +214,17 @@ namespace System.Runtime.InteropServices
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static unsafe void CheckUninitialized(IntPtr handle)
+        internal static void CheckUninitialized(IntPtr handle)
         {
             // Check if the handle was never initialized or was freed.
             // Throws NRE with minimal overhead, to avoid access violation from unmanaged code.
             // Invalid handle is unsupported and will cause AV as expected.
             // The read will be combined with the read in GetTarget under Release.
-            _ = *(object*)handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _ = *(object*)handle;
+            }
         }
     }
 }

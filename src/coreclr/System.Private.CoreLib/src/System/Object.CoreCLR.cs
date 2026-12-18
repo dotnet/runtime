@@ -11,10 +11,15 @@ namespace System
     {
         // Returns a Type object which represent this object instance.
         [Intrinsic]
-        public unsafe Type GetType()
+        public Type GetType()
         {
-            MethodTable* pMT = RuntimeHelpers.GetMethodTable(this);
-            RuntimeType type = RuntimeTypeHandle.GetRuntimeType(pMT);
+            RuntimeType type;
+            // SAFETY: To be audited
+            unsafe
+            {
+                MethodTable* pMT = RuntimeHelpers.GetMethodTable(this);
+                type = RuntimeTypeHandle.GetRuntimeType(pMT);
+            }
             GC.KeepAlive(this);
             return type;
         }
@@ -24,10 +29,14 @@ namespace System
         // so that other object may only call this method on themselves.  It is intended to
         // support the ICloneable interface.
         [Intrinsic]
-        protected internal unsafe object MemberwiseClone()
+        protected internal object MemberwiseClone()
         {
             object clone = this;
-            RuntimeHelpers.AllocateUninitializedClone(ObjectHandleOnStack.Create(ref clone));
+            // SAFETY: To be audited
+            unsafe
+            {
+                RuntimeHelpers.AllocateUninitializedClone(ObjectHandleOnStack.Create(ref clone));
+            }
             Debug.Assert(clone != this);
 
             // copy contents of "this" to the clone
@@ -36,10 +45,14 @@ namespace System
             ref byte src = ref this.GetRawData();
             ref byte dst = ref clone.GetRawData();
 
-            if (RuntimeHelpers.GetMethodTable(clone)->ContainsGCPointers)
-                Buffer.BulkMoveWithWriteBarrier(ref dst, ref src, byteCount);
-            else
-                SpanHelpers.Memmove(ref dst, ref src, byteCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (RuntimeHelpers.GetMethodTable(clone)->ContainsGCPointers)
+                    Buffer.BulkMoveWithWriteBarrier(ref dst, ref src, byteCount);
+                else
+                    SpanHelpers.Memmove(ref dst, ref src, byteCount);
+            }
 
             return clone;
         }

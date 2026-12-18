@@ -24,11 +24,15 @@ internal interface IPollImports {
         }
 
         [global::System.Runtime.InteropServices.DllImportAttribute("wasi:io/poll@0.2.8", EntryPoint = "[resource-drop]pollable"), global::System.Runtime.InteropServices.WasmImportLinkageAttribute]
-        private static extern void wasmImportResourceDrop(int p0);
+        private static extern unsafe void wasmImportResourceDrop(int p0);
 
         protected virtual void Dispose(bool disposing) {
             if (disposing && Handle != 0) {
-                wasmImportResourceDrop(Handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wasmImportResourceDrop(Handle);
+                }
                 Handle = 0;
             }
         }
@@ -36,7 +40,12 @@ internal interface IPollImports {
         internal  unsafe bool Ready()
         {
             var handle = this.Handle;
-            var result =  PollImportsInterop.Pollable.ReadyWasmInterop.wasmImportReady(handle);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result =  PollImportsInterop.Pollable.ReadyWasmInterop.wasmImportReady(handle);
+            }
             return (result != 0);
 
         }
@@ -44,7 +53,11 @@ internal interface IPollImports {
         internal  unsafe void Block()
         {
             var handle = this.Handle;
-            PollImportsInterop.Pollable.BlockWasmInterop.wasmImportBlock(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                PollImportsInterop.Pollable.BlockWasmInterop.wasmImportBlock(handle);
+            }
 
         }
 
@@ -57,32 +70,56 @@ internal interface IPollImports {
         void* address;
         if ((4 * @in.Count) < 1024) {
             var retArea = stackalloc uint[1 * @in.Count + 1];
-            address = MemoryHelper.AlignStackPtr(retArea, 4);
+            // SAFETY: To be audited
+            unsafe
+            {
+                address = MemoryHelper.AlignStackPtr(retArea, 4);
+            }
         }
         else
         {
             var bufferSize = 4 * (nuint)@in.Count;
-            address = global::System.Runtime.InteropServices.NativeMemory.AlignedAlloc(bufferSize, 4);
-            cleanups.Add(() => global::System.Runtime.InteropServices.NativeMemory.AlignedFree(address));
+            // SAFETY: To be audited
+            unsafe
+            {
+                address = global::System.Runtime.InteropServices.NativeMemory.AlignedAlloc(bufferSize, 4);
+            }
+            cleanups.Add(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    global::System.Runtime.InteropServices.NativeMemory.AlignedFree(address);
+                }
+            });
         }
 
         for (int index = 0; index < @in.Count; ++index) {
             global::WasiPollWorld.wit.Imports.wasi.io.v0_2_8.IPollImports.Pollable element = @in[index];
             int basePtr = (int)address + (index * 4);
             var handle = element.Handle;
-            new global::System.Span<int>((void*)((byte*)basePtr + 0), 1)[0] = handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                new global::System.Span<int>((void*)((byte*)basePtr + 0), 1)[0] = handle;
+            }
 
         }
 
         var retArea0 = stackalloc uint[3];
-        var ptr = (nint)MemoryHelper.AlignStackPtr(retArea0, 4);
-        PollImportsInterop.PollWasmInterop.wasmImportPoll((int)address, @in.Count, ptr);
 
-        var array = new uint[new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]];
-        new global::System.Span<uint>((void*)(new global::System.Span<nint>((void*)((byte*)ptr + 0), 1)[0]), new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]).CopyTo(new global::System.Span<uint>(array));
+        uint[]? array;
+        // SAFETY: To be audited
+        unsafe
+        {
+            var ptr = (nint)MemoryHelper.AlignStackPtr(retArea0, 4);
+            PollImportsInterop.PollWasmInterop.wasmImportPoll((int)address, @in.Count, ptr);
+            array = new uint[new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]];
+            new global::System.Span<uint>((void*)(new global::System.Span<nint>((void*)((byte*)ptr + 0), 1)[0]), new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0]).CopyTo(new global::System.Span<uint>(array));
 
-        if (new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0] > 0) {
-            global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 0), 1)[0]);
+            if (new global::System.Span<int>((void*)((byte*)ptr + 4), 1)[0] > 0) {
+                global::System.Runtime.InteropServices.NativeMemory.Free((void*)new global::System.Span<nint>((void*)((byte*)ptr + 0), 1)[0]);
+            }
         }
 
         foreach (var cleanup in cleanups)

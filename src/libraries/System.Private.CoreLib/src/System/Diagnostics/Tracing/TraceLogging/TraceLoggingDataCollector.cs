@@ -13,7 +13,7 @@ namespace System.Diagnostics.Tracing
     /// full-trust code, this abstraction is unnecessary (though it probably
     /// doesn't hurt anything).
     /// </summary>
-    internal static unsafe class TraceLoggingDataCollector
+    internal static class TraceLoggingDataCollector
     {
         /// <summary>
         /// Marks the start of a non-blittable array or enumerable.
@@ -37,7 +37,11 @@ namespace System.Diagnostics.Tracing
         public static void AddScalar(PropertyValue value)
         {
             PropertyValue.Scalar scalar = value.ScalarValue;
-            DataCollector.ThreadInstance.AddScalar(&scalar, value.ScalarLength);
+            // SAFETY: To be audited
+            unsafe
+            {
+                DataCollector.ThreadInstance.AddScalar(&scalar, value.ScalarLength);
+            }
         }
 
         /// <summary>
@@ -46,7 +50,11 @@ namespace System.Diagnostics.Tracing
         /// <param name="value">Value to be added.</param>
         public static void AddScalar(long value)
         {
-            DataCollector.ThreadInstance.AddScalar(&value, sizeof(long));
+            // SAFETY: To be audited
+            unsafe
+            {
+                DataCollector.ThreadInstance.AddScalar(&value, sizeof(long));
+            }
         }
 
         /// <summary>
@@ -55,7 +63,11 @@ namespace System.Diagnostics.Tracing
         /// <param name="value">Value to be added.</param>
         public static void AddScalar(double value)
         {
-            DataCollector.ThreadInstance.AddScalar(&value, sizeof(double));
+            // SAFETY: To be audited
+            unsafe
+            {
+                DataCollector.ThreadInstance.AddScalar(&value, sizeof(double));
+            }
         }
 
         /// <summary>
@@ -64,7 +76,11 @@ namespace System.Diagnostics.Tracing
         /// <param name="value">Value to be added.</param>
         public static void AddScalar(bool value)
         {
-            DataCollector.ThreadInstance.AddScalar(&value, sizeof(bool));
+            // SAFETY: To be audited
+            unsafe
+            {
+                DataCollector.ThreadInstance.AddScalar(&value, sizeof(bool));
+            }
         }
 
         /// <summary>

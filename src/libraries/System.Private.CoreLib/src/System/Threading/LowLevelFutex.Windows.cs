@@ -10,18 +10,28 @@ namespace System.Threading
     /// A compare-and-wait synchronization primitive.
     /// Provides simple functionality to block and wake threads.
     /// </summary>
-    internal static unsafe class LowLevelFutex
+    internal static class LowLevelFutex
     {
-        internal static void WaitOnAddress(int* address, int comparand)
+        internal static unsafe void WaitOnAddress(int* address, int comparand)
         {
-            Interop.BOOL result = Interop.Mincore.WaitOnAddress(address, &comparand, sizeof(int), -1);
+            Interop.BOOL result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Mincore.WaitOnAddress(address, &comparand, sizeof(int), -1);
+            }
             // assert success, but in release treat unexpected results as spurious wakes
             Debug.Assert(result == Interop.BOOL.TRUE);
         }
 
-        internal static bool WaitOnAddressTimeout(int* address, int comparand, int milliseconds)
+        internal static unsafe bool WaitOnAddressTimeout(int* address, int comparand, int milliseconds)
         {
-            Interop.BOOL result = Interop.Mincore.WaitOnAddress(address, &comparand, sizeof(int), milliseconds);
+            Interop.BOOL result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Mincore.WaitOnAddress(address, &comparand, sizeof(int), milliseconds);
+            }
             if (result == Interop.BOOL.TRUE)
             {
                 // normal or spurious wake
@@ -40,9 +50,13 @@ namespace System.Threading
             return true;
         }
 
-        internal static void WakeByAddressSingle(int* address)
+        internal static unsafe void WakeByAddressSingle(int* address)
         {
-            Interop.Mincore.WakeByAddressSingle(address);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Mincore.WakeByAddressSingle(address);
+            }
         }
     }
 }

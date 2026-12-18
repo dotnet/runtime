@@ -155,11 +155,15 @@ namespace System.Text
             (_fallbackCount < 0) ? 0 : _fallbackCount;
 
         // Clear the buffer
-        public override unsafe void Reset()
+        public override void Reset()
         {
             _fallbackCount = -1;
             _fallbackIndex = -1;
-            byteStart = null;
+            // SAFETY: To be audited
+            unsafe
+            {
+                byteStart = null;
+            }
         }
 
         // This version just counts the fallback and doesn't actually copy anything.

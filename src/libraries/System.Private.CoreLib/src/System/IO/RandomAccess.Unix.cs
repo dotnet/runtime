@@ -19,10 +19,16 @@ namespace System.IO
         // that get stackalloced in the Linux kernel.
         private const int IovStackThreshold = 8;
 
-        internal static unsafe void SetFileLength(SafeFileHandle handle, long length) =>
-            FileStreamHelpers.CheckFileCall(Interop.Sys.FTruncate(handle, length), handle.Path);
+        internal static void SetFileLength(SafeFileHandle handle, long length)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                FileStreamHelpers.CheckFileCall(Interop.Sys.FTruncate(handle, length), handle.Path);
+            }
+        }
 
-        internal static unsafe int ReadAtOffset(SafeFileHandle handle, Span<byte> buffer, long fileOffset)
+        internal static int ReadAtOffset(SafeFileHandle handle, Span<byte> buffer, long fileOffset)
         {
             while (true)
             {
@@ -57,13 +63,17 @@ namespace System.IO
             return TryCompleteReadAt(handle, useOffset: false, offset, buffer, out readResult, out errorInfo, strategy);
         }
 
-        private static unsafe bool TryCompleteReadAt(SafeFileHandle handle, bool useOffset, long offset, Span<byte> buffer, out int readResult, out Interop.ErrorInfo errorInfo, OSFileStreamStrategy? strategy = null)
+        private static bool TryCompleteReadAt(SafeFileHandle handle, bool useOffset, long offset, Span<byte> buffer, out int readResult, out Interop.ErrorInfo errorInfo, OSFileStreamStrategy? strategy = null)
         {
             fixed (byte* p = &MemoryMarshal.GetReference(buffer))
             {
-                readResult = useOffset
-                    ? Interop.Sys.PRead(handle, p, buffer.Length, offset)
-                    : Interop.Sys.Read(handle, p, buffer.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    readResult = useOffset
+                        ? Interop.Sys.PRead(handle, p, buffer.Length, offset)
+                        : Interop.Sys.Read(handle, p, buffer.Length);
+                }
             }
 
             if (readResult < 0)
@@ -99,7 +109,7 @@ namespace System.IO
             return true;
         }
 
-        internal static unsafe long ReadScatterAtOffset(SafeFileHandle handle, IReadOnlyList<Memory<byte>> buffers, long fileOffset)
+        internal static long ReadScatterAtOffset(SafeFileHandle handle, IReadOnlyList<Memory<byte>> buffers, long fileOffset)
         {
             while (true)
             {
@@ -133,7 +143,7 @@ namespace System.IO
             return TryCompleteReadAt(handle, useOffset: false, offset, buffers, out readResult, out errorInfo);
         }
 
-        private static unsafe bool TryCompleteReadAt(SafeFileHandle handle, bool useOffset, long offset, IReadOnlyList<Memory<byte>> buffers, out long readResult, out Interop.ErrorInfo errorInfo)
+        private static bool TryCompleteReadAt(SafeFileHandle handle, bool useOffset, long offset, IReadOnlyList<Memory<byte>> buffers, out long readResult, out Interop.ErrorInfo errorInfo)
         {
             int count = buffers.Count;
             MemoryHandle[] memHandles = new MemoryHandle[count];
@@ -147,15 +157,24 @@ namespace System.IO
                 {
                     Memory<byte> buffer = buffers[i];
                     MemoryHandle mh = buffer.Pin();
-                    vectors[i] = new Interop.Sys.IOVector { Base = (byte*)mh.Pointer, Count = (UIntPtr)buffer.Length };
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        vectors[i] = new Interop.Sys.IOVector { Base = (byte*)mh.Pointer, Count = (UIntPtr)buffer.Length };
+                    }
                     memHandles[i] = mh;
                 }
 
                 fixed (Interop.Sys.IOVector* pinnedVectors = &MemoryMarshal.GetReference(vectors))
                 {
-                    long read = useOffset
-                        ? Interop.Sys.PReadV(handle, pinnedVectors, count, offset)
-                        : Interop.Sys.ReadV(handle, pinnedVectors, count);
+                    long read;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        read = useOffset
+                            ? Interop.Sys.PReadV(handle, pinnedVectors, count, offset)
+                            : Interop.Sys.ReadV(handle, pinnedVectors, count);
+                    }
                     if (read < 0)
                     {
                         errorInfo = Interop.Sys.GetLastErrorInfo();
@@ -303,10 +322,10 @@ namespace System.IO
             throw new OperationCanceledException(cancellationToken);
         }
 
-        internal static unsafe void WriteAtOffset(SafeFileHandle handle, ReadOnlySpan<byte> buffer, long fileOffset)
+        internal static void WriteAtOffset(SafeFileHandle handle, ReadOnlySpan<byte> buffer, long fileOffset)
             => WriteAtOffset(handle, buffer, ref fileOffset);
 
-        internal static unsafe void WriteAtOffset(SafeFileHandle handle, ReadOnlySpan<byte> buffer, ref long fileOffset)
+        internal static void WriteAtOffset(SafeFileHandle handle, ReadOnlySpan<byte> buffer, ref long fileOffset)
         {
             if (buffer.IsEmpty)
             {
@@ -357,7 +376,7 @@ namespace System.IO
             return false;
         }
 
-        private static unsafe bool TryCompleteWriteAt(SafeFileHandle handle, bool useOffset, long offset, ReadOnlySpan<byte> buffer, out int bytesWritten, out Interop.ErrorInfo errorInfo, OSFileStreamStrategy? strategy)
+        private static bool TryCompleteWriteAt(SafeFileHandle handle, bool useOffset, long offset, ReadOnlySpan<byte> buffer, out int bytesWritten, out Interop.ErrorInfo errorInfo, OSFileStreamStrategy? strategy)
         {
             int totalBytesWritten = 0;
             while (true)
@@ -368,9 +387,13 @@ namespace System.IO
                 {
                     fixed (byte* p = &MemoryMarshal.GetReference(buffer))
                     {
-                        written = useOffset
-                            ? Interop.Sys.PWrite(handle, p, toWrite, offset)
-                            : Interop.Sys.Write(handle, p, toWrite);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            written = useOffset
+                                ? Interop.Sys.PWrite(handle, p, toWrite, offset)
+                                : Interop.Sys.Write(handle, p, toWrite);
+                        }
                     }
                 }
                 catch
@@ -418,7 +441,7 @@ namespace System.IO
             return byteCount;
         }
 
-        internal static unsafe void WriteGatherAtOffset(SafeFileHandle handle, IReadOnlyList<ReadOnlyMemory<byte>> buffers, long fileOffset)
+        internal static void WriteGatherAtOffset(SafeFileHandle handle, IReadOnlyList<ReadOnlyMemory<byte>> buffers, long fileOffset)
         {
             int bufferIndex = 0;
             int bufferOffset = 0;
@@ -456,7 +479,7 @@ namespace System.IO
             return TryCompleteWriteAt(handle, useOffset: false, ref offset, buffers, ref bufferIndex, ref bufferOffset, out errorInfo);
         }
 
-        private static unsafe bool TryCompleteWriteAt(SafeFileHandle handle, bool useOffset, ref long offset, IReadOnlyList<ReadOnlyMemory<byte>> buffers, ref int bufferIndex, ref int bufferOffset, out Interop.ErrorInfo errorInfo)
+        private static bool TryCompleteWriteAt(SafeFileHandle handle, bool useOffset, ref long offset, IReadOnlyList<ReadOnlyMemory<byte>> buffers, ref int bufferIndex, ref int bufferOffset, out Interop.ErrorInfo errorInfo)
         {
             Span<Interop.Sys.IOVector> stackVectors = stackalloc Interop.Sys.IOVector[IovStackThreshold];
             while (true)
@@ -493,16 +516,25 @@ namespace System.IO
                             ptr += bufferOffset;
                             len -= bufferOffset;
                         }
-                        vectors[i] = new Interop.Sys.IOVector { Base = ptr, Count = (UIntPtr)len };
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vectors[i] = new Interop.Sys.IOVector { Base = ptr, Count = (UIntPtr)len };
+                        }
                         memHandles[i] = mh;
                         totalToWrite += len;
                     }
 
                     fixed (Interop.Sys.IOVector* pinnedVectors = &MemoryMarshal.GetReference(vectors))
                     {
-                        long bytesWritten = useOffset
-                            ? Interop.Sys.PWriteV(handle, pinnedVectors, remaining, offset)
-                            : Interop.Sys.WriteV(handle, pinnedVectors, remaining);
+                        long bytesWritten;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            bytesWritten = useOffset
+                                ? Interop.Sys.PWriteV(handle, pinnedVectors, remaining, offset)
+                                : Interop.Sys.WriteV(handle, pinnedVectors, remaining);
+                        }
                         if (bytesWritten < 0)
                         {
                             errorInfo = Interop.Sys.GetLastErrorInfo();

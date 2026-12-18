@@ -280,7 +280,11 @@ namespace System
         {
             ulong seed;
 #if SYSTEM_PRIVATE_CORELIB
-            Interop.GetRandomBytes((byte*)&seed, sizeof(ulong));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.GetRandomBytes((byte*)&seed, sizeof(ulong));
+            }
 #else
             byte[] seedBytes = new byte[sizeof(ulong)];
             using (RandomNumberGenerator rng = RandomNumberGenerator.Create())

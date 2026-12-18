@@ -255,19 +255,27 @@ namespace System
                 s_dataStore = new Dictionary<string, object?>(count);
                 for (int i = 0; i < count; i++)
                 {
-                    string name = new string(pNames[i]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        string name = new string(pNames[i]);
 
-                    // Avoid retaining a managed string copy of known host properties.
-                    // They will be retrieved if explicitly requested.
-                    if (IsKnownHostProperty(name))
-                        continue;
+                        // Avoid retaining a managed string copy of known host properties.
+                        // They will be retrieved if explicitly requested.
+                        if (IsKnownHostProperty(name))
+                            continue;
 
-                    s_dataStore.Add(name, new string(pValues[i]));
+                        s_dataStore.Add(name, new string(pValues[i]));
+                    }
                 }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 #endif

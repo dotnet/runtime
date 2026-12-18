@@ -358,7 +358,7 @@ internal sealed class ManifestBuilder
             throw new ArgumentException(msg);
     }
 
-    private unsafe string CreateManifestString()
+    private string CreateManifestString()
     {
         Span<char> ulongHexScratch = stackalloc char[16]; // long enough for ulong.MaxValue formatted as hex
 

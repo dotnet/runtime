@@ -403,11 +403,19 @@ namespace System
                 switch (_principalPolicy)
                 {
                     case PrincipalPolicy.UnauthenticatedPrincipal:
-                        principal = (IPrincipal)GetDefaultPrincipal(null);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            principal = (IPrincipal)GetDefaultPrincipal(null);
+                        }
                         break;
                     case PrincipalPolicy.WindowsPrincipal:
 #if TARGET_WINDOWS
-                        principal = (IPrincipal)GetDefaultWindowsPrincipal(null);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            principal = (IPrincipal)GetDefaultWindowsPrincipal(null);
+                        }
                         break;
 #else
                         // WindowsPrincipal is not available, throw PNSE
@@ -420,13 +428,13 @@ namespace System
 
             [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "GetDefaultInstance")]
             [return: UnsafeAccessorType("System.Security.Principal.GenericPrincipal, System.Security.Claims")]
-            static extern object GetDefaultPrincipal(
+            static extern unsafe object GetDefaultPrincipal(
                 [UnsafeAccessorType("System.Security.Principal.GenericPrincipal, System.Security.Claims")] object? _);
 
 #if TARGET_WINDOWS
             [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "GetDefaultInstance")]
             [return: UnsafeAccessorType("System.Security.Principal.WindowsPrincipal, System.Security.Principal.Windows")]
-            static extern object GetDefaultWindowsPrincipal(
+            static extern unsafe object GetDefaultWindowsPrincipal(
                 [UnsafeAccessorType("System.Security.Principal.WindowsPrincipal, System.Security.Principal.Windows")] object? _);
 #endif
         }

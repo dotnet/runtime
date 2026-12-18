@@ -183,11 +183,15 @@ namespace System.Text
                 (_fallbackCount < 0) ? 0 : _fallbackCount;
 
         // Clear the buffer
-        public override unsafe void Reset()
+        public override void Reset()
         {
             _fallbackCount = -1;
             _fallbackIndex = 0;
-            charStart = null;
+            // SAFETY: To be audited
+            unsafe
+            {
+                charStart = null;
+            }
             bFallingBack = false;
         }
     }

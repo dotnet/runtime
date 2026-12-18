@@ -136,17 +136,17 @@ namespace System.Runtime
 
         [RuntimeImport(EntryPoint = "RhpSetThreadDoNotTriggerGC")]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern void RhpSetThreadDoNotTriggerGC();
+        internal static extern unsafe void RhpSetThreadDoNotTriggerGC();
 
         [System.Diagnostics.Conditional("DEBUG")]
         [RuntimeImport(EntryPoint = "RhpValidateExInfoStack")]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern void RhpValidateExInfoStack();
+        internal static extern unsafe void RhpValidateExInfoStack();
 
 #if TARGET_WINDOWS
         [RuntimeImport(EntryPoint = "RhpFirstChanceExceptionNotification")]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern void RhpFirstChanceExceptionNotification();
+        internal static extern unsafe void RhpFirstChanceExceptionNotification();
 #endif
 
 #if TARGET_WINDOWS

@@ -33,7 +33,7 @@ namespace System
         // This method is intrinsic. The compiler might replace it with more efficient implementation.
         [DebuggerGuidedStepThrough]
         [Intrinsic]
-        public static unsafe T CreateInstance<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] T>()
+        public static T CreateInstance<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] T>()
         {
             // Grab the pointer to the default constructor of the type. If T doesn't have a default
             // constructor, the intrinsic returns a marker pointer that we check for.
@@ -53,7 +53,11 @@ namespace System
                 {
                     // Grab a pointer to the optimized allocator for the type and call it.
                     IntPtr allocator = AllocatorOf<T>();
-                    t = RawCalliHelper.Call<T>(allocator, (nint)MethodTable.Of<T>());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        t = RawCalliHelper.Call<T>(allocator, (nint)MethodTable.Of<T>());
+                    }
                     RawCalliHelper.Call(defaultConstructor, t);
 
                     // Debugger goo so that stepping in works. Only affects debug info generation.
@@ -95,7 +99,7 @@ namespace System
             throw new NotSupportedException();
         }
 
-        internal static unsafe IntPtr GetFallbackDefaultConstructor()
+        internal static IntPtr GetFallbackDefaultConstructor()
         {
             return (IntPtr)(delegate*<Guid>)&MissingConstructorMethod;
         }

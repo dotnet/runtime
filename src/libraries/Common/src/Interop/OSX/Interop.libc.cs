@@ -36,7 +36,11 @@ internal static partial class Interop
             try
             {
                 handle.DangerousAddRef(ref refAdded);
-                return fsetattrlist(handle.DangerousGetHandle().ToInt32(), attrList, attrBuf, attrBufSize, options);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return fsetattrlist(handle.DangerousGetHandle().ToInt32(), attrList, attrBuf, attrBufSize, options);
+                }
             }
             finally
             {

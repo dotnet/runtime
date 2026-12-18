@@ -37,6 +37,7 @@
     <Platform Condition=" '$(Platform)' == 'armel' ">arm</Platform>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <MemorySafetyRulesVersion>2</MemorySafetyRulesVersion>
     <!-- This prevents the default MsBuild targets from referencing System.Core.dll -->
     <AddAdditionalExplicitAssemblyReferences>false</AddAdditionalExplicitAssemblyReferences>
     <RuntimeMetadataVersion>v4.0.30319</RuntimeMetadataVersion>

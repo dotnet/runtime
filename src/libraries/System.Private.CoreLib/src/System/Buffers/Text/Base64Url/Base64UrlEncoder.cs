@@ -159,16 +159,20 @@ namespace System.Buffers.Text
         /// <param name="source">The input span which contains binary data that needs to be encoded.</param>
         /// <returns>A string which contains the result of the operation, i.e. the ASCII string in Base64Url.</returns>
         /// <remarks>This implementation of the base64url encoding omits the optional padding characters.</remarks>
-        public static unsafe string EncodeToString(ReadOnlySpan<byte> source)
+        public static string EncodeToString(ReadOnlySpan<byte> source)
         {
 #if NET
             int encodedLength = GetEncodedLength(source.Length);
 
             return string.Create(encodedLength, (IntPtr)(&source), static (buffer, spanPtr) =>
             {
-                ReadOnlySpan<byte> source = *(ReadOnlySpan<byte>*)spanPtr;
-                EncodeToChars(source, buffer, out _, out int charsWritten);
-                Debug.Assert(buffer.Length == charsWritten, $"The source length: {source.Length}, bytes written: {charsWritten}");
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ReadOnlySpan<byte> source = *(ReadOnlySpan<byte>*)spanPtr;
+                    EncodeToChars(source, buffer, out _, out int charsWritten);
+                    Debug.Assert(buffer.Length == charsWritten, $"The source length: {source.Length}, bytes written: {charsWritten}");
+                }
             });
 #else
             char[] destination = new char[GetEncodedLength(source.Length)];
@@ -255,7 +259,12 @@ namespace System.Buffers.Text
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public unsafe void EncodeOneOptionallyPadTwo(byte* oneByte, byte* dest, ref byte encodingMap)
             {
-                uint t0 = oneByte[0];
+                uint t0;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    t0 = oneByte[0];
+                }
 
                 uint i = t0 << 8;
 
@@ -273,14 +282,24 @@ namespace System.Buffers.Text
                     result = (ushort)((i0 << 8) | i1);
                 }
 
-                Unsafe.WriteUnaligned(dest, result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Unsafe.WriteUnaligned(dest, result);
+                }
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public unsafe void EncodeTwoOptionallyPadOne(byte* twoBytes, byte* dest, ref byte encodingMap)
             {
-                uint t0 = twoBytes[0];
-                uint t1 = twoBytes[1];
+                uint t0;
+                uint t1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    t0 = twoBytes[0];
+                    t1 = twoBytes[1];
+                }
 
                 uint i = (t0 << 16) | (t1 << 8);
 
@@ -288,35 +307,69 @@ namespace System.Buffers.Text
                 byte i1 = Unsafe.Add(ref encodingMap, (IntPtr)((i >> 12) & 0x3F));
                 byte i2 = Unsafe.Add(ref encodingMap, (IntPtr)((i >> 6) & 0x3F));
 
-                dest[0] = i0;
-                dest[1] = i1;
-                dest[2] = i2;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dest[0] = i0;
+                    dest[1] = i1;
+                    dest[2] = i2;
+                }
             }
 
 #if NET
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public unsafe void StoreVector512ToDestination(byte* dest, byte* destStart, int destLength, Vector512<byte> str) =>
-                default(Base64EncoderByte).StoreVector512ToDestination(dest, destStart, destLength, str);
+            public unsafe void StoreVector512ToDestination(byte* dest, byte* destStart, int destLength, Vector512<byte> str)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    default(Base64EncoderByte).StoreVector512ToDestination(dest, destStart, destLength, str);
+                }
+            }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             [CompExactlyDependsOn(typeof(Avx2))]
-            public unsafe void StoreVector256ToDestination(byte* dest, byte* destStart, int destLength, Vector256<byte> str) =>
-                default(Base64EncoderByte).StoreVector256ToDestination(dest, destStart, destLength, str);
+            public unsafe void StoreVector256ToDestination(byte* dest, byte* destStart, int destLength, Vector256<byte> str)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    default(Base64EncoderByte).StoreVector256ToDestination(dest, destStart, destLength, str);
+                }
+            }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public unsafe void StoreVector128ToDestination(byte* dest, byte* destStart, int destLength, Vector128<byte> str) =>
-                default(Base64EncoderByte).StoreVector128ToDestination(dest, destStart, destLength, str);
+            public unsafe void StoreVector128ToDestination(byte* dest, byte* destStart, int destLength, Vector128<byte> str)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    default(Base64EncoderByte).StoreVector128ToDestination(dest, destStart, destLength, str);
+                }
+            }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             [CompExactlyDependsOn(typeof(AdvSimd.Arm64))]
             public unsafe void StoreArmVector128x4ToDestination(byte* dest, byte* destStart, int destLength,
-                Vector128<byte> res1, Vector128<byte> res2, Vector128<byte> res3, Vector128<byte> res4) =>
-                default(Base64EncoderByte).StoreArmVector128x4ToDestination(dest, destStart, destLength, res1, res2, res3, res4);
+                Vector128<byte> res1, Vector128<byte> res2, Vector128<byte> res3, Vector128<byte> res4)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    default(Base64EncoderByte).StoreArmVector128x4ToDestination(dest, destStart, destLength, res1, res2, res3, res4);
+                }
+            }
 #endif // NET
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public unsafe void EncodeThreeAndWrite(byte* threeBytes, byte* destination, ref byte encodingMap) =>
-                default(Base64EncoderByte).EncodeThreeAndWrite(threeBytes, destination, ref encodingMap);
+            public unsafe void EncodeThreeAndWrite(byte* threeBytes, byte* destination, ref byte encodingMap)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    default(Base64EncoderByte).EncodeThreeAndWrite(threeBytes, destination, ref encodingMap);
+                }
+            }
         }
 
         private readonly struct Base64UrlEncoderChar : IBase64Encoder<ushort>
@@ -343,36 +396,78 @@ namespace System.Buffers.Text
             public int GetMaxEncodedLength(int _) => 0;  // not used for char encoding
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public unsafe void EncodeOneOptionallyPadTwo(byte* oneByte, ushort* dest, ref byte encodingMap) =>
-                Base64Helper.EncodeOneOptionallyPadTwo(oneByte, dest, ref encodingMap);
+            public unsafe void EncodeOneOptionallyPadTwo(byte* oneByte, ushort* dest, ref byte encodingMap)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Base64Helper.EncodeOneOptionallyPadTwo(oneByte, dest, ref encodingMap);
+                }
+            }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public unsafe void EncodeTwoOptionallyPadOne(byte* twoBytes, ushort* dest, ref byte encodingMap) =>
-                Base64Helper.EncodeTwoOptionallyPadOne(twoBytes, dest, ref encodingMap);
+            public unsafe void EncodeTwoOptionallyPadOne(byte* twoBytes, ushort* dest, ref byte encodingMap)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Base64Helper.EncodeTwoOptionallyPadOne(twoBytes, dest, ref encodingMap);
+                }
+            }
 
 #if NET
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public unsafe void StoreVector512ToDestination(ushort* dest, ushort* destStart, int destLength, Vector512<byte> str) =>
-                default(Base64EncoderChar).StoreVector512ToDestination(dest, destStart, destLength, str);
+            public unsafe void StoreVector512ToDestination(ushort* dest, ushort* destStart, int destLength, Vector512<byte> str)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    default(Base64EncoderChar).StoreVector512ToDestination(dest, destStart, destLength, str);
+                }
+            }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public unsafe void StoreVector256ToDestination(ushort* dest, ushort* destStart, int destLength, Vector256<byte> str) =>
-                default(Base64EncoderChar).StoreVector256ToDestination(dest, destStart, destLength, str);
+            public unsafe void StoreVector256ToDestination(ushort* dest, ushort* destStart, int destLength, Vector256<byte> str)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    default(Base64EncoderChar).StoreVector256ToDestination(dest, destStart, destLength, str);
+                }
+            }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public unsafe void StoreVector128ToDestination(ushort* dest, ushort* destStart, int destLength, Vector128<byte> str) =>
-                default(Base64EncoderChar).StoreVector128ToDestination(dest, destStart, destLength, str);
+            public unsafe void StoreVector128ToDestination(ushort* dest, ushort* destStart, int destLength, Vector128<byte> str)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    default(Base64EncoderChar).StoreVector128ToDestination(dest, destStart, destLength, str);
+                }
+            }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             [CompExactlyDependsOn(typeof(AdvSimd.Arm64))]
             public unsafe void StoreArmVector128x4ToDestination(ushort* dest, ushort* destStart, int destLength,
-                Vector128<byte> res1, Vector128<byte> res2, Vector128<byte> res3, Vector128<byte> res4) =>
-                default(Base64EncoderChar).StoreArmVector128x4ToDestination(dest, destStart, destLength, res1, res2, res3, res4);
+                Vector128<byte> res1, Vector128<byte> res2, Vector128<byte> res3, Vector128<byte> res4)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    default(Base64EncoderChar).StoreArmVector128x4ToDestination(dest, destStart, destLength, res1, res2, res3, res4);
+                }
+            }
 #endif // NET
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public unsafe void EncodeThreeAndWrite(byte* threeBytes, ushort* destination, ref byte encodingMap) =>
-                default(Base64EncoderChar).EncodeThreeAndWrite(threeBytes, destination, ref encodingMap);
+            public unsafe void EncodeThreeAndWrite(byte* threeBytes, ushort* destination, ref byte encodingMap)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    default(Base64EncoderChar).EncodeThreeAndWrite(threeBytes, destination, ref encodingMap);
+                }
+            }
         }
     }
 }

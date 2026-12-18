@@ -9,7 +9,7 @@ using System.Runtime.CompilerServices;
 namespace Internal.Runtime
 {
     // Extensions to MethodTable that are specific to the use in Runtime.Base.
-    internal unsafe partial struct MethodTable
+    internal partial struct MethodTable
     {
 #if !INPLACE_RUNTIME
         internal MethodTable* GetArrayEEType()
@@ -32,7 +32,11 @@ namespace Internal.Runtime
 
         internal IntPtr GetClasslibFunction(ClassLibFunctionId id)
         {
-            return (IntPtr)InternalCalls.RhpGetClasslibFunctionFromEEType((MethodTable*)Unsafe.AsPointer(ref this), id);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (IntPtr)InternalCalls.RhpGetClasslibFunctionFromEEType((MethodTable*)Unsafe.AsPointer(ref this), id);
+            }
         }
     }
 
@@ -42,18 +46,30 @@ namespace Internal.Runtime
         // This is recognized by the fact that System.Object and interfaces are the only ones without a base type
         internal static unsafe bool IsSystemObject(MethodTable* pEEType)
         {
-            if (!pEEType->IsCanonical)
-                return false;
-            return (pEEType->NonArrayBaseType == null) && !pEEType->IsInterface;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!pEEType->IsCanonical)
+                    return false;
+            }
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (pEEType->NonArrayBaseType == null) && !pEEType->IsInterface;
+            }
         }
 
         // Returns true if the passed in MethodTable is the MethodTable for System.Array or System.Object.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static unsafe bool IsValidArrayBaseType(MethodTable* pEEType)
         {
-            EETypeElementType elementType = pEEType->ElementType;
-            return elementType == EETypeElementType.SystemArray
-                || (elementType == EETypeElementType.Class && pEEType->NonArrayBaseType == null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                EETypeElementType elementType = pEEType->ElementType;
+                return elementType == EETypeElementType.SystemArray
+                    || (elementType == EETypeElementType.Class && pEEType->NonArrayBaseType == null);
+            }
         }
     }
 }

@@ -9,7 +9,7 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32)]
-        internal static partial int EventWriteString(
+        internal static unsafe partial int EventWriteString(
             long registrationHandle,
             byte level,
             long keyword,

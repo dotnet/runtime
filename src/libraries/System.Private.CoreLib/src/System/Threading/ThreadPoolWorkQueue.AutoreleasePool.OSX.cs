@@ -11,7 +11,12 @@ namespace System.Threading
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void DispatchItemWithAutoreleasePool(object workItem, Thread currentThread)
         {
-            IntPtr autoreleasePool = Interop.Sys.CreateAutoreleasePool();
+            IntPtr autoreleasePool;
+            // SAFETY: To be audited
+            unsafe
+            {
+                autoreleasePool = Interop.Sys.CreateAutoreleasePool();
+            }
             try
             {
 #pragma warning disable CS0162 // Unreachable code detected. EnableWorkerTracking may be a constant in some runtimes.
@@ -27,7 +32,11 @@ namespace System.Threading
             }
             finally
             {
-                Interop.Sys.DrainAutoreleasePool(autoreleasePool);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.DrainAutoreleasePool(autoreleasePool);
+                }
             }
         }
     }

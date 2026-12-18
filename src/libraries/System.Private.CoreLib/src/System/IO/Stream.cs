@@ -451,11 +451,15 @@ namespace System.IO
 
         private Task<int> BeginEndReadAsync(byte[] buffer, int offset, int count)
         {
-            if (!HasOverriddenBeginEndRead())
+            // SAFETY: To be audited
+            unsafe
             {
-                // If the Stream does not override Begin/EndRead, then we can take an optimized path
-                // that skips an extra layer of tasks / IAsyncResults.
-                return BeginReadInternal(buffer, offset, count, null, null, serializeAsynchronously: true, apm: false);
+                if (!HasOverriddenBeginEndRead())
+                {
+                    // If the Stream does not override Begin/EndRead, then we can take an optimized path
+                    // that skips an extra layer of tasks / IAsyncResults.
+                    return BeginReadInternal(buffer, offset, count, null, null, serializeAsynchronously: true, apm: false);
+                }
             }
 
             // Otherwise, we need to wrap calls to Begin/EndWrite to ensure we use the derived type's functionality.
@@ -756,11 +760,15 @@ namespace System.IO
 
         private Task BeginEndWriteAsync(byte[] buffer, int offset, int count)
         {
-            if (!HasOverriddenBeginEndWrite())
+            // SAFETY: To be audited
+            unsafe
             {
-                // If the Stream does not override Begin/EndWrite, then we can take an optimized path
-                // that skips an extra layer of tasks / IAsyncResults.
-                return BeginWriteInternal(buffer, offset, count, null, null, serializeAsynchronously: true, apm: false);
+                if (!HasOverriddenBeginEndWrite())
+                {
+                    // If the Stream does not override Begin/EndWrite, then we can take an optimized path
+                    // that skips an extra layer of tasks / IAsyncResults.
+                    return BeginWriteInternal(buffer, offset, count, null, null, serializeAsynchronously: true, apm: false);
+                }
             }
 
             // Otherwise, we need to wrap calls to Begin/EndWrite to ensure we use the derived type's functionality.
@@ -1213,7 +1221,12 @@ namespace System.IO
 
             public override IAsyncResult BeginRead(byte[] buffer, int offset, int count, AsyncCallback? callback, object? state)
             {
-                bool overridesBeginRead = _stream.HasOverriddenBeginEndRead();
+                bool overridesBeginRead;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    overridesBeginRead = _stream.HasOverriddenBeginEndRead();
+                }
 
                 lock (_stream)
                 {
@@ -1284,7 +1297,12 @@ namespace System.IO
 
             public override IAsyncResult BeginWrite(byte[] buffer, int offset, int count, AsyncCallback? callback, object? state)
             {
-                bool overridesBeginWrite = _stream.HasOverriddenBeginEndWrite();
+                bool overridesBeginWrite;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    overridesBeginWrite = _stream.HasOverriddenBeginEndWrite();
+                }
 
                 lock (_stream)
                 {

@@ -24,7 +24,7 @@ namespace System.Runtime.InteropServices.ObjectiveC
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ObjCMarshal_TrySetGlobalMessageSendCallback")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool TrySetGlobalMessageSendCallback(
+        private static unsafe partial bool TrySetGlobalMessageSendCallback(
             MessageSendFunction msgSendFunction,
             IntPtr func);
 
@@ -45,34 +45,57 @@ namespace System.Runtime.InteropServices.ObjectiveC
             // Make a local of the readonly field because it needs to be passed by ref to a QCall
             // and it is marked as readonly to prevent accidental reassignment.
             ConditionalWeakTable<object, ObjcTrackingInformation> objects = s_objects;
-            bool result = TryInitializeReferenceTracker(
-                beginEndCallback,
-                isReferencedCallback,
-                trackedObjectEnteredFinalization,
-                ObjectHandleOnStack.Create(ref objects));
+            bool result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = TryInitializeReferenceTracker(
+                    beginEndCallback,
+                    isReferencedCallback,
+                    trackedObjectEnteredFinalization,
+                    ObjectHandleOnStack.Create(ref objects));
+            }
             Debug.Assert(object.ReferenceEquals(objects, s_objects));
 
             return result;
         }
 
-        private static unsafe bool IsTrackedReferenceWithFinalizer(object obj)
-            => RuntimeHelpers.GetMethodTable(obj)->IsTrackedReferenceWithFinalizer;
+        private static bool IsTrackedReferenceWithFinalizer(object obj)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeHelpers.GetMethodTable(obj)->IsTrackedReferenceWithFinalizer;
+            }
+        }
 
         [UnmanagedCallersOnly]
         internal static unsafe void* InvokeUnhandledExceptionPropagation(Exception* pExceptionArg, IntPtr methodDesc, IntPtr* pContext, Exception* pException)
         {
             try
             {
-                *pContext = IntPtr.Zero;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pContext = IntPtr.Zero;
+                }
                 if (s_unhandledExceptionPropagationHandler is null)
                     return null;
 
                 RuntimeMethodHandle runtimeHandle = RuntimeMethodHandle.FromIntPtr(methodDesc);
-                return s_unhandledExceptionPropagationHandler(*pExceptionArg, runtimeHandle, out *pContext);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return s_unhandledExceptionPropagationHandler(*pExceptionArg, runtimeHandle, out *pContext);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
                 return null;
             }
         }

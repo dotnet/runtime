@@ -15,20 +15,41 @@ namespace System.Runtime.CompilerServices
         {
             public static ulong GetDispatcherId(Task dispatcher) => (ulong)dispatcher.Id;
 
-            public static ulong GetDispatcherId(ref AsyncDispatcherInfo info) => info.AsyncProfilerInfo.DispatcherId;
-
-            public static unsafe ulong CaptureParentDispatcherId()
+            public static ulong GetDispatcherId(ref AsyncDispatcherInfo info)
             {
-                AsyncDispatcherInfo* v2 = AsyncDispatcherInfo.t_current;
-                AsyncStateMachineDispatcherInfo* v1 = AsyncStateMachineDispatcherInfo.t_current;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return info.AsyncProfilerInfo.DispatcherId;
+                }
+            }
+
+            public static ulong CaptureParentDispatcherId()
+            {
+                AsyncDispatcherInfo* v2;
+                AsyncStateMachineDispatcherInfo* v1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    v2 = AsyncDispatcherInfo.t_current;
+                    v1 = AsyncStateMachineDispatcherInfo.t_current;
+                }
 
                 if (v2 != null && (v1 == null || (void*)v2 < (void*)v1))
                 {
-                    return v2->AsyncProfilerInfo.DispatcherId;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return v2->AsyncProfilerInfo.DispatcherId;
+                    }
                 }
                 else if (v1 != null)
                 {
-                    return v1->AsyncProfilerInfo.DispatcherId;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return v1->AsyncProfilerInfo.DispatcherId;
+                    }
                 }
 
                 return 0;
@@ -70,7 +91,12 @@ namespace System.Runtime.CompilerServices
         {
             public static void Resume(ref AsyncDispatcherInfo info)
             {
-                AsyncThreadContext context = AsyncThreadContext.Acquire(ref info.AsyncProfilerInfo);
+                AsyncThreadContext context;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context = AsyncThreadContext.Acquire(ref info.AsyncProfilerInfo);
+                }
 
                 Resume(ref info, context, DispatcherIds.GetDispatcherId(ref info), context.ActiveEventKeywords);
 
@@ -94,15 +120,19 @@ namespace System.Runtime.CompilerServices
 
                     if (IsEnabled.ResumeRuntimeAsyncCallstackEvent(activeEventKeywords))
                     {
-                        byte wrapperIndex = (byte)(info.AsyncProfilerInfo.ContinuationIndex & ContinuationWrapper.COUNT_MASK);
-                        if (info.AsyncProfilerInfo.CurrentContinuation != null)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            Debug.Assert(info.AsyncProfilerInfo.CurrentContinuation is Continuation);
-                            AsyncCallstack.EmitResumeEvent(context, currentTimestamp, dispatcherId, wrapperIndex, Unsafe.As<Continuation>(info.AsyncProfilerInfo.CurrentContinuation));
-                        }
-                        else
-                        {
-                            AsyncCallstack.EmitResumeEvent(context, currentTimestamp, dispatcherId, wrapperIndex, info.NextContinuation);
+                            byte wrapperIndex = (byte)(info.AsyncProfilerInfo.ContinuationIndex & ContinuationWrapper.COUNT_MASK);
+                            if (info.AsyncProfilerInfo.CurrentContinuation != null)
+                            {
+                                Debug.Assert(info.AsyncProfilerInfo.CurrentContinuation is Continuation);
+                                AsyncCallstack.EmitResumeEvent(context, currentTimestamp, dispatcherId, wrapperIndex, Unsafe.As<Continuation>(info.AsyncProfilerInfo.CurrentContinuation));
+                            }
+                            else
+                            {
+                                AsyncCallstack.EmitResumeEvent(context, currentTimestamp, dispatcherId, wrapperIndex, info.NextContinuation);
+                            }
                         }
                     }
                 }
@@ -113,7 +143,12 @@ namespace System.Runtime.CompilerServices
         {
             public static void Suspend(ref AsyncDispatcherInfo info, Continuation nextContinuation)
             {
-                AsyncThreadContext context = AsyncThreadContext.Acquire(ref info.AsyncProfilerInfo);
+                AsyncThreadContext context;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context = AsyncThreadContext.Acquire(ref info.AsyncProfilerInfo);
+                }
 
                 SyncPoint.Check(context);
 
@@ -141,7 +176,12 @@ namespace System.Runtime.CompilerServices
         {
             public static void Complete(ref AsyncDispatcherInfo info)
             {
-                AsyncThreadContext context = AsyncThreadContext.Acquire(ref info.AsyncProfilerInfo);
+                AsyncThreadContext context;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context = AsyncThreadContext.Acquire(ref info.AsyncProfilerInfo);
+                }
 
                 SyncPoint.Check(context);
 
@@ -158,7 +198,12 @@ namespace System.Runtime.CompilerServices
         {
             public static void Unhandled(ref AsyncDispatcherInfo info, uint unwindedFrames)
             {
-                AsyncThreadContext context = AsyncThreadContext.Acquire(ref info.AsyncProfilerInfo);
+                AsyncThreadContext context;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context = AsyncThreadContext.Acquire(ref info.AsyncProfilerInfo);
+                }
 
                 EventKeywords activeEventKeywords = context.ActiveEventKeywords;
                 if (IsEnabled.AnyAsyncEvents(activeEventKeywords))
@@ -180,7 +225,12 @@ namespace System.Runtime.CompilerServices
 
             public static void Handled(ref AsyncDispatcherInfo info, uint unwindedFrames)
             {
-                AsyncThreadContext context = AsyncThreadContext.Acquire(ref info.AsyncProfilerInfo);
+                AsyncThreadContext context;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context = AsyncThreadContext.Acquire(ref info.AsyncProfilerInfo);
+                }
 
                 if (IsEnabled.UnwindRuntimeAsyncExceptionEvent(context.ActiveEventKeywords))
                 {
@@ -195,7 +245,12 @@ namespace System.Runtime.CompilerServices
         {
             public static void Resume(ref AsyncDispatcherInfo info)
             {
-                AsyncThreadContext context = AsyncThreadContext.Acquire(ref info.AsyncProfilerInfo);
+                AsyncThreadContext context;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context = AsyncThreadContext.Acquire(ref info.AsyncProfilerInfo);
+                }
 
                 if (IsEnabled.ResumeRuntimeAsyncMethodEvent(context.ActiveEventKeywords))
                 {
@@ -210,7 +265,12 @@ namespace System.Runtime.CompilerServices
         {
             public static void Complete(ref AsyncDispatcherInfo info)
             {
-                AsyncThreadContext context = AsyncThreadContext.Acquire(ref info.AsyncProfilerInfo);
+                AsyncThreadContext context;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context = AsyncThreadContext.Acquire(ref info.AsyncProfilerInfo);
+                }
 
                 if (IsEnabled.CompleteRuntimeAsyncMethodEvent(context.ActiveEventKeywords))
                 {
@@ -260,7 +320,13 @@ namespace System.Runtime.CompilerServices
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static Continuation? Dispatch(ref AsyncDispatcherInfo info, Continuation curContinuation, ref byte resultLoc)
             {
-                nint dispatcher = Unsafe.Add(ref info.AsyncProfilerInfo.ContinuationTable, info.AsyncProfilerInfo.ContinuationIndex & COUNT_MASK);
+                nint dispatcher;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dispatcher = Unsafe.Add(ref info.AsyncProfilerInfo.ContinuationTable, info.AsyncProfilerInfo.ContinuationIndex & COUNT_MASK);
+                }
+                // SAFETY: To be audited
                 unsafe
                 {
                     return ((delegate*<Continuation, ref byte, Continuation?>)(dispatcher))(curContinuation, ref resultLoc);
@@ -270,198 +336,326 @@ namespace System.Runtime.CompilerServices
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
             // The Continuation_Wrapper_N method names below are formatted from NameTemplate; diagnostic tooling
             // depends on these names when classifying async callstack frames.
-            private static unsafe Continuation? Continuation_Wrapper_0(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_0(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_1(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_1(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_2(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_2(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_3(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_3(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_4(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_4(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_5(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_5(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_6(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_6(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_7(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_7(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_8(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_8(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_9(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_9(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_10(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_10(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_11(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_11(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_12(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_12(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_13(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_13(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_14(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_14(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_15(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_15(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_16(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_16(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_17(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_17(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_18(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_18(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_19(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_19(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_20(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_20(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_21(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_21(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_22(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_22(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_23(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_23(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_24(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_24(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_25(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_25(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_26(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_26(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_27(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_27(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_28(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_28(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_29(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_29(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_30(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_30(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
-            private static unsafe Continuation? Continuation_Wrapper_31(Continuation continuation, ref byte resultLoc)
+            private static Continuation? Continuation_Wrapper_31(Continuation continuation, ref byte resultLoc)
             {
-                return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return continuation.ResumeInfo->Resume(continuation, ref resultLoc);
+                }
             }
 
-            private static unsafe ContinuationWrapperTable InitContinuationWrappers()
+            private static ContinuationWrapperTable InitContinuationWrappers()
             {
                 ContinuationWrapperTable wrappers = default;
                 wrappers[0] = (nint)(delegate*<Continuation, ref byte, Continuation?>)&Continuation_Wrapper_0;
@@ -510,17 +704,21 @@ namespace System.Runtime.CompilerServices
 
         internal static partial class SyncPoint
         {
-            private static unsafe void ResumeAsyncCallstacks(AsyncThreadContext context)
+            private static void ResumeAsyncCallstacks(AsyncThreadContext context)
             {
                 // Replay suspended dispatchers in original execution (push) order. Both TLS chains
                 // (V2 AsyncDispatcherInfo and V1 AsyncStateMachineDispatcherInfo) are linked head=most-recent,
                 // so head has the smallest stack address (downward-growing stacks). The walker
                 // recurses to Next BEFORE emitting, producing oldest-first emission, and merges the
                 // two chains by always recursing on the smaller-address node first.
-                AsyncDispatcherInfo* runtimeAsyncInfo = AsyncDispatcherInfo.t_current;
-                AsyncStateMachineDispatcherInfo* stateMachineAsyncInfo = AsyncStateMachineDispatcherInfo.t_current;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AsyncDispatcherInfo* runtimeAsyncInfo = AsyncDispatcherInfo.t_current;
+                    AsyncStateMachineDispatcherInfo* stateMachineAsyncInfo = AsyncStateMachineDispatcherInfo.t_current;
 
-                ResumeAsyncCallstacks(runtimeAsyncInfo, stateMachineAsyncInfo, context);
+                    ResumeAsyncCallstacks(runtimeAsyncInfo, stateMachineAsyncInfo, context);
+                }
             }
 
             private static unsafe void ResumeAsyncCallstacks(AsyncDispatcherInfo* runtimeAsyncInfo, AsyncStateMachineDispatcherInfo* stateMachineAsyncInfo, AsyncThreadContext context)
@@ -532,13 +730,21 @@ namespace System.Runtime.CompilerServices
 
                 if (stateMachineAsyncInfo == null || (runtimeAsyncInfo != null && (void*)runtimeAsyncInfo < (void*)stateMachineAsyncInfo))
                 {
-                    ResumeAsyncCallstacks(runtimeAsyncInfo->Next, stateMachineAsyncInfo, context);
-                    ResumeAsyncContext.Resume(ref *runtimeAsyncInfo, context, DispatcherIds.GetDispatcherId(ref *runtimeAsyncInfo), Config.ActiveEventKeywords);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ResumeAsyncCallstacks(runtimeAsyncInfo->Next, stateMachineAsyncInfo, context);
+                        ResumeAsyncContext.Resume(ref *runtimeAsyncInfo, context, DispatcherIds.GetDispatcherId(ref *runtimeAsyncInfo), Config.ActiveEventKeywords);
+                    }
                 }
                 else
                 {
-                    ResumeAsyncCallstacks(runtimeAsyncInfo, stateMachineAsyncInfo->Next, context);
-                    ResumeAsyncContext.Resume(ref *stateMachineAsyncInfo, context, DispatcherIds.GetDispatcherId(ref *stateMachineAsyncInfo), Config.ActiveEventKeywords);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ResumeAsyncCallstacks(runtimeAsyncInfo, stateMachineAsyncInfo->Next, context);
+                        ResumeAsyncContext.Resume(ref *stateMachineAsyncInfo, context, DispatcherIds.GetDispatcherId(ref *stateMachineAsyncInfo), Config.ActiveEventKeywords);
+                    }
                 }
             }
         }
@@ -609,6 +815,7 @@ namespace System.Runtime.CompilerServices
                 ulong currentNativeIP = 0;
                 ulong previousNativeIP = state.LastNativeIP;
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     currentNativeIP = (ulong)state.Continuation.ResumeInfo->DiagnosticIP;
@@ -635,6 +842,7 @@ namespace System.Runtime.CompilerServices
                 {
                     previousNativeIP = currentNativeIP;
 
+                    // SAFETY: To be audited
                     unsafe
                     {
                         currentNativeIP = (ulong)state.Continuation.ResumeInfo->DiagnosticIP;

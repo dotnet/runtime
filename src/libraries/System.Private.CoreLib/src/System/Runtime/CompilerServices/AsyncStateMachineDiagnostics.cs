@@ -85,7 +85,11 @@ namespace System.Runtime.CompilerServices
             if (stateField is not null)
             {
                 Debug.Assert(stateField is RtFieldInfo, $"Expected RtFieldInfo but got {stateField.GetType().Name}");
-                return RuntimeFieldHandle.GetInstanceFieldOffset((RtFieldInfo)stateField);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return RuntimeFieldHandle.GetInstanceFieldOffset((RtFieldInfo)stateField);
+                }
             }
 
             return 0;

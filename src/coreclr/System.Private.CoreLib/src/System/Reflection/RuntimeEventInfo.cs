@@ -8,13 +8,13 @@ using RuntimeTypeCache = System.RuntimeType.RuntimeTypeCache;
 
 namespace System.Reflection
 {
-    internal sealed unsafe class RuntimeEventInfo : EventInfo
+    internal sealed class RuntimeEventInfo : EventInfo
     {
         #region Private Data Members
         private readonly int m_token;
         private readonly EventAttributes m_flags;
         private string? m_name;
-        private readonly void* m_utf8name;
+        private readonly unsafe void* m_utf8name;
         private readonly RuntimeTypeCache m_reflectedTypeCache;
         private readonly RuntimeMethodInfo? m_addMethod;
         private readonly RuntimeMethodInfo? m_removeMethod;
@@ -40,7 +40,11 @@ namespace System.Reflection
 
             RuntimeType reflectedType = reflectedTypeCache.GetRuntimeType();
 
-            scope.GetEventProps(tkEvent, out m_utf8name, out m_flags);
+            // SAFETY: To be audited
+            unsafe
+            {
+                scope.GetEventProps(tkEvent, out m_utf8name, out m_flags);
+            }
 
             Associates.AssignAssociates(scope, tkEvent, declaredType, reflectedType,
                 out m_addMethod, out m_removeMethod, out m_raiseMethod,
@@ -119,7 +123,17 @@ namespace System.Reflection
 
         #region MemberInfo Overrides
         public override MemberTypes MemberType => MemberTypes.Event;
-        public override string Name => m_name ??= new MdUtf8String(m_utf8name).ToString();
+        public override string Name
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return m_name ??= new MdUtf8String(m_utf8name).ToString();
+                }
+            }
+        }
         public override Type? DeclaringType => m_declaringType;
         public sealed override bool HasSameMetadataDefinitionAs(MemberInfo other) => HasSameMetadataDefinitionAsCore<RuntimeEventInfo>(other);
         public override Type? ReflectedType => ReflectedTypeInternal;

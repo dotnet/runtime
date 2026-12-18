@@ -29,7 +29,7 @@ namespace System.IO
 
         internal void InvalidateCore() => _fileStatus.InvalidateCaches();
 
-        internal unsafe void Init(ref FileStatus fileStatus)
+        internal void Init(ref FileStatus fileStatus)
         {
             _fileStatus = fileStatus;
             _fileStatus.EnsureCachesInitialized(FullPath);

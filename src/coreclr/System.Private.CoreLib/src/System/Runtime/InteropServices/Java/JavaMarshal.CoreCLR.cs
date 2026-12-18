@@ -42,9 +42,13 @@ namespace System.Runtime.InteropServices.Java
         {
             ArgumentNullException.ThrowIfNull(markCrossReferences);
 
-            if (!InitializeInternal((IntPtr)markCrossReferences))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new InvalidOperationException(SR.InvalidOperation_ReinitializeJavaMarshal);
+                if (!InitializeInternal((IntPtr)markCrossReferences))
+                {
+                    throw new InvalidOperationException(SR.InvalidOperation_ReinitializeJavaMarshal);
+                }
             }
         }
 
@@ -66,7 +70,12 @@ namespace System.Runtime.InteropServices.Java
         {
             ArgumentNullException.ThrowIfNull(obj);
 
-            IntPtr handle = CreateReferenceTrackingHandleInternal(ObjectHandleOnStack.Create(ref obj), context);
+            IntPtr handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = CreateReferenceTrackingHandleInternal(ObjectHandleOnStack.Create(ref obj), context);
+            }
             return GCHandle.FromIntPtr(handle);
         }
 
@@ -85,10 +94,15 @@ namespace System.Runtime.InteropServices.Java
         public static unsafe void* GetContext(GCHandle obj)
         {
             IntPtr handle = GCHandle.ToIntPtr(obj);
-            if (handle == IntPtr.Zero
-                || !GetContextInternal(handle, out void* context))
+            void* context;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new InvalidOperationException(SR.InvalidOperation_IncorrectGCHandleType);
+                if (handle == IntPtr.Zero
+                    || !GetContextInternal(handle, out context))
+                {
+                    throw new InvalidOperationException(SR.InvalidOperation_IncorrectGCHandleType);
+                }
             }
 
             return context;
@@ -109,17 +123,21 @@ namespace System.Runtime.InteropServices.Java
         {
             fixed (GCHandle* pHandles = unreachableObjectHandles)
             {
-                FinishCrossReferenceProcessing(
-                    crossReferences,
-                    (nuint)unreachableObjectHandles.Length,
-                    pHandles);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FinishCrossReferenceProcessing(
+                        crossReferences,
+                        (nuint)unreachableObjectHandles.Length,
+                        pHandles);
+                }
             }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "JavaMarshal_Initialize")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool InitializeInternal(IntPtr callback);
+        private static unsafe partial bool InitializeInternal(IntPtr callback);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "JavaMarshal_CreateReferenceTrackingHandle")]

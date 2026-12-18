@@ -101,16 +101,26 @@ namespace System.Text
             char[] arrChar = new char[count];
 
             for (int index = 0; index < count; index++)
-                arrChar[index] = chars[index];
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    arrChar[index] = chars[index];
+                }
+            }
 
             return GetByteCount(arrChar, 0, count, flush);
         }
 
-        public virtual unsafe int GetByteCount(ReadOnlySpan<char> chars, bool flush)
+        public virtual int GetByteCount(ReadOnlySpan<char> chars, bool flush)
         {
             fixed (char* charsPtr = &MemoryMarshal.GetNonNullPinnableReference(chars))
             {
-                return GetByteCount(charsPtr, chars.Length, flush);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetByteCount(charsPtr, chars.Length, flush);
+                }
             }
         }
 
@@ -166,7 +176,13 @@ namespace System.Text
             char[] arrChar = new char[charCount];
 
             for (int index = 0; index < charCount; index++)
-                arrChar[index] = chars[index];
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    arrChar[index] = chars[index];
+                }
+            }
 
             // Get the byte array to fill
             byte[] arrByte = new byte[byteCount];
@@ -186,17 +202,27 @@ namespace System.Text
 
             // Don't copy too many bytes!
             for (int index = 0; index < byteCount; index++)
-                bytes[index] = arrByte[index];
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    bytes[index] = arrByte[index];
+                }
+            }
 
             return byteCount;
         }
 
-        public virtual unsafe int GetBytes(ReadOnlySpan<char> chars, Span<byte> bytes, bool flush)
+        public virtual int GetBytes(ReadOnlySpan<char> chars, Span<byte> bytes, bool flush)
         {
             fixed (char* charsPtr = &MemoryMarshal.GetNonNullPinnableReference(chars))
             fixed (byte* bytesPtr = &MemoryMarshal.GetNonNullPinnableReference(bytes))
             {
-                return GetBytes(charsPtr, chars.Length, bytesPtr, bytes.Length, flush);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetBytes(charsPtr, chars.Length, bytesPtr, bytes.Length, flush);
+                }
             }
         }
 
@@ -282,12 +308,16 @@ namespace System.Text
             // Its easy to do if it won't overrun our buffer.
             while (charsUsed > 0)
             {
-                if (GetByteCount(chars, charsUsed, flush) <= byteCount)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    bytesUsed = GetBytes(chars, charsUsed, bytes, byteCount, flush);
-                    completed = (charsUsed == charCount &&
-                        (_fallbackBuffer == null || _fallbackBuffer.Remaining == 0));
-                    return;
+                    if (GetByteCount(chars, charsUsed, flush) <= byteCount)
+                    {
+                        bytesUsed = GetBytes(chars, charsUsed, bytes, byteCount, flush);
+                        completed = (charsUsed == charCount &&
+                            (_fallbackBuffer == null || _fallbackBuffer.Remaining == 0));
+                        return;
+                    }
                 }
 
                 // Try again with 1/2 the count, won't flush then 'cause won't read it all
@@ -299,12 +329,16 @@ namespace System.Text
             throw new ArgumentException(SR.Argument_ConversionOverflow);
         }
 
-        public virtual unsafe void Convert(ReadOnlySpan<char> chars, Span<byte> bytes, bool flush, out int charsUsed, out int bytesUsed, out bool completed)
+        public virtual void Convert(ReadOnlySpan<char> chars, Span<byte> bytes, bool flush, out int charsUsed, out int bytesUsed, out bool completed)
         {
             fixed (char* charsPtr = &MemoryMarshal.GetNonNullPinnableReference(chars))
             fixed (byte* bytesPtr = &MemoryMarshal.GetNonNullPinnableReference(bytes))
             {
-                Convert(charsPtr, chars.Length, bytesPtr, bytes.Length, flush, out charsUsed, out bytesUsed, out completed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Convert(charsPtr, chars.Length, bytesPtr, bytes.Length, flush, out charsUsed, out bytesUsed, out completed);
+                }
             }
         }
     }

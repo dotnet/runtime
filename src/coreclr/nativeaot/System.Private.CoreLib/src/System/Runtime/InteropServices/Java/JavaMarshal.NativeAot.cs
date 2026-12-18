@@ -42,9 +42,13 @@ namespace System.Runtime.InteropServices.Java
         {
             ArgumentNullException.ThrowIfNull(markCrossReferences);
 
-            if (!InitializeInternal((IntPtr)markCrossReferences))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new InvalidOperationException(SR.InvalidOperation_ReinitializeJavaMarshal);
+                if (!InitializeInternal((IntPtr)markCrossReferences))
+                {
+                    throw new InvalidOperationException(SR.InvalidOperation_ReinitializeJavaMarshal);
+                }
             }
         }
 
@@ -83,10 +87,15 @@ namespace System.Runtime.InteropServices.Java
         public static unsafe void* GetContext(GCHandle obj)
         {
             IntPtr handle = GCHandle.ToIntPtr(obj);
-            if (handle == IntPtr.Zero
-                || !GCHandle.TryGetCrossReferenceContext(handle, out nint context))
+            nint context;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new InvalidOperationException(SR.InvalidOperation_IncorrectGCHandleType);
+                if (handle == IntPtr.Zero
+                    || !GCHandle.TryGetCrossReferenceContext(handle, out context))
+                {
+                    throw new InvalidOperationException(SR.InvalidOperation_IncorrectGCHandleType);
+                }
             }
             return (void*)context;
         }
@@ -106,10 +115,14 @@ namespace System.Runtime.InteropServices.Java
         {
             fixed (GCHandle* handlesPtr = unreachableObjectHandles)
             {
-                FinishCrossReferenceProcessingBridge(
-                    crossReferences,
-                    (nuint)unreachableObjectHandles.Length,
-                    handlesPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FinishCrossReferenceProcessingBridge(
+                        crossReferences,
+                        (nuint)unreachableObjectHandles.Length,
+                        handlesPtr);
+                }
             }
         }
 

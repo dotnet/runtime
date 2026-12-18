@@ -16,6 +16,6 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_LSeek", SetLastError = true)]
-        internal static partial long LSeek(SafeFileHandle fd, long offset, SeekWhence whence);
+        internal static unsafe partial long LSeek(SafeFileHandle fd, long offset, SeekWhence whence);
     }
 }

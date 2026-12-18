@@ -178,11 +178,15 @@ namespace System.Globalization
             ChangeCaseCommon<ToLowerConversion>(this, source, destination);
         }
 
-        private unsafe char ChangeCase(char c, bool toUpper)
+        private char ChangeCase(char c, bool toUpper)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             char dst = default;
-            ChangeCaseCore(&c, 1, &dst, 1, toUpper);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ChangeCaseCore(&c, 1, &dst, 1, toUpper);
+            }
             return dst;
         }
 
@@ -246,7 +250,7 @@ namespace System.Globalization
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static unsafe void ChangeCaseCommon<TConversion>(TextInfo? instance, ReadOnlySpan<char> source, Span<char> destination) where TConversion : struct
+        private static void ChangeCaseCommon<TConversion>(TextInfo? instance, ReadOnlySpan<char> source, Span<char> destination) where TConversion : struct
         {
             Debug.Assert(typeof(TConversion) == typeof(ToUpperConversion) || typeof(TConversion) == typeof(ToLowerConversion));
 
@@ -291,12 +295,16 @@ namespace System.Globalization
             fixed (char* pSource = &MemoryMarshal.GetReference(source))
             fixed (char* pDestination = &MemoryMarshal.GetReference(destination))
             {
-                instance.ChangeCaseCore(pSource + charsConsumed, source.Length - charsConsumed,
-                    pDestination + charsConsumed, destination.Length - charsConsumed, toUpper);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    instance.ChangeCaseCore(pSource + charsConsumed, source.Length - charsConsumed,
+                        pDestination + charsConsumed, destination.Length - charsConsumed, toUpper);
+                }
             }
         }
 
-        private static unsafe string ChangeCaseCommon<TConversion>(TextInfo? instance, string source) where TConversion : struct
+        private static string ChangeCaseCommon<TConversion>(TextInfo? instance, string source) where TConversion : struct
         {
             Debug.Assert(typeof(TConversion) == typeof(ToUpperConversion) || typeof(TConversion) == typeof(ToLowerConversion));
             bool toUpper = typeof(TConversion) == typeof(ToUpperConversion); // JIT will treat this as a constant in release builds
@@ -329,7 +337,12 @@ namespace System.Globalization
                         {
                             // See the comments in ChangeCaseCommon<TConversion>(ROS<char>, Span<char>) for a full explanation of the below code.
 
-                            uint tempValue = Unsafe.ReadUnaligned<uint>(pSource + currIdx);
+                            uint tempValue;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                tempValue = Unsafe.ReadUnaligned<uint>(pSource + currIdx);
+                            }
                             if (!Utf16Utility.AllCharsInUInt32AreAscii(tempValue))
                             {
                                 goto NotAscii;
@@ -346,7 +359,12 @@ namespace System.Globalization
                     // If there's a single character left to convert, do it now.
                     if ((source.Length & 1) != 0)
                     {
-                        uint tempValue = pSource[currIdx];
+                        uint tempValue;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            tempValue = pSource[currIdx];
+                        }
                         if (tempValue > 0x7Fu)
                         {
                             goto NotAscii;
@@ -403,14 +421,18 @@ namespace System.Globalization
                     // and run the culture-aware logic over the remainder of the data
                     fixed (char* pResult = result)
                     {
-                        instance.ChangeCaseCore(pSource + currIdx, source.Length - (int)currIdx, pResult + currIdx, result.Length - (int)currIdx, toUpper);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            instance.ChangeCaseCore(pSource + currIdx, source.Length - (int)currIdx, pResult + currIdx, result.Length - (int)currIdx, toUpper);
+                        }
                     }
                     return result;
                 }
             }
         }
 
-        internal static unsafe string ToLowerAsciiInvariant(string s)
+        internal static string ToLowerAsciiInvariant(string s)
         {
             if (s.Length == 0)
             {
@@ -428,14 +450,22 @@ namespace System.Globalization
                 string result = string.FastAllocateString(s.Length);
                 fixed (char* pResult = result)
                 {
-                    s.AsSpan(0, i).CopyTo(new Span<char>(pResult, result.Length));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        s.AsSpan(0, i).CopyTo(new Span<char>(pResult, result.Length));
 
-                    pResult[i] = (char)(pSource[i] | 0x20);
+                        pResult[i] = (char)(pSource[i] | 0x20);
+                    }
                     i++;
 
                     while (i < s.Length)
                     {
-                        pResult[i] = ToLowerAsciiInvariant(pSource[i]);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pResult[i] = ToLowerAsciiInvariant(pSource[i]);
+                        }
                         i++;
                     }
                 }
@@ -522,7 +552,7 @@ namespace System.Globalization
         /// </summary>
         /// <param name="value">The rune to convert to lowercase.</param>
         /// <returns>The specified rune converted to lowercase.</returns>
-        public unsafe Rune ToLower(Rune value)
+        public Rune ToLower(Rune value)
         {
             // Convert rune to span
             ReadOnlySpan<char> valueChars = value.AsSpan(stackalloc char[Rune.MaxUtf16CharsPerRune]);
@@ -544,7 +574,7 @@ namespace System.Globalization
         /// </summary>
         /// <param name="value">The rune to convert to uppercase.</param>
         /// <returns>The specified rune converted to uppercase.</returns>
-        public unsafe Rune ToUpper(Rune value)
+        public Rune ToUpper(Rune value)
         {
             // Convert rune to span
             ReadOnlySpan<char> valueChars = value.AsSpan(stackalloc char[Rune.MaxUtf16CharsPerRune]);
@@ -802,17 +832,29 @@ namespace System.Globalization
         {
             if (GlobalizationMode.UseNls)
             {
-                NlsChangeCase(src, srcLen, dstBuffer, dstBufferCapacity, bToUpper);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NlsChangeCase(src, srcLen, dstBuffer, dstBufferCapacity, bToUpper);
+                }
                 return;
             }
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
             if (GlobalizationMode.Hybrid)
             {
-                ChangeCaseNative(src, srcLen, dstBuffer, dstBufferCapacity, bToUpper);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ChangeCaseNative(src, srcLen, dstBuffer, dstBufferCapacity, bToUpper);
+                }
                 return;
             }
 #endif
-            IcuChangeCase(src, srcLen, dstBuffer, dstBufferCapacity, bToUpper);
+            // SAFETY: To be audited
+            unsafe
+            {
+                IcuChangeCase(src, srcLen, dstBuffer, dstBufferCapacity, bToUpper);
+            }
         }
 
         // Used in ToTitleCase():

@@ -10,7 +10,7 @@ namespace System.IO.Enumeration
     /// <summary>
     /// Lower level view of FileSystemInfo used for processing and filtering find results.
     /// </summary>
-    public unsafe ref partial struct FileSystemEntry
+    public ref partial struct FileSystemEntry
     {
         // A reasonable size for a decoding buffer. If it's not enough, we fall back to allocating a string.
         // Some filesystem can have filenames larger than that.

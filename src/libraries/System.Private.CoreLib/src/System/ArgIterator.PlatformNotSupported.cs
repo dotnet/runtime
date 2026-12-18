@@ -46,7 +46,7 @@ namespace System
             throw new PlatformNotSupportedException(SR.PlatformNotSupported_ArgIterator);
         }
 
-        public unsafe System.RuntimeTypeHandle GetNextArgType()
+        public System.RuntimeTypeHandle GetNextArgType()
         {
             throw new PlatformNotSupportedException(SR.PlatformNotSupported_ArgIterator);
         }

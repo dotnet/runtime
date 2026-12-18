@@ -19,12 +19,12 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool InitializeSecurityDescriptor(nint pSecurityDescriptor, int dwRevision);
+        internal static unsafe partial bool InitializeSecurityDescriptor(nint pSecurityDescriptor, int dwRevision);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool SetSecurityDescriptorOwner(
+        internal static unsafe partial bool SetSecurityDescriptorOwner(
             nint pSecurityDescriptor,
             nint pOwner,
             [MarshalAs(UnmanagedType.Bool)] bool bOwnerDefaulted);
@@ -32,7 +32,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool SetSecurityDescriptorGroup(
+        internal static unsafe partial bool SetSecurityDescriptorGroup(
             nint pSecurityDescriptor,
             nint pGroup,
             [MarshalAs(UnmanagedType.Bool)] bool bGroupDefaulted);
@@ -40,7 +40,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool SetSecurityDescriptorDacl(
+        internal static unsafe partial bool SetSecurityDescriptorDacl(
             nint pSecurityDescriptor,
             [MarshalAs(UnmanagedType.Bool)] bool bDaclPresent,
             nint pDacl,
@@ -49,7 +49,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool SetSecurityDescriptorSacl(
+        internal static unsafe partial bool SetSecurityDescriptorSacl(
             nint pSecurityDescriptor,
             [MarshalAs(UnmanagedType.Bool)] bool bSaclPresent,
             nint pSacl,

@@ -46,7 +46,11 @@ namespace System
         [RuntimeExport("GetSystemArrayEEType")]
         private static unsafe MethodTable* GetSystemArrayEEType()
         {
-            return MethodTable.Of<Array>();
+            // SAFETY: To be audited
+            unsafe
+            {
+                return MethodTable.Of<Array>();
+            }
         }
 
         [RequiresDynamicCode("The code for an array of the specified type might not be available.")]
@@ -63,14 +67,22 @@ namespace System
             {
                 for (int i = 0; i < rank; i++)
                 {
-                    if (pLowerBounds[i] != 0)
-                        throw new PlatformNotSupportedException(SR.PlatformNotSupported_NonZeroLowerBound);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (pLowerBounds[i] != 0)
+                            throw new PlatformNotSupportedException(SR.PlatformNotSupported_NonZeroLowerBound);
+                    }
                 }
             }
 
             if (rank == 1)
             {
-                return RuntimeAugments.NewArray(elementType.MakeArrayType().TypeHandle, pLengths[0]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return RuntimeAugments.NewArray(elementType.MakeArrayType().TypeHandle, pLengths[0]);
+                }
             }
             else
             {
@@ -79,9 +91,19 @@ namespace System
                 // Create a local copy of the lengths that cannot be modified by the caller
                 int* pImmutableLengths = stackalloc int[rank];
                 for (int i = 0; i < rank; i++)
-                    pImmutableLengths[i] = pLengths[i];
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pImmutableLengths[i] = pLengths[i];
+                    }
+                }
 
-                return NewMultiDimArray(arrayType.TypeHandle.ToMethodTable(), pImmutableLengths, rank);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return NewMultiDimArray(arrayType.TypeHandle.ToMethodTable(), pImmutableLengths, rank);
+                }
             }
         }
 
@@ -99,8 +121,12 @@ namespace System
             {
                 for (int i = 0; i < rank; i++)
                 {
-                    if (pLowerBounds[i] != 0)
-                        throw new PlatformNotSupportedException(SR.PlatformNotSupported_NonZeroLowerBound);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (pLowerBounds[i] != 0)
+                            throw new PlatformNotSupportedException(SR.PlatformNotSupported_NonZeroLowerBound);
+                    }
                 }
             }
 
@@ -112,25 +138,43 @@ namespace System
                     ? arrayType.TypeHandle
                     : arrayType.GetElementType().MakeArrayType().TypeHandle;
 
-                return RuntimeAugments.NewArray(arrayTypeHandle, pLengths[0]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return RuntimeAugments.NewArray(arrayTypeHandle, pLengths[0]);
+                }
             }
             else
             {
                 // Create a local copy of the lengths that cannot be modified by the caller
                 int* pImmutableLengths = stackalloc int[rank];
                 for (int i = 0; i < rank; i++)
-                    pImmutableLengths[i] = pLengths[i];
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        pImmutableLengths[i] = pLengths[i];
+                    }
+                }
 
-                MethodTable* eeType = arrayType.TypeHandle.ToMethodTable();
-                return NewMultiDimArray(eeType, pImmutableLengths, rank);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MethodTable* eeType = arrayType.TypeHandle.ToMethodTable();
+                    return NewMultiDimArray(eeType, pImmutableLengths, rank);
+                }
             }
         }
 
         // Allocate new multidimensional array of given dimensions. Assumes that pLengths is immutable.
         internal static unsafe Array NewMultiDimArray(MethodTable* eeType, int* pLengths, int rank)
         {
-            Debug.Assert(eeType->IsArray && !eeType->IsSzArray);
-            Debug.Assert(rank == eeType->ArrayRank);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(eeType->IsArray && !eeType->IsSzArray);
+                Debug.Assert(rank == eeType->ArrayRank);
+            }
 
             // Code below assumes 0 lower bounds. MdArray of rank 1 with zero lower bounds should never be allocated.
             // The runtime always allocates an SzArray for those:
@@ -144,7 +188,12 @@ namespace System
 
             for (int i = 0; i < rank; i++)
             {
-                int length = pLengths[i];
+                int length;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    length = pLengths[i];
+                }
                 if (length < 0)
                     throw new OverflowException();
                 if (length > MaxLength)
@@ -158,13 +207,22 @@ namespace System
             if (maxArrayDimensionLengthOverflow)
                 throw new OutOfMemoryException(); // "Array dimensions exceeded supported range."
 
-            Debug.Assert(eeType->NumVtableSlots != 0, "Compiler enforces we never have unconstructed MTs for multi-dim arrays since those can be template-constructed anytime");
-            Array ret = RuntimeImports.RhNewVariableSizeObject(eeType, (int)totalLength);
+            Array ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(eeType->NumVtableSlots != 0, "Compiler enforces we never have unconstructed MTs for multi-dim arrays since those can be template-constructed anytime");
+                ret = RuntimeImports.RhNewVariableSizeObject(eeType, (int)totalLength);
+            }
 
             ref int bounds = ref ret.GetMultiDimensionalArrayBounds();
             for (int i = 0; i < rank; i++)
             {
-                Unsafe.Add(ref bounds, i) = pLengths[i];
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Unsafe.Add(ref bounds, i) = pLengths[i];
+                }
             }
 
             return ret;
@@ -177,28 +235,32 @@ namespace System
         /// </summary>
         internal static unsafe Array Ctor(MethodTable* pEEType, int nDimensions, int* pDimensions)
         {
-            Debug.Assert(pEEType->IsArray && !pEEType->IsSzArray);
-            Debug.Assert(nDimensions > 0);
-
-            // Rank 1 arrays are handled below.
-            Debug.Assert(pEEType->ArrayRank > 1);
-
-            // Multidimensional arrays have two ctors, one with and one without lower bounds
-            int rank = pEEType->ArrayRank;
-            Debug.Assert(rank == nDimensions || 2 * rank == nDimensions);
-
-            if (rank < nDimensions)
+            // SAFETY: To be audited
+            unsafe
             {
-                for (int i = 0; i < rank; i++)
+                Debug.Assert(pEEType->IsArray && !pEEType->IsSzArray);
+                Debug.Assert(nDimensions > 0);
+
+                // Rank 1 arrays are handled below.
+                Debug.Assert(pEEType->ArrayRank > 1);
+
+                // Multidimensional arrays have two ctors, one with and one without lower bounds
+                int rank = pEEType->ArrayRank;
+                Debug.Assert(rank == nDimensions || 2 * rank == nDimensions);
+
+                if (rank < nDimensions)
                 {
-                    if (pDimensions[2 * i] != 0)
-                        throw new PlatformNotSupportedException(SR.PlatformNotSupported_NonZeroLowerBound);
+                    for (int i = 0; i < rank; i++)
+                    {
+                        if (pDimensions[2 * i] != 0)
+                            throw new PlatformNotSupportedException(SR.PlatformNotSupported_NonZeroLowerBound);
 
-                    pDimensions[i] = pDimensions[2 * i + 1];
+                        pDimensions[i] = pDimensions[2 * i + 1];
+                    }
                 }
-            }
 
-            return NewMultiDimArray(pEEType, pDimensions, rank);
+                return NewMultiDimArray(pEEType, pDimensions, rank);
+            }
         }
 
         /// <summary>
@@ -210,60 +272,78 @@ namespace System
             Justification = "The compiler ensures that if we have a TypeHandle of a Rank-1 MdArray, we also generated the SzArray.")]
         internal static unsafe Array CtorRare(MethodTable* pEEType, int nDimensions, int* pDimensions)
         {
-            Debug.Assert(pEEType->IsArray);
-            Debug.Assert(nDimensions > 0);
-
-            Debug.Assert(pEEType->ArrayRank == 1);
-
-            if (pEEType->IsSzArray)
+            // SAFETY: To be audited
+            unsafe
             {
-                Array ret = RuntimeImports.RhNewArray(pEEType, pDimensions[0]);
+                Debug.Assert(pEEType->IsArray);
+                Debug.Assert(nDimensions > 0);
 
-                if (nDimensions > 1)
+                Debug.Assert(pEEType->ArrayRank == 1);
+
+                if (pEEType->IsSzArray)
                 {
-                    // Jagged arrays have constructor for each possible depth
-                    MethodTable* elementType = pEEType->RelatedParameterType;
-                    Debug.Assert(elementType->IsSzArray);
+                    Array ret = RuntimeImports.RhNewArray(pEEType, pDimensions[0]);
 
-                    Array[] arrayOfArrays = Unsafe.As<Array[]>(ret);
-                    for (int i = 0; i < arrayOfArrays.Length; i++)
-                        arrayOfArrays[i] = CtorRare(elementType, nDimensions - 1, pDimensions + 1);
+                    if (nDimensions > 1)
+                    {
+                        // Jagged arrays have constructor for each possible depth
+                        MethodTable* elementType = pEEType->RelatedParameterType;
+                        Debug.Assert(elementType->IsSzArray);
+
+                        Array[] arrayOfArrays = Unsafe.As<Array[]>(ret);
+                        for (int i = 0; i < arrayOfArrays.Length; i++)
+                            arrayOfArrays[i] = CtorRare(elementType, nDimensions - 1, pDimensions + 1);
+                    }
+
+                    return ret;
                 }
-
-                return ret;
-            }
-            else
-            {
-                // Multidimensional arrays have two ctors, one with and one without lower bounds
-                const int rank = 1;
-                Debug.Assert(rank == nDimensions || 2 * rank == nDimensions);
-
-                if (rank < nDimensions)
+                else
                 {
-                    if (pDimensions[0] != 0)
-                        throw new PlatformNotSupportedException(SR.PlatformNotSupported_NonZeroLowerBound);
+                    // Multidimensional arrays have two ctors, one with and one without lower bounds
+                    const int rank = 1;
+                    Debug.Assert(rank == nDimensions || 2 * rank == nDimensions);
 
-                    pDimensions[0] = pDimensions[1];
+                    if (rank < nDimensions)
+                    {
+                        if (pDimensions[0] != 0)
+                            throw new PlatformNotSupportedException(SR.PlatformNotSupported_NonZeroLowerBound);
+
+                        pDimensions[0] = pDimensions[1];
+                    }
+
+                    // Multidimensional array of rank 1 with 0 lower bounds gets actually allocated
+                    // as an SzArray. SzArray is castable to MdArray rank 1.
+                    RuntimeType elementType = Type.GetTypeFromMethodTable(pEEType->RelatedParameterType);
+                    return RuntimeImports.RhNewArray(elementType.MakeArrayType().TypeHandle.ToMethodTable(), pDimensions[0]);
                 }
-
-                // Multidimensional array of rank 1 with 0 lower bounds gets actually allocated
-                // as an SzArray. SzArray is castable to MdArray rank 1.
-                RuntimeType elementType = Type.GetTypeFromMethodTable(pEEType->RelatedParameterType);
-                return RuntimeImports.RhNewArray(elementType.MakeArrayType().TypeHandle.ToMethodTable(), pDimensions[0]);
             }
         }
 
-        public unsafe void Initialize()
+        public void Initialize()
         {
-            MethodTable* pElementEEType = ElementMethodTable;
-            if (!pElementEEType->IsValueType)
-                return;
+            MethodTable* pElementEEType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pElementEEType = ElementMethodTable;
+            }
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!pElementEEType->IsValueType)
+                    return;
+            }
 
-            IntPtr constructorEntryPoint = RuntimeAugments.TypeLoaderCallbacks.TryGetDefaultConstructorForType(new RuntimeTypeHandle(pElementEEType));
-            if (constructorEntryPoint == IntPtr.Zero)
-                return;
 
-            IntPtr constructorFtn = RuntimeAugments.TypeLoaderCallbacks.ConvertUnboxingFunctionPointerToUnderlyingNonUnboxingPointer(constructorEntryPoint, new RuntimeTypeHandle(pElementEEType));
+            IntPtr constructorFtn;
+            // SAFETY: To be audited
+            unsafe
+            {
+                IntPtr constructorEntryPoint = RuntimeAugments.TypeLoaderCallbacks.TryGetDefaultConstructorForType(new RuntimeTypeHandle(pElementEEType));
+                if (constructorEntryPoint == IntPtr.Zero)
+                    return;
+                constructorFtn = RuntimeAugments.TypeLoaderCallbacks.ConvertUnboxingFunctionPointerToUnderlyingNonUnboxingPointer(constructorEntryPoint, new RuntimeTypeHandle(pElementEEType));
+            }
 
             ref byte arrayRef = ref MemoryMarshal.GetArrayDataReference(this);
             nuint elementSize = ElementSize;
@@ -276,183 +356,259 @@ namespace System
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private unsafe ref int GetMultiDimensionalArrayBounds()
+        private ref int GetMultiDimensionalArrayBounds()
         {
-            Debug.Assert(!this.GetMethodTable()->IsSzArray);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(!this.GetMethodTable()->IsSzArray);
+            }
             return ref Unsafe.As<byte, int>(ref Unsafe.As<RawArrayData>(this).Data);
         }
 
-        private unsafe int GetMultiDimensionalArrayRank()
+        private int GetMultiDimensionalArrayRank()
         {
-            return this.GetMethodTable()->MultiDimensionalArrayRank;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return this.GetMethodTable()->MultiDimensionalArrayRank;
+            }
         }
 
         private static bool SupportsNonZeroLowerBound => false;
 
-        private static unsafe ArrayAssignType CanAssignArrayType(Array sourceArray, Array destinationArray)
+        private static ArrayAssignType CanAssignArrayType(Array sourceArray, Array destinationArray)
         {
-            MethodTable* sourceElementEEType = sourceArray.ElementMethodTable;
-            MethodTable* destinationElementEEType = destinationArray.ElementMethodTable;
-
-            if (sourceElementEEType == destinationElementEEType) // This check kicks for different array kind or dimensions
-                return ArrayAssignType.SimpleCopy;
-
-            if (sourceElementEEType->IsPointer || sourceElementEEType->IsFunctionPointer
-                || destinationElementEEType->IsPointer || destinationElementEEType->IsFunctionPointer)
+            MethodTable* sourceElementEEType;
+            MethodTable* destinationElementEEType;
+            // SAFETY: To be audited
+            unsafe
             {
-                // Compatible pointers
-                if (RuntimeImports.AreTypesAssignable(sourceElementEEType, destinationElementEEType))
+                sourceElementEEType = sourceArray.ElementMethodTable;
+                destinationElementEEType = destinationArray.ElementMethodTable;
+
+                if (sourceElementEEType == destinationElementEEType) // This check kicks for different array kind or dimensions
                     return ArrayAssignType.SimpleCopy;
-                else
-                    return ArrayAssignType.WrongType;
-            }
 
-            // Value class boxing
-            if (sourceElementEEType->IsValueType && !destinationElementEEType->IsValueType)
-            {
-                if (RuntimeImports.AreTypesAssignable(sourceElementEEType, destinationElementEEType))
-                    return ArrayAssignType.BoxValueClassOrPrimitive;
-                else
-                    return ArrayAssignType.WrongType;
-            }
+                if (sourceElementEEType->IsPointer || sourceElementEEType->IsFunctionPointer
+                    || destinationElementEEType->IsPointer || destinationElementEEType->IsFunctionPointer)
+                {
+                    // Compatible pointers
+                    if (RuntimeImports.AreTypesAssignable(sourceElementEEType, destinationElementEEType))
+                        return ArrayAssignType.SimpleCopy;
+                    else
+                        return ArrayAssignType.WrongType;
+                }
 
-            // Value class unboxing.
-            if (!sourceElementEEType->IsValueType && destinationElementEEType->IsValueType)
-            {
-                if (RuntimeImports.AreTypesAssignable(sourceElementEEType, destinationElementEEType))
-                    return ArrayAssignType.UnboxValueClass;
-                else if (RuntimeImports.AreTypesAssignable(destinationElementEEType, sourceElementEEType))   // V extends IV. Copying from IV to V, or Object to V.
-                    return ArrayAssignType.UnboxValueClass;
-                else
-                    return ArrayAssignType.WrongType;
+                // Value class boxing
+                if (sourceElementEEType->IsValueType && !destinationElementEEType->IsValueType)
+                {
+                    if (RuntimeImports.AreTypesAssignable(sourceElementEEType, destinationElementEEType))
+                        return ArrayAssignType.BoxValueClassOrPrimitive;
+                    else
+                        return ArrayAssignType.WrongType;
+                }
+
+                // Value class unboxing.
+                if (!sourceElementEEType->IsValueType && destinationElementEEType->IsValueType)
+                {
+                    if (RuntimeImports.AreTypesAssignable(sourceElementEEType, destinationElementEEType))
+                        return ArrayAssignType.UnboxValueClass;
+                    else if (RuntimeImports.AreTypesAssignable(destinationElementEEType, sourceElementEEType))   // V extends IV. Copying from IV to V, or Object to V.
+                        return ArrayAssignType.UnboxValueClass;
+                    else
+                        return ArrayAssignType.WrongType;
+                }
             }
 
             // Copying primitives from one type to another
-            if (sourceElementEEType->IsPrimitive && destinationElementEEType->IsPrimitive)
+            // SAFETY: To be audited
+            unsafe
             {
-                EETypeElementType sourceElementType = sourceElementEEType->ElementType;
-                EETypeElementType destElementType = destinationElementEEType->ElementType;
+                if (sourceElementEEType->IsPrimitive && destinationElementEEType->IsPrimitive)
+                {
+                    EETypeElementType sourceElementType = sourceElementEEType->ElementType;
+                    EETypeElementType destElementType = destinationElementEEType->ElementType;
 
-                if (TypeCast.GetNormalizedIntegralArrayElementType(sourceElementType) == TypeCast.GetNormalizedIntegralArrayElementType(destElementType))
-                    return ArrayAssignType.SimpleCopy;
-                else if (InvokeUtils.CanPrimitiveWiden(destElementType, sourceElementType))
-                    return ArrayAssignType.PrimitiveWiden;
-                else
-                    return ArrayAssignType.WrongType;
+                    if (TypeCast.GetNormalizedIntegralArrayElementType(sourceElementType) == TypeCast.GetNormalizedIntegralArrayElementType(destElementType))
+                        return ArrayAssignType.SimpleCopy;
+                    else if (InvokeUtils.CanPrimitiveWiden(destElementType, sourceElementType))
+                        return ArrayAssignType.PrimitiveWiden;
+                    else
+                        return ArrayAssignType.WrongType;
+                }
             }
 
             // Different value types
-            if (sourceElementEEType->IsValueType && destinationElementEEType->IsValueType)
+            // SAFETY: To be audited
+            unsafe
             {
-                // Different from CanCastTo in coreclr, AreTypesAssignable also allows T -> Nullable<T> conversion.
-                // Kick for this path explicitly.
-                return ArrayAssignType.WrongType;
+                if (sourceElementEEType->IsValueType && destinationElementEEType->IsValueType)
+                {
+                    // Different from CanCastTo in coreclr, AreTypesAssignable also allows T -> Nullable<T> conversion.
+                    // Kick for this path explicitly.
+                    return ArrayAssignType.WrongType;
+                }
             }
 
             // src Object extends dest
-            if (RuntimeImports.AreTypesAssignable(sourceElementEEType, destinationElementEEType))
-                return ArrayAssignType.SimpleCopy;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (RuntimeImports.AreTypesAssignable(sourceElementEEType, destinationElementEEType))
+                    return ArrayAssignType.SimpleCopy;
+            }
 
             // dest Object extends src
-            if (RuntimeImports.AreTypesAssignable(destinationElementEEType, sourceElementEEType))
-                return ArrayAssignType.MustCast;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (RuntimeImports.AreTypesAssignable(destinationElementEEType, sourceElementEEType))
+                    return ArrayAssignType.MustCast;
+            }
 
             // class X extends/implements src and implements dest.
-            if (destinationElementEEType->IsInterface)
-                return ArrayAssignType.MustCast;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (destinationElementEEType->IsInterface)
+                    return ArrayAssignType.MustCast;
+            }
 
             // class X implements src and extends/implements dest
-            if (sourceElementEEType->IsInterface)
-                return ArrayAssignType.MustCast;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (sourceElementEEType->IsInterface)
+                    return ArrayAssignType.MustCast;
+            }
 
             return ArrayAssignType.WrongType;
         }
 
-        public unsafe int Rank
+        public int Rank
         {
             get
             {
-                return this.GetMethodTable()->ArrayRank;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return this.GetMethodTable()->ArrayRank;
+                }
             }
         }
 
-        internal unsafe object? InternalGetValue(nint flattenedIndex)
+        internal object? InternalGetValue(nint flattenedIndex)
         {
             Debug.Assert((nuint)flattenedIndex < NativeLength);
 
-            if (ElementMethodTable->IsPointer || ElementMethodTable->IsFunctionPointer)
-                throw new NotSupportedException(SR.NotSupported_Type);
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (ElementMethodTable->IsPointer || ElementMethodTable->IsFunctionPointer)
+                    throw new NotSupportedException(SR.NotSupported_Type);
+            }
 
             ref byte element = ref Unsafe.AddByteOffset(ref MemoryMarshal.GetArrayDataReference(this), (nuint)flattenedIndex * ElementSize);
 
-            MethodTable* pElementEEType = ElementMethodTable;
-            if (pElementEEType->IsValueType)
+            // SAFETY: To be audited
+            unsafe
             {
-                return RuntimeExports.RhBox(pElementEEType, ref element);
-            }
-            else
-            {
-                Debug.Assert(!pElementEEType->IsPointer && !pElementEEType->IsFunctionPointer);
-                return Unsafe.As<byte, object>(ref element);
+                MethodTable* pElementEEType = ElementMethodTable;
+                if (pElementEEType->IsValueType)
+                {
+                    return RuntimeExports.RhBox(pElementEEType, ref element);
+                }
+                else
+                {
+                    Debug.Assert(!pElementEEType->IsPointer && !pElementEEType->IsFunctionPointer);
+                    return Unsafe.As<byte, object>(ref element);
+                }
             }
         }
 
-        private unsafe void InternalSetValue(object? value, nint flattenedIndex)
+        private void InternalSetValue(object? value, nint flattenedIndex)
         {
             Debug.Assert((nuint)flattenedIndex < NativeLength);
 
             ref byte element = ref Unsafe.AddByteOffset(ref MemoryMarshal.GetArrayDataReference(this), (nuint)flattenedIndex * ElementSize);
 
-            MethodTable* pElementEEType = ElementMethodTable;
-            if (pElementEEType->IsValueType)
+            // SAFETY: To be audited
+            unsafe
             {
-                // Unlike most callers of InvokeUtils.ChangeType(), Array.SetValue() does *not* permit conversion from a primitive to an Enum.
-                if (value != null && !(value.GetMethodTable() == pElementEEType) && pElementEEType->IsEnum)
-                    throw new InvalidCastException(SR.Format(SR.Arg_ObjObjEx, value.GetType(), Type.GetTypeFromHandle(new RuntimeTypeHandle(pElementEEType))));
-
-                value = InvokeUtils.CheckArgument(value, pElementEEType, InvokeUtils.CheckArgumentSemantics.ArraySet, binderBundle: null);
-                Debug.Assert(value == null || RuntimeImports.AreTypesAssignable(value.GetMethodTable(), pElementEEType));
-
-                RuntimeImports.RhUnbox(value, ref element, pElementEEType);
-            }
-            else if (pElementEEType->IsPointer || pElementEEType->IsFunctionPointer)
-            {
-                throw new NotSupportedException(SR.NotSupported_Type);
-            }
-            else
-            {
-                try
+                MethodTable* pElementEEType = ElementMethodTable;
+                if (pElementEEType->IsValueType)
                 {
-                    RuntimeImports.RhCheckArrayStore(this, value);
+                    // Unlike most callers of InvokeUtils.ChangeType(), Array.SetValue() does *not* permit conversion from a primitive to an Enum.
+                    if (value != null && !(value.GetMethodTable() == pElementEEType) && pElementEEType->IsEnum)
+                        throw new InvalidCastException(SR.Format(SR.Arg_ObjObjEx, value.GetType(), Type.GetTypeFromHandle(new RuntimeTypeHandle(pElementEEType))));
+
+                    value = InvokeUtils.CheckArgument(value, pElementEEType, InvokeUtils.CheckArgumentSemantics.ArraySet, binderBundle: null);
+                    Debug.Assert(value == null || RuntimeImports.AreTypesAssignable(value.GetMethodTable(), pElementEEType));
+
+                    RuntimeImports.RhUnbox(value, ref element, pElementEEType);
                 }
-                catch (ArrayTypeMismatchException)
+                else if (pElementEEType->IsPointer || pElementEEType->IsFunctionPointer)
                 {
-                    throw new InvalidCastException(SR.InvalidCast_StoreArrayElement);
+                    throw new NotSupportedException(SR.NotSupported_Type);
                 }
-                Unsafe.As<byte, object?>(ref element) = value;
+                else
+                {
+                    try
+                    {
+                        RuntimeImports.RhCheckArrayStore(this, value);
+                    }
+                    catch (ArrayTypeMismatchException)
+                    {
+                        throw new InvalidCastException(SR.InvalidCast_StoreArrayElement);
+                    }
+                    Unsafe.As<byte, object?>(ref element) = value;
+                }
             }
         }
 
-        internal unsafe MethodTable* ElementMethodTable => this.GetMethodTable()->RelatedParameterType;
-
-        internal unsafe CorElementType GetCorElementTypeOfElementType()
+        internal unsafe MethodTable* ElementMethodTable
         {
-            return new EETypePtr(ElementMethodTable).CorElementType;
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return this.GetMethodTable()->RelatedParameterType;
+                }
+            }
         }
 
-        internal unsafe bool IsValueOfElementType(object o)
+        internal CorElementType GetCorElementTypeOfElementType()
         {
-            return ElementMethodTable == o.GetMethodTable();
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new EETypePtr(ElementMethodTable).CorElementType;
+            }
+        }
+
+        internal bool IsValueOfElementType(object o)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ElementMethodTable == o.GetMethodTable();
+            }
         }
 
         //
         // Return storage size of an individual element in bytes.
         //
-        internal unsafe nuint ElementSize
+        internal nuint ElementSize
         {
             get
             {
-                return this.GetMethodTable()->ComponentSize;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return this.GetMethodTable()->ComponentSize;
+                }
             }
         }
 

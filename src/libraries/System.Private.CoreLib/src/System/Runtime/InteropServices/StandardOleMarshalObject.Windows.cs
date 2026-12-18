@@ -24,7 +24,12 @@ namespace System.Runtime.InteropServices
                 try
                 {
                     IntPtr pStandardMarshal = IntPtr.Zero;
-                    int hr = Interop.Ole32.CoGetStandardMarshal(ref riid, pUnknown, dwDestContext, IntPtr.Zero, mshlflags, out pStandardMarshal);
+                    int hr;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        hr = Interop.Ole32.CoGetStandardMarshal(ref riid, pUnknown, dwDestContext, IntPtr.Zero, mshlflags, out pStandardMarshal);
+                    }
                     if (hr == HResults.S_OK)
                     {
                         Debug.Assert(pStandardMarshal != IntPtr.Zero, $"Failed to get marshaler for interface '{riid}', CoGetStandardMarshal returned S_OK");
@@ -46,7 +51,7 @@ namespace System.Runtime.InteropServices
             return HResults.S_OK;
         }
 
-        unsafe int IMarshal.GetMarshalSizeMax(ref Guid riid, IntPtr pv, int dwDestContext, IntPtr pvDestContext, int mshlflags, out int pSize)
+        int IMarshal.GetMarshalSizeMax(ref Guid riid, IntPtr pv, int dwDestContext, IntPtr pvDestContext, int mshlflags, out int pSize)
         {
             IntPtr pStandardMarshal = GetStdMarshaler(ref riid, dwDestContext, mshlflags);
 
@@ -56,11 +61,15 @@ namespace System.Runtime.InteropServices
                 // would trigger QIs for random IIDs and the marshaler (aka stub
                 // manager object) does not really handle these well and we would
                 // risk triggering an AppVerifier break
-                fixed (Guid* riidPtr = &riid)
-                fixed (int* pSizePtr = &pSize)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // GetMarshalSizeMax is 5th slot (zero-based indexing)
-                    return ((delegate* unmanaged[Stdcall]<IntPtr, Guid*, IntPtr, int, IntPtr, int, int*, int>)(*(IntPtr**)pStandardMarshal)[4])(pStandardMarshal, riidPtr, pv, dwDestContext, pvDestContext, mshlflags, pSizePtr);
+                    fixed (Guid* riidPtr = &riid)
+                    fixed (int* pSizePtr = &pSize)
+                    {
+                        // GetMarshalSizeMax is 5th slot (zero-based indexing)
+                        return ((delegate* unmanaged[Stdcall]<IntPtr, Guid*, IntPtr, int, IntPtr, int, int*, int>)(*(IntPtr**)pStandardMarshal)[4])(pStandardMarshal, riidPtr, pv, dwDestContext, pvDestContext, mshlflags, pSizePtr);
+                    }
                 }
             }
             finally
@@ -70,7 +79,7 @@ namespace System.Runtime.InteropServices
             }
         }
 
-        unsafe int IMarshal.MarshalInterface(IntPtr pStm, ref Guid riid, IntPtr pv, int dwDestContext, IntPtr pvDestContext, int mshlflags)
+        int IMarshal.MarshalInterface(IntPtr pStm, ref Guid riid, IntPtr pv, int dwDestContext, IntPtr pvDestContext, int mshlflags)
         {
             IntPtr pStandardMarshal = GetStdMarshaler(ref riid, dwDestContext, mshlflags);
 
@@ -83,7 +92,11 @@ namespace System.Runtime.InteropServices
                 fixed (Guid* riidPtr = &riid)
                 {
                     // MarshalInterface is 6th slot (zero-based indexing)
-                    return ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, Guid*, IntPtr, int, IntPtr, int, int>)(*(IntPtr**)pStandardMarshal)[5])(pStandardMarshal, pStm, riidPtr, pv, dwDestContext, pvDestContext, mshlflags);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, Guid*, IntPtr, int, IntPtr, int, int>)(*(IntPtr**)pStandardMarshal)[5])(pStandardMarshal, pStm, riidPtr, pv, dwDestContext, pvDestContext, mshlflags);
+                    }
                 }
             }
             finally

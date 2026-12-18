@@ -10,6 +10,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.OleAut32)]
-        internal static partial int GetErrorInfo(uint dwReserved, out IntPtr ppErrorInfo);
+        internal static unsafe partial int GetErrorInfo(uint dwReserved, out IntPtr ppErrorInfo);
     }
 }

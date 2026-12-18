@@ -9,10 +9,10 @@ namespace System.IO
     {
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private extern bool HasOverriddenBeginEndRead();
+        private extern unsafe bool HasOverriddenBeginEndRead();
 
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private extern bool HasOverriddenBeginEndWrite();
+        private extern unsafe bool HasOverriddenBeginEndWrite();
     }
 }

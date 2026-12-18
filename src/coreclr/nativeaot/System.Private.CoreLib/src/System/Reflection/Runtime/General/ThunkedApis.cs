@@ -101,8 +101,14 @@ namespace System.Reflection.Runtime.MethodInfos
     {
         public sealed override MethodImplAttributes GetMethodImplementationFlags() => MethodImplementationFlags;
 
-        internal unsafe object InvokeDirectByRef(IntPtr* arguments) =>
-            MethodInvoker.CreateInstanceDirectByRef(arguments);
+        internal unsafe object InvokeDirectByRef(IntPtr* arguments)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return MethodInvoker.CreateInstanceDirectByRef(arguments);
+            }
+        }
 
         internal static void CheckCanCreateInstance(Type declaringType, bool isVarArg)
         {

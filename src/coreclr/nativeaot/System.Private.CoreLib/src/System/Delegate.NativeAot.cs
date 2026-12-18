@@ -113,11 +113,11 @@ namespace System
 
         [Intrinsic]
         [AnalysisCharacteristic]
-        private static extern bool MulticastDelegatesPresent();
+        private static extern unsafe bool MulticastDelegatesPresent();
 
         [Intrinsic]
         [AnalysisCharacteristic]
-        private static extern bool ObjectArrayDelegatesPresent();
+        private static extern unsafe bool ObjectArrayDelegatesPresent();
 
         /// <summary>
         /// The reflection apis use this api to figure out what MethodInfo is related
@@ -130,7 +130,7 @@ namespace System
         /// <param name="isOpenResolver">
         ///   This value indicates if the returned pointer is an open resolver structure.
         /// </param>
-        internal unsafe IntPtr GetDelegateLdFtnResult(out RuntimeTypeHandle typeOfFirstParameterIfInstanceDelegate, out bool isOpenResolver)
+        internal IntPtr GetDelegateLdFtnResult(out RuntimeTypeHandle typeOfFirstParameterIfInstanceDelegate, out bool isOpenResolver)
         {
             typeOfFirstParameterIfInstanceDelegate = default;
             isOpenResolver = false;
@@ -142,13 +142,23 @@ namespace System
                     return _extraFunctionPointerOrData;
                 }
 
-                typeOfFirstParameterIfInstanceDelegate = ((OpenMethodResolver*)_extraFunctionPointerOrData)->DeclaringType;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    typeOfFirstParameterIfInstanceDelegate = ((OpenMethodResolver*)_extraFunctionPointerOrData)->DeclaringType;
+                }
                 isOpenResolver = true;
                 return _extraFunctionPointerOrData;
             }
 
             if (_target != null)
-                typeOfFirstParameterIfInstanceDelegate = new RuntimeTypeHandle(_target.GetMethodTable());
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    typeOfFirstParameterIfInstanceDelegate = new RuntimeTypeHandle(_target.GetMethodTable());
+                }
+            }
 
             return _methodPtr;
         }
@@ -191,7 +201,12 @@ namespace System
             if (firstParameter is null)
                 throw new NullReferenceException();
 
-            IntPtr functionResolution = RuntimeImports.RhpResolveInterfaceMethod(firstParameter, dispatchCell);
+            IntPtr functionResolution;
+            // SAFETY: To be audited
+            unsafe
+            {
+                functionResolution = RuntimeImports.RhpResolveInterfaceMethod(firstParameter, dispatchCell);
+            }
 
             if (functionResolution == IntPtr.Zero)
             {
@@ -218,7 +233,11 @@ namespace System
             if (firstParameter is null)
                 throw new NullReferenceException();
 
-            _methodPtr = RuntimeImports.RhpResolveInterfaceMethod(firstParameter, dispatchCell);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _methodPtr = RuntimeImports.RhpResolveInterfaceMethod(firstParameter, dispatchCell);
+            }
             _target = firstParameter;
         }
 
@@ -334,6 +353,7 @@ namespace System
             IntPtr functionPointer;
             if (FunctionPointerOps.IsGenericMethodPointer(ldftnResult))
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     GenericMethodDescriptor* realTargetData = FunctionPointerOps.ConvertToGenericDescriptor(ldftnResult);
@@ -366,17 +386,22 @@ namespace System
 
         // Returns a new delegate of the specified type whose implementation is provided by the
         // provided delegate.
-        internal static unsafe Delegate CreateObjectArrayDelegate(Type t, Func<object?[], object?> handler)
+        internal static Delegate CreateObjectArrayDelegate(Type t, Func<object?[], object?> handler)
         {
             RuntimeTypeHandle typeHandle = t.TypeHandle;
 
-            MethodTable* delegateEEType = typeHandle.ToMethodTable();
-            Debug.Assert(delegateEEType != null);
-            Debug.Assert(delegateEEType->IsCanonical);
 
-            RuntimeAugments.EnsureMethodTableSafeToAllocate(delegateEEType);
+            Delegate del;
+            // SAFETY: To be audited
+            unsafe
+            {
+                MethodTable* delegateEEType = typeHandle.ToMethodTable();
+                Debug.Assert(delegateEEType != null);
+                Debug.Assert(delegateEEType->IsCanonical);
 
-            Delegate del = (Delegate)RuntimeImports.RhNewObject(delegateEEType);
+                RuntimeAugments.EnsureMethodTableSafeToAllocate(delegateEEType);
+                del = (Delegate)RuntimeImports.RhNewObject(delegateEEType);
+            }
 
             IntPtr objArrayThunk = del.GetThunk(ObjectArrayThunk);
             if (objArrayThunk == IntPtr.Zero)
@@ -398,9 +423,14 @@ namespace System
         //
         internal static unsafe Delegate CreateDelegate(MethodTable* delegateEEType, IntPtr ldftnResult, object thisObject, bool isStatic, bool isOpen)
         {
-            RuntimeAugments.EnsureMethodTableSafeToAllocate(delegateEEType);
 
-            Delegate del = (Delegate)RuntimeImports.RhNewObject(delegateEEType);
+            Delegate del;
+            // SAFETY: To be audited
+            unsafe
+            {
+                RuntimeAugments.EnsureMethodTableSafeToAllocate(delegateEEType);
+                del = (Delegate)RuntimeImports.RhNewObject(delegateEEType);
+            }
 
             // What? No constructor call? That's right, and it's not an oversight. All "construction" work happens in
             // the Initialize() methods. This helper has a hard dependency on this invariant.
@@ -433,10 +463,15 @@ namespace System
             return del;
         }
 
-        private unsafe Delegate NewMulticastDelegate(Wrapper[] invocationList, int invocationCount, bool thisIsMultiCastAlready = false)
+        private Delegate NewMulticastDelegate(Wrapper[] invocationList, int invocationCount, bool thisIsMultiCastAlready = false)
         {
             // First, allocate a new delegate just like this one, i.e. same type as the this object
-            Delegate result = Unsafe.As<Delegate>(RuntimeImports.RhNewObject(this.GetMethodTable()));
+            Delegate result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Unsafe.As<Delegate>(RuntimeImports.RhNewObject(this.GetMethodTable()));
+            }
 
             // Performance optimization - if this already points to a true multicast delegate,
             // copy _methodPtr field rather than calling GetThunk to get it
@@ -484,7 +519,7 @@ namespace System
             return ReferenceEquals(target, other._target);
         }
 
-        public sealed override unsafe int GetHashCode()
+        public sealed override int GetHashCode()
         {
             if (TryGetInvocations(out ReadOnlySpan<Wrapper> invocations))
             {
@@ -496,7 +531,12 @@ namespace System
                 return hash;
             }
 
-            MethodTable* methodTable = this.GetMethodTable();
+            MethodTable* methodTable;
+            // SAFETY: To be audited
+            unsafe
+            {
+                methodTable = this.GetMethodTable();
+            }
             if (_target is NativeFunctionPointerWrapper nativeFunctionPointerWrapper)
             {
                 return HashCode.Combine((nuint)methodTable, nativeFunctionPointerWrapper.NativeFunctionPointer);

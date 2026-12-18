@@ -83,7 +83,7 @@ namespace System.Diagnostics.Tracing
         /// <param name="eventName">The name of the event.</param>
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
                    Justification = EventSourceSuppressMessage)]
-        public unsafe void Write(string? eventName)
+        public void Write(string? eventName)
         {
             if (!this.IsEnabled())
             {
@@ -91,7 +91,11 @@ namespace System.Diagnostics.Tracing
             }
 
             EventSourceOptions options = default;
-            this.WriteImpl(eventName, ref options, null, null, null, SimpleEventTypes<EmptyStruct>.Instance);
+            // SAFETY: To be audited
+            unsafe
+            {
+                this.WriteImpl(eventName, ref options, null, null, null, SimpleEventTypes<EmptyStruct>.Instance);
+            }
         }
 
         /// <summary>
@@ -105,14 +109,18 @@ namespace System.Diagnostics.Tracing
         /// </param>
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
                    Justification = EventSourceSuppressMessage)]
-        public unsafe void Write(string? eventName, EventSourceOptions options)
+        public void Write(string? eventName, EventSourceOptions options)
         {
             if (!this.IsEnabled())
             {
                 return;
             }
 
-            this.WriteImpl(eventName, ref options, null, null, null, SimpleEventTypes<EmptyStruct>.Instance);
+            // SAFETY: To be audited
+            unsafe
+            {
+                this.WriteImpl(eventName, ref options, null, null, null, SimpleEventTypes<EmptyStruct>.Instance);
+            }
         }
 
         /// <summary>
@@ -138,7 +146,7 @@ namespace System.Diagnostics.Tracing
                     Justification = "EnsureDescriptorsInitialized's use of GetType preserves this method which " +
                                     "requires unreferenced code, but EnsureDescriptorsInitialized does not access this member and is safe to call.")]
         [RequiresUnreferencedCode(EventSourceRequiresUnreferenceMessage)]
-        public unsafe void Write<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(
+        public void Write<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(
             string? eventName,
             T data)
         {
@@ -148,7 +156,11 @@ namespace System.Diagnostics.Tracing
             }
 
             EventSourceOptions options = default;
-            this.WriteImpl(eventName, ref options, data, null, null, SimpleEventTypes<T>.Instance);
+            // SAFETY: To be audited
+            unsafe
+            {
+                this.WriteImpl(eventName, ref options, data, null, null, SimpleEventTypes<T>.Instance);
+            }
         }
 
         /// <summary>
@@ -178,7 +190,7 @@ namespace System.Diagnostics.Tracing
                     Justification = "EnsureDescriptorsInitialized's use of GetType preserves this method which " +
                                     "requires unreferenced code, but EnsureDescriptorsInitialized does not access this member and is safe to call.")]
         [RequiresUnreferencedCode(EventSourceRequiresUnreferenceMessage)]
-        public unsafe void Write<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(
+        public void Write<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(
             string? eventName,
             EventSourceOptions options,
             T data)
@@ -188,7 +200,11 @@ namespace System.Diagnostics.Tracing
                 return;
             }
 
-            this.WriteImpl(eventName, ref options, data, null, null, SimpleEventTypes<T>.Instance);
+            // SAFETY: To be audited
+            unsafe
+            {
+                this.WriteImpl(eventName, ref options, data, null, null, SimpleEventTypes<T>.Instance);
+            }
         }
 
         /// <summary>
@@ -220,7 +236,7 @@ namespace System.Diagnostics.Tracing
                     Justification = "EnsureDescriptorsInitialized's use of GetType preserves this method which " +
                                     "requires unreferenced code, but EnsureDescriptorsInitialized does not access this member and is safe to call.")]
         [RequiresUnreferencedCode(EventSourceRequiresUnreferenceMessage)]
-        public unsafe void Write<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(
+        public void Write<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(
             string? eventName,
             ref EventSourceOptions options,
             ref T data)
@@ -230,7 +246,11 @@ namespace System.Diagnostics.Tracing
                 return;
             }
 
-            this.WriteImpl(eventName, ref options, data, null, null, SimpleEventTypes<T>.Instance);
+            // SAFETY: To be audited
+            unsafe
+            {
+                this.WriteImpl(eventName, ref options, data, null, null, SimpleEventTypes<T>.Instance);
+            }
         }
 
         /// <summary>
@@ -269,7 +289,7 @@ namespace System.Diagnostics.Tracing
                     Justification = "EnsureDescriptorsInitialized's use of GetType preserves this method which " +
                                     "requires unreferenced code, but EnsureDescriptorsInitialized does not access this member and is safe to call.")]
         [RequiresUnreferencedCode(EventSourceRequiresUnreferenceMessage)]
-        public unsafe void Write<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(
+        public void Write<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(
             string? eventName,
             ref EventSourceOptions options,
             ref Guid activityId,
@@ -283,13 +303,17 @@ namespace System.Diagnostics.Tracing
 
             fixed (Guid* pActivity = &activityId, pRelated = &relatedActivityId)
             {
-                this.WriteImpl(
-                    eventName,
-                    ref options,
-                    data,
-                    pActivity,
-                    relatedActivityId == Guid.Empty ? null : pRelated,
-                    SimpleEventTypes<T>.Instance);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    this.WriteImpl(
+                        eventName,
+                        ref options,
+                        data,
+                        pActivity,
+                        relatedActivityId == Guid.Empty ? null : pRelated,
+                        SimpleEventTypes<T>.Instance);
+                }
             }
         }
 
@@ -346,7 +370,11 @@ namespace System.Diagnostics.Tracing
 
             if (this.IsEnabled((EventLevel)level, keywords))
             {
-                WriteMultiMergeInner(eventName, ref options, eventTypes, activityID, childActivityID, values);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    WriteMultiMergeInner(eventName, ref options, eventTypes, activityID, childActivityID, values);
+                }
             }
         }
 
@@ -425,11 +453,23 @@ namespace System.Diagnostics.Tracing
             byte* scratch = stackalloc byte[eventTypes.scratchSize];
             EventData* descriptors = stackalloc EventData[eventTypes.dataCount + 3];
             for (int i = 0; i < eventTypes.dataCount + 3; i++)
-                descriptors[i] = default;
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    descriptors[i] = default;
+                }
+            }
 
             GCHandle* pins = stackalloc GCHandle[pinCount];
             for (int i = 0; i < pinCount; i++)
-                pins[i] = default;
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pins[i] = default;
+                }
+            }
 
             var providerMetadata = ProviderMetadata;
             fixed (byte*
@@ -437,19 +477,27 @@ namespace System.Diagnostics.Tracing
                 pMetadata1 = nameInfo.nameMetadata,
                 pMetadata2 = eventTypes.typeMetadata)
             {
-                descriptors[0].SetMetadata(pMetadata0, providerMetadata.Length, 2);
-                descriptors[1].SetMetadata(pMetadata1, nameInfo.nameMetadata.Length, 1);
-                descriptors[2].SetMetadata(pMetadata2, eventTypes.typeMetadata.Length, 1);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    descriptors[0].SetMetadata(pMetadata0, providerMetadata.Length, 2);
+                    descriptors[1].SetMetadata(pMetadata1, nameInfo.nameMetadata.Length, 1);
+                    descriptors[2].SetMetadata(pMetadata2, eventTypes.typeMetadata.Length, 1);
+                }
 
                 try
                 {
-                    DataCollector.ThreadInstance.Enable(
-                        scratch,
-                        eventTypes.scratchSize,
-                        descriptors + 3,
-                        eventTypes.dataCount,
-                        pins,
-                        pinCount);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        DataCollector.ThreadInstance.Enable(
+                            scratch,
+                            eventTypes.scratchSize,
+                            descriptors + 3,
+                            eventTypes.dataCount,
+                            pins,
+                            pinCount);
+                    }
 
                     for (int i = 0; i < eventTypes.typeInfos.Length; i++)
                     {
@@ -457,18 +505,26 @@ namespace System.Diagnostics.Tracing
                         info.WriteData(info.PropertyValueFactory(values[i]));
                     }
 
-                    this.WriteEventRaw(
-                        eventName,
-                        ref descriptor,
-                        eventHandle,
-                        activityID,
-                        childActivityID,
-                        (int)(DataCollector.ThreadInstance.Finish() - descriptors),
-                        (IntPtr)descriptors);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        this.WriteEventRaw(
+                            eventName,
+                            ref descriptor,
+                            eventHandle,
+                            activityID,
+                            childActivityID,
+                            (int)(DataCollector.ThreadInstance.Finish() - descriptors),
+                            (IntPtr)descriptors);
+                    }
                 }
                 finally
                 {
-                    WriteCleanup(pins, pinCount);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        WriteCleanup(pins, pinCount);
+                    }
                 }
             }
         }
@@ -535,7 +591,13 @@ namespace System.Diagnostics.Tracing
                 int descriptorsLength = eventTypes.dataCount + eventTypes.typeInfos.Length * 2 + 3;
                 EventData* descriptors = stackalloc EventData[descriptorsLength];
                 for (int i = 0; i < descriptorsLength; i++)
-                    descriptors[i] = default;
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        descriptors[i] = default;
+                    }
+                }
 
                 var providerMetadata = ProviderMetadata;
                 fixed (byte*
@@ -543,31 +605,43 @@ namespace System.Diagnostics.Tracing
                     pMetadata1 = nameInfo.nameMetadata,
                     pMetadata2 = eventTypes.typeMetadata)
                 {
-                    descriptors[0].SetMetadata(pMetadata0, providerMetadata.Length, 2);
-                    descriptors[1].SetMetadata(pMetadata1, nameInfo.nameMetadata.Length, 1);
-                    descriptors[2].SetMetadata(pMetadata2, eventTypes.typeMetadata.Length, 1);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        descriptors[0].SetMetadata(pMetadata0, providerMetadata.Length, 2);
+                        descriptors[1].SetMetadata(pMetadata1, nameInfo.nameMetadata.Length, 1);
+                        descriptors[2].SetMetadata(pMetadata2, eventTypes.typeMetadata.Length, 1);
+                    }
                     int numDescrs = 3;
 
                     for (int i = 0; i < eventTypes.typeInfos.Length; i++)
                     {
-                        descriptors[numDescrs].m_Ptr = data[i].m_Ptr;
-                        descriptors[numDescrs].m_Size = data[i].m_Size;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            descriptors[numDescrs].m_Ptr = data[i].m_Ptr;
+                            descriptors[numDescrs].m_Size = data[i].m_Size;
 
-                        // old conventions for bool is 4 bytes, but meta-data assumes 1.
-                        if (data[i].m_Size == 4 && eventTypes.typeInfos[i].DataType == typeof(bool))
-                            descriptors[numDescrs].m_Size = 1;
+                            // old conventions for bool is 4 bytes, but meta-data assumes 1.
+                            if (data[i].m_Size == 4 && eventTypes.typeInfos[i].DataType == typeof(bool))
+                                descriptors[numDescrs].m_Size = 1;
+                        }
 
                         numDescrs++;
                     }
 
-                    this.WriteEventRaw(
-                        eventName,
-                        ref descriptor,
-                        eventHandle,
-                        activityID,
-                        childActivityID,
-                        numDescrs,
-                        (IntPtr)descriptors);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        this.WriteEventRaw(
+                            eventName,
+                            ref descriptor,
+                            eventHandle,
+                            activityID,
+                            childActivityID,
+                            numDescrs,
+                            (IntPtr)descriptors);
+                    }
                 }
             }
         }
@@ -601,11 +675,23 @@ namespace System.Diagnostics.Tracing
                     byte* scratch = stackalloc byte[eventTypes.scratchSize];
                     EventData* descriptors = stackalloc EventData[eventTypes.dataCount + 3];
                     for (int i = 0; i < eventTypes.dataCount + 3; i++)
-                        descriptors[i] = default;
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            descriptors[i] = default;
+                        }
+                    }
 
                     GCHandle* pins = stackalloc GCHandle[pinCount];
                     for (int i = 0; i < pinCount; i++)
-                        pins[i] = default;
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            pins[i] = default;
+                        }
+                    }
 
                     var providerMetadata = ProviderMetadata;
                     fixed (byte*
@@ -613,9 +699,13 @@ namespace System.Diagnostics.Tracing
                         pMetadata1 = nameInfo.nameMetadata,
                         pMetadata2 = eventTypes.typeMetadata)
                     {
-                        descriptors[0].SetMetadata(pMetadata0, providerMetadata.Length, 2);
-                        descriptors[1].SetMetadata(pMetadata1, nameInfo.nameMetadata.Length, 1);
-                        descriptors[2].SetMetadata(pMetadata2, eventTypes.typeMetadata.Length, 1);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            descriptors[0].SetMetadata(pMetadata0, providerMetadata.Length, 2);
+                            descriptors[1].SetMetadata(pMetadata1, nameInfo.nameMetadata.Length, 1);
+                            descriptors[2].SetMetadata(pMetadata2, eventTypes.typeMetadata.Length, 1);
+                        }
 
                         EventOpcode opcode = (EventOpcode)descriptor.Opcode;
 
@@ -642,31 +732,43 @@ namespace System.Diagnostics.Tracing
 
                         try
                         {
-                            DataCollector.ThreadInstance.Enable(
-                                scratch,
-                                eventTypes.scratchSize,
-                                descriptors + 3,
-                                eventTypes.dataCount,
-                                pins,
-                                pinCount);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                DataCollector.ThreadInstance.Enable(
+                                    scratch,
+                                    eventTypes.scratchSize,
+                                    descriptors + 3,
+                                    eventTypes.dataCount,
+                                    pins,
+                                    pinCount);
+                            }
 
                             TraceLoggingTypeInfo info = eventTypes.typeInfos[0];
                             info.WriteData(info.PropertyValueFactory(data));
 
-                            this.WriteEventRaw(
-                                eventName,
-                                ref descriptor,
-                                eventHandle,
-                                pActivityId,
-                                pRelatedActivityId,
-                                (int)(DataCollector.ThreadInstance.Finish() - descriptors),
-                                (IntPtr)descriptors);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                this.WriteEventRaw(
+                                    eventName,
+                                    ref descriptor,
+                                    eventHandle,
+                                    pActivityId,
+                                    pRelatedActivityId,
+                                    (int)(DataCollector.ThreadInstance.Finish() - descriptors),
+                                    (IntPtr)descriptors);
+                            }
 
                             // TODO enable filtering for listeners.
                             if (m_Dispatchers != null)
                             {
                                 var eventData = (EventPayload?)(eventTypes.typeInfos[0].GetData(data));
-                                WriteToAllListeners(eventName, ref descriptor, nameInfo.tags, pActivityId, pRelatedActivityId, eventData);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    WriteToAllListeners(eventName, ref descriptor, nameInfo.tags, pActivityId, pRelatedActivityId, eventData);
+                                }
                             }
                         }
                         catch (Exception ex)
@@ -678,7 +780,11 @@ namespace System.Diagnostics.Tracing
                         }
                         finally
                         {
-                            WriteCleanup(pins, pinCount);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                WriteCleanup(pins, pinCount);
+                            }
                         }
                     }
                 }
@@ -695,14 +801,19 @@ namespace System.Diagnostics.Tracing
         private unsafe void WriteToAllListeners(string? eventName, ref EventDescriptor eventDescriptor, EventTags tags, Guid* pActivityId, Guid* pChildActivityId, EventPayload? payload)
         {
             // Self described events do not have an id attached. We mark it internally with -1.
-            var eventCallbackArgs = new EventWrittenEventArgs(this, -1, pActivityId, pChildActivityId)
+            EventWrittenEventArgs? eventCallbackArgs;
+            // SAFETY: To be audited
+            unsafe
             {
-                EventName = eventName,
-                Level = (EventLevel)eventDescriptor.Level,
-                Keywords = (EventKeywords)eventDescriptor.Keywords,
-                Opcode = (EventOpcode)eventDescriptor.Opcode,
-                Tags = tags
-            };
+                eventCallbackArgs = new EventWrittenEventArgs(this, -1, pActivityId, pChildActivityId)
+                {
+                    EventName = eventName,
+                    Level = (EventLevel)eventDescriptor.Level,
+                    Keywords = (EventKeywords)eventDescriptor.Keywords,
+                    Opcode = (EventOpcode)eventDescriptor.Opcode,
+                    Tags = tags
+                };
+            }
 
             if (payload != null)
             {
@@ -720,9 +831,13 @@ namespace System.Diagnostics.Tracing
 
             for (int i = 0; i < cPins; i++)
             {
-                if (pPins[i].IsAllocated)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    pPins[i].Free();
+                    if (pPins[i].IsAllocated)
+                    {
+                        pPins[i].Free();
+                    }
                 }
             }
         }

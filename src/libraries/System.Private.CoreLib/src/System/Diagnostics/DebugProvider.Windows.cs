@@ -69,7 +69,11 @@ namespace System.Diagnostics
             }
             else
             {
-                Interop.Kernel32.OutputDebugString(message ?? string.Empty);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Kernel32.OutputDebugString(message ?? string.Empty);
+                }
             }
         }
     }

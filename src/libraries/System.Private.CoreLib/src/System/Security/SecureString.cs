@@ -30,7 +30,11 @@ namespace System.Security
             ArgumentOutOfRangeException.ThrowIfNegative(length);
             ArgumentOutOfRangeException.ThrowIfGreaterThan(length, MaxLength);
 
-            Initialize(new ReadOnlySpan<char>(value, length));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Initialize(new ReadOnlySpan<char>(value, length));
+            }
         }
 
         private void Initialize(ReadOnlySpan<char> value)
@@ -279,7 +283,7 @@ namespace System.Security
             }
         }
 
-        private unsafe Span<char> AcquireSpan(ref SafeBuffer? bufferToRelease)
+        private Span<char> AcquireSpan(ref SafeBuffer? bufferToRelease)
         {
             SafeBuffer buffer = _buffer!;
 
@@ -288,7 +292,11 @@ namespace System.Security
 
             bufferToRelease = buffer;
 
-            return new Span<char>((byte*)buffer.DangerousGetHandle(), (int)(buffer.ByteLength / 2));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new Span<char>((byte*)buffer.DangerousGetHandle(), (int)(buffer.ByteLength / 2));
+            }
         }
 
         private void EnsureNotReadOnly()
@@ -304,7 +312,7 @@ namespace System.Security
             ObjectDisposedException.ThrowIf(_buffer == null, this);
         }
 
-        internal unsafe IntPtr MarshalToBSTR()
+        internal IntPtr MarshalToBSTR()
         {
             lock (_methodLock)
             {
@@ -321,7 +329,11 @@ namespace System.Security
 
                     length = _decryptedLength;
                     ptr = Marshal.AllocBSTR(length);
-                    span.Slice(0, length).CopyTo(new Span<char>((void*)ptr, length));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        span.Slice(0, length).CopyTo(new Span<char>((void*)ptr, length));
+                    }
 
                     IntPtr result = ptr;
                     ptr = IntPtr.Zero;
@@ -332,7 +344,11 @@ namespace System.Security
                     // If we failed for any reason, free the new buffer
                     if (ptr != IntPtr.Zero)
                     {
-                        new Span<char>((void*)ptr, length).Clear();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            new Span<char>((void*)ptr, length).Clear();
+                        }
                         Marshal.FreeBSTR(ptr);
                     }
 
@@ -342,7 +358,7 @@ namespace System.Security
             }
         }
 
-        internal unsafe IntPtr MarshalToString(bool globalAlloc, bool unicode)
+        internal IntPtr MarshalToString(bool globalAlloc, bool unicode)
         {
             lock (_methodLock)
             {
@@ -377,13 +393,21 @@ namespace System.Security
 
                     if (unicode)
                     {
-                        Span<char> resultSpan = new Span<char>((void*)ptr, byteLength / sizeof(char));
-                        span.CopyTo(resultSpan);
-                        resultSpan[^1] = '\0';
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Span<char> resultSpan = new Span<char>((void*)ptr, byteLength / sizeof(char));
+                            span.CopyTo(resultSpan);
+                            resultSpan[^1] = '\0';
+                        }
                     }
                     else
                     {
-                        Marshal.GetAnsiStringBytes(span, new Span<byte>((void*)ptr, byteLength));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.GetAnsiStringBytes(span, new Span<byte>((void*)ptr, byteLength));
+                        }
                     }
 
                     IntPtr result = ptr;
@@ -395,7 +419,11 @@ namespace System.Security
                     // If we failed for any reason, free the new buffer
                     if (ptr != IntPtr.Zero)
                     {
-                        new Span<byte>((void*)ptr, byteLength).Clear();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            new Span<byte>((void*)ptr, byteLength).Clear();
+                        }
 
                         if (globalAlloc)
                         {
@@ -433,7 +461,7 @@ namespace System.Security
                 return buffer;
             }
 
-            internal static unsafe void Copy(UnmanagedBuffer source, UnmanagedBuffer destination, ulong bytesLength)
+            internal static void Copy(UnmanagedBuffer source, UnmanagedBuffer destination, ulong bytesLength)
             {
                 if (bytesLength == 0)
                 {
@@ -445,9 +473,13 @@ namespace System.Security
                 byte* srcPtr = null, dstPtr = null;
                 try
                 {
-                    source.AcquirePointer(ref srcPtr);
-                    destination.AcquirePointer(ref dstPtr);
-                    Buffer.MemoryCopy(srcPtr, dstPtr, destination.ByteLength, bytesLength);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        source.AcquirePointer(ref srcPtr);
+                        destination.AcquirePointer(ref dstPtr);
+                        Buffer.MemoryCopy(srcPtr, dstPtr, destination.ByteLength, bytesLength);
+                    }
                 }
                 finally
                 {
@@ -462,9 +494,13 @@ namespace System.Security
                 }
             }
 
-            protected override unsafe bool ReleaseHandle()
+            protected override bool ReleaseHandle()
             {
-                new Span<byte>((void*)handle, _byteLength).Clear();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    new Span<byte>((void*)handle, _byteLength).Clear();
+                }
                 Marshal.FreeHGlobal(handle);
                 return true;
             }

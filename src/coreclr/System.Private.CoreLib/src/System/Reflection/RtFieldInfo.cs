@@ -38,7 +38,11 @@ namespace System.Reflection
             : base(reflectedTypeCache, declaringType, bindingFlags)
         {
             m_fieldHandle = handle.Value;
-            m_fieldAttributes = RuntimeFieldHandle.GetAttributes(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                m_fieldAttributes = RuntimeFieldHandle.GetAttributes(handle);
+            }
         }
         #endregion
 

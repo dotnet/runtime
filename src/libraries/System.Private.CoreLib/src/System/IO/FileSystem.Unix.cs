@@ -48,7 +48,11 @@ namespace System.IO
                                             FileAccess.ReadWrite, FileShare.None, FileOptions.None, preallocationSize: 0, filePermissions,
                                             CreateOpenExceptionForCopyFile);
 
-            Interop.CheckIo(Interop.Sys.CopyFile(src, dst, fileLength));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CheckIo(Interop.Sys.CopyFile(src, dst, fileLength));
+            }
             dst.DisposeAndCheckForError();
         }
 
@@ -75,8 +79,12 @@ namespace System.IO
 
         private static void LinkOrCopyFile (string sourceFullPath, string destFullPath)
         {
-            if (Interop.Sys.Link(sourceFullPath, destFullPath) >= 0)
-                return;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (Interop.Sys.Link(sourceFullPath, destFullPath) >= 0)
+                    return;
+            }
 
             // If link fails, we can fall back to doing a full copy, but we'll only do so for
             // cases where we expect link could fail but such a copy could succeed.  We don't
@@ -124,7 +132,12 @@ namespace System.IO
         {
             // Unix rename works in more cases, we limit to what is allowed by Windows File.Replace.
             // These checks are not atomic, the file could change after a check was performed and before it is renamed.
-            Interop.CheckIo(Interop.Sys.LStat(sourceFullPath, out Interop.Sys.FileStatus sourceStat), sourceFullPath);
+            Interop.Sys.FileStatus sourceStat;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CheckIo(Interop.Sys.LStat(sourceFullPath, out sourceStat), sourceFullPath);
+            }
 
             // Check source is not a directory.
             if ((sourceStat.Mode & Interop.Sys.FileTypes.S_IFMT) == Interop.Sys.FileTypes.S_IFDIR)
@@ -133,31 +146,39 @@ namespace System.IO
             }
 
             Interop.Sys.FileStatus destStat;
-            if (Interop.Sys.LStat(destFullPath, out destStat) == 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                // Check destination is not a directory.
-                if ((destStat.Mode & Interop.Sys.FileTypes.S_IFMT) == Interop.Sys.FileTypes.S_IFDIR)
+                if (Interop.Sys.LStat(destFullPath, out destStat) == 0)
                 {
-                    throw new UnauthorizedAccessException(SR.Format(SR.IO_NotAFile, destFullPath));
+                    // Check destination is not a directory.
+                    if ((destStat.Mode & Interop.Sys.FileTypes.S_IFMT) == Interop.Sys.FileTypes.S_IFDIR)
+                    {
+                        throw new UnauthorizedAccessException(SR.Format(SR.IO_NotAFile, destFullPath));
+                    }
+                    // Check source and destination are not the same.
+                    if (sourceStat.Dev == destStat.Dev &&
+                        sourceStat.Ino == destStat.Ino)
+                      {
+                          throw new IOException(SR.Format(SR.IO_CannotReplaceSameFile, sourceFullPath, destFullPath));
+                      }
                 }
-                // Check source and destination are not the same.
-                if (sourceStat.Dev == destStat.Dev &&
-                    sourceStat.Ino == destStat.Ino)
-                  {
-                      throw new IOException(SR.Format(SR.IO_CannotReplaceSameFile, sourceFullPath, destFullPath));
-                  }
             }
 
             if (destBackupFullPath != null)
             {
                 // We're backing up the destination file to the backup file, so we need to first delete the backup
                 // file, if it exists.  If deletion fails for a reason other than the file not existing, fail.
-                if (Interop.Sys.Unlink(destBackupFullPath) != 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Interop.ErrorInfo errno = Interop.Sys.GetLastErrorInfo();
-                    if (errno.Error != Interop.Error.ENOENT)
+                    if (Interop.Sys.Unlink(destBackupFullPath) != 0)
                     {
-                        throw Interop.GetExceptionForIoErrno(errno, destBackupFullPath);
+                        Interop.ErrorInfo errno = Interop.Sys.GetLastErrorInfo();
+                        if (errno.Error != Interop.Error.ENOENT)
+                        {
+                            throw Interop.GetExceptionForIoErrno(errno, destBackupFullPath);
+                        }
                     }
                 }
 
@@ -168,18 +189,26 @@ namespace System.IO
             else
             {
                 // There is no backup file.  Just make sure the destination file exists, throwing if it doesn't.
-                if (Interop.Sys.Stat(destFullPath, out _) != 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Interop.ErrorInfo errno = Interop.Sys.GetLastErrorInfo();
-                    if (errno.Error == Interop.Error.ENOENT)
+                    if (Interop.Sys.Stat(destFullPath, out _) != 0)
                     {
-                        throw Interop.GetExceptionForIoErrno(errno, destBackupFullPath);
+                        Interop.ErrorInfo errno = Interop.Sys.GetLastErrorInfo();
+                        if (errno.Error == Interop.Error.ENOENT)
+                        {
+                            throw Interop.GetExceptionForIoErrno(errno, destBackupFullPath);
+                        }
                     }
                 }
             }
 
             // Finally, rename the source to the destination, overwriting the destination.
-            Interop.CheckIo(Interop.Sys.Rename(sourceFullPath, destFullPath));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CheckIo(Interop.Sys.Rename(sourceFullPath, destFullPath));
+            }
         }
 #pragma warning restore IDE0060
 
@@ -193,17 +222,21 @@ namespace System.IO
             // If overwrite is allowed then just call rename
             if (overwrite)
             {
-                if (Interop.Sys.Rename(sourceFullPath, destFullPath) < 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
-                    if (errorInfo.Error == Interop.Error.EXDEV) // rename fails across devices / mount points
+                    if (Interop.Sys.Rename(sourceFullPath, destFullPath) < 0)
                     {
-                        CopyFile(sourceFullPath, destFullPath, overwrite);
-                        DeleteFile(sourceFullPath);
-                    }
-                    else
-                    {
-                        throw Interop.GetExceptionForIoErrno(errorInfo, destFullPath);
+                        Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
+                        if (errorInfo.Error == Interop.Error.EXDEV) // rename fails across devices / mount points
+                        {
+                            CopyFile(sourceFullPath, destFullPath, overwrite);
+                            DeleteFile(sourceFullPath);
+                        }
+                        else
+                        {
+                            throw Interop.GetExceptionForIoErrno(errorInfo, destFullPath);
+                        }
                     }
                 }
 
@@ -223,14 +256,18 @@ namespace System.IO
             // link/unlink approach and generating any exceptional messages from there as necessary.
 
             Interop.Sys.FileStatus sourceStat, destStat;
-            if (Interop.Sys.LStat(sourceFullPath, out sourceStat) == 0 && // source file exists
-                (Interop.Sys.LStat(destFullPath, out destStat) != 0 || // dest file does not exist
-                 (sourceStat.Dev == destStat.Dev && // source and dest are on the same device
-                  sourceStat.Ino == destStat.Ino)) && // source and dest are the same file on that device
-                Interop.Sys.Rename(sourceFullPath, destFullPath) == 0) // try the rename
+            // SAFETY: To be audited
+            unsafe
             {
-                // Renamed successfully.
-                return;
+                if (Interop.Sys.LStat(sourceFullPath, out sourceStat) == 0 && // source file exists
+                    (Interop.Sys.LStat(destFullPath, out destStat) != 0 || // dest file does not exist
+                     (sourceStat.Dev == destStat.Dev && // source and dest are on the same device
+                      sourceStat.Ino == destStat.Ino)) && // source and dest are the same file on that device
+                    Interop.Sys.Rename(sourceFullPath, destFullPath) == 0) // try the rename
+                {
+                    // Renamed successfully.
+                    return;
+                }
             }
 
             LinkOrCopyFile(sourceFullPath, destFullPath);
@@ -239,39 +276,43 @@ namespace System.IO
 
         public static void DeleteFile(string fullPath)
         {
-            if (Interop.Sys.Unlink(fullPath) < 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
-                switch (errorInfo.Error)
+                if (Interop.Sys.Unlink(fullPath) < 0)
                 {
-                    case Interop.Error.ENOENT:
-                        // In order to match Windows behavior
-                        string? directoryName = Path.GetDirectoryName(fullPath);
-                        Debug.Assert(directoryName != null);
-                        if (directoryName.Length > 0 && !Directory.Exists(directoryName))
-                        {
-                            throw Interop.GetExceptionForIoErrno(errorInfo, fullPath, true);
-                        }
-                        return;
-                    case Interop.Error.EROFS:
-                        // EROFS means the file system is read-only
-                        // Need to manually check file existence
-                        // https://github.com/dotnet/runtime/issues/22382
-                        Interop.ErrorInfo fileExistsError;
-
-                        // Input allows trailing separators in order to match Windows behavior
-                        // Unix does not accept trailing separators, so must be trimmed
-                        if (!FileExists(fullPath, out fileExistsError) &&
-                            fileExistsError.Error == Interop.Error.ENOENT)
-                        {
+                    Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
+                    switch (errorInfo.Error)
+                    {
+                        case Interop.Error.ENOENT:
+                            // In order to match Windows behavior
+                            string? directoryName = Path.GetDirectoryName(fullPath);
+                            Debug.Assert(directoryName != null);
+                            if (directoryName.Length > 0 && !Directory.Exists(directoryName))
+                            {
+                                throw Interop.GetExceptionForIoErrno(errorInfo, fullPath, true);
+                            }
                             return;
-                        }
-                        goto default;
-                    case Interop.Error.EISDIR:
-                        errorInfo = Interop.Error.EACCES.Info();
-                        goto default;
-                    default:
-                        throw Interop.GetExceptionForIoErrno(errorInfo, fullPath);
+                        case Interop.Error.EROFS:
+                            // EROFS means the file system is read-only
+                            // Need to manually check file existence
+                            // https://github.com/dotnet/runtime/issues/22382
+                            Interop.ErrorInfo fileExistsError;
+
+                            // Input allows trailing separators in order to match Windows behavior
+                            // Unix does not accept trailing separators, so must be trimmed
+                            if (!FileExists(fullPath, out fileExistsError) &&
+                                fileExistsError.Error == Interop.Error.ENOENT)
+                            {
+                                return;
+                            }
+                            goto default;
+                        case Interop.Error.EISDIR:
+                            errorInfo = Interop.Error.EACCES.Info();
+                            goto default;
+                        default:
+                            throw Interop.GetExceptionForIoErrno(errorInfo, fullPath);
+                    }
                 }
             }
         }
@@ -294,7 +335,12 @@ namespace System.IO
             // macOS returns ENOTDIR when the path refers to a file and ends with '/'.
             // Trim the separator so we get EEXIST instead.
             ReadOnlySpan<char> path = PathInternal.TrimEndingDirectorySeparator(fullPath.AsSpan());
-            int result = Interop.Sys.MkDir(path, (int)unixCreateMode);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Sys.MkDir(path, (int)unixCreateMode);
+            }
             if (result == 0)
             {
                 return; // Created directory.
@@ -315,7 +361,7 @@ namespace System.IO
             }
         }
 
-        private static unsafe void CreateParentsAndDirectory(string fullPath, UnixFileMode unixCreateMode)
+        private static void CreateParentsAndDirectory(string fullPath, UnixFileMode unixCreateMode)
         {
             // Try create parents bottom to top and track those that could not
             // be created due to missing parents. Then create them top to bottom.
@@ -338,7 +384,12 @@ namespace System.IO
                 }
 
                 ReadOnlySpan<char> mkdirPath = fullPath.AsSpan(0, i);
-                int result = Interop.Sys.MkDir(mkdirPath, (int)DefaultUnixCreateDirectoryMode);
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Sys.MkDir(mkdirPath, (int)DefaultUnixCreateDirectoryMode);
+                }
                 if (result == 0)
                 {
                     break; // Created parent.
@@ -371,7 +422,12 @@ namespace System.IO
             {
                 ReadOnlySpan<char> mkdirPath = fullPath.AsSpan(0, stackDir[i]);
                 UnixFileMode mode = i == 0 ? unixCreateMode : DefaultUnixCreateDirectoryMode;
-                int result = Interop.Sys.MkDir(mkdirPath, (int)mode);
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Sys.MkDir(mkdirPath, (int)mode);
+                }
                 if (result < 0)
                 {
                     Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
@@ -412,54 +468,62 @@ namespace System.IO
 
             // The destination must not exist (unless it is a case-sensitive rename).
             // On Unix 'rename' will overwrite the destination file if it already exists, we need to manually check.
-            if (!isCaseSensitiveRename && Interop.Sys.LStat(destNoDirectorySeparator, out Interop.Sys.FileStatus destFileStatus) >= 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                // Maintain order of exceptions as on Windows.
+                if (!isCaseSensitiveRename && Interop.Sys.LStat(destNoDirectorySeparator, out Interop.Sys.FileStatus destFileStatus) >= 0)
+                {
+                    // Maintain order of exceptions as on Windows.
 
-                // Throw if the source doesn't exist.
-                if (Interop.Sys.LStat(srcNoDirectorySeparator, out Interop.Sys.FileStatus sourceFileStatus) < 0)
-                {
-                    throw new DirectoryNotFoundException(SR.Format(SR.IO_PathNotFound_Path, sourceFullPath), sourceFullPath);
-                }
-                // Source and destination must not be the same file unless it is a case-sensitive rename.
-                else if (sourceFileStatus.Dev == destFileStatus.Dev &&
-                         sourceFileStatus.Ino == destFileStatus.Ino)
-                {
-                    // isCaseSensitiveRename is only true when the system is case-insensitive (like macOS).
-                    // On a case-sensitive system (like Linux), there can stil be case-insensitive filesystems mounted.
-                    // When both paths refer to the same file and they differ only in casing, we fall through to Rename.
-                    if (!PathInternal.IsCaseSensitive && // handled by isCaseSensitiveRename.
-                        !srcNoDirectorySeparator.Equals(destNoDirectorySeparator, StringComparison.OrdinalIgnoreCase) ||     // different paths.
-                        Path.GetFileName(srcNoDirectorySeparator).SequenceEqual(Path.GetFileName(destNoDirectorySeparator))) // same names.
+                    // Throw if the source doesn't exist.
+                    if (Interop.Sys.LStat(srcNoDirectorySeparator, out Interop.Sys.FileStatus sourceFileStatus) < 0)
                     {
-                        throw new IOException(SR.IO_SourceDestMustBeDifferent);
+                        throw new DirectoryNotFoundException(SR.Format(SR.IO_PathNotFound_Path, sourceFullPath), sourceFullPath);
                     }
-                }
-                // When the path ends with a directory separator, it must be a directory.
-                else if ((sourceFileStatus.Mode & Interop.Sys.FileTypes.S_IFMT) != Interop.Sys.FileTypes.S_IFDIR
-                    && Path.EndsInDirectorySeparator(sourceFullPath))
-                {
-                    throw new IOException(SR.Format(SR.IO_PathNotFound_Path, sourceFullPath));
-                }
-                else
-                {
-                    throw new IOException(SR.Format(SR.IO_AlreadyExists_Name, destFullPath));
+                    // Source and destination must not be the same file unless it is a case-sensitive rename.
+                    else if (sourceFileStatus.Dev == destFileStatus.Dev &&
+                             sourceFileStatus.Ino == destFileStatus.Ino)
+                    {
+                        // isCaseSensitiveRename is only true when the system is case-insensitive (like macOS).
+                        // On a case-sensitive system (like Linux), there can stil be case-insensitive filesystems mounted.
+                        // When both paths refer to the same file and they differ only in casing, we fall through to Rename.
+                        if (!PathInternal.IsCaseSensitive && // handled by isCaseSensitiveRename.
+                            !srcNoDirectorySeparator.Equals(destNoDirectorySeparator, StringComparison.OrdinalIgnoreCase) ||     // different paths.
+                            Path.GetFileName(srcNoDirectorySeparator).SequenceEqual(Path.GetFileName(destNoDirectorySeparator))) // same names.
+                        {
+                            throw new IOException(SR.IO_SourceDestMustBeDifferent);
+                        }
+                    }
+                    // When the path ends with a directory separator, it must be a directory.
+                    else if ((sourceFileStatus.Mode & Interop.Sys.FileTypes.S_IFMT) != Interop.Sys.FileTypes.S_IFDIR
+                        && Path.EndsInDirectorySeparator(sourceFullPath))
+                    {
+                        throw new IOException(SR.Format(SR.IO_PathNotFound_Path, sourceFullPath));
+                    }
+                    else
+                    {
+                        throw new IOException(SR.Format(SR.IO_AlreadyExists_Name, destFullPath));
+                    }
                 }
             }
 
-            if (Interop.Sys.Rename(sourceFullPath, destNoDirectorySeparator) < 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
-                switch (errorInfo.Error)
+                if (Interop.Sys.Rename(sourceFullPath, destNoDirectorySeparator) < 0)
                 {
-                    case Interop.Error.EACCES: // match Win32 exception
-                        throw new IOException(SR.Format(SR.UnauthorizedAccess_IODenied_Path, sourceFullPath), errorInfo.RawErrno);
-                    case Interop.Error.ENOENT:
-                        throw new DirectoryNotFoundException(SR.Format(SR.IO_PathNotFound_Path, sourceFullPath), sourceFullPath);
-                    case Interop.Error.ENOTDIR: // sourceFullPath exists and it's not a directory
-                        throw new IOException(SR.Format(SR.IO_PathNotFound_Path, sourceFullPath));
-                    default:
-                        throw Interop.GetExceptionForIoErrno(errorInfo);
+                    Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
+                    switch (errorInfo.Error)
+                    {
+                        case Interop.Error.EACCES: // match Win32 exception
+                            throw new IOException(SR.Format(SR.UnauthorizedAccess_IODenied_Path, sourceFullPath), errorInfo.RawErrno);
+                        case Interop.Error.ENOENT:
+                            throw new DirectoryNotFoundException(SR.Format(SR.IO_PathNotFound_Path, sourceFullPath), sourceFullPath);
+                        case Interop.Error.ENOTDIR: // sourceFullPath exists and it's not a directory
+                            throw new IOException(SR.Format(SR.IO_PathNotFound_Path, sourceFullPath));
+                        default:
+                            throw Interop.GetExceptionForIoErrno(errorInfo);
+                    }
                 }
             }
         }
@@ -525,48 +589,52 @@ namespace System.IO
 
         private static bool RemoveEmptyDirectory(string fullPath, bool topLevel = false, bool throwWhenNotEmpty = true)
         {
-            if (Interop.Sys.RmDir(fullPath) < 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
+                if (Interop.Sys.RmDir(fullPath) < 0)
+                {
+                    Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
 
-                if (errorInfo.Error == Interop.Error.ENOTEMPTY)
-                {
-                    if (!throwWhenNotEmpty)
+                    if (errorInfo.Error == Interop.Error.ENOTEMPTY)
                     {
-                        return false;
+                        if (!throwWhenNotEmpty)
+                        {
+                            return false;
+                        }
                     }
-                }
-                else if (errorInfo.Error == Interop.Error.ENOENT)
-                {
-                    // When we're recursing, don't throw for items that go missing.
-                    if (!topLevel)
+                    else if (errorInfo.Error == Interop.Error.ENOENT)
                     {
-                        return true;
+                        // When we're recursing, don't throw for items that go missing.
+                        if (!topLevel)
+                        {
+                            return true;
+                        }
                     }
-                }
-                else if (DirectoryExists(fullPath, out Interop.ErrorInfo existErr))
-                {
-                    // Top-level path is a symlink to a directory, delete the link.
-                    if (topLevel && errorInfo.Error == Interop.Error.ENOTDIR)
+                    else if (DirectoryExists(fullPath, out Interop.ErrorInfo existErr))
                     {
-                        DeleteFile(fullPath);
-                        return true;
+                        // Top-level path is a symlink to a directory, delete the link.
+                        if (topLevel && errorInfo.Error == Interop.Error.ENOTDIR)
+                        {
+                            DeleteFile(fullPath);
+                            return true;
+                        }
                     }
-                }
-                else if (existErr.Error == Interop.Error.ENOENT)
-                {
-                    // Prefer throwing DirectoryNotFoundException over other exceptions.
-                    errorInfo = existErr;
-                }
+                    else if (existErr.Error == Interop.Error.ENOENT)
+                    {
+                        // Prefer throwing DirectoryNotFoundException over other exceptions.
+                        errorInfo = existErr;
+                    }
 
-                if (errorInfo.Error == Interop.Error.EACCES ||
-                    errorInfo.Error == Interop.Error.EPERM ||
-                    errorInfo.Error == Interop.Error.EROFS)
-                {
-                    throw new IOException(SR.Format(SR.UnauthorizedAccess_IODenied_Path, fullPath));
-                }
+                    if (errorInfo.Error == Interop.Error.EACCES ||
+                        errorInfo.Error == Interop.Error.EPERM ||
+                        errorInfo.Error == Interop.Error.EROFS)
+                    {
+                        throw new IOException(SR.Format(SR.UnauthorizedAccess_IODenied_Path, fullPath));
+                    }
 
-                throw Interop.GetExceptionForIoErrno(errorInfo, fullPath, isDirError: true);
+                    throw Interop.GetExceptionForIoErrno(errorInfo, fullPath, isDirError: true);
+                }
             }
 
             return true;
@@ -639,7 +707,7 @@ namespace System.IO
         public static void SetLastAccessTime(string fullPath, DateTimeOffset time, bool asDirectory)
             => default(FileStatus).SetLastAccessTime(fullPath, time, asDirectory);
 
-        public static unsafe void SetLastAccessTime(SafeFileHandle fileHandle, DateTimeOffset time)
+        public static void SetLastAccessTime(SafeFileHandle fileHandle, DateTimeOffset time)
             => default(FileStatus).SetLastAccessTime(fileHandle, time, asDirectory: false);
 
         public static DateTimeOffset GetLastWriteTime(string fullPath)
@@ -651,7 +719,7 @@ namespace System.IO
         public static void SetLastWriteTime(string fullPath, DateTimeOffset time, bool asDirectory)
             => default(FileStatus).SetLastWriteTime(fullPath, time, asDirectory);
 
-        public static unsafe void SetLastWriteTime(SafeFileHandle fileHandle, DateTimeOffset time)
+        public static void SetLastWriteTime(SafeFileHandle fileHandle, DateTimeOffset time)
             => default(FileStatus).SetLastWriteTime(fileHandle, time, asDirectory: false);
 
         public static string[] GetLogicalDrives()
@@ -664,16 +732,24 @@ namespace System.IO
 
         internal static void CreateSymbolicLink(string path, string pathToTarget, bool isDirectory)
         {
-            Interop.CheckIo(Interop.Sys.SymLink(pathToTarget, path), path);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CheckIo(Interop.Sys.SymLink(pathToTarget, path), path);
+            }
         }
 #pragma warning restore IDE0060
 
         internal static void CreateHardLink(string path, string pathToTarget)
         {
-            Interop.CheckIo(Interop.Sys.Link(pathToTarget, path), path);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CheckIo(Interop.Sys.Link(pathToTarget, path), path);
+            }
         }
 
-        internal static unsafe FileSystemInfo? ResolveLinkTarget(string linkPath, bool returnFinalTarget, bool isDirectory)
+        internal static FileSystemInfo? ResolveLinkTarget(string linkPath, bool returnFinalTarget, bool isDirectory)
         {
             ValueStringBuilder sb = new(stackalloc char[Interop.DefaultPathBufferSize]);
             sb.Append(linkPath);

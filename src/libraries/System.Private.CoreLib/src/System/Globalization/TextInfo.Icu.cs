@@ -24,7 +24,11 @@ namespace System.Globalization
 
             if (HasEmptyCultureName)
             {
-                Interop.Globalization.ChangeCaseInvariant(src, srcLen, dstBuffer, dstBufferCapacity, bToUpper);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Globalization.ChangeCaseInvariant(src, srcLen, dstBuffer, dstBufferCapacity, bToUpper);
+                }
             }
             else
             {
@@ -34,11 +38,19 @@ namespace System.Globalization
                 }
                 if (_needsTurkishCasing == NullableBool.True)
                 {
-                    Interop.Globalization.ChangeCaseTurkish(src, srcLen, dstBuffer, dstBufferCapacity, bToUpper);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Globalization.ChangeCaseTurkish(src, srcLen, dstBuffer, dstBufferCapacity, bToUpper);
+                    }
                 }
                 else
                 {
-                    Interop.Globalization.ChangeCase(src, srcLen, dstBuffer, dstBufferCapacity, bToUpper);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Globalization.ChangeCase(src, srcLen, dstBuffer, dstBufferCapacity, bToUpper);
+                    }
                 }
             }
         }

@@ -58,7 +58,7 @@ namespace System.Diagnostics
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "StackFrame_GetMethodDescFromNativeIP")]
-        private static partial RuntimeMethodHandleInternal GetMethodDescFromNativeIP(IntPtr ip);
+        private static unsafe partial RuntimeMethodHandleInternal GetMethodDescFromNativeIP(IntPtr ip);
 
         /// <summary>
         /// Returns the MethodBase instance for the managed code IP address.
@@ -69,7 +69,12 @@ namespace System.Diagnostics
         /// <returns>MethodBase instance for the method or null if IP not found</returns>
         internal static MethodBase? GetMethodFromNativeIP(IntPtr ip)
         {
-            RuntimeMethodHandleInternal method = GetMethodDescFromNativeIP(ip);
+            RuntimeMethodHandleInternal method;
+            // SAFETY: To be audited
+            unsafe
+            {
+                method = GetMethodDescFromNativeIP(ip);
+            }
 
             if (method.Value == IntPtr.Zero)
                 return null;

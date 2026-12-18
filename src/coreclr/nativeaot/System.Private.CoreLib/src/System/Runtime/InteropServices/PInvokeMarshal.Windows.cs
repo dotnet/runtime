@@ -26,20 +26,28 @@ namespace System.Runtime.InteropServices
 
         public static unsafe int ConvertMultiByteToWideChar(byte* buffer, int ansiLength, char* pWChar, int uniLength)
         {
-            return Interop.Kernel32.MultiByteToWideChar(Interop.Kernel32.CP_ACP, 0, buffer, ansiLength, pWChar, uniLength);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Kernel32.MultiByteToWideChar(Interop.Kernel32.CP_ACP, 0, buffer, ansiLength, pWChar, uniLength);
+            }
         }
 
         // Convert a UTF16 string to ANSI byte array
         public static unsafe int ConvertWideCharToMultiByte(char* wideCharStr, int wideCharLen, byte* multiByteStr, int multiByteLen)
         {
-            return Interop.Kernel32.WideCharToMultiByte(Interop.Kernel32.CP_ACP,
-                                                        0,
-                                                        wideCharStr,
-                                                        wideCharLen,
-                                                        multiByteStr,
-                                                        multiByteLen,
-                                                        null,
-                                                        null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Kernel32.WideCharToMultiByte(Interop.Kernel32.CP_ACP,
+                                                            0,
+                                                            wideCharStr,
+                                                            wideCharLen,
+                                                            multiByteStr,
+                                                            multiByteLen,
+                                                            null,
+                                                            null);
+            }
         }
 
         // Convert a UTF16 string to ANSI byte array using flags
@@ -52,14 +60,19 @@ namespace System.Runtime.InteropServices
         {
             uint flags = (bestFit ? 0 : Interop.Kernel32.WC_NO_BEST_FIT_CHARS);
             Interop.BOOL defaultCharUsed = Interop.BOOL.FALSE;
-            int ret = Interop.Kernel32.WideCharToMultiByte(Interop.Kernel32.CP_ACP,
-                                                        flags,
-                                                        wideCharStr,
-                                                        wideCharLen,
-                                                        multiByteStr,
-                                                        multiByteLen,
-                                                        null,
-                                                        throwOnUnmappableChar ? &defaultCharUsed : null);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = Interop.Kernel32.WideCharToMultiByte(Interop.Kernel32.CP_ACP,
+                                                            flags,
+                                                            wideCharStr,
+                                                            wideCharLen,
+                                                            multiByteStr,
+                                                            multiByteLen,
+                                                            null,
+                                                            throwOnUnmappableChar ? &defaultCharUsed : null);
+            }
             if (defaultCharUsed != Interop.BOOL.FALSE)
             {
                 throw new ArgumentException(SR.Interop_Marshal_Unmappable_Char);
@@ -71,20 +84,28 @@ namespace System.Runtime.InteropServices
         // Return size in bytes required to convert a UTF16 string to byte array.
         public static unsafe int GetByteCount(char* wStr, int wideStrLen)
         {
-            return Interop.Kernel32.WideCharToMultiByte(Interop.Kernel32.CP_ACP,
-                                                        0,
-                                                        wStr,
-                                                        wideStrLen,
-                                                        default(byte*),
-                                                        0,
-                                                        null,
-                                                        null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Kernel32.WideCharToMultiByte(Interop.Kernel32.CP_ACP,
+                                                            0,
+                                                            wStr,
+                                                            wideStrLen,
+                                                            default(byte*),
+                                                            0,
+                                                            null,
+                                                            null);
+            }
         }
 
         // Return number of charaters encoded in native byte array lpMultiByteStr
         public static unsafe int GetCharCount(byte* multiByteStr, int multiByteLen)
         {
-            return Interop.Kernel32.MultiByteToWideChar(Interop.Kernel32.CP_ACP, 0, multiByteStr, multiByteLen, default(char*), 0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Kernel32.MultiByteToWideChar(Interop.Kernel32.CP_ACP, 0, multiByteStr, multiByteLen, default(char*), 0);
+            }
         }
         #endregion
     }

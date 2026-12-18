@@ -276,13 +276,13 @@ namespace System.Runtime.Intrinsics.Arm
         /// svuint32_t svadclb[_u32](svuint32_t op1, svuint32_t op2, svuint32_t op3)
         ///   ADCLB Ztied1.S, Zop2.S, Zop3.S
         /// </summary>
-        public static unsafe Vector<uint> AddCarryWideningEven(Vector<uint> left, Vector<uint> right, Vector<uint> carry) => AddCarryWideningEven(left, right, carry);
+        public static Vector<uint> AddCarryWideningEven(Vector<uint> left, Vector<uint> right, Vector<uint> carry) => AddCarryWideningEven(left, right, carry);
 
         /// <summary>
         /// svuint64_t svadclb[_u64](svuint64_t op1, svuint64_t op2, svuint64_t op3)
         ///   ADCLB Ztied1.D, Zop2.D, Zop3.D
         /// </summary>
-        public static unsafe Vector<ulong> AddCarryWideningEven(Vector<ulong> left, Vector<ulong> right, Vector<ulong> carry) => AddCarryWideningEven(left, right, carry);
+        public static Vector<ulong> AddCarryWideningEven(Vector<ulong> left, Vector<ulong> right, Vector<ulong> carry) => AddCarryWideningEven(left, right, carry);
 
         // Add with carry long (top)
 
@@ -290,13 +290,13 @@ namespace System.Runtime.Intrinsics.Arm
         /// svuint32_t svadclt[_u32](svuint32_t op1, svuint32_t op2, svuint32_t op3)
         ///   ADCLT Ztied1.S, Zop2.S, Zop3.S
         /// </summary>
-        public static unsafe Vector<uint> AddCarryWideningOdd(Vector<uint> left, Vector<uint> right, Vector<uint> carry) => AddCarryWideningOdd(left, right, carry);
+        public static Vector<uint> AddCarryWideningOdd(Vector<uint> left, Vector<uint> right, Vector<uint> carry) => AddCarryWideningOdd(left, right, carry);
 
         /// <summary>
         /// svuint64_t svadclt[_u64](svuint64_t op1, svuint64_t op2, svuint64_t op3)
         ///   ADCLT Ztied1.D, Zop2.D, Zop3.D
         /// </summary>
-        public static unsafe Vector<ulong> AddCarryWideningOdd(Vector<ulong> left, Vector<ulong> right, Vector<ulong> carry) => AddCarryWideningOdd(left, right, carry);
+        public static Vector<ulong> AddCarryWideningOdd(Vector<ulong> left, Vector<ulong> right, Vector<ulong> carry) => AddCarryWideningOdd(left, right, carry);
 
         // Add narrow high part (bottom)
 
@@ -342,37 +342,37 @@ namespace System.Runtime.Intrinsics.Arm
         /// svuint8_t svaddhnt[_u16](svuint8_t even, svuint16_t op1, svuint16_t op2)
         ///   ADDHNT Ztied.B, Zop1.H, Zop2.H
         /// </summary>
-        public static unsafe Vector<byte> AddHighNarrowingOdd(Vector<byte> even, Vector<ushort> left, Vector<ushort> right) => AddHighNarrowingOdd(even, left, right);
+        public static Vector<byte> AddHighNarrowingOdd(Vector<byte> even, Vector<ushort> left, Vector<ushort> right) => AddHighNarrowingOdd(even, left, right);
 
         /// <summary>
         /// svint16_t svaddhnt[_s32](svint16_t even, svint32_t op1, svint32_t op2)
         ///   ADDHNT Ztied.H, Zop1.S, Zop2.S
         /// </summary>
-        public static unsafe Vector<short> AddHighNarrowingOdd(Vector<short> even, Vector<int> left, Vector<int> right) => AddHighNarrowingOdd(even, left, right);
+        public static Vector<short> AddHighNarrowingOdd(Vector<short> even, Vector<int> left, Vector<int> right) => AddHighNarrowingOdd(even, left, right);
 
         /// <summary>
         /// svint32_t svaddhnt[_s64](svint32_t even, svint64_t op1, svint64_t op2)
         ///   ADDHNT Ztied.S, Zop1.D, Zop2.D
         /// </summary>
-        public static unsafe Vector<int> AddHighNarrowingOdd(Vector<int> even, Vector<long> left, Vector<long> right) => AddHighNarrowingOdd(even, left, right);
+        public static Vector<int> AddHighNarrowingOdd(Vector<int> even, Vector<long> left, Vector<long> right) => AddHighNarrowingOdd(even, left, right);
 
         /// <summary>
         /// svint8_t svaddhnt[_s16](svint8_t even, svint16_t op1, svint16_t op2)
         ///   ADDHNT Ztied.B, Zop1.H, Zop2.H
         /// </summary>
-        public static unsafe Vector<sbyte> AddHighNarrowingOdd(Vector<sbyte> even, Vector<short> left, Vector<short> right) => AddHighNarrowingOdd(even, left, right);
+        public static Vector<sbyte> AddHighNarrowingOdd(Vector<sbyte> even, Vector<short> left, Vector<short> right) => AddHighNarrowingOdd(even, left, right);
 
         /// <summary>
         /// svuint16_t svaddhnt[_u32](svuint16_t even, svuint32_t op1, svuint32_t op2)
         ///   ADDHNT Ztied.H, Zop1.S, Zop2.S
         /// </summary>
-        public static unsafe Vector<ushort> AddHighNarrowingOdd(Vector<ushort> even, Vector<uint> left, Vector<uint> right) => AddHighNarrowingOdd(even, left, right);
+        public static Vector<ushort> AddHighNarrowingOdd(Vector<ushort> even, Vector<uint> left, Vector<uint> right) => AddHighNarrowingOdd(even, left, right);
 
         /// <summary>
         /// svuint32_t svaddhnt[_u64](svuint32_t even, svuint64_t op1, svuint64_t op2)
         ///   ADDHNT Ztied.S, Zop1.D, Zop2.D
         /// </summary>
-        public static unsafe Vector<uint> AddHighNarrowingOdd(Vector<uint> even, Vector<ulong> left, Vector<ulong> right) => AddHighNarrowingOdd(even, left, right);
+        public static Vector<uint> AddHighNarrowingOdd(Vector<uint> even, Vector<ulong> left, Vector<ulong> right) => AddHighNarrowingOdd(even, left, right);
 
         // Add pairwise
 
@@ -748,7 +748,7 @@ namespace System.Runtime.Intrinsics.Arm
         /// svint16_t svuqadd[_s16]_z(svbool_t pg, svint16_t op1, svuint16_t op2)
         ///   SUQADD Ztied1.H, Pg/M, Ztied1.H, Zop2.H
         /// </summary>
-        public static unsafe Vector<short> AddSaturate(Vector<short> left, Vector<ushort> right) => AddSaturate(left, right);
+        public static Vector<short> AddSaturate(Vector<short> left, Vector<ushort> right) => AddSaturate(left, right);
 
         /// <summary>
         /// svint32_t svuqadd[_s32]_m(svbool_t pg, svint32_t op1, svuint32_t op2)
@@ -756,7 +756,7 @@ namespace System.Runtime.Intrinsics.Arm
         /// svint32_t svuqadd[_s32]_z(svbool_t pg, svint32_t op1, svuint32_t op2)
         ///   SUQADD Ztied1.S, Pg/M, Ztied1.S, Zop2.S
         /// </summary>
-        public static unsafe Vector<int> AddSaturate(Vector<int> left, Vector<uint> right) => AddSaturate(left, right);
+        public static Vector<int> AddSaturate(Vector<int> left, Vector<uint> right) => AddSaturate(left, right);
 
         /// <summary>
         /// svint64_t svuqadd[_s64]_m(svbool_t pg, svint64_t op1, svuint64_t op2)
@@ -764,7 +764,7 @@ namespace System.Runtime.Intrinsics.Arm
         /// svint64_t svuqadd[_s64]_z(svbool_t pg, svint64_t op1, svuint64_t op2)
         ///   SUQADD Ztied1.D, Pg/M, Ztied1.D, Zop2.D
         /// </summary>
-        public static unsafe Vector<long> AddSaturate(Vector<long> left, Vector<ulong> right) => AddSaturate(left, right);
+        public static Vector<long> AddSaturate(Vector<long> left, Vector<ulong> right) => AddSaturate(left, right);
 
         /// <summary>
         /// svint8_t svuqadd[_s8]_m(svbool_t pg, svint8_t op1, svuint8_t op2)
@@ -772,7 +772,7 @@ namespace System.Runtime.Intrinsics.Arm
         /// svint8_t svuqadd[_s8]_z(svbool_t pg, svint8_t op1, svuint8_t op2)
         ///   SUQADD Ztied1.B, Pg/M, Ztied1.B, Zop2.B
         /// </summary>
-        public static unsafe Vector<sbyte> AddSaturate(Vector<sbyte> left, Vector<byte> right) => AddSaturate(left, right);
+        public static Vector<sbyte> AddSaturate(Vector<sbyte> left, Vector<byte> right) => AddSaturate(left, right);
 
         // Saturating complex add with rotate
 
@@ -1778,61 +1778,131 @@ namespace System.Runtime.Intrinsics.Arm
         /// svbool_t svwhilerw[_u8](const uint8_t *op1, const uint8_t *op2)
         ///   WHILERW Presult.B, Xop1, Xop2
         /// </summary>
-        public static unsafe Vector<byte> CreateWhileReadAfterWriteMaskByte(byte* left, byte* right) => CreateWhileReadAfterWriteMaskByte(left, right);
+        public static unsafe Vector<byte> CreateWhileReadAfterWriteMaskByte(byte* left, byte* right)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateWhileReadAfterWriteMaskByte(left, right);
+            }
+        }
 
         /// <summary>
         /// svbool_t svwhilerw[_f64](const float64_t *op1, const float64_t *op2)
         ///   WHILERW Presult.D, Xop1, Xop2
         /// </summary>
-        public static unsafe Vector<double> CreateWhileReadAfterWriteMaskDouble(double* left, double* right) => CreateWhileReadAfterWriteMaskDouble(left, right);
+        public static unsafe Vector<double> CreateWhileReadAfterWriteMaskDouble(double* left, double* right)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateWhileReadAfterWriteMaskDouble(left, right);
+            }
+        }
 
         /// <summary>
         /// svbool_t svwhilerw[_s16](const int16_t *op1, const int16_t *op2)
         ///   WHILERW Presult.H, Xop1, Xop2
         /// </summary>
-        public static unsafe Vector<short> CreateWhileReadAfterWriteMaskInt16(short* left, short* right) => CreateWhileReadAfterWriteMaskInt16(left, right);
+        public static unsafe Vector<short> CreateWhileReadAfterWriteMaskInt16(short* left, short* right)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateWhileReadAfterWriteMaskInt16(left, right);
+            }
+        }
 
         /// <summary>
         /// svbool_t svwhilerw[_s32](const int32_t *op1, const int32_t *op2)
         ///   WHILERW Presult.S, Xop1, Xop2
         /// </summary>
-        public static unsafe Vector<int> CreateWhileReadAfterWriteMaskInt32(int* left, int* right) => CreateWhileReadAfterWriteMaskInt32(left, right);
+        public static unsafe Vector<int> CreateWhileReadAfterWriteMaskInt32(int* left, int* right)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateWhileReadAfterWriteMaskInt32(left, right);
+            }
+        }
 
         /// <summary>
         /// svbool_t svwhilerw[_s64](const int64_t *op1, const int64_t *op2)
         ///   WHILERW Presult.D, Xop1, Xop2
         /// </summary>
-        public static unsafe Vector<long> CreateWhileReadAfterWriteMaskInt64(long* left, long* right) => CreateWhileReadAfterWriteMaskInt64(left, right);
+        public static unsafe Vector<long> CreateWhileReadAfterWriteMaskInt64(long* left, long* right)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateWhileReadAfterWriteMaskInt64(left, right);
+            }
+        }
 
         /// <summary>
         /// svbool_t svwhilerw[_s8](const int8_t *op1, const int8_t *op2)
         ///   WHILERW Presult.B, Xop1, Xop2
         /// </summary>
-        public static unsafe Vector<sbyte> CreateWhileReadAfterWriteMaskSByte(sbyte* left, sbyte* right) => CreateWhileReadAfterWriteMaskSByte(left, right);
+        public static unsafe Vector<sbyte> CreateWhileReadAfterWriteMaskSByte(sbyte* left, sbyte* right)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateWhileReadAfterWriteMaskSByte(left, right);
+            }
+        }
 
         /// <summary>
         /// svbool_t svwhilerw[_f32](const float32_t *op1, const float32_t *op2)
         ///   WHILERW Presult.S, Xop1, Xop2
         /// </summary>
-        public static unsafe Vector<float> CreateWhileReadAfterWriteMaskSingle(float* left, float* right) => CreateWhileReadAfterWriteMaskSingle(left, right);
+        public static unsafe Vector<float> CreateWhileReadAfterWriteMaskSingle(float* left, float* right)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateWhileReadAfterWriteMaskSingle(left, right);
+            }
+        }
 
         /// <summary>
         /// svbool_t svwhilerw[_u16](const uint16_t *op1, const uint16_t *op2)
         ///   WHILERW Presult.H, Xop1, Xop2
         /// </summary>
-        public static unsafe Vector<ushort> CreateWhileReadAfterWriteMaskUInt16(ushort* left, ushort* right) => CreateWhileReadAfterWriteMaskUInt16(left, right);
+        public static unsafe Vector<ushort> CreateWhileReadAfterWriteMaskUInt16(ushort* left, ushort* right)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateWhileReadAfterWriteMaskUInt16(left, right);
+            }
+        }
 
         /// <summary>
         /// svbool_t svwhilerw[_u32](const uint32_t *op1, const uint32_t *op2)
         ///   WHILERW Presult.S, Xop1, Xop2
         /// </summary>
-        public static unsafe Vector<uint> CreateWhileReadAfterWriteMaskUInt32(uint* left, uint* right) => CreateWhileReadAfterWriteMaskUInt32(left, right);
+        public static unsafe Vector<uint> CreateWhileReadAfterWriteMaskUInt32(uint* left, uint* right)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateWhileReadAfterWriteMaskUInt32(left, right);
+            }
+        }
 
         /// <summary>
         /// svbool_t svwhilerw[_u64](const uint64_t *op1, const uint64_t *op2)
         ///   WHILERW Presult.D, Xop1, Xop2
         /// </summary>
-        public static unsafe Vector<ulong> CreateWhileReadAfterWriteMaskUInt64(ulong* left, ulong* right) => CreateWhileReadAfterWriteMaskUInt64(left, right);
+        public static unsafe Vector<ulong> CreateWhileReadAfterWriteMaskUInt64(ulong* left, ulong* right)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateWhileReadAfterWriteMaskUInt64(left, right);
+            }
+        }
 
 
         // While free of write-after-read conflicts
@@ -1841,61 +1911,131 @@ namespace System.Runtime.Intrinsics.Arm
         /// svbool_t svwhilewr[_u8](const uint8_t *op1, const uint8_t *op2)
         ///   WHILEWR Presult.B, Xop1, Xop2
         /// </summary>
-        public static unsafe Vector<byte> CreateWhileWriteAfterReadMaskByte(byte* left, byte* right) => CreateWhileWriteAfterReadMaskByte(left, right);
+        public static unsafe Vector<byte> CreateWhileWriteAfterReadMaskByte(byte* left, byte* right)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateWhileWriteAfterReadMaskByte(left, right);
+            }
+        }
 
         /// <summary>
         /// svbool_t svwhilewr[_f64](const float64_t *op1, const float64_t *op2)
         ///   WHILEWR Presult.D, Xop1, Xop2
         /// </summary>
-        public static unsafe Vector<double> CreateWhileWriteAfterReadMaskDouble(double* left, double* right) => CreateWhileWriteAfterReadMaskDouble(left, right);
+        public static unsafe Vector<double> CreateWhileWriteAfterReadMaskDouble(double* left, double* right)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateWhileWriteAfterReadMaskDouble(left, right);
+            }
+        }
 
         /// <summary>
         /// svbool_t svwhilewr[_s16](const int16_t *op1, const int16_t *op2)
         ///   WHILEWR Presult.H, Xop1, Xop2
         /// </summary>
-        public static unsafe Vector<short> CreateWhileWriteAfterReadMaskInt16(short* left, short* right) => CreateWhileWriteAfterReadMaskInt16(left, right);
+        public static unsafe Vector<short> CreateWhileWriteAfterReadMaskInt16(short* left, short* right)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateWhileWriteAfterReadMaskInt16(left, right);
+            }
+        }
 
         /// <summary>
         /// svbool_t svwhilewr[_s32](const int32_t *op1, const int32_t *op2)
         ///   WHILEWR Presult.S, Xop1, Xop2
         /// </summary>
-        public static unsafe Vector<int> CreateWhileWriteAfterReadMaskInt32(int* left, int* right) => CreateWhileWriteAfterReadMaskInt32(left, right);
+        public static unsafe Vector<int> CreateWhileWriteAfterReadMaskInt32(int* left, int* right)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateWhileWriteAfterReadMaskInt32(left, right);
+            }
+        }
 
         /// <summary>
         /// svbool_t svwhilewr[_s64](const int64_t *op1, const int64_t *op2)
         ///   WHILEWR Presult.D, Xop1, Xop2
         /// </summary>
-        public static unsafe Vector<long> CreateWhileWriteAfterReadMaskInt64(long* left, long* right) => CreateWhileWriteAfterReadMaskInt64(left, right);
+        public static unsafe Vector<long> CreateWhileWriteAfterReadMaskInt64(long* left, long* right)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateWhileWriteAfterReadMaskInt64(left, right);
+            }
+        }
 
         /// <summary>
         /// svbool_t svwhilewr[_s8](const int8_t *op1, const int8_t *op2)
         ///   WHILEWR Presult.B, Xop1, Xop2
         /// </summary>
-        public static unsafe Vector<sbyte> CreateWhileWriteAfterReadMaskSByte(sbyte* left, sbyte* right) => CreateWhileWriteAfterReadMaskSByte(left, right);
+        public static unsafe Vector<sbyte> CreateWhileWriteAfterReadMaskSByte(sbyte* left, sbyte* right)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateWhileWriteAfterReadMaskSByte(left, right);
+            }
+        }
 
         /// <summary>
         /// svbool_t svwhilewr[_f32](const float32_t *op1, const float32_t *op2)
         ///   WHILEWR Presult.S, Xop1, Xop2
         /// </summary>
-        public static unsafe Vector<float> CreateWhileWriteAfterReadMaskSingle(float* left, float* right) => CreateWhileWriteAfterReadMaskSingle(left, right);
+        public static unsafe Vector<float> CreateWhileWriteAfterReadMaskSingle(float* left, float* right)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateWhileWriteAfterReadMaskSingle(left, right);
+            }
+        }
 
         /// <summary>
         /// svbool_t svwhilewr[_u16](const uint16_t *op1, const uint16_t *op2)
         ///   WHILEWR Presult.H, Xop1, Xop2
         /// </summary>
-        public static unsafe Vector<ushort> CreateWhileWriteAfterReadMaskUInt16(ushort* left, ushort* right) => CreateWhileWriteAfterReadMaskUInt16(left, right);
+        public static unsafe Vector<ushort> CreateWhileWriteAfterReadMaskUInt16(ushort* left, ushort* right)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateWhileWriteAfterReadMaskUInt16(left, right);
+            }
+        }
 
         /// <summary>
         /// svbool_t svwhilewr[_u32](const uint32_t *op1, const uint32_t *op2)
         ///   WHILEWR Presult.S, Xop1, Xop2
         /// </summary>
-        public static unsafe Vector<uint> CreateWhileWriteAfterReadMaskUInt32(uint* left, uint* right) => CreateWhileWriteAfterReadMaskUInt32(left, right);
+        public static unsafe Vector<uint> CreateWhileWriteAfterReadMaskUInt32(uint* left, uint* right)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateWhileWriteAfterReadMaskUInt32(left, right);
+            }
+        }
 
         /// <summary>
         /// svbool_t svwhilewr[_u64](const uint64_t *op1, const uint64_t *op2)
         ///   WHILEWR Presult.D, Xop1, Xop2
         /// </summary>
-        public static unsafe Vector<ulong> CreateWhileWriteAfterReadMaskUInt64(ulong* left, ulong* right) => CreateWhileWriteAfterReadMaskUInt64(left, right);
+        public static unsafe Vector<ulong> CreateWhileWriteAfterReadMaskUInt64(ulong* left, ulong* right)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateWhileWriteAfterReadMaskUInt64(left, right);
+            }
+        }
 
 
         // Complex dot product
@@ -2158,25 +2298,46 @@ namespace System.Runtime.Intrinsics.Arm
         /// svint32_t svldnt1ub_gather_[u32]offset_s32(svbool_t pg, const uint8_t *base, svuint32_t offsets)
         ///   LDNT1B Zresult.S, Pg/Z, [Zoffsets.S, Xbase]
         /// </summary>
-        public static unsafe Vector<int> GatherVectorByteZeroExtendNonTemporal(Vector<int> mask, byte* address, Vector<uint> offsets) => GatherVectorByteZeroExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<int> GatherVectorByteZeroExtendNonTemporal(Vector<int> mask, byte* address, Vector<uint> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorByteZeroExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svint64_t svldnt1ub_gather[_u64base]_s64(svbool_t pg, svuint64_t bases)
         ///   LDNT1B Zresult.D, Pg/Z, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorByteZeroExtendNonTemporal(Vector<long> mask, Vector<ulong> addresses) => GatherVectorByteZeroExtendNonTemporal(mask, addresses);
+        public static Vector<long> GatherVectorByteZeroExtendNonTemporal(Vector<long> mask, Vector<ulong> addresses) => GatherVectorByteZeroExtendNonTemporal(mask, addresses);
 
         /// <summary>
         /// svint64_t svldnt1ub_gather_[s64]offset_s64(svbool_t pg, const uint8_t *base, svint64_t offsets)
         ///   LDNT1B Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorByteZeroExtendNonTemporal(Vector<long> mask, byte* address, Vector<long> offsets) => GatherVectorByteZeroExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<long> GatherVectorByteZeroExtendNonTemporal(Vector<long> mask, byte* address, Vector<long> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorByteZeroExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svint64_t svldnt1ub_gather_[u64]offset_s64(svbool_t pg, const uint8_t *base, svuint64_t offsets)
         ///   LDNT1B Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorByteZeroExtendNonTemporal(Vector<long> mask, byte* address, Vector<ulong> offsets) => GatherVectorByteZeroExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<long> GatherVectorByteZeroExtendNonTemporal(Vector<long> mask, byte* address, Vector<ulong> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorByteZeroExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         // <summary>
         // svuint32_t svldnt1ub_gather[_u32base]_u32(svbool_t pg, svuint32_t bases)
@@ -2189,25 +2350,46 @@ namespace System.Runtime.Intrinsics.Arm
         /// svuint32_t svldnt1ub_gather_[u32]offset_u32(svbool_t pg, const uint8_t *base, svuint32_t offsets)
         ///   LDNT1B Zresult.S, Pg/Z, [Zoffsets.S, Xbase]
         /// </summary>
-        public static unsafe Vector<uint> GatherVectorByteZeroExtendNonTemporal(Vector<uint> mask, byte* address, Vector<uint> offsets) => GatherVectorByteZeroExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<uint> GatherVectorByteZeroExtendNonTemporal(Vector<uint> mask, byte* address, Vector<uint> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorByteZeroExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svuint64_t svldnt1ub_gather[_u64base]_u64(svbool_t pg, svuint64_t bases)
         ///   LDNT1B Zresult.D, Pg/Z, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorByteZeroExtendNonTemporal(Vector<ulong> mask, Vector<ulong> addresses) => GatherVectorByteZeroExtendNonTemporal(mask, addresses);
+        public static Vector<ulong> GatherVectorByteZeroExtendNonTemporal(Vector<ulong> mask, Vector<ulong> addresses) => GatherVectorByteZeroExtendNonTemporal(mask, addresses);
 
         /// <summary>
         /// svuint64_t svldnt1ub_gather_[s64]offset_u64(svbool_t pg, const uint8_t *base, svint64_t offsets)
         ///   LDNT1B Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorByteZeroExtendNonTemporal(Vector<ulong> mask, byte* address, Vector<long> offsets) => GatherVectorByteZeroExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<ulong> GatherVectorByteZeroExtendNonTemporal(Vector<ulong> mask, byte* address, Vector<long> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorByteZeroExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svuint64_t svldnt1ub_gather_[u64]offset_u64(svbool_t pg, const uint8_t *base, svuint64_t offsets)
         ///   LDNT1B Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorByteZeroExtendNonTemporal(Vector<ulong> mask, byte* address, Vector<ulong> offsets) => GatherVectorByteZeroExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<ulong> GatherVectorByteZeroExtendNonTemporal(Vector<ulong> mask, byte* address, Vector<ulong> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorByteZeroExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
 
         // Load 16-bit data and sign-extend, non-temporal
@@ -2223,19 +2405,33 @@ namespace System.Runtime.Intrinsics.Arm
         /// svint64_t svldnt1sh_gather[_u64base]_s64(svbool_t pg, svuint64_t bases)
         ///   LDNT1SH Zresult.D, Pg/Z, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorInt16SignExtendNonTemporal(Vector<long> mask, Vector<ulong> addresses) => GatherVectorInt16SignExtendNonTemporal(mask, addresses);
+        public static Vector<long> GatherVectorInt16SignExtendNonTemporal(Vector<long> mask, Vector<ulong> addresses) => GatherVectorInt16SignExtendNonTemporal(mask, addresses);
 
         /// <summary>
         /// svint64_t svldnt1sh_gather_[s64]index_s64(svbool_t pg, const int16_t *base, svint64_t indices)
         ///   LDNT1SH Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorInt16SignExtendNonTemporal(Vector<long> mask, short* address, Vector<long> indices) => GatherVectorInt16SignExtendNonTemporal(mask, address, indices);
+        public static unsafe Vector<long> GatherVectorInt16SignExtendNonTemporal(Vector<long> mask, short* address, Vector<long> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorInt16SignExtendNonTemporal(mask, address, indices);
+            }
+        }
 
         /// <summary>
         /// svint64_t svldnt1sh_gather_[u64]index_s64(svbool_t pg, const int16_t *base, svuint64_t indices)
         ///   LDNT1SH Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorInt16SignExtendNonTemporal(Vector<long> mask, short* address, Vector<ulong> indices) => GatherVectorInt16SignExtendNonTemporal(mask, address, indices);
+        public static unsafe Vector<long> GatherVectorInt16SignExtendNonTemporal(Vector<long> mask, short* address, Vector<ulong> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorInt16SignExtendNonTemporal(mask, address, indices);
+            }
+        }
 
         // <summary>
         // svuint32_t svldnt1sh_gather[_u32base]_u32(svbool_t pg, svuint32_t bases)
@@ -2248,19 +2444,33 @@ namespace System.Runtime.Intrinsics.Arm
         /// svuint64_t svldnt1sh_gather[_u64base]_u64(svbool_t pg, svuint64_t bases)
         ///   LDNT1SH Zresult.D, Pg/Z, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorInt16SignExtendNonTemporal(Vector<ulong> mask, Vector<ulong> addresses) => GatherVectorInt16SignExtendNonTemporal(mask, addresses);
+        public static Vector<ulong> GatherVectorInt16SignExtendNonTemporal(Vector<ulong> mask, Vector<ulong> addresses) => GatherVectorInt16SignExtendNonTemporal(mask, addresses);
 
         /// <summary>
         /// svuint64_t svldnt1sh_gather_[s64]index_u64(svbool_t pg, const int16_t *base, svint64_t indices)
         ///   LDNT1SH Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorInt16SignExtendNonTemporal(Vector<ulong> mask, short* address, Vector<long> indices) => GatherVectorInt16SignExtendNonTemporal(mask, address, indices);
+        public static unsafe Vector<ulong> GatherVectorInt16SignExtendNonTemporal(Vector<ulong> mask, short* address, Vector<long> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorInt16SignExtendNonTemporal(mask, address, indices);
+            }
+        }
 
         /// <summary>
         /// svuint64_t svldnt1sh_gather_[u64]index_u64(svbool_t pg, const int16_t *base, svuint64_t indices)
         ///   LDNT1SH Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorInt16SignExtendNonTemporal(Vector<ulong> mask, short* address, Vector<ulong> indices) => GatherVectorInt16SignExtendNonTemporal(mask, address, indices);
+        public static unsafe Vector<ulong> GatherVectorInt16SignExtendNonTemporal(Vector<ulong> mask, short* address, Vector<ulong> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorInt16SignExtendNonTemporal(mask, address, indices);
+            }
+        }
 
 
         // Load 16-bit data and sign-extend, non-temporal
@@ -2269,37 +2479,79 @@ namespace System.Runtime.Intrinsics.Arm
         /// svint32_t svldnt1sh_gather_[u32]offset_s32(svbool_t pg, const int16_t *base, svuint32_t offsets)
         ///   LDNT1SH Zresult.S, Pg/Z, [Zoffsets.S, Xbase]
         /// </summary>
-        public static unsafe Vector<int> GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(Vector<int> mask, short* address, Vector<uint> offsets) => GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<int> GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(Vector<int> mask, short* address, Vector<uint> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svint64_t svldnt1sh_gather_[s64]offset_s64(svbool_t pg, const int16_t *base, svint64_t offsets)
         ///   LDNT1SH Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(Vector<long> mask, short* address, Vector<long> offsets) => GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<long> GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(Vector<long> mask, short* address, Vector<long> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svint64_t svldnt1sh_gather_[u64]offset_s64(svbool_t pg, const int16_t *base, svuint64_t offsets)
         ///   LDNT1SH Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(Vector<long> mask, short* address, Vector<ulong> offsets) => GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<long> GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(Vector<long> mask, short* address, Vector<ulong> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svuint32_t svldnt1sh_gather_[u32]offset_u32(svbool_t pg, const int16_t *base, svuint32_t offsets)
         ///   LDNT1SH Zresult.S, Pg/Z, [Zoffsets.S, Xbase]
         /// </summary>
-        public static unsafe Vector<uint> GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(Vector<uint> mask, short* address, Vector<uint> offsets) => GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<uint> GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(Vector<uint> mask, short* address, Vector<uint> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svuint64_t svldnt1sh_gather_[s64]offset_u64(svbool_t pg, const int16_t *base, svint64_t offsets)
         ///   LDNT1SH Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(Vector<ulong> mask, short* address, Vector<long> offsets) => GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<ulong> GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(Vector<ulong> mask, short* address, Vector<long> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svuint64_t svldnt1sh_gather_[u64]offset_u64(svbool_t pg, const int16_t *base, svuint64_t offsets)
         ///   LDNT1SH Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(Vector<ulong> mask, short* address, Vector<ulong> offsets) => GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<ulong> GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(Vector<ulong> mask, short* address, Vector<ulong> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorInt16WithByteOffsetsSignExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
 
         // Load 32-bit data and sign-extend, non-temporal
@@ -2308,37 +2560,65 @@ namespace System.Runtime.Intrinsics.Arm
         /// svint64_t svldnt1sw_gather[_u64base]_s64(svbool_t pg, svuint64_t bases)
         ///   LDNT1SW Zresult.D, Pg/Z, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorInt32SignExtendNonTemporal(Vector<long> mask, Vector<ulong> addresses) => GatherVectorInt32SignExtendNonTemporal(mask, addresses);
+        public static Vector<long> GatherVectorInt32SignExtendNonTemporal(Vector<long> mask, Vector<ulong> addresses) => GatherVectorInt32SignExtendNonTemporal(mask, addresses);
 
         /// <summary>
         /// svint64_t svldnt1sw_gather_[s64]index_s64(svbool_t pg, const int32_t *base, svint64_t indices)
         ///   LDNT1SW Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorInt32SignExtendNonTemporal(Vector<long> mask, int* address, Vector<long> indices) => GatherVectorInt32SignExtendNonTemporal(mask, address, indices);
+        public static unsafe Vector<long> GatherVectorInt32SignExtendNonTemporal(Vector<long> mask, int* address, Vector<long> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorInt32SignExtendNonTemporal(mask, address, indices);
+            }
+        }
 
         /// <summary>
         /// svint64_t svldnt1sw_gather_[u64]index_s64(svbool_t pg, const int32_t *base, svuint64_t indices)
         ///   LDNT1SW Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorInt32SignExtendNonTemporal(Vector<long> mask, int* address, Vector<ulong> indices) => GatherVectorInt32SignExtendNonTemporal(mask, address, indices);
+        public static unsafe Vector<long> GatherVectorInt32SignExtendNonTemporal(Vector<long> mask, int* address, Vector<ulong> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorInt32SignExtendNonTemporal(mask, address, indices);
+            }
+        }
 
         /// <summary>
         /// svuint64_t svldnt1sw_gather[_u64base]_u64(svbool_t pg, svuint64_t bases)
         ///   LDNT1SW Zresult.D, Pg/Z, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorInt32SignExtendNonTemporal(Vector<ulong> mask, Vector<ulong> addresses) => GatherVectorInt32SignExtendNonTemporal(mask, addresses);
+        public static Vector<ulong> GatherVectorInt32SignExtendNonTemporal(Vector<ulong> mask, Vector<ulong> addresses) => GatherVectorInt32SignExtendNonTemporal(mask, addresses);
 
         /// <summary>
         /// svuint64_t svldnt1sw_gather_[s64]index_u64(svbool_t pg, const int32_t *base, svint64_t indices)
         ///   LDNT1SW Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorInt32SignExtendNonTemporal(Vector<ulong> mask, int* address, Vector<long> indices) => GatherVectorInt32SignExtendNonTemporal(mask, address, indices);
+        public static unsafe Vector<ulong> GatherVectorInt32SignExtendNonTemporal(Vector<ulong> mask, int* address, Vector<long> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorInt32SignExtendNonTemporal(mask, address, indices);
+            }
+        }
 
         /// <summary>
         /// svuint64_t svldnt1sw_gather_[u64]index_u64(svbool_t pg, const int32_t *base, svuint64_t indices)
         ///   LDNT1SW Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorInt32SignExtendNonTemporal(Vector<ulong> mask, int* address, Vector<ulong> indices) => GatherVectorInt32SignExtendNonTemporal(mask, address, indices);
+        public static unsafe Vector<ulong> GatherVectorInt32SignExtendNonTemporal(Vector<ulong> mask, int* address, Vector<ulong> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorInt32SignExtendNonTemporal(mask, address, indices);
+            }
+        }
 
 
         // Load 32-bit data and sign-extend, non-temporal
@@ -2347,25 +2627,53 @@ namespace System.Runtime.Intrinsics.Arm
         /// svint64_t svldnt1sw_gather_[s64]offset_s64(svbool_t pg, const int32_t *base, svint64_t offsets)
         ///   LDNT1SW Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorInt32WithByteOffsetsSignExtendNonTemporal(Vector<long> mask, int* address, Vector<long> offsets) => GatherVectorInt32WithByteOffsetsSignExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<long> GatherVectorInt32WithByteOffsetsSignExtendNonTemporal(Vector<long> mask, int* address, Vector<long> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorInt32WithByteOffsetsSignExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svint64_t svldnt1sw_gather_[u64]offset_s64(svbool_t pg, const int32_t *base, svuint64_t offsets)
         ///   LDNT1SW Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorInt32WithByteOffsetsSignExtendNonTemporal(Vector<long> mask, int* address, Vector<ulong> offsets) => GatherVectorInt32WithByteOffsetsSignExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<long> GatherVectorInt32WithByteOffsetsSignExtendNonTemporal(Vector<long> mask, int* address, Vector<ulong> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorInt32WithByteOffsetsSignExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svuint64_t svldnt1sw_gather_[s64]offset_u64(svbool_t pg, const int32_t *base, svint64_t offsets)
         ///   LDNT1SW Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorInt32WithByteOffsetsSignExtendNonTemporal(Vector<ulong> mask, int* address, Vector<long> offsets) => GatherVectorInt32WithByteOffsetsSignExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<ulong> GatherVectorInt32WithByteOffsetsSignExtendNonTemporal(Vector<ulong> mask, int* address, Vector<long> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorInt32WithByteOffsetsSignExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svuint64_t svldnt1sw_gather_[u64]offset_u64(svbool_t pg, const int32_t *base, svuint64_t offsets)
         ///   LDNT1SW Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorInt32WithByteOffsetsSignExtendNonTemporal(Vector<ulong> mask, int* address, Vector<ulong> offsets) => GatherVectorInt32WithByteOffsetsSignExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<ulong> GatherVectorInt32WithByteOffsetsSignExtendNonTemporal(Vector<ulong> mask, int* address, Vector<ulong> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorInt32WithByteOffsetsSignExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
 
         // Unextended load, non-temporal
@@ -2374,19 +2682,33 @@ namespace System.Runtime.Intrinsics.Arm
         /// svfloat64_t svldnt1_gather[_u64base]_f64(svbool_t pg, svuint64_t bases)
         ///   LDNT1D Zresult.D, Pg/Z, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe Vector<double> GatherVectorNonTemporal(Vector<double> mask, Vector<ulong> addresses) => GatherVectorNonTemporal(mask, addresses);
+        public static Vector<double> GatherVectorNonTemporal(Vector<double> mask, Vector<ulong> addresses) => GatherVectorNonTemporal(mask, addresses);
 
         /// <summary>
         /// svfloat64_t svldnt1_gather_[s64]index[_f64](svbool_t pg, const float64_t *base, svint64_t indices)
         ///   LDNT1D Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<double> GatherVectorNonTemporal(Vector<double> mask, double* address, Vector<long> indices) => GatherVectorNonTemporal(mask, address, indices);
+        public static unsafe Vector<double> GatherVectorNonTemporal(Vector<double> mask, double* address, Vector<long> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorNonTemporal(mask, address, indices);
+            }
+        }
 
         /// <summary>
         /// svfloat64_t svldnt1_gather_[u64]index[_f64](svbool_t pg, const float64_t *base, svuint64_t indices)
         ///   LDNT1D Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<double> GatherVectorNonTemporal(Vector<double> mask, double* address, Vector<ulong> indices) => GatherVectorNonTemporal(mask, address, indices);
+        public static unsafe Vector<double> GatherVectorNonTemporal(Vector<double> mask, double* address, Vector<ulong> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorNonTemporal(mask, address, indices);
+            }
+        }
 
         // <summary>
         // svint32_t svldnt1_gather[_u32base]_s32(svbool_t pg, svuint32_t bases)
@@ -2399,19 +2721,33 @@ namespace System.Runtime.Intrinsics.Arm
         /// svint64_t svldnt1_gather[_u64base]_s64(svbool_t pg, svuint64_t bases)
         ///   LDNT1D Zresult.D, Pg/Z, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorNonTemporal(Vector<long> mask, Vector<ulong> addresses) => GatherVectorNonTemporal(mask, addresses);
+        public static Vector<long> GatherVectorNonTemporal(Vector<long> mask, Vector<ulong> addresses) => GatherVectorNonTemporal(mask, addresses);
 
         /// <summary>
         /// svint64_t svldnt1_gather_[s64]index[_s64](svbool_t pg, const int64_t *base, svint64_t indices)
         ///   LDNT1D Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorNonTemporal(Vector<long> mask, long* address, Vector<long> indices) => GatherVectorNonTemporal(mask, address, indices);
+        public static unsafe Vector<long> GatherVectorNonTemporal(Vector<long> mask, long* address, Vector<long> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorNonTemporal(mask, address, indices);
+            }
+        }
 
         /// <summary>
         /// svint64_t svldnt1_gather_[u64]index[_s64](svbool_t pg, const int64_t *base, svuint64_t indices)
         ///   LDNT1D Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorNonTemporal(Vector<long> mask, long* address, Vector<ulong> indices) => GatherVectorNonTemporal(mask, address, indices);
+        public static unsafe Vector<long> GatherVectorNonTemporal(Vector<long> mask, long* address, Vector<ulong> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorNonTemporal(mask, address, indices);
+            }
+        }
 
         // <summary>
         // svfloat32_t svldnt1_gather[_u32base]_f32(svbool_t pg, svuint32_t bases)
@@ -2431,73 +2767,150 @@ namespace System.Runtime.Intrinsics.Arm
         /// svuint64_t svldnt1_gather[_u64base]_u64(svbool_t pg, svuint64_t bases)
         ///   LDNT1D Zresult.D, Pg/Z, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorNonTemporal(Vector<ulong> mask, Vector<ulong> addresses) => GatherVectorNonTemporal(mask, addresses);
+        public static Vector<ulong> GatherVectorNonTemporal(Vector<ulong> mask, Vector<ulong> addresses) => GatherVectorNonTemporal(mask, addresses);
 
         /// <summary>
         /// svuint64_t svldnt1_gather_[s64]index[_u64](svbool_t pg, const uint64_t *base, svint64_t indices)
         ///   LDNT1D Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorNonTemporal(Vector<ulong> mask, ulong* address, Vector<long> indices) => GatherVectorNonTemporal(mask, address, indices);
+        public static unsafe Vector<ulong> GatherVectorNonTemporal(Vector<ulong> mask, ulong* address, Vector<long> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorNonTemporal(mask, address, indices);
+            }
+        }
 
         /// <summary>
         /// svuint64_t svldnt1_gather_[u64]index[_u64](svbool_t pg, const uint64_t *base, svuint64_t indices)
         ///   LDNT1D Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorNonTemporal(Vector<ulong> mask, ulong* address, Vector<ulong> indices) => GatherVectorNonTemporal(mask, address, indices);
+        public static unsafe Vector<ulong> GatherVectorNonTemporal(Vector<ulong> mask, ulong* address, Vector<ulong> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorNonTemporal(mask, address, indices);
+            }
+        }
 
         /// <summary>
         /// svfloat64_t svldnt1_gather_[s64]offset[_f64](svbool_t pg, const float64_t *base, svint64_t offsets)
         ///   LDNT1D Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<double> GatherVectorWithByteOffsetsNonTemporal(Vector<double> mask, double* address, Vector<long> offsets) => GatherVectorWithByteOffsetsNonTemporal(mask, address, offsets);
+        public static unsafe Vector<double> GatherVectorWithByteOffsetsNonTemporal(Vector<double> mask, double* address, Vector<long> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorWithByteOffsetsNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svfloat64_t svldnt1_gather_[u64]offset[_f64](svbool_t pg, const float64_t *base, svuint64_t offsets)
         ///   LDNT1D Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<double> GatherVectorWithByteOffsetsNonTemporal(Vector<double> mask, double* address, Vector<ulong> offsets) => GatherVectorWithByteOffsetsNonTemporal(mask, address, offsets);
+        public static unsafe Vector<double> GatherVectorWithByteOffsetsNonTemporal(Vector<double> mask, double* address, Vector<ulong> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorWithByteOffsetsNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svint32_t svldnt1_gather_[u32]offset[_s32](svbool_t pg, const int32_t *base, svuint32_t offsets)
         ///   LDNT1W Zresult.S, Pg/Z, [Zoffsets.S, Xbase]
         /// </summary>
-        public static unsafe Vector<int> GatherVectorWithByteOffsetsNonTemporal(Vector<int> mask, int* address, Vector<uint> offsets) => GatherVectorWithByteOffsetsNonTemporal(mask, address, offsets);
+        public static unsafe Vector<int> GatherVectorWithByteOffsetsNonTemporal(Vector<int> mask, int* address, Vector<uint> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorWithByteOffsetsNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svint64_t svldnt1_gather_[s64]offset[_s64](svbool_t pg, const int64_t *base, svint64_t offsets)
         ///   LDNT1D Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorWithByteOffsetsNonTemporal(Vector<long> mask, long* address, Vector<long> offsets) => GatherVectorWithByteOffsetsNonTemporal(mask, address, offsets);
+        public static unsafe Vector<long> GatherVectorWithByteOffsetsNonTemporal(Vector<long> mask, long* address, Vector<long> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorWithByteOffsetsNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svint64_t svldnt1_gather_[u64]offset[_s64](svbool_t pg, const int64_t *base, svuint64_t offsets)
         ///   LDNT1D Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorWithByteOffsetsNonTemporal(Vector<long> mask, long* address, Vector<ulong> offsets) => GatherVectorWithByteOffsetsNonTemporal(mask, address, offsets);
+        public static unsafe Vector<long> GatherVectorWithByteOffsetsNonTemporal(Vector<long> mask, long* address, Vector<ulong> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorWithByteOffsetsNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svfloat32_t svldnt1_gather_[u32]offset[_f32](svbool_t pg, const float32_t *base, svuint32_t offsets)
         ///   LDNT1W Zresult.S, Pg/Z, [Zoffsets.S, Xbase]
         /// </summary>
-        public static unsafe Vector<float> GatherVectorWithByteOffsetsNonTemporal(Vector<float> mask, float* address, Vector<uint> offsets) => GatherVectorWithByteOffsetsNonTemporal(mask, address, offsets);
+        public static unsafe Vector<float> GatherVectorWithByteOffsetsNonTemporal(Vector<float> mask, float* address, Vector<uint> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorWithByteOffsetsNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svuint32_t svldnt1_gather_[u32]offset[_u32](svbool_t pg, const uint32_t *base, svuint32_t offsets)
         ///   LDNT1W Zresult.S, Pg/Z, [Zoffsets.S, Xbase]
         /// </summary>
-        public static unsafe Vector<uint> GatherVectorWithByteOffsetsNonTemporal(Vector<uint> mask, uint* address, Vector<uint> offsets) => GatherVectorWithByteOffsetsNonTemporal(mask, address, offsets);
+        public static unsafe Vector<uint> GatherVectorWithByteOffsetsNonTemporal(Vector<uint> mask, uint* address, Vector<uint> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorWithByteOffsetsNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svuint64_t svldnt1_gather_[s64]offset[_u64](svbool_t pg, const uint64_t *base, svint64_t offsets)
         ///   LDNT1D Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorWithByteOffsetsNonTemporal(Vector<ulong> mask, ulong* address, Vector<long> offsets) => GatherVectorWithByteOffsetsNonTemporal(mask, address, offsets);
+        public static unsafe Vector<ulong> GatherVectorWithByteOffsetsNonTemporal(Vector<ulong> mask, ulong* address, Vector<long> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorWithByteOffsetsNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svuint64_t svldnt1_gather_[u64]offset[_u64](svbool_t pg, const uint64_t *base, svuint64_t offsets)
         ///   LDNT1D Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorWithByteOffsetsNonTemporal(Vector<ulong> mask, ulong* address, Vector<ulong> offsets) => GatherVectorWithByteOffsetsNonTemporal(mask, address, offsets);
+        public static unsafe Vector<ulong> GatherVectorWithByteOffsetsNonTemporal(Vector<ulong> mask, ulong* address, Vector<ulong> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorWithByteOffsetsNonTemporal(mask, address, offsets);
+            }
+        }
 
 
         // Load 8-bit data and sign-extend, non-temporal
@@ -2513,25 +2926,46 @@ namespace System.Runtime.Intrinsics.Arm
         /// svint32_t svldnt1sb_gather_[u32]offset_s32(svbool_t pg, const int8_t *base, svuint32_t offsets)
         ///   LDNT1SB Zresult.S, Pg/Z, [Zoffsets.S, Xbase]
         /// </summary>
-        public static unsafe Vector<int> GatherVectorSByteSignExtendNonTemporal(Vector<int> mask, sbyte* address, Vector<uint> offsets) => GatherVectorSByteSignExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<int> GatherVectorSByteSignExtendNonTemporal(Vector<int> mask, sbyte* address, Vector<uint> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorSByteSignExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svint64_t svldnt1sb_gather[_u64base]_s64(svbool_t pg, svuint64_t bases)
         ///   LDNT1SB Zresult.D, Pg/Z, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorSByteSignExtendNonTemporal(Vector<long> mask, Vector<ulong> addresses) => GatherVectorSByteSignExtendNonTemporal(mask, addresses);
+        public static Vector<long> GatherVectorSByteSignExtendNonTemporal(Vector<long> mask, Vector<ulong> addresses) => GatherVectorSByteSignExtendNonTemporal(mask, addresses);
 
         /// <summary>
         /// svint64_t svldnt1sb_gather_[s64]offset_s64(svbool_t pg, const int8_t *base, svint64_t offsets)
         ///   LDNT1SB Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorSByteSignExtendNonTemporal(Vector<long> mask, sbyte* address, Vector<long> offsets) => GatherVectorSByteSignExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<long> GatherVectorSByteSignExtendNonTemporal(Vector<long> mask, sbyte* address, Vector<long> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorSByteSignExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svint64_t svldnt1sb_gather_[u64]offset_s64(svbool_t pg, const int8_t *base, svuint64_t offsets)
         ///   LDNT1SB Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorSByteSignExtendNonTemporal(Vector<long> mask, sbyte* address, Vector<ulong> offsets) => GatherVectorSByteSignExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<long> GatherVectorSByteSignExtendNonTemporal(Vector<long> mask, sbyte* address, Vector<ulong> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorSByteSignExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         // <summary>
         // svuint32_t svldnt1sb_gather[_u32base]_u32(svbool_t pg, svuint32_t bases)
@@ -2544,25 +2978,46 @@ namespace System.Runtime.Intrinsics.Arm
         /// svuint32_t svldnt1sb_gather_[u32]offset_u32(svbool_t pg, const int8_t *base, svuint32_t offsets)
         ///   LDNT1SB Zresult.S, Pg/Z, [Zoffsets.S, Xbase]
         /// </summary>
-        public static unsafe Vector<uint> GatherVectorSByteSignExtendNonTemporal(Vector<uint> mask, sbyte* address, Vector<uint> offsets) => GatherVectorSByteSignExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<uint> GatherVectorSByteSignExtendNonTemporal(Vector<uint> mask, sbyte* address, Vector<uint> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorSByteSignExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svuint64_t svldnt1sb_gather[_u64base]_u64(svbool_t pg, svuint64_t bases)
         ///   LDNT1SB Zresult.D, Pg/Z, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorSByteSignExtendNonTemporal(Vector<ulong> mask, Vector<ulong> addresses) => GatherVectorSByteSignExtendNonTemporal(mask, addresses);
+        public static Vector<ulong> GatherVectorSByteSignExtendNonTemporal(Vector<ulong> mask, Vector<ulong> addresses) => GatherVectorSByteSignExtendNonTemporal(mask, addresses);
 
         /// <summary>
         /// svuint64_t svldnt1sb_gather_[s64]offset_u64(svbool_t pg, const int8_t *base, svint64_t offsets)
         ///   LDNT1SB Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorSByteSignExtendNonTemporal(Vector<ulong> mask, sbyte* address, Vector<long> offsets) => GatherVectorSByteSignExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<ulong> GatherVectorSByteSignExtendNonTemporal(Vector<ulong> mask, sbyte* address, Vector<long> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorSByteSignExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svuint64_t svldnt1sb_gather_[u64]offset_u64(svbool_t pg, const int8_t *base, svuint64_t offsets)
         ///   LDNT1SB Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorSByteSignExtendNonTemporal(Vector<ulong> mask, sbyte* address, Vector<ulong> offsets) => GatherVectorSByteSignExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<ulong> GatherVectorSByteSignExtendNonTemporal(Vector<ulong> mask, sbyte* address, Vector<ulong> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorSByteSignExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
 
         // Load 16-bit data and zero-extend, non-temporal
@@ -2571,37 +3026,79 @@ namespace System.Runtime.Intrinsics.Arm
         /// svint32_t svldnt1uh_gather_[u32]offset_s32(svbool_t pg, const uint16_t *base, svuint32_t offsets)
         ///   LDNT1H Zresult.S, Pg/Z, [Zoffsets.S, Xbase]
         /// </summary>
-        public static unsafe Vector<int> GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(Vector<int> mask, ushort* address, Vector<uint> offsets) => GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<int> GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(Vector<int> mask, ushort* address, Vector<uint> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svint64_t svldnt1uh_gather_[s64]offset_s64(svbool_t pg, const uint16_t *base, svint64_t offsets)
         ///   LDNT1H Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(Vector<long> mask, ushort* address, Vector<long> offsets) => GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<long> GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(Vector<long> mask, ushort* address, Vector<long> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svint64_t svldnt1uh_gather_[u64]offset_s64(svbool_t pg, const uint16_t *base, svuint64_t offsets)
         ///   LDNT1H Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(Vector<long> mask, ushort* address, Vector<ulong> offsets) => GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<long> GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(Vector<long> mask, ushort* address, Vector<ulong> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svuint32_t svldnt1uh_gather_[u32]offset_u32(svbool_t pg, const uint16_t *base, svuint32_t offsets)
         ///   LDNT1H Zresult.S, Pg/Z, [Zoffsets.S, Xbase]
         /// </summary>
-        public static unsafe Vector<uint> GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(Vector<uint> mask, ushort* address, Vector<uint> offsets) => GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<uint> GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(Vector<uint> mask, ushort* address, Vector<uint> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svuint64_t svldnt1uh_gather_[s64]offset_u64(svbool_t pg, const uint16_t *base, svint64_t offsets)
         ///   LDNT1H Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(Vector<ulong> mask, ushort* address, Vector<long> offsets) => GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<ulong> GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(Vector<ulong> mask, ushort* address, Vector<long> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svuint64_t svldnt1uh_gather_[u64]offset_u64(svbool_t pg, const uint16_t *base, svuint64_t offsets)
         ///   LDNT1H Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(Vector<ulong> mask, ushort* address, Vector<ulong> offsets) => GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<ulong> GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(Vector<ulong> mask, ushort* address, Vector<ulong> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorUInt16WithByteOffsetsZeroExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
 
         // Load 16-bit data and zero-extend, non-temporal
@@ -2617,19 +3114,33 @@ namespace System.Runtime.Intrinsics.Arm
         /// svint64_t svldnt1uh_gather[_u64base]_s64(svbool_t pg, svuint64_t bases)
         ///   LDNT1H Zresult.D, Pg/Z, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorUInt16ZeroExtendNonTemporal(Vector<long> mask, Vector<ulong> addresses) => GatherVectorUInt16ZeroExtendNonTemporal(mask, addresses);
+        public static Vector<long> GatherVectorUInt16ZeroExtendNonTemporal(Vector<long> mask, Vector<ulong> addresses) => GatherVectorUInt16ZeroExtendNonTemporal(mask, addresses);
 
         /// <summary>
         /// svint64_t svldnt1uh_gather_[s64]index_s64(svbool_t pg, const uint16_t *base, svint64_t indices)
         ///   LDNT1H Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorUInt16ZeroExtendNonTemporal(Vector<long> mask, ushort* address, Vector<long> indices) => GatherVectorUInt16ZeroExtendNonTemporal(mask, address, indices);
+        public static unsafe Vector<long> GatherVectorUInt16ZeroExtendNonTemporal(Vector<long> mask, ushort* address, Vector<long> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorUInt16ZeroExtendNonTemporal(mask, address, indices);
+            }
+        }
 
         /// <summary>
         /// svint64_t svldnt1uh_gather_[u64]index_s64(svbool_t pg, const uint16_t *base, svuint64_t indices)
         ///   LDNT1H Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorUInt16ZeroExtendNonTemporal(Vector<long> mask, ushort* address, Vector<ulong> indices) => GatherVectorUInt16ZeroExtendNonTemporal(mask, address, indices);
+        public static unsafe Vector<long> GatherVectorUInt16ZeroExtendNonTemporal(Vector<long> mask, ushort* address, Vector<ulong> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorUInt16ZeroExtendNonTemporal(mask, address, indices);
+            }
+        }
 
         // <summary>
         // svuint32_t svldnt1uh_gather[_u32base]_u32(svbool_t pg, svuint32_t bases)
@@ -2642,19 +3153,33 @@ namespace System.Runtime.Intrinsics.Arm
         /// svuint64_t svldnt1uh_gather[_u64base]_u64(svbool_t pg, svuint64_t bases)
         ///   LDNT1H Zresult.D, Pg/Z, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorUInt16ZeroExtendNonTemporal(Vector<ulong> mask, Vector<ulong> addresses) => GatherVectorUInt16ZeroExtendNonTemporal(mask, addresses);
+        public static Vector<ulong> GatherVectorUInt16ZeroExtendNonTemporal(Vector<ulong> mask, Vector<ulong> addresses) => GatherVectorUInt16ZeroExtendNonTemporal(mask, addresses);
 
         /// <summary>
         /// svuint64_t svldnt1uh_gather_[s64]index_u64(svbool_t pg, const uint16_t *base, svint64_t indices)
         ///   LDNT1H Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorUInt16ZeroExtendNonTemporal(Vector<ulong> mask, ushort* address, Vector<long> indices) => GatherVectorUInt16ZeroExtendNonTemporal(mask, address, indices);
+        public static unsafe Vector<ulong> GatherVectorUInt16ZeroExtendNonTemporal(Vector<ulong> mask, ushort* address, Vector<long> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorUInt16ZeroExtendNonTemporal(mask, address, indices);
+            }
+        }
 
         /// <summary>
         /// svuint64_t svldnt1uh_gather_[u64]index_u64(svbool_t pg, const uint16_t *base, svuint64_t indices)
         ///   LDNT1H Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorUInt16ZeroExtendNonTemporal(Vector<ulong> mask, ushort* address, Vector<ulong> indices) => GatherVectorUInt16ZeroExtendNonTemporal(mask, address, indices);
+        public static unsafe Vector<ulong> GatherVectorUInt16ZeroExtendNonTemporal(Vector<ulong> mask, ushort* address, Vector<ulong> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorUInt16ZeroExtendNonTemporal(mask, address, indices);
+            }
+        }
 
 
         // Load 32-bit data and zero-extend, non-temporal
@@ -2663,25 +3188,53 @@ namespace System.Runtime.Intrinsics.Arm
         /// svint64_t svldnt1uw_gather_[s64]offset_s64(svbool_t pg, const uint32_t *base, svint64_t offsets)
         ///   LDNT1W Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorUInt32WithByteOffsetsZeroExtendNonTemporal(Vector<long> mask, uint* address, Vector<long> offsets) => GatherVectorUInt32WithByteOffsetsZeroExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<long> GatherVectorUInt32WithByteOffsetsZeroExtendNonTemporal(Vector<long> mask, uint* address, Vector<long> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorUInt32WithByteOffsetsZeroExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svint64_t svldnt1uw_gather_[u64]offset_s64(svbool_t pg, const uint32_t *base, svuint64_t offsets)
         ///   LDNT1W Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorUInt32WithByteOffsetsZeroExtendNonTemporal(Vector<long> mask, uint* address, Vector<ulong> offsets) => GatherVectorUInt32WithByteOffsetsZeroExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<long> GatherVectorUInt32WithByteOffsetsZeroExtendNonTemporal(Vector<long> mask, uint* address, Vector<ulong> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorUInt32WithByteOffsetsZeroExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svuint64_t svldnt1uw_gather_[s64]offset_u64(svbool_t pg, const uint32_t *base, svint64_t offsets)
         ///   LDNT1W Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorUInt32WithByteOffsetsZeroExtendNonTemporal(Vector<ulong> mask, uint* address, Vector<long> offsets) => GatherVectorUInt32WithByteOffsetsZeroExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<ulong> GatherVectorUInt32WithByteOffsetsZeroExtendNonTemporal(Vector<ulong> mask, uint* address, Vector<long> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorUInt32WithByteOffsetsZeroExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
         /// <summary>
         /// svuint64_t svldnt1uw_gather_[u64]offset_u64(svbool_t pg, const uint32_t *base, svuint64_t offsets)
         ///   LDNT1W Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorUInt32WithByteOffsetsZeroExtendNonTemporal(Vector<ulong> mask, uint* address, Vector<ulong> offsets) => GatherVectorUInt32WithByteOffsetsZeroExtendNonTemporal(mask, address, offsets);
+        public static unsafe Vector<ulong> GatherVectorUInt32WithByteOffsetsZeroExtendNonTemporal(Vector<ulong> mask, uint* address, Vector<ulong> offsets)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorUInt32WithByteOffsetsZeroExtendNonTemporal(mask, address, offsets);
+            }
+        }
 
 
         // Load 32-bit data and zero-extend, non-temporal
@@ -2690,37 +3243,65 @@ namespace System.Runtime.Intrinsics.Arm
         /// svint64_t svldnt1uw_gather[_u64base]_s64(svbool_t pg, svuint64_t bases)
         ///   LDNT1W Zresult.D, Pg/Z, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorUInt32ZeroExtendNonTemporal(Vector<long> mask, Vector<ulong> addresses) => GatherVectorUInt32ZeroExtendNonTemporal(mask, addresses);
+        public static Vector<long> GatherVectorUInt32ZeroExtendNonTemporal(Vector<long> mask, Vector<ulong> addresses) => GatherVectorUInt32ZeroExtendNonTemporal(mask, addresses);
 
         /// <summary>
         /// svint64_t svldnt1uw_gather_[s64]index_s64(svbool_t pg, const uint32_t *base, svint64_t indices)
         ///   LDNT1W Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorUInt32ZeroExtendNonTemporal(Vector<long> mask, uint* address, Vector<long> indices) => GatherVectorUInt32ZeroExtendNonTemporal(mask, address, indices);
+        public static unsafe Vector<long> GatherVectorUInt32ZeroExtendNonTemporal(Vector<long> mask, uint* address, Vector<long> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorUInt32ZeroExtendNonTemporal(mask, address, indices);
+            }
+        }
 
         /// <summary>
         /// svint64_t svldnt1uw_gather_[u64]index_s64(svbool_t pg, const uint32_t *base, svuint64_t indices)
         ///   LDNT1W Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<long> GatherVectorUInt32ZeroExtendNonTemporal(Vector<long> mask, uint* address, Vector<ulong> indices) => GatherVectorUInt32ZeroExtendNonTemporal(mask, address, indices);
+        public static unsafe Vector<long> GatherVectorUInt32ZeroExtendNonTemporal(Vector<long> mask, uint* address, Vector<ulong> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorUInt32ZeroExtendNonTemporal(mask, address, indices);
+            }
+        }
 
         /// <summary>
         /// svuint64_t svldnt1uw_gather[_u64base]_u64(svbool_t pg, svuint64_t bases)
         ///   LDNT1W Zresult.D, Pg/Z, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorUInt32ZeroExtendNonTemporal(Vector<ulong> mask, Vector<ulong> addresses) => GatherVectorUInt32ZeroExtendNonTemporal(mask, addresses);
+        public static Vector<ulong> GatherVectorUInt32ZeroExtendNonTemporal(Vector<ulong> mask, Vector<ulong> addresses) => GatherVectorUInt32ZeroExtendNonTemporal(mask, addresses);
 
         /// <summary>
         /// svuint64_t svldnt1uw_gather_[s64]index_u64(svbool_t pg, const uint32_t *base, svint64_t indices)
         ///   LDNT1W Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorUInt32ZeroExtendNonTemporal(Vector<ulong> mask, uint* address, Vector<long> indices) => GatherVectorUInt32ZeroExtendNonTemporal(mask, address, indices);
+        public static unsafe Vector<ulong> GatherVectorUInt32ZeroExtendNonTemporal(Vector<ulong> mask, uint* address, Vector<long> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorUInt32ZeroExtendNonTemporal(mask, address, indices);
+            }
+        }
 
         /// <summary>
         /// svuint64_t svldnt1uw_gather_[u64]index_u64(svbool_t pg, const uint32_t *base, svuint64_t indices)
         ///   LDNT1W Zresult.D, Pg/Z, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe Vector<ulong> GatherVectorUInt32ZeroExtendNonTemporal(Vector<ulong> mask, uint* address, Vector<ulong> indices) => GatherVectorUInt32ZeroExtendNonTemporal(mask, address, indices);
+        public static unsafe Vector<ulong> GatherVectorUInt32ZeroExtendNonTemporal(Vector<ulong> mask, uint* address, Vector<ulong> indices)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GatherVectorUInt32ZeroExtendNonTemporal(mask, address, indices);
+            }
+        }
 
 
         /// Interleaving Xor
@@ -2848,25 +3429,25 @@ namespace System.Runtime.Intrinsics.Arm
         /// svbool_t svmatch[_u8](svbool_t pg, svuint8_t op1, svuint8_t op2)
         ///   MATCH Presult.B, Pg/Z, Zop1.B, Zop2.B
         /// </summary>
-        public static unsafe Vector<byte> Match(Vector<byte> mask, Vector<byte> left, Vector<byte> right) => Match(mask, left, right);
+        public static Vector<byte> Match(Vector<byte> mask, Vector<byte> left, Vector<byte> right) => Match(mask, left, right);
 
         /// <summary>
         /// svbool_t svmatch[_s16](svbool_t pg, svint16_t op1, svint16_t op2)
         ///   MATCH Presult.H, Pg/Z, Zop1.H, Zop2.H
         /// </summary>
-        public static unsafe Vector<short> Match(Vector<short> mask, Vector<short> left, Vector<short> right) => Match(mask, left, right);
+        public static Vector<short> Match(Vector<short> mask, Vector<short> left, Vector<short> right) => Match(mask, left, right);
 
         /// <summary>
         /// svbool_t svmatch[_s8](svbool_t pg, svint8_t op1, svint8_t op2)
         ///   MATCH Presult.B, Pg/Z, Zop1.B, Zop2.B
         /// </summary>
-        public static unsafe Vector<sbyte> Match(Vector<sbyte> mask, Vector<sbyte> left, Vector<sbyte> right) => Match(mask, left, right);
+        public static Vector<sbyte> Match(Vector<sbyte> mask, Vector<sbyte> left, Vector<sbyte> right) => Match(mask, left, right);
 
         /// <summary>
         /// svbool_t svmatch[_u16](svbool_t pg, svuint16_t op1, svuint16_t op2)
         ///   MATCH Presult.H, Pg/Z, Zop1.H, Zop2.H
         /// </summary>
-        public static unsafe Vector<ushort> Match(Vector<ushort> mask, Vector<ushort> left, Vector<ushort> right) => Match(mask, left, right);
+        public static Vector<ushort> Match(Vector<ushort> mask, Vector<ushort> left, Vector<ushort> right) => Match(mask, left, right);
 
 
         // Maximum number pairwise
@@ -3708,25 +4289,25 @@ namespace System.Runtime.Intrinsics.Arm
         /// svbool_t svnmatch[_u8](svbool_t pg, svuint8_t op1, svuint8_t op2)
         ///   NMATCH Presult.B, Pg/Z, Zop1.B, Zop2.B
         /// </summary>
-        public static unsafe Vector<byte> NoMatch(Vector<byte> mask, Vector<byte> left, Vector<byte> right) => NoMatch(mask, left, right);
+        public static Vector<byte> NoMatch(Vector<byte> mask, Vector<byte> left, Vector<byte> right) => NoMatch(mask, left, right);
 
         /// <summary>
         /// svbool_t svnmatch[_s16](svbool_t pg, svint16_t op1, svint16_t op2)
         ///   NMATCH Presult.H, Pg/Z, Zop1.H, Zop2.H
         /// </summary>
-        public static unsafe Vector<short> NoMatch(Vector<short> mask, Vector<short> left, Vector<short> right) => NoMatch(mask, left, right);
+        public static Vector<short> NoMatch(Vector<short> mask, Vector<short> left, Vector<short> right) => NoMatch(mask, left, right);
 
         /// <summary>
         /// svbool_t svnmatch[_s8](svbool_t pg, svint8_t op1, svint8_t op2)
         ///   NMATCH Presult.B, Pg/Z, Zop1.B, Zop2.B
         /// </summary>
-        public static unsafe Vector<sbyte> NoMatch(Vector<sbyte> mask, Vector<sbyte> left, Vector<sbyte> right) => NoMatch(mask, left, right);
+        public static Vector<sbyte> NoMatch(Vector<sbyte> mask, Vector<sbyte> left, Vector<sbyte> right) => NoMatch(mask, left, right);
 
         /// <summary>
         /// svbool_t svnmatch[_u16](svbool_t pg, svuint16_t op1, svuint16_t op2)
         ///   NMATCH Presult.H, Pg/Z, Zop1.H, Zop2.H
         /// </summary>
-        public static unsafe Vector<ushort> NoMatch(Vector<ushort> mask, Vector<ushort> left, Vector<ushort> right) => NoMatch(mask, left, right);
+        public static Vector<ushort> NoMatch(Vector<ushort> mask, Vector<ushort> left, Vector<ushort> right) => NoMatch(mask, left, right);
 
 
         // Polynomial multiply
@@ -4370,7 +4951,7 @@ namespace System.Runtime.Intrinsics.Arm
         /// void svstnt1h_scatter[_u64base_s64](svbool_t pg, svuint64_t bases, svint64_t data)
         ///   STNT1H Zdata.D, Pg, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe void Scatter16BitNarrowingNonTemporal(Vector<long> mask, Vector<ulong> addresses, Vector<long> data) => Scatter16BitNarrowingNonTemporal(mask, addresses, data);
+        public static void Scatter16BitNarrowingNonTemporal(Vector<long> mask, Vector<ulong> addresses, Vector<long> data) => Scatter16BitNarrowingNonTemporal(mask, addresses, data);
 
         // <summary>
         // void svstnt1h_scatter[_u32base_u32](svbool_t pg, svuint32_t bases, svuint32_t data)
@@ -4383,31 +4964,59 @@ namespace System.Runtime.Intrinsics.Arm
         /// void svstnt1h_scatter[_u64base_u64](svbool_t pg, svuint64_t bases, svuint64_t data)
         ///   STNT1H Zdata.D, Pg, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe void Scatter16BitNarrowingNonTemporal(Vector<ulong> mask, Vector<ulong> addresses, Vector<ulong> data) => Scatter16BitNarrowingNonTemporal(mask, addresses, data);
+        public static void Scatter16BitNarrowingNonTemporal(Vector<ulong> mask, Vector<ulong> addresses, Vector<ulong> data) => Scatter16BitNarrowingNonTemporal(mask, addresses, data);
 
         /// <summary>
         /// void svstnt1h_scatter_[s64]index[_s64](svbool_t pg, int16_t *base, svint64_t indices, svint64_t data)
         ///   STNT1H Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void Scatter16BitNarrowingNonTemporal(Vector<long> mask, short* address, Vector<long> indices, Vector<long> data) => Scatter16BitNarrowingNonTemporal(mask, address, indices, data);
+        public static unsafe void Scatter16BitNarrowingNonTemporal(Vector<long> mask, short* address, Vector<long> indices, Vector<long> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter16BitNarrowingNonTemporal(mask, address, indices, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1h_scatter_[u64]index[_s64](svbool_t pg, int16_t *base, svuint64_t indices, svint64_t data)
         ///   STNT1H Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void Scatter16BitNarrowingNonTemporal(Vector<long> mask, short* address, Vector<ulong> indices, Vector<long> data) => Scatter16BitNarrowingNonTemporal(mask, address, indices, data);
+        public static unsafe void Scatter16BitNarrowingNonTemporal(Vector<long> mask, short* address, Vector<ulong> indices, Vector<long> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter16BitNarrowingNonTemporal(mask, address, indices, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1h_scatter_[s64]index[_u64](svbool_t pg, uint16_t *base, svint64_t indices, svuint64_t data)
         ///   STNT1H Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void Scatter16BitNarrowingNonTemporal(Vector<ulong> mask, ushort* address, Vector<long> indices, Vector<ulong> data) => Scatter16BitNarrowingNonTemporal(mask, address, indices, data);
+        public static unsafe void Scatter16BitNarrowingNonTemporal(Vector<ulong> mask, ushort* address, Vector<long> indices, Vector<ulong> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter16BitNarrowingNonTemporal(mask, address, indices, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1h_scatter_[u64]index[_u64](svbool_t pg, uint16_t *base, svuint64_t indices, svuint64_t data)
         ///   STNT1H Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void Scatter16BitNarrowingNonTemporal(Vector<ulong> mask, ushort* address, Vector<ulong> indices, Vector<ulong> data) => Scatter16BitNarrowingNonTemporal(mask, address, indices, data);
+        public static unsafe void Scatter16BitNarrowingNonTemporal(Vector<ulong> mask, ushort* address, Vector<ulong> indices, Vector<ulong> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter16BitNarrowingNonTemporal(mask, address, indices, data);
+            }
+        }
 
 
         // Truncate to 16 bits and store, non-temporal
@@ -4416,37 +5025,79 @@ namespace System.Runtime.Intrinsics.Arm
         /// void svstnt1h_scatter_[u32]offset[_s32](svbool_t pg, int16_t *base, svuint32_t offsets, svint32_t data)
         ///   STNT1H Zdata.S, Pg, [Zoffsets.S, Xbase]
         /// </summary>
-        public static unsafe void Scatter16BitWithByteOffsetsNarrowingNonTemporal(Vector<int> mask, short* address, Vector<uint> offsets, Vector<int> data) => Scatter16BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+        public static unsafe void Scatter16BitWithByteOffsetsNarrowingNonTemporal(Vector<int> mask, short* address, Vector<uint> offsets, Vector<int> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter16BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1h_scatter_[s64]offset[_s64](svbool_t pg, int16_t *base, svint64_t offsets, svint64_t data)
         ///   STNT1H Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void Scatter16BitWithByteOffsetsNarrowingNonTemporal(Vector<long> mask, short* address, Vector<long> offsets, Vector<long> data) => Scatter16BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+        public static unsafe void Scatter16BitWithByteOffsetsNarrowingNonTemporal(Vector<long> mask, short* address, Vector<long> offsets, Vector<long> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter16BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1h_scatter_[u64]offset[_s64](svbool_t pg, int16_t *base, svuint64_t offsets, svint64_t data)
         ///   STNT1H Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void Scatter16BitWithByteOffsetsNarrowingNonTemporal(Vector<long> mask, short* address, Vector<ulong> offsets, Vector<long> data) => Scatter16BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+        public static unsafe void Scatter16BitWithByteOffsetsNarrowingNonTemporal(Vector<long> mask, short* address, Vector<ulong> offsets, Vector<long> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter16BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1h_scatter_[u32]offset[_u32](svbool_t pg, uint16_t *base, svuint32_t offsets, svuint32_t data)
         ///   STNT1H Zdata.S, Pg, [Zoffsets.S, Xbase]
         /// </summary>
-        public static unsafe void Scatter16BitWithByteOffsetsNarrowingNonTemporal(Vector<uint> mask, ushort* address, Vector<uint> offsets, Vector<uint> data) => Scatter16BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+        public static unsafe void Scatter16BitWithByteOffsetsNarrowingNonTemporal(Vector<uint> mask, ushort* address, Vector<uint> offsets, Vector<uint> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter16BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1h_scatter_[s64]offset[_u64](svbool_t pg, uint16_t *base, svint64_t offsets, svuint64_t data)
         ///   STNT1H Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void Scatter16BitWithByteOffsetsNarrowingNonTemporal(Vector<ulong> mask, ushort* address, Vector<long> offsets, Vector<ulong> data) => Scatter16BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+        public static unsafe void Scatter16BitWithByteOffsetsNarrowingNonTemporal(Vector<ulong> mask, ushort* address, Vector<long> offsets, Vector<ulong> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter16BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1h_scatter_[u64]offset[_u64](svbool_t pg, uint16_t *base, svuint64_t offsets, svuint64_t data)
         ///   STNT1H Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void Scatter16BitWithByteOffsetsNarrowingNonTemporal(Vector<ulong> mask, ushort* address, Vector<ulong> offsets, Vector<ulong> data) => Scatter16BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+        public static unsafe void Scatter16BitWithByteOffsetsNarrowingNonTemporal(Vector<ulong> mask, ushort* address, Vector<ulong> offsets, Vector<ulong> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter16BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+            }
+        }
 
 
         // Truncate to 32 bits and store, non-temporal
@@ -4455,37 +5106,65 @@ namespace System.Runtime.Intrinsics.Arm
         /// void svstnt1w_scatter[_u64base_s64](svbool_t pg, svuint64_t bases, svint64_t data)
         ///   STNT1W Zdata.D, Pg, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe void Scatter32BitNarrowingNonTemporal(Vector<long> mask, Vector<ulong> addresses, Vector<long> data) => Scatter32BitNarrowingNonTemporal(mask, addresses, data);
+        public static void Scatter32BitNarrowingNonTemporal(Vector<long> mask, Vector<ulong> addresses, Vector<long> data) => Scatter32BitNarrowingNonTemporal(mask, addresses, data);
 
         /// <summary>
         /// void svstnt1w_scatter[_u64base_u64](svbool_t pg, svuint64_t bases, svuint64_t data)
         ///   STNT1W Zdata.D, Pg, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe void Scatter32BitNarrowingNonTemporal(Vector<ulong> mask, Vector<ulong> addresses, Vector<ulong> data) => Scatter32BitNarrowingNonTemporal(mask, addresses, data);
+        public static void Scatter32BitNarrowingNonTemporal(Vector<ulong> mask, Vector<ulong> addresses, Vector<ulong> data) => Scatter32BitNarrowingNonTemporal(mask, addresses, data);
 
         /// <summary>
         /// void svstnt1w_scatter_[s64]index[_s64](svbool_t pg, int32_t *base, svint64_t indices, svint64_t data)
         ///   STNT1W Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void Scatter32BitNarrowingNonTemporal(Vector<long> mask, int* address, Vector<long> indices, Vector<long> data) => Scatter32BitNarrowingNonTemporal(mask, address, indices, data);
+        public static unsafe void Scatter32BitNarrowingNonTemporal(Vector<long> mask, int* address, Vector<long> indices, Vector<long> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter32BitNarrowingNonTemporal(mask, address, indices, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1w_scatter_[u64]index[_s64](svbool_t pg, int32_t *base, svuint64_t indices, svint64_t data)
         ///   STNT1W Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void Scatter32BitNarrowingNonTemporal(Vector<long> mask, int* address, Vector<ulong> indices, Vector<long> data) => Scatter32BitNarrowingNonTemporal(mask, address, indices, data);
+        public static unsafe void Scatter32BitNarrowingNonTemporal(Vector<long> mask, int* address, Vector<ulong> indices, Vector<long> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter32BitNarrowingNonTemporal(mask, address, indices, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1w_scatter_[s64]index[_u64](svbool_t pg, uint32_t *base, svint64_t indices, svuint64_t data)
         ///   STNT1W Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void Scatter32BitNarrowingNonTemporal(Vector<ulong> mask, uint* address, Vector<long> indices, Vector<ulong> data) => Scatter32BitNarrowingNonTemporal(mask, address, indices, data);
+        public static unsafe void Scatter32BitNarrowingNonTemporal(Vector<ulong> mask, uint* address, Vector<long> indices, Vector<ulong> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter32BitNarrowingNonTemporal(mask, address, indices, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1w_scatter_[u64]index[_u64](svbool_t pg, uint32_t *base, svuint64_t indices, svuint64_t data)
         ///   STNT1W Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void Scatter32BitNarrowingNonTemporal(Vector<ulong> mask, uint* address, Vector<ulong> indices, Vector<ulong> data) => Scatter32BitNarrowingNonTemporal(mask, address, indices, data);
+        public static unsafe void Scatter32BitNarrowingNonTemporal(Vector<ulong> mask, uint* address, Vector<ulong> indices, Vector<ulong> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter32BitNarrowingNonTemporal(mask, address, indices, data);
+            }
+        }
 
 
         // Truncate to 32 bits and store, non-temporal
@@ -4494,25 +5173,53 @@ namespace System.Runtime.Intrinsics.Arm
         /// void svstnt1w_scatter_[s64]offset[_s64](svbool_t pg, int32_t *base, svint64_t offsets, svint64_t data)
         ///   STNT1W Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void Scatter32BitWithByteOffsetsNarrowingNonTemporal(Vector<long> mask, int* address, Vector<long> offsets, Vector<long> data) => Scatter32BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+        public static unsafe void Scatter32BitWithByteOffsetsNarrowingNonTemporal(Vector<long> mask, int* address, Vector<long> offsets, Vector<long> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter32BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1w_scatter_[u64]offset[_s64](svbool_t pg, int32_t *base, svuint64_t offsets, svint64_t data)
         ///   STNT1W Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void Scatter32BitWithByteOffsetsNarrowingNonTemporal(Vector<long> mask, int* address, Vector<ulong> offsets, Vector<long> data) => Scatter32BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+        public static unsafe void Scatter32BitWithByteOffsetsNarrowingNonTemporal(Vector<long> mask, int* address, Vector<ulong> offsets, Vector<long> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter32BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1w_scatter_[s64]offset[_u64](svbool_t pg, uint32_t *base, svint64_t offsets, svuint64_t data)
         ///   STNT1W Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void Scatter32BitWithByteOffsetsNarrowingNonTemporal(Vector<ulong> mask, uint* address, Vector<long> offsets, Vector<ulong> data) => Scatter32BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+        public static unsafe void Scatter32BitWithByteOffsetsNarrowingNonTemporal(Vector<ulong> mask, uint* address, Vector<long> offsets, Vector<ulong> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter32BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1w_scatter_[u64]offset[_u64](svbool_t pg, uint32_t *base, svuint64_t offsets, svuint64_t data)
         ///   STNT1W Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void Scatter32BitWithByteOffsetsNarrowingNonTemporal(Vector<ulong> mask, uint* address, Vector<ulong> offsets, Vector<ulong> data) => Scatter32BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+        public static unsafe void Scatter32BitWithByteOffsetsNarrowingNonTemporal(Vector<ulong> mask, uint* address, Vector<ulong> offsets, Vector<ulong> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter32BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+            }
+        }
 
 
         // Truncate to 8 bits and store, non-temporal
@@ -4528,7 +5235,7 @@ namespace System.Runtime.Intrinsics.Arm
         /// void svstnt1b_scatter[_u64base_s64](svbool_t pg, svuint64_t bases, svint64_t data)
         ///   STNT1B Zdata.D, Pg, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe void Scatter8BitNarrowingNonTemporal(Vector<long> mask, Vector<ulong> addresses, Vector<long> data) => Scatter8BitNarrowingNonTemporal(mask, addresses, data);
+        public static void Scatter8BitNarrowingNonTemporal(Vector<long> mask, Vector<ulong> addresses, Vector<long> data) => Scatter8BitNarrowingNonTemporal(mask, addresses, data);
 
         // <summary>
         // void svstnt1b_scatter[_u32base_u32](svbool_t pg, svuint32_t bases, svuint32_t data)
@@ -4541,7 +5248,7 @@ namespace System.Runtime.Intrinsics.Arm
         /// void svstnt1b_scatter[_u64base_u64](svbool_t pg, svuint64_t bases, svuint64_t data)
         ///   STNT1B Zdata.D, Pg, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe void Scatter8BitNarrowingNonTemporal(Vector<ulong> mask, Vector<ulong> addresses, Vector<ulong> data) => Scatter8BitNarrowingNonTemporal(mask, addresses, data);
+        public static void Scatter8BitNarrowingNonTemporal(Vector<ulong> mask, Vector<ulong> addresses, Vector<ulong> data) => Scatter8BitNarrowingNonTemporal(mask, addresses, data);
 
 
         // Truncate to 8 bits and store, non-temporal
@@ -4550,37 +5257,79 @@ namespace System.Runtime.Intrinsics.Arm
         /// void svstnt1b_scatter_[u32]offset[_s32](svbool_t pg, int8_t *base, svuint32_t offsets, svint32_t data)
         ///   STNT1B Zdata.S, Pg, [Zoffsets.S, Xbase]
         /// </summary>
-        public static unsafe void Scatter8BitWithByteOffsetsNarrowingNonTemporal(Vector<int> mask, sbyte* address, Vector<uint> offsets, Vector<int> data) => Scatter8BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+        public static unsafe void Scatter8BitWithByteOffsetsNarrowingNonTemporal(Vector<int> mask, sbyte* address, Vector<uint> offsets, Vector<int> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter8BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1b_scatter_[s64]offset[_s64](svbool_t pg, int8_t *base, svint64_t offsets, svint64_t data)
         ///   STNT1B Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void Scatter8BitWithByteOffsetsNarrowingNonTemporal(Vector<long> mask, sbyte* address, Vector<long> offsets, Vector<long> data) => Scatter8BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+        public static unsafe void Scatter8BitWithByteOffsetsNarrowingNonTemporal(Vector<long> mask, sbyte* address, Vector<long> offsets, Vector<long> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter8BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1b_scatter_[u64]offset[_s64](svbool_t pg, int8_t *base, svuint64_t offsets, svint64_t data)
         ///   STNT1B Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void Scatter8BitWithByteOffsetsNarrowingNonTemporal(Vector<long> mask, sbyte* address, Vector<ulong> offsets, Vector<long> data) => Scatter8BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+        public static unsafe void Scatter8BitWithByteOffsetsNarrowingNonTemporal(Vector<long> mask, sbyte* address, Vector<ulong> offsets, Vector<long> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter8BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1b_scatter_[u32]offset[_u32](svbool_t pg, uint8_t *base, svuint32_t offsets, svuint32_t data)
         ///   STNT1B Zdata.S, Pg, [Zoffsets.S, Xbase]
         /// </summary>
-        public static unsafe void Scatter8BitWithByteOffsetsNarrowingNonTemporal(Vector<uint> mask, byte* address, Vector<uint> offsets, Vector<uint> data) => Scatter8BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+        public static unsafe void Scatter8BitWithByteOffsetsNarrowingNonTemporal(Vector<uint> mask, byte* address, Vector<uint> offsets, Vector<uint> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter8BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1b_scatter_[s64]offset[_u64](svbool_t pg, uint8_t *base, svint64_t offsets, svuint64_t data)
         ///   STNT1B Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void Scatter8BitWithByteOffsetsNarrowingNonTemporal(Vector<ulong> mask, byte* address, Vector<long> offsets, Vector<ulong> data) => Scatter8BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+        public static unsafe void Scatter8BitWithByteOffsetsNarrowingNonTemporal(Vector<ulong> mask, byte* address, Vector<long> offsets, Vector<ulong> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter8BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1b_scatter_[u64]offset[_u64](svbool_t pg, uint8_t *base, svuint64_t offsets, svuint64_t data)
         ///   STNT1B Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void Scatter8BitWithByteOffsetsNarrowingNonTemporal(Vector<ulong> mask, byte* address, Vector<ulong> offsets, Vector<ulong> data) => Scatter8BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+        public static unsafe void Scatter8BitWithByteOffsetsNarrowingNonTemporal(Vector<ulong> mask, byte* address, Vector<ulong> offsets, Vector<ulong> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Scatter8BitWithByteOffsetsNarrowingNonTemporal(mask, address, offsets, data);
+            }
+        }
 
 
         // Non-truncating store, non-temporal
@@ -4589,7 +5338,7 @@ namespace System.Runtime.Intrinsics.Arm
         /// void svstnt1_scatter[_u64base_f64](svbool_t pg, svuint64_t bases, svfloat64_t data)
         ///   STNT1D Zdata.D, Pg, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe void ScatterNonTemporal(Vector<double> mask, Vector<ulong> addresses, Vector<double> data) => ScatterNonTemporal(mask, addresses, data);
+        public static void ScatterNonTemporal(Vector<double> mask, Vector<ulong> addresses, Vector<double> data) => ScatterNonTemporal(mask, addresses, data);
 
         // <summary>
         // void svstnt1_scatter[_u32base_s32](svbool_t pg, svuint32_t bases, svint32_t data)
@@ -4602,7 +5351,7 @@ namespace System.Runtime.Intrinsics.Arm
         /// void svstnt1_scatter[_u64base_s64](svbool_t pg, svuint64_t bases, svint64_t data)
         ///   STNT1D Zdata.D, Pg, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe void ScatterNonTemporal(Vector<long> mask, Vector<ulong> addresses, Vector<long> data) => ScatterNonTemporal(mask, addresses, data);
+        public static void ScatterNonTemporal(Vector<long> mask, Vector<ulong> addresses, Vector<long> data) => ScatterNonTemporal(mask, addresses, data);
 
         // <summary>
         // void svstnt1_scatter[_u32base_f32](svbool_t pg, svuint32_t bases, svfloat32_t data)
@@ -4622,43 +5371,85 @@ namespace System.Runtime.Intrinsics.Arm
         /// void svstnt1_scatter[_u64base_u64](svbool_t pg, svuint64_t bases, svuint64_t data)
         ///   STNT1D Zdata.D, Pg, [Zbases.D, XZR]
         /// </summary>
-        public static unsafe void ScatterNonTemporal(Vector<ulong> mask, Vector<ulong> addresses, Vector<ulong> data) => ScatterNonTemporal(mask, addresses, data);
+        public static void ScatterNonTemporal(Vector<ulong> mask, Vector<ulong> addresses, Vector<ulong> data) => ScatterNonTemporal(mask, addresses, data);
 
         /// <summary>
         /// void svstnt1_scatter_[s64]index[_f64](svbool_t pg, float64_t *base, svint64_t indices, svfloat64_t data)
         ///   STNT1D Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void ScatterNonTemporal(Vector<double> mask, double* address, Vector<long> indices, Vector<double> data) => ScatterNonTemporal(mask, address, indices, data);
+        public static unsafe void ScatterNonTemporal(Vector<double> mask, double* address, Vector<long> indices, Vector<double> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                ScatterNonTemporal(mask, address, indices, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1_scatter_[u64]index[_f64](svbool_t pg, float64_t *base, svuint64_t indices, svfloat64_t data)
         ///   STNT1D Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void ScatterNonTemporal(Vector<double> mask, double* address, Vector<ulong> indices, Vector<double> data) => ScatterNonTemporal(mask, address, indices, data);
+        public static unsafe void ScatterNonTemporal(Vector<double> mask, double* address, Vector<ulong> indices, Vector<double> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                ScatterNonTemporal(mask, address, indices, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1_scatter_[s64]index[_s64](svbool_t pg, int64_t *base, svint64_t indices, svint64_t data)
         ///   STNT1D Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void ScatterNonTemporal(Vector<long> mask, long* address, Vector<long> indices, Vector<long> data) => ScatterNonTemporal(mask, address, indices, data);
+        public static unsafe void ScatterNonTemporal(Vector<long> mask, long* address, Vector<long> indices, Vector<long> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                ScatterNonTemporal(mask, address, indices, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1_scatter_[u64]index[_s64](svbool_t pg, int64_t *base, svuint64_t indices, svint64_t data)
         ///   STNT1D Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void ScatterNonTemporal(Vector<long> mask, long* address, Vector<ulong> indices, Vector<long> data) => ScatterNonTemporal(mask, address, indices, data);
+        public static unsafe void ScatterNonTemporal(Vector<long> mask, long* address, Vector<ulong> indices, Vector<long> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                ScatterNonTemporal(mask, address, indices, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1_scatter_[s64]index[_u64](svbool_t pg, uint64_t *base, svint64_t indices, svuint64_t data)
         ///   STNT1D Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void ScatterNonTemporal(Vector<ulong> mask, ulong* address, Vector<long> indices, Vector<ulong> data) => ScatterNonTemporal(mask, address, indices, data);
+        public static unsafe void ScatterNonTemporal(Vector<ulong> mask, ulong* address, Vector<long> indices, Vector<ulong> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                ScatterNonTemporal(mask, address, indices, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1_scatter_[u64]index[_u64](svbool_t pg, uint64_t *base, svuint64_t indices, svuint64_t data)
         ///   STNT1D Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void ScatterNonTemporal(Vector<ulong> mask, ulong* address, Vector<ulong> indices, Vector<ulong> data) => ScatterNonTemporal(mask, address, indices, data);
+        public static unsafe void ScatterNonTemporal(Vector<ulong> mask, ulong* address, Vector<ulong> indices, Vector<ulong> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                ScatterNonTemporal(mask, address, indices, data);
+            }
+        }
 
 
         // Non-truncating store, non-temporal
@@ -4667,55 +5458,118 @@ namespace System.Runtime.Intrinsics.Arm
         /// void svstnt1_scatter_[s64]offset[_f64](svbool_t pg, float64_t *base, svint64_t offsets, svfloat64_t data)
         ///   STNT1D Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void ScatterWithByteOffsetsNonTemporal(Vector<double> mask, double* address, Vector<long> offsets, Vector<double> data) => ScatterWithByteOffsetsNonTemporal(mask, address, offsets, data);
+        public static unsafe void ScatterWithByteOffsetsNonTemporal(Vector<double> mask, double* address, Vector<long> offsets, Vector<double> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                ScatterWithByteOffsetsNonTemporal(mask, address, offsets, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1_scatter_[u64]offset[_f64](svbool_t pg, float64_t *base, svuint64_t offsets, svfloat64_t data)
         ///   STNT1D Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void ScatterWithByteOffsetsNonTemporal(Vector<double> mask, double* address, Vector<ulong> offsets, Vector<double> data) => ScatterWithByteOffsetsNonTemporal(mask, address, offsets, data);
+        public static unsafe void ScatterWithByteOffsetsNonTemporal(Vector<double> mask, double* address, Vector<ulong> offsets, Vector<double> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                ScatterWithByteOffsetsNonTemporal(mask, address, offsets, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1_scatter_[u32]offset[_s32](svbool_t pg, int32_t *base, svuint32_t offsets, svint32_t data)
         ///   STNT1W Zdata.S, Pg, [Zoffsets.S, Xbase]
         /// </summary>
-        public static unsafe void ScatterWithByteOffsetsNonTemporal(Vector<int> mask, int* address, Vector<uint> offsets, Vector<int> data) => ScatterWithByteOffsetsNonTemporal(mask, address, offsets, data);
+        public static unsafe void ScatterWithByteOffsetsNonTemporal(Vector<int> mask, int* address, Vector<uint> offsets, Vector<int> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                ScatterWithByteOffsetsNonTemporal(mask, address, offsets, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1_scatter_[s64]offset[_s64](svbool_t pg, int64_t *base, svint64_t offsets, svint64_t data)
         ///   STNT1D Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void ScatterWithByteOffsetsNonTemporal(Vector<long> mask, long* address, Vector<long> offsets, Vector<long> data) => ScatterWithByteOffsetsNonTemporal(mask, address, offsets, data);
+        public static unsafe void ScatterWithByteOffsetsNonTemporal(Vector<long> mask, long* address, Vector<long> offsets, Vector<long> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                ScatterWithByteOffsetsNonTemporal(mask, address, offsets, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1_scatter_[u64]offset[_s64](svbool_t pg, int64_t *base, svuint64_t offsets, svint64_t data)
         ///   STNT1D Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void ScatterWithByteOffsetsNonTemporal(Vector<long> mask, long* address, Vector<ulong> offsets, Vector<long> data) => ScatterWithByteOffsetsNonTemporal(mask, address, offsets, data);
+        public static unsafe void ScatterWithByteOffsetsNonTemporal(Vector<long> mask, long* address, Vector<ulong> offsets, Vector<long> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                ScatterWithByteOffsetsNonTemporal(mask, address, offsets, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1_scatter_[u32]offset[_f32](svbool_t pg, float32_t *base, svuint32_t offsets, svfloat32_t data)
         ///   STNT1W Zdata.S, Pg, [Zoffsets.S, Xbase]
         /// </summary>
-        public static unsafe void ScatterWithByteOffsetsNonTemporal(Vector<float> mask, float* address, Vector<uint> offsets, Vector<float> data) => ScatterWithByteOffsetsNonTemporal(mask, address, offsets, data);
+        public static unsafe void ScatterWithByteOffsetsNonTemporal(Vector<float> mask, float* address, Vector<uint> offsets, Vector<float> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                ScatterWithByteOffsetsNonTemporal(mask, address, offsets, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1_scatter_[u32]offset[_u32](svbool_t pg, uint32_t *base, svuint32_t offsets, svuint32_t data)
         ///   STNT1W Zdata.S, Pg, [Zoffsets.S, Xbase]
         /// </summary>
-        public static unsafe void ScatterWithByteOffsetsNonTemporal(Vector<uint> mask, uint* address, Vector<uint> offsets, Vector<uint> data) => ScatterWithByteOffsetsNonTemporal(mask, address, offsets, data);
+        public static unsafe void ScatterWithByteOffsetsNonTemporal(Vector<uint> mask, uint* address, Vector<uint> offsets, Vector<uint> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                ScatterWithByteOffsetsNonTemporal(mask, address, offsets, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1_scatter_[s64]offset[_u64](svbool_t pg, uint64_t *base, svint64_t offsets, svuint64_t data)
         ///   STNT1D Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void ScatterWithByteOffsetsNonTemporal(Vector<ulong> mask, ulong* address, Vector<long> offsets, Vector<ulong> data) => ScatterWithByteOffsetsNonTemporal(mask, address, offsets, data);
+        public static unsafe void ScatterWithByteOffsetsNonTemporal(Vector<ulong> mask, ulong* address, Vector<long> offsets, Vector<ulong> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                ScatterWithByteOffsetsNonTemporal(mask, address, offsets, data);
+            }
+        }
 
         /// <summary>
         /// void svstnt1_scatter_[u64]offset[_u64](svbool_t pg, uint64_t *base, svuint64_t offsets, svuint64_t data)
         ///   STNT1D Zdata.D, Pg, [Zoffsets.D, Xbase]
         /// </summary>
-        public static unsafe void ScatterWithByteOffsetsNonTemporal(Vector<ulong> mask, ulong* address, Vector<ulong> offsets, Vector<ulong> data) => ScatterWithByteOffsetsNonTemporal(mask, address, offsets, data);
+        public static unsafe void ScatterWithByteOffsetsNonTemporal(Vector<ulong> mask, ulong* address, Vector<ulong> offsets, Vector<ulong> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                ScatterWithByteOffsetsNonTemporal(mask, address, offsets, data);
+            }
+        }
 
 
         // Rounding shift left
@@ -5447,19 +6301,19 @@ namespace System.Runtime.Intrinsics.Arm
         /// svuint8_t svqshrnb[_n_u16](svuint16_t op1, uint64_t imm2)
         ///   UQSHRNB Zresult.B, Zop1.H, #imm2
         /// </summary>
-        public static unsafe Vector<byte> ShiftRightLogicalNarrowingSaturateEven(Vector<ushort> value, [ConstantExpected] byte count) => ShiftRightLogicalNarrowingSaturateEven(value, count);
+        public static Vector<byte> ShiftRightLogicalNarrowingSaturateEven(Vector<ushort> value, [ConstantExpected] byte count) => ShiftRightLogicalNarrowingSaturateEven(value, count);
 
         /// <summary>
         /// svuint16_t svqshrnb[_n_u32](svuint32_t op1, uint64_t imm2)
         ///   UQSHRNB Zresult.H, Zop1.S, #imm2
         /// </summary>
-        public static unsafe Vector<ushort> ShiftRightLogicalNarrowingSaturateEven(Vector<uint> value, [ConstantExpected] byte count) => ShiftRightLogicalNarrowingSaturateEven(value, count);
+        public static Vector<ushort> ShiftRightLogicalNarrowingSaturateEven(Vector<uint> value, [ConstantExpected] byte count) => ShiftRightLogicalNarrowingSaturateEven(value, count);
 
         /// <summary>
         /// svuint32_t svqshrnb[_n_u64](svuint64_t op1, uint64_t imm2)
         ///   UQSHRNB Zresult.S, Zop1.D, #imm2
         /// </summary>
-        public static unsafe Vector<uint> ShiftRightLogicalNarrowingSaturateEven(Vector<ulong> value, [ConstantExpected] byte count) => ShiftRightLogicalNarrowingSaturateEven(value, count);
+        public static Vector<uint> ShiftRightLogicalNarrowingSaturateEven(Vector<ulong> value, [ConstantExpected] byte count) => ShiftRightLogicalNarrowingSaturateEven(value, count);
 
 
         // Saturating shift right narrow (top)
@@ -5468,19 +6322,19 @@ namespace System.Runtime.Intrinsics.Arm
         /// svuint8_t svqshrnt[_n_u16](svuint8_t even, svuint16_t op1, uint64_t imm2)
         ///   UQSHRNT Ztied.B, Zop1.H, #imm2
         /// </summary>
-        public static unsafe Vector<byte> ShiftRightLogicalNarrowingSaturateOdd(Vector<byte> even, Vector<ushort> value, [ConstantExpected] byte count) => ShiftRightLogicalNarrowingSaturateOdd(even, value, count);
+        public static Vector<byte> ShiftRightLogicalNarrowingSaturateOdd(Vector<byte> even, Vector<ushort> value, [ConstantExpected] byte count) => ShiftRightLogicalNarrowingSaturateOdd(even, value, count);
 
         /// <summary>
         /// svuint16_t svqshrnt[_n_u32](svuint16_t even, svuint32_t op1, uint64_t imm2)
         ///   UQSHRNT Ztied.H, Zop1.S, #imm2
         /// </summary>
-        public static unsafe Vector<ushort> ShiftRightLogicalNarrowingSaturateOdd(Vector<ushort> even, Vector<uint> value, [ConstantExpected] byte count) => ShiftRightLogicalNarrowingSaturateOdd(even, value, count);
+        public static Vector<ushort> ShiftRightLogicalNarrowingSaturateOdd(Vector<ushort> even, Vector<uint> value, [ConstantExpected] byte count) => ShiftRightLogicalNarrowingSaturateOdd(even, value, count);
 
         /// <summary>
         /// svuint32_t svqshrnt[_n_u64](svuint32_t even, svuint64_t op1, uint64_t imm2)
         ///   UQSHRNT Ztied.S, Zop1.D, #imm2
         /// </summary>
-        public static unsafe Vector<uint> ShiftRightLogicalNarrowingSaturateOdd(Vector<uint> even, Vector<ulong> value, [ConstantExpected] byte count) => ShiftRightLogicalNarrowingSaturateOdd(even, value, count);
+        public static Vector<uint> ShiftRightLogicalNarrowingSaturateOdd(Vector<uint> even, Vector<ulong> value, [ConstantExpected] byte count) => ShiftRightLogicalNarrowingSaturateOdd(even, value, count);
 
 
         // Rounding shift right
@@ -6130,61 +6984,61 @@ namespace System.Runtime.Intrinsics.Arm
         /// svuint8_t svtbl2[_u8](svuint8x2_t data, svuint8_t indices)
         ///   TBL Zd.B, { Zn1.B, Zn2.B }, Zm.B
         /// </summary>
-        public static unsafe Vector<byte> VectorTableLookup((Vector<byte> data1, Vector<byte> data2) table, Vector<byte> indices) => VectorTableLookup(table, indices);
+        public static Vector<byte> VectorTableLookup((Vector<byte> data1, Vector<byte> data2) table, Vector<byte> indices) => VectorTableLookup(table, indices);
 
         /// <summary>
         /// svuint16_t svtbl2[_u16](svuint16x2_t data, svuint16_t indices)
         ///   TBL Zd.H, { Zn1.H, Zn2.H }, Zm.H
         /// </summary>
-        public static unsafe Vector<ushort> VectorTableLookup((Vector<ushort> data1, Vector<ushort> data2) table, Vector<ushort> indices) => VectorTableLookup(table, indices);
+        public static Vector<ushort> VectorTableLookup((Vector<ushort> data1, Vector<ushort> data2) table, Vector<ushort> indices) => VectorTableLookup(table, indices);
 
         /// <summary>
         /// svuint32_t svtbl2[_u32](svuint32x2_t data, svuint32_t indices)
         ///   TBL Zd.S, { Zn1.S, Zn2.S }, Zm.S
         /// </summary>
-        public static unsafe Vector<uint> VectorTableLookup((Vector<uint> data1, Vector<uint> data2) table, Vector<uint> indices) => VectorTableLookup(table, indices);
+        public static Vector<uint> VectorTableLookup((Vector<uint> data1, Vector<uint> data2) table, Vector<uint> indices) => VectorTableLookup(table, indices);
 
         /// <summary>
         /// svuint64_t svtbl2[_u64](svuint64x2_t data, svuint64_t indices)
         ///   TBL Zd.D, { Zn1.D, Zn2.D }, Zm.D
         /// </summary>
-        public static unsafe Vector<ulong> VectorTableLookup((Vector<ulong> data1, Vector<ulong> data2) table, Vector<ulong> indices) => VectorTableLookup(table, indices);
+        public static Vector<ulong> VectorTableLookup((Vector<ulong> data1, Vector<ulong> data2) table, Vector<ulong> indices) => VectorTableLookup(table, indices);
 
         /// <summary>
         /// svfloat32_t svtbl2[_f32](svfloat32x2_t data, svuint32_t indices)
         ///   TBL Zd.S, { Zn1.S, Zn2.S }, Zm.S
         /// </summary>
-        public static unsafe Vector<float> VectorTableLookup((Vector<float> data1, Vector<float> data2) table, Vector<uint> indices) => VectorTableLookup(table, indices);
+        public static Vector<float> VectorTableLookup((Vector<float> data1, Vector<float> data2) table, Vector<uint> indices) => VectorTableLookup(table, indices);
 
         /// <summary>
         /// svfloat64_t svtbl2[_f64](svfloat64x2_t data, svuint64_t indices)
         ///   TBL Zd.D, { Zn1.D, Zn2.D }, Zm.D
         /// </summary>
-        public static unsafe Vector<double> VectorTableLookup((Vector<double> data1, Vector<double> data2) table, Vector<ulong> indices) => VectorTableLookup(table, indices);
+        public static Vector<double> VectorTableLookup((Vector<double> data1, Vector<double> data2) table, Vector<ulong> indices) => VectorTableLookup(table, indices);
 
         /// <summary>
         /// svint8_t svtbl2[_s8](svint8x2_t data, svuint8_t indices)
         ///   TBL Zd.B, { Zn1.B, Zn2.B }, Zm.B
         /// </summary>
-        public static unsafe Vector<sbyte> VectorTableLookup((Vector<sbyte> data1, Vector<sbyte> data2) table, Vector<byte> indices) => VectorTableLookup(table, indices);
+        public static Vector<sbyte> VectorTableLookup((Vector<sbyte> data1, Vector<sbyte> data2) table, Vector<byte> indices) => VectorTableLookup(table, indices);
 
         /// <summary>
         /// svint16_t svtbl2[_s16](svint16x2_t data, svuint16_t indices)
         ///   TBL Zd.H, { Zn1.H, Zn2.H }, Zm.H
         /// </summary>
-        public static unsafe Vector<short> VectorTableLookup((Vector<short> data1, Vector<short> data2) table, Vector<ushort> indices) => VectorTableLookup(table, indices);
+        public static Vector<short> VectorTableLookup((Vector<short> data1, Vector<short> data2) table, Vector<ushort> indices) => VectorTableLookup(table, indices);
 
         /// <summary>
         /// svint32_t svtbl2[_s32](svint32x2_t data, svuint32_t indices)
         ///   TBL Zd.S, { Zn1.S, Zn2.S }, Zm.S
         /// </summary>
-        public static unsafe Vector<int> VectorTableLookup((Vector<int> data1, Vector<int> data2) table, Vector<uint> indices) => VectorTableLookup(table, indices);
+        public static Vector<int> VectorTableLookup((Vector<int> data1, Vector<int> data2) table, Vector<uint> indices) => VectorTableLookup(table, indices);
 
         /// <summary>
         /// svint64_t svtbl2[_s64](svint64x2_t data, svuint64_t indices)
         ///   TBL Zd.D, { Zn1.D, Zn2.D }, Zm.D
         /// </summary>
-        public static unsafe Vector<long> VectorTableLookup((Vector<long> data1, Vector<long> data2) table, Vector<ulong> indices) => VectorTableLookup(table, indices);
+        public static Vector<long> VectorTableLookup((Vector<long> data1, Vector<long> data2) table, Vector<ulong> indices) => VectorTableLookup(table, indices);
 
 
         // Bit vector table lookup extensions
@@ -6193,61 +7047,61 @@ namespace System.Runtime.Intrinsics.Arm
         /// svuint8_t svtbx[_u8](svuint8_t fallback, svuint8_t data, svuint8_t indices)
         ///   TBX Zd.B, Zn.B, Zm.B
         /// </summary>
-        public static unsafe Vector<byte> VectorTableLookupExtension(Vector<byte> defaultValues, Vector<byte> data, Vector<byte> indices) => VectorTableLookupExtension(defaultValues, data, indices);
+        public static Vector<byte> VectorTableLookupExtension(Vector<byte> defaultValues, Vector<byte> data, Vector<byte> indices) => VectorTableLookupExtension(defaultValues, data, indices);
 
         /// <summary>
         /// svuint16_t svtbx[_u16](svuint16_t fallback, svuint16_t data, svuint16_t indices)
         ///   TBX Zd.H, Zn.H, Zm.H
         /// </summary>
-        public static unsafe Vector<ushort> VectorTableLookupExtension(Vector<ushort> defaultValues, Vector<ushort> data, Vector<ushort> indices) => VectorTableLookupExtension(defaultValues, data, indices);
+        public static Vector<ushort> VectorTableLookupExtension(Vector<ushort> defaultValues, Vector<ushort> data, Vector<ushort> indices) => VectorTableLookupExtension(defaultValues, data, indices);
 
         /// <summary>
         /// svuint32_t svtbx[_u32](svuint32_t fallback, svuint32_t data, svuint32_t indices)
         ///   TBX Zd.S, Zn.S, Zm.S
         /// </summary>
-        public static unsafe Vector<uint> VectorTableLookupExtension(Vector<uint> defaultValues, Vector<uint> data, Vector<uint> indices) => VectorTableLookupExtension(defaultValues, data, indices);
+        public static Vector<uint> VectorTableLookupExtension(Vector<uint> defaultValues, Vector<uint> data, Vector<uint> indices) => VectorTableLookupExtension(defaultValues, data, indices);
 
         /// <summary>
         /// svuint64_t svtbx[_u64](svuint64_t fallback, svuint64_t data, svuint64_t indices)
         ///   TBX Zd.D, Zn.D, Zm.D
         /// </summary>
-        public static unsafe Vector<ulong> VectorTableLookupExtension(Vector<ulong> defaultValues, Vector<ulong> data, Vector<ulong> indices) => VectorTableLookupExtension(defaultValues, data, indices);
+        public static Vector<ulong> VectorTableLookupExtension(Vector<ulong> defaultValues, Vector<ulong> data, Vector<ulong> indices) => VectorTableLookupExtension(defaultValues, data, indices);
 
         /// <summary>
         /// svfloat32_t svtbx[_f32](svfloat32_t fallback, svfloat32_t data, svuint32_t indices)
         ///   TBX Zd.S, Zn.S, Zm.S
         /// </summary>
-        public static unsafe Vector<float> VectorTableLookupExtension(Vector<float> defaultValues, Vector<float> data, Vector<uint> indices) => VectorTableLookupExtension(defaultValues, data, indices);
+        public static Vector<float> VectorTableLookupExtension(Vector<float> defaultValues, Vector<float> data, Vector<uint> indices) => VectorTableLookupExtension(defaultValues, data, indices);
 
         /// <summary>
         /// svfloat64_t svtbx[_f64](svfloat64_t fallback, svfloat64_t data, svuint64_t indices)
         ///   TBX Zd.D, Zn.D, Zm.D
         /// </summary>
-        public static unsafe Vector<double> VectorTableLookupExtension(Vector<double> defaultValues, Vector<double> data, Vector<ulong> indices) => VectorTableLookupExtension(defaultValues, data, indices);
+        public static Vector<double> VectorTableLookupExtension(Vector<double> defaultValues, Vector<double> data, Vector<ulong> indices) => VectorTableLookupExtension(defaultValues, data, indices);
 
         /// <summary>
         /// svint8_t svtbx[_s8](svint8_t fallback, svint8_t data, svuint8_t indices)
         ///   TBX Zd.B, Zn.B, Zm.B
         /// </summary>
-        public static unsafe Vector<sbyte> VectorTableLookupExtension(Vector<sbyte> defaultValues, Vector<sbyte> data, Vector<byte> indices) => VectorTableLookupExtension(defaultValues, data, indices);
+        public static Vector<sbyte> VectorTableLookupExtension(Vector<sbyte> defaultValues, Vector<sbyte> data, Vector<byte> indices) => VectorTableLookupExtension(defaultValues, data, indices);
 
         /// <summary>
         /// svint16_t svtbx[_s16](svint16_t fallback, svint16_t data, svuint16_t indices)
         ///   TBX Zd.H, Zn.H, Zm.H
         /// </summary>
-        public static unsafe Vector<short> VectorTableLookupExtension(Vector<short> defaultValues, Vector<short> data, Vector<ushort> indices) => VectorTableLookupExtension(defaultValues, data, indices);
+        public static Vector<short> VectorTableLookupExtension(Vector<short> defaultValues, Vector<short> data, Vector<ushort> indices) => VectorTableLookupExtension(defaultValues, data, indices);
 
         /// <summary>
         /// svint32_t svtbx[_s32](svint32_t fallback, svint32_t data, svuint32_t indices)
         ///   TBX Zd.S, Zn.S, Zm.S
         /// </summary>
-        public static unsafe Vector<int> VectorTableLookupExtension(Vector<int> defaultValues, Vector<int> data, Vector<uint> indices) => VectorTableLookupExtension(defaultValues, data, indices);
+        public static Vector<int> VectorTableLookupExtension(Vector<int> defaultValues, Vector<int> data, Vector<uint> indices) => VectorTableLookupExtension(defaultValues, data, indices);
 
         /// <summary>
         /// svint64_t svtbx[_s64](svint64_t fallback, svint64_t data, svuint64_t indices)
         ///   TBX Zd.D, Zn.D, Zm.D
         /// </summary>
-        public static unsafe Vector<long> VectorTableLookupExtension(Vector<long> defaultValues, Vector<long> data, Vector<ulong> indices) => VectorTableLookupExtension(defaultValues, data, indices);
+        public static Vector<long> VectorTableLookupExtension(Vector<long> defaultValues, Vector<long> data, Vector<ulong> indices) => VectorTableLookupExtension(defaultValues, data, indices);
 
 
         // Bitwise exclusive OR of three vectors

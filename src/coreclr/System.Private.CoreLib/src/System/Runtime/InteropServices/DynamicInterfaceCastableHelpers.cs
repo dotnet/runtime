@@ -28,11 +28,19 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                *pResult = IsInterfaceImplemented(*pCastable, *pInterfaceType, throwIfNotImplemented);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = IsInterfaceImplemented(*pCastable, *pInterfaceType, throwIfNotImplemented);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
 
@@ -61,11 +69,19 @@ namespace System.Runtime.InteropServices
         {
             try
             {
-                *pResult = GetInterfaceImplementation(*pCastable, *pInterfaceType);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pResult = GetInterfaceImplementation(*pCastable, *pInterfaceType);
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
     }

@@ -10,52 +10,62 @@ using System.Runtime.ExceptionServices;
 namespace System.Runtime
 {
     [StructLayout(LayoutKind.Explicit, Size = AsmOffsets.SIZEOF__REGDISPLAY)]
-    internal unsafe struct REGDISPLAY
+    internal struct REGDISPLAY
     {
         [FieldOffset(AsmOffsets.OFFSETOF__REGDISPLAY__SP)]
-        internal UIntPtr SP;
+        internal unsafe UIntPtr SP;
 #if !NATIVEAOT
         [FieldOffset(AsmOffsets.OFFSETOF__REGDISPLAY__ControlPC)]
-        internal IntPtr ControlPC;
+        internal unsafe IntPtr ControlPC;
         [FieldOffset(AsmOffsets.OFFSETOF__REGDISPLAY__m_pCurrentContext)]
-        internal EH.PAL_LIMITED_CONTEXT* m_pCurrentContext;
+        internal unsafe EH.PAL_LIMITED_CONTEXT* m_pCurrentContext;
 #endif
     }
 
     [StructLayout(LayoutKind.Explicit, Size = AsmOffsets.SIZEOF__StackFrameIterator)]
-    internal unsafe struct StackFrameIterator
+    internal struct StackFrameIterator
     {
 #if !NATIVEAOT
         [FieldOffset(AsmOffsets.OFFSETOF__StackFrameIterator__m_pRegDisplay)]
-        private REGDISPLAY* _pRegDisplay;
+        private unsafe REGDISPLAY* _pRegDisplay;
 
         [FieldOffset(AsmOffsets.OFFSETOF__StackFrameIterator__m_AdjustedControlPC)]
-        internal byte* ControlPC;
-        internal byte* OriginalControlPC { get { return (byte*)_pRegDisplay->ControlPC; } }
-        internal void* RegisterSet { get { return _pRegDisplay; } }
-        internal UIntPtr SP { get { return _pRegDisplay->SP; } }
-        internal UIntPtr FramePointer { get { return _pRegDisplay->m_pCurrentContext->FP; } }
+        internal unsafe byte* ControlPC;
+        internal unsafe byte* OriginalControlPC { get { return (byte*)/* SAFETY: To be audited */ unsafe(_pRegDisplay->ControlPC); } }
+        internal unsafe void* RegisterSet { get { return /* SAFETY: To be audited */ unsafe(_pRegDisplay); } }
+        internal UIntPtr SP { get { return /* SAFETY: To be audited */ unsafe(_pRegDisplay->SP); } }
+        internal UIntPtr FramePointer { get { return /* SAFETY: To be audited */ unsafe(_pRegDisplay->m_pCurrentContext->FP); } }
         [FieldOffset(AsmOffsets.OFFSETOF__StackFrameIterator__m_isRuntimeWrappedExceptions)]
-        private byte _IsRuntimeWrappedExceptions;
-        internal bool IsRuntimeWrappedExceptions { get { return _IsRuntimeWrappedExceptions != 0; } }
+        private unsafe byte _IsRuntimeWrappedExceptions;
+        internal bool IsRuntimeWrappedExceptions { get { return /* SAFETY: To be audited */ unsafe(_IsRuntimeWrappedExceptions) != 0; } }
 #else // NATIVEAOT
         [FieldOffset(AsmOffsets.OFFSETOF__StackFrameIterator__m_FramePointer)]
-        private UIntPtr _framePointer;
+        private unsafe UIntPtr _framePointer;
         [FieldOffset(AsmOffsets.OFFSETOF__StackFrameIterator__m_ControlPC)]
-        private IntPtr _controlPC;
+        private unsafe IntPtr _controlPC;
         [FieldOffset(AsmOffsets.OFFSETOF__StackFrameIterator__m_RegDisplay)]
-        private REGDISPLAY _regDisplay;
+        private unsafe REGDISPLAY _regDisplay;
         [FieldOffset(AsmOffsets.OFFSETOF__StackFrameIterator__m_OriginalControlPC)]
-        private IntPtr _originalControlPC;
+        private unsafe IntPtr _originalControlPC;
         [FieldOffset(AsmOffsets.OFFSETOF__StackFrameIterator__m_pPreviousTransitionFrame)]
-        private IntPtr _pPreviousTransitionFrame;
+        private unsafe IntPtr _pPreviousTransitionFrame;
 
-        internal byte* ControlPC { get { return (byte*)_controlPC; } }
-        internal byte* OriginalControlPC { get { return (byte*)_originalControlPC; } }
-        internal void* RegisterSet { get { fixed (void* pRegDisplay = &_regDisplay) { return pRegDisplay; } } }
-        internal UIntPtr SP { get { return _regDisplay.SP; } }
-        internal UIntPtr FramePointer { get { return _framePointer; } }
-        internal IntPtr PreviousTransitionFrame { get { return _pPreviousTransitionFrame; } }
+        internal unsafe byte* ControlPC { get { return (byte*)/* SAFETY: To be audited */ unsafe(_controlPC); } }
+        internal unsafe byte* OriginalControlPC { get { return (byte*)/* SAFETY: To be audited */ unsafe(_originalControlPC); } }
+        internal unsafe void* RegisterSet
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    fixed (void* pRegDisplay = &_regDisplay) { return pRegDisplay; }
+                }
+            }
+        }
+        internal UIntPtr SP { get { return /* SAFETY: To be audited */ unsafe(_regDisplay.SP); } }
+        internal UIntPtr FramePointer { get { return /* SAFETY: To be audited */ unsafe(_framePointer); } }
+        internal IntPtr PreviousTransitionFrame { get { return /* SAFETY: To be audited */ unsafe(_pPreviousTransitionFrame); } }
 #pragma warning disable CA1822
         internal bool IsRuntimeWrappedExceptions { get { return false; } }
 #pragma warning restore CA1822
@@ -63,30 +73,46 @@ namespace System.Runtime
 
         [StackTraceHidden]
         [DebuggerHidden]
-        internal bool Init(EH.PAL_LIMITED_CONTEXT* pStackwalkCtx, bool instructionFault = false, bool* fIsExceptionIntercepted = null)
+        internal unsafe bool Init(EH.PAL_LIMITED_CONTEXT* pStackwalkCtx, bool instructionFault = false, bool* fIsExceptionIntercepted = null)
         {
-            return InternalCalls.RhpSfiInit(ref this, pStackwalkCtx, instructionFault, fIsExceptionIntercepted);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return InternalCalls.RhpSfiInit(ref this, pStackwalkCtx, instructionFault, fIsExceptionIntercepted);
+            }
         }
 
         [StackTraceHidden]
         [DebuggerHidden]
         internal bool Next()
         {
-            return Next(null, null, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Next(null, null, null);
+            }
         }
 
         [StackTraceHidden]
         [DebuggerHidden]
-        internal bool Next(uint* uExCollideClauseIdx, bool* fIsExceptionIntercepted)
+        internal unsafe bool Next(uint* uExCollideClauseIdx, bool* fIsExceptionIntercepted)
         {
-            return Next(uExCollideClauseIdx, null, fIsExceptionIntercepted);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Next(uExCollideClauseIdx, null, fIsExceptionIntercepted);
+            }
         }
 
         [StackTraceHidden]
         [DebuggerHidden]
-        internal bool Next(uint* uExCollideClauseIdx, bool* fUnwoundReversePInvoke, bool* fIsExceptionIntercepted)
+        internal unsafe bool Next(uint* uExCollideClauseIdx, bool* fUnwoundReversePInvoke, bool* fIsExceptionIntercepted)
         {
-            return InternalCalls.RhpSfiNext(ref this, uExCollideClauseIdx, fUnwoundReversePInvoke, fIsExceptionIntercepted);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return InternalCalls.RhpSfiNext(ref this, uExCollideClauseIdx, fUnwoundReversePInvoke, fIsExceptionIntercepted);
+            }
         }
     }
 }

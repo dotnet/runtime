@@ -23,16 +23,24 @@ namespace System
         private static unsafe Array InternalCreate(RuntimeType elementType, int rank, int* pLengths, int* pLowerBounds)
         {
             Array? retArray = null;
-            CreateInstance(new QCallTypeHandle(ref elementType), rank, pLengths, pLowerBounds,
-                fromArrayType: false, ObjectHandleOnStack.Create(ref retArray));
+            // SAFETY: To be audited
+            unsafe
+            {
+                CreateInstance(new QCallTypeHandle(ref elementType), rank, pLengths, pLowerBounds,
+                    fromArrayType: false, ObjectHandleOnStack.Create(ref retArray));
+            }
             return retArray!;
         }
 
         private static unsafe Array InternalCreateFromArrayType(RuntimeType arrayType, int rank, int* pLengths, int* pLowerBounds)
         {
             Array? retArray = null;
-            CreateInstance(new QCallTypeHandle(ref arrayType), rank, pLengths, pLowerBounds,
-                fromArrayType: true, ObjectHandleOnStack.Create(ref retArray));
+            // SAFETY: To be audited
+            unsafe
+            {
+                CreateInstance(new QCallTypeHandle(ref arrayType), rank, pLengths, pLowerBounds,
+                    fromArrayType: true, ObjectHandleOnStack.Create(ref retArray));
+            }
             return retArray!;
         }
 
@@ -47,7 +55,11 @@ namespace System
         internal static unsafe Array Ctor(MethodTable* pArrayMT, uint dwNumArgs, int* pArgList)
         {
             Array? arr = null;
-            Ctor(pArrayMT, dwNumArgs, pArgList, ObjectHandleOnStack.Create(ref arr));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Ctor(pArrayMT, dwNumArgs, pArgList, ObjectHandleOnStack.Create(ref arr));
+            }
             return arr!;
         }
 
@@ -66,10 +78,16 @@ namespace System
             return (CorElementType)((int)elementType - shift);
         }
 
-        private static unsafe ArrayAssignType CanAssignArrayType(Array sourceArray, Array destinationArray)
+        private static ArrayAssignType CanAssignArrayType(Array sourceArray, Array destinationArray)
         {
-            TypeHandle srcTH = RuntimeHelpers.GetMethodTable(sourceArray)->GetArrayElementTypeHandle();
-            TypeHandle destTH = RuntimeHelpers.GetMethodTable(destinationArray)->GetArrayElementTypeHandle();
+            TypeHandle srcTH;
+            TypeHandle destTH;
+            // SAFETY: To be audited
+            unsafe
+            {
+                srcTH = RuntimeHelpers.GetMethodTable(sourceArray)->GetArrayElementTypeHandle();
+                destTH = RuntimeHelpers.GetMethodTable(destinationArray)->GetArrayElementTypeHandle();
+            }
 
             if (TypeHandle.AreSameType(srcTH, destTH)) // This check kicks for different array kind or dimensions
                 return ArrayAssignType.SimpleCopy;
@@ -85,41 +103,59 @@ namespace System
                     return ArrayAssignType.WrongType;
             }
 
-            MethodTable* pMTsrc = srcTH.AsMethodTable();
-            MethodTable* pMTdest = destTH.AsMethodTable();
+            MethodTable* pMTsrc;
+            MethodTable* pMTdest;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pMTsrc = srcTH.AsMethodTable();
+                pMTdest = destTH.AsMethodTable();
+            }
 
             // Value class boxing
-            if (pMTsrc->IsValueType && !pMTdest->IsValueType)
+            // SAFETY: To be audited
+            unsafe
             {
-                if (srcTH.CanCastTo(destTH))
-                    return ArrayAssignType.BoxValueClassOrPrimitive;
-                else
-                    return ArrayAssignType.WrongType;
+                if (pMTsrc->IsValueType && !pMTdest->IsValueType)
+                {
+                    if (srcTH.CanCastTo(destTH))
+                        return ArrayAssignType.BoxValueClassOrPrimitive;
+                    else
+                        return ArrayAssignType.WrongType;
+                }
             }
 
             // Value class unboxing.
-            if (!pMTsrc->IsValueType && pMTdest->IsValueType)
+            // SAFETY: To be audited
+            unsafe
             {
-                if (srcTH.CanCastTo(destTH))
-                    return ArrayAssignType.UnboxValueClass;
-                else if (destTH.CanCastTo(srcTH))   // V extends IV. Copying from IV to V, or Object to V.
-                    return ArrayAssignType.UnboxValueClass;
-                else
-                    return ArrayAssignType.WrongType;
+                if (!pMTsrc->IsValueType && pMTdest->IsValueType)
+                {
+                    if (srcTH.CanCastTo(destTH))
+                        return ArrayAssignType.UnboxValueClass;
+                    else if (destTH.CanCastTo(srcTH))   // V extends IV. Copying from IV to V, or Object to V.
+                        return ArrayAssignType.UnboxValueClass;
+                    else
+                        return ArrayAssignType.WrongType;
+                }
             }
 
             // Copying primitives from one type to another
-            if (pMTsrc->IsPrimitive && pMTdest->IsPrimitive)
+            // SAFETY: To be audited
+            unsafe
             {
-                CorElementType srcElType = pMTsrc->GetPrimitiveCorElementType();
-                CorElementType destElType = pMTdest->GetPrimitiveCorElementType();
+                if (pMTsrc->IsPrimitive && pMTdest->IsPrimitive)
+                {
+                    CorElementType srcElType = pMTsrc->GetPrimitiveCorElementType();
+                    CorElementType destElType = pMTdest->GetPrimitiveCorElementType();
 
-                if (GetNormalizedIntegralArrayElementType(srcElType) == GetNormalizedIntegralArrayElementType(destElType))
-                    return ArrayAssignType.SimpleCopy;
-                else if (RuntimeHelpers.CanPrimitiveWiden(srcElType, destElType))
-                    return ArrayAssignType.PrimitiveWiden;
-                else
-                    return ArrayAssignType.WrongType;
+                    if (GetNormalizedIntegralArrayElementType(srcElType) == GetNormalizedIntegralArrayElementType(destElType))
+                        return ArrayAssignType.SimpleCopy;
+                    else if (RuntimeHelpers.CanPrimitiveWiden(srcElType, destElType))
+                        return ArrayAssignType.PrimitiveWiden;
+                    else
+                        return ArrayAssignType.WrongType;
+                }
             }
 
             // src Object extends dest
@@ -131,21 +167,35 @@ namespace System
                 return ArrayAssignType.MustCast;
 
             // class X extends/implements src and implements dest.
-            if (pMTdest->IsInterface)
-                return ArrayAssignType.MustCast;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (pMTdest->IsInterface)
+                    return ArrayAssignType.MustCast;
+            }
 
             // class X implements src and extends/implements dest
-            if (pMTsrc->IsInterface)
-                return ArrayAssignType.MustCast;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (pMTsrc->IsInterface)
+                    return ArrayAssignType.MustCast;
+            }
 
             return ArrayAssignType.WrongType;
         }
 
-        internal unsafe object? InternalGetValue(nint flattenedIndex)
+        internal object? InternalGetValue(nint flattenedIndex)
         {
-            MethodTable* pMethodTable = RuntimeHelpers.GetMethodTable(this);
+            MethodTable* pMethodTable;
 
-            TypeHandle arrayElementTypeHandle = pMethodTable->GetArrayElementTypeHandle();
+            TypeHandle arrayElementTypeHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pMethodTable = RuntimeHelpers.GetMethodTable(this);
+                arrayElementTypeHandle = pMethodTable->GetArrayElementTypeHandle();
+            }
 
             // Legacy behavior (none of the cases where the element type is a type descriptor are supported).
             // That is, this happens when the element type is either a pointer or a function pointer type.
@@ -159,23 +209,27 @@ namespace System
             ref byte arrayDataRef = ref MemoryMarshal.GetArrayDataReference(this);
             object? result;
 
-            MethodTable* pElementMethodTable = arrayElementTypeHandle.AsMethodTable();
-
-            if (pElementMethodTable->IsValueType)
+            // SAFETY: To be audited
+            unsafe
             {
-                // If the element is a value type, shift to the right offset using the component size, then box
-                ref byte offsetDataRef = ref Unsafe.Add(ref arrayDataRef, flattenedIndex * pMethodTable->ComponentSize);
+                MethodTable* pElementMethodTable = arrayElementTypeHandle.AsMethodTable();
 
-                result = RuntimeHelpers.Box(pElementMethodTable, ref offsetDataRef);
-            }
-            else
-            {
-                // The element is a reference type, so no need to retrieve the component size.
-                // Just offset with object size as element type, since it's the same regardless of T.
-                ref object elementRef = ref Unsafe.As<byte, object>(ref arrayDataRef);
-                ref object offsetElementRef = ref Unsafe.Add(ref elementRef, (nuint)flattenedIndex);
+                if (pElementMethodTable->IsValueType)
+                {
+                    // If the element is a value type, shift to the right offset using the component size, then box
+                    ref byte offsetDataRef = ref Unsafe.Add(ref arrayDataRef, flattenedIndex * pMethodTable->ComponentSize);
 
-                result = offsetElementRef;
+                    result = RuntimeHelpers.Box(pElementMethodTable, ref offsetDataRef);
+                }
+                else
+                {
+                    // The element is a reference type, so no need to retrieve the component size.
+                    // Just offset with object size as element type, since it's the same regardless of T.
+                    ref object elementRef = ref Unsafe.As<byte, object>(ref arrayDataRef);
+                    ref object offsetElementRef = ref Unsafe.Add(ref elementRef, (nuint)flattenedIndex);
+
+                    result = offsetElementRef;
+                }
             }
 
             GC.KeepAlive(this); // Keep the method table alive
@@ -183,11 +237,17 @@ namespace System
             return result;
         }
 
-        private unsafe void InternalSetValue(object? value, nint flattenedIndex)
+        private void InternalSetValue(object? value, nint flattenedIndex)
         {
-            MethodTable* pMethodTable = RuntimeHelpers.GetMethodTable(this);
+            MethodTable* pMethodTable;
 
-            TypeHandle arrayElementTypeHandle = pMethodTable->GetArrayElementTypeHandle();
+            TypeHandle arrayElementTypeHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pMethodTable = RuntimeHelpers.GetMethodTable(this);
+                arrayElementTypeHandle = pMethodTable->GetArrayElementTypeHandle();
+            }
 
             // Legacy behavior (this handles pointers and function pointers)
             if (arrayElementTypeHandle.IsTypeDesc)
@@ -199,87 +259,91 @@ namespace System
 
             ref byte arrayDataRef = ref MemoryMarshal.GetArrayDataReference(this);
 
-            MethodTable* pElementMethodTable = arrayElementTypeHandle.AsMethodTable();
-
-            if (value == null)
+            // SAFETY: To be audited
+            unsafe
             {
-                // Null is the universal zero...
-                if (pElementMethodTable->IsValueType)
-                {
-                    ref byte offsetDataRef = ref Unsafe.Add(ref arrayDataRef, flattenedIndex * pMethodTable->ComponentSize);
-                    if (pElementMethodTable->ContainsGCPointers)
-                    {
-                        nuint elementSize = pElementMethodTable->GetNumInstanceFieldBytesIfContainsGCPointers();
-                        SpanHelpers.ClearWithReferences(ref Unsafe.As<byte, nint>(ref offsetDataRef), elementSize / (nuint)sizeof(IntPtr));
-                    }
-                    else
-                    {
-                        nuint elementSize = pElementMethodTable->GetNumInstanceFieldBytes();
-                        SpanHelpers.ClearWithoutReferences(ref offsetDataRef, elementSize);
-                    }
-                }
-                else
-                {
-                    Unsafe.Add(ref Unsafe.As<byte, object?>(ref arrayDataRef), (nuint)flattenedIndex) = null;
-                }
-            }
-            else if (!pElementMethodTable->IsValueType)
-            {
-                if (pElementMethodTable != TypeHandle.TypeHandleOf<object>().AsMethodTable() //  Everything is compatible with Object
-                    && CastHelpers.IsInstanceOfAny(pElementMethodTable, value) == null)
-                    throw new InvalidCastException(SR.InvalidCast_StoreArrayElement);
+                MethodTable* pElementMethodTable = arrayElementTypeHandle.AsMethodTable();
 
-                Unsafe.Add(ref Unsafe.As<byte, object?>(ref arrayDataRef), (nuint)flattenedIndex) = value;
-            }
-            else
-            {
-                // value class or primitive type
-
-                ref byte offsetDataRef = ref Unsafe.Add(ref arrayDataRef, flattenedIndex * pMethodTable->ComponentSize);
-                if (CastHelpers.IsInstanceOfAny(pElementMethodTable, value) != null)
+                if (value == null)
                 {
-                    if (pElementMethodTable->IsNullable)
+                    // Null is the universal zero...
+                    if (pElementMethodTable->IsValueType)
                     {
-                        CastHelpers.Unbox_Nullable(ref offsetDataRef, pElementMethodTable, value);
-                    }
-                    else
-                    {
+                        ref byte offsetDataRef = ref Unsafe.Add(ref arrayDataRef, flattenedIndex * pMethodTable->ComponentSize);
                         if (pElementMethodTable->ContainsGCPointers)
                         {
                             nuint elementSize = pElementMethodTable->GetNumInstanceFieldBytesIfContainsGCPointers();
-                            Buffer.BulkMoveWithWriteBarrier(ref offsetDataRef, ref value.GetRawData(), elementSize);
+                            SpanHelpers.ClearWithReferences(ref Unsafe.As<byte, nint>(ref offsetDataRef), elementSize / (nuint)sizeof(IntPtr));
                         }
                         else
                         {
                             nuint elementSize = pElementMethodTable->GetNumInstanceFieldBytes();
-                            SpanHelpers.Memmove(ref offsetDataRef, ref value.GetRawData(), elementSize);
+                            SpanHelpers.ClearWithoutReferences(ref offsetDataRef, elementSize);
                         }
-                    }
-                }
-                else
-                {
-                    // Allow enum -> primitive conversion, disallow primitive -> enum conversion
-                    MethodTable* pValueMethodTable = RuntimeHelpers.GetMethodTable(value);
-
-                    // Array.SetValue() does *not* permit conversion from a primitive to an Enum.
-                    if (!pValueMethodTable->IsPrimitive || !pElementMethodTable->IsTruePrimitive)
-                        throw new InvalidCastException(SR.InvalidCast_StoreArrayElement);
-
-                    CorElementType srcType = pValueMethodTable->GetPrimitiveCorElementType();
-                    CorElementType targetType = pElementMethodTable->GetPrimitiveCorElementType();
-
-                    // Get a properly widened type
-                    if (!RuntimeHelpers.CanPrimitiveWiden(srcType, targetType))
-                        throw new ArgumentException(SR.Arg_PrimWiden);
-
-                    if (srcType == targetType)
-                    {
-                        // Primitive types are always tightly packed in array, using ComponentSize is sufficient.
-                        SpanHelpers.Memmove(ref offsetDataRef, ref value.GetRawData(), pMethodTable->ComponentSize);
                     }
                     else
                     {
-                        InvokeUtils.PrimitiveWiden(ref value.GetRawData(), ref offsetDataRef, srcType, targetType);
+                        Unsafe.Add(ref Unsafe.As<byte, object?>(ref arrayDataRef), (nuint)flattenedIndex) = null;
+                    }
+                }
+                else if (!pElementMethodTable->IsValueType)
+                {
+                    if (pElementMethodTable != TypeHandle.TypeHandleOf<object>().AsMethodTable() //  Everything is compatible with Object
+                        && CastHelpers.IsInstanceOfAny(pElementMethodTable, value) == null)
+                        throw new InvalidCastException(SR.InvalidCast_StoreArrayElement);
+
+                    Unsafe.Add(ref Unsafe.As<byte, object?>(ref arrayDataRef), (nuint)flattenedIndex) = value;
+                }
+                else
+                {
+                    // value class or primitive type
+
+                    ref byte offsetDataRef = ref Unsafe.Add(ref arrayDataRef, flattenedIndex * pMethodTable->ComponentSize);
+                    if (CastHelpers.IsInstanceOfAny(pElementMethodTable, value) != null)
+                    {
+                        if (pElementMethodTable->IsNullable)
+                        {
+                            CastHelpers.Unbox_Nullable(ref offsetDataRef, pElementMethodTable, value);
+                        }
+                        else
+                        {
+                            if (pElementMethodTable->ContainsGCPointers)
+                            {
+                                nuint elementSize = pElementMethodTable->GetNumInstanceFieldBytesIfContainsGCPointers();
+                                Buffer.BulkMoveWithWriteBarrier(ref offsetDataRef, ref value.GetRawData(), elementSize);
+                            }
+                            else
+                            {
+                                nuint elementSize = pElementMethodTable->GetNumInstanceFieldBytes();
+                                SpanHelpers.Memmove(ref offsetDataRef, ref value.GetRawData(), elementSize);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        // Allow enum -> primitive conversion, disallow primitive -> enum conversion
+                        MethodTable* pValueMethodTable = RuntimeHelpers.GetMethodTable(value);
+
+                        // Array.SetValue() does *not* permit conversion from a primitive to an Enum.
+                        if (!pValueMethodTable->IsPrimitive || !pElementMethodTable->IsTruePrimitive)
+                            throw new InvalidCastException(SR.InvalidCast_StoreArrayElement);
+
+                        CorElementType srcType = pValueMethodTable->GetPrimitiveCorElementType();
+                        CorElementType targetType = pElementMethodTable->GetPrimitiveCorElementType();
+
+                        // Get a properly widened type
+                        if (!RuntimeHelpers.CanPrimitiveWiden(srcType, targetType))
+                            throw new ArgumentException(SR.Arg_PrimWiden);
+
+                        if (srcType == targetType)
+                        {
+                            // Primitive types are always tightly packed in array, using ComponentSize is sufficient.
+                            SpanHelpers.Memmove(ref offsetDataRef, ref value.GetRawData(), pMethodTable->ComponentSize);
+                        }
+                        else
+                        {
+                            InvokeUtils.PrimitiveWiden(ref value.GetRawData(), ref offsetDataRef, srcType, targetType);
+                        }
                     }
                 }
             }
@@ -304,63 +368,112 @@ namespace System
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal extern CorElementType GetCorElementTypeOfElementType();
+        internal extern unsafe CorElementType GetCorElementTypeOfElementType();
 
-        private unsafe MethodTable* ElementMethodTable => RuntimeHelpers.GetMethodTable(this)->GetArrayElementTypeHandle().AsMethodTable();
-
-        private unsafe bool IsValueOfElementType(object value)
+        private unsafe MethodTable* ElementMethodTable
         {
-            MethodTable* thisMT = RuntimeHelpers.GetMethodTable(this);
-            return (IntPtr)thisMT->ElementType == (IntPtr)RuntimeHelpers.GetMethodTable(value);
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return RuntimeHelpers.GetMethodTable(this)->GetArrayElementTypeHandle().AsMethodTable();
+                }
+            }
+        }
+
+        private bool IsValueOfElementType(object value)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                MethodTable* thisMT = RuntimeHelpers.GetMethodTable(this);
+                return (IntPtr)thisMT->ElementType == (IntPtr)RuntimeHelpers.GetMethodTable(value);
+            }
         }
 
         // if this is an array of value classes and that value class has a default constructor
         // then this calls this default constructor on every element in the value class array.
         // otherwise this is a no-op.  Generally this method is called automatically by the compiler
-        public unsafe void Initialize()
+        public void Initialize()
         {
-            MethodTable* pArrayMT = RuntimeHelpers.GetMethodTable(this);
-            TypeHandle thElem = pArrayMT->GetArrayElementTypeHandle();
-            if (thElem.IsTypeDesc)
-            {
-                return;
-            }
+            MethodTable* pArrayMT;
 
-            MethodTable* pElemMT = thElem.AsMethodTable();
-            if (!pElemMT->HasDefaultConstructor || !pElemMT->IsValueType)
+            MethodTable* pElemMT;
+            // SAFETY: To be audited
+            unsafe
             {
-                return;
+                pArrayMT = RuntimeHelpers.GetMethodTable(this);
+                TypeHandle thElem = pArrayMT->GetArrayElementTypeHandle();
+                if (thElem.IsTypeDesc)
+                {
+                    return;
+                }
+                pElemMT = thElem.AsMethodTable();
+            }
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!pElemMT->HasDefaultConstructor || !pElemMT->IsValueType)
+                {
+                    return;
+                }
             }
 
             RuntimeType arrayType = (RuntimeType)GetType();
 
             ArrayInitializeCache cache = arrayType.GetOrCreateCacheEntry<ArrayInitializeCache>();
 
-            delegate*<ref byte, void> constructorFtn = cache.ConstructorEntrypoint;
+            delegate*<ref byte, void> constructorFtn;
+            // SAFETY: To be audited
+            unsafe
+            {
+                constructorFtn = cache.ConstructorEntrypoint;
+            }
             ref byte arrayRef = ref MemoryMarshal.GetArrayDataReference(this);
-            nuint elementSize = pArrayMT->ComponentSize;
+            nuint elementSize;
+            // SAFETY: To be audited
+            unsafe
+            {
+                elementSize = pArrayMT->ComponentSize;
+            }
 
             for (nuint i = 0; i < NativeLength; i++)
             {
-                constructorFtn(ref arrayRef);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    constructorFtn(ref arrayRef);
+                }
                 arrayRef = ref Unsafe.Add(ref arrayRef, elementSize);
             }
         }
 
-        internal sealed unsafe partial class ArrayInitializeCache : RuntimeType.IGenericCacheEntry<ArrayInitializeCache>
+        internal sealed partial class ArrayInitializeCache : RuntimeType.IGenericCacheEntry<ArrayInitializeCache>
         {
-            internal readonly delegate*<ref byte, void> ConstructorEntrypoint;
+            internal readonly unsafe delegate*<ref byte, void> ConstructorEntrypoint;
 
             [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
             [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Array_GetElementConstructorEntrypoint")]
-            private static partial delegate*<ref byte, void> GetElementConstructorEntrypoint(QCallTypeHandle arrayType);
+            private static unsafe partial delegate*<ref byte, void> GetElementConstructorEntrypoint(QCallTypeHandle arrayType);
 
-            private ArrayInitializeCache(delegate*<ref byte, void> constructorEntrypoint)
+            private unsafe ArrayInitializeCache(delegate*<ref byte, void> constructorEntrypoint)
             {
-                ConstructorEntrypoint = constructorEntrypoint;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ConstructorEntrypoint = constructorEntrypoint;
+                }
             }
 
-            public static ArrayInitializeCache Create(RuntimeType arrayType) => new(GetElementConstructorEntrypoint(new QCallTypeHandle(ref arrayType)));
+            public static ArrayInitializeCache Create(RuntimeType arrayType)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new(GetElementConstructorEntrypoint(new QCallTypeHandle(ref arrayType)));
+                }
+            }
             public void InitializeCompositeCache(RuntimeType.CompositeCacheEntry compositeEntry) => compositeEntry._arrayInitializeCache = this;
             public static ref ArrayInitializeCache? GetStorageRef(RuntimeType.CompositeCacheEntry compositeEntry) => ref compositeEntry._arrayInitializeCache;
         }

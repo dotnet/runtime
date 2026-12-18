@@ -539,7 +539,7 @@ namespace System
         /// <param name="value">The character to compare to the character at the end of this instance.</param>
         /// <param name="comparisonType">One of the enumeration values that specifies the rules to use in the comparison.</param>
         /// <returns><see langword="true"/> if <paramref name="value"/> matches the end of this instance; otherwise, <see langword="false"/>.</returns>
-        public unsafe bool EndsWith(Rune value, StringComparison comparisonType)
+        public bool EndsWith(Rune value, StringComparison comparisonType)
         {
             // Convert value to span
             ReadOnlySpan<char> valueChars = value.AsSpan(stackalloc char[Rune.MaxUtf16CharsPerRune]);
@@ -765,11 +765,15 @@ namespace System
         // restructure the comparison so that for odd-length spans, we simulate the null terminator and include
         // it in the hash computation exactly as does str.GetNonRandomizedHashCode().
 
-        internal unsafe int GetNonRandomizedHashCode()
+        internal int GetNonRandomizedHashCode()
         {
             fixed (char* src = &_firstChar)
             {
-                Debug.Assert(src[Length] == '\0', "src[Length] == '\\0'");
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(src[Length] == '\0', "src[Length] == '\\0'");
+                }
                 Debug.Assert(((int)src) % 4 == 0, "Managed string should start at 4 bytes boundary");
 
                 uint hash1 = (5381 << 16) + 5381;
@@ -781,21 +785,29 @@ namespace System
                 while (length > 2)
                 {
                     length -= 4;
-                    hash1 = (BitOperations.RotateLeft(hash1, 5) + hash1) ^ ptr[0];
-                    hash2 = (BitOperations.RotateLeft(hash2, 5) + hash2) ^ ptr[1];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        hash1 = (BitOperations.RotateLeft(hash1, 5) + hash1) ^ ptr[0];
+                        hash2 = (BitOperations.RotateLeft(hash2, 5) + hash2) ^ ptr[1];
+                    }
                     ptr += 2;
                 }
 
                 if (length > 0)
                 {
-                    hash2 = (BitOperations.RotateLeft(hash2, 5) + hash2) ^ ptr[0];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        hash2 = (BitOperations.RotateLeft(hash2, 5) + hash2) ^ ptr[0];
+                    }
                 }
 
                 return (int)(hash1 + (hash2 * 1566083941));
             }
         }
 
-        internal static unsafe int GetNonRandomizedHashCode(ReadOnlySpan<char> span)
+        internal static int GetNonRandomizedHashCode(ReadOnlySpan<char> span)
         {
             uint hash1 = (5381 << 16) + 5381;
             uint hash2 = hash1;
@@ -812,16 +824,25 @@ namespace System
                         do
                         {
                             length -= 4;
-                            hash1 = BitOperations.RotateLeft(hash1, 5) + hash1 ^ Unsafe.ReadUnaligned<uint>(ptr);
-                            hash2 = BitOperations.RotateLeft(hash2, 5) + hash2 ^ Unsafe.ReadUnaligned<uint>(ptr + 1);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                hash1 = BitOperations.RotateLeft(hash1, 5) + hash1 ^ Unsafe.ReadUnaligned<uint>(ptr);
+                                hash2 = BitOperations.RotateLeft(hash2, 5) + hash2 ^ Unsafe.ReadUnaligned<uint>(ptr + 1);
+                            }
                             ptr += 2;
                         }
                         while (length >= 4);
                         goto LengthSwitch;
 
                     case 3:
-                        hash1 = BitOperations.RotateLeft(hash1, 5) + hash1 ^ Unsafe.ReadUnaligned<uint>(ptr);
-                        uint p1 = *(char*)(ptr + 1);
+                        uint p1;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            hash1 = BitOperations.RotateLeft(hash1, 5) + hash1 ^ Unsafe.ReadUnaligned<uint>(ptr);
+                            p1 = *(char*)(ptr + 1);
+                        }
                         if (!BitConverter.IsLittleEndian)
                         {
                             p1 <<= 16;
@@ -831,11 +852,20 @@ namespace System
                         break;
 
                     case 2:
-                        hash2 = BitOperations.RotateLeft(hash2, 5) + hash2 ^ Unsafe.ReadUnaligned<uint>(ptr);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            hash2 = BitOperations.RotateLeft(hash2, 5) + hash2 ^ Unsafe.ReadUnaligned<uint>(ptr);
+                        }
                         break;
 
                     case 1:
-                        uint p0 = *(char*)ptr;
+                        uint p0;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            p0 = *(char*)ptr;
+                        }
                         if (!BitConverter.IsLittleEndian)
                         {
                             p0 <<= 16;
@@ -858,7 +888,7 @@ namespace System
         // for both for big-endian and for little-endian.
         private const uint NormalizeToLowercase = 0x0020_0020u;
 
-        internal unsafe int GetNonRandomizedHashCodeOrdinalIgnoreCase()
+        internal int GetNonRandomizedHashCodeOrdinalIgnoreCase()
         {
             uint hash1 = (5381 << 16) + 5381;
             uint hash2 = hash1;
@@ -866,15 +896,25 @@ namespace System
             int length = Length;
             fixed (char* src = &_firstChar)
             {
-                Debug.Assert(src[Length] == '\0', "src[this.Length] == '\\0'");
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(src[Length] == '\0', "src[this.Length] == '\\0'");
+                }
                 Debug.Assert(((int) src) % 4 == 0, "Managed string should start at 4 bytes boundary");
 
                 uint* ptr = (uint*) src;
 
                 while (length > 2)
                 {
-                    uint p0 = ptr[0];
-                    uint p1 = ptr[1];
+                    uint p0;
+                    uint p1;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        p0 = ptr[0];
+                        p1 = ptr[1];
+                    }
                     if (!Utf16Utility.AllCharsInUInt32AreAscii(p0 | p1))
                     {
                         goto NotAscii;
@@ -888,7 +928,12 @@ namespace System
 
                 if (length > 0)
                 {
-                    uint p0 = ptr[0];
+                    uint p0;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        p0 = ptr[0];
+                    }
                     if (!Utf16Utility.AllCharsInUInt32AreAscii(p0))
                     {
                         goto NotAscii;
@@ -904,7 +949,7 @@ namespace System
             return GetNonRandomizedHashCodeOrdinalIgnoreCaseSlow(hash1, hash2, this.AsSpan(Length - length));
         }
 
-        internal static unsafe int GetNonRandomizedHashCodeOrdinalIgnoreCase(ReadOnlySpan<char> span)
+        internal static int GetNonRandomizedHashCodeOrdinalIgnoreCase(ReadOnlySpan<char> span)
         {
             uint hash1 = (5381 << 16) + 5381;
             uint hash2 = hash1;
@@ -922,8 +967,12 @@ namespace System
                     default:
                         do
                         {
-                            p0 = Unsafe.ReadUnaligned<uint>(ptr);
-                            p1 = Unsafe.ReadUnaligned<uint>(ptr + 1);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                p0 = Unsafe.ReadUnaligned<uint>(ptr);
+                                p1 = Unsafe.ReadUnaligned<uint>(ptr + 1);
+                            }
                             if (!Utf16Utility.AllCharsInUInt32AreAscii(p0 | p1))
                             {
                                 goto NotAscii;
@@ -938,8 +987,12 @@ namespace System
                         goto LengthSwitch;
 
                     case 3:
-                        p0 = Unsafe.ReadUnaligned<uint>(ptr);
-                        p1 = *(char*)(ptr + 1);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            p0 = Unsafe.ReadUnaligned<uint>(ptr);
+                            p1 = *(char*)(ptr + 1);
+                        }
                         if (!BitConverter.IsLittleEndian)
                         {
                             p1 <<= 16;
@@ -955,7 +1008,11 @@ namespace System
                         break;
 
                     case 2:
-                        p0 = Unsafe.ReadUnaligned<uint>(ptr);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            p0 = Unsafe.ReadUnaligned<uint>(ptr);
+                        }
                         if (!Utf16Utility.AllCharsInUInt32AreAscii(p0))
                         {
                             goto NotAscii;
@@ -965,7 +1022,11 @@ namespace System
                         break;
 
                     case 1:
-                        p0 = *(char*)ptr;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            p0 = *(char*)ptr;
+                        }
                         if (!BitConverter.IsLittleEndian)
                         {
                             p0 <<= 16;
@@ -990,7 +1051,7 @@ namespace System
             return GetNonRandomizedHashCodeOrdinalIgnoreCaseSlow(hash1, hash2, span.Slice(span.Length - length));
         }
 
-        private static unsafe int GetNonRandomizedHashCodeOrdinalIgnoreCaseSlow(uint hash1, uint hash2, ReadOnlySpan<char> str)
+        private static int GetNonRandomizedHashCodeOrdinalIgnoreCaseSlow(uint hash1, uint hash2, ReadOnlySpan<char> str)
         {
             int length = str.Length;
 
@@ -1013,14 +1074,22 @@ namespace System
                 while (length > 2)
                 {
                     length -= 4;
-                    hash1 = (BitOperations.RotateLeft(hash1, 5) + hash1) ^ (ptr[0] | NormalizeToLowercase);
-                    hash2 = (BitOperations.RotateLeft(hash2, 5) + hash2) ^ (ptr[1] | NormalizeToLowercase);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        hash1 = (BitOperations.RotateLeft(hash1, 5) + hash1) ^ (ptr[0] | NormalizeToLowercase);
+                        hash2 = (BitOperations.RotateLeft(hash2, 5) + hash2) ^ (ptr[1] | NormalizeToLowercase);
+                    }
                     ptr += 2;
                 }
 
                 if (length > 0)
                 {
-                    hash2 = (BitOperations.RotateLeft(hash2, 5) + hash2) ^ (ptr[0] | NormalizeToLowercase);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        hash2 = (BitOperations.RotateLeft(hash2, 5) + hash2) ^ (ptr[0] | NormalizeToLowercase);
+                    }
                 }
             }
 
@@ -1157,7 +1226,7 @@ namespace System
         /// <param name="value">The rune to compare.</param>
         /// <param name="comparisonType">One of the enumeration values that determines how this string and <paramref name="value"/> are compared.</param>
         /// <returns><see langword="true"/> if value matches the beginning of this string; otherwise, <see langword="false"/>.</returns>
-        public unsafe bool StartsWith(Rune value, StringComparison comparisonType)
+        public bool StartsWith(Rune value, StringComparison comparisonType)
         {
             // Convert value to span
             ReadOnlySpan<char> valueChars = value.AsSpan(stackalloc char[Rune.MaxUtf16CharsPerRune]);

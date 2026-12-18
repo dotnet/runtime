@@ -153,7 +153,7 @@ namespace System.Diagnostics.Tracing
         public static TraceLoggingTypeInfo UIntPtr() => s_uintptr ??= new ScalarArrayTypeInfo(typeof(UIntPtr[]), Statics.UIntPtrType, System.IntPtr.Size);
         public static TraceLoggingTypeInfo Single() => s_single ??= new ScalarArrayTypeInfo(typeof(float[]), TraceLoggingDataType.Float, sizeof(float));
         public static TraceLoggingTypeInfo Double() => s_double ??= new ScalarArrayTypeInfo(typeof(double[]), TraceLoggingDataType.Double, sizeof(double));
-        public static unsafe TraceLoggingTypeInfo Guid() => s_guid ??= new ScalarArrayTypeInfo(typeof(Guid[]), TraceLoggingDataType.Guid, sizeof(Guid));
+        public static TraceLoggingTypeInfo Guid() => s_guid ??= new ScalarArrayTypeInfo(typeof(Guid[]), TraceLoggingDataType.Guid, sizeof(Guid));
     }
 
     /// <summary>
@@ -247,7 +247,12 @@ namespace System.Diagnostics.Tracing
 
         public override void WriteData(PropertyValue value)
         {
-            DateTimeOffset dateTimeOffset = value.ScalarValue.AsDateTimeOffset;
+            DateTimeOffset dateTimeOffset;
+            // SAFETY: To be audited
+            unsafe
+            {
+                dateTimeOffset = value.ScalarValue.AsDateTimeOffset;
+            }
             long ticks = dateTimeOffset.Ticks;
             TraceLoggingDataCollector.AddScalar(ticks < 504911232000000000 ? 0 : ticks - 504911232000000000);
             TraceLoggingDataCollector.AddScalar(dateTimeOffset.Offset.Ticks);
@@ -300,7 +305,11 @@ namespace System.Diagnostics.Tracing
 
         public override void WriteData(PropertyValue value)
         {
-            TraceLoggingDataCollector.AddScalar((double)value.ScalarValue.AsDecimal);
+            // SAFETY: To be audited
+            unsafe
+            {
+                TraceLoggingDataCollector.AddScalar((double)value.ScalarValue.AsDecimal);
+            }
         }
     }
 

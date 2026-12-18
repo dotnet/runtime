@@ -12,6 +12,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, EntryPoint = "GetModuleFileNameW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial uint GetModuleFileName(IntPtr hModule, ref char lpFilename, uint nSize);
+        internal static unsafe partial uint GetModuleFileName(IntPtr hModule, ref char lpFilename, uint nSize);
     }
 }

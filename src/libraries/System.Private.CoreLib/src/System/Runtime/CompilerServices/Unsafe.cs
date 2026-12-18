@@ -14,7 +14,7 @@ namespace System.Runtime.CompilerServices
     /// <summary>
     /// Contains generic, low-level functionality for manipulating pointers.
     /// </summary>
-    public static unsafe partial class Unsafe
+    public static partial class Unsafe
     {
         /// <summary>
         /// Returns a pointer to the given by-ref parameter.
@@ -274,7 +274,7 @@ namespace System.Runtime.CompilerServices
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void Copy<T>(void* destination, ref readonly T source)
+        public static unsafe void Copy<T>(void* destination, ref readonly T source)
             where T : allows ref struct
         {
             throw new PlatformNotSupportedException();
@@ -294,7 +294,7 @@ namespace System.Runtime.CompilerServices
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void Copy<T>(ref T destination, void* source)
+        public static unsafe void Copy<T>(ref T destination, void* source)
             where T : allows ref struct
         {
             throw new PlatformNotSupportedException();
@@ -314,7 +314,7 @@ namespace System.Runtime.CompilerServices
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void CopyBlock(void* destination, void* source, uint byteCount)
+        public static unsafe void CopyBlock(void* destination, void* source, uint byteCount)
         {
             throw new PlatformNotSupportedException();
 
@@ -352,7 +352,7 @@ namespace System.Runtime.CompilerServices
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void CopyBlockUnaligned(void* destination, void* source, uint byteCount)
+        public static unsafe void CopyBlockUnaligned(void* destination, void* source, uint byteCount)
         {
             throw new PlatformNotSupportedException();
 
@@ -470,7 +470,7 @@ namespace System.Runtime.CompilerServices
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void InitBlock(void* startAddress, byte value, uint byteCount)
+        public static unsafe void InitBlock(void* startAddress, byte value, uint byteCount)
         {
             throw new PlatformNotSupportedException();
 
@@ -509,7 +509,7 @@ namespace System.Runtime.CompilerServices
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void InitBlockUnaligned(void* startAddress, byte value, uint byteCount)
+        public static unsafe void InitBlockUnaligned(void* startAddress, byte value, uint byteCount)
         {
             throw new PlatformNotSupportedException();
 
@@ -555,14 +555,18 @@ namespace System.Runtime.CompilerServices
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static T ReadUnaligned<T>(void* source)
+        public static unsafe T ReadUnaligned<T>(void* source)
             where T : allows ref struct
         {
 #if CORECLR
             typeof(T).ToString(); // Type token used by the actual method body
             throw new PlatformNotSupportedException();
 #else
-            return *(T*)source;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return *(T*)source;
+            }
 #endif
 
             // ldarg.0
@@ -604,14 +608,18 @@ namespace System.Runtime.CompilerServices
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void WriteUnaligned<T>(void* destination, T value)
+        public static unsafe void WriteUnaligned<T>(void* destination, T value)
             where T : allows ref struct
         {
 #if CORECLR
             typeof(T).ToString(); // Type token used by the actual method body
             throw new PlatformNotSupportedException();
 #else
-            *(T*)destination = value;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *(T*)destination = value;
+            }
 #endif
 
             // ldarg .0
@@ -674,10 +682,14 @@ namespace System.Runtime.CompilerServices
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static T Read<T>(void* source)
+        public static unsafe T Read<T>(void* source)
             where T : allows ref struct
         {
-            return *(T*)source;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return *(T*)source;
+            }
         }
 
         /// <summary>
@@ -687,10 +699,14 @@ namespace System.Runtime.CompilerServices
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void Write<T>(void* destination, T value)
+        public static unsafe void Write<T>(void* destination, T value)
             where T : allows ref struct
         {
-            *(T*)destination = value;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *(T*)destination = value;
+            }
         }
 
         /// <summary>
@@ -700,10 +716,14 @@ namespace System.Runtime.CompilerServices
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static ref T AsRef<T>(void* source)
+        public static unsafe ref T AsRef<T>(void* source)
             where T : allows ref struct
         {
-            return ref *(T*)source;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ref *(T*)source;
+            }
         }
 
         /// <summary>
@@ -754,7 +774,11 @@ namespace System.Runtime.CompilerServices
         public static ref T NullRef<T>()
             where T : allows ref struct
         {
-            return ref AsRef<T>(null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ref AsRef<T>(null);
+            }
 
             // ldc.i4.0
             // conv.u

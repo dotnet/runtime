@@ -11,14 +11,14 @@ namespace System.Runtime.InteropServices.Marshalling
     /// </summary>
     [CLSCompliant(false)]
     [CustomMarshaller(typeof(string), MarshalMode.Default, typeof(Utf16StringMarshaller))]
-    public static unsafe class Utf16StringMarshaller
+    public static class Utf16StringMarshaller
     {
         /// <summary>
         /// Converts a string to an unmanaged version.
         /// </summary>
         /// <param name="managed">The managed string to convert.</param>
         /// <returns>An unmanaged string.</returns>
-        public static ushort* ConvertToUnmanaged(string? managed)
+        public static unsafe ushort* ConvertToUnmanaged(string? managed)
             => (ushort*)Marshal.StringToCoTaskMemUni(managed);
 
         /// <summary>
@@ -26,14 +26,14 @@ namespace System.Runtime.InteropServices.Marshalling
         /// </summary>
         /// <param name="unmanaged">The unmanaged string to convert.</param>
         /// <returns>A managed string.</returns>
-        public static string? ConvertToManaged(ushort* unmanaged)
+        public static unsafe string? ConvertToManaged(ushort* unmanaged)
             => Marshal.PtrToStringUni((IntPtr)unmanaged);
 
         /// <summary>
         /// Frees the memory for the unmanaged string.
         /// </summary>
         /// <param name="unmanaged">The memory allocated for the unmanaged string.</param>
-        public static void Free(ushort* unmanaged)
+        public static unsafe void Free(ushort* unmanaged)
             => Marshal.FreeCoTaskMem((IntPtr)unmanaged);
 
         /// <summary>
@@ -42,6 +42,12 @@ namespace System.Runtime.InteropServices.Marshalling
         /// <param name="str">The string to get a reference for.</param>
         /// <returns>A pinnable reference.</returns>
         public static ref readonly char GetPinnableReference(string? str)
-            => ref str is null ? ref *(char*)0 : ref str.GetPinnableReference();
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ref str is null ? ref *(char*)0 : ref str.GetPinnableReference();
+            }
+        }
     }
 }

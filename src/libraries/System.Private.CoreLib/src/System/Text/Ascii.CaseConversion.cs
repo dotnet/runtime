@@ -155,7 +155,7 @@ namespace System.Text
         public static OperationStatus ToUpperInPlace(Span<char> value, out int charsWritten)
             => ChangeCase<ushort, ToUpperConversion>(MemoryMarshal.Cast<char, ushort>(value), out charsWritten);
 
-        private static unsafe OperationStatus ChangeCase<TFrom, TTo, TCasing>(ReadOnlySpan<TFrom> source, Span<TTo> destination, out int destinationElementsWritten)
+        private static OperationStatus ChangeCase<TFrom, TTo, TCasing>(ReadOnlySpan<TFrom> source, Span<TTo> destination, out int destinationElementsWritten)
             where TFrom : unmanaged, IBinaryInteger<TFrom>
             where TTo : unmanaged, IBinaryInteger<TTo>
             where TCasing : struct
@@ -182,7 +182,12 @@ namespace System.Text
             fixed (TFrom* pSource = &MemoryMarshal.GetReference(source))
             fixed (TTo* pDestination = &MemoryMarshal.GetReference(destination))
             {
-                nuint numElementsActuallyConverted = ChangeCase<TFrom, TTo, TCasing>(pSource, pDestination, numElementsToConvert);
+                nuint numElementsActuallyConverted;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    numElementsActuallyConverted = ChangeCase<TFrom, TTo, TCasing>(pSource, pDestination, numElementsToConvert);
+                }
                 Debug.Assert(numElementsActuallyConverted <= numElementsToConvert);
 
                 destinationElementsWritten = (int)numElementsActuallyConverted;
@@ -190,13 +195,18 @@ namespace System.Text
             }
         }
 
-        private static unsafe OperationStatus ChangeCase<T, TCasing>(Span<T> buffer, out int elementsWritten)
+        private static OperationStatus ChangeCase<T, TCasing>(Span<T> buffer, out int elementsWritten)
             where T : unmanaged, IBinaryInteger<T>
             where TCasing : struct
         {
             fixed (T* pBuffer = &MemoryMarshal.GetReference(buffer))
             {
-                nuint numElementsActuallyConverted = ChangeCase<T, T, TCasing>(pBuffer, pBuffer, (nuint)buffer.Length);
+                nuint numElementsActuallyConverted;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    numElementsActuallyConverted = ChangeCase<T, T, TCasing>(pBuffer, pBuffer, (nuint)buffer.Length);
+                }
                 Debug.Assert(numElementsActuallyConverted <= (nuint)buffer.Length);
 
                 elementsWritten = (int)numElementsActuallyConverted;
@@ -238,7 +248,12 @@ namespace System.Text
             {
                 // Unaligned read and check for non-ASCII data.
 
-                Vector128<TFrom> srcVector = Vector128.LoadUnsafe(ref *pSrc);
+                Vector128<TFrom> srcVector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    srcVector = Vector128.LoadUnsafe(ref *pSrc);
+                }
                 if (VectorContainsNonAsciiChar(srcVector))
                 {
                     goto Drain64;
@@ -258,7 +273,11 @@ namespace System.Text
 
                 // Now write to the destination.
 
-                ChangeWidthAndWriteTo(srcVector, pDest, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ChangeWidthAndWriteTo(srcVector, pDest, 0);
+                }
 
                 // Now that the first conversion is out of the way, calculate how
                 // many elements we should skip in order to have future writes be
@@ -266,7 +285,11 @@ namespace System.Text
 
                 uint expectedWriteAlignment = numInputElementsToConsumeEachVectorizedLoopIteration * (uint)sizeof(TTo); // JIT turns this into a const
                 i = numInputElementsToConsumeEachVectorizedLoopIteration - ((uint)pDest % expectedWriteAlignment) / (uint)sizeof(TTo);
-                Debug.Assert((nuint)(&pDest[i]) % expectedWriteAlignment == 0, "Destination buffer wasn't properly aligned!");
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert((nuint)(&pDest[i]) % expectedWriteAlignment == 0, "Destination buffer wasn't properly aligned!");
+                }
 
                 // Future iterations of this loop will be aligned,
                 // except for the last iteration.
@@ -291,7 +314,11 @@ namespace System.Text
 
                     // Unaligned read & check for non-ASCII data.
 
-                    srcVector = Vector128.LoadUnsafe(ref *pSrc, i);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        srcVector = Vector128.LoadUnsafe(ref *pSrc, i);
+                    }
                     if (VectorContainsNonAsciiChar(srcVector))
                     {
                         goto Drain64;
@@ -305,7 +332,11 @@ namespace System.Text
                     // Now write to the destination.
                     // We expect this write to be aligned except for the last run through the loop.
 
-                    ChangeWidthAndWriteTo(srcVector, pDest, i);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ChangeWidthAndWriteTo(srcVector, pDest, i);
+                    }
                     i += numInputElementsToConsumeEachVectorizedLoopIteration;
                 }
             }
@@ -316,7 +347,12 @@ namespace System.Text
 
             if (IntPtr.Size >= 8 && (elementCount - i) >= (nuint)(8 / sizeof(TFrom)))
             {
-                ulong nextBlockAsUInt64 = Unsafe.ReadUnaligned<ulong>(&pSrc[i]);
+                ulong nextBlockAsUInt64;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    nextBlockAsUInt64 = Unsafe.ReadUnaligned<ulong>(&pSrc[i]);
+                }
                 if (sourceIsAscii)
                 {
                     if (!Utf8Utility.AllBytesInUInt64AreAscii(nextBlockAsUInt64))
@@ -340,7 +376,11 @@ namespace System.Text
 
                 if (conversionIsWidthPreserving)
                 {
-                    Unsafe.WriteUnaligned(&pDest[i], nextBlockAsUInt64);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Unsafe.WriteUnaligned(&pDest[i], nextBlockAsUInt64);
+                    }
                 }
                 else
                 {
@@ -349,13 +389,21 @@ namespace System.Text
                     Vector128<ulong> blockAsVectorOfUInt64 = Vector128.CreateScalarUnsafe(nextBlockAsUInt64);
                     if (conversionIsWidening)
                     {
-                        Vector128.StoreUnsafe(Vector128.WidenLower(blockAsVectorOfUInt64.AsByte()), ref *(ushort*)pDest, i);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Vector128.StoreUnsafe(Vector128.WidenLower(blockAsVectorOfUInt64.AsByte()), ref *(ushort*)pDest, i);
+                        }
                     }
                     else
                     {
                         Vector128<ushort> blockAsVectorOfUInt16 = blockAsVectorOfUInt64.AsUInt16();
                         Vector128<uint> narrowedBlock = Vector128.Narrow(blockAsVectorOfUInt16, blockAsVectorOfUInt16).AsUInt32();
-                        Unsafe.WriteUnaligned(&pDest[i], narrowedBlock.ToScalar());
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Unsafe.WriteUnaligned(&pDest[i], narrowedBlock.ToScalar());
+                        }
                     }
                 }
 
@@ -375,7 +423,12 @@ namespace System.Text
 
             if ((elementCount - i) >= (nuint)(4 / sizeof(TFrom)))
             {
-                uint nextBlockAsUInt32 = Unsafe.ReadUnaligned<uint>(&pSrc[i]);
+                uint nextBlockAsUInt32;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    nextBlockAsUInt32 = Unsafe.ReadUnaligned<uint>(&pSrc[i]);
+                }
                 if (sourceIsAscii)
                 {
                     if (!Utf8Utility.AllBytesInUInt32AreAscii(nextBlockAsUInt32))
@@ -399,7 +452,11 @@ namespace System.Text
 
                 if (conversionIsWidthPreserving)
                 {
-                    Unsafe.WriteUnaligned(&pDest[i], nextBlockAsUInt32);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Unsafe.WriteUnaligned(&pDest[i], nextBlockAsUInt32);
+                    }
                 }
                 else
                 {
@@ -409,13 +466,21 @@ namespace System.Text
                     if (conversionIsWidening)
                     {
                         Vector128<ulong> widenedBlock = Vector128.WidenLower(blockAsVectorOfUInt32.AsByte()).AsUInt64();
-                        Unsafe.WriteUnaligned(&pDest[i], widenedBlock.ToScalar());
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Unsafe.WriteUnaligned(&pDest[i], widenedBlock.ToScalar());
+                        }
                     }
                     else
                     {
                         Vector128<ushort> blockAsVectorOfUInt16 = blockAsVectorOfUInt32.AsUInt16();
                         Vector128<ushort> narrowedBlock = Vector128.Narrow(blockAsVectorOfUInt16, blockAsVectorOfUInt16).AsUInt16();
-                        Unsafe.WriteUnaligned(&pDest[i], narrowedBlock.ToScalar());
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Unsafe.WriteUnaligned(&pDest[i], narrowedBlock.ToScalar());
+                        }
                     }
                 }
 
@@ -436,7 +501,12 @@ namespace System.Text
 
             for (; i < elementCount; i++)
             {
-                uint element = uint.CreateTruncating(pSrc[i]);
+                uint element;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    element = uint.CreateTruncating(pSrc[i]);
+                }
                 if (!UnicodeUtility.IsAsciiCodePoint(element))
                 {
                     break;
@@ -456,7 +526,11 @@ namespace System.Text
                         element += 0x20u; // uppercase to lowercase
                     }
                 }
-                pDest[i] = TTo.CreateTruncating(element);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pDest[i] = TTo.CreateTruncating(element);
+                }
             }
 
         Return:
@@ -472,7 +546,11 @@ namespace System.Text
             if (sizeof(TFrom) == sizeof(TTo))
             {
                 // no width change needed
-                Vector128.StoreUnsafe(vector.As<TFrom, TTo>(), ref *pDest, elementOffset);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector128.StoreUnsafe(vector.As<TFrom, TTo>(), ref *pDest, elementOffset);
+                }
             }
             else if (sizeof(TFrom) == 1 && sizeof(TTo) == 2)
             {
@@ -480,19 +558,31 @@ namespace System.Text
                 if (Vector256.IsHardwareAccelerated)
                 {
                     Vector256<ushort> wide = Vector256.WidenLower(vector.AsByte().ToVector256Unsafe());
-                    Vector256.StoreUnsafe(wide, ref *(ushort*)pDest, elementOffset);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Vector256.StoreUnsafe(wide, ref *(ushort*)pDest, elementOffset);
+                    }
                 }
                 else
                 {
-                    Vector128.StoreUnsafe(Vector128.WidenLower(vector.AsByte()), ref *(ushort*)pDest, elementOffset);
-                    Vector128.StoreUnsafe(Vector128.WidenUpper(vector.AsByte()), ref *(ushort*)pDest, elementOffset + 8);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Vector128.StoreUnsafe(Vector128.WidenLower(vector.AsByte()), ref *(ushort*)pDest, elementOffset);
+                        Vector128.StoreUnsafe(Vector128.WidenUpper(vector.AsByte()), ref *(ushort*)pDest, elementOffset + 8);
+                    }
                 }
             }
             else if (sizeof(TFrom) == 2 && sizeof(TTo) == 1)
             {
                 // narrowing operation required, we know data is all-ASCII so use extract helper
                 Vector128<byte> narrow = ExtractAsciiVector(vector.AsUInt16(), vector.AsUInt16());
-                narrow.StoreLowerUnsafe(ref *(byte*)pDest, elementOffset);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    narrow.StoreLowerUnsafe(ref *(byte*)pDest, elementOffset);
+                }
             }
             else
             {
@@ -502,7 +592,7 @@ namespace System.Text
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static unsafe Vector128<T> SignedLessThan<T>(Vector128<T> left, Vector128<T> right)
+        private static Vector128<T> SignedLessThan<T>(Vector128<T> left, Vector128<T> right)
             where T : unmanaged
         {
             if (sizeof(T) == 1)

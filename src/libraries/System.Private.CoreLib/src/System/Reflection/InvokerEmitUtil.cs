@@ -12,7 +12,7 @@ namespace System.Reflection
         // If changed, update native stack walking code that also uses this prefix to ignore reflection frames.
         private const string InvokeStubPrefix = "InvokeStub_";
 
-        internal unsafe delegate object? InvokeFunc_RefArgs(object? obj, IntPtr* refArguments);
+        internal delegate object? InvokeFunc_RefArgs(object? obj, IntPtr* refArguments);
         internal delegate object? InvokeFunc_ObjSpanArgs(object? obj, Span<object?> arguments);
         internal delegate object? InvokeFunc_Obj4Args(object? obj, object? arg1, object? arg2, object? arg3, object? arg4);
 

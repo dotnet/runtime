@@ -50,7 +50,7 @@ namespace System.Globalization
 
         internal static bool IsWin32Installed => false;
 
-        internal static unsafe CultureData GetCurrentRegionData() => CultureInfo.CurrentCulture._cultureData;
+        internal static CultureData GetCurrentRegionData() => CultureInfo.CurrentCulture._cultureData;
 
         private static bool ShouldUseUserOverrideNlsData => false;
     }

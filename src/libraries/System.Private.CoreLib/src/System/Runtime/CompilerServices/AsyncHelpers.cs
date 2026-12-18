@@ -27,11 +27,15 @@ namespace System.Runtime.CompilerServices
         [BypassReadyToRun]
         [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.Async)]
         [StackTraceHidden]
-        public static unsafe void AwaitAwaiter<TAwaiter>(TAwaiter awaiter) where TAwaiter : INotifyCompletion
+        public static void AwaitAwaiter<TAwaiter>(TAwaiter awaiter) where TAwaiter : INotifyCompletion
         {
             ref RuntimeAsyncAwaitState state = ref t_runtimeAsyncAwaitState;
             Continuation? sentinelContinuation = state.SentinelContinuation ??= new Continuation();
-            state.StackState->Notifier = awaiter;
+            // SAFETY: To be audited
+            unsafe
+            {
+                state.StackState->Notifier = awaiter;
+            }
             state.CaptureContexts();
             AsyncSuspend(sentinelContinuation);
         }
@@ -39,13 +43,17 @@ namespace System.Runtime.CompilerServices
         [BypassReadyToRun]
         [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.Async)]
         [StackTraceHidden]
-        private static unsafe void AwaitAwaiterInContinuation<TAwaiter>(int offset)
+        private static void AwaitAwaiterInContinuation<TAwaiter>(int offset)
             where TAwaiter : INotifyCompletion
         {
             ref RuntimeAsyncAwaitState state = ref t_runtimeAsyncAwaitState;
             Continuation? sentinelContinuation = state.SentinelContinuation ??= new Continuation();
-            state.StackState->AwaiterContinuation = &AwaiterOnCompletedFromContinuation<TAwaiter>;
-            state.StackState->AwaiterOffset = offset;
+            // SAFETY: To be audited
+            unsafe
+            {
+                state.StackState->AwaiterContinuation = &AwaiterOnCompletedFromContinuation<TAwaiter>;
+                state.StackState->AwaiterOffset = offset;
+            }
             state.CaptureContexts();
             AsyncSuspend(sentinelContinuation);
         }
@@ -71,7 +79,7 @@ namespace System.Runtime.CompilerServices
         [BypassReadyToRun]
         [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.Async)]
         [StackTraceHidden]
-        public static unsafe void UnsafeAwaitAwaiter<TAwaiter>(TAwaiter awaiter) where TAwaiter : ICriticalNotifyCompletion
+        public static void UnsafeAwaitAwaiter<TAwaiter>(TAwaiter awaiter) where TAwaiter : ICriticalNotifyCompletion
         {
             ref RuntimeAsyncAwaitState state = ref t_runtimeAsyncAwaitState;
             Continuation? sentinelContinuation = state.SentinelContinuation ??= new Continuation();
@@ -82,11 +90,19 @@ namespace System.Runtime.CompilerServices
             // for this case.
             if (typeof(TAwaiter) == typeof(YieldAwaitable.YieldAwaiter))
             {
-                state.StackState->CriticalNotifier = RuntimeAsyncYielder.Instance;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    state.StackState->CriticalNotifier = RuntimeAsyncYielder.Instance;
+                }
             }
             else
             {
-                state.StackState->CriticalNotifier = awaiter;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    state.StackState->CriticalNotifier = awaiter;
+                }
             }
 
             state.CaptureContexts();
@@ -96,13 +112,17 @@ namespace System.Runtime.CompilerServices
         [BypassReadyToRun]
         [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.Async)]
         [StackTraceHidden]
-        private static unsafe void UnsafeAwaitAwaiterInContinuation<TAwaiter>(int offset)
+        private static void UnsafeAwaitAwaiterInContinuation<TAwaiter>(int offset)
             where TAwaiter : ICriticalNotifyCompletion
         {
             ref RuntimeAsyncAwaitState state = ref t_runtimeAsyncAwaitState;
             Continuation? sentinelContinuation = state.SentinelContinuation ??= new Continuation();
-            state.StackState->AwaiterContinuation = &UnsafeAwaiterOnCompletedFromContinuation<TAwaiter>;
-            state.StackState->AwaiterOffset = offset;
+            // SAFETY: To be audited
+            unsafe
+            {
+                state.StackState->AwaiterContinuation = &UnsafeAwaiterOnCompletedFromContinuation<TAwaiter>;
+                state.StackState->AwaiterOffset = offset;
+            }
             state.CaptureContexts();
             AsyncSuspend(sentinelContinuation);
         }

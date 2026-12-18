@@ -84,66 +84,78 @@ namespace System.Diagnostics.Tracing
     internal static partial class EventPipeInternal
     {
 #if FEATURE_PERFTRACING
-        private unsafe struct EventPipeProviderConfigurationNative
+        private struct EventPipeProviderConfigurationNative
         {
-            private char* m_pProviderName;
+            private unsafe char* m_pProviderName;
             private ulong m_keywords;
             private uint m_loggingLevel;
-            private char* m_pFilterData;
+            private unsafe char* m_pFilterData;
 
             internal static void MarshalToNative(EventPipeProviderConfiguration managed, ref EventPipeProviderConfigurationNative native)
             {
-                native.m_pProviderName = (char*)Marshal.StringToCoTaskMemUni(managed.ProviderName);
-                native.m_keywords = managed.Keywords;
-                native.m_loggingLevel = managed.LoggingLevel;
-                native.m_pFilterData = (char*)Marshal.StringToCoTaskMemUni(managed.FilterData);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    native.m_pProviderName = (char*)Marshal.StringToCoTaskMemUni(managed.ProviderName);
+                    native.m_keywords = managed.Keywords;
+                    native.m_loggingLevel = managed.LoggingLevel;
+                    native.m_pFilterData = (char*)Marshal.StringToCoTaskMemUni(managed.FilterData);
+                }
             }
 
             internal void Release()
             {
-                if (m_pProviderName != null)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Marshal.FreeCoTaskMem((IntPtr)m_pProviderName);
-                }
-                if (m_pFilterData != null)
-                {
-                    Marshal.FreeCoTaskMem((IntPtr)m_pFilterData);
+                    if (m_pProviderName != null)
+                    {
+                        Marshal.FreeCoTaskMem((IntPtr)m_pProviderName);
+                    }
+                    if (m_pFilterData != null)
+                    {
+                        Marshal.FreeCoTaskMem((IntPtr)m_pFilterData);
+                    }
                 }
             }
         }
 
-        internal static unsafe ulong Enable(
+        internal static ulong Enable(
             string? outputFile,
             EventPipeSerializationFormat format,
             uint circularBufferSizeInMB,
             EventPipeProviderConfiguration[] providers)
         {
-            Span<EventPipeProviderConfigurationNative> providersNative = new Span<EventPipeProviderConfigurationNative>((void*)Marshal.AllocCoTaskMem(sizeof(EventPipeProviderConfigurationNative) * providers.Length), providers.Length);
-            providersNative.Clear();
-
-            try
+            // SAFETY: To be audited
+            unsafe
             {
-                for (int i = 0; i < providers.Length; i++)
-                {
-                    EventPipeProviderConfigurationNative.MarshalToNative(providers[i], ref providersNative[i]);
-                }
+                Span<EventPipeProviderConfigurationNative> providersNative = new Span<EventPipeProviderConfigurationNative>((void*)Marshal.AllocCoTaskMem(sizeof(EventPipeProviderConfigurationNative) * providers.Length), providers.Length);
+                providersNative.Clear();
 
-                fixed (char* outputFilePath = outputFile)
-                fixed (EventPipeProviderConfigurationNative* providersNativePointer = providersNative)
+                try
                 {
-                    return Enable(outputFilePath, format, circularBufferSizeInMB, providersNativePointer, (uint)providersNative.Length);
-                }
-            }
-            finally
-            {
-                for (int i = 0; i < providers.Length; i++)
-                {
-                    providersNative[i].Release();
-                }
+                    for (int i = 0; i < providers.Length; i++)
+                    {
+                        EventPipeProviderConfigurationNative.MarshalToNative(providers[i], ref providersNative[i]);
+                    }
 
-                fixed (EventPipeProviderConfigurationNative* providersNativePointer = providersNative)
+                    fixed (char* outputFilePath = outputFile)
+                    fixed (EventPipeProviderConfigurationNative* providersNativePointer = providersNative)
+                    {
+                        return Enable(outputFilePath, format, circularBufferSizeInMB, providersNativePointer, (uint)providersNative.Length);
+                    }
+                }
+                finally
                 {
-                    Marshal.FreeCoTaskMem((IntPtr)providersNativePointer);
+                    for (int i = 0; i < providers.Length; i++)
+                    {
+                        providersNative[i].Release();
+                    }
+
+                    fixed (EventPipeProviderConfigurationNative* providersNativePointer = providersNative)
+                    {
+                        Marshal.FreeCoTaskMem((IntPtr)providersNativePointer);
+                    }
                 }
             }
         }

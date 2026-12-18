@@ -74,7 +74,12 @@ namespace System.Threading
         {
             if (_DONT_USE_InternalThread != IntPtr.Zero)
             {
-                ThreadState state = (ThreadState)GetThreadState(GetNativeHandle());
+                ThreadState state;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    state = (ThreadState)GetThreadState(GetNativeHandle());
+                }
                 GC.KeepAlive(this);
                 return state;
             }

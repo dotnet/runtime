@@ -11,7 +11,7 @@ using Debug = System.Diagnostics.Debug;
 
 namespace Internal.Runtime
 {
-    internal unsafe class FrozenObjectHeapManager
+    internal class FrozenObjectHeapManager
     {
         public static readonly FrozenObjectHeapManager Instance = new FrozenObjectHeapManager();
 
@@ -22,11 +22,15 @@ namespace Internal.Runtime
 
         public T? TryAllocateObject<T>() where T : class
         {
-            MethodTable* pMT = MethodTable.Of<T>();
-            return Unsafe.As<T>(TryAllocateObject(pMT, pMT->BaseSize));
+            // SAFETY: To be audited
+            unsafe
+            {
+                MethodTable* pMT = MethodTable.Of<T>();
+                return Unsafe.As<T>(TryAllocateObject(pMT, pMT->BaseSize));
+            }
         }
 
-        private object? TryAllocateObject(MethodTable* type, nuint objectSize)
+        private unsafe object? TryAllocateObject(MethodTable* type, nuint objectSize)
         {
             HalfBakedObject* obj = null;
 
@@ -37,10 +41,14 @@ namespace Internal.Runtime
                 // TODO: We should also give up on arrays of doubles on 32-bit platforms.
                 // (we currently never allocate them on frozen segments)
 #if FEATURE_64BIT_ALIGNMENT
-                if (type->RequiresAlign8)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // Align8 objects are not supported yet
-                    return null;
+                    if (type->RequiresAlign8)
+                    {
+                        // Align8 objects are not supported yet
+                        return null;
+                    }
                 }
 #endif
 
@@ -52,7 +60,11 @@ namespace Internal.Runtime
                     return null;
                 }
 
-                obj = m_CurrentSegment == null ? null : m_CurrentSegment.TryAllocateObject(type, objectSize);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    obj = m_CurrentSegment == null ? null : m_CurrentSegment.TryAllocateObject(type, objectSize);
+                }
                 // obj is nullptr if the current segment is full or hasn't been allocated yet
                 if (obj == null)
                 {
@@ -68,7 +80,11 @@ namespace Internal.Runtime
                     m_CurrentSegment = new FrozenObjectSegment(newSegmentSize);
 
                     // Try again
-                    obj = m_CurrentSegment.TryAllocateObject(type, objectSize);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        obj = m_CurrentSegment.TryAllocateObject(type, objectSize);
+                    }
 
                     // This time it's not expected to be null
                     Debug.Assert(obj != null);
@@ -83,11 +99,11 @@ namespace Internal.Runtime
         private class FrozenObjectSegment
         {
             // Start of the allocated memory, the first object starts at "m_pStart + sizeof(ObjHeader)" (its pMT)
-            private byte* m_pStart;
+            private unsafe byte* m_pStart;
 
             // Pointer to the end of the current segment, ready to be used as a pMT for a new object
             // meaning that "m_pCurrent - sizeof(ObjHeader)" is the actual start of the new object (header).
-            public byte* m_pCurrent;
+            public unsafe byte* m_pCurrent;
 
             // Total memory allocated for the current segment
             public nuint m_Size;
@@ -100,24 +116,37 @@ namespace Internal.Runtime
 
                 Debug.Assert(m_Size >= FOH_SEGMENT_DEFAULT_SIZE);
 
-                m_pStart = (byte*)NativeMemory.AllocZeroed(m_Size);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    m_pStart = (byte*)NativeMemory.AllocZeroed(m_Size);
 
-                m_pCurrent = m_pStart + sizeof(ObjHeader);
+                    m_pCurrent = m_pStart + sizeof(ObjHeader);
 
-                m_SegmentHandle = GC.RegisterFrozenSegment(m_pStart, (nuint)m_pCurrent - (nuint)m_pStart, m_Size, m_Size);
+                    m_SegmentHandle = GC.RegisterFrozenSegment(m_pStart, (nuint)m_pCurrent - (nuint)m_pStart, m_Size, m_Size);
+                }
                 if (m_SegmentHandle == IntPtr.Zero)
                 {
-                    NativeMemory.Free(m_pStart);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeMemory.Free(m_pStart);
+                    }
                     throw new OutOfMemoryException();
                 }
             }
 
-            public HalfBakedObject* TryAllocateObject(MethodTable* type, nuint objectSize)
+            public unsafe HalfBakedObject* TryAllocateObject(MethodTable* type, nuint objectSize)
             {
-                Debug.Assert((m_pStart != null) && (m_Size > 0));
-                Debug.Assert(m_pCurrent >= m_pStart + sizeof(ObjHeader));
 
-                nuint spaceUsed = (nuint)(m_pCurrent - m_pStart);
+                nuint spaceUsed;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert((m_pStart != null) && (m_Size > 0));
+                    Debug.Assert(m_pCurrent >= m_pStart + sizeof(ObjHeader));
+                    spaceUsed = (nuint)(m_pCurrent - m_pStart);
+                }
                 nuint spaceLeft = m_Size - spaceUsed;
 
                 Debug.Assert(spaceUsed >= (nuint)sizeof(ObjHeader));
@@ -129,12 +158,17 @@ namespace Internal.Runtime
                     return null;
                 }
 
-                HalfBakedObject* obj = (HalfBakedObject*)m_pCurrent;
-                obj->SetMethodTable(type);
+                HalfBakedObject* obj;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    obj = (HalfBakedObject*)m_pCurrent;
+                    obj->SetMethodTable(type);
 
-                m_pCurrent += objectSize;
+                    m_pCurrent += objectSize;
 
-                GC.UpdateFrozenSegment(m_SegmentHandle, m_pCurrent, m_pStart + m_Size);
+                    GC.UpdateFrozenSegment(m_SegmentHandle, m_pCurrent, m_pStart + m_Size);
+                }
 
                 return obj;
             }
@@ -142,8 +176,15 @@ namespace Internal.Runtime
 
         private struct HalfBakedObject
         {
-            private MethodTable* _methodTable;
-            public void SetMethodTable(MethodTable* methodTable) => _methodTable = methodTable;
+            private unsafe MethodTable* _methodTable;
+            public unsafe void SetMethodTable(MethodTable* methodTable)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _methodTable = methodTable;
+                }
+            }
         }
     }
 }

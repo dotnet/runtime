@@ -8,18 +8,18 @@ namespace System
 {
     internal sealed partial class ComAwareWeakReference
     {
-        internal static unsafe object? ComWeakRefToObject(IntPtr pComWeakRef, object? context)
+        internal static object? ComWeakRefToObject(IntPtr pComWeakRef, object? context)
         {
             return ComWeakRefToComWrappersObject(pComWeakRef, context);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static unsafe bool PossiblyComObject(object target)
+        internal static bool PossiblyComObject(object target)
         {
             return PossiblyComWrappersObject(target);
         }
 
-        internal static unsafe IntPtr ObjectToComWeakRef(object target, out object? context)
+        internal static IntPtr ObjectToComWeakRef(object target, out object? context)
         {
             return ComWrappersObjectToComWeakRef(target, out context);
         }

@@ -103,10 +103,14 @@ namespace System.IO
                 return isUserReadOnly;
             }
 
-            if (_fileCache.Uid == Interop.Sys.GetEUid())
+            // SAFETY: To be audited
+            unsafe
             {
-                // User owns the file.
-                return isUserReadOnly;
+                if (_fileCache.Uid == Interop.Sys.GetEUid())
+                {
+                    // User owns the file.
+                    return isUserReadOnly;
+                }
             }
 
             // System files often have the same permissions for group and other (umask 022).
@@ -250,8 +254,13 @@ namespace System.IO
                 {
                     uint flags = hidden ? _fileCache.UserFlags | (uint)Interop.Sys.UserFlags.UF_HIDDEN :
                                           _fileCache.UserFlags & ~(uint)Interop.Sys.UserFlags.UF_HIDDEN;
-                    int rv = handle is not null ? Interop.Sys.FChflags(handle, flags) :
-                                                  Interop.Sys.LChflags(path!, flags);
+                    int rv;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        rv = handle is not null ? Interop.Sys.FChflags(handle, flags) :
+                                                      Interop.Sys.LChflags(path!, flags);
+                    }
                     Interop.CheckIo(rv, path, asDirectory);
                 }
             }
@@ -274,8 +283,13 @@ namespace System.IO
             // Change the permissions on the file
             if (newMode != oldMode)
             {
-                int rv = handle is not null ? Interop.Sys.FChMod(handle, newMode) :
-                                              Interop.Sys.ChMod(path!, newMode);
+                int rv;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    rv = handle is not null ? Interop.Sys.FChMod(handle, newMode) :
+                                                  Interop.Sys.ChMod(path!, newMode);
+                }
                 Interop.CheckIo(rv, path, asDirectory);
             }
 
@@ -367,7 +381,7 @@ namespace System.IO
             return DateTimeOffset.FromUnixTimeSeconds(seconds).AddTicks(nanoseconds / NanosecondsPerTick);
         }
 
-        private unsafe void SetAccessOrWriteTimeCore(SafeFileHandle? handle, string? path, DateTimeOffset time, bool isAccessTime, bool checkCreationTime, bool asDirectory)
+        private void SetAccessOrWriteTimeCore(SafeFileHandle? handle, string? path, DateTimeOffset time, bool isAccessTime, bool checkCreationTime, bool asDirectory)
         {
             // This api is used to set creation time on non OSX platforms, and as a fallback for OSX platforms.
             // The reason why we use it to set 'creation time' is the below comment:
@@ -396,22 +410,26 @@ namespace System.IO
 
             if (isAccessTime)
             {
-                buf[0].TvSec = seconds;
-                buf[0].TvNsec = nanoseconds;
-                buf[1].TvSec = _fileCache.MTime;
-                buf[1].TvNsec = _fileCache.MTimeNsec;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    buf[0].TvSec = seconds;
+                    buf[0].TvNsec = nanoseconds;
+                    buf[1].TvSec = _fileCache.MTime;
+                    buf[1].TvNsec = _fileCache.MTimeNsec;
+                }
             }
             else
             {
-                buf[0].TvSec = _fileCache.ATime;
-                buf[0].TvNsec = _fileCache.ATimeNsec;
-                buf[1].TvSec = seconds;
-                buf[1].TvNsec = nanoseconds;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    buf[0].TvSec = _fileCache.ATime;
+                    buf[0].TvNsec = _fileCache.ATimeNsec;
+                    buf[1].TvSec = seconds;
+                    buf[1].TvNsec = nanoseconds;
+                }
             }
-            int rv = handle is not null
-                ? Interop.Sys.FUTimens(handle, buf)
-                : Interop.Sys.UTimensat(path!, buf);
-            Interop.CheckIo(rv, path, asDirectory);
 
             // On OSX-like platforms, when the modification time is less than the creation time (including
             // when the modification time is already less than but access time is being set), the creation
@@ -421,8 +439,17 @@ namespace System.IO
             // when it shouldn't be set (since we're setting modification time and access time here).
             // checkCreationTime is only true on OSX-like platforms.
             // allowFallbackToLastWriteTime is ignored on non OSX-like platforms.
-            bool updateCreationTime = checkCreationTime && (_fileCache.Flags & Interop.Sys.FileStatusFlags.HasBirthTime) != 0 &&
-                                        (buf[1].TvSec < _fileCache.BirthTime || (buf[1].TvSec == _fileCache.BirthTime && buf[1].TvNsec < _fileCache.BirthTimeNsec));
+            bool updateCreationTime;
+            // SAFETY: To be audited
+            unsafe
+            {
+                int rv = handle is not null
+                    ? Interop.Sys.FUTimens(handle, buf)
+                    : Interop.Sys.UTimensat(path!, buf);
+                Interop.CheckIo(rv, path, asDirectory);
+                updateCreationTime = checkCreationTime && (_fileCache.Flags & Interop.Sys.FileStatusFlags.HasBirthTime) != 0 &&
+                                            (buf[1].TvSec < _fileCache.BirthTime || (buf[1].TvSec == _fileCache.BirthTime && buf[1].TvNsec < _fileCache.BirthTimeNsec));
+            }
 
             InvalidateCaches();
 
@@ -476,8 +503,13 @@ namespace System.IO
 
             // Linux does not support link permissions.
             // To have consistent cross-platform behavior we operate on the link target.
-            int rv = handle is not null ? Interop.Sys.FChMod(handle, (int)mode)
-                                        : Interop.Sys.ChMod(path!, (int)mode);
+            int rv;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rv = handle is not null ? Interop.Sys.FChMod(handle, (int)mode)
+                                            : Interop.Sys.ChMod(path!, (int)mode);
+            }
             Interop.CheckIo(rv, path);
 
             InvalidateCaches();
@@ -495,9 +527,14 @@ namespace System.IO
 #if !TARGET_BROWSER && !TARGET_WASI
             _isReadOnlyCache = -1;
 #endif
-            int rv = handle is not null ?
-                Interop.Sys.FStat(handle, out _fileCache) :
-                Interop.Sys.LStat(Path.TrimEndingDirectorySeparator(path), out _fileCache);
+            int rv;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rv = handle is not null ?
+                    Interop.Sys.FStat(handle, out _fileCache) :
+                    Interop.Sys.LStat(Path.TrimEndingDirectorySeparator(path), out _fileCache);
+            }
 
             if (rv < 0)
             {
@@ -526,17 +563,21 @@ namespace System.IO
 
             if (fileType == Interop.Sys.FileTypes.S_IFLNK)
             {
-                if (Interop.Sys.Stat(path, out Interop.Sys.FileStatus target) == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    isDirectory = (target.Mode & Interop.Sys.FileTypes.S_IFMT) == Interop.Sys.FileTypes.S_IFDIR;
+                    if (Interop.Sys.Stat(path, out Interop.Sys.FileStatus target) == 0)
+                    {
+                        isDirectory = (target.Mode & Interop.Sys.FileTypes.S_IFMT) == Interop.Sys.FileTypes.S_IFDIR;
 
-                    // Make GetUnixFileMode return target permissions.
-                    _fileCache.Mode = Interop.Sys.FileTypes.S_IFLNK | (target.Mode & (int)FileSystem.ValidUnixFileModes);
-                }
-                else
-                {
-                    _state = InitializedExistsBrokenLink;
-                    return;
+                        // Make GetUnixFileMode return target permissions.
+                        _fileCache.Mode = Interop.Sys.FileTypes.S_IFLNK | (target.Mode & (int)FileSystem.ValidUnixFileModes);
+                    }
+                    else
+                    {
+                        _state = InitializedExistsBrokenLink;
+                        return;
+                    }
                 }
             }
 

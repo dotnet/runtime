@@ -10,7 +10,7 @@ namespace System
 {
     internal static partial class SpanHelpers
     {
-        public static unsafe void ClearWithReferences(ref IntPtr ip, nuint pointerSizeLength)
+        public static void ClearWithReferences(ref IntPtr ip, nuint pointerSizeLength)
         {
             Debug.Assert(Unsafe.IsOpportunisticallyAligned(ref ip, (uint)sizeof(IntPtr)), "Should've been aligned on natural word boundary.");
 
@@ -296,7 +296,7 @@ namespace System
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe void Reverse<T>(ref T elements, nuint length)
+        public static void Reverse<T>(ref T elements, nuint length)
         {
             Debug.Assert(length > 1);
 

@@ -39,14 +39,18 @@ namespace System.Reflection
         internal static RuntimeAssembly GetAssemblyFromHandle(nint nativeAssembly)
         {
             RuntimeAssembly? assembly = null;
-            GetAssemblyFromHandle(nativeAssembly, ObjectHandleOnStack.Create(ref assembly));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetAssemblyFromHandle(nativeAssembly, ObjectHandleOnStack.Create(ref assembly));
+            }
             Debug.Assert(assembly is not null);
             return assembly;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetAssemblyFromHandle")]
-        private static partial void GetAssemblyFromHandle(nint nativeAssembly, ObjectHandleOnStack assembly);
+        private static unsafe partial void GetAssemblyFromHandle(nint nativeAssembly, ObjectHandleOnStack assembly);
 
         private sealed class ManifestResourceStream : UnmanagedMemoryStream
         {
@@ -82,16 +86,20 @@ namespace System.Reflection
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetCodeBase")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool GetCodeBase(QCallAssembly assembly,
+        private static unsafe partial bool GetCodeBase(QCallAssembly assembly,
                                                StringHandleOnStack retString);
 
         internal string? GetCodeBase()
         {
             string? codeBase = null;
             RuntimeAssembly runtimeAssembly = this;
-            if (GetCodeBase(new QCallAssembly(ref runtimeAssembly), new StringHandleOnStack(ref codeBase)))
+            // SAFETY: To be audited
+            unsafe
             {
-                return codeBase;
+                if (GetCodeBase(new QCallAssembly(ref runtimeAssembly), new StringHandleOnStack(ref codeBase)))
+                {
+                    return codeBase;
+                }
             }
             return null;
         }
@@ -153,7 +161,7 @@ namespace System.Reflection
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetFullName")]
-        private static partial void GetFullName(QCallAssembly assembly, StringHandleOnStack retString);
+        private static unsafe partial void GetFullName(QCallAssembly assembly, StringHandleOnStack retString);
 
         public override string? FullName
         {
@@ -164,7 +172,11 @@ namespace System.Reflection
                 {
                     string? s = null;
                     RuntimeAssembly runtimeAssembly = this;
-                    GetFullName(new QCallAssembly(ref runtimeAssembly), new StringHandleOnStack(ref s));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        GetFullName(new QCallAssembly(ref runtimeAssembly), new StringHandleOnStack(ref s));
+                    }
                     Interlocked.CompareExchange(ref m_fullname, s, null);
                 }
 
@@ -174,7 +186,7 @@ namespace System.Reflection
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetEntryPoint")]
-        private static partial void GetEntryPoint(QCallAssembly assembly, ObjectHandleOnStack retMethod);
+        private static unsafe partial void GetEntryPoint(QCallAssembly assembly, ObjectHandleOnStack retMethod);
 
         public override MethodInfo? EntryPoint
         {
@@ -182,7 +194,11 @@ namespace System.Reflection
             {
                 IRuntimeMethodInfo? methodHandle = null;
                 RuntimeAssembly runtimeAssembly = this;
-                GetEntryPoint(new QCallAssembly(ref runtimeAssembly), ObjectHandleOnStack.Create(ref methodHandle));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GetEntryPoint(new QCallAssembly(ref runtimeAssembly), ObjectHandleOnStack.Create(ref methodHandle));
+                }
 
                 if (methodHandle == null)
                     return null;
@@ -194,7 +210,7 @@ namespace System.Reflection
         // For case-sensitive lookups, marshal the strings directly to Utf8 to avoid unnecessary string copies.
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetTypeCore", StringMarshalling = StringMarshalling.Utf8)]
-        private static partial void GetTypeCore(QCallAssembly assembly,
+        private static unsafe partial void GetTypeCore(QCallAssembly assembly,
                                             string typeName,
                                             ReadOnlySpan<string> nestedTypeNames,
                                             int nestedTypeNamesLength,
@@ -202,7 +218,7 @@ namespace System.Reflection
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetTypeCoreIgnoreCase", StringMarshalling = StringMarshalling.Utf16)]
-        private static partial void GetTypeCoreIgnoreCase(QCallAssembly assembly,
+        private static unsafe partial void GetTypeCoreIgnoreCase(QCallAssembly assembly,
                                             string typeName,
                                             ReadOnlySpan<string> nestedTypeNames,
                                             int nestedTypeNamesLength,
@@ -217,19 +233,27 @@ namespace System.Reflection
             {
                 if (ignoreCase)
                 {
-                    GetTypeCoreIgnoreCase(new QCallAssembly(ref runtimeAssembly),
-                        typeName,
-                        nestedTypeNames,
-                        nestedTypeNames.Length,
-                        ObjectHandleOnStack.Create(ref type));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        GetTypeCoreIgnoreCase(new QCallAssembly(ref runtimeAssembly),
+                            typeName,
+                            nestedTypeNames,
+                            nestedTypeNames.Length,
+                            ObjectHandleOnStack.Create(ref type));
+                    }
                 }
                 else
                 {
-                    GetTypeCore(new QCallAssembly(ref runtimeAssembly),
-                        typeName,
-                        nestedTypeNames,
-                        nestedTypeNames.Length,
-                        ObjectHandleOnStack.Create(ref type));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        GetTypeCore(new QCallAssembly(ref runtimeAssembly),
+                            typeName,
+                            nestedTypeNames,
+                            nestedTypeNames.Length,
+                            ObjectHandleOnStack.Create(ref type));
+                    }
                 }
             }
             catch (FileNotFoundException) when (!throwOnFileNotFound)
@@ -253,14 +277,18 @@ namespace System.Reflection
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetExportedTypes")]
-        private static partial void GetExportedTypes(QCallAssembly assembly, ObjectHandleOnStack retTypes);
+        private static unsafe partial void GetExportedTypes(QCallAssembly assembly, ObjectHandleOnStack retTypes);
 
         [RequiresUnreferencedCode("Types might be removed")]
         public override Type[] GetExportedTypes()
         {
             Type[]? types = null;
             RuntimeAssembly runtimeAssembly = this;
-            GetExportedTypes(new QCallAssembly(ref runtimeAssembly), ObjectHandleOnStack.Create(ref types));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetExportedTypes(new QCallAssembly(ref runtimeAssembly), ObjectHandleOnStack.Create(ref types));
+            }
             return types!;
         }
 
@@ -271,13 +299,18 @@ namespace System.Reflection
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool GetIsCollectible(IntPtr assembly);
+        private static extern unsafe bool GetIsCollectible(IntPtr assembly);
 
         public override bool IsCollectible
         {
             get
             {
-                bool isCollectible = GetIsCollectible(GetUnderlyingNativeHandle());
+                bool isCollectible;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    isCollectible = GetIsCollectible(GetUnderlyingNativeHandle());
+                }
                 GC.KeepAlive(this); // We directly pass the native handle above - make sure this object stays alive for the call
                 return isCollectible;
             }
@@ -306,14 +339,24 @@ namespace System.Reflection
             return GetManifestResourceStream(resourceName);
         }
 
-        public override unsafe Stream? GetManifestResourceStream(string name)
+        public override Stream? GetManifestResourceStream(string name)
         {
             RuntimeAssembly runtimeAssembly = this;
-            byte* pbInMemoryResource = GetResource(new QCallAssembly(ref runtimeAssembly), name, out uint length);
+            uint length;
+            byte* pbInMemoryResource;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pbInMemoryResource = GetResource(new QCallAssembly(ref runtimeAssembly), name, out length);
+            }
 
             if (pbInMemoryResource != null)
             {
-                return new ManifestResourceStream(this, pbInMemoryResource, length, length, FileAccess.Read);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new ManifestResourceStream(this, pbInMemoryResource, length, length, FileAccess.Read);
+                }
             }
 
             return null;
@@ -365,7 +408,7 @@ namespace System.Reflection
         internal static RuntimeAssembly InternalLoad(string assemblyName, ref StackCrawlMark stackMark, AssemblyLoadContext? assemblyLoadContext = null)
             => InternalLoad(new AssemblyName(assemblyName), ref stackMark, assemblyLoadContext);
 
-        internal static unsafe RuntimeAssembly InternalLoad(AssemblyName assemblyName,
+        internal static RuntimeAssembly InternalLoad(AssemblyName assemblyName,
                                                             ref StackCrawlMark stackMark,
                                                             AssemblyLoadContext? assemblyLoadContext = null,
                                                             RuntimeAssembly? requestingAssembly = null,
@@ -402,12 +445,16 @@ namespace System.Reflection
 
                 nameParts.SetVersion(assemblyName.Version, defaultValue: ushort.MaxValue);
 
-                Load(&nameParts,
-                     ObjectHandleOnStack.Create(ref requestingAssembly),
-                     new StackCrawlMarkHandle(ref stackMark),
-                     throwOnFileNotFound,
-                     ObjectHandleOnStack.Create(ref assemblyLoadContext),
-                     ObjectHandleOnStack.Create(ref retAssembly));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Load(&nameParts,
+                         ObjectHandleOnStack.Create(ref requestingAssembly),
+                         new StackCrawlMarkHandle(ref stackMark),
+                         throwOnFileNotFound,
+                         ObjectHandleOnStack.Create(ref assemblyLoadContext),
+                         ObjectHandleOnStack.Create(ref retAssembly));
+                }
             }
 
             return retAssembly!;
@@ -428,13 +475,17 @@ namespace System.Reflection
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetModule", StringMarshalling = StringMarshalling.Utf16)]
-        private static partial void GetModule(QCallAssembly assembly, string name, ObjectHandleOnStack retModule);
+        private static unsafe partial void GetModule(QCallAssembly assembly, string name, ObjectHandleOnStack retModule);
 
         public override Module? GetModule(string name)
         {
             Module? retModule = null;
             RuntimeAssembly runtimeAssembly = this;
-            GetModule(new QCallAssembly(ref runtimeAssembly), name, ObjectHandleOnStack.Create(ref retModule));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetModule(new QCallAssembly(ref runtimeAssembly), name, ObjectHandleOnStack.Create(ref retModule));
+            }
             return retModule;
         }
 
@@ -483,34 +534,42 @@ namespace System.Reflection
         // Returns the names of all the resources
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetManifestResourceNames")]
-        private static partial void GetManifestResourceNames(QCallAssembly assembly, ObjectHandleOnStack retResourceNames);
+        private static unsafe partial void GetManifestResourceNames(QCallAssembly assembly, ObjectHandleOnStack retResourceNames);
 
         // Returns the names of all the resources
         public override string[] GetManifestResourceNames()
         {
             string[]? resourceNames = null;
             RuntimeAssembly runtimeAssembly = this;
-            GetManifestResourceNames(new QCallAssembly(ref runtimeAssembly), ObjectHandleOnStack.Create(ref resourceNames));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetManifestResourceNames(new QCallAssembly(ref runtimeAssembly), ObjectHandleOnStack.Create(ref resourceNames));
+            }
             return resourceNames!;
         }
 
         // Returns the names of all the resources
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetReferencedAssemblies")]
-        private static partial void GetReferencedAssemblies(QCallAssembly assembly, ObjectHandleOnStack retReferencedAssemblies);
+        private static unsafe partial void GetReferencedAssemblies(QCallAssembly assembly, ObjectHandleOnStack retReferencedAssemblies);
 
         [RequiresUnreferencedCode("Assembly references might be removed")]
         public override AssemblyName[] GetReferencedAssemblies()
         {
             AssemblyName[]? referencedAssemblies = null;
             RuntimeAssembly runtimeAssembly = this;
-            GetReferencedAssemblies(new QCallAssembly(ref runtimeAssembly), ObjectHandleOnStack.Create(ref referencedAssemblies));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetReferencedAssemblies(new QCallAssembly(ref runtimeAssembly), ObjectHandleOnStack.Create(ref referencedAssemblies));
+            }
             return referencedAssemblies!;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetManifestResourceInfo", StringMarshalling = StringMarshalling.Utf16)]
-        private static partial int GetManifestResourceInfo(QCallAssembly assembly,
+        private static unsafe partial int GetManifestResourceInfo(QCallAssembly assembly,
                                                           string resourceName,
                                                           ObjectHandleOnStack assemblyRef,
                                                           StringHandleOnStack retFileName);
@@ -520,9 +579,14 @@ namespace System.Reflection
             RuntimeAssembly? retAssembly = null;
             string? fileName = null;
             RuntimeAssembly runtimeAssembly = this;
-            int location = GetManifestResourceInfo(new QCallAssembly(ref runtimeAssembly), resourceName,
-                                                   ObjectHandleOnStack.Create(ref retAssembly),
-                                                   new StringHandleOnStack(ref fileName));
+            int location;
+            // SAFETY: To be audited
+            unsafe
+            {
+                location = GetManifestResourceInfo(new QCallAssembly(ref runtimeAssembly), resourceName,
+                                                       ObjectHandleOnStack.Create(ref retAssembly),
+                                                       new StringHandleOnStack(ref fileName));
+            }
 
             if (location == -1)
                 return null;
@@ -533,7 +597,7 @@ namespace System.Reflection
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetLocation")]
-        private static partial void GetLocation(QCallAssembly assembly, StringHandleOnStack retString);
+        private static unsafe partial void GetLocation(QCallAssembly assembly, StringHandleOnStack retString);
 
         public override string Location
         {
@@ -542,7 +606,11 @@ namespace System.Reflection
                 string? location = null;
 
                 RuntimeAssembly runtimeAssembly = this;
-                GetLocation(new QCallAssembly(ref runtimeAssembly), new StringHandleOnStack(ref location));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GetLocation(new QCallAssembly(ref runtimeAssembly), new StringHandleOnStack(ref location));
+                }
 
                 return AssemblyLoadContext.ResolveAssemblyLocation(this, location!);
             }
@@ -550,7 +618,7 @@ namespace System.Reflection
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetImageRuntimeVersion")]
-        private static partial void GetImageRuntimeVersion(QCallAssembly assembly, StringHandleOnStack retString);
+        private static unsafe partial void GetImageRuntimeVersion(QCallAssembly assembly, StringHandleOnStack retString);
 
         public override string ImageRuntimeVersion
         {
@@ -558,7 +626,11 @@ namespace System.Reflection
             {
                 string? s = null;
                 RuntimeAssembly runtimeAssembly = this;
-                GetImageRuntimeVersion(new QCallAssembly(ref runtimeAssembly), new StringHandleOnStack(ref s));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GetImageRuntimeVersion(new QCallAssembly(ref runtimeAssembly), new StringHandleOnStack(ref s));
+                }
                 return s!;
             }
         }
@@ -570,7 +642,7 @@ namespace System.Reflection
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetVersion")]
-        private static partial void GetVersion(QCallAssembly assembly,
+        private static unsafe partial void GetVersion(QCallAssembly assembly,
                                               out int majVer,
                                               out int minVer,
                                               out int buildNum,
@@ -579,20 +651,32 @@ namespace System.Reflection
         private Version GetVersion()
         {
             RuntimeAssembly runtimeAssembly = this;
-            GetVersion(new QCallAssembly(ref runtimeAssembly), out int majorVer, out int minorVer, out int build, out int revision);
+            int majorVer;
+            int minorVer;
+            int build;
+            int revision;
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetVersion(new QCallAssembly(ref runtimeAssembly), out majorVer, out minorVer, out build, out revision);
+            }
             return new Version(majorVer, minorVer, build, revision);
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetLocale")]
-        private static partial void GetLocale(QCallAssembly assembly, StringHandleOnStack retString);
+        private static unsafe partial void GetLocale(QCallAssembly assembly, StringHandleOnStack retString);
 
         private CultureInfo GetLocale()
         {
             string? locale = null;
 
             RuntimeAssembly runtimeAssembly = this;
-            GetLocale(new QCallAssembly(ref runtimeAssembly), new StringHandleOnStack(ref locale));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetLocale(new QCallAssembly(ref runtimeAssembly), new StringHandleOnStack(ref locale));
+            }
 
             if (locale == null)
                 return CultureInfo.InvariantCulture;
@@ -601,13 +685,18 @@ namespace System.Reflection
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool GetIsDynamic(IntPtr assembly);
+        private static extern unsafe bool GetIsDynamic(IntPtr assembly);
 
         public override bool IsDynamic
         {
             get
             {
-                bool isDynamic = GetIsDynamic(GetUnderlyingNativeHandle());
+                bool isDynamic;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    isDynamic = GetIsDynamic(GetUnderlyingNativeHandle());
+                }
                 GC.KeepAlive(this); // We directly pass the native handle above - make sure this object stays alive for the call
                 return isDynamic;
             }
@@ -615,45 +704,61 @@ namespace System.Reflection
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetSimpleName")]
-        private static partial void GetSimpleName(QCallAssembly assembly, StringHandleOnStack retSimpleName);
+        private static unsafe partial void GetSimpleName(QCallAssembly assembly, StringHandleOnStack retSimpleName);
 
         internal string GetSimpleName()
         {
             RuntimeAssembly runtimeAssembly = this;
             string? name = null;
-            GetSimpleName(new QCallAssembly(ref runtimeAssembly), new StringHandleOnStack(ref name));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetSimpleName(new QCallAssembly(ref runtimeAssembly), new StringHandleOnStack(ref name));
+            }
             return name!;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetHashAlgorithm")]
-        private static partial AssemblyHashAlgorithm GetHashAlgorithm(QCallAssembly assembly);
+        private static unsafe partial AssemblyHashAlgorithm GetHashAlgorithm(QCallAssembly assembly);
 
         private AssemblyHashAlgorithm GetHashAlgorithm()
         {
             RuntimeAssembly runtimeAssembly = this;
-            return GetHashAlgorithm(new QCallAssembly(ref runtimeAssembly));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetHashAlgorithm(new QCallAssembly(ref runtimeAssembly));
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetFlags")]
-        private static partial AssemblyNameFlags GetFlags(QCallAssembly assembly);
+        private static unsafe partial AssemblyNameFlags GetFlags(QCallAssembly assembly);
 
         private AssemblyNameFlags GetFlags()
         {
             RuntimeAssembly runtimeAssembly = this;
-            return GetFlags(new QCallAssembly(ref runtimeAssembly));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetFlags(new QCallAssembly(ref runtimeAssembly));
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetPublicKey")]
-        private static partial void GetPublicKey(QCallAssembly assembly, ObjectHandleOnStack retPublicKey);
+        private static unsafe partial void GetPublicKey(QCallAssembly assembly, ObjectHandleOnStack retPublicKey);
 
         internal byte[]? GetPublicKey()
         {
             byte[]? publicKey = null;
             RuntimeAssembly runtimeAssembly = this;
-            GetPublicKey(new QCallAssembly(ref runtimeAssembly), ObjectHandleOnStack.Create(ref publicKey));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetPublicKey(new QCallAssembly(ref runtimeAssembly), ObjectHandleOnStack.Create(ref publicKey));
+            }
             return publicKey;
         }
 
@@ -704,7 +809,7 @@ namespace System.Reflection
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetModules")]
-        private static partial void GetModules(QCallAssembly assembly,
+        private static unsafe partial void GetModules(QCallAssembly assembly,
                                               [MarshalAs(UnmanagedType.Bool)] bool loadIfNotFound,
                                               [MarshalAs(UnmanagedType.Bool)] bool getResourceModules,
                                               ObjectHandleOnStack retModuleHandles);
@@ -715,7 +820,11 @@ namespace System.Reflection
             RuntimeModule[]? modules = null;
             RuntimeAssembly runtimeAssembly = this;
 
-            GetModules(new QCallAssembly(ref runtimeAssembly), loadIfNotFound, getResourceModules, ObjectHandleOnStack.Create(ref modules));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetModules(new QCallAssembly(ref runtimeAssembly), loadIfNotFound, getResourceModules, ObjectHandleOnStack.Create(ref modules));
+            }
             return modules!;
         }
 
@@ -731,30 +840,43 @@ namespace System.Reflection
 
         private RuntimeModule GetManifestModule()
         {
-            return GetManifestModule(this) ?? GetManifestModuleWorker(this);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetManifestModule(this) ?? GetManifestModuleWorker(this);
+            }
 
             [MethodImpl(MethodImplOptions.NoInlining)]
             static RuntimeModule GetManifestModuleWorker(RuntimeAssembly assembly)
             {
                 RuntimeModule? module = null;
-                GetManifestModuleSlow(ObjectHandleOnStack.Create(ref assembly), ObjectHandleOnStack.Create(ref module));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GetManifestModuleSlow(ObjectHandleOnStack.Create(ref assembly), ObjectHandleOnStack.Create(ref module));
+                }
                 return module!;
             }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern RuntimeModule? GetManifestModule(RuntimeAssembly assembly);
+        private static extern unsafe RuntimeModule? GetManifestModule(RuntimeAssembly assembly);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyHandle_GetManifestModuleSlow")]
-        private static partial void GetManifestModuleSlow(ObjectHandleOnStack assembly, ObjectHandleOnStack module);
+        private static unsafe partial void GetManifestModuleSlow(ObjectHandleOnStack assembly, ObjectHandleOnStack module);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int GetTokenInternal(RuntimeAssembly assembly);
+        private static extern unsafe int GetTokenInternal(RuntimeAssembly assembly);
 
         internal static int GetToken(RuntimeAssembly assembly)
         {
-            int tokenMaybe = GetTokenInternal(assembly);
+            int tokenMaybe;
+            // SAFETY: To be audited
+            unsafe
+            {
+                tokenMaybe = GetTokenInternal(assembly);
+            }
             // If the result is negative, it is an error code.
             if (tokenMaybe < 0)
                 Marshal.ThrowExceptionForHR(tokenMaybe, new IntPtr(-1));
@@ -779,7 +901,11 @@ namespace System.Reflection
                 ObjectHandleOnStack pType = ObjectHandleOnStack.Create(ref type);
                 try
                 {
-                    GetForwardedType(pAssembly, mdtExternalType, pType);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        GetForwardedType(pAssembly, mdtExternalType, pType);
+                    }
                     if (type == null)
                         continue;  // mdtExternalType was not a forwarder entry.
                 }
@@ -836,6 +962,6 @@ namespace System.Reflection
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetForwardedType")]
-        private static partial void GetForwardedType(QCallAssembly assembly, MetadataToken mdtExternalType, ObjectHandleOnStack type);
+        private static unsafe partial void GetForwardedType(QCallAssembly assembly, MetadataToken mdtExternalType, ObjectHandleOnStack type);
     }
 }

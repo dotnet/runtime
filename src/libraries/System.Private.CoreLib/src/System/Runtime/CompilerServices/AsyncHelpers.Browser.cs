@@ -23,7 +23,11 @@ namespace System.Runtime.CompilerServices
                 }
                 else
                 {
-                    SystemJS_ResolveMainPromise(0);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        SystemJS_ResolveMainPromise(0);
+                    }
                 }
             }, TaskScheduler.Default);
         }
@@ -43,7 +47,11 @@ namespace System.Runtime.CompilerServices
                 }
                 else
                 {
-                    SystemJS_ResolveMainPromise(t.Result);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        SystemJS_ResolveMainPromise(t.Result);
+                    }
                 }
             }, TaskScheduler.Default);
             // dummy exit code, real exit code will be passed via SystemJS_ResolveMainPromise
@@ -53,7 +61,11 @@ namespace System.Runtime.CompilerServices
         private static void CancelMainPromise()
         {
             string message = "Task was canceled";
-            SystemJS_RejectMainPromise(message, message.Length, string.Empty, 0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                SystemJS_RejectMainPromise(message, message.Length, string.Empty, 0);
+            }
         }
 
         private static void RejectMainPromise(Exception ex)
@@ -61,7 +73,11 @@ namespace System.Runtime.CompilerServices
             Exception inner = ex.InnerException ?? ex;
             string message = inner.GetType().Name + ": " + (inner.Message ?? "");
             string stackTrace = inner.StackTrace ?? "";
-            SystemJS_RejectMainPromise(message, message.Length, stackTrace, stackTrace.Length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                SystemJS_RejectMainPromise(message, message.Length, stackTrace, stackTrace.Length);
+            }
         }
 
         // SAFETY: Sets a JS flag.
@@ -74,6 +90,6 @@ namespace System.Runtime.CompilerServices
             [MarshalAs(UnmanagedType.LPWStr)] string pStackTrace, int stackTraceLength);
 
         [LibraryImport(RuntimeHelpers.QCall)]
-        private static partial void SystemJS_ResolveMainPromise(int exitCode);
+        private static unsafe partial void SystemJS_ResolveMainPromise(int exitCode);
     }
 }

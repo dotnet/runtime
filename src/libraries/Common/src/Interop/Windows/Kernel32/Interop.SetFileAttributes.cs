@@ -14,14 +14,18 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, EntryPoint = "SetFileAttributesW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool SetFileAttributesPrivate(
+        private static unsafe partial bool SetFileAttributesPrivate(
             string name,
             int attr);
 
         internal static bool SetFileAttributes(string name, int attr)
         {
             name = PathInternal.EnsureExtendedPrefixIfNeeded(name);
-            return SetFileAttributesPrivate(name, attr);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return SetFileAttributesPrivate(name, attr);
+            }
         }
     }
 }

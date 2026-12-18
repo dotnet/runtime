@@ -61,7 +61,7 @@ namespace System.Diagnostics
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern IntPtr FindMethodStartAddress(IntPtr codeAddr);
+        private static extern unsafe IntPtr FindMethodStartAddress(IntPtr codeAddr);
 
         internal bool TryGetMethodStartAddress(out IntPtr startAddress)
         {
@@ -72,7 +72,11 @@ namespace System.Diagnostics
             }
 
             startAddress = _ipAddress - _nativeOffset;
-            Debug.Assert(FindMethodStartAddress(_ipAddress) == startAddress);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(FindMethodStartAddress(_ipAddress) == startAddress);
+            }
             return true;
         }
 
@@ -85,7 +89,11 @@ namespace System.Diagnostics
                 return true;
 
             IntPtr methodStartAddress = _ipAddress - _nativeOffset;
-            Debug.Assert(FindMethodStartAddress(_ipAddress) == methodStartAddress);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(FindMethodStartAddress(_ipAddress) == methodStartAddress);
+            }
             _method = ReflectionAugments.GetMethodBaseFromStartAddressIfAvailable(methodStartAddress);
             if (_method == null)
             {
@@ -117,7 +125,12 @@ namespace System.Diagnostics
             }
             else if (_ipAddress != IntPtr.Zero)
             {
-                IntPtr methodStartAddress = FindMethodStartAddress(ipAddress);
+                IntPtr methodStartAddress;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    methodStartAddress = FindMethodStartAddress(ipAddress);
+                }
 
                 _nativeOffset = (int)((nint)_ipAddress - (nint)methodStartAddress);
                 _ilOffset = StackFrame.OFFSET_UNKNOWN;
@@ -131,7 +144,13 @@ namespace System.Diagnostics
                 if (_methodName == null)
                 {
                     // If we don't have precise information, try to map it at least back to the right module.
-                    string moduleFullFileName = RuntimeAugments.TryGetFullPathToApplicationModule(_ipAddress, out IntPtr moduleBase);
+                    IntPtr moduleBase;
+                    string moduleFullFileName;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        moduleFullFileName = RuntimeAugments.TryGetFullPathToApplicationModule(_ipAddress, out moduleBase);
+                    }
 
                     // Without any callbacks or the ability to map ip correctly we better admit that we don't know
                     if (string.IsNullOrEmpty(moduleFullFileName))
@@ -158,7 +177,12 @@ namespace System.Diagnostics
 
             frameIndex += SystemDiagnosticsStackDepth;
             IntPtr[] frameArray = new IntPtr[frameIndex + 1];
-            int returnedFrameCount = RuntimeImports.RhGetCurrentThreadStackTrace(frameArray);
+            int returnedFrameCount;
+            // SAFETY: To be audited
+            unsafe
+            {
+                returnedFrameCount = RuntimeImports.RhGetCurrentThreadStackTrace(frameArray);
+            }
             int realFrameCount = (returnedFrameCount >= 0 ? returnedFrameCount : frameArray.Length);
 
             IntPtr ipAddress = (frameIndex < realFrameCount) ? frameArray[frameIndex] : IntPtr.Zero;

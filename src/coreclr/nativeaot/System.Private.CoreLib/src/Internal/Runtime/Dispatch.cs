@@ -37,23 +37,27 @@ namespace Internal.Runtime
 
             // Not found statically: must be a dynamic dispatch cell
             var pDynamicCell = (DynamicDispatchCell*)pCell;
-            if (pDynamicCell->IsGvmDispatchCell)
+            // SAFETY: To be audited
+            unsafe
             {
-                DynamicDispatchCell.DynamicGvmDispatchCell* pDynamicGvmCell = pDynamicCell->AsGvmDispatchCell();
-                return RuntimeAugments.TypeLoaderCallbacks.ResolveGenericVirtualMethodTarget(
-                    new RuntimeTypeHandle(pObject.GetMethodTable()),
-                    RuntimeTypeHandle.FromIntPtr(pDynamicGvmCell->OwningType),
-                    pDynamicGvmCell->Handle,
-                    pDynamicGvmCell->IsAsyncVariant,
-                    pDynamicGvmCell->Instantiation,
-                    isMethodInstantiationDataRelative: false);
-            }
+                if (pDynamicCell->IsGvmDispatchCell)
+                {
+                    DynamicDispatchCell.DynamicGvmDispatchCell* pDynamicGvmCell = pDynamicCell->AsGvmDispatchCell();
+                    return RuntimeAugments.TypeLoaderCallbacks.ResolveGenericVirtualMethodTarget(
+                        new RuntimeTypeHandle(pObject.GetMethodTable()),
+                        RuntimeTypeHandle.FromIntPtr(pDynamicGvmCell->OwningType),
+                        pDynamicGvmCell->Handle,
+                        pDynamicGvmCell->IsAsyncVariant,
+                        pDynamicGvmCell->Instantiation,
+                        isMethodInstantiationDataRelative: false);
+                }
 
-            DynamicDispatchCell.DynamicInterfaceDispatchCell* pDynamicInterfaceCell = pDynamicCell->AsInterfaceDispatchCell();
-            return CachedInterfaceDispatch.RhResolveDispatchWorker(pObject, (MethodTable*)pDynamicInterfaceCell->InterfaceType, (ushort)pDynamicInterfaceCell->Slot);
+                DynamicDispatchCell.DynamicInterfaceDispatchCell* pDynamicInterfaceCell = pDynamicCell->AsInterfaceDispatchCell();
+                return CachedInterfaceDispatch.RhResolveDispatchWorker(pObject, (MethodTable*)pDynamicInterfaceCell->InterfaceType, (ushort)pDynamicInterfaceCell->Slot);
+            }
         }
 
-        private static unsafe IntPtr ResolveStaticInterfaceDispatch(TypeManagerHandle typeManager, object pObject, nuint cellIndex)
+        private static IntPtr ResolveStaticInterfaceDispatch(TypeManagerHandle typeManager, object pObject, nuint cellIndex)
         {
             NativeParser parser = GetDispatchCellInfo(
                 typeManager,
@@ -65,10 +69,14 @@ namespace Internal.Runtime
             uint slot = parser.GetUnsigned();
 
             MethodTable* interfaceType = (MethodTable*)externalReferences.GetIntPtrFromIndex(interfaceTypeIndex);
-            return CachedInterfaceDispatch.RhResolveDispatchWorker(pObject, interfaceType, checked((ushort)slot));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CachedInterfaceDispatch.RhResolveDispatchWorker(pObject, interfaceType, checked((ushort)slot));
+            }
         }
 
-        private static unsafe IntPtr ResolveGvmDispatch(TypeManagerHandle typeManager, object pObject, nuint cellIndex)
+        private static IntPtr ResolveGvmDispatch(TypeManagerHandle typeManager, object pObject, nuint cellIndex)
         {
             NativeParser parser = GetDispatchCellInfo(
                 typeManager,
@@ -84,16 +92,20 @@ namespace Internal.Runtime
             MethodTable* owningType = (MethodTable*)externalReferences.GetIntPtrFromIndex(owningTypeIndex);
             void* instantiation = (void*)externalReferences.GetIntPtrFromIndex(instantiationIndex);
 
-            return RuntimeAugments.TypeLoaderCallbacks.ResolveGenericVirtualMethodTarget(
-                new RuntimeTypeHandle(pObject.GetMethodTable()),
-                new RuntimeTypeHandle(owningType),
-                new MethodHandle((int)token),
-                isAsyncVariant != 0,
-                instantiation,
-                isMethodInstantiationDataRelative: MethodTable.SupportsRelativePointers);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return RuntimeAugments.TypeLoaderCallbacks.ResolveGenericVirtualMethodTarget(
+                    new RuntimeTypeHandle(pObject.GetMethodTable()),
+                    new RuntimeTypeHandle(owningType),
+                    new MethodHandle((int)token),
+                    isAsyncVariant != 0,
+                    instantiation,
+                    isMethodInstantiationDataRelative: MethodTable.SupportsRelativePointers);
+            }
         }
 
-        private static unsafe NativeParser GetDispatchCellInfo(
+        private static NativeParser GetDispatchCellInfo(
             TypeManagerHandle typeManager,
             ReadyToRunSectionType section,
             uint cellIndex,
@@ -104,7 +116,12 @@ namespace Internal.Runtime
             externalReferences = default;
             externalReferences.InitializeNativeReferences(typeManager);
 
-            NativeReader reader = new NativeReader(pInfo, checked((uint)length));
+            NativeReader reader;
+            // SAFETY: To be audited
+            unsafe
+            {
+                reader = new NativeReader(pInfo, checked((uint)length));
+            }
             NativeArray entries = new NativeArray(new NativeParser(reader, 0));
 
             NativeParser parser;

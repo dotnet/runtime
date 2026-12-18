@@ -359,21 +359,42 @@ namespace System.Runtime.Intrinsics.X86
         ///   <para>  VMOVAPS xmm1,         m128</para>
         ///   <para>  VMOVAPS xmm1 {k1}{z}, m128</para>
         /// </summary>
-        public static unsafe Vector128<float> LoadAlignedVector128(float* address) => LoadAlignedVector128(address);
+        public static unsafe Vector128<float> LoadAlignedVector128(float* address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadAlignedVector128(address);
+            }
+        }
 
         /// <summary>
         ///   <para>__m128 _mm_loadh_pi (__m128 a, __m64 const* mem_addr)</para>
         ///   <para>   MOVHPS xmm1,       m64</para>
         ///   <para>  VMOVHPS xmm1, xmm2, m64</para>
         /// </summary>
-        public static unsafe Vector128<float> LoadHigh(Vector128<float> lower, float* address) => LoadHigh(lower, address);
+        public static unsafe Vector128<float> LoadHigh(Vector128<float> lower, float* address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadHigh(lower, address);
+            }
+        }
 
         /// <summary>
         ///   <para>__m128 _mm_loadl_pi (__m128 a, __m64 const* mem_addr)</para>
         ///   <para>   MOVLPS xmm1,       m64</para>
         ///   <para>  VMOVLPS xmm1, xmm2, m64</para>
         /// </summary>
-        public static unsafe Vector128<float> LoadLow(Vector128<float> upper, float* address) => LoadLow(upper, address);
+        public static unsafe Vector128<float> LoadLow(Vector128<float> upper, float* address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadLow(upper, address);
+            }
+        }
 
         /// <summary>
         ///   <para>__m128 _mm_load_ss (float const* mem_address)</para>
@@ -381,7 +402,14 @@ namespace System.Runtime.Intrinsics.X86
         ///   <para>  VMOVSS xmm1,      m32</para>
         ///   <para>  VMOVSS xmm1 {k1}, m32</para>
         /// </summary>
-        public static unsafe Vector128<float> LoadScalarVector128(float* address) => LoadScalarVector128(address);
+        public static unsafe Vector128<float> LoadScalarVector128(float* address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadScalarVector128(address);
+            }
+        }
 
         /// <summary>
         ///   <para>__m128 _mm_loadu_ps (float const* mem_address)</para>
@@ -389,7 +417,14 @@ namespace System.Runtime.Intrinsics.X86
         ///   <para>  VMOVUPS xmm1,         m128</para>
         ///   <para>  VMOVUPS xmm1 {k1}{z}, m128</para>
         /// </summary>
-        public static unsafe Vector128<float> LoadVector128(float* address) => LoadVector128(address);
+        public static unsafe Vector128<float> LoadVector128(float* address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return LoadVector128(address);
+            }
+        }
 
         /// <summary>
         ///   <para>__m128 _mm_max_ps (__m128 a,  __m128 b)</para>
@@ -474,25 +509,53 @@ namespace System.Runtime.Intrinsics.X86
         ///   <para>void _mm_prefetch(char* p, int i)</para>
         ///   <para>  PREFETCHT0 m8</para>
         /// </summary>
-        public static unsafe void Prefetch0(void* address) => Prefetch0(address);
+        public static unsafe void Prefetch0(void* address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Prefetch0(address);
+            }
+        }
 
         /// <summary>
         ///   <para>void _mm_prefetch(char* p, int i)</para>
         ///   <para>  PREFETCHT1 m8</para>
         /// </summary>
-        public static unsafe void Prefetch1(void* address) => Prefetch1(address);
+        public static unsafe void Prefetch1(void* address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Prefetch1(address);
+            }
+        }
 
         /// <summary>
         ///   <para>void _mm_prefetch(char* p, int i)</para>
         ///   <para>  PREFETCHT2 m8</para>
         /// </summary>
-        public static unsafe void Prefetch2(void* address) => Prefetch2(address);
+        public static unsafe void Prefetch2(void* address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Prefetch2(address);
+            }
+        }
 
         /// <summary>
         ///   <para>void _mm_prefetch(char* p, int i)</para>
         ///   <para>  PREFETCHNTA m8</para>
         /// </summary>
-        public static unsafe void PrefetchNonTemporal(void* address) => PrefetchNonTemporal(address);
+        public static unsafe void PrefetchNonTemporal(void* address)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                PrefetchNonTemporal(address);
+            }
+        }
 
         /// <summary>
         ///   <para>__m128 _mm_rcp_ps (__m128 a)</para>
@@ -574,7 +637,14 @@ namespace System.Runtime.Intrinsics.X86
         ///   <para>  VMOVAPS m128,         xmm1</para>
         ///   <para>  VMOVAPS m128 {k1}{z}, xmm1</para>
         /// </summary>
-        public static unsafe void Store(float* address, Vector128<float> source) => Store(address, source);
+        public static unsafe void Store(float* address, Vector128<float> source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Store(address, source);
+            }
+        }
 
         /// <summary>
         ///   <para>void _mm_store_ps (float* mem_addr, __m128 a)</para>
@@ -582,14 +652,28 @@ namespace System.Runtime.Intrinsics.X86
         ///   <para>  VMOVAPS m128,         xmm1</para>
         ///   <para>  VMOVAPS m128 {k1}{z}, xmm1</para>
         /// </summary>
-        public static unsafe void StoreAligned(float* address, Vector128<float> source) => StoreAligned(address, source);
+        public static unsafe void StoreAligned(float* address, Vector128<float> source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                StoreAligned(address, source);
+            }
+        }
 
         /// <summary>
         ///   <para>void _mm_stream_ps (float* mem_addr, __m128 a)</para>
         ///   <para>   MOVNTPS m128, xmm1</para>
         ///   <para>  VMOVNTPS m128, xmm1</para>
         /// </summary>
-        public static unsafe void StoreAlignedNonTemporal(float* address, Vector128<float> source) => StoreAlignedNonTemporal(address, source);
+        public static unsafe void StoreAlignedNonTemporal(float* address, Vector128<float> source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                StoreAlignedNonTemporal(address, source);
+            }
+        }
         /// <summary>
         ///   <para>void _mm_sfence(void)</para>
         ///   <para>  SFENCE</para>
@@ -601,14 +685,28 @@ namespace System.Runtime.Intrinsics.X86
         ///   <para>   MOVHPS m64, xmm1</para>
         ///   <para>  VMOVHPS m64, xmm1</para>
         /// </summary>
-        public static unsafe void StoreHigh(float* address, Vector128<float> source) => StoreHigh(address, source);
+        public static unsafe void StoreHigh(float* address, Vector128<float> source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                StoreHigh(address, source);
+            }
+        }
 
         /// <summary>
         ///   <para>void _mm_storel_pi (__m64* mem_addr, __m128 a)</para>
         ///   <para>   MOVLPS m64, xmm1</para>
         ///   <para>  VMOVLPS m64, xmm1</para>
         /// </summary>
-        public static unsafe void StoreLow(float* address, Vector128<float> source) => StoreLow(address, source);
+        public static unsafe void StoreLow(float* address, Vector128<float> source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                StoreLow(address, source);
+            }
+        }
 
         /// <summary>
         ///   <para>void _mm_store_ss (float* mem_addr, __m128 a)</para>
@@ -616,7 +714,14 @@ namespace System.Runtime.Intrinsics.X86
         ///   <para>  VMOVSS m32,      xmm1</para>
         ///   <para>  VMOVSS m32 {k1}, xmm1</para>
         /// </summary>
-        public static unsafe void StoreScalar(float* address, Vector128<float> source) => StoreScalar(address, source);
+        public static unsafe void StoreScalar(float* address, Vector128<float> source)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                StoreScalar(address, source);
+            }
+        }
 
         /// <summary>
         ///   <para>__m128d _mm_sub_ps (__m128d a, __m128d b)</para>

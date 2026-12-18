@@ -82,6 +82,7 @@ namespace System.Runtime.CompilerServices
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern", Justification = EventSourceSuppressMessage)]
         public void AsyncEvents(ReadOnlySpan<byte> buffer)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* pBuffer = buffer)

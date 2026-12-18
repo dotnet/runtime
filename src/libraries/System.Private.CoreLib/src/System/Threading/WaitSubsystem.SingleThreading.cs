@@ -264,7 +264,12 @@ internal static partial class WaitSubsystem
         thread.SetWaitSleepJoinState();
         try
         {
-            Interop.Error error = Interop.Sys.ThreadSleep(timeoutMilliseconds);
+            Interop.Error error;
+            // SAFETY: To be audited
+            unsafe
+            {
+                error = Interop.Sys.ThreadSleep(timeoutMilliseconds);
+            }
             if (error != Interop.Error.SUCCESS)
             {
                 throw Interop.GetExceptionForIoErrno(new Interop.ErrorInfo(error));

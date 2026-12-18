@@ -21,24 +21,34 @@ namespace System.IO
         internal static string FormatFileLoadExceptionMessage(string? fileName, int hResult)
         {
             string? format = null;
-            GetFileLoadExceptionMessage(hResult, new StringHandleOnStack(ref format));
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetFileLoadExceptionMessage(hResult, new StringHandleOnStack(ref format));
+            }
 
             string? message = null;
             if (hResult == HResults.COR_E_BADEXEFORMAT)
                 message = SR.Arg_BadImageFormatException;
             else
-                GetMessageForHR(hResult, new StringHandleOnStack(ref message));
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GetMessageForHR(hResult, new StringHandleOnStack(ref message));
+                }
+            }
 
             return string.Format(format!, fileName, message);
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall)]
-        private static partial void GetFileLoadExceptionMessage(int hResult, StringHandleOnStack retString);
+        private static unsafe partial void GetFileLoadExceptionMessage(int hResult, StringHandleOnStack retString);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "FileLoadException_GetMessageForHR")]
-        private static partial void GetMessageForHR(int hresult, StringHandleOnStack retString);
+        private static unsafe partial void GetMessageForHR(int hresult, StringHandleOnStack retString);
 
         // See clrex.cpp for native version.
         internal enum FileLoadExceptionKind
@@ -54,21 +64,29 @@ namespace System.IO
         {
             try
             {
-                string? fileName = pFileName is not null ? new string(pFileName) : null;
-                string? requestingAssemblyChain = pRequestingAssemblyChain is not null ? new string(pRequestingAssemblyChain) : null;
-                string? diagnosticInfo = pDiagnosticInfo is not null ? new string(pDiagnosticInfo) : null;
-                Debug.Assert(Enum.IsDefined(kind));
-                *pThrowable = kind switch
+                // SAFETY: To be audited
+                unsafe
                 {
-                    FileLoadExceptionKind.BadImageFormat => new BadImageFormatException(fileName, requestingAssemblyChain, hresult),
-                    FileLoadExceptionKind.FileNotFound => new FileNotFoundException(fileName, requestingAssemblyChain, hresult, diagnosticInfo),
-                    FileLoadExceptionKind.OutOfMemory => new OutOfMemoryException(),
-                    _ /* FileLoadExceptionKind.FileLoad */ => new FileLoadException(fileName, requestingAssemblyChain, hresult),
-                };
+                    string? fileName = pFileName is not null ? new string(pFileName) : null;
+                    string? requestingAssemblyChain = pRequestingAssemblyChain is not null ? new string(pRequestingAssemblyChain) : null;
+                    string? diagnosticInfo = pDiagnosticInfo is not null ? new string(pDiagnosticInfo) : null;
+                    Debug.Assert(Enum.IsDefined(kind));
+                    *pThrowable = kind switch
+                    {
+                        FileLoadExceptionKind.BadImageFormat => new BadImageFormatException(fileName, requestingAssemblyChain, hresult),
+                        FileLoadExceptionKind.FileNotFound => new FileNotFoundException(fileName, requestingAssemblyChain, hresult, diagnosticInfo),
+                        FileLoadExceptionKind.OutOfMemory => new OutOfMemoryException(),
+                        _ /* FileLoadExceptionKind.FileLoad */ => new FileLoadException(fileName, requestingAssemblyChain, hresult),
+                    };
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
     }

@@ -99,6 +99,7 @@ namespace System.Reflection
                 if (index < 0 || index >= m_length)
                     throw new IndexOutOfRangeException();
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     return ((byte*)m_constArray.ToPointer())[index];
@@ -224,36 +225,59 @@ namespace System.Reflection
             out int marshalCookieLength,
             out int iidParamIndex);
 
-        internal static unsafe MarshalAsAttribute GetMarshalAs(ConstArray nativeType, RuntimeModule scope)
+        internal static MarshalAsAttribute GetMarshalAs(ConstArray nativeType, RuntimeModule scope)
         {
-            if (!GetMarshalAs(
-                    nativeType.Signature,
-                    nativeType.Length,
-                    out int unmanagedTypeRaw,
-                    out int safeArraySubTypeRaw,
-                    out byte* safeArrayUserDefinedSubTypeRaw,
-                    out int safeArrayUserDefinedSubTypeLength,
-                    out int arraySubTypeRaw,
-                    out int sizeParamIndex,
-                    out int sizeConst,
-                    out byte* marshalTypeRaw,
-                    out int marshalTypeLength,
-                    out byte* marshalCookieRaw,
-                    out int marshalCookieLength,
-                    out int iidParamIndex))
+            int unmanagedTypeRaw;
+            int safeArraySubTypeRaw;
+            byte* safeArrayUserDefinedSubTypeRaw;
+            int safeArrayUserDefinedSubTypeLength;
+            int arraySubTypeRaw;
+            int sizeParamIndex;
+            int sizeConst;
+            byte* marshalTypeRaw;
+            int marshalTypeLength;
+            byte* marshalCookieRaw;
+            int marshalCookieLength;
+            int iidParamIndex;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new BadImageFormatException();
+                if (!GetMarshalAs(
+                        nativeType.Signature,
+                        nativeType.Length,
+                        out unmanagedTypeRaw,
+                        out safeArraySubTypeRaw,
+                        out safeArrayUserDefinedSubTypeRaw,
+                        out safeArrayUserDefinedSubTypeLength,
+                        out arraySubTypeRaw,
+                        out sizeParamIndex,
+                        out sizeConst,
+                        out marshalTypeRaw,
+                        out marshalTypeLength,
+                        out marshalCookieRaw,
+                        out marshalCookieLength,
+                        out iidParamIndex))
+                {
+                    throw new BadImageFormatException();
+                }
             }
 
-            string? safeArrayUserDefinedTypeName = safeArrayUserDefinedSubTypeRaw == null
-                ? null
-                : Text.Encoding.UTF8.GetString(new ReadOnlySpan<byte>(safeArrayUserDefinedSubTypeRaw, safeArrayUserDefinedSubTypeLength));
-            string? marshalTypeName = marshalTypeRaw == null
-                ? null
-                : Text.Encoding.UTF8.GetString(new ReadOnlySpan<byte>(marshalTypeRaw, marshalTypeLength));
-            string? marshalCookie = marshalCookieRaw == null
-                ? null
-                : Text.Encoding.UTF8.GetString(new ReadOnlySpan<byte>(marshalCookieRaw, marshalCookieLength));
+            string? safeArrayUserDefinedTypeName;
+            string? marshalTypeName;
+            string? marshalCookie;
+            // SAFETY: To be audited
+            unsafe
+            {
+                safeArrayUserDefinedTypeName = safeArrayUserDefinedSubTypeRaw == null
+                    ? null
+                    : Text.Encoding.UTF8.GetString(new ReadOnlySpan<byte>(safeArrayUserDefinedSubTypeRaw, safeArrayUserDefinedSubTypeLength));
+                marshalTypeName = marshalTypeRaw == null
+                    ? null
+                    : Text.Encoding.UTF8.GetString(new ReadOnlySpan<byte>(marshalTypeRaw, marshalTypeLength));
+                marshalCookie = marshalCookieRaw == null
+                    ? null
+                    : Text.Encoding.UTF8.GetString(new ReadOnlySpan<byte>(marshalCookieRaw, marshalCookieLength));
+            }
 
             RuntimeType? safeArrayUserDefinedType = null;
 
@@ -299,7 +323,7 @@ namespace System.Reflection
 
         #region Constructor
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern IntPtr GetMetadataImport(RuntimeModule module);
+        private static extern unsafe IntPtr GetMetadataImport(RuntimeModule module);
 
         internal MetadataImport(RuntimeModule module)
         {
@@ -307,7 +331,11 @@ namespace System.Reflection
 
             // The MetadataImport instance needs to be acquired in this manner
             // since the instance can be replaced during HotReload and EnC scenarios.
-            m_metadataImport2 = GetMetadataImport(module);
+            // SAFETY: To be audited
+            unsafe
+            {
+                m_metadataImport2 = GetMetadataImport(module);
+            }
         }
         #endregion
 
@@ -315,13 +343,17 @@ namespace System.Reflection
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MetadataImport_Enum")]
         private static unsafe partial void Enum(IntPtr scope, int type, int parent, ref int length, int* shortResult, ObjectHandleOnStack longResult);
 
-        public unsafe void Enum(MetadataTokenType type, int parent, out MetadataEnumResult result)
+        public void Enum(MetadataTokenType type, int parent, out MetadataEnumResult result)
         {
             result = default;
             int length = MetadataEnumResult.SmallIntArrayLength;
             fixed (int* p = &result._smallResult.e)
             {
-                Enum(m_metadataImport2, (int)type, parent, ref length, p, ObjectHandleOnStack.Create(ref result._largeResult));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Enum(m_metadataImport2, (int)type, parent, ref length, p, ObjectHandleOnStack.Create(ref result._largeResult));
+                }
             }
             result._length = length;
         }
@@ -361,7 +393,11 @@ namespace System.Reflection
             Debug.Assert(stringMetadataEncoding != null);
             // Metadata encoding is always UTF-16LE, but user strings can be leveraged to encode invalid surrogates.
             // This means we rely on the string's constructor rather than the stricter Encoding.Unicode API.
-            return new string(stringMetadataEncoding, 0, length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new string(stringMetadataEncoding, 0, length);
+            }
         }
 
         #region FCalls
@@ -374,16 +410,26 @@ namespace System.Reflection
             out int length,
             out int corElementType);
 
-        public unsafe string? GetDefaultValue(int mdToken, out long value, out int length, out CorElementType corElementType)
+        public string? GetDefaultValue(int mdToken, out long value, out int length, out CorElementType corElementType)
         {
-            ThrowBadImageExceptionForHR(GetDefaultValue(m_metadataImport2, mdToken, out value, out char* stringMetadataEncoding, out length, out int corElementTypeRaw));
+            char* stringMetadataEncoding;
+            int corElementTypeRaw;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowBadImageExceptionForHR(GetDefaultValue(m_metadataImport2, mdToken, out value, out stringMetadataEncoding, out length, out corElementTypeRaw));
+            }
 
             corElementType = (CorElementType)corElementTypeRaw;
 
             if (corElementType is CorElementType.ELEMENT_TYPE_STRING
                 && stringMetadataEncoding != null)
             {
-                return ConvertMetadataStringPermitInvalidContent(stringMetadataEncoding, length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ConvertMetadataStringPermitInvalidContent(stringMetadataEncoding, length);
+                }
             }
 
             return null;
@@ -392,31 +438,43 @@ namespace System.Reflection
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern unsafe int GetUserString(IntPtr scope, int mdToken, out char* stringMetadataEncoding, out int length);
 
-        public unsafe string? GetUserString(int mdToken)
+        public string? GetUserString(int mdToken)
         {
-            ThrowBadImageExceptionForHR(GetUserString(m_metadataImport2, mdToken, out char* stringMetadataEncoding, out int length));
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowBadImageExceptionForHR(GetUserString(m_metadataImport2, mdToken, out char* stringMetadataEncoding, out int length));
 
-            return stringMetadataEncoding != null ?
-                ConvertMetadataStringPermitInvalidContent(stringMetadataEncoding, length) :
-                null;
+                return stringMetadataEncoding != null ?
+                    ConvertMetadataStringPermitInvalidContent(stringMetadataEncoding, length) :
+                    null;
+            }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern unsafe int GetName(IntPtr scope, int mdToken, out byte* name);
 
-        public unsafe MdUtf8String GetName(int mdToken)
+        public MdUtf8String GetName(int mdToken)
         {
-            ThrowBadImageExceptionForHR(GetName(m_metadataImport2, mdToken, out byte* name));
-            return new MdUtf8String(name);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowBadImageExceptionForHR(GetName(m_metadataImport2, mdToken, out byte* name));
+                return new MdUtf8String(name);
+            }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern unsafe int GetNamespace(IntPtr scope, int mdToken, out byte* namesp);
 
-        public unsafe MdUtf8String GetNamespace(int mdToken)
+        public MdUtf8String GetNamespace(int mdToken)
         {
-            ThrowBadImageExceptionForHR(GetNamespace(m_metadataImport2, mdToken, out byte* namesp));
-            return new MdUtf8String(namesp);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowBadImageExceptionForHR(GetNamespace(m_metadataImport2, mdToken, out byte* namesp));
+                return new MdUtf8String(namesp);
+            }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
@@ -424,16 +482,26 @@ namespace System.Reflection
 
         public unsafe void GetEventProps(int mdToken, out void* name, out EventAttributes eventAttributes)
         {
-            ThrowBadImageExceptionForHR(GetEventProps(m_metadataImport2, mdToken, out name, out int eventAttributesRaw));
+            int eventAttributesRaw;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowBadImageExceptionForHR(GetEventProps(m_metadataImport2, mdToken, out name, out eventAttributesRaw));
+            }
             eventAttributes = (EventAttributes)eventAttributesRaw;
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int GetFieldDefProps(IntPtr scope, int mdToken, out int fieldAttributes);
+        private static extern unsafe int GetFieldDefProps(IntPtr scope, int mdToken, out int fieldAttributes);
 
         public void GetFieldDefProps(int mdToken, out FieldAttributes fieldAttributes)
         {
-            ThrowBadImageExceptionForHR(GetFieldDefProps(m_metadataImport2, mdToken, out int fieldAttributesRaw));
+            int fieldAttributesRaw;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowBadImageExceptionForHR(GetFieldDefProps(m_metadataImport2, mdToken, out fieldAttributesRaw));
+            }
             fieldAttributes = (FieldAttributes)fieldAttributesRaw;
         }
 
@@ -442,45 +510,69 @@ namespace System.Reflection
 
         public unsafe void GetPropertyProps(int mdToken, out void* name, out PropertyAttributes propertyAttributes, out ConstArray signature)
         {
-            ThrowBadImageExceptionForHR(GetPropertyProps(m_metadataImport2, mdToken, out name, out int propertyAttributesRaw, out signature));
+            int propertyAttributesRaw;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowBadImageExceptionForHR(GetPropertyProps(m_metadataImport2, mdToken, out name, out propertyAttributesRaw, out signature));
+            }
             propertyAttributes = (PropertyAttributes)propertyAttributesRaw;
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int GetParentToken(IntPtr scope, int mdToken, out int tkParent);
+        private static extern unsafe int GetParentToken(IntPtr scope, int mdToken, out int tkParent);
 
         public int GetParentToken(int tkToken)
         {
-            ThrowBadImageExceptionForHR(GetParentToken(m_metadataImport2, tkToken, out int tkParent));
+            int tkParent;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowBadImageExceptionForHR(GetParentToken(m_metadataImport2, tkToken, out tkParent));
+            }
             return tkParent;
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int GetParamDefProps(IntPtr scope, int parameterToken, out int sequence, out int attributes);
+        private static extern unsafe int GetParamDefProps(IntPtr scope, int parameterToken, out int sequence, out int attributes);
 
         public void GetParamDefProps(int parameterToken, out int sequence, out ParameterAttributes attributes)
         {
-            ThrowBadImageExceptionForHR(GetParamDefProps(m_metadataImport2, parameterToken, out sequence, out int attributesRaw));
+            int attributesRaw;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowBadImageExceptionForHR(GetParamDefProps(m_metadataImport2, parameterToken, out sequence, out attributesRaw));
+            }
             attributes = (ParameterAttributes)attributesRaw;
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int GetGenericParamProps(IntPtr scope, int genericParameter, out int flags);
+        private static extern unsafe int GetGenericParamProps(IntPtr scope, int genericParameter, out int flags);
 
         public void GetGenericParamProps(
             int genericParameter,
             out GenericParameterAttributes attributes)
         {
-            ThrowBadImageExceptionForHR(GetGenericParamProps(m_metadataImport2, genericParameter, out int attributesRaw));
+            int attributesRaw;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowBadImageExceptionForHR(GetGenericParamProps(m_metadataImport2, genericParameter, out attributesRaw));
+            }
             attributes = (GenericParameterAttributes)attributesRaw;
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int GetScopeProps(IntPtr scope, out Guid mvid);
+        private static extern unsafe int GetScopeProps(IntPtr scope, out Guid mvid);
 
         public void GetScopeProps(out Guid mvid)
         {
-            ThrowBadImageExceptionForHR(GetScopeProps(m_metadataImport2, out mvid));
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowBadImageExceptionForHR(GetScopeProps(m_metadataImport2, out mvid));
+            }
         }
 
         public ConstArray GetMethodSignature(MetadataToken token)
@@ -492,36 +584,49 @@ namespace System.Reflection
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int GetSigOfMethodDef(IntPtr scope, int methodToken, ref ConstArray signature);
+        private static extern unsafe int GetSigOfMethodDef(IntPtr scope, int methodToken, ref ConstArray signature);
 
         public ConstArray GetSigOfMethodDef(int methodToken)
         {
             ConstArray signature = default;
-            ThrowBadImageExceptionForHR(GetSigOfMethodDef(m_metadataImport2, methodToken, ref signature));
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowBadImageExceptionForHR(GetSigOfMethodDef(m_metadataImport2, methodToken, ref signature));
+            }
             return signature;
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int GetSignatureFromToken(IntPtr scope, int methodToken, ref ConstArray signature);
+        private static extern unsafe int GetSignatureFromToken(IntPtr scope, int methodToken, ref ConstArray signature);
 
         public ConstArray GetSignatureFromToken(int token)
         {
             ConstArray signature = default;
-            ThrowBadImageExceptionForHR(GetSignatureFromToken(m_metadataImport2, token, ref signature));
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowBadImageExceptionForHR(GetSignatureFromToken(m_metadataImport2, token, ref signature));
+            }
             return signature;
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int GetMemberRefProps(IntPtr scope, int memberTokenRef, out ConstArray signature);
+        private static extern unsafe int GetMemberRefProps(IntPtr scope, int memberTokenRef, out ConstArray signature);
 
         public ConstArray GetMemberRefProps(int memberTokenRef)
         {
-            ThrowBadImageExceptionForHR(GetMemberRefProps(m_metadataImport2, memberTokenRef, out ConstArray signature));
+            ConstArray signature;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowBadImageExceptionForHR(GetMemberRefProps(m_metadataImport2, memberTokenRef, out signature));
+            }
             return signature;
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int GetCustomAttributeProps(IntPtr scope,
+        private static extern unsafe int GetCustomAttributeProps(IntPtr scope,
             int customAttributeToken,
             out int constructorToken,
             out ConstArray signature);
@@ -531,29 +636,43 @@ namespace System.Reflection
             out int constructorToken,
             out ConstArray signature)
         {
-            ThrowBadImageExceptionForHR(GetCustomAttributeProps(m_metadataImport2, customAttributeToken, out constructorToken, out signature));
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowBadImageExceptionForHR(GetCustomAttributeProps(m_metadataImport2, customAttributeToken, out constructorToken, out signature));
+            }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int GetClassLayout(IntPtr scope, int typeTokenDef, out int packSize, out int classSize);
+        private static extern unsafe int GetClassLayout(IntPtr scope, int typeTokenDef, out int packSize, out int classSize);
 
         public void GetClassLayout(
             int typeTokenDef,
             out int packSize,
             out int classSize)
         {
-            ThrowBadImageExceptionForHR(GetClassLayout(m_metadataImport2, typeTokenDef, out packSize, out classSize));
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowBadImageExceptionForHR(GetClassLayout(m_metadataImport2, typeTokenDef, out packSize, out classSize));
+            }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int GetFieldOffset(IntPtr scope, int typeTokenDef, int fieldTokenDef, out int offset, out bool found);
+        private static extern unsafe int GetFieldOffset(IntPtr scope, int typeTokenDef, int fieldTokenDef, out int offset, out bool found);
 
         public bool GetFieldOffset(
             int typeTokenDef,
             int fieldTokenDef,
             out int offset)
         {
-            int hr = GetFieldOffset(m_metadataImport2, typeTokenDef, fieldTokenDef, out offset, out bool found);
+            bool found;
+            int hr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                hr = GetFieldOffset(m_metadataImport2, typeTokenDef, fieldTokenDef, out offset, out found);
+            }
             if (!found && hr < 0)
             {
                 throw new BadImageFormatException();
@@ -562,22 +681,30 @@ namespace System.Reflection
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int GetSigOfFieldDef(IntPtr scope, int fieldToken, ref ConstArray fieldMarshal);
+        private static extern unsafe int GetSigOfFieldDef(IntPtr scope, int fieldToken, ref ConstArray fieldMarshal);
 
         public ConstArray GetSigOfFieldDef(int fieldToken)
         {
             ConstArray sig = default;
-            ThrowBadImageExceptionForHR(GetSigOfFieldDef(m_metadataImport2, fieldToken, ref sig));
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowBadImageExceptionForHR(GetSigOfFieldDef(m_metadataImport2, fieldToken, ref sig));
+            }
             return sig;
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern int GetFieldMarshal(IntPtr scope, int fieldToken, ref ConstArray fieldMarshal);
+        private static extern unsafe int GetFieldMarshal(IntPtr scope, int fieldToken, ref ConstArray fieldMarshal);
 
         public ConstArray GetFieldMarshal(int fieldToken)
         {
             ConstArray fieldMarshal = default;
-            ThrowBadImageExceptionForHR(GetFieldMarshal(m_metadataImport2, fieldToken, ref fieldMarshal));
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowBadImageExceptionForHR(GetFieldMarshal(m_metadataImport2, fieldToken, ref fieldMarshal));
+            }
             return fieldMarshal;
         }
 
@@ -588,25 +715,34 @@ namespace System.Reflection
             out byte* importName,
             out byte* importDll);
 
-        public unsafe void GetPInvokeMap(
+        public void GetPInvokeMap(
             int token,
             out PInvokeAttributes attributes,
             out string importName,
             out string importDll)
         {
-            ThrowBadImageExceptionForHR(GetPInvokeMap(m_metadataImport2, token, out int attributesRaw, out byte* importNameRaw, out byte* importDllRaw));
+            int attributesRaw;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowBadImageExceptionForHR(GetPInvokeMap(m_metadataImport2, token, out attributesRaw, out byte* importNameRaw, out byte* importDllRaw));
 
-            importName = Text.Encoding.UTF8.GetString(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(importNameRaw));
-            importDll = Text.Encoding.UTF8.GetString(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(importDllRaw));
+                importName = Text.Encoding.UTF8.GetString(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(importNameRaw));
+                importDll = Text.Encoding.UTF8.GetString(MemoryMarshal.CreateReadOnlySpanFromNullTerminated(importDllRaw));
+            }
             attributes = (PInvokeAttributes)attributesRaw;
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool IsValidToken(IntPtr scope, int token);
+        private static extern unsafe bool IsValidToken(IntPtr scope, int token);
 
         public bool IsValidToken(int token)
         {
-            return IsValidToken(m_metadataImport2, token);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return IsValidToken(m_metadataImport2, token);
+            }
         }
         #endregion
 

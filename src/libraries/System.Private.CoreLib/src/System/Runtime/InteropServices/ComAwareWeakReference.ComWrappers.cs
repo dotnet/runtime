@@ -22,26 +22,42 @@ namespace System
             delegate*<object, bool> possiblyComObject,
             delegate*<object, out object?, IntPtr> objectToComWeakRef)
         {
-            s_comWeakRefToObjectCallback = comWeakRefToObject;
-            s_objectToComWeakRefCallback = objectToComWeakRef;
-            s_possiblyComObjectCallback = possiblyComObject;
+            // SAFETY: To be audited
+            unsafe
+            {
+                s_comWeakRefToObjectCallback = comWeakRefToObject;
+                s_objectToComWeakRefCallback = objectToComWeakRef;
+                s_possiblyComObjectCallback = possiblyComObject;
+            }
         }
 
-        internal static unsafe object? ComWeakRefToComWrappersObject(IntPtr pComWeakRef, object? context)
+        internal static object? ComWeakRefToComWrappersObject(IntPtr pComWeakRef, object? context)
         {
-            return s_comWeakRefToObjectCallback != null ? s_comWeakRefToObjectCallback(pComWeakRef, context) : null;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return s_comWeakRefToObjectCallback != null ? s_comWeakRefToObjectCallback(pComWeakRef, context) : null;
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static unsafe bool PossiblyComWrappersObject(object target)
+        internal static bool PossiblyComWrappersObject(object target)
         {
-            return s_possiblyComObjectCallback != null ? s_possiblyComObjectCallback(target) : false;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return s_possiblyComObjectCallback != null ? s_possiblyComObjectCallback(target) : false;
+            }
         }
 
-        internal static unsafe IntPtr ComWrappersObjectToComWeakRef(object target, out object? context)
+        internal static IntPtr ComWrappersObjectToComWeakRef(object target, out object? context)
         {
             context = null;
-            return s_objectToComWeakRefCallback != null ? s_objectToComWeakRefCallback(target, out context) : IntPtr.Zero;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return s_objectToComWeakRefCallback != null ? s_objectToComWeakRefCallback(target, out context) : IntPtr.Zero;
+            }
         }
     }
 }

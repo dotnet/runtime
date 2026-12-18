@@ -30,16 +30,20 @@ namespace System
 
             private uint _s0, _s1, _s2, _s3;
 
-            public unsafe XoshiroImpl()
+            public XoshiroImpl()
             {
                 uint* ptr = stackalloc uint[4];
                 do
                 {
-                    Interop.GetRandomBytes((byte*)ptr, 4 * sizeof(uint));
-                    _s0 = ptr[0];
-                    _s1 = ptr[1];
-                    _s2 = ptr[2];
-                    _s3 = ptr[3];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.GetRandomBytes((byte*)ptr, 4 * sizeof(uint));
+                        _s0 = ptr[0];
+                        _s1 = ptr[1];
+                        _s2 = ptr[2];
+                        _s3 = ptr[3];
+                    }
                 }
                 while ((_s0 | _s1 | _s2 | _s3) == 0); // at least one value must be non-zero
             }
@@ -176,7 +180,7 @@ namespace System
 
             public override void NextBytes(byte[] buffer) => NextBytes((Span<byte>)buffer);
 
-            public override unsafe void NextBytes(Span<byte> buffer)
+            public override void NextBytes(Span<byte> buffer)
             {
                 uint s0 = _s0, s1 = _s1, s2 = _s2, s3 = _s3;
 
@@ -203,7 +207,11 @@ namespace System
                     Debug.Assert(buffer.Length < sizeof(uint));
                     for (int i = 0; i < buffer.Length; i++)
                     {
-                        buffer[i] = remainingBytes[i];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            buffer[i] = remainingBytes[i];
+                        }
                     }
 
                     // Update PRNG state.

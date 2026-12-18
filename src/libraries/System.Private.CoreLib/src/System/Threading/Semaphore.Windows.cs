@@ -24,14 +24,19 @@ namespace System.Threading
         {
             ValidateArguments(initialCount, maximumCount);
 
-            SafeWaitHandle handle =
-                Interop.Kernel32.CreateSemaphoreEx(
-                    lpSecurityAttributes: 0,
-                    initialCount,
-                    maximumCount,
-                    name: null,
-                    flags: 0,
-                    AccessRights);
+            SafeWaitHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle =
+                    Interop.Kernel32.CreateSemaphoreEx(
+                        lpSecurityAttributes: 0,
+                        initialCount,
+                        maximumCount,
+                        name: null,
+                        flags: 0,
+                        AccessRights);
+            }
             if (handle.IsInvalid)
             {
                 int errorCode = Marshal.GetLastPInvokeError();
@@ -42,7 +47,7 @@ namespace System.Threading
             SafeWaitHandle = handle;
         }
 
-        private unsafe void CreateSemaphoreCore(
+        private void CreateSemaphoreCore(
             int initialCount,
             int maximumCount,
             string? name,
@@ -62,21 +67,29 @@ namespace System.Threading
                 if (options.CurrentUserOnly)
                 {
                     securityDescriptorInfo = new(CurrentUserOnlyAceRights);
-                    securityAttributes = Interop.Kernel32.SECURITY_ATTRIBUTES.Create((void*)securityDescriptorInfo.SecurityDescriptor);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        securityAttributes = Interop.Kernel32.SECURITY_ATTRIBUTES.Create((void*)securityDescriptorInfo.SecurityDescriptor);
+                    }
                     securityAttributesPtr = &securityAttributes;
                 }
             }
 
             using (securityDescriptorInfo)
             {
-                myHandle =
-                    Interop.Kernel32.CreateSemaphoreEx(
-                        (nint)securityAttributesPtr,
-                        initialCount,
-                        maximumCount,
-                        name,
-                        flags: 0,
-                        AccessRights);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    myHandle =
+                        Interop.Kernel32.CreateSemaphoreEx(
+                            (nint)securityAttributesPtr,
+                            initialCount,
+                            maximumCount,
+                            name,
+                            flags: 0,
+                            AccessRights);
+                }
                 errorCode = Marshal.GetLastPInvokeError();
 
                 if (myHandle.IsInvalid)
@@ -129,7 +142,12 @@ namespace System.Threading
             }
 
             // Pass false to OpenSemaphore to prevent inheritedHandles
-            SafeWaitHandle myHandle = Interop.Kernel32.OpenSemaphore(AccessRights, false, name);
+            SafeWaitHandle myHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                myHandle = Interop.Kernel32.OpenSemaphore(AccessRights, false, name);
+            }
 
             if (myHandle.IsInvalid)
             {
@@ -175,8 +193,13 @@ namespace System.Threading
 
         private int ReleaseCore(int releaseCount)
         {
-            if (!Interop.Kernel32.ReleaseSemaphore(SafeWaitHandle, releaseCount, out int previousCount))
-                throw new SemaphoreFullException();
+            int previousCount;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!Interop.Kernel32.ReleaseSemaphore(SafeWaitHandle, releaseCount, out previousCount))
+                    throw new SemaphoreFullException();
+            }
 
             return previousCount;
         }

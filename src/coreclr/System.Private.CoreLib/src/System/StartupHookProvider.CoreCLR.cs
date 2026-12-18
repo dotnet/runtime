@@ -19,11 +19,21 @@ namespace System
             try
             {
                 if (IsSupported)
-                    ProcessStartupHooks(new string(pDiagnosticStartupHooks));
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ProcessStartupHooks(new string(pDiagnosticStartupHooks));
+                    }
+                }
             }
             catch (Exception ex)
             {
-                *pException = ex;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *pException = ex;
+                }
             }
         }
     }

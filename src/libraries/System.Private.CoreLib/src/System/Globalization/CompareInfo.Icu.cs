@@ -66,7 +66,7 @@ namespace System.Globalization
                 (_sortName.Length >= 2 && _sortName[0] == 'e' && _sortName[1] == 'n' && (_sortName.Length == 2 || _sortName[2] == '-'));
         }
 
-        private unsafe int IcuCompareString(ReadOnlySpan<char> string1, ReadOnlySpan<char> string2, CompareOptions options)
+        private int IcuCompareString(ReadOnlySpan<char> string1, ReadOnlySpan<char> string2, CompareOptions options)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(!GlobalizationMode.UseNls);
@@ -78,7 +78,11 @@ namespace System.Globalization
             fixed (char* pString1 = &MemoryMarshal.GetReference(string1))
             fixed (char* pString2 = &MemoryMarshal.GetReference(string2))
             {
-                return Interop.Globalization.CompareString(_sortHandle, pString1, string1.Length, pString2, string2.Length, options);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Globalization.CompareString(_sortHandle, pString1, string1.Length, pString2, string2.Length, options);
+                }
             }
         }
 
@@ -91,15 +95,33 @@ namespace System.Globalization
             if (_isAsciiEqualityOrdinal && CanUseAsciiOrdinalForOptions(options))
             {
                 if ((options & CompareOptions.IgnoreCase) != 0)
-                    return IndexOfOrdinalIgnoreCaseHelper(source, target, options, matchLengthPtr, fromBeginning);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return IndexOfOrdinalIgnoreCaseHelper(source, target, options, matchLengthPtr, fromBeginning);
+                    }
+                }
                 else
-                    return IndexOfOrdinalHelper(source, target, options, matchLengthPtr, fromBeginning);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return IndexOfOrdinalHelper(source, target, options, matchLengthPtr, fromBeginning);
+                    }
+                }
             }
             else
             {
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
                 if (GlobalizationMode.Hybrid)
-                    return IndexOfCoreNative(target, source, options, fromBeginning, matchLengthPtr);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return IndexOfCoreNative(target, source, options, fromBeginning, matchLengthPtr);
+                    }
+                }
 #endif
                 // GetReference may return nullptr if the input span is defaulted. The native layer handles
                 // this appropriately; no workaround is needed on the managed side.
@@ -107,9 +129,21 @@ namespace System.Globalization
                 fixed (char* pTarget = &MemoryMarshal.GetReference(target))
                 {
                     if (fromBeginning)
-                        return Interop.Globalization.IndexOf(_sortHandle, pTarget, target.Length, pSource, source.Length, options, matchLengthPtr);
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return Interop.Globalization.IndexOf(_sortHandle, pTarget, target.Length, pSource, source.Length, options, matchLengthPtr);
+                        }
+                    }
                     else
-                        return Interop.Globalization.LastIndexOf(_sortHandle, pTarget, target.Length, pSource, source.Length, options, matchLengthPtr);
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return Interop.Globalization.LastIndexOf(_sortHandle, pTarget, target.Length, pSource, source.Length, options, matchLengthPtr);
+                        }
+                    }
                 }
             }
         }
@@ -172,8 +206,14 @@ namespace System.Globalization
 
                     for (; targetIndex < target.Length; targetIndex++, sourceIndex++)
                     {
-                        char valueChar = *(a + sourceIndex);
-                        char targetChar = *(b + targetIndex);
+                        char valueChar;
+                        char targetChar;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            valueChar = *(a + sourceIndex);
+                            targetChar = *(b + targetIndex);
+                        }
 
                         if (valueChar >= 0x80 || HighCharTable[valueChar])
                             goto InteropCall;
@@ -195,16 +235,30 @@ namespace System.Globalization
                         }
 
                         // The match may be affected by special character. Verify that the following character is regular ASCII.
-                        if (sourceIndex < source.Length - 1 && *(a + sourceIndex + 1) >= 0x80)
-                            goto InteropCall;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            if (sourceIndex < source.Length - 1 && *(a + sourceIndex + 1) >= 0x80)
+                                goto InteropCall;
+                        }
                         goto Next;
                     }
 
                     // The match may be affected by special character. Verify that the following character is regular ASCII.
-                    if (sourceIndex < source.Length && *(a + sourceIndex) >= 0x80)
-                        goto InteropCall;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (sourceIndex < source.Length && *(a + sourceIndex) >= 0x80)
+                            goto InteropCall;
+                    }
                     if (matchLengthPtr != null)
-                        *matchLengthPtr = target.Length;
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *matchLengthPtr = target.Length;
+                        }
+                    }
                     return i;
 
                 Next: ;
@@ -225,12 +279,30 @@ namespace System.Globalization
             InteropCall:
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
                 if (GlobalizationMode.Hybrid)
-                    return IndexOfCoreNative(target, source, options, fromBeginning, matchLengthPtr);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return IndexOfCoreNative(target, source, options, fromBeginning, matchLengthPtr);
+                    }
+                }
 #endif
                 if (fromBeginning)
-                    return Interop.Globalization.IndexOf(_sortHandle, b, target.Length, a, source.Length, options, matchLengthPtr);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Globalization.IndexOf(_sortHandle, b, target.Length, a, source.Length, options, matchLengthPtr);
+                    }
+                }
                 else
-                    return Interop.Globalization.LastIndexOf(_sortHandle, b, target.Length, a, source.Length, options, matchLengthPtr);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Globalization.LastIndexOf(_sortHandle, b, target.Length, a, source.Length, options, matchLengthPtr);
+                    }
+                }
             }
         }
 
@@ -287,8 +359,14 @@ namespace System.Globalization
 
                     for (; targetIndex < target.Length; targetIndex++, sourceIndex++)
                     {
-                        char valueChar = *(a + sourceIndex);
-                        char targetChar = *(b + targetIndex);
+                        char valueChar;
+                        char targetChar;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            valueChar = *(a + sourceIndex);
+                            targetChar = *(b + targetIndex);
+                        }
 
                         if (valueChar >= 0x80 || HighCharTable[valueChar])
                             goto InteropCall;
@@ -299,16 +377,30 @@ namespace System.Globalization
                         }
 
                         // The match may be affected by special character. Verify that the following character is regular ASCII.
-                        if (sourceIndex < source.Length - 1 && *(a + sourceIndex + 1) >= 0x80)
-                            goto InteropCall;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            if (sourceIndex < source.Length - 1 && *(a + sourceIndex + 1) >= 0x80)
+                                goto InteropCall;
+                        }
                         goto Next;
                     }
 
                     // The match may be affected by special character. Verify that the following character is regular ASCII.
-                    if (sourceIndex < source.Length && *(a + sourceIndex) >= 0x80)
-                        goto InteropCall;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (sourceIndex < source.Length && *(a + sourceIndex) >= 0x80)
+                            goto InteropCall;
+                    }
                     if (matchLengthPtr != null)
-                        *matchLengthPtr = target.Length;
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *matchLengthPtr = target.Length;
+                        }
+                    }
                     return i;
 
                 Next: ;
@@ -319,12 +411,30 @@ namespace System.Globalization
             InteropCall:
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
                 if (GlobalizationMode.Hybrid)
-                    return IndexOfCoreNative(target, source, options, fromBeginning, matchLengthPtr);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return IndexOfCoreNative(target, source, options, fromBeginning, matchLengthPtr);
+                    }
+                }
 #endif
                 if (fromBeginning)
-                    return Interop.Globalization.IndexOf(_sortHandle, b, target.Length, a, source.Length, options, matchLengthPtr);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Globalization.IndexOf(_sortHandle, b, target.Length, a, source.Length, options, matchLengthPtr);
+                    }
+                }
                 else
-                    return Interop.Globalization.LastIndexOf(_sortHandle, b, target.Length, a, source.Length, options, matchLengthPtr);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Globalization.LastIndexOf(_sortHandle, b, target.Length, a, source.Length, options, matchLengthPtr);
+                    }
+                }
             }
         }
 
@@ -340,9 +450,21 @@ namespace System.Globalization
             if (_isAsciiEqualityOrdinal && CanUseAsciiOrdinalForOptions(options))
             {
                 if ((options & CompareOptions.IgnoreCase) != 0)
-                    return StartsWithOrdinalIgnoreCaseHelper(source, prefix, options, matchLengthPtr);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return StartsWithOrdinalIgnoreCaseHelper(source, prefix, options, matchLengthPtr);
+                    }
+                }
                 else
-                    return StartsWithOrdinalHelper(source, prefix, options, matchLengthPtr);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return StartsWithOrdinalHelper(source, prefix, options, matchLengthPtr);
+                    }
+                }
             }
             else
             {
@@ -353,7 +475,11 @@ namespace System.Globalization
                 fixed (char* pSource = &MemoryMarshal.GetReference(source)) // could be null (or otherwise unable to be dereferenced)
                 fixed (char* pPrefix = &MemoryMarshal.GetReference(prefix))
                 {
-                    return Interop.Globalization.StartsWith(_sortHandle, pPrefix, prefix.Length, pSource, source.Length, options, matchLengthPtr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Globalization.StartsWith(_sortHandle, pPrefix, prefix.Length, pSource, source.Length, options, matchLengthPtr);
+                    }
                 }
             }
         }
@@ -375,8 +501,14 @@ namespace System.Globalization
 
                 while (length != 0)
                 {
-                    int charA = *a;
-                    int charB = *b;
+                    int charA;
+                    int charB;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        charA = *a;
+                        charB = *b;
+                    }
 
                     if (charA >= 0x80 || charB >= 0x80 || HighCharTable[charA] || HighCharTable[charB])
                         goto InteropCall;
@@ -400,10 +532,18 @@ namespace System.Globalization
                     }
 
                     // The match may be affected by special character. Verify that the following character is regular ASCII.
-                    if (a < ap + source.Length - 1 && *(a + 1) >= 0x80)
-                        goto InteropCall;
-                    if (b < bp + prefix.Length - 1 && *(b + 1) >= 0x80)
-                        goto InteropCall;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (a < ap + source.Length - 1 && *(a + 1) >= 0x80)
+                            goto InteropCall;
+                    }
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (b < bp + prefix.Length - 1 && *(b + 1) >= 0x80)
+                            goto InteropCall;
+                    }
                     return false;
                 }
 
@@ -411,7 +551,12 @@ namespace System.Globalization
 
                 if (source.Length < prefix.Length)
                 {
-                    int charB = *b;
+                    int charB;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        charB = *b;
+                    }
 
                     if (charB >= 0x80 || HighCharTable[charB])
                         goto InteropCall;
@@ -420,14 +565,23 @@ namespace System.Globalization
 
                 if (source.Length > prefix.Length)
                 {
-                    int charA = *a;
+                    int charA;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        charA = *a;
+                    }
                     if (charA >= 0x80  || HighCharTable[charA])
                         goto InteropCall;
                 }
 
                 if (matchLengthPtr != null)
                 {
-                    *matchLengthPtr = prefix.Length; // non-linguistic match doesn't change UTF-16 length
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *matchLengthPtr = prefix.Length; // non-linguistic match doesn't change UTF-16 length
+                    }
                 }
                 return true;
 
@@ -436,7 +590,11 @@ namespace System.Globalization
                 if (GlobalizationMode.Hybrid)
                     return NativeStartsWith(prefix, source, options);
 #endif
-                return Interop.Globalization.StartsWith(_sortHandle, bp, prefix.Length, ap, source.Length, options, matchLengthPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Globalization.StartsWith(_sortHandle, bp, prefix.Length, ap, source.Length, options, matchLengthPtr);
+                }
             }
         }
 
@@ -457,8 +615,14 @@ namespace System.Globalization
 
                 while (length != 0)
                 {
-                    int charA = *a;
-                    int charB = *b;
+                    int charA;
+                    int charB;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        charA = *a;
+                        charB = *b;
+                    }
 
                     if (charA >= 0x80 || charB >= 0x80 || HighCharTable[charA] || HighCharTable[charB])
                         goto InteropCall;
@@ -471,10 +635,18 @@ namespace System.Globalization
                     }
 
                     // The match may be affected by special character. Verify that the following character is regular ASCII.
-                    if (a < ap + source.Length - 1 && *(a + 1) >= 0x80)
-                        goto InteropCall;
-                    if (b < bp + prefix.Length - 1 && *(b + 1) >= 0x80)
-                        goto InteropCall;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (a < ap + source.Length - 1 && *(a + 1) >= 0x80)
+                            goto InteropCall;
+                    }
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (b < bp + prefix.Length - 1 && *(b + 1) >= 0x80)
+                            goto InteropCall;
+                    }
                     return false;
                 }
 
@@ -482,7 +654,12 @@ namespace System.Globalization
 
                 if (source.Length < prefix.Length)
                 {
-                    int charB = *b;
+                    int charB;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        charB = *b;
+                    }
 
                     if (charB >= 0x80 || HighCharTable[charB])
                         goto InteropCall;
@@ -491,7 +668,12 @@ namespace System.Globalization
 
                 if (source.Length > prefix.Length)
                 {
-                    int charA = *a;
+                    int charA;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        charA = *a;
+                    }
 
                     if (charA >= 0x80 || HighCharTable[charA])
                         goto InteropCall;
@@ -499,7 +681,11 @@ namespace System.Globalization
 
                 if (matchLengthPtr != null)
                 {
-                    *matchLengthPtr = prefix.Length; // non-linguistic match doesn't change UTF-16 length
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *matchLengthPtr = prefix.Length; // non-linguistic match doesn't change UTF-16 length
+                    }
                 }
                 return true;
 
@@ -508,7 +694,11 @@ namespace System.Globalization
                 if (GlobalizationMode.Hybrid)
                     return NativeStartsWith(prefix, source, options);
 #endif
-                return Interop.Globalization.StartsWith(_sortHandle, bp, prefix.Length, ap, source.Length, options, matchLengthPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Globalization.StartsWith(_sortHandle, bp, prefix.Length, ap, source.Length, options, matchLengthPtr);
+                }
             }
         }
 
@@ -524,9 +714,21 @@ namespace System.Globalization
             if (_isAsciiEqualityOrdinal && CanUseAsciiOrdinalForOptions(options))
             {
                 if ((options & CompareOptions.IgnoreCase) != 0)
-                    return EndsWithOrdinalIgnoreCaseHelper(source, suffix, options, matchLengthPtr);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return EndsWithOrdinalIgnoreCaseHelper(source, suffix, options, matchLengthPtr);
+                    }
+                }
                 else
-                    return EndsWithOrdinalHelper(source, suffix, options, matchLengthPtr);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return EndsWithOrdinalHelper(source, suffix, options, matchLengthPtr);
+                    }
+                }
             }
             else
             {
@@ -537,7 +739,11 @@ namespace System.Globalization
                 fixed (char* pSource = &MemoryMarshal.GetReference(source)) // could be null (or otherwise unable to be dereferenced)
                 fixed (char* pSuffix = &MemoryMarshal.GetReference(suffix))
                 {
-                    return Interop.Globalization.EndsWith(_sortHandle, pSuffix, suffix.Length, pSource, source.Length, options, matchLengthPtr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Globalization.EndsWith(_sortHandle, pSuffix, suffix.Length, pSource, source.Length, options, matchLengthPtr);
+                    }
                 }
             }
         }
@@ -559,8 +765,14 @@ namespace System.Globalization
 
                 while (length != 0)
                 {
-                    int charA = *a;
-                    int charB = *b;
+                    int charA;
+                    int charB;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        charA = *a;
+                        charB = *b;
+                    }
 
                     if (charA >= 0x80 || charB >= 0x80 || HighCharTable[charA] || HighCharTable[charB])
                         goto InteropCall;
@@ -584,10 +796,18 @@ namespace System.Globalization
                     }
 
                     // The match may be affected by special character. Verify that the preceding character is regular ASCII.
-                    if (a > ap && *(a - 1) >= 0x80)
-                        goto InteropCall;
-                    if (b > bp && *(b - 1) >= 0x80)
-                        goto InteropCall;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (a > ap && *(a - 1) >= 0x80)
+                            goto InteropCall;
+                    }
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (b > bp && *(b - 1) >= 0x80)
+                            goto InteropCall;
+                    }
                     return false;
                 }
 
@@ -595,7 +815,12 @@ namespace System.Globalization
 
                 if (source.Length < suffix.Length)
                 {
-                    int charB = *b;
+                    int charB;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        charB = *b;
+                    }
 
                     if (charB >= 0x80 || HighCharTable[charB])
                         goto InteropCall;
@@ -604,7 +829,12 @@ namespace System.Globalization
 
                 if (source.Length > suffix.Length)
                 {
-                    int charA = *a;
+                    int charA;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        charA = *a;
+                    }
 
                     if (charA >= 0x80 || HighCharTable[charA])
                         goto InteropCall;
@@ -612,7 +842,11 @@ namespace System.Globalization
 
                 if (matchLengthPtr != null)
                 {
-                    *matchLengthPtr = suffix.Length; // non-linguistic match doesn't change UTF-16 length
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *matchLengthPtr = suffix.Length; // non-linguistic match doesn't change UTF-16 length
+                    }
                 }
                 return true;
 
@@ -621,7 +855,11 @@ namespace System.Globalization
                 if (GlobalizationMode.Hybrid)
                     return NativeEndsWith(suffix, source, options);
 #endif
-                return Interop.Globalization.EndsWith(_sortHandle, bp, suffix.Length, ap, source.Length, options, matchLengthPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Globalization.EndsWith(_sortHandle, bp, suffix.Length, ap, source.Length, options, matchLengthPtr);
+                }
             }
         }
 
@@ -642,8 +880,14 @@ namespace System.Globalization
 
                 while (length != 0)
                 {
-                    int charA = *a;
-                    int charB = *b;
+                    int charA;
+                    int charB;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        charA = *a;
+                        charB = *b;
+                    }
 
                     if (charA >= 0x80 || charB >= 0x80 || HighCharTable[charA] || HighCharTable[charB])
                         goto InteropCall;
@@ -656,10 +900,18 @@ namespace System.Globalization
                     }
 
                     // The match may be affected by special character. Verify that the preceding character is regular ASCII.
-                    if (a > ap && *(a - 1) >= 0x80)
-                        goto InteropCall;
-                    if (b > bp && *(b - 1) >= 0x80)
-                        goto InteropCall;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (a > ap && *(a - 1) >= 0x80)
+                            goto InteropCall;
+                    }
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (b > bp && *(b - 1) >= 0x80)
+                            goto InteropCall;
+                    }
                     return false;
                 }
 
@@ -667,7 +919,12 @@ namespace System.Globalization
 
                 if (source.Length < suffix.Length)
                 {
-                    int charB = *b;
+                    int charB;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        charB = *b;
+                    }
 
                     if (charB >= 0x80 || HighCharTable[charB])
                         goto InteropCall;
@@ -676,7 +933,12 @@ namespace System.Globalization
 
                 if (source.Length > suffix.Length)
                 {
-                    int charA = *a;
+                    int charA;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        charA = *a;
+                    }
 
                     if (charA >= 0x80 || HighCharTable[charA])
                         goto InteropCall;
@@ -684,7 +946,11 @@ namespace System.Globalization
 
                 if (matchLengthPtr != null)
                 {
-                    *matchLengthPtr = suffix.Length; // non-linguistic match doesn't change UTF-16 length
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *matchLengthPtr = suffix.Length; // non-linguistic match doesn't change UTF-16 length
+                    }
                 }
                 return true;
 
@@ -693,11 +959,15 @@ namespace System.Globalization
                 if (GlobalizationMode.Hybrid)
                     return NativeEndsWith(suffix, source, options);
 #endif
-                return Interop.Globalization.EndsWith(_sortHandle, bp, suffix.Length, ap, source.Length, options, matchLengthPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Globalization.EndsWith(_sortHandle, bp, suffix.Length, ap, source.Length, options, matchLengthPtr);
+                }
             }
         }
 
-        private unsafe SortKey IcuCreateSortKey(string source, CompareOptions options)
+        private SortKey IcuCreateSortKey(string source, CompareOptions options)
         {
             ArgumentNullException.ThrowIfNull(source);
 
@@ -723,12 +993,20 @@ namespace System.Globalization
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
                 if (GlobalizationMode.Hybrid)
                 {
-                    sortKeyLength = Interop.Globalization.GetSortKeyNative(m_name, m_name.Length, pSource, source.Length, null, 0, options);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        sortKeyLength = Interop.Globalization.GetSortKeyNative(m_name, m_name.Length, pSource, source.Length, null, 0, options);
+                    }
                 }
                 else
 #endif
                 {
-                    sortKeyLength = Interop.Globalization.GetSortKey(_sortHandle, pSource, source.Length, null, 0, options);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        sortKeyLength = Interop.Globalization.GetSortKey(_sortHandle, pSource, source.Length, null, 0, options);
+                    }
                 }
                 keyData = new byte[sortKeyLength];
 
@@ -737,17 +1015,25 @@ namespace System.Globalization
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
                     if (GlobalizationMode.Hybrid)
                     {
-                        if (Interop.Globalization.GetSortKeyNative(m_name, m_name.Length, pSource, source.Length, pSortKey, sortKeyLength, options) != sortKeyLength)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            throw new ArgumentException(SR.Arg_ExternalException);
+                            if (Interop.Globalization.GetSortKeyNative(m_name, m_name.Length, pSource, source.Length, pSortKey, sortKeyLength, options) != sortKeyLength)
+                            {
+                                throw new ArgumentException(SR.Arg_ExternalException);
+                            }
                         }
                     }
                     else
 #endif
                     {
-                        if (Interop.Globalization.GetSortKey(_sortHandle, pSource, source.Length, pSortKey, sortKeyLength, options) != sortKeyLength)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            throw new ArgumentException(SR.Arg_ExternalException);
+                            if (Interop.Globalization.GetSortKey(_sortHandle, pSource, source.Length, pSortKey, sortKeyLength, options) != sortKeyLength)
+                            {
+                                throw new ArgumentException(SR.Arg_ExternalException);
+                            }
                         }
                     }
                 }
@@ -756,7 +1042,7 @@ namespace System.Globalization
             return new SortKey(this, source, options, keyData);
         }
 
-        private unsafe int IcuGetSortKey(ReadOnlySpan<char> source, Span<byte> destination, CompareOptions options)
+        private int IcuGetSortKey(ReadOnlySpan<char> source, Span<byte> destination, CompareOptions options)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(!GlobalizationMode.UseNls);
@@ -779,12 +1065,20 @@ namespace System.Globalization
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
                 if (GlobalizationMode.Hybrid)
                 {
-                    actualSortKeyLength = Interop.Globalization.GetSortKeyNative(m_name, m_name.Length, pSource, source.Length, pDest, destination.Length, options);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        actualSortKeyLength = Interop.Globalization.GetSortKeyNative(m_name, m_name.Length, pSource, source.Length, pDest, destination.Length, options);
+                    }
                 }
                 else
 #endif
                 {
-                    actualSortKeyLength = Interop.Globalization.GetSortKey(_sortHandle, pSource, source.Length, pDest, destination.Length, options);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        actualSortKeyLength = Interop.Globalization.GetSortKey(_sortHandle, pSource, source.Length, pDest, destination.Length, options);
+                    }
                 }
             }
 
@@ -805,7 +1099,7 @@ namespace System.Globalization
             return actualSortKeyLength;
         }
 
-        private unsafe int IcuGetSortKeyLength(ReadOnlySpan<char> source, CompareOptions options)
+        private int IcuGetSortKeyLength(ReadOnlySpan<char> source, CompareOptions options)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(!GlobalizationMode.UseNls);
@@ -825,12 +1119,20 @@ namespace System.Globalization
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
                 if (GlobalizationMode.Hybrid)
                 {
-                    return Interop.Globalization.GetSortKeyNative(m_name, m_name.Length, pSource, source.Length, null, 0, options);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Globalization.GetSortKeyNative(m_name, m_name.Length, pSource, source.Length, null, 0, options);
+                    }
                 }
                 else
 #endif
                 {
-                    return Interop.Globalization.GetSortKey(_sortHandle, pSource, source.Length, null, 0, options);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Globalization.GetSortKey(_sortHandle, pSource, source.Length, null, 0, options);
+                    }
                 }
             }
         }
@@ -860,7 +1162,7 @@ namespace System.Globalization
             return true; // saw no unsortable data in the buffer
         }
 
-        private unsafe int IcuGetHashCodeOfString(ReadOnlySpan<char> source, CompareOptions options)
+        private int IcuGetHashCodeOfString(ReadOnlySpan<char> source, CompareOptions options)
         {
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(!GlobalizationMode.UseNls);
@@ -892,12 +1194,20 @@ namespace System.Globalization
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
                     if (GlobalizationMode.Hybrid)
                     {
-                        sortKeyLength = Interop.Globalization.GetSortKeyNative(m_name, m_name.Length, pSource, source.Length, pSortKey, sortKey.Length, options);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            sortKeyLength = Interop.Globalization.GetSortKeyNative(m_name, m_name.Length, pSource, source.Length, pSortKey, sortKey.Length, options);
+                        }
                     }
                     else
 #endif
                     {
-                        sortKeyLength = Interop.Globalization.GetSortKey(_sortHandle, pSource, source.Length, pSortKey, sortKey.Length, options);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            sortKeyLength = Interop.Globalization.GetSortKey(_sortHandle, pSource, source.Length, pSortKey, sortKey.Length, options);
+                        }
                     }
                 }
 
@@ -915,12 +1225,20 @@ namespace System.Globalization
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
                         if (GlobalizationMode.Hybrid)
                         {
-                            sortKeyLength = Interop.Globalization.GetSortKeyNative(m_name, m_name.Length, pSource, source.Length, pSortKey, sortKey.Length, options);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                sortKeyLength = Interop.Globalization.GetSortKeyNative(m_name, m_name.Length, pSource, source.Length, pSortKey, sortKey.Length, options);
+                            }
                         }
                         else
 #endif
                         {
-                            sortKeyLength = Interop.Globalization.GetSortKey(_sortHandle, pSource, source.Length, pSortKey, sortKey.Length, options);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                sortKeyLength = Interop.Globalization.GetSortKey(_sortHandle, pSource, source.Length, pSortKey, sortKey.Length, options);
+                            }
                         }
                     }
                 }
@@ -964,7 +1282,12 @@ namespace System.Globalization
             Debug.Assert(!GlobalizationMode.Invariant);
             Debug.Assert(!GlobalizationMode.UseNls);
 
-            int sortVersion = Interop.Globalization.GetSortVersion(_sortHandle);
+            int sortVersion;
+            // SAFETY: To be audited
+            unsafe
+            {
+                sortVersion = Interop.Globalization.GetSortVersion(_sortHandle);
+            }
             return new SortVersion(sortVersion, LCID, new Guid(sortVersion, 0, 0, 0, 0, 0, 0,
                                                              (byte) (LCID >> 24),
                                                              (byte) ((LCID  & 0x00FF0000) >> 16),
@@ -984,7 +1307,12 @@ namespace System.Globalization
                 {
                     if (!s_sortNameToSortHandleCache.TryGetValue(sortName, out IntPtr result))
                     {
-                        Interop.Globalization.ResultCode resultCode = Interop.Globalization.GetSortHandle(sortName, out result);
+                        Interop.Globalization.ResultCode resultCode;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            resultCode = Interop.Globalization.GetSortHandle(sortName, out result);
+                        }
 
                         if (resultCode == Interop.Globalization.ResultCode.OutOfMemory)
                             throw new OutOfMemoryException();
@@ -997,7 +1325,11 @@ namespace System.Globalization
                         }
                         catch
                         {
-                            Interop.Globalization.CloseSortHandle(result);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Interop.Globalization.CloseSortHandle(result);
+                            }
 
                             throw;
                         }

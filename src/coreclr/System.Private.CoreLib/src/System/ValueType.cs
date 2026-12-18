@@ -24,7 +24,7 @@ namespace System
     {
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2075:UnrecognizedReflectionPattern",
             Justification = "Trimmed fields don't make a difference for equality")]
-        public override unsafe bool Equals([NotNullWhen(true)] object? obj)
+        public override bool Equals([NotNullWhen(true)] object? obj)
         {
             if (null == obj)
             {
@@ -38,12 +38,16 @@ namespace System
 
             // if there are no GC references in this object we can avoid reflection
             // and do a fast memcmp
-            if (CanCompareBitsOrUseFastGetHashCode(RuntimeHelpers.GetMethodTable(obj))) // MethodTable kept alive by access to object below
+            // SAFETY: To be audited
+            unsafe
             {
-                return SpanHelpers.SequenceEqual(
-                    ref RuntimeHelpers.GetRawData(this),
-                    ref RuntimeHelpers.GetRawData(obj),
-                    RuntimeHelpers.GetMethodTable(this)->GetNumInstanceFieldBytes());
+                if (CanCompareBitsOrUseFastGetHashCode(RuntimeHelpers.GetMethodTable(obj))) // MethodTable kept alive by access to object below
+                {
+                    return SpanHelpers.SequenceEqual(
+                        ref RuntimeHelpers.GetRawData(this),
+                        ref RuntimeHelpers.GetRawData(obj),
+                        RuntimeHelpers.GetMethodTable(this)->GetNumInstanceFieldBytes());
+                }
             }
 
             FieldInfo[] thisFields = GetType().GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
@@ -72,14 +76,18 @@ namespace System
         // does not have floating point number field and does not override Equals method.
         private static unsafe bool CanCompareBitsOrUseFastGetHashCode(MethodTable* pMT)
         {
-            MethodTableAuxiliaryData* pAuxData = pMT->AuxiliaryData;
-
-            if (pAuxData->HasCheckedCanCompareBitsOrUseFastGetHashCode)
+            // SAFETY: To be audited
+            unsafe
             {
-                return pAuxData->CanCompareBitsOrUseFastGetHashCode;
-            }
+                MethodTableAuxiliaryData* pAuxData = pMT->AuxiliaryData;
 
-            return CanCompareBitsOrUseFastGetHashCodeHelper(pMT);
+                if (pAuxData->HasCheckedCanCompareBitsOrUseFastGetHashCode)
+                {
+                    return pAuxData->CanCompareBitsOrUseFastGetHashCode;
+                }
+
+                return CanCompareBitsOrUseFastGetHashCodeHelper(pMT);
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
@@ -97,14 +105,19 @@ namespace System
         **Arguments: None.
         **Exceptions: None.
         ==============================================================================*/
-        public override unsafe int GetHashCode()
+        public override int GetHashCode()
         {
             // The default implementation of GetHashCode() for all value types.
             // Note that this implementation reveals the value of the fields.
             // So if the value type contains any sensitive information it should
             // implement its own GetHashCode().
 
-            MethodTable* pMT = RuntimeHelpers.GetMethodTable(this);
+            MethodTable* pMT;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pMT = RuntimeHelpers.GetMethodTable(this);
+            }
             ref byte rawData = ref RuntimeHelpers.GetRawData(this);
             HashCode hashCode = default;
 
@@ -112,40 +125,44 @@ namespace System
             // we munge the class index into the hashcode
             hashCode.Add((IntPtr)pMT);
 
-            if (CanCompareBitsOrUseFastGetHashCode(pMT))
+            // SAFETY: To be audited
+            unsafe
             {
-                // this is a struct with no refs and no "strange" offsets
-                uint size = pMT->GetNumInstanceFieldBytes();
-                hashCode.AddBytes(MemoryMarshal.CreateReadOnlySpan(ref rawData, (int)size));
-            }
-            else
-            {
-                object thisRef = this;
-                switch (GetHashCodeStrategy(pMT, ObjectHandleOnStack.Create(ref thisRef), out uint fieldOffset, out uint fieldSize, out MethodTable* fieldMT))
+                if (CanCompareBitsOrUseFastGetHashCode(pMT))
                 {
-                    case ValueTypeHashCodeStrategy.ReferenceField:
-                        hashCode.Add(Unsafe.As<byte, object>(ref Unsafe.AddByteOffset(ref rawData, fieldOffset)).GetHashCode());
-                        break;
+                    // this is a struct with no refs and no "strange" offsets
+                    uint size = pMT->GetNumInstanceFieldBytes();
+                    hashCode.AddBytes(MemoryMarshal.CreateReadOnlySpan(ref rawData, (int)size));
+                }
+                else
+                {
+                    object thisRef = this;
+                    switch (GetHashCodeStrategy(pMT, ObjectHandleOnStack.Create(ref thisRef), out uint fieldOffset, out uint fieldSize, out MethodTable* fieldMT))
+                    {
+                        case ValueTypeHashCodeStrategy.ReferenceField:
+                            hashCode.Add(Unsafe.As<byte, object>(ref Unsafe.AddByteOffset(ref rawData, fieldOffset)).GetHashCode());
+                            break;
 
-                    case ValueTypeHashCodeStrategy.DoubleField:
-                        hashCode.Add(Unsafe.As<byte, double>(ref Unsafe.AddByteOffset(ref rawData, fieldOffset)).GetHashCode());
-                        break;
+                        case ValueTypeHashCodeStrategy.DoubleField:
+                            hashCode.Add(Unsafe.As<byte, double>(ref Unsafe.AddByteOffset(ref rawData, fieldOffset)).GetHashCode());
+                            break;
 
-                    case ValueTypeHashCodeStrategy.SingleField:
-                        hashCode.Add(Unsafe.As<byte, float>(ref Unsafe.AddByteOffset(ref rawData, fieldOffset)).GetHashCode());
-                        break;
+                        case ValueTypeHashCodeStrategy.SingleField:
+                            hashCode.Add(Unsafe.As<byte, float>(ref Unsafe.AddByteOffset(ref rawData, fieldOffset)).GetHashCode());
+                            break;
 
-                    case ValueTypeHashCodeStrategy.FastGetHashCode:
-                        Debug.Assert(fieldSize != 0);
-                        hashCode.AddBytes(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.AddByteOffset(ref rawData, fieldOffset), (int)fieldSize));
-                        break;
+                        case ValueTypeHashCodeStrategy.FastGetHashCode:
+                            Debug.Assert(fieldSize != 0);
+                            hashCode.AddBytes(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.AddByteOffset(ref rawData, fieldOffset), (int)fieldSize));
+                            break;
 
-                    case ValueTypeHashCodeStrategy.ValueTypeOverride:
-                        Debug.Assert(fieldMT != null);
-                        Debug.Assert(!fieldMT->IsSharedByGenericInstantiations);
-                        // Box the field to handle complicated cases like mutable method and shared generic
-                        hashCode.Add(RuntimeHelpers.Box(fieldMT, ref Unsafe.AddByteOffset(ref rawData, fieldOffset))?.GetHashCode() ?? 0);
-                        break;
+                        case ValueTypeHashCodeStrategy.ValueTypeOverride:
+                            Debug.Assert(fieldMT != null);
+                            Debug.Assert(!fieldMT->IsSharedByGenericInstantiations);
+                            // Box the field to handle complicated cases like mutable method and shared generic
+                            hashCode.Add(RuntimeHelpers.Box(fieldMT, ref Unsafe.AddByteOffset(ref rawData, fieldOffset))?.GetHashCode() ?? 0);
+                            break;
+                    }
                 }
             }
 

@@ -14,7 +14,7 @@ internal static partial class Interop
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport("Normaliz.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial int IdnToAscii(
+        internal static unsafe partial int IdnToAscii(
                                         uint dwFlags,
                                         ReadOnlySpan<char> lpUnicodeCharStr,
                                         int cchUnicodeChar,
@@ -23,7 +23,7 @@ internal static partial class Interop
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport("Normaliz.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial int IdnToUnicode(
+        internal static unsafe partial int IdnToUnicode(
                                         uint dwFlags,
                                         ReadOnlySpan<char> lpASCIICharStr,
                                         int cchASCIIChar,

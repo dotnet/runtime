@@ -379,7 +379,13 @@ namespace System
             Debug.Assert(!Invariant);
 
 #if TARGET_WASI || TARGET_BROWSER
-            IntPtr bytes = Interop.Sys.GetTimeZoneData(name, out int length);
+            int length;
+            IntPtr bytes;
+            // SAFETY: To be audited
+            unsafe
+            {
+                bytes = Interop.Sys.GetTimeZoneData(name, out length);
+            }
             if (bytes == IntPtr.Zero)
             {
                 rawData = null;
@@ -432,7 +438,11 @@ namespace System
             if (tzVariable == null)
             {
 #if TARGET_MACCATALYST || TARGET_IOS || TARGET_TVOS
-                tzVariable = Interop.Sys.GetDefaultTimeZone();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    tzVariable = Interop.Sys.GetDefaultTimeZone();
+                }
 #else
                 if (UseEmbeddedTzDatabase || OperatingSystem.IsWasi())
                 {

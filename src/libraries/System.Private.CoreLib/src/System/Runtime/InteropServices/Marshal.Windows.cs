@@ -27,12 +27,16 @@ namespace System.Runtime.InteropServices
             return StringToCoTaskMemUni(s);
         }
 
-        private static unsafe int GetSystemMaxDBCSCharSize()
+        private static int GetSystemMaxDBCSCharSize()
         {
             Interop.Kernel32.CPINFO cpInfo = default;
 
-            if (Interop.Kernel32.GetCPInfo(Interop.Kernel32.CP_ACP, &cpInfo) == Interop.BOOL.FALSE)
-                return 2;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (Interop.Kernel32.GetCPInfo(Interop.Kernel32.CP_ACP, &cpInfo) == Interop.BOOL.FALSE)
+                    return 2;
+            }
 
             return cpInfo.MaxCharSize;
         }
@@ -60,15 +64,19 @@ namespace System.Runtime.InteropServices
 
             fixed (char* pwzChar = s)
             {
-                nb = Interop.Kernel32.WideCharToMultiByte(
-                    Interop.Kernel32.CP_ACP,
-                    flags,
-                    pwzChar,
-                    s.Length,
-                    buffer,
-                    bufferLength,
-                    null,
-                    throwOnUnmappableChar ? &defaultCharUsed : null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    nb = Interop.Kernel32.WideCharToMultiByte(
+                        Interop.Kernel32.CP_ACP,
+                        flags,
+                        pwzChar,
+                        s.Length,
+                        buffer,
+                        bufferLength,
+                        null,
+                        throwOnUnmappableChar ? &defaultCharUsed : null);
+                }
             }
 
             if (defaultCharUsed != Interop.BOOL.FALSE)
@@ -76,12 +84,16 @@ namespace System.Runtime.InteropServices
                 throw new ArgumentException(SR.Interop_Marshal_Unmappable_Char);
             }
 
-            buffer[nb] = 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer[nb] = 0;
+            }
             return nb;
         }
 
         // Returns number of bytes required to convert given string to Ansi string. The return value includes null terminator.
-        internal static unsafe int GetAnsiStringByteCount(ReadOnlySpan<char> chars)
+        internal static int GetAnsiStringByteCount(ReadOnlySpan<char> chars)
         {
             int byteLength;
 
@@ -93,8 +105,12 @@ namespace System.Runtime.InteropServices
             {
                 fixed (char* pChars = chars)
                 {
-                    byteLength = Interop.Kernel32.WideCharToMultiByte(
-                        Interop.Kernel32.CP_ACP, Interop.Kernel32.WC_NO_BEST_FIT_CHARS, pChars, chars.Length, null, 0, null, null);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        byteLength = Interop.Kernel32.WideCharToMultiByte(
+                            Interop.Kernel32.CP_ACP, Interop.Kernel32.WC_NO_BEST_FIT_CHARS, pChars, chars.Length, null, 0, null, null);
+                    }
                     if (byteLength <= 0)
                         throw new ArgumentException();
                 }
@@ -104,7 +120,7 @@ namespace System.Runtime.InteropServices
         }
 
         // Converts given string to Ansi string. The destination buffer must be large enough to hold the converted value, including null terminator.
-        internal static unsafe void GetAnsiStringBytes(ReadOnlySpan<char> chars, Span<byte> bytes)
+        internal static void GetAnsiStringBytes(ReadOnlySpan<char> chars, Span<byte> bytes)
         {
             int byteLength;
 
@@ -117,8 +133,12 @@ namespace System.Runtime.InteropServices
                 fixed (char* pChars = chars)
                 fixed (byte* pBytes = bytes)
                 {
-                    byteLength = Interop.Kernel32.WideCharToMultiByte(
-                       Interop.Kernel32.CP_ACP, Interop.Kernel32.WC_NO_BEST_FIT_CHARS, pChars, chars.Length, pBytes, bytes.Length, null, null);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        byteLength = Interop.Kernel32.WideCharToMultiByte(
+                           Interop.Kernel32.CP_ACP, Interop.Kernel32.WC_NO_BEST_FIT_CHARS, pChars, chars.Length, pBytes, bytes.Length, null, null);
+                    }
                     if (byteLength <= 0)
                         throw new ArgumentException();
                 }
@@ -126,9 +146,14 @@ namespace System.Runtime.InteropServices
 
             bytes[byteLength] = 0;
         }
-        public static unsafe IntPtr AllocHGlobal(nint cb)
+        public static IntPtr AllocHGlobal(nint cb)
         {
-            void* pNewMem = Interop.Kernel32.LocalAlloc((nuint)cb);
+            void* pNewMem;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pNewMem = Interop.Kernel32.LocalAlloc((nuint)cb);
+            }
             if (pNewMem is null)
             {
                 throw new OutOfMemoryException();
@@ -136,15 +161,19 @@ namespace System.Runtime.InteropServices
             return (nint)pNewMem;
         }
 
-        public static unsafe void FreeHGlobal(IntPtr hglobal)
+        public static void FreeHGlobal(IntPtr hglobal)
         {
             if (!IsNullOrWin32Atom(hglobal))
             {
-                Interop.Kernel32.LocalFree((void*)hglobal);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Kernel32.LocalFree((void*)hglobal);
+                }
             }
         }
 
-        public static unsafe IntPtr ReAllocHGlobal(IntPtr pv, nint cb)
+        public static IntPtr ReAllocHGlobal(IntPtr pv, nint cb)
         {
             if (pv == IntPtr.Zero)
             {
@@ -153,7 +182,12 @@ namespace System.Runtime.InteropServices
                 return AllocHGlobal(cb);
             }
 
-            void* pNewMem = Interop.Kernel32.LocalReAlloc((void*)pv, (nuint)cb);
+            void* pNewMem;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pNewMem = Interop.Kernel32.LocalReAlloc((void*)pv, (nuint)cb);
+            }
             if (pNewMem is null)
             {
                 throw new OutOfMemoryException();
@@ -163,7 +197,12 @@ namespace System.Runtime.InteropServices
 
         public static IntPtr AllocCoTaskMem(int cb)
         {
-            IntPtr pNewMem = Interop.Ole32.CoTaskMemAlloc((uint)cb);
+            IntPtr pNewMem;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pNewMem = Interop.Ole32.CoTaskMemAlloc((uint)cb);
+            }
             if (pNewMem == IntPtr.Zero)
             {
                 throw new OutOfMemoryException();
@@ -175,13 +214,22 @@ namespace System.Runtime.InteropServices
         {
             if (!IsNullOrWin32Atom(ptr))
             {
-                Interop.Ole32.CoTaskMemFree(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Ole32.CoTaskMemFree(ptr);
+                }
             }
         }
 
         public static IntPtr ReAllocCoTaskMem(IntPtr pv, int cb)
         {
-            IntPtr pNewMem = Interop.Ole32.CoTaskMemRealloc(pv, (uint)cb);
+            IntPtr pNewMem;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pNewMem = Interop.Ole32.CoTaskMemRealloc(pv, (uint)cb);
+            }
             if (pNewMem == IntPtr.Zero && cb != 0)
             {
                 throw new OutOfMemoryException();
@@ -191,7 +239,12 @@ namespace System.Runtime.InteropServices
 
         internal static IntPtr AllocBSTR(int length)
         {
-            IntPtr bstr = Interop.OleAut32.SysAllocStringLen(IntPtr.Zero, (uint)length);
+            IntPtr bstr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                bstr = Interop.OleAut32.SysAllocStringLen(IntPtr.Zero, (uint)length);
+            }
             if (bstr == IntPtr.Zero)
             {
                 throw new OutOfMemoryException();
@@ -201,7 +254,12 @@ namespace System.Runtime.InteropServices
 
         internal static IntPtr AllocBSTRByteLen(uint length)
         {
-            IntPtr bstr = Interop.OleAut32.SysAllocStringByteLen(null, length);
+            IntPtr bstr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                bstr = Interop.OleAut32.SysAllocStringByteLen(null, length);
+            }
             if (bstr == IntPtr.Zero)
             {
                 throw new OutOfMemoryException();
@@ -213,7 +271,11 @@ namespace System.Runtime.InteropServices
         {
             if (!IsNullOrWin32Atom(ptr))
             {
-                Interop.OleAut32.SysFreeString(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.OleAut32.SysFreeString(ptr);
+                }
             }
         }
 
@@ -221,7 +283,13 @@ namespace System.Runtime.InteropServices
         {
             ArgumentNullException.ThrowIfNull(progID);
 
-            int hr = Interop.Ole32.CLSIDFromProgID(progID, out Guid clsid);
+            Guid clsid;
+            int hr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                hr = Interop.Ole32.CLSIDFromProgID(progID, out clsid);
+            }
             if (hr < 0)
             {
                 if (throwOnError)

@@ -23,7 +23,7 @@ namespace System.Runtime.InteropServices.Marshalling
     [CustomMarshaller(typeof(Span<>), MarshalMode.Default, typeof(SpanMarshaller<,>))]
     [CustomMarshaller(typeof(Span<>), MarshalMode.ManagedToUnmanagedIn, typeof(SpanMarshaller<,>.ManagedToUnmanagedIn))]
     [ContiguousCollectionMarshaller]
-    public static unsafe class SpanMarshaller<T, TUnmanagedElement>
+    public static class SpanMarshaller<T, TUnmanagedElement>
         where TUnmanagedElement : unmanaged
     {
         /// <summary>
@@ -32,7 +32,7 @@ namespace System.Runtime.InteropServices.Marshalling
         /// <param name="managed">The managed span.</param>
         /// <param name="numElements">The number of elements in the span.</param>
         /// <returns>A pointer to the block of memory for the unmanaged elements.</returns>
-        public static TUnmanagedElement* AllocateContainerForUnmanagedElements(Span<T> managed, out int numElements)
+        public static unsafe TUnmanagedElement* AllocateContainerForUnmanagedElements(Span<T> managed, out int numElements)
         {
             // Emulate the pinning behavior:
             // If the span is over a null reference, then pass a null pointer.
@@ -63,12 +63,16 @@ namespace System.Runtime.InteropServices.Marshalling
         /// <param name="unmanaged">The pointer to the block of memory for the unmanaged elements.</param>
         /// <param name="numElements">The number of elements that will be copied into the memory block.</param>
         /// <returns>A span over the unmanaged memory that can contain the specified number of elements.</returns>
-        public static Span<TUnmanagedElement> GetUnmanagedValuesDestination(TUnmanagedElement* unmanaged, int numElements)
+        public static unsafe Span<TUnmanagedElement> GetUnmanagedValuesDestination(TUnmanagedElement* unmanaged, int numElements)
         {
             if (unmanaged == null)
                 return [];
 
-            return new Span<TUnmanagedElement>(unmanaged, numElements);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new Span<TUnmanagedElement>(unmanaged, numElements);
+            }
         }
 
         /// <summary>
@@ -77,7 +81,7 @@ namespace System.Runtime.InteropServices.Marshalling
         /// <param name="unmanaged">The unmanaged value.</param>
         /// <param name="numElements">The number of elements in the unmanaged collection.</param>
         /// <returns>A span over enough memory to contain <paramref name="numElements"/> elements.</returns>
-        public static Span<T> AllocateContainerForManagedElements(TUnmanagedElement* unmanaged, int numElements)
+        public static unsafe Span<T> AllocateContainerForManagedElements(TUnmanagedElement* unmanaged, int numElements)
         {
             if (unmanaged is null)
                 return null;
@@ -99,19 +103,23 @@ namespace System.Runtime.InteropServices.Marshalling
         /// <param name="unmanaged">The unmanaged value.</param>
         /// <param name="numElements">The number of elements in the unmanaged collection.</param>
         /// <returns>A span over the native collection elements.</returns>
-        public static ReadOnlySpan<TUnmanagedElement> GetUnmanagedValuesSource(TUnmanagedElement* unmanaged, int numElements)
+        public static unsafe ReadOnlySpan<TUnmanagedElement> GetUnmanagedValuesSource(TUnmanagedElement* unmanaged, int numElements)
         {
             if (unmanaged == null)
                 return [];
 
-            return new ReadOnlySpan<TUnmanagedElement>(unmanaged, numElements);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new ReadOnlySpan<TUnmanagedElement>(unmanaged, numElements);
+            }
         }
 
         /// <summary>
         /// Frees the allocated unmanaged memory.
         /// </summary>
         /// <param name="unmanaged">A pointer to the allocated unmanaged memory.</param>
-        public static void Free(TUnmanagedElement* unmanaged)
+        public static unsafe void Free(TUnmanagedElement* unmanaged)
             => Marshal.FreeCoTaskMem((IntPtr)unmanaged);
 
         /// <summary>
@@ -123,7 +131,7 @@ namespace System.Runtime.InteropServices.Marshalling
             public static int BufferSize => 0x200 / sizeof(TUnmanagedElement);
 
             private Span<T> _managedArray;
-            private TUnmanagedElement* _allocatedMemory;
+            private unsafe TUnmanagedElement* _allocatedMemory;
             private Span<TUnmanagedElement> _span;
 
             /// <summary>
@@ -137,7 +145,11 @@ namespace System.Runtime.InteropServices.Marshalling
             /// </remarks>
             public void FromManaged(Span<T> managed, Span<TUnmanagedElement> buffer)
             {
-                _allocatedMemory = null;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _allocatedMemory = null;
+                }
                 // Emulate the pinning behavior:
                 // If the span is over a null reference, then pass a null pointer.
                 if (Unsafe.IsNullRef(ref MemoryMarshal.GetReference(managed)))
@@ -156,8 +168,12 @@ namespace System.Runtime.InteropServices.Marshalling
                 else
                 {
                     int bufferSize = checked(managed.Length * sizeof(TUnmanagedElement));
-                    _allocatedMemory = (TUnmanagedElement*)NativeMemory.Alloc((nuint)bufferSize);
-                    _span = new Span<TUnmanagedElement>(_allocatedMemory, managed.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _allocatedMemory = (TUnmanagedElement*)NativeMemory.Alloc((nuint)bufferSize);
+                        _span = new Span<TUnmanagedElement>(_allocatedMemory, managed.Length);
+                    }
                 }
             }
 
@@ -181,7 +197,7 @@ namespace System.Runtime.InteropServices.Marshalling
             /// <summary>
             /// Returns the unmanaged value representing the array.
             /// </summary>
-            public TUnmanagedElement* ToUnmanaged()
+            public unsafe TUnmanagedElement* ToUnmanaged()
             {
                 // Unsafe.AsPointer is safe since buffer must be pinned
                 return (TUnmanagedElement*)Unsafe.AsPointer(ref GetPinnableReference());
@@ -192,7 +208,11 @@ namespace System.Runtime.InteropServices.Marshalling
             /// </summary>
             public void Free()
             {
-                NativeMemory.Free(_allocatedMemory);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeMemory.Free(_allocatedMemory);
+                }
             }
 
             /// <summary>

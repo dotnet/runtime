@@ -114,9 +114,14 @@ namespace Microsoft.Win32.SafeHandles
                         return true;
                     }
 
-                    if (Interop.Sys.Fcntl.GetIsNonBlocking(this, out bool nonBlocking) != 0)
+                    bool nonBlocking;
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw Interop.GetExceptionForIoErrno(Interop.Sys.GetLastErrorInfo());
+                        if (Interop.Sys.Fcntl.GetIsNonBlocking(this, out nonBlocking) != 0)
+                        {
+                            throw Interop.GetExceptionForIoErrno(Interop.Sys.GetLastErrorInfo());
+                        }
                     }
 
                     _isBlocking = isBlocking = nonBlocking ? NullableBool.False : NullableBool.True;
@@ -132,9 +137,13 @@ namespace Microsoft.Win32.SafeHandles
 
             if (_isBlocking != NullableBool.False)
             {
-                if (Interop.Sys.Fcntl.SetIsNonBlocking(this, 1) != 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw Interop.GetExceptionForIoErrno(Interop.Sys.GetLastErrorInfo());
+                    if (Interop.Sys.Fcntl.SetIsNonBlocking(this, 1) != 0)
+                    {
+                        throw Interop.GetExceptionForIoErrno(Interop.Sys.GetLastErrorInfo());
+                    }
                 }
                 _isBlocking = NullableBool.False;
             }
@@ -208,7 +217,12 @@ namespace Microsoft.Win32.SafeHandles
         {
             wasSymlink = false;
             Debug.Assert(path != null);
-            SafeFileHandle handle = Interop.Sys.Open(path, flags, mode);
+            SafeFileHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = Interop.Sys.Open(path, flags, mode);
+            }
             handle._path = path;
 
             if (handle.IsInvalid)
@@ -284,7 +298,11 @@ namespace Microsoft.Win32.SafeHandles
                 // it (assuming we're the only link to it) once it's closed, but the
                 // name will be removed immediately.
                 Debug.Assert(_path is not null);
-                Interop.Sys.Unlink(_path); // ignore errors; it's valid that the path may no longer exist
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.Unlink(_path); // ignore errors; it's valid that the path may no longer exist
+                }
             }
 
             // When the SafeFileHandle was opened, we likely issued an flock on the created descriptor in order to add
@@ -294,12 +312,21 @@ namespace Microsoft.Win32.SafeHandles
             // try to release the lock before we close the handle.
             if (_isLocked)
             {
-                Interop.Sys.FLock(handle, Interop.Sys.LockOperations.LOCK_UN); // ignore any errors
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.FLock(handle, Interop.Sys.LockOperations.LOCK_UN); // ignore any errors
+                }
                 _isLocked = false;
             }
 
             // Close the descriptor.
-            int result = Interop.Sys.Close(handle);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Sys.Close(handle);
+            }
             if (result != 0 && t_closeState == this)
             {
                 t_closeState = Interop.Sys.GetLastErrorInfo();
@@ -334,6 +361,7 @@ namespace Microsoft.Win32.SafeHandles
             }
 
             int readFd, writeFd;
+            // SAFETY: To be audited
             unsafe
             {
                 int* fds = stackalloc int[2];
@@ -531,7 +559,11 @@ namespace Microsoft.Win32.SafeHandles
 
                     // we exclude 0-length files from the assert because those may may be pseudofiles
                     // (e.g. /proc/net/route) and these are not seekable on all systems
-                    Debug.Assert(status.Size == 0 || Interop.Sys.LSeek(this, 0, Interop.Sys.SeekWhence.SEEK_CUR) >= 0);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Debug.Assert(status.Size == 0 || Interop.Sys.LSeek(this, 0, Interop.Sys.SeekWhence.SEEK_CUR) >= 0);
+                    }
                 }
 
                 // Cache the file type from the status
@@ -545,16 +577,20 @@ namespace Microsoft.Win32.SafeHandles
             // lock on the file and all other modes use a shared lock.  While this is not as granular as Windows, not mandatory,
             // and not atomic with file opening, it's better than nothing.
             Interop.Sys.LockOperations lockOperation = (share == FileShare.None) ? Interop.Sys.LockOperations.LOCK_EX : Interop.Sys.LockOperations.LOCK_SH;
-            if (CanLockTheFile(lockOperation, access) && !(_isLocked = Interop.Sys.FLock(this, lockOperation | Interop.Sys.LockOperations.LOCK_NB) >= 0))
+            // SAFETY: To be audited
+            unsafe
             {
-                // The only error we care about is EWOULDBLOCK, which indicates that the file is currently locked by someone
-                // else and we would block trying to access it.  Other errors, such as ENOTSUP (locking isn't supported) or
-                // EACCES (the file system doesn't allow us to lock), will only hamper FileStream's usage without providing value,
-                // given again that this is only advisory / best-effort.
-                Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
-                if (errorInfo.Error == Interop.Error.EWOULDBLOCK)
+                if (CanLockTheFile(lockOperation, access) && !(_isLocked = Interop.Sys.FLock(this, lockOperation | Interop.Sys.LockOperations.LOCK_NB) >= 0))
                 {
-                    throw Interop.GetExceptionForIoErrno(errorInfo, path);
+                    // The only error we care about is EWOULDBLOCK, which indicates that the file is currently locked by someone
+                    // else and we would block trying to access it.  Other errors, such as ENOTSUP (locking isn't supported) or
+                    // EACCES (the file system doesn't allow us to lock), will only hamper FileStream's usage without providing value,
+                    // given again that this is only advisory / best-effort.
+                    Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
+                    if (errorInfo.Error == Interop.Error.EWOULDBLOCK)
+                    {
+                        throw Interop.GetExceptionForIoErrno(errorInfo, path);
+                    }
                 }
             }
 
@@ -572,19 +608,23 @@ namespace Microsoft.Win32.SafeHandles
                 FStatCheckIO(path, ref status, ref statusHasValue);
 
                 Interop.Sys.FileStatus pathStatus;
-                if (Interop.Sys.Stat(path, out pathStatus) < 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // If the file was removed, re-open.
-                    // Otherwise throw the error 'stat' gave us (assuming this is the
-                    // error 'open' will give us if we'd call it now).
-                    Interop.ErrorInfo error = Interop.Sys.GetLastErrorInfo();
-
-                    if (error.Error == Interop.Error.ENOENT)
+                    if (Interop.Sys.Stat(path, out pathStatus) < 0)
                     {
-                        return false;
-                    }
+                        // If the file was removed, re-open.
+                        // Otherwise throw the error 'stat' gave us (assuming this is the
+                        // error 'open' will give us if we'd call it now).
+                        Interop.ErrorInfo error = Interop.Sys.GetLastErrorInfo();
 
-                    throw Interop.GetExceptionForIoErrno(error, path);
+                        if (error.Error == Interop.Error.ENOENT)
+                        {
+                            return false;
+                        }
+
+                        throw Interop.GetExceptionForIoErrno(error, path);
+                    }
                 }
                 if (pathStatus.Ino != status.Ino || pathStatus.Dev != status.Dev)
                 {
@@ -605,45 +645,57 @@ namespace Microsoft.Win32.SafeHandles
                 0;
             if (fadv != 0)
             {
-                FileStreamHelpers.CheckFileCall(Interop.Sys.PosixFAdvise(this, 0, 0, fadv), path,
-                    ignoreNotSupported: true); // just a hint.
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FileStreamHelpers.CheckFileCall(Interop.Sys.PosixFAdvise(this, 0, 0, fadv), path,
+                        ignoreNotSupported: true); // just a hint.
+                }
             }
 
             if ((mode == FileMode.Create || mode == FileMode.Truncate) && !DisableFileLocking)
             {
                 // Truncate the file now if the file mode requires it. This ensures that the file only will be truncated
                 // if opened successfully.
-                if (Interop.Sys.FTruncate(this, 0) < 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
-                    if (errorInfo.Error != Interop.Error.EBADF && errorInfo.Error != Interop.Error.EINVAL)
+                    if (Interop.Sys.FTruncate(this, 0) < 0)
                     {
-                        // We know the file descriptor is valid and we know the size argument to FTruncate is correct,
-                        // so if EBADF or EINVAL is returned, it means we're dealing with a special file that can't be
-                        // truncated.  Ignore the error in such cases; in all others, throw.
-                        throw Interop.GetExceptionForIoErrno(errorInfo, path);
+                        Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
+                        if (errorInfo.Error != Interop.Error.EBADF && errorInfo.Error != Interop.Error.EINVAL)
+                        {
+                            // We know the file descriptor is valid and we know the size argument to FTruncate is correct,
+                            // so if EBADF or EINVAL is returned, it means we're dealing with a special file that can't be
+                            // truncated.  Ignore the error in such cases; in all others, throw.
+                            throw Interop.GetExceptionForIoErrno(errorInfo, path);
+                        }
                     }
                 }
             }
 
-            if (preallocationSize > 0 && Interop.Sys.FAllocate(this, 0, preallocationSize) < 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
-
-                // Only throw for errors that indicate there is not enough space.
-                if (errorInfo.Error == Interop.Error.EFBIG ||
-                    errorInfo.Error == Interop.Error.ENOSPC)
+                if (preallocationSize > 0 && Interop.Sys.FAllocate(this, 0, preallocationSize) < 0)
                 {
-                    Dispose();
+                    Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
 
-                    // Delete the file we've created.
-                    Debug.Assert(mode == FileMode.Create || mode == FileMode.CreateNew);
-                    Interop.Sys.Unlink(path);
+                    // Only throw for errors that indicate there is not enough space.
+                    if (errorInfo.Error == Interop.Error.EFBIG ||
+                        errorInfo.Error == Interop.Error.ENOSPC)
+                    {
+                        Dispose();
 
-                    throw new IOException(SR.Format(errorInfo.Error == Interop.Error.EFBIG
-                                                        ? SR.IO_FileTooLarge_Path_AllocationSize
-                                                        : SR.IO_DiskFull_Path_AllocationSize,
-                                            path, preallocationSize));
+                        // Delete the file we've created.
+                        Debug.Assert(mode == FileMode.Create || mode == FileMode.CreateNew);
+                        Interop.Sys.Unlink(path);
+
+                        throw new IOException(SR.Format(errorInfo.Error == Interop.Error.EFBIG
+                                                            ? SR.IO_FileTooLarge_Path_AllocationSize
+                                                            : SR.IO_DiskFull_Path_AllocationSize,
+                                                path, preallocationSize));
+                    }
                 }
             }
 
@@ -659,17 +711,25 @@ namespace Microsoft.Win32.SafeHandles
                 return false;
             }
 
-            return Interop.Sys.FileSystemSupportsLocking(this, lockOperation, accessWrite: (access & FileAccess.Write) != 0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Sys.FileSystemSupportsLocking(this, lockOperation, accessWrite: (access & FileAccess.Write) != 0);
+            }
         }
 
         private void FStatCheckIO(string path, ref Interop.Sys.FileStatus status, ref bool statusHasValue)
         {
             if (!statusHasValue)
             {
-                if (Interop.Sys.FStat(this, out status) != 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Interop.ErrorInfo error = Interop.Sys.GetLastErrorInfo();
-                    throw Interop.GetExceptionForIoErrno(error, path);
+                    if (Interop.Sys.FStat(this, out status) != 0)
+                    {
+                        Interop.ErrorInfo error = Interop.Sys.GetLastErrorInfo();
+                        throw Interop.GetExceptionForIoErrno(error, path);
+                    }
                 }
 
                 statusHasValue = true;
@@ -679,12 +739,22 @@ namespace Microsoft.Win32.SafeHandles
         private bool GetCanSeekCore()
         {
             bool unseekable = Type is FileHandleType.Socket or FileHandleType.Pipe;
-            return !unseekable && Interop.Sys.LSeek(this, 0, Interop.Sys.SeekWhence.SEEK_CUR) >= 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return !unseekable && Interop.Sys.LSeek(this, 0, Interop.Sys.SeekWhence.SEEK_CUR) >= 0;
+            }
         }
 
         internal FileHandleType GetFileTypeCore()
         {
-            int result = Interop.Sys.FStat(this, out Interop.Sys.FileStatus status);
+            Interop.Sys.FileStatus status;
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Sys.FStat(this, out status);
+            }
             if (result != 0)
             {
                 Interop.ErrorInfo error = Interop.Sys.GetLastErrorInfo();
@@ -709,7 +779,13 @@ namespace Microsoft.Win32.SafeHandles
 
         internal long GetFileLength()
         {
-            int result = Interop.Sys.FStat(this, out Interop.Sys.FileStatus status);
+            Interop.Sys.FileStatus status;
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Sys.FStat(this, out status);
+            }
             FileStreamHelpers.CheckFileCall(result, Path);
             return status.Size;
         }

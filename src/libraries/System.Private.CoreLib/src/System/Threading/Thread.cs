@@ -600,7 +600,7 @@ namespace System.Threading
             }
         }
 #else
-        internal static unsafe void AssureBlockingPossible()
+        internal static void AssureBlockingPossible()
         {
         }
 #endif

@@ -336,7 +336,7 @@ namespace System
         }
 
         /// <summary>Gets a message that describes the exception.</summary>
-        public override unsafe string Message
+        public override string Message
         {
             get
             {

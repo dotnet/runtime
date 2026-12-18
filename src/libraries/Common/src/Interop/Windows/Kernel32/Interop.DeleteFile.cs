@@ -15,12 +15,16 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, EntryPoint = "DeleteFileW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool DeleteFilePrivate(string path);
+        private static unsafe partial bool DeleteFilePrivate(string path);
 
         internal static bool DeleteFile(string path)
         {
             path = PathInternal.EnsureExtendedPrefixIfNeeded(path);
-            return DeleteFilePrivate(path);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return DeleteFilePrivate(path);
+            }
         }
     }
 }

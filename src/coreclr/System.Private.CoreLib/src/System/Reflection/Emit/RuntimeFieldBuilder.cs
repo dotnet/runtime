@@ -37,8 +37,12 @@ namespace System.Reflection.Emit
             byte[] signature = sigHelp.InternalGetSignature(out int sigLength);
 
             RuntimeModuleBuilder module = m_typeBuilder.GetModuleBuilder();
-            m_fieldTok = RuntimeTypeBuilder.DefineField(new QCallModule(ref module),
-                typeBuilder.TypeToken, fieldName, signature, sigLength, m_Attributes);
+            // SAFETY: To be audited
+            unsafe
+            {
+                m_fieldTok = RuntimeTypeBuilder.DefineField(new QCallModule(ref module),
+                    typeBuilder.TypeToken, fieldName, signature, sigLength, m_Attributes);
+            }
         }
 
         #endregion
@@ -47,7 +51,11 @@ namespace System.Reflection.Emit
         internal void SetData(byte[]? data, int size)
         {
             RuntimeModuleBuilder module = m_typeBuilder.GetModuleBuilder();
-            RuntimeModuleBuilder.SetFieldRVAContent(new QCallModule(ref module), m_fieldTok, data, size);
+            // SAFETY: To be audited
+            unsafe
+            {
+                RuntimeModuleBuilder.SetFieldRVAContent(new QCallModule(ref module), m_fieldTok, data, size);
+            }
         }
         #endregion
 
@@ -133,7 +141,11 @@ namespace System.Reflection.Emit
             m_typeBuilder.ThrowIfCreated();
 
             RuntimeModuleBuilder module = m_typeBuilder.GetModuleBuilder();
-            RuntimeTypeBuilder.SetFieldLayoutOffset(new QCallModule(ref module), m_fieldTok, iOffset);
+            // SAFETY: To be audited
+            unsafe
+            {
+                RuntimeTypeBuilder.SetFieldLayoutOffset(new QCallModule(ref module), m_fieldTok, iOffset);
+            }
         }
 
         protected override void SetConstantCore(object? defaultValue)

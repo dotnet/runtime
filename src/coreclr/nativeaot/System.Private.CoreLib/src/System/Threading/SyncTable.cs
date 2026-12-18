@@ -109,9 +109,13 @@ namespace System.Threading
                 using (s_lock.EnterScope())
                 {
                     // After acquiring the lock check whether another thread already assigned the sync entry
-                    if (ObjectHeader.HasSyncEntryIndex(*pHeader))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        return ObjectHeader.GetSyncEntryIndex(pHeader);
+                        if (ObjectHeader.HasSyncEntryIndex(*pHeader))
+                        {
+                            return ObjectHeader.GetSyncEntryIndex(pHeader);
+                        }
                     }
 
                     int syncIndex;
@@ -155,7 +159,11 @@ namespace System.Threading
                     collector = default!;
 
                     // Finally, store the entry index in the object header
-                    ObjectHeader.SetSyncEntryIndex(pHeader, syncIndex);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ObjectHeader.SetSyncEntryIndex(pHeader, syncIndex);
+                    }
                     return syncIndex;
                 }
             }

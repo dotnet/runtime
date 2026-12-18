@@ -13,21 +13,31 @@ namespace System
     {
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Enum_GetValuesAndNames")]
-        private static partial void GetEnumValuesAndNames(QCallTypeHandle enumType, ObjectHandleOnStack values, ObjectHandleOnStack names, Interop.BOOL getNames);
+        private static unsafe partial void GetEnumValuesAndNames(QCallTypeHandle enumType, ObjectHandleOnStack values, ObjectHandleOnStack names, Interop.BOOL getNames);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static unsafe CorElementType InternalGetCorElementType(RuntimeType rt)
+        private static CorElementType InternalGetCorElementType(RuntimeType rt)
         {
             Debug.Assert(rt.IsActualEnum);
-            CorElementType elementType = rt.GetNativeTypeHandle().AsMethodTable()->GetPrimitiveCorElementType();
+            CorElementType elementType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                elementType = rt.GetNativeTypeHandle().AsMethodTable()->GetPrimitiveCorElementType();
+            }
             GC.KeepAlive(rt);
             return elementType;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private unsafe CorElementType InternalGetCorElementType()
+        private CorElementType InternalGetCorElementType()
         {
-            CorElementType elementType = RuntimeHelpers.GetMethodTable(this)->GetPrimitiveCorElementType();
+            CorElementType elementType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                elementType = RuntimeHelpers.GetMethodTable(this)->GetPrimitiveCorElementType();
+            }
             GC.KeepAlive(this);
             return elementType;
         }
@@ -64,12 +74,17 @@ namespace System
         ];
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static unsafe RuntimeType InternalGetUnderlyingType(RuntimeType enumType)
+        internal static RuntimeType InternalGetUnderlyingType(RuntimeType enumType)
         {
             // Sanity check the last element in the table
             Debug.Assert(s_underlyingTypes[(int)CorElementType.ELEMENT_TYPE_U] == typeof(nuint));
 
-            RuntimeType? underlyingType = s_underlyingTypes[(int)enumType.GetNativeTypeHandle().AsMethodTable()->GetPrimitiveCorElementType()];
+            RuntimeType? underlyingType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                underlyingType = s_underlyingTypes[(int)enumType.GetNativeTypeHandle().AsMethodTable()->GetPrimitiveCorElementType()];
+            }
             GC.KeepAlive(enumType);
 
             Debug.Assert(underlyingType != null);
@@ -108,11 +123,15 @@ namespace System
                 TStorage[]? values = null;
                 string[]? names = null;
 
-                GetEnumValuesAndNames(
-                    new QCallTypeHandle(ref type),
-                    ObjectHandleOnStack.Create(ref values),
-                    ObjectHandleOnStack.Create(ref names),
-                    getNames ? Interop.BOOL.TRUE : Interop.BOOL.FALSE);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GetEnumValuesAndNames(
+                        new QCallTypeHandle(ref type),
+                        ObjectHandleOnStack.Create(ref values),
+                        ObjectHandleOnStack.Create(ref names),
+                        getNames ? Interop.BOOL.TRUE : Interop.BOOL.FALSE);
+                }
 
                 Debug.Assert(values!.GetType() == typeof(TStorage[]));
 

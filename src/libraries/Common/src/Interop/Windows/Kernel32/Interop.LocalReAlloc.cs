@@ -13,13 +13,19 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32)]
         // [return: NativeTypeName("HLOCAL")]
-        private static partial nint LocalReAlloc(
+        private static unsafe partial nint LocalReAlloc(
             // [NativeTypeName("HLOCAL")]
             nint hMem,
             nuint uBytes,
             uint uFlags);
 
-        internal static unsafe void* LocalReAlloc(void* ptr, nuint byteCount) =>
-            (void*)LocalReAlloc((nint)ptr, byteCount, LMEM_MOVEABLE);
+        internal static unsafe void* LocalReAlloc(void* ptr, nuint byteCount)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (void*)LocalReAlloc((nint)ptr, byteCount, LMEM_MOVEABLE);
+            }
+        }
     }
 }

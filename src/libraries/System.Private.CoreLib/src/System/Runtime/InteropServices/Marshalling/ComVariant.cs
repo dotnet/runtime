@@ -18,7 +18,7 @@ namespace System.Runtime.InteropServices.Marshalling
         internal const short VARIANT_TRUE = -1;
         internal const short VARIANT_FALSE = 0;
 #if DEBUG
-        static unsafe ComVariant()
+        static ComVariant()
         {
             // Variant size is the size of 4 pointers (16 bytes) on a 32-bit processor,
             // and 3 pointers (24 bytes) on a 64-bit processor.
@@ -37,12 +37,12 @@ namespace System.Runtime.InteropServices.Marshalling
 #endif
 
         // Most of the data types in the Variant are carried in _typeUnion
-        [FieldOffset(0)] private TypeUnion _typeUnion;
+        [FieldOffset(0)] private unsafe TypeUnion _typeUnion;
 
         // Decimal is the largest data type and it needs to use the space that is normally unused in TypeUnion._wReserved1, etc.
         // Hence, it is declared to completely overlap with TypeUnion. A Decimal does not use the first two bytes, and so
         // TypeUnion._vt can still be used to encode the type.
-        [FieldOffset(0)] private decimal _decimal;
+        [FieldOffset(0)] private unsafe decimal _decimal;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct TypeUnion
@@ -76,12 +76,19 @@ namespace System.Runtime.InteropServices.Marshalling
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        private unsafe struct Vector<T> where T : unmanaged
+        private struct Vector<T> where T : unmanaged
         {
             public int _numElements;
-            public T* _data;
+            public unsafe T* _data;
 
-            public Span<T> AsSpan() => new(_data, _numElements);
+            public Span<T> AsSpan()
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new(_data, _numElements);
+                }
+            }
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -100,39 +107,39 @@ namespace System.Runtime.InteropServices.Marshalling
         }
 
         [StructLayout(LayoutKind.Explicit)]
-        private unsafe struct UnionTypes
+        private struct UnionTypes
         {
-            [FieldOffset(0)] public sbyte _i1;
-            [FieldOffset(0)] public short _i2;
-            [FieldOffset(0)] public int _i4;
-            [FieldOffset(0)] public long _i8;
-            [FieldOffset(0)] public byte _ui1;
-            [FieldOffset(0)] public ushort _ui2;
-            [FieldOffset(0)] public uint _ui4;
-            [FieldOffset(0)] public ulong _ui8;
-            [FieldOffset(0)] public int _int;
-            [FieldOffset(0)] public uint _uint;
-            [FieldOffset(0)] public short _bool;
-            [FieldOffset(0)] public int _error;
-            [FieldOffset(0)] public float _r4;
-            [FieldOffset(0)] public double _r8;
-            [FieldOffset(0)] public long _cy;
-            [FieldOffset(0)] public double _date;
-            [FieldOffset(0)] public IntPtr _bstr;
-            [FieldOffset(0)] public IntPtr _unknown;
-            [FieldOffset(0)] public IntPtr _dispatch;
-            [FieldOffset(0)] public IntPtr _pvarVal;
-            [FieldOffset(0)] public IntPtr _byref;
-            [FieldOffset(0)] public Record _record;
-            [FieldOffset(0)] public Blob _blob;
-            [FieldOffset(0)] public VersionedStream* _versionedStream;
-            [FieldOffset(0)] public ClipboardData* clipboardData;
+            [FieldOffset(0)] public unsafe sbyte _i1;
+            [FieldOffset(0)] public unsafe short _i2;
+            [FieldOffset(0)] public unsafe int _i4;
+            [FieldOffset(0)] public unsafe long _i8;
+            [FieldOffset(0)] public unsafe byte _ui1;
+            [FieldOffset(0)] public unsafe ushort _ui2;
+            [FieldOffset(0)] public unsafe uint _ui4;
+            [FieldOffset(0)] public unsafe ulong _ui8;
+            [FieldOffset(0)] public unsafe int _int;
+            [FieldOffset(0)] public unsafe uint _uint;
+            [FieldOffset(0)] public unsafe short _bool;
+            [FieldOffset(0)] public unsafe int _error;
+            [FieldOffset(0)] public unsafe float _r4;
+            [FieldOffset(0)] public unsafe double _r8;
+            [FieldOffset(0)] public unsafe long _cy;
+            [FieldOffset(0)] public unsafe double _date;
+            [FieldOffset(0)] public unsafe IntPtr _bstr;
+            [FieldOffset(0)] public unsafe IntPtr _unknown;
+            [FieldOffset(0)] public unsafe IntPtr _dispatch;
+            [FieldOffset(0)] public unsafe IntPtr _pvarVal;
+            [FieldOffset(0)] public unsafe IntPtr _byref;
+            [FieldOffset(0)] public unsafe Record _record;
+            [FieldOffset(0)] public unsafe Blob _blob;
+            [FieldOffset(0)] public unsafe VersionedStream* _versionedStream;
+            [FieldOffset(0)] public unsafe ClipboardData* clipboardData;
         }
 
         /// <summary>
         /// Release resources owned by this <see cref="ComVariant"/> instance.
         /// </summary>
-        public unsafe void Dispose()
+        public void Dispose()
         {
 #if TARGET_WINDOWS
             fixed (void* pThis = &this)
@@ -141,7 +148,11 @@ namespace System.Runtime.InteropServices.Marshalling
                 // as PropVariantClear covers more cases (like VT_BLOB, VT_STREAM, VT_CF, etc.)
                 // than VariantClear does. We intend for users to be able to use this ComVariant type for
                 // both VARIANT and PROPVARIANT scenarios, so we need to support all of the variant kinds that might be set.
-                Interop.Ole32.PropVariantClear((nint)pThis);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Ole32.PropVariantClear((nint)pThis);
+                }
             }
 #else
             // Re-implement the same clearing semantics as PropVariantClear manually for non-Windows platforms.
@@ -151,7 +162,11 @@ namespace System.Runtime.InteropServices.Marshalling
             }
             else if (VarType == VarEnum.VT_BSTR)
             {
-                Marshal.FreeBSTR(_typeUnion._unionTypes._bstr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeBSTR(_typeUnion._unionTypes._bstr);
+                }
             }
             else if (VarType.HasFlag(VarEnum.VT_ARRAY))
             {
@@ -159,53 +174,87 @@ namespace System.Runtime.InteropServices.Marshalling
             }
             else if (VarType == VarEnum.VT_UNKNOWN || VarType == VarEnum.VT_DISPATCH)
             {
-                if (_typeUnion._unionTypes._unknown != IntPtr.Zero)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Marshal.Release(_typeUnion._unionTypes._unknown);
+                    if (_typeUnion._unionTypes._unknown != IntPtr.Zero)
+                    {
+                        Marshal.Release(_typeUnion._unionTypes._unknown);
+                    }
                 }
             }
             else if (VarType == VarEnum.VT_RECORD)
             {
-                if (_typeUnion._unionTypes._record._recordInfo != IntPtr.Zero)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // Invoke RecordClear on the record info with the data.
-                    if (_typeUnion._unionTypes._record._record != IntPtr.Zero)
+                    if (_typeUnion._unionTypes._record._recordInfo != IntPtr.Zero)
                     {
-                        Marshal.ThrowExceptionForHR(((delegate* unmanaged<IntPtr, IntPtr, int>)(*(*(void***)_typeUnion._unionTypes._record._recordInfo + 4 /* IRecordInfo.RecordClear slot */)))(_typeUnion._unionTypes._record._recordInfo, _typeUnion._unionTypes._record._record));
+                        // Invoke RecordClear on the record info with the data.
+                        if (_typeUnion._unionTypes._record._record != IntPtr.Zero)
+                        {
+                            Marshal.ThrowExceptionForHR(((delegate* unmanaged<IntPtr, IntPtr, int>)(*(*(void***)_typeUnion._unionTypes._record._recordInfo + 4 /* IRecordInfo.RecordClear slot */)))(_typeUnion._unionTypes._record._recordInfo, _typeUnion._unionTypes._record._record));
+                        }
+                        Marshal.Release(_typeUnion._unionTypes._record._recordInfo);
                     }
-                    Marshal.Release(_typeUnion._unionTypes._record._recordInfo);
                 }
             }
             else if (VarType == VarEnum.VT_LPSTR || VarType == VarEnum.VT_LPWSTR || VarType == VarEnum.VT_CLSID)
             {
-                Marshal.FreeCoTaskMem(_typeUnion._unionTypes._byref);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeCoTaskMem(_typeUnion._unionTypes._byref);
+                }
             }
             else if (VarType == VarEnum.VT_BLOB || VarType == VarEnum.VT_BLOB_OBJECT)
             {
-                Marshal.FreeCoTaskMem(_typeUnion._unionTypes._blob._data);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeCoTaskMem(_typeUnion._unionTypes._blob._data);
+                }
             }
             else if (VarType == VarEnum.VT_STREAM || VarType == VarEnum.VT_STREAMED_OBJECT || VarType == VarEnum.VT_STORAGE || VarType == VarEnum.VT_STORED_OBJECT)
             {
-                if (_typeUnion._unionTypes._unknown != IntPtr.Zero)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Marshal.Release(_typeUnion._unionTypes._unknown);
+                    if (_typeUnion._unionTypes._unknown != IntPtr.Zero)
+                    {
+                        Marshal.Release(_typeUnion._unionTypes._unknown);
+                    }
                 }
             }
             else if (VarType == VT_VERSIONED_STREAM)
             {
-                VersionedStream* versionedStream = _typeUnion._unionTypes._versionedStream;
-                if (versionedStream != null && versionedStream->_stream != IntPtr.Zero)
+                VersionedStream* versionedStream;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Marshal.Release(versionedStream->_stream);
+                    versionedStream = _typeUnion._unionTypes._versionedStream;
+                    if (versionedStream != null && versionedStream->_stream != IntPtr.Zero)
+                    {
+                        Marshal.Release(versionedStream->_stream);
+                    }
                 }
                 Marshal.FreeCoTaskMem((nint)versionedStream);
             }
             else if (VarType == VarEnum.VT_CF)
             {
-                ClipboardData* clipboardData = _typeUnion._unionTypes.clipboardData;
+                ClipboardData* clipboardData;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    clipboardData = _typeUnion._unionTypes.clipboardData;
+                }
                 if (clipboardData != null)
                 {
-                    Marshal.FreeCoTaskMem(clipboardData->_data);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeCoTaskMem(clipboardData->_data);
+                    }
                     Marshal.FreeCoTaskMem((nint)clipboardData);
                 }
             }
@@ -241,7 +290,11 @@ namespace System.Runtime.InteropServices.Marshalling
                     default:
                         break;
                 }
-                Marshal.FreeCoTaskMem((nint)GetRawDataRef<Vector<byte>>()._data);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeCoTaskMem((nint)GetRawDataRef<Vector<byte>>()._data);
+                }
             }
 
             // Clear out this ComVariant instance.
@@ -268,37 +321,65 @@ namespace System.Runtime.InteropServices.Marshalling
             else if (typeof(T) == typeof(short))
             {
                 variant.VarType = VarEnum.VT_I2;
-                variant._typeUnion._unionTypes._i2 = (short)(object)value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    variant._typeUnion._unionTypes._i2 = (short)(object)value;
+                }
             }
             else if (typeof(T) == typeof(int))
             {
                 variant.VarType = VarEnum.VT_I4;
-                variant._typeUnion._unionTypes._i4 = (int)(object)value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    variant._typeUnion._unionTypes._i4 = (int)(object)value;
+                }
             }
             else if (typeof(T) == typeof(float))
             {
                 variant.VarType = VarEnum.VT_R4;
-                variant._typeUnion._unionTypes._r4 = (float)(object)value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    variant._typeUnion._unionTypes._r4 = (float)(object)value;
+                }
             }
             else if (typeof(T) == typeof(double))
             {
                 variant.VarType = VarEnum.VT_R8;
-                variant._typeUnion._unionTypes._r8 = (double)(object)value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    variant._typeUnion._unionTypes._r8 = (double)(object)value;
+                }
             }
             else if (typeof(T) == typeof(CurrencyWrapper))
             {
                 variant.VarType = VarEnum.VT_CY;
-                variant._typeUnion._unionTypes._cy = decimal.ToOACurrency(((CurrencyWrapper)(object)value).WrappedObject);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    variant._typeUnion._unionTypes._cy = decimal.ToOACurrency(((CurrencyWrapper)(object)value).WrappedObject);
+                }
             }
             else if (typeof(T) == typeof(DateTime))
             {
                 variant.VarType = VarEnum.VT_DATE;
-                variant._typeUnion._unionTypes._date = ((DateTime)(object)value).ToOADate();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    variant._typeUnion._unionTypes._date = ((DateTime)(object)value).ToOADate();
+                }
             }
             else if (typeof(T) == typeof(BStrWrapper))
             {
                 variant.VarType = VarEnum.VT_BSTR;
-                variant._typeUnion._unionTypes._bstr = Marshal.StringToBSTR(((BStrWrapper)(object)value).WrappedObject);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    variant._typeUnion._unionTypes._bstr = Marshal.StringToBSTR(((BStrWrapper)(object)value).WrappedObject);
+                }
             }
             else if (typeof(T) == typeof(string))
             {
@@ -308,55 +389,95 @@ namespace System.Runtime.InteropServices.Marshalling
                 // Users who want to use the ComVariant type with VT_LPSTR or VT_LPWSTR can use CreateRaw
                 // to do so.
                 variant.VarType = VarEnum.VT_BSTR;
-                variant._typeUnion._unionTypes._bstr = Marshal.StringToBSTR((string)(object)value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    variant._typeUnion._unionTypes._bstr = Marshal.StringToBSTR((string)(object)value);
+                }
             }
             else if (typeof(T) == typeof(ErrorWrapper))
             {
                 variant.VarType = VarEnum.VT_ERROR;
-                variant._typeUnion._unionTypes._error = ((ErrorWrapper)(object)value).ErrorCode;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    variant._typeUnion._unionTypes._error = ((ErrorWrapper)(object)value).ErrorCode;
+                }
             }
             else if (typeof(T) == typeof(bool))
             {
                 // bool values in OLE VARIANTs are VARIANT_BOOL values.
                 variant.VarType = VarEnum.VT_BOOL;
-                variant._typeUnion._unionTypes._bool = ((bool)(object)value) ? VARIANT_TRUE : VARIANT_FALSE;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    variant._typeUnion._unionTypes._bool = ((bool)(object)value) ? VARIANT_TRUE : VARIANT_FALSE;
+                }
             }
             else if (typeof(T) == typeof(decimal))
             {
                 // Set the value first and then the type as the decimal storage
                 // overlaps with the type descriminator.
-                variant._decimal = (decimal)(object)value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    variant._decimal = (decimal)(object)value;
+                }
                 variant.VarType = VarEnum.VT_DECIMAL;
             }
             else if (typeof(T) == typeof(sbyte))
             {
                 variant.VarType = VarEnum.VT_I1;
-                variant._typeUnion._unionTypes._i1 = (sbyte)(object)value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    variant._typeUnion._unionTypes._i1 = (sbyte)(object)value;
+                }
             }
             else if (typeof(T) == typeof(byte))
             {
                 variant.VarType = VarEnum.VT_UI1;
-                variant._typeUnion._unionTypes._ui1 = (byte)(object)value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    variant._typeUnion._unionTypes._ui1 = (byte)(object)value;
+                }
             }
             else if (typeof(T) == typeof(ushort))
             {
                 variant.VarType = VarEnum.VT_UI2;
-                variant._typeUnion._unionTypes._ui2 = (ushort)(object)value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    variant._typeUnion._unionTypes._ui2 = (ushort)(object)value;
+                }
             }
             else if (typeof(T) == typeof(uint))
             {
                 variant.VarType = VarEnum.VT_UI4;
-                variant._typeUnion._unionTypes._ui4 = (uint)(object)value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    variant._typeUnion._unionTypes._ui4 = (uint)(object)value;
+                }
             }
             else if (typeof(T) == typeof(long))
             {
                 variant.VarType = VarEnum.VT_I8;
-                variant._typeUnion._unionTypes._i8 = (long)(object)value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    variant._typeUnion._unionTypes._i8 = (long)(object)value;
+                }
             }
             else if (typeof(T) == typeof(ulong))
             {
                 variant.VarType = VarEnum.VT_UI8;
-                variant._typeUnion._unionTypes._ui8 = (ulong)(object)value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    variant._typeUnion._unionTypes._ui8 = (ulong)(object)value;
+                }
             }
             else
             {
@@ -380,7 +501,7 @@ namespace System.Runtime.InteropServices.Marshalling
         /// <returns>A variant that contains the provided value.</returns>
         /// <exception cref="ArgumentException">When the provided <paramref name="vt"/> corresponds to a variant type that is not supported in VARIANTs or is <see cref="VarEnum.VT_DECIMAL"/></exception>
         /// <exception cref="PlatformNotSupportedException">When the provided <paramref name="vt"/> specifies the <see cref="VarEnum.VT_ARRAY"/> flag for SAFEARRAYs.</exception>
-        public static unsafe ComVariant CreateRaw<T>(VarEnum vt, T rawValue)
+        public static ComVariant CreateRaw<T>(VarEnum vt, T rawValue)
             where T : unmanaged
         {
             ArgumentOutOfRangeException.ThrowIfGreaterThan(sizeof(T), sizeof(UnionTypes), nameof(T));
@@ -456,59 +577,103 @@ namespace System.Runtime.InteropServices.Marshalling
             else if (typeof(T) == typeof(short))
             {
                 ThrowIfNotVarType(VarEnum.VT_I2);
-                return (T)(object)_typeUnion._unionTypes._i2;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (T)(object)_typeUnion._unionTypes._i2;
+                }
             }
             else if (typeof(T) == typeof(int))
             {
                 ThrowIfNotVarType(VarEnum.VT_I4, VarEnum.VT_ERROR, VarEnum.VT_INT);
-                return (T)(object)_typeUnion._unionTypes._i4;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (T)(object)_typeUnion._unionTypes._i4;
+                }
             }
             else if (typeof(T) == typeof(float))
             {
                 ThrowIfNotVarType(VarEnum.VT_R4);
-                return (T)(object)_typeUnion._unionTypes._r4;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (T)(object)_typeUnion._unionTypes._r4;
+                }
             }
             else if (typeof(T) == typeof(double))
             {
                 ThrowIfNotVarType(VarEnum.VT_R8);
-                return (T)(object)_typeUnion._unionTypes._r8;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (T)(object)_typeUnion._unionTypes._r8;
+                }
             }
             else if (typeof(T) == typeof(CurrencyWrapper))
             {
                 ThrowIfNotVarType(VarEnum.VT_CY);
-                return (T)(object)new CurrencyWrapper(decimal.FromOACurrency(_typeUnion._unionTypes._cy));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (T)(object)new CurrencyWrapper(decimal.FromOACurrency(_typeUnion._unionTypes._cy));
+                }
             }
             else if (typeof(T) == typeof(DateTime))
             {
                 ThrowIfNotVarType(VarEnum.VT_DATE);
-                return (T)(object)DateTime.FromOADate(_typeUnion._unionTypes._date);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (T)(object)DateTime.FromOADate(_typeUnion._unionTypes._date);
+                }
             }
             else if (typeof(T) == typeof(BStrWrapper))
             {
                 ThrowIfNotVarType(VarEnum.VT_BSTR);
-                return (T)(object)new BStrWrapper(Marshal.PtrToStringBSTR(_typeUnion._unionTypes._bstr));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (T)(object)new BStrWrapper(Marshal.PtrToStringBSTR(_typeUnion._unionTypes._bstr));
+                }
             }
             else if (typeof(T) == typeof(string))
             {
                 // To match the Create method, we will only support getting a string from an ComVariant
                 // when the ComVariant holds a BSTR.
                 ThrowIfNotVarType(VarEnum.VT_BSTR);
-                if (_typeUnion._unionTypes._bstr == IntPtr.Zero)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return default;
+                    if (_typeUnion._unionTypes._bstr == IntPtr.Zero)
+                    {
+                        return default;
+                    }
                 }
-                return (T)(object)Marshal.PtrToStringBSTR(_typeUnion._unionTypes._bstr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (T)(object)Marshal.PtrToStringBSTR(_typeUnion._unionTypes._bstr);
+                }
             }
             else if (typeof(T) == typeof(ErrorWrapper))
             {
                 ThrowIfNotVarType(VarEnum.VT_ERROR);
-                return (T)(object)new ErrorWrapper(_typeUnion._unionTypes._error);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (T)(object)new ErrorWrapper(_typeUnion._unionTypes._error);
+                }
             }
             else if (typeof(T) == typeof(bool))
             {
                 // bool values in OLE VARIANTs are VARIANT_BOOL values.
                 ThrowIfNotVarType(VarEnum.VT_BOOL);
-                return (T)(object)(_typeUnion._unionTypes._bool != VARIANT_FALSE);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (T)(object)(_typeUnion._unionTypes._bool != VARIANT_FALSE);
+                }
             }
             else if (typeof(T) == typeof(decimal))
             {
@@ -519,37 +684,65 @@ namespace System.Runtime.InteropServices.Marshalling
                 // This will ensure that we don't leak the VT_DECMIAL flag into the decimal value itself.
                 ComVariant variantWithoutVarType = this;
                 variantWithoutVarType.VarType = VarEnum.VT_EMPTY;
-                return (T)(object)variantWithoutVarType._decimal;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (T)(object)variantWithoutVarType._decimal;
+                }
             }
             else if (typeof(T) == typeof(sbyte))
             {
                 ThrowIfNotVarType(VarEnum.VT_I1);
-                return (T)(object)_typeUnion._unionTypes._i1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (T)(object)_typeUnion._unionTypes._i1;
+                }
             }
             else if (typeof(T) == typeof(byte))
             {
                 ThrowIfNotVarType(VarEnum.VT_UI1);
-                return (T)(object)_typeUnion._unionTypes._ui1;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (T)(object)_typeUnion._unionTypes._ui1;
+                }
             }
             else if (typeof(T) == typeof(ushort))
             {
                 ThrowIfNotVarType(VarEnum.VT_UI2);
-                return (T)(object)_typeUnion._unionTypes._ui2;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (T)(object)_typeUnion._unionTypes._ui2;
+                }
             }
             else if (typeof(T) == typeof(uint))
             {
                 ThrowIfNotVarType(VarEnum.VT_UI4, VarEnum.VT_UINT);
-                return (T)(object)_typeUnion._unionTypes._ui4;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (T)(object)_typeUnion._unionTypes._ui4;
+                }
             }
             else if (typeof(T) == typeof(long))
             {
                 ThrowIfNotVarType(VarEnum.VT_I8);
-                return (T)(object)_typeUnion._unionTypes._i8;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (T)(object)_typeUnion._unionTypes._i8;
+                }
             }
             else if (typeof(T) == typeof(ulong))
             {
                 ThrowIfNotVarType(VarEnum.VT_UI8);
-                return (T)(object)_typeUnion._unionTypes._ui8;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (T)(object)_typeUnion._unionTypes._ui8;
+                }
             }
             throw new ArgumentException(SR.UnsupportedType, nameof(T));
         }
@@ -559,8 +752,22 @@ namespace System.Runtime.InteropServices.Marshalling
         /// </summary>
         public VarEnum VarType
         {
-            readonly get => (VarEnum)_typeUnion._vt;
-            private set => _typeUnion._vt = (ushort)value;
+            readonly get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (VarEnum)_typeUnion._vt;
+                }
+            }
+            private set
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _typeUnion._vt = (ushort)value;
+                }
+            }
         }
 
         /// <summary>
@@ -570,7 +777,7 @@ namespace System.Runtime.InteropServices.Marshalling
         /// <returns>A reference to the storage location within this <see cref="ComVariant"/>.</returns>
         /// <exception cref="ArgumentException"><typeparamref name="T"/> is <see cref="decimal"/> or larger than the storage space in an <see cref="ComVariant"/>.</exception>
         [UnscopedRef]
-        public unsafe ref T GetRawDataRef<T>()
+        public ref T GetRawDataRef<T>()
             where T : unmanaged
         {
             ArgumentOutOfRangeException.ThrowIfGreaterThan(sizeof(T), sizeof(UnionTypes), nameof(T));
@@ -578,7 +785,11 @@ namespace System.Runtime.InteropServices.Marshalling
             {
                 throw new ArgumentException(SR.ComVariant_VT_DECIMAL_NotSupported_RawDataRef, nameof(T));
             }
-            return ref Unsafe.As<UnionTypes, T>(ref _typeUnion._unionTypes);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ref Unsafe.As<UnionTypes, T>(ref _typeUnion._unionTypes);
+            }
         }
     }
 }

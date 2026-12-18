@@ -20,7 +20,7 @@ namespace System
 
         // Not all values can benefit from packing the searchSpace. See comments in PackSources below.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe bool CanUsePackedIndexOf<T>(T value)
+        public static bool CanUsePackedIndexOf<T>(T value)
         {
             Debug.Assert(PackedIndexOfIsSupported);
             Debug.Assert(RuntimeHelpers.IsBitwiseEquatable<T>());

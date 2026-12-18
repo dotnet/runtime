@@ -371,26 +371,36 @@ namespace System.Buffers
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static unsafe int ProbabilisticIndexOfAny(ref char searchSpace, int searchSpaceLength, ref char values, int valuesLength)
+        private static int ProbabilisticIndexOfAny(ref char searchSpace, int searchSpaceLength, ref char values, int valuesLength)
         {
             var valuesSpan = new ReadOnlySpan<char>(ref values, valuesLength);
 
             // ProbabilisticMapState can hold either a precomputed hash table or a pointer to the values.
             // Precomputing the table is relatively expensive, so we only do it when using SearchValues where instances can be reused.
-            var state = new ProbabilisticMapState(&valuesSpan);
+            ProbabilisticMapState state;
+            // SAFETY: To be audited
+            unsafe
+            {
+                state = new ProbabilisticMapState(&valuesSpan);
+            }
 
             // The FalseConst here indicates that we can't use the fast character checks and must instead check the values span.
             return IndexOfAny<SearchValues.FalseConst>(ref searchSpace, searchSpaceLength, ref state);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static unsafe int ProbabilisticLastIndexOfAny(ref char searchSpace, int searchSpaceLength, ref char values, int valuesLength)
+        private static int ProbabilisticLastIndexOfAny(ref char searchSpace, int searchSpaceLength, ref char values, int valuesLength)
         {
             var valuesSpan = new ReadOnlySpan<char>(ref values, valuesLength);
 
             // ProbabilisticMapState can hold either a precomputed hash table or a pointer to the values.
             // Precomputing the table is relatively expensive, so we only do it when using SearchValues where instances can be reused.
-            var state = new ProbabilisticMapState(&valuesSpan);
+            ProbabilisticMapState state;
+            // SAFETY: To be audited
+            unsafe
+            {
+                state = new ProbabilisticMapState(&valuesSpan);
+            }
 
             // The FalseConst here indicates that we can't use the fast character checks and must instead check the values span.
             return LastIndexOfAny<SearchValues.FalseConst>(ref searchSpace, searchSpaceLength, ref state);

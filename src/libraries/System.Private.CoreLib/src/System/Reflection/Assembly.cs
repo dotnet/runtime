@@ -331,7 +331,11 @@ namespace System.Reflection
 #if CORECLR
                     if (AssemblyLoadContext.IsTracingEnabled())
                     {
-                        AssemblyLoadContext.TraceAssemblyLoadFromResolveHandlerInvoked(args.Name, false, requestorPath, null);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            AssemblyLoadContext.TraceAssemblyLoadFromResolveHandlerInvoked(args.Name, false, requestorPath, null);
+                        }
                     }
 #endif // CORECLR
                     return null;
@@ -346,7 +350,11 @@ namespace System.Reflection
 #if CORECLR
             if (AssemblyLoadContext.IsTracingEnabled())
             {
-                AssemblyLoadContext.TraceAssemblyLoadFromResolveHandlerInvoked(args.Name, true, requestorPath, requestedAssemblyPath);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AssemblyLoadContext.TraceAssemblyLoadFromResolveHandlerInvoked(args.Name, true, requestorPath, requestedAssemblyPath);
+                }
             }
 #endif // CORECLR
             try

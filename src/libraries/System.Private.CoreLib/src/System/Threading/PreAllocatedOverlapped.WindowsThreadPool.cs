@@ -9,16 +9,27 @@ namespace System.Threading
     {
         internal readonly unsafe Win32ThreadPoolNativeOverlapped* _overlappedWindowsThreadPool;
 
-        internal unsafe bool IsUserObject(byte[]? buffer) => _overlappedWindowsThreadPool->IsUserObject(buffer);
-
-        private unsafe void IDeferredDisposableOnFinalReleaseWindowsThreadPool(bool disposed)
+        internal bool IsUserObject(byte[]? buffer)
         {
-            if (_overlappedWindowsThreadPool != null)
+            // SAFETY: To be audited
+            unsafe
             {
-                if (disposed)
-                    Win32ThreadPoolNativeOverlapped.Free(_overlappedWindowsThreadPool);
-                else
-                    *Win32ThreadPoolNativeOverlapped.ToNativeOverlapped(_overlappedWindowsThreadPool) = default(NativeOverlapped);
+                return _overlappedWindowsThreadPool->IsUserObject(buffer);
+            }
+        }
+
+        private void IDeferredDisposableOnFinalReleaseWindowsThreadPool(bool disposed)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (_overlappedWindowsThreadPool != null)
+                {
+                    if (disposed)
+                        Win32ThreadPoolNativeOverlapped.Free(_overlappedWindowsThreadPool);
+                    else
+                        *Win32ThreadPoolNativeOverlapped.ToNativeOverlapped(_overlappedWindowsThreadPool) = default(NativeOverlapped);
+                }
             }
         }
     }

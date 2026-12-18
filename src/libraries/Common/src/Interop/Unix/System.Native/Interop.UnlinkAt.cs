@@ -17,6 +17,6 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_UnlinkAt", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
-        internal static partial int UnlinkAt(SafeFileHandle directoryHandle, string path, UnlinkAtFlags flags);
+        internal static unsafe partial int UnlinkAt(SafeFileHandle directoryHandle, string path, UnlinkAtFlags flags);
     }
 }

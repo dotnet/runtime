@@ -5,7 +5,7 @@ namespace System.Reflection
 {
     internal static class MdConstant
     {
-        public static unsafe object? GetValue(MetadataImport scope, int token, RuntimeTypeHandle fieldTypeHandle, bool raw)
+        public static object? GetValue(MetadataImport scope, int token, RuntimeTypeHandle fieldTypeHandle, bool raw)
         {
             string? stringVal = scope.GetDefaultValue(token, out long buffer, out int length, out CorElementType corElementType);
 
@@ -29,31 +29,59 @@ namespace System.Reflection
                         return DBNull.Value;
 
                     case CorElementType.ELEMENT_TYPE_CHAR:
-                        defaultValue = *(char*)&buffer;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            defaultValue = *(char*)&buffer;
+                        }
                         break;
 
                     case CorElementType.ELEMENT_TYPE_I1:
-                        defaultValue = *(sbyte*)&buffer;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            defaultValue = *(sbyte*)&buffer;
+                        }
                         break;
 
                     case CorElementType.ELEMENT_TYPE_U1:
-                        defaultValue = *(byte*)&buffer;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            defaultValue = *(byte*)&buffer;
+                        }
                         break;
 
                     case CorElementType.ELEMENT_TYPE_I2:
-                        defaultValue = *(short*)&buffer;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            defaultValue = *(short*)&buffer;
+                        }
                         break;
 
                     case CorElementType.ELEMENT_TYPE_U2:
-                        defaultValue = *(ushort*)&buffer;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            defaultValue = *(ushort*)&buffer;
+                        }
                         break;
 
                     case CorElementType.ELEMENT_TYPE_I4:
-                        defaultValue = *(int*)&buffer;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            defaultValue = *(int*)&buffer;
+                        }
                         break;
 
                     case CorElementType.ELEMENT_TYPE_U4:
-                        defaultValue = *(uint*)&buffer;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            defaultValue = *(uint*)&buffer;
+                        }
                         break;
 
                     case CorElementType.ELEMENT_TYPE_I8:
@@ -109,25 +137,29 @@ namespace System.Reflection
                 return new DateTime(defaultValue);
             }
 
-            return corElementType switch
+            // SAFETY: To be audited
+            unsafe
             {
-                CorElementType.ELEMENT_TYPE_VOID => DBNull.Value,
-                CorElementType.ELEMENT_TYPE_CHAR => *(char*)&buffer,
-                CorElementType.ELEMENT_TYPE_I1 => *(sbyte*)&buffer,
-                CorElementType.ELEMENT_TYPE_U1 => *(byte*)&buffer,
-                CorElementType.ELEMENT_TYPE_I2 => *(short*)&buffer,
-                CorElementType.ELEMENT_TYPE_U2 => *(ushort*)&buffer,
-                CorElementType.ELEMENT_TYPE_I4 => *(int*)&buffer,
-                CorElementType.ELEMENT_TYPE_U4 => *(uint*)&buffer,
-                CorElementType.ELEMENT_TYPE_I8 => buffer,
-                CorElementType.ELEMENT_TYPE_U8 => (ulong)buffer,
-                CorElementType.ELEMENT_TYPE_BOOLEAN => (*(int*)&buffer != 0),
-                CorElementType.ELEMENT_TYPE_R4 => *(float*)&buffer,
-                CorElementType.ELEMENT_TYPE_R8 => *(double*)&buffer,
-                CorElementType.ELEMENT_TYPE_STRING => stringVal ?? string.Empty,
-                CorElementType.ELEMENT_TYPE_CLASS => null,
-                _ => throw new FormatException(SR.Arg_BadLiteralFormat),
-            };
+                return corElementType switch
+                {
+                    CorElementType.ELEMENT_TYPE_VOID => DBNull.Value,
+                    CorElementType.ELEMENT_TYPE_CHAR => *(char*)&buffer,
+                    CorElementType.ELEMENT_TYPE_I1 => *(sbyte*)&buffer,
+                    CorElementType.ELEMENT_TYPE_U1 => *(byte*)&buffer,
+                    CorElementType.ELEMENT_TYPE_I2 => *(short*)&buffer,
+                    CorElementType.ELEMENT_TYPE_U2 => *(ushort*)&buffer,
+                    CorElementType.ELEMENT_TYPE_I4 => *(int*)&buffer,
+                    CorElementType.ELEMENT_TYPE_U4 => *(uint*)&buffer,
+                    CorElementType.ELEMENT_TYPE_I8 => buffer,
+                    CorElementType.ELEMENT_TYPE_U8 => (ulong)buffer,
+                    CorElementType.ELEMENT_TYPE_BOOLEAN => (*(int*)&buffer != 0),
+                    CorElementType.ELEMENT_TYPE_R4 => *(float*)&buffer,
+                    CorElementType.ELEMENT_TYPE_R8 => *(double*)&buffer,
+                    CorElementType.ELEMENT_TYPE_STRING => stringVal ?? string.Empty,
+                    CorElementType.ELEMENT_TYPE_CLASS => null,
+                    _ => throw new FormatException(SR.Arg_BadLiteralFormat),
+                };
+            }
         }
     }
 }

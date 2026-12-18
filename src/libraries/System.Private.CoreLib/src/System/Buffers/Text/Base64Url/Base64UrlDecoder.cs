@@ -161,7 +161,7 @@ namespace System.Buffers.Text
         /// <returns>A byte array which contains the result of the decoding operation.</returns>
         /// <exception cref="FormatException"><paramref name="source"/> contains an invalid Base64Url character,
         /// more than two padding characters, or a non white space character among the padding characters.</exception>
-        public static unsafe byte[] DecodeFromUtf8(ReadOnlySpan<byte> source)
+        public static byte[] DecodeFromUtf8(ReadOnlySpan<byte> source)
         {
             int upperBound = GetMaxDecodedLength(source.Length);
             byte[]? rented = null;
@@ -259,7 +259,7 @@ namespace System.Buffers.Text
         /// <returns>A byte array which contains the result of the decoding operation.</returns>
         /// <exception cref="FormatException"><paramref name="source"/> contains an invalid Base64Url character,
         /// more than two padding characters, or a non white space character among the padding characters.</exception>
-        public static unsafe byte[] DecodeFromChars(ReadOnlySpan<char> source)
+        public static byte[] DecodeFromChars(ReadOnlySpan<char> source)
         {
             int upperBound = GetMaxDecodedLength(source.Length);
             byte[]? rented = null;
@@ -448,32 +448,68 @@ namespace System.Buffers.Text
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public unsafe bool TryLoadVector512(byte* src, byte* srcStart, int sourceLength, out Vector512<sbyte> str) =>
-                default(Base64DecoderByte).TryLoadVector512(src, srcStart, sourceLength, out str);
+            public unsafe bool TryLoadVector512(byte* src, byte* srcStart, int sourceLength, out Vector512<sbyte> str)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return default(Base64DecoderByte).TryLoadVector512(src, srcStart, sourceLength, out str);
+                }
+            }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             [CompExactlyDependsOn(typeof(Avx2))]
-            public unsafe bool TryLoadAvxVector256(byte* src, byte* srcStart, int sourceLength, out Vector256<sbyte> str) =>
-                default(Base64DecoderByte).TryLoadAvxVector256(src, srcStart, sourceLength, out str);
+            public unsafe bool TryLoadAvxVector256(byte* src, byte* srcStart, int sourceLength, out Vector256<sbyte> str)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return default(Base64DecoderByte).TryLoadAvxVector256(src, srcStart, sourceLength, out str);
+                }
+            }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public unsafe bool TryLoadVector128(byte* src, byte* srcStart, int sourceLength, out Vector128<byte> str) =>
-                default(Base64DecoderByte).TryLoadVector128(src, srcStart, sourceLength, out str);
+            public unsafe bool TryLoadVector128(byte* src, byte* srcStart, int sourceLength, out Vector128<byte> str)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return default(Base64DecoderByte).TryLoadVector128(src, srcStart, sourceLength, out str);
+                }
+            }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             [CompExactlyDependsOn(typeof(AdvSimd.Arm64))]
             public unsafe bool TryLoadArmVector128x4(byte* src, byte* srcStart, int sourceLength,
-                out Vector128<byte> str1, out Vector128<byte> str2, out Vector128<byte> str3, out Vector128<byte> str4) =>
-                default(Base64DecoderByte).TryLoadArmVector128x4(src, srcStart, sourceLength, out str1, out str2, out str3, out str4);
+                out Vector128<byte> str1, out Vector128<byte> str2, out Vector128<byte> str3, out Vector128<byte> str4)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return default(Base64DecoderByte).TryLoadArmVector128x4(src, srcStart, sourceLength, out str1, out str2, out str3, out str4);
+                }
+            }
 #endif // NET
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public unsafe int DecodeFourElements(byte* source, ref sbyte decodingMap) =>
-                default(Base64DecoderByte).DecodeFourElements(source, ref decodingMap);
+            public unsafe int DecodeFourElements(byte* source, ref sbyte decodingMap)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return default(Base64DecoderByte).DecodeFourElements(source, ref decodingMap);
+                }
+            }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public unsafe int DecodeRemaining(byte* srcEnd, ref sbyte decodingMap, long remaining, out uint t2, out uint t3) =>
-                default(Base64DecoderByte).DecodeRemaining(srcEnd, ref decodingMap, remaining, out t2, out t3);
+            public unsafe int DecodeRemaining(byte* srcEnd, ref sbyte decodingMap, long remaining, out uint t2, out uint t3)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return default(Base64DecoderByte).DecodeRemaining(srcEnd, ref decodingMap, remaining, out t2, out t3);
+                }
+            }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public int IndexOfAnyExceptWhiteSpace(ReadOnlySpan<byte> span) => default(Base64DecoderByte).IndexOfAnyExceptWhiteSpace(span);
@@ -535,32 +571,68 @@ namespace System.Buffers.Text
                 default(Base64UrlDecoderByte).TryDecode256Core(str, hiNibbles, maskSlashOrUnderscore, lutLow, lutHigh, lutShift, shiftForUnderscore, out result);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public unsafe bool TryLoadVector512(ushort* src, ushort* srcStart, int sourceLength, out Vector512<sbyte> str) =>
-                default(Base64DecoderChar).TryLoadVector512(src, srcStart, sourceLength, out str);
+            public unsafe bool TryLoadVector512(ushort* src, ushort* srcStart, int sourceLength, out Vector512<sbyte> str)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return default(Base64DecoderChar).TryLoadVector512(src, srcStart, sourceLength, out str);
+                }
+            }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             [CompExactlyDependsOn(typeof(Avx2))]
-            public unsafe bool TryLoadAvxVector256(ushort* src, ushort* srcStart, int sourceLength, out Vector256<sbyte> str) =>
-                default(Base64DecoderChar).TryLoadAvxVector256(src, srcStart, sourceLength, out str);
+            public unsafe bool TryLoadAvxVector256(ushort* src, ushort* srcStart, int sourceLength, out Vector256<sbyte> str)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return default(Base64DecoderChar).TryLoadAvxVector256(src, srcStart, sourceLength, out str);
+                }
+            }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public unsafe bool TryLoadVector128(ushort* src, ushort* srcStart, int sourceLength, out Vector128<byte> str) =>
-                default(Base64DecoderChar).TryLoadVector128(src, srcStart, sourceLength, out str);
+            public unsafe bool TryLoadVector128(ushort* src, ushort* srcStart, int sourceLength, out Vector128<byte> str)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return default(Base64DecoderChar).TryLoadVector128(src, srcStart, sourceLength, out str);
+                }
+            }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             [CompExactlyDependsOn(typeof(AdvSimd.Arm64))]
             public unsafe bool TryLoadArmVector128x4(ushort* src, ushort* srcStart, int sourceLength,
-                out Vector128<byte> str1, out Vector128<byte> str2, out Vector128<byte> str3, out Vector128<byte> str4) =>
-                default(Base64DecoderChar).TryLoadArmVector128x4(src, srcStart, sourceLength, out str1, out str2, out str3, out str4);
+                out Vector128<byte> str1, out Vector128<byte> str2, out Vector128<byte> str3, out Vector128<byte> str4)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return default(Base64DecoderChar).TryLoadArmVector128x4(src, srcStart, sourceLength, out str1, out str2, out str3, out str4);
+                }
+            }
 #endif // NET
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public unsafe int DecodeFourElements(ushort* source, ref sbyte decodingMap) =>
-                default(Base64DecoderChar).DecodeFourElements(source, ref decodingMap);
+            public unsafe int DecodeFourElements(ushort* source, ref sbyte decodingMap)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return default(Base64DecoderChar).DecodeFourElements(source, ref decodingMap);
+                }
+            }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public unsafe int DecodeRemaining(ushort* srcEnd, ref sbyte decodingMap, long remaining, out uint t2, out uint t3) =>
-                default(Base64DecoderChar).DecodeRemaining(srcEnd, ref decodingMap, remaining, out t2, out t3);
+            public unsafe int DecodeRemaining(ushort* srcEnd, ref sbyte decodingMap, long remaining, out uint t2, out uint t3)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return default(Base64DecoderChar).DecodeRemaining(srcEnd, ref decodingMap, remaining, out t2, out t3);
+                }
+            }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public int IndexOfAnyExceptWhiteSpace(ReadOnlySpan<ushort> span) => default(Base64DecoderChar).IndexOfAnyExceptWhiteSpace(span);

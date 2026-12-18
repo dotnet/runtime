@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 namespace Internal.Runtime.InteropServices
 {
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe struct ComActivationContextInternal
+    internal struct ComActivationContextInternal
     {
         public Guid ClassId;
         public Guid InterfaceId;

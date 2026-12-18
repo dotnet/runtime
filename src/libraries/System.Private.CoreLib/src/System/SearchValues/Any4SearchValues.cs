@@ -14,25 +14,35 @@ namespace System.Buffers
     {
         private readonly TImpl _e0, _e1, _e2, _e3;
 
-        public unsafe Any4SearchValues(ReadOnlySpan<TImpl> values)
+        public Any4SearchValues(ReadOnlySpan<TImpl> values)
         {
             Debug.Assert(sizeof(T) == sizeof(TImpl));
             Debug.Assert(values.Length == 4);
             (_e0, _e1, _e2, _e3) = (values[0], values[1], values[2], values[3]);
         }
 
-        internal override unsafe T[] GetValues()
+        internal override T[] GetValues()
         {
             TImpl e0 = _e0, e1 = _e1, e2 = _e2, e3 = _e3;
-            return [*(T*)&e0, *(T*)&e1, *(T*)&e2, *(T*)&e3];
+            // SAFETY: To be audited
+            unsafe
+            {
+                return [*(T*)&e0, *(T*)&e1, *(T*)&e2, *(T*)&e3];
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal override unsafe bool ContainsCore(T value) =>
-            *(TImpl*)&value == _e0 ||
-            *(TImpl*)&value == _e1 ||
-            *(TImpl*)&value == _e2 ||
-            *(TImpl*)&value == _e3;
+        internal override bool ContainsCore(T value)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return *(TImpl*)&value == _e0 ||
+                *(TImpl*)&value == _e1 ||
+                *(TImpl*)&value == _e2 ||
+                *(TImpl*)&value == _e3;
+            }
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal override int IndexOfAny(ReadOnlySpan<T> span) =>

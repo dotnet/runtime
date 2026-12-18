@@ -10,7 +10,7 @@ namespace System.Runtime.InteropServices
         private static string? s_osDescription;
         private static int s_osArchPlusOne;
 
-        public static unsafe string OSDescription
+        public static string OSDescription
         {
             get
             {
@@ -31,7 +31,7 @@ namespace System.Runtime.InteropServices
             }
         }
 
-        public static unsafe Architecture OSArchitecture
+        public static Architecture OSArchitecture
         {
             get
             {
@@ -40,25 +40,38 @@ namespace System.Runtime.InteropServices
                 if (osArch < 0)
                 {
                     // IsWow64Process2 is only available on Windows 10 1709+, so we will perform run-time introspection via indirect load
-                    IntPtr kernel32 = Interop.Kernel32.LoadLibraryEx(Interop.Libraries.Kernel32, 0, Interop.Kernel32.LOAD_LIBRARY_SEARCH_SYSTEM32);
+                    IntPtr kernel32;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        kernel32 = Interop.Kernel32.LoadLibraryEx(Interop.Libraries.Kernel32, 0, Interop.Kernel32.LOAD_LIBRARY_SEARCH_SYSTEM32);
+                    }
                     if (NativeLibrary.TryGetExport(kernel32, "IsWow64Process2", out IntPtr isWow64Process2Ptr))
                     {
                         ushort processMachine, nativeMachine;
                         var isWow64Process2 = (delegate* unmanaged<IntPtr, ushort*, ushort*, int>)isWow64Process2Ptr;
-                        if (isWow64Process2(Interop.Kernel32.GetCurrentProcess(), &processMachine, &nativeMachine) != 0)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            osArch = (int)MapMachineConstant(nativeMachine);
-                        }
-                        else
-                        {
-                            Debug.Fail("Call to IsWow64Process2() failed unexpectedly. Falling back to ProcessArchitecture");
-                            osArch = (int)ProcessArchitecture;
+                            if (isWow64Process2(Interop.Kernel32.GetCurrentProcess(), &processMachine, &nativeMachine) != 0)
+                            {
+                                osArch = (int)MapMachineConstant(nativeMachine);
+                            }
+                            else
+                            {
+                                Debug.Fail("Call to IsWow64Process2() failed unexpectedly. Falling back to ProcessArchitecture");
+                                osArch = (int)ProcessArchitecture;
+                            }
                         }
                     }
                     else
                     {
                         Interop.Kernel32.SYSTEM_INFO sysInfo;
-                        Interop.Kernel32.GetNativeSystemInfo(&sysInfo);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Interop.Kernel32.GetNativeSystemInfo(&sysInfo);
+                        }
 
                         osArch = (int)Map(sysInfo.wProcessorArchitecture);
                     }

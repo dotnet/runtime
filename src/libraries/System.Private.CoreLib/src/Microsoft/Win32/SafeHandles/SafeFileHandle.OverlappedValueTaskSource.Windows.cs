@@ -58,7 +58,12 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            bool result = Interop.Kernel32.CloseHandle(handle);
+            bool result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Kernel32.CloseHandle(handle);
+            }
 
             Interlocked.Exchange(ref _reusableOverlappedValueTaskSource, null)?.Dispose();
             Interlocked.Exchange(ref _reusableSyncWaitEvent, null)?.Dispose();
@@ -85,9 +90,9 @@ namespace Microsoft.Win32.SafeHandles
         }
 
         /// <summary>Reusable IValueTaskSource for RandomAccess async operations based on Overlapped I/O.</summary>
-        internal sealed unsafe class OverlappedValueTaskSource : IValueTaskSource<int>, IValueTaskSource
+        internal sealed class OverlappedValueTaskSource : IValueTaskSource<int>, IValueTaskSource
         {
-            internal static readonly IOCompletionCallback s_ioCallback = IOCallback;
+            internal static readonly IOCompletionCallback s_ioCallback = /* SAFETY: To be audited */ unsafe((IOCompletionCallback)IOCallback);
 
             internal readonly PreAllocatedOverlapped _preallocatedOverlapped;
             internal SafeFileHandle? _fileHandle; // null while the instance is cached for reuse
@@ -95,7 +100,7 @@ namespace Microsoft.Win32.SafeHandles
             internal MemoryHandle _memoryHandle;
             private int _bufferSize;
             internal ManualResetValueTaskSourceCore<int> _source; // mutable struct; do not make this readonly
-            private NativeOverlapped* _overlapped;
+            private unsafe NativeOverlapped* _overlapped;
             private CancellationTokenRegistration _cancellationRegistration;
             /// <summary>
             /// 0 when the operation hasn't been scheduled, non-zero when either the operation has completed,
@@ -122,7 +127,7 @@ namespace Microsoft.Win32.SafeHandles
                     ? ThrowHelper.CreateEndOfFileException()
                     : Win32Marshal.GetExceptionForWin32Error(errorCode, path);
 
-            internal NativeOverlapped* PrepareForOperation(ReadOnlyMemory<byte> memory, long fileOffset, OSFileStreamStrategy? strategy = null)
+            internal unsafe NativeOverlapped* PrepareForOperation(ReadOnlyMemory<byte> memory, long fileOffset, OSFileStreamStrategy? strategy = null)
             {
                 Debug.Assert(strategy is null || strategy is AsyncWindowsFileStreamStrategy, $"Strategy was expected to be null or async, got {strategy}.");
 
@@ -131,13 +136,17 @@ namespace Microsoft.Win32.SafeHandles
                 _bufferSize = memory.Length;
                 _memoryHandle = memory.Pin();
                 Debug.Assert(_fileHandle is not null);
-                _overlapped = _fileHandle.ThreadPoolBinding!.AllocateNativeOverlapped(_preallocatedOverlapped);
-                if (_fileHandle.CanSeek)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    _overlapped->OffsetLow = (int)fileOffset;
-                    _overlapped->OffsetHigh = (int)(fileOffset >> 32);
+                    _overlapped = _fileHandle.ThreadPoolBinding!.AllocateNativeOverlapped(_preallocatedOverlapped);
+                    if (_fileHandle.CanSeek)
+                    {
+                        _overlapped->OffsetLow = (int)fileOffset;
+                        _overlapped->OffsetHigh = (int)(fileOffset >> 32);
+                    }
+                    return _overlapped;
                 }
-                return _overlapped;
             }
 
             public ValueTaskSourceStatus GetStatus(short token) => _source.GetStatus(token);
@@ -170,7 +179,11 @@ namespace Microsoft.Win32.SafeHandles
 
             internal void RegisterForCancellation(CancellationToken cancellationToken)
             {
-                Debug.Assert(_overlapped != null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(_overlapped != null);
+                }
                 if (cancellationToken.CanBeCanceled)
                 {
                     try
@@ -184,7 +197,11 @@ namespace Microsoft.Win32.SafeHandles
                             {
                                 try
                                 {
-                                    Interop.Kernel32.CancelIoEx(fileHandle, vts._overlapped);
+                                    // SAFETY: To be audited
+                                    unsafe
+                                    {
+                                        Interop.Kernel32.CancelIoEx(fileHandle, vts._overlapped);
+                                    }
                                     // Ignore all failures: no matter whether it succeeds or fails, completion is handled via the IOCallback.
                                 }
                                 catch (ObjectDisposedException) { } // in case the SafeHandle is (erroneously) closed concurrently
@@ -213,11 +230,15 @@ namespace Microsoft.Win32.SafeHandles
                 _memoryHandle.Dispose();
 
                 // Free the overlapped.
-                if (_overlapped != null)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Debug.Assert(_fileHandle is not null);
-                    _fileHandle.ThreadPoolBinding!.FreeNativeOverlapped(_overlapped);
-                    _overlapped = null;
+                    if (_overlapped != null)
+                    {
+                        Debug.Assert(_fileHandle is not null);
+                        _fileHandle.ThreadPoolBinding!.FreeNativeOverlapped(_overlapped);
+                        _overlapped = null;
+                    }
                 }
             }
 
@@ -240,11 +261,16 @@ namespace Microsoft.Win32.SafeHandles
             }
 
             /// <summary>Invoked when the asynchronous operation has completed asynchronously.</summary>
-            private static void IOCallback(uint errorCode, uint numBytes, NativeOverlapped* pOverlapped)
+            private static unsafe void IOCallback(uint errorCode, uint numBytes, NativeOverlapped* pOverlapped)
             {
-                OverlappedValueTaskSource? vts = (OverlappedValueTaskSource?)ThreadPoolBoundHandle.GetNativeOverlappedState(pOverlapped);
-                Debug.Assert(vts is not null);
-                Debug.Assert(vts._overlapped == pOverlapped, "Overlaps don't match");
+                OverlappedValueTaskSource? vts;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vts = (OverlappedValueTaskSource?)ThreadPoolBoundHandle.GetNativeOverlappedState(pOverlapped);
+                    Debug.Assert(vts is not null);
+                    Debug.Assert(vts._overlapped == pOverlapped, "Overlaps don't match");
+                }
 
                 // Set the value to a packed combination of the error code and number of bytes (plus a high-bit 1
                 // to ensure the value we're setting is non-zero).  If it was already non-0 (the common case), then

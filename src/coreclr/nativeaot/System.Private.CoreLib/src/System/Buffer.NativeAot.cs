@@ -11,7 +11,13 @@ namespace System
     public static partial class Buffer
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static void BulkMoveWithWriteBarrierInternal(ref byte destination, ref byte source, nuint byteCount) =>
-            RuntimeImports.RhBulkMoveWithWriteBarrier(ref destination, ref source, byteCount);
+        private static void BulkMoveWithWriteBarrierInternal(ref byte destination, ref byte source, nuint byteCount)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                RuntimeImports.RhBulkMoveWithWriteBarrier(ref destination, ref source, byteCount);
+            }
+        }
     }
 }

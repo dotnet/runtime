@@ -40,7 +40,7 @@ namespace System.Globalization
         }
 
         // Returns the language and region names of localeName, localized into the language of cultureName.
-        private unsafe (string, string) JSGetLocaleInfo(string localeName, string cultureName)
+        private (string, string) JSGetLocaleInfo(string localeName, string cultureName)
         {
             ReadOnlySpan<char> localeNameSpan = localeName.AsSpan();
             ReadOnlySpan<char> cultureNameSpan = cultureName.AsSpan();
@@ -48,9 +48,14 @@ namespace System.Globalization
             fixed (char* pCultureName = &MemoryMarshal.GetReference(cultureNameSpan))
             {
                 char* buffer = stackalloc char[LOCALE_INFO_BUFFER_LEN];
-                nint exceptionPtr = Interop.JsGlobalization.GetLocaleInfo(pLocaleName, localeNameSpan.Length, pCultureName, cultureNameSpan.Length, buffer, LOCALE_INFO_BUFFER_LEN, out int resultLength);
-                Helper.MarshalAndThrowIfException(exceptionPtr);
-                string result = new string(buffer, 0, resultLength);
+                string result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    nint exceptionPtr = Interop.JsGlobalization.GetLocaleInfo(pLocaleName, localeNameSpan.Length, pCultureName, cultureNameSpan.Length, buffer, LOCALE_INFO_BUFFER_LEN, out int resultLength);
+                    Helper.MarshalAndThrowIfException(exceptionPtr);
+                    result = new string(buffer, 0, resultLength);
+                }
                 string[] subresults = result.Split("##");
                 if (subresults.Length == 0)
                     throw new Exception("LocaleInfo received from the Browser is in incorrect format.");

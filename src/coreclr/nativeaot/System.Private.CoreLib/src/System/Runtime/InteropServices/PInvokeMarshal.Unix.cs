@@ -29,7 +29,11 @@ namespace System.Runtime.InteropServices
                                                             char* wideCharStr,
                                                             int wideCharLen)
         {
-            return System.Text.Encoding.UTF8.GetChars(multiByteStr, multiByteLen, wideCharStr, wideCharLen);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return System.Text.Encoding.UTF8.GetChars(multiByteStr, multiByteLen, wideCharStr, wideCharLen);
+            }
         }
 
 #pragma warning disable IDE0060
@@ -40,7 +44,11 @@ namespace System.Runtime.InteropServices
                                                             bool bestFit,
                                                             bool throwOnUnmappableChar)
         {
-            return System.Text.Encoding.UTF8.GetBytes(wideCharStr, wideCharLen, multiByteStr, multiByteLen);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return System.Text.Encoding.UTF8.GetBytes(wideCharStr, wideCharLen, multiByteStr, multiByteLen);
+            }
         }
 #pragma warning restore IDE0060
 
@@ -49,17 +57,29 @@ namespace System.Runtime.InteropServices
                                                             byte* multiByteStr,
                                                             int multiByteLen)
         {
-            return System.Text.Encoding.UTF8.GetBytes(wideCharStr, wideCharLen, multiByteStr, multiByteLen);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return System.Text.Encoding.UTF8.GetBytes(wideCharStr, wideCharLen, multiByteStr, multiByteLen);
+            }
         }
 
         public static unsafe int GetByteCount(char* wideCharStr, int wideCharLen)
         {
-            return System.Text.Encoding.UTF8.GetByteCount(wideCharStr, wideCharLen);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return System.Text.Encoding.UTF8.GetByteCount(wideCharStr, wideCharLen);
+            }
         }
 
         public static unsafe int GetCharCount(byte* multiByteStr, int multiByteLen)
         {
-            return System.Text.Encoding.UTF8.GetCharCount(multiByteStr, multiByteLen);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return System.Text.Encoding.UTF8.GetCharCount(multiByteStr, multiByteLen);
+            }
         }
         #endregion
     }

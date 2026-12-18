@@ -54,35 +54,39 @@ namespace System.Threading
         /// Returns the hash code assigned to the object.  If no hash code has yet been assigned,
         /// it assigns one in a thread-safe way.
         /// </summary>
-        public static unsafe int GetHashCode(object o)
+        public static int GetHashCode(object o)
         {
             if (o == null)
                 return 0;
 
-            fixed (MethodTable** ppMethodTable = &o.GetMethodTableRef())
+            // SAFETY: To be audited
+            unsafe
             {
-                int* pHeader = GetHeaderPtr(ppMethodTable);
-                int bits = *pHeader;
-                int hashOrIndex = bits & MASK_HASHCODE_INDEX;
-                if ((bits & BIT_SBLK_IS_HASHCODE) != 0)
+                fixed (MethodTable** ppMethodTable = &o.GetMethodTableRef())
                 {
-                    // Found the hash code in the header
-                    Debug.Assert(hashOrIndex != 0);
-                    return hashOrIndex;
-                }
-
-                if ((bits & BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX) != 0)
-                {
-                    // Look up the hash code in the SyncTable
-                    int hashCode = SyncTable.GetHashCode(GetSyncEntryIndex(pHeader));
-                    if (hashCode != 0)
+                    int* pHeader = GetHeaderPtr(ppMethodTable);
+                    int bits = *pHeader;
+                    int hashOrIndex = bits & MASK_HASHCODE_INDEX;
+                    if ((bits & BIT_SBLK_IS_HASHCODE) != 0)
                     {
-                        return hashCode;
+                        // Found the hash code in the header
+                        Debug.Assert(hashOrIndex != 0);
+                        return hashOrIndex;
                     }
-                }
 
-                // The hash code has not yet been set.  Assign some value.
-                return AssignHashCode(o, pHeader);
+                    if ((bits & BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX) != 0)
+                    {
+                        // Look up the hash code in the SyncTable
+                        int hashCode = SyncTable.GetHashCode(GetSyncEntryIndex(pHeader));
+                        if (hashCode != 0)
+                        {
+                            return hashCode;
+                        }
+                    }
+
+                    // The hash code has not yet been set.  Assign some value.
+                    return AssignHashCode(o, pHeader);
+                }
             }
         }
 
@@ -90,31 +94,35 @@ namespace System.Threading
         /// If a hash code has been assigned to the object, it is returned. Otherwise zero is
         /// returned.
         /// </summary>
-        public static unsafe int TryGetHashCode(object o)
+        public static int TryGetHashCode(object o)
         {
             if (o == null)
                 return 0;
 
-            fixed (MethodTable** ppMethodTable = &o.GetMethodTableRef())
+            // SAFETY: To be audited
+            unsafe
             {
-                int* pHeader = GetHeaderPtr(ppMethodTable);
-                int bits = *pHeader;
-                int hashOrIndex = bits & MASK_HASHCODE_INDEX;
-                if ((bits & BIT_SBLK_IS_HASHCODE) != 0)
+                fixed (MethodTable** ppMethodTable = &o.GetMethodTableRef())
                 {
-                    // Found the hash code in the header
-                    Debug.Assert(hashOrIndex != 0);
-                    return hashOrIndex;
-                }
+                    int* pHeader = GetHeaderPtr(ppMethodTable);
+                    int bits = *pHeader;
+                    int hashOrIndex = bits & MASK_HASHCODE_INDEX;
+                    if ((bits & BIT_SBLK_IS_HASHCODE) != 0)
+                    {
+                        // Found the hash code in the header
+                        Debug.Assert(hashOrIndex != 0);
+                        return hashOrIndex;
+                    }
 
-                if ((bits & BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX) != 0)
-                {
-                    // Look up the hash code in the SyncTable
-                    return SyncTable.GetHashCode(GetSyncEntryIndex(pHeader));
-                }
+                    if ((bits & BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX) != 0)
+                    {
+                        // Look up the hash code in the SyncTable
+                        return SyncTable.GetHashCode(GetSyncEntryIndex(pHeader));
+                    }
 
-                // The hash code has not yet been set.
-                return 0;
+                    // The hash code has not yet been set.
+                    return 0;
+                }
             }
         }
 
@@ -132,7 +140,12 @@ namespace System.Threading
 
             while (true)
             {
-                int oldBits = *pHeader;
+                int oldBits;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    oldBits = *pHeader;
+                }
 
                 // if have hashcode, just return it
                 if ((oldBits & BIT_SBLK_IS_HASHCODE) != 0)
@@ -152,17 +165,26 @@ namespace System.Threading
                 // there is nothing - try set hashcode inline
                 Debug.Assert((oldBits & BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX) == 0);
                 int newBits = BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX | BIT_SBLK_IS_HASHCODE | oldBits | newHash;
-                if (Interlocked.CompareExchange(pHeader, newBits, oldBits) == oldBits)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return newHash;
+                    if (Interlocked.CompareExchange(pHeader, newBits, oldBits) == oldBits)
+                    {
+                        return newHash;
+                    }
                 }
 
                 // contention, try again
             }
 
-            int syncIndex = HasSyncEntryIndex(*pHeader) ?
-                GetSyncEntryIndex(pHeader) :
-                SyncTable.AssignEntry(o, pHeader);
+            int syncIndex;
+            // SAFETY: To be audited
+            unsafe
+            {
+                syncIndex = HasSyncEntryIndex(*pHeader) ?
+                    GetSyncEntryIndex(pHeader) :
+                    SyncTable.AssignEntry(o, pHeader);
+            }
 
             // Set the hash code in SyncTable. This call will resolve the potential race.
             return SyncTable.SetHashCode(syncIndex, newHash);
@@ -181,7 +203,12 @@ namespace System.Threading
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int GetSyncEntryIndex(int* pHeader)
         {
-            int header = Volatile.Read(ref *pHeader);
+            int header;
+            // SAFETY: To be audited
+            unsafe
+            {
+                header = Volatile.Read(ref *pHeader);
+            }
             Debug.Assert(HasSyncEntryIndex(header));
             return header & MASK_HASHCODE_INDEX;
         }
@@ -190,23 +217,27 @@ namespace System.Threading
         /// Returns the Monitor synchronization object assigned to this object.  If no synchronization
         /// object has yet been assigned, it assigns one in a thread-safe way.
         /// </summary>
-        public static unsafe Lock GetLockObject(object o)
+        public static Lock GetLockObject(object o)
         {
             return SyncTable.GetLockObject(GetSyncIndex(o));
         }
 
-        private static unsafe int GetSyncIndex(object o)
+        private static int GetSyncIndex(object o)
         {
-            fixed (MethodTable** ppMethodTable = &o.GetMethodTableRef())
+            // SAFETY: To be audited
+            unsafe
             {
-                int* pHeader = GetHeaderPtr(ppMethodTable);
-                if (HasSyncEntryIndex(*pHeader))
+                fixed (MethodTable** ppMethodTable = &o.GetMethodTableRef())
                 {
-                    return GetSyncEntryIndex(pHeader);
-                }
+                    int* pHeader = GetHeaderPtr(ppMethodTable);
+                    if (HasSyncEntryIndex(*pHeader))
+                    {
+                        return GetSyncEntryIndex(pHeader);
+                    }
 
-                // Assign a new sync entry
-                return SyncTable.AssignEntry(o, pHeader);
+                    // Assign a new sync entry
+                    return SyncTable.AssignEntry(o, pHeader);
+                }
             }
         }
 
@@ -220,33 +251,37 @@ namespace System.Threading
             Debug.Assert(SyncTable.s_lock.IsHeldByCurrentThread);
             int oldBits, newBits;
 
-            do
+            // SAFETY: To be audited
+            unsafe
             {
-                oldBits = *pHeader;
-                // we should not have a sync index yet.
-                Debug.Assert(!HasSyncEntryIndex(oldBits));
-
-                if ((oldBits & BIT_SBLK_IS_HASHCODE) != 0)
+                do
                 {
-                    // set the hash code in the sync entry
-                    SyncTable.MoveHashCodeToNewEntry(syncIndex, oldBits & MASK_HASHCODE_INDEX);
-                    // reset the lock info, in case we have set it in the previous iteration
-                    SyncTable.MoveThinLockToNewEntry(syncIndex, 0, 0);
-                }
-                else
-                {
-                    // set the lock info
-                    SyncTable.MoveThinLockToNewEntry(
-                        syncIndex,
-                        oldBits & SBLK_MASK_LOCK_THREADID,
-                        (uint)((oldBits & SBLK_MASK_LOCK_RECLEVEL) >> SBLK_RECLEVEL_SHIFT));
-                }
+                    oldBits = *pHeader;
+                    // we should not have a sync index yet.
+                    Debug.Assert(!HasSyncEntryIndex(oldBits));
 
-                // Store the sync entry index
-                newBits = oldBits & ~(BIT_SBLK_IS_HASHCODE | MASK_HASHCODE_INDEX);
-                newBits |= syncIndex | BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX;
+                    if ((oldBits & BIT_SBLK_IS_HASHCODE) != 0)
+                    {
+                        // set the hash code in the sync entry
+                        SyncTable.MoveHashCodeToNewEntry(syncIndex, oldBits & MASK_HASHCODE_INDEX);
+                        // reset the lock info, in case we have set it in the previous iteration
+                        SyncTable.MoveThinLockToNewEntry(syncIndex, 0, 0);
+                    }
+                    else
+                    {
+                        // set the lock info
+                        SyncTable.MoveThinLockToNewEntry(
+                            syncIndex,
+                            oldBits & SBLK_MASK_LOCK_THREADID,
+                            (uint)((oldBits & SBLK_MASK_LOCK_RECLEVEL) >> SBLK_RECLEVEL_SHIFT));
+                    }
+
+                    // Store the sync entry index
+                    newBits = oldBits & ~(BIT_SBLK_IS_HASHCODE | MASK_HASHCODE_INDEX);
+                    newBits |= syncIndex | BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX;
+                }
+                while (Interlocked.CompareExchange(pHeader, newBits, oldBits) != oldBits);
             }
-            while (Interlocked.CompareExchange(pHeader, newBits, oldBits) != oldBits);
         }
 
         //
@@ -284,7 +319,7 @@ namespace System.Threading
         // recursive acquisition, contention and lost races are rarer and less performance sensitive,
         // so they are handled out of line in TryAcquireUncommon to keep this inlined fast path small.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe bool TryAcquireThinLock(object obj, int millisecondsTimeout = 0)
+        public static bool TryAcquireThinLock(object obj, int millisecondsTimeout = 0)
         {
             ArgumentNullException.ThrowIfNull(obj);
 
@@ -292,24 +327,28 @@ namespace System.Threading
             // - header bits are unused or
             // - there is a sync entry
             int oldBits;
-            fixed (MethodTable** ppMethodTable = &obj.GetMethodTableRef())
+            // SAFETY: To be audited
+            unsafe
             {
-                int* pHeader = GetHeaderPtr(ppMethodTable);
-                oldBits = *pHeader;
-
-                // Common case: the header is clean. Take it by storing our thread id with a single CAS.
-                if (oldBits == 0)
+                fixed (MethodTable** ppMethodTable = &obj.GetMethodTableRef())
                 {
-                    // Thread IDs are allocated sequentially starting from 1 and recycled, so it's
-                    // unusual to have a thread ID that doesn't fit in the thin-lock field.
-                    // Check here rather than at entry to keep the hot path as tight as possible.
-                    // The uninitialized 0 id is also ruled out by this check.
-                    int currentThreadID = ManagedThreadId.CurrentManagedThreadIdUnchecked;
-                    if ((uint)(currentThreadID - 1) < (uint)SBLK_MASK_LOCK_THREADID)
+                    int* pHeader = GetHeaderPtr(ppMethodTable);
+                    oldBits = *pHeader;
+
+                    // Common case: the header is clean. Take it by storing our thread id with a single CAS.
+                    if (oldBits == 0)
                     {
-                        if (Interlocked.CompareExchange(pHeader, currentThreadID, oldBits) == oldBits)
+                        // Thread IDs are allocated sequentially starting from 1 and recycled, so it's
+                        // unusual to have a thread ID that doesn't fit in the thin-lock field.
+                        // Check here rather than at entry to keep the hot path as tight as possible.
+                        // The uninitialized 0 id is also ruled out by this check.
+                        int currentThreadID = ManagedThreadId.CurrentManagedThreadIdUnchecked;
+                        if ((uint)(currentThreadID - 1) < (uint)SBLK_MASK_LOCK_THREADID)
                         {
-                            return true;
+                            if (Interlocked.CompareExchange(pHeader, currentThreadID, oldBits) == oldBits)
+                            {
+                                return true;
+                            }
                         }
                     }
                 }
@@ -344,7 +383,7 @@ namespace System.Threading
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe void AcquireThinLock(object obj)
+        public static void AcquireThinLock(object obj)
         {
             ArgumentNullException.ThrowIfNull(obj);
 
@@ -352,26 +391,30 @@ namespace System.Threading
             // - header bits are unused or
             // - there is a sync entry
             int oldBits;
-            fixed (MethodTable** ppMethodTable = &obj.GetMethodTableRef())
+            // SAFETY: To be audited
+            unsafe
             {
-                int* pHeader = GetHeaderPtr(ppMethodTable);
-                oldBits = *pHeader;
-
-                // Common case: the header is clean. Take it by storing our thread id with a single CAS.
-                if (oldBits == 0)
+                fixed (MethodTable** ppMethodTable = &obj.GetMethodTableRef())
                 {
-                    // Thread IDs are allocated sequentially starting from 1 and recycled, so it's
-                    // unusual to have a thread ID that doesn't fit in the thin-lock field.
-                    // Check here rather than at entry to keep the hot path as tight as possible.
-                    // If the id doesn't fit, we fall through and call TryAcquireUncommon outside the
-                    // fixed block to avoid keeping the object pinned while potentially spinning.
-                    // The uninitialized 0 id is also ruled out by this check.
-                    int currentThreadID = ManagedThreadId.CurrentManagedThreadIdUnchecked;
-                    if ((uint)(currentThreadID - 1) < (uint)SBLK_MASK_LOCK_THREADID)
+                    int* pHeader = GetHeaderPtr(ppMethodTable);
+                    oldBits = *pHeader;
+
+                    // Common case: the header is clean. Take it by storing our thread id with a single CAS.
+                    if (oldBits == 0)
                     {
-                        if (Interlocked.CompareExchange(pHeader, currentThreadID, oldBits) == oldBits)
+                        // Thread IDs are allocated sequentially starting from 1 and recycled, so it's
+                        // unusual to have a thread ID that doesn't fit in the thin-lock field.
+                        // Check here rather than at entry to keep the hot path as tight as possible.
+                        // If the id doesn't fit, we fall through and call TryAcquireUncommon outside the
+                        // fixed block to avoid keeping the object pinned while potentially spinning.
+                        // The uninitialized 0 id is also ruled out by this check.
+                        int currentThreadID = ManagedThreadId.CurrentManagedThreadIdUnchecked;
+                        if ((uint)(currentThreadID - 1) < (uint)SBLK_MASK_LOCK_THREADID)
                         {
-                            return;
+                            if (Interlocked.CompareExchange(pHeader, currentThreadID, oldBits) == oldBits)
+                            {
+                                return;
+                            }
                         }
                     }
                 }
@@ -396,7 +439,7 @@ namespace System.Threading
         // 0 - failed
         // syncIndex - retry with the Lock
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static unsafe int TryAcquireUncommon(object obj, bool isOneShot)
+        private static int TryAcquireUncommon(object obj, bool isOneShot)
         {
             // A one-shot acquire does not spin while the lock is owned by another thread, but it still
             // retries the rare CAS failures below where the lock is not owned by somebody else: a caller
@@ -415,61 +458,65 @@ namespace System.Threading
             // this loop will spinwait between iterations.
             for (int i = 0; i <= retries; i++)
             {
-                fixed (MethodTable** ppMethodTable = &obj.GetMethodTableRef())
+                // SAFETY: To be audited
+                unsafe
                 {
-                    int* pHeader = GetHeaderPtr(ppMethodTable);
-
-                    // rare retries when lock is not owned by somebody else.
-                    // these do not count as iterations and do not spinwait.
-                    while (true)
+                    fixed (MethodTable** ppMethodTable = &obj.GetMethodTableRef())
                     {
-                        int oldBits = *pHeader;
+                        int* pHeader = GetHeaderPtr(ppMethodTable);
 
-                        // If has a hash code or syncblock,
-                        // we cannot use a thin-lock.
-                        if ((oldBits & BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX) != 0)
+                        // rare retries when lock is not owned by somebody else.
+                        // these do not count as iterations and do not spinwait.
+                        while (true)
                         {
-                            return SyncTable.AssignEntry(obj, pHeader);
-                        }
-                        // If we already own the lock, try incrementing recursion level.
-                        else if ((oldBits & SBLK_MASK_LOCK_THREADID) == currentThreadID)
-                        {
-                            // try incrementing recursion level, check for overflow
-                            int newBits = oldBits + SBLK_LOCK_RECLEVEL_INC;
-                            if ((newBits & SBLK_MASK_LOCK_RECLEVEL) != 0)
+                            int oldBits = *pHeader;
+
+                            // If has a hash code or syncblock,
+                            // we cannot use a thin-lock.
+                            if ((oldBits & BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX) != 0)
                             {
+                                return SyncTable.AssignEntry(obj, pHeader);
+                            }
+                            // If we already own the lock, try incrementing recursion level.
+                            else if ((oldBits & SBLK_MASK_LOCK_THREADID) == currentThreadID)
+                            {
+                                // try incrementing recursion level, check for overflow
+                                int newBits = oldBits + SBLK_LOCK_RECLEVEL_INC;
+                                if ((newBits & SBLK_MASK_LOCK_RECLEVEL) != 0)
+                                {
+                                    if (Interlocked.CompareExchange(pHeader, newBits, oldBits) == oldBits)
+                                    {
+                                        return -1;
+                                    }
+
+                                    // rare contention on owned lock,
+                                    // perhaps hashcode was installed or finalization bits were touched.
+                                    // we still own the lock though and may be able to increment, try again
+                                    continue;
+                                }
+                                else
+                                {
+                                    // overflow, need to transition to a fat Lock
+                                    return SyncTable.AssignEntry(obj, pHeader);
+                                }
+                            }
+                            // If no one owns the lock, try acquiring it.
+                            else if ((oldBits & SBLK_MASK_LOCK_THREADID) == 0)
+                            {
+                                int newBits = oldBits | currentThreadID;
                                 if (Interlocked.CompareExchange(pHeader, newBits, oldBits) == oldBits)
                                 {
                                     return -1;
                                 }
 
-                                // rare contention on owned lock,
-                                // perhaps hashcode was installed or finalization bits were touched.
-                                // we still own the lock though and may be able to increment, try again
+                                // Someone else touched the bits. Try again.
                                 continue;
                             }
                             else
                             {
-                                // overflow, need to transition to a fat Lock
-                                return SyncTable.AssignEntry(obj, pHeader);
+                                // Owned by somebody else. Now we spinwait and retry.
+                                break;
                             }
-                        }
-                        // If no one owns the lock, try acquiring it.
-                        else if ((oldBits & SBLK_MASK_LOCK_THREADID) == 0)
-                        {
-                            int newBits = oldBits | currentThreadID;
-                            if (Interlocked.CompareExchange(pHeader, newBits, oldBits) == oldBits)
-                            {
-                                return -1;
-                            }
-
-                            // Someone else touched the bits. Try again.
-                            continue;
-                        }
-                        else
-                        {
-                            // Owned by somebody else. Now we spinwait and retry.
-                            break;
                         }
                     }
                 }
@@ -477,7 +524,11 @@ namespace System.Threading
                 // lock is thin, but owned by somebody else.
                 // spin a bit before retrying (1 spinwait is roughly 35 nsec)
                 // the object is not pinned here
-                Thread.SpinWaitInternal(i);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Thread.SpinWaitInternal(i);
+                }
             }
 
             // the lock is thin, but owned by somebody else
@@ -485,55 +536,59 @@ namespace System.Threading
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe void Release(object obj)
+        public static void Release(object obj)
         {
             Debug.Assert(obj != null);
 
             Lock fatLock;
-            fixed (MethodTable** ppMethodTable = &obj.GetMethodTableRef())
+            // SAFETY: To be audited
+            unsafe
             {
-                int* pHeader = GetHeaderPtr(ppMethodTable);
-
-                // We may need to retry if we own the lock but the CAS races with another thread
-                // touching unrelated header bits.
-                while (true)
+                fixed (MethodTable** ppMethodTable = &obj.GetMethodTableRef())
                 {
-                    int oldBits = *pHeader;
-                    // is the lock thin?
-                    if ((oldBits & (BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX)) == 0)
-                    {
-                        int currentThreadID = ManagedThreadId.CurrentManagedThreadIdUnchecked;
-                        // transform uninitialized ID into -1, so it will not match any possible lock owner
-                        currentThreadID |= (currentThreadID - 1) >> 31;
+                    int* pHeader = GetHeaderPtr(ppMethodTable);
 
-                        // do we own the thin lock?
-                        if ((oldBits & SBLK_MASK_LOCK_THREADID) == currentThreadID)
+                    // We may need to retry if we own the lock but the CAS races with another thread
+                    // touching unrelated header bits.
+                    while (true)
+                    {
+                        int oldBits = *pHeader;
+                        // is the lock thin?
+                        if ((oldBits & (BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX)) == 0)
                         {
-                            // decrement count or release entirely.
-                            int newBits = (oldBits & SBLK_MASK_LOCK_RECLEVEL) != 0 ?
-                                oldBits - SBLK_LOCK_RECLEVEL_INC :
-                                oldBits & ~SBLK_MASK_LOCK_THREADID;
+                            int currentThreadID = ManagedThreadId.CurrentManagedThreadIdUnchecked;
+                            // transform uninitialized ID into -1, so it will not match any possible lock owner
+                            currentThreadID |= (currentThreadID - 1) >> 31;
 
-                            if (Interlocked.CompareExchange(pHeader, newBits, oldBits) == oldBits)
+                            // do we own the thin lock?
+                            if ((oldBits & SBLK_MASK_LOCK_THREADID) == currentThreadID)
                             {
-                                return;
+                                // decrement count or release entirely.
+                                int newBits = (oldBits & SBLK_MASK_LOCK_RECLEVEL) != 0 ?
+                                    oldBits - SBLK_LOCK_RECLEVEL_INC :
+                                    oldBits & ~SBLK_MASK_LOCK_THREADID;
+
+                                if (Interlocked.CompareExchange(pHeader, newBits, oldBits) == oldBits)
+                                {
+                                    return;
+                                }
+
+                                // rare contention on owned lock,
+                                // we still own the lock, try again
+                                continue;
                             }
-
-                            // rare contention on owned lock,
-                            // we still own the lock, try again
-                            continue;
                         }
-                    }
 
-                    if (!HasSyncEntryIndex(oldBits))
-                    {
-                        // someone else owns or noone.
-                        throw new SynchronizationLockException();
-                    }
+                        if (!HasSyncEntryIndex(oldBits))
+                        {
+                            // someone else owns or noone.
+                            throw new SynchronizationLockException();
+                        }
 
-                    // Get the fat lock. Must be done while still pinning the obj.
-                    fatLock = SyncTable.GetLockObject(GetSyncEntryIndex(pHeader));
-                    break;
+                        // Get the fat lock. Must be done while still pinning the obj.
+                        fatLock = SyncTable.GetLockObject(GetSyncEntryIndex(pHeader));
+                        break;
+                    }
                 }
             }
 
@@ -541,7 +596,7 @@ namespace System.Threading
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe bool IsAcquired(object obj)
+        public static bool IsAcquired(object obj)
         {
             ArgumentNullException.ThrowIfNull(obj);
 
@@ -549,25 +604,29 @@ namespace System.Threading
             // transform uninitialized ID into -1, so it will not match any possible lock owner
             currentThreadID |= (currentThreadID - 1) >> 31;
 
-            fixed (MethodTable** ppMethodTable = &obj.GetMethodTableRef())
+            // SAFETY: To be audited
+            unsafe
             {
-                int* pHeader = GetHeaderPtr(ppMethodTable);
-                int oldBits = *pHeader;
-
-                // if we own the lock
-                if ((oldBits & SBLK_MASK_LOCK_THREADID) == currentThreadID &&
-                   (oldBits & BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX) == 0)
+                fixed (MethodTable** ppMethodTable = &obj.GetMethodTableRef())
                 {
-                    return true;
-                }
+                    int* pHeader = GetHeaderPtr(ppMethodTable);
+                    int oldBits = *pHeader;
 
-                if (HasSyncEntryIndex(oldBits))
-                {
-                    return SyncTable.GetLockObject(GetSyncEntryIndex(pHeader)).GetIsHeldByCurrentThread(currentThreadID);
-                }
+                    // if we own the lock
+                    if ((oldBits & SBLK_MASK_LOCK_THREADID) == currentThreadID &&
+                       (oldBits & BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX) == 0)
+                    {
+                        return true;
+                    }
 
-                // someone else owns or noone.
-                return false;
+                    if (HasSyncEntryIndex(oldBits))
+                    {
+                        return SyncTable.GetLockObject(GetSyncEntryIndex(pHeader)).GetIsHeldByCurrentThread(currentThreadID);
+                    }
+
+                    // someone else owns or noone.
+                    return false;
+                }
             }
         }
     }

@@ -15,10 +15,16 @@ namespace Internal
     {
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "VersionResilientHashCode_TypeHashCode")]
-        private static partial int TypeHashCode(QCallTypeHandle typeHandle);
+        private static unsafe partial int TypeHashCode(QCallTypeHandle typeHandle);
 
         public static int TypeHashCode(RuntimeType type)
-            => TypeHashCode(new QCallTypeHandle(ref type));
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return TypeHashCode(new QCallTypeHandle(ref type));
+            }
+        }
 
         private static int NameHashCode(string s1, string s2)
             => NameHashCode(System.Text.Encoding.UTF8.GetBytes(s1), System.Text.Encoding.UTF8.GetBytes(s2));

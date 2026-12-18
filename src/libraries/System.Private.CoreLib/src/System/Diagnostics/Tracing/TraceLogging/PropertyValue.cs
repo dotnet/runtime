@@ -13,7 +13,7 @@ namespace System.Diagnostics.Tracing
     ///
     /// To get the value of a property quickly, use a delegate produced by <see cref="GetPropertyGetter(PropertyInfo)"/>.
     /// </summary>
-    internal readonly unsafe struct PropertyValue
+    internal readonly struct PropertyValue
     {
         /// <summary>
         /// Union of well-known value types, to avoid boxing those types.
@@ -25,48 +25,63 @@ namespace System.Diagnostics.Tracing
             [FieldOffset(0)]
             public unsafe bool AsBoolean;
 
+            // SAFETY: To be audited
             [FieldOffset(0)]
             public safe byte AsByte;
 
+            // SAFETY: To be audited
             [FieldOffset(0)]
             public safe sbyte AsSByte;
 
+            // SAFETY: To be audited
             [FieldOffset(0)]
             public safe char AsChar;
 
+            // SAFETY: To be audited
             [FieldOffset(0)]
             public safe short AsInt16;
 
+            // SAFETY: To be audited
             [FieldOffset(0)]
             public safe ushort AsUInt16;
 
+            // SAFETY: To be audited
             [FieldOffset(0)]
             public safe int AsInt32;
 
+            // SAFETY: To be audited
             [FieldOffset(0)]
             public safe uint AsUInt32;
 
+            // SAFETY: To be audited
             [FieldOffset(0)]
             public safe long AsInt64;
 
+            // SAFETY: To be audited
             [FieldOffset(0)]
             public safe ulong AsUInt64;
 
+            // SAFETY: To be audited
             [FieldOffset(0)]
             public safe IntPtr AsIntPtr;
 
+            // SAFETY: To be audited
             [FieldOffset(0)]
             public safe UIntPtr AsUIntPtr;
 
+            // SAFETY: To be audited
             [FieldOffset(0)]
             public safe float AsSingle;
 
+            // SAFETY: To be audited
             [FieldOffset(0)]
             public safe double AsDouble;
 
+            // SAFETY: To be audited
             [FieldOffset(0)]
             public safe Guid AsGuid;
 
+            // SAFETY: To be audited
             [FieldOffset(0)]
             public safe DateTime AsDateTime;
 
@@ -74,6 +89,7 @@ namespace System.Diagnostics.Tracing
             [FieldOffset(0)]
             public unsafe DateTimeOffset AsDateTimeOffset;
 
+            // SAFETY: To be audited
             [FieldOffset(0)]
             public safe TimeSpan AsTimeSpan;
 
@@ -101,7 +117,7 @@ namespace System.Diagnostics.Tracing
             _scalarLength = scalarLength;
         }
 
-        private PropertyValue(bool value) : this(new Scalar() { AsBoolean = value }, sizeof(bool)) { }
+        private PropertyValue(bool value) : this(/* SAFETY: To be audited */ unsafe(new Scalar() { AsBoolean = value }), sizeof(bool)) { }
         private PropertyValue(byte value) : this(new Scalar() { AsByte = value }, sizeof(byte)) { }
         private PropertyValue(sbyte value) : this(new Scalar() { AsSByte = value }, sizeof(sbyte)) { }
         private PropertyValue(char value) : this(new Scalar() { AsChar = value }, sizeof(char)) { }
@@ -117,9 +133,9 @@ namespace System.Diagnostics.Tracing
         private PropertyValue(double value) : this(new Scalar() { AsDouble = value }, sizeof(double)) { }
         private PropertyValue(Guid value) : this(new Scalar() { AsGuid = value }, sizeof(Guid)) { }
         private PropertyValue(DateTime value) : this(new Scalar() { AsDateTime = value }, sizeof(DateTime)) { }
-        private PropertyValue(DateTimeOffset value) : this(new Scalar() { AsDateTimeOffset = value }, sizeof(DateTimeOffset)) { }
+        private PropertyValue(DateTimeOffset value) : this(/* SAFETY: To be audited */ unsafe(new Scalar() { AsDateTimeOffset = value }), sizeof(DateTimeOffset)) { }
         private PropertyValue(TimeSpan value) : this(new Scalar() { AsTimeSpan = value }, sizeof(TimeSpan)) { }
-        private PropertyValue(decimal value) : this(new Scalar() { AsDecimal = value }, sizeof(decimal)) { }
+        private PropertyValue(decimal value) : this(/* SAFETY: To be audited */ unsafe(new Scalar() { AsDecimal = value }), sizeof(decimal)) { }
 
         public static Func<object?, PropertyValue> GetFactory(Type type)
         {

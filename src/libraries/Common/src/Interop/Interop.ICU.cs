@@ -10,18 +10,22 @@ internal static partial class Interop
     internal static partial class Globalization
     {
         [LibraryImport(Libraries.GlobalizationNative, EntryPoint = "GlobalizationNative_LoadICU")]
-        internal static partial int LoadICU();
+        internal static unsafe partial int LoadICU();
 
         internal static void InitICUFunctions(IntPtr icuuc, IntPtr icuin, ReadOnlySpan<char> version, ReadOnlySpan<char> suffix)
         {
             Debug.Assert(icuuc != IntPtr.Zero);
             Debug.Assert(icuin != IntPtr.Zero);
 
-            InitICUFunctions(icuuc, icuin, version.ToString(), suffix.Length > 0 ? suffix.ToString() : null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                InitICUFunctions(icuuc, icuin, version.ToString(), suffix.Length > 0 ? suffix.ToString() : null);
+            }
         }
 
         [LibraryImport(Libraries.GlobalizationNative, EntryPoint = "GlobalizationNative_InitICUFunctions", StringMarshalling = StringMarshalling.Utf8)]
-        internal static partial void InitICUFunctions(IntPtr icuuc, IntPtr icuin, string version, string? suffix);
+        internal static unsafe partial void InitICUFunctions(IntPtr icuuc, IntPtr icuin, string version, string? suffix);
 
         // SAFETY: Reads the loaded ICU version.
         [LibraryImport(Libraries.GlobalizationNative, EntryPoint = "GlobalizationNative_GetICUVersion")]

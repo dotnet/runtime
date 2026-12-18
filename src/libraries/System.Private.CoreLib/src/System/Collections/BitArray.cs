@@ -753,7 +753,7 @@ namespace System.Collections
         }
 
         /// <inheritdoc/>
-        public unsafe void CopyTo(Array array, int index)
+        public void CopyTo(Array array, int index)
         {
             ArgumentNullException.ThrowIfNull(array);
             ArgumentOutOfRangeException.ThrowIfNegative(index);
@@ -855,7 +855,11 @@ namespace System.Collections
                             // The extracted bits can be anywhere between 0 and 255, so we normalise the value to either 0 or 1
                             // to ensure compatibility with "C# bool" (0 for false, 1 for true, rest undefined)
                             Vector512<byte> normalized = Vector512.Min(extracted, ones);
-                            normalized.Store((byte*)destination + i);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                normalized.Store((byte*)destination + i);
+                            }
                         }
                     }
                 }
@@ -877,7 +881,11 @@ namespace System.Collections
                             // The extracted bits can be anywhere between 0 and 255, so we normalise the value to either 0 or 1
                             // to ensure compatibility with "C# bool" (0 for false, 1 for true, rest undefined)
                             Vector256<byte> normalized = Vector256.Min(extracted, ones);
-                            normalized.Store((byte*)destination + i);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                normalized.Store((byte*)destination + i);
+                            }
                         }
                     }
                 }
@@ -898,12 +906,20 @@ namespace System.Collections
                             Vector128<byte> shuffledLower = Vector128.Shuffle(scalar.AsByte(), lowerShuffleMask);
                             Vector128<byte> extractedLower = shuffledLower & bitMask128;
                             Vector128<byte> normalizedLower = Vector128.Min(extractedLower, ones);
-                            normalizedLower.Store((byte*)destination + i);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                normalizedLower.Store((byte*)destination + i);
+                            }
 
                             Vector128<byte> shuffledHigher = Vector128.Shuffle(scalar.AsByte(), upperShuffleMask);
                             Vector128<byte> extractedHigher = shuffledHigher & bitMask128;
                             Vector128<byte> normalizedHigher = Vector128.Min(extractedHigher, ones);
-                            normalizedHigher.Store((byte*)destination + i + Vector128<byte>.Count);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                normalizedHigher.Store((byte*)destination + i + Vector128<byte>.Count);
+                            }
                         }
                     }
                 }

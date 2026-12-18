@@ -10,6 +10,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.OleAut32)]
-        internal static partial void SysFreeString(IntPtr bstr);
+        internal static unsafe partial void SysFreeString(IntPtr bstr);
     }
 }

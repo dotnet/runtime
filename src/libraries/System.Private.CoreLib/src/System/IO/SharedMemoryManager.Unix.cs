@@ -11,7 +11,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace System.IO
 {
-    internal readonly unsafe struct SharedMemoryId
+    internal readonly struct SharedMemoryId
     {
         public SharedMemoryId(string name, bool isUserScope)
         {
@@ -37,7 +37,11 @@ namespace System.IO
             }
 
             IsUserScope = isUserScope;
-            Uid = IsUserScope ? Interop.Sys.GetEUid() : 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Uid = IsUserScope ? Interop.Sys.GetEUid() : 0;
+            }
         }
 
         public string Name { get; }
@@ -61,21 +65,45 @@ namespace System.IO
         }
 
         [FieldOffset(0)]
-        private SharedMemoryAndVersion _data;
+        private unsafe SharedMemoryAndVersion _data;
 
         [FieldOffset(0)]
-        private ulong _raw;
+        private unsafe ulong _raw;
 
-        public readonly SharedMemoryType Type => _data.Type;
-        public readonly byte Version => _data.Version;
+        public readonly SharedMemoryType Type
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _data.Type;
+                }
+            }
+        }
+        public readonly byte Version
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _data.Version;
+                }
+            }
+        }
 
         public SharedMemorySharedDataHeader(SharedMemoryType type, byte version)
         {
-            _data = new SharedMemoryAndVersion
+            // SAFETY: To be audited
+            unsafe
             {
-                Type = type,
-                Version = version
-            };
+                _data = new SharedMemoryAndVersion
+                {
+                    Type = type,
+                    Version = version
+                };
+            }
         }
     }
 
@@ -84,31 +112,39 @@ namespace System.IO
         void Close(bool releaseSharedData);
     }
 
-    internal sealed unsafe class SharedMemoryProcessDataHeader<TSharedMemoryProcessData>
+    internal sealed class SharedMemoryProcessDataHeader<TSharedMemoryProcessData>
         where TSharedMemoryProcessData : class, ISharedMemoryProcessData
     {
         internal readonly SharedMemoryId _id;
         internal TSharedMemoryProcessData? _processData;
         private readonly SafeFileHandle _fileHandle;
-        private readonly SharedMemorySharedDataHeader* _sharedDataHeader;
+        private readonly unsafe SharedMemorySharedDataHeader* _sharedDataHeader;
         private readonly nuint _sharedDataTotalByteCount;
         private int _referenceCount = 1;
 
-        public SharedMemoryProcessDataHeader(SharedMemoryId id, SafeFileHandle fileHandle, SharedMemorySharedDataHeader* sharedDataHeader, nuint sharedDataTotalByteCount)
+        public unsafe SharedMemoryProcessDataHeader(SharedMemoryId id, SafeFileHandle fileHandle, SharedMemorySharedDataHeader* sharedDataHeader, nuint sharedDataTotalByteCount)
         {
             _id = id;
             _fileHandle = fileHandle;
-            _sharedDataHeader = sharedDataHeader;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _sharedDataHeader = sharedDataHeader;
+            }
             _sharedDataTotalByteCount = sharedDataTotalByteCount;
             _processData = null; // Will be initialized later
             SharedMemoryManager<TSharedMemoryProcessData>.Instance.AddProcessDataHeader(this);
         }
 
-        public static void* GetDataPointer(SharedMemoryProcessDataHeader<TSharedMemoryProcessData>? processDataHeader)
+        public static unsafe void* GetDataPointer(SharedMemoryProcessDataHeader<TSharedMemoryProcessData>? processDataHeader)
         {
-            return processDataHeader is null
-                ? null
-                : (void*)((byte*)processDataHeader._sharedDataHeader + sizeof(SharedMemorySharedDataHeader));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return processDataHeader is null
+                    ? null
+                    : (void*)((byte*)processDataHeader._sharedDataHeader + sizeof(SharedMemorySharedDataHeader));
+            }
         }
 
         internal static SharedMemoryProcessDataHeader<TSharedMemoryProcessData>? CreateOrOpen(
@@ -188,7 +224,11 @@ namespace System.IO
                 if (SharedMemoryHelpers.TryAcquireFileLock(fileHandle, nonBlocking: true))
                 {
                     // The shared memory file is not being used, flag it as created so that its contents will be reinitialized
-                    Interop.Sys.FLock(fileHandle, Interop.Sys.LockOperations.LOCK_UN);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Sys.FLock(fileHandle, Interop.Sys.LockOperations.LOCK_UN);
+                    }
                     if (!createIfNotExist)
                     {
                         return null;
@@ -200,18 +240,27 @@ namespace System.IO
 
             if (createdFile)
             {
-                if (Interop.Sys.FTruncate(fileHandle, (long)sharedDataTotalByteCount) < 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Interop.ErrorInfo error = Interop.Sys.GetLastErrorInfo();
-                    throw Interop.GetExceptionForIoErrno(error, sharedMemoryFilePath);
+                    if (Interop.Sys.FTruncate(fileHandle, (long)sharedDataTotalByteCount) < 0)
+                    {
+                        Interop.ErrorInfo error = Interop.Sys.GetLastErrorInfo();
+                        throw Interop.GetExceptionForIoErrno(error, sharedMemoryFilePath);
+                    }
                 }
             }
             else
             {
-                if (Interop.Sys.FStat(fileHandle, out Interop.Sys.FileStatus fileStatus) != 0)
+                Interop.Sys.FileStatus fileStatus;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Interop.ErrorInfo error = Interop.Sys.GetLastErrorInfo();
-                    throw Interop.GetExceptionForIoErrno(error, sharedMemoryFilePath);
+                    if (Interop.Sys.FStat(fileHandle, out fileStatus) != 0)
+                    {
+                        Interop.ErrorInfo error = Interop.Sys.GetLastErrorInfo();
+                        throw Interop.GetExceptionForIoErrno(error, sharedMemoryFilePath);
+                    }
                 }
 
                 if (fileStatus.Size < (long)sharedDataUsedByteCount)
@@ -219,10 +268,14 @@ namespace System.IO
                     throw new InvalidDataException(SR.Format(SR.IO_SharedMemory_InvalidHeader, sharedMemoryFilePath));
                 }
 
-                if (Interop.Sys.FTruncate(fileHandle, (long)sharedDataTotalByteCount) < 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Interop.ErrorInfo error = Interop.Sys.GetLastErrorInfo();
-                    throw Interop.GetExceptionForIoErrno(error, sharedMemoryFilePath);
+                    if (Interop.Sys.FTruncate(fileHandle, (long)sharedDataTotalByteCount) < 0)
+                    {
+                        Interop.ErrorInfo error = Interop.Sys.GetLastErrorInfo();
+                        throw Interop.GetExceptionForIoErrno(error, sharedMemoryFilePath);
+                    }
                 }
             }
 
@@ -241,21 +294,38 @@ namespace System.IO
 
             using MemoryMappedFileHolder memory = SharedMemoryHelpers.MemoryMapFile(fileHandle, sharedDataTotalByteCount);
 
-            SharedMemorySharedDataHeader* sharedDataHeader = (SharedMemorySharedDataHeader*)memory.Pointer;
+            SharedMemorySharedDataHeader* sharedDataHeader;
+            // SAFETY: To be audited
+            unsafe
+            {
+                sharedDataHeader = (SharedMemorySharedDataHeader*)memory.Pointer;
+            }
             if (createdFile)
             {
                 if (clearContents)
                 {
-                    NativeMemory.Clear(memory.Pointer, sharedDataTotalByteCount);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeMemory.Clear(memory.Pointer, sharedDataTotalByteCount);
+                    }
                 }
-                *sharedDataHeader = requiredSharedDataHeader;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *sharedDataHeader = requiredSharedDataHeader;
+                }
             }
             else
             {
-                if (sharedDataHeader->Type != requiredSharedDataHeader.Type ||
-                    sharedDataHeader->Version != requiredSharedDataHeader.Version)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new InvalidDataException(SR.Format(SR.IO_SharedMemory_InvalidHeader, sharedMemoryFilePath));
+                    if (sharedDataHeader->Type != requiredSharedDataHeader.Type ||
+                        sharedDataHeader->Version != requiredSharedDataHeader.Version)
+                    {
+                        throw new InvalidDataException(SR.Format(SR.IO_SharedMemory_InvalidHeader, sharedMemoryFilePath));
+                    }
                 }
             }
 
@@ -267,12 +337,16 @@ namespace System.IO
                 creationDeletionLockFileHandle = new AutoReleaseFileLock(creationDeletionLock.FileHandle);
             }
 
-            processDataHeader = new SharedMemoryProcessDataHeader<TSharedMemoryProcessData>(
-                id,
-                fileHandle,
-                sharedDataHeader,
-                sharedDataTotalByteCount
-            );
+            // SAFETY: To be audited
+            unsafe
+            {
+                processDataHeader = new SharedMemoryProcessDataHeader<TSharedMemoryProcessData>(
+                    id,
+                    fileHandle,
+                    sharedDataHeader,
+                    sharedDataTotalByteCount
+                );
+            }
 
             autoReleaseFileLock.SuppressRelease();
             memory.SuppressRelease();
@@ -319,7 +393,11 @@ namespace System.IO
 
             try
             {
-                Interop.Sys.FLock(_fileHandle, Interop.Sys.LockOperations.LOCK_UN);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.FLock(_fileHandle, Interop.Sys.LockOperations.LOCK_UN);
+                }
                 if (SharedMemoryHelpers.TryAcquireFileLock(_fileHandle, nonBlocking: true, exclusive: true))
                 {
                     // There's no one else using this mutex.
@@ -334,7 +412,11 @@ namespace System.IO
 
             _processData?.Close(releaseSharedData);
             _processData = null;
-            Interop.Sys.MUnmap((nint)_sharedDataHeader, _sharedDataTotalByteCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.MUnmap((nint)_sharedDataHeader, _sharedDataTotalByteCount);
+            }
             _fileHandle.Dispose();
 
             if (releaseSharedData)
@@ -356,14 +438,22 @@ namespace System.IO
                 {
                     if (!sessionDirectoryHandle.IsInvalid)
                     {
-                        Interop.Sys.UnlinkAt(sessionDirectoryHandle, _id.Name, Interop.Sys.UnlinkAtFlags.None);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Interop.Sys.UnlinkAt(sessionDirectoryHandle, _id.Name, Interop.Sys.UnlinkAtFlags.None);
+                        }
                     }
                 }
 
-                Interop.Sys.UnlinkAt(
-                    autoReleaseFileLock.FileHandle,
-                    sessionDirectoryName,
-                    Interop.Sys.UnlinkAtFlags.AT_REMOVEDIR);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.UnlinkAt(
+                        autoReleaseFileLock.FileHandle,
+                        sessionDirectoryName,
+                        Interop.Sys.UnlinkAtFlags.AT_REMOVEDIR);
+                }
             }
         }
     }
@@ -490,10 +580,15 @@ namespace System.IO
 
             while (true)
             {
-                SafeFileHandle directoryHandle = Interop.Sys.Open(
-                    directoryPath,
-                    Interop.Sys.OpenFlags.O_RDONLY | Interop.Sys.OpenFlags.O_CLOEXEC | Interop.Sys.OpenFlags.O_NOFOLLOW | Interop.Sys.OpenFlags.O_DIRECTORY,
-                    0);
+                SafeFileHandle directoryHandle;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    directoryHandle = Interop.Sys.Open(
+                        directoryPath,
+                        Interop.Sys.OpenFlags.O_RDONLY | Interop.Sys.OpenFlags.O_CLOEXEC | Interop.Sys.OpenFlags.O_NOFOLLOW | Interop.Sys.OpenFlags.O_DIRECTORY,
+                        0);
+                }
 
                 if (!directoryHandle.IsInvalid)
                 {
@@ -524,7 +619,7 @@ namespace System.IO
                 : RuntimeTempDirectoryName;
         }
 
-        private static int SessionId { get; } = Interop.Sys.GetSid(Environment.ProcessId);
+        private static int SessionId { get; } = /* SAFETY: To be audited */ unsafe(Interop.Sys.GetSid(Environment.ProcessId));
 
         public static string GetSessionDirectoryName(SharedMemoryId id)
         {
@@ -543,17 +638,27 @@ namespace System.IO
 
             while (true)
             {
-                SafeFileHandle fd = Interop.Sys.OpenAt(directoryHandle, fileName, Interop.Sys.OpenFlags.O_RDWR | Interop.Sys.OpenFlags.O_NOFOLLOW | Interop.Sys.OpenFlags.O_CLOEXEC, 0);
+                SafeFileHandle fd;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    fd = Interop.Sys.OpenAt(directoryHandle, fileName, Interop.Sys.OpenFlags.O_RDWR | Interop.Sys.OpenFlags.O_NOFOLLOW | Interop.Sys.OpenFlags.O_CLOEXEC, 0);
+                }
                 Interop.ErrorInfo error = Interop.Sys.GetLastErrorInfo();
                 if (!fd.IsInvalid)
                 {
                     if (id.IsUserScope)
                     {
-                        if (Interop.Sys.FStat(fd, out Interop.Sys.FileStatus fileStatus) != 0)
+                        Interop.Sys.FileStatus fileStatus;
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            error = Interop.Sys.GetLastErrorInfo();
-                            fd.Dispose();
-                            throw Interop.GetExceptionForIoErrno(error, filePathForError);
+                            if (Interop.Sys.FStat(fd, out fileStatus) != 0)
+                            {
+                                error = Interop.Sys.GetLastErrorInfo();
+                                fd.Dispose();
+                                throw Interop.GetExceptionForIoErrno(error, filePathForError);
+                            }
                         }
 
                         if (fileStatus.Uid != id.Uid)
@@ -608,11 +713,15 @@ namespace System.IO
                     ? PermissionsMask_OwnerUser_ReadWrite
                     : PermissionsMask_AllUsers_ReadWrite;
 
-                fd = Interop.Sys.OpenAt(
-                    directoryHandle,
-                    fileName,
-                    Interop.Sys.OpenFlags.O_RDWR | Interop.Sys.OpenFlags.O_NOFOLLOW | Interop.Sys.OpenFlags.O_CLOEXEC | Interop.Sys.OpenFlags.O_CREAT | Interop.Sys.OpenFlags.O_EXCL,
-                    (int)permissionsMask);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    fd = Interop.Sys.OpenAt(
+                        directoryHandle,
+                        fileName,
+                        Interop.Sys.OpenFlags.O_RDWR | Interop.Sys.OpenFlags.O_NOFOLLOW | Interop.Sys.OpenFlags.O_CLOEXEC | Interop.Sys.OpenFlags.O_CREAT | Interop.Sys.OpenFlags.O_EXCL,
+                        (int)permissionsMask);
+                }
 
                 if (fd.IsInvalid)
                 {
@@ -630,13 +739,22 @@ namespace System.IO
 
                 // The mode passed to open(..., O_CREAT|O_EXCL, permissionsMask) is filtered by process umask, so the
                 // created file may not have the requested access. Set the exact mode explicitly.
-                int result = Interop.Sys.FChMod(fd, (int)permissionsMask);
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Sys.FChMod(fd, (int)permissionsMask);
+                }
 
                 if (result != 0)
                 {
                     error = Interop.Sys.GetLastErrorInfo();
                     fd.Dispose();
-                    Interop.Sys.UnlinkAt(directoryHandle, fileName, Interop.Sys.UnlinkAtFlags.None);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Sys.UnlinkAt(directoryHandle, fileName, Interop.Sys.UnlinkAtFlags.None);
+                    }
                     throw Interop.GetExceptionForIoErrno(error, filePathForError);
                 }
 
@@ -659,11 +777,16 @@ namespace System.IO
                     ? PermissionsMask_OwnerUser_ReadWriteExecute
                     : PermissionsMask_AllUsers_ReadWriteExecute;
 
-                SafeFileHandle directoryHandle = Interop.Sys.OpenAt(
-                    parentDirectoryHandle,
-                    directoryName,
-                    Interop.Sys.OpenFlags.O_RDONLY | Interop.Sys.OpenFlags.O_CLOEXEC | Interop.Sys.OpenFlags.O_NOFOLLOW | Interop.Sys.OpenFlags.O_DIRECTORY,
-                    0);
+                SafeFileHandle directoryHandle;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    directoryHandle = Interop.Sys.OpenAt(
+                        parentDirectoryHandle,
+                        directoryName,
+                        Interop.Sys.OpenFlags.O_RDONLY | Interop.Sys.OpenFlags.O_CLOEXEC | Interop.Sys.OpenFlags.O_NOFOLLOW | Interop.Sys.OpenFlags.O_DIRECTORY,
+                        0);
+                }
 
                 if (directoryHandle.IsInvalid)
                 {
@@ -678,31 +801,35 @@ namespace System.IO
                             return new SafeFileHandle();
                         }
 
-                        if (Interop.Sys.MkDirAt(parentDirectoryHandle, directoryName, (int)permissionsMask) == 0)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            directoryHandle = Interop.Sys.OpenAt(
-                                parentDirectoryHandle,
-                                directoryName,
-                                Interop.Sys.OpenFlags.O_RDONLY | Interop.Sys.OpenFlags.O_CLOEXEC | Interop.Sys.OpenFlags.O_NOFOLLOW | Interop.Sys.OpenFlags.O_DIRECTORY,
-                                0);
-
-                            if (directoryHandle.IsInvalid)
+                            if (Interop.Sys.MkDirAt(parentDirectoryHandle, directoryName, (int)permissionsMask) == 0)
                             {
-                                Interop.ErrorInfo error = Interop.Sys.GetLastErrorInfo();
-                                directoryHandle.Dispose();
-                                Interop.Sys.UnlinkAt(parentDirectoryHandle, directoryName, Interop.Sys.UnlinkAtFlags.AT_REMOVEDIR);
-                                throw Interop.GetExceptionForIoErrno(error, directoryPathForError);
-                            }
+                                directoryHandle = Interop.Sys.OpenAt(
+                                    parentDirectoryHandle,
+                                    directoryName,
+                                    Interop.Sys.OpenFlags.O_RDONLY | Interop.Sys.OpenFlags.O_CLOEXEC | Interop.Sys.OpenFlags.O_NOFOLLOW | Interop.Sys.OpenFlags.O_DIRECTORY,
+                                    0);
 
-                            if (Interop.Sys.FChMod(directoryHandle, (int)permissionsMask) != 0)
-                            {
-                                Interop.ErrorInfo error = Interop.Sys.GetLastErrorInfo();
-                                directoryHandle.Dispose();
-                                Interop.Sys.UnlinkAt(parentDirectoryHandle, directoryName, Interop.Sys.UnlinkAtFlags.AT_REMOVEDIR);
-                                throw Interop.GetExceptionForIoErrno(error, directoryPathForError);
-                            }
+                                if (directoryHandle.IsInvalid)
+                                {
+                                    Interop.ErrorInfo error = Interop.Sys.GetLastErrorInfo();
+                                    directoryHandle.Dispose();
+                                    Interop.Sys.UnlinkAt(parentDirectoryHandle, directoryName, Interop.Sys.UnlinkAtFlags.AT_REMOVEDIR);
+                                    throw Interop.GetExceptionForIoErrno(error, directoryPathForError);
+                                }
 
-                            return directoryHandle;
+                                if (Interop.Sys.FChMod(directoryHandle, (int)permissionsMask) != 0)
+                                {
+                                    Interop.ErrorInfo error = Interop.Sys.GetLastErrorInfo();
+                                    directoryHandle.Dispose();
+                                    Interop.Sys.UnlinkAt(parentDirectoryHandle, directoryName, Interop.Sys.UnlinkAtFlags.AT_REMOVEDIR);
+                                    throw Interop.GetExceptionForIoErrno(error, directoryPathForError);
+                                }
+
+                                return directoryHandle;
+                            }
                         }
 
                         Interop.ErrorInfo mkdirError = Interop.Sys.GetLastErrorInfo();
@@ -759,13 +886,18 @@ namespace System.IO
 
         internal static MemoryMappedFileHolder MemoryMapFile(SafeFileHandle fileHandle, nuint sharedDataTotalByteCount)
         {
-            nint addr = Interop.Sys.MMap(
-                0,
-                sharedDataTotalByteCount,
-                Interop.Sys.MemoryMappedProtections.PROT_READ | Interop.Sys.MemoryMappedProtections.PROT_WRITE,
-                Interop.Sys.MemoryMappedFlags.MAP_SHARED,
-                fileHandle,
-                0);
+            nint addr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                addr = Interop.Sys.MMap(
+                    0,
+                    sharedDataTotalByteCount,
+                    Interop.Sys.MemoryMappedProtections.PROT_READ | Interop.Sys.MemoryMappedProtections.PROT_WRITE,
+                    Interop.Sys.MemoryMappedFlags.MAP_SHARED,
+                    fileHandle,
+                    0);
+            }
 
             if (addr == -1)
             {
@@ -783,7 +915,12 @@ namespace System.IO
             {
                 lockOperation |= Interop.Sys.LockOperations.LOCK_NB;
             }
-            int result = Interop.Sys.FLock(sharedLockFileHandle, lockOperation);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Sys.FLock(sharedLockFileHandle, lockOperation);
+            }
 
             if (result == 0)
             {
@@ -800,7 +937,7 @@ namespace System.IO
         }
     }
 
-    internal unsafe ref struct MemoryMappedFileHolder(nint addr, nuint length)
+    internal ref struct MemoryMappedFileHolder(nint addr, nuint length)
     {
         private bool _suppressed;
 
@@ -813,14 +950,18 @@ namespace System.IO
         {
             if (!_suppressed)
             {
-                Interop.Sys.MUnmap(addr, length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.MUnmap(addr, length);
+                }
             }
         }
 
-        public void* Pointer => (void*)addr;
+        public unsafe void* Pointer => (void*)addr;
     }
 
-    internal unsafe ref struct AutoReleaseFileLock(SafeFileHandle fd)
+    internal ref struct AutoReleaseFileLock(SafeFileHandle fd)
     {
         private bool _suppressed;
 
@@ -835,7 +976,11 @@ namespace System.IO
         {
             if (!_suppressed && !FileHandle.IsInvalid)
             {
-                Interop.Sys.FLock(FileHandle, Interop.Sys.LockOperations.LOCK_UN);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.FLock(FileHandle, Interop.Sys.LockOperations.LOCK_UN);
+                }
             }
         }
     }
