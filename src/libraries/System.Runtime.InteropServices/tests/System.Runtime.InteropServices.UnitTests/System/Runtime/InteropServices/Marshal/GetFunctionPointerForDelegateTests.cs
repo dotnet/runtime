@@ -10,7 +10,7 @@ namespace System.Runtime.InteropServices.Tests
 {
     public class GetFunctionPointerForDelegateTests
     {
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoAOT))]
+        [Fact]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/39187", TestPlatforms.Browser)]
         public void GetFunctionPointerForDelegate_NormalDelegateNonGeneric_ReturnsExpected()
         {
@@ -23,7 +23,7 @@ namespace System.Runtime.InteropServices.Tests
             Assert.Equal(pointer1, pointer2);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoAOT))]
+        [Fact]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/39187", TestPlatforms.Browser)]
         public void GetFunctionPointerForDelegate_MarshalledDelegateNonGeneric_ReturnsExpected()
         {
@@ -40,7 +40,7 @@ namespace System.Runtime.InteropServices.Tests
             Assert.Equal(pointer1, pointer2);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoAOT))]
+        [Fact]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/39187", TestPlatforms.Browser)]
         public void GetFunctionPointerForDelegate_NormalDelegateGeneric_ReturnsExpected()
         {
@@ -53,7 +53,7 @@ namespace System.Runtime.InteropServices.Tests
             Assert.Equal(pointer1, pointer2);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoAOT))]
+        [Fact]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/39187", TestPlatforms.Browser)]
         public void GetFunctionPointerForDelegate_MarshalledDelegateGeneric_ReturnsExpected()
         {
@@ -84,7 +84,6 @@ namespace System.Runtime.InteropServices.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/mono/mono/issues/15097", TestRuntimes.Mono)]
         public void GetFunctionPointer_GenericDelegate_ThrowsArgumentException()
         {
             MethodInfo targetMethod = typeof(GetFunctionPointerForDelegateTests).GetMethod(nameof(Method), BindingFlags.NonPublic | BindingFlags.Static);
@@ -92,7 +91,7 @@ namespace System.Runtime.InteropServices.Tests
             AssertExtensions.Throws<ArgumentException>("delegate", () => Marshal.GetFunctionPointerForDelegate(d));
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoAOT))]
+        [Fact]
         [SkipOnPlatform(TestPlatforms.Browser, "Not supported on Browser.")]
         public void GetFunctionPointerForDelegate_MarshalledOpenStaticDelegate()
         {
@@ -102,7 +101,7 @@ namespace System.Runtime.InteropServices.Tests
             Assert.NotEqual(IntPtr.Zero, ptr);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoAOT))]
+        [Fact]
         [SkipOnPlatform(TestPlatforms.Browser, "Not supported on Browser.")]
         public void GetFunctionPointerForDelegate_MarshalledClosedStaticDelegate()
         {

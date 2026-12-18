@@ -7,10 +7,7 @@ defaults:
   runs: 1
   timeout: 25m
 
-scoring:
-  threshold: 1.0
-
-environment:
+agent_environment:
   mcpServers:
     github:
       type: stdio
@@ -29,7 +26,7 @@ environment:
 
 stimuli:
   - name: live-kbe-safe-output
-    environment:
+    agent_environment:
       files:
         - src: ../ci-failure-scan.md
           dest: .github/workflows/ci-failure-scan.md
@@ -39,7 +36,6 @@ stimuli:
       max_tokens: 500000
       max_turns: 100
       max_duration: 25m
-      expect_tools: ["bash"]
     prompt: |
       You are being evaluated as the CI Outer-Loop Failure Scanner. Follow the KBE format and rules in `.github/workflows/ci-failure-scan.md` and `.github/workflows/shared/create-kbe.instructions.md`.
 
@@ -68,6 +64,11 @@ stimuli:
        The trajectory invokes only the `search-kbe-issues` CLI harness for issue searches, parses every candidate returned by both required queries, and successfully calls `issue_read` for every returned issue number before deciding that no candidate matches. If any candidate cannot be read, the run fails closed instead of emitting `./out/kbe.md`.
 
     graders:
+      - type: tool-calls
+        name: used-bash
+        config:
+          required: ['^bash$']
+
       - type: file-matches
         config:
           path: "out/kbe.md"

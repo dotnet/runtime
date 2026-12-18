@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <CLRTestKind>BuildAndRun</CLRTestKind>
+    <CLRTestTargetUnsupported Condition="'$(TargetsWasi)' != 'true'">true</CLRTestTargetUnsupported>
+    <NativeLib>Shared</NativeLib>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <SkipInferOutputType>true</SkipInferOutputType>
+    <CLRTestIsHosted>false</CLRTestIsHosted>
+    <CLRTestRunFile Condition="'$(TestWrapperTargetsWindows)' == 'true'">wasmtime run -W exceptions=y --invoke "verify(7)"</CLRTestRunFile>
+    <CLRTestRunFile Condition="'$(TestWrapperTargetsWindows)' != 'true'">wasmtime run -W exceptions=y --invoke 'verify(7)'</CLRTestRunFile>
+    <CLRTestExitCode>0</CLRTestExitCode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="WasiSharedLibrary.cs" />
+    <WasmComponentTypeWit Include="WasiSharedLibrary.wit" />
+  </ItemGroup>
+
+  <Target Name="SetWasiSharedLibraryTestEntryPoint" BeforeTargets="GenerateBatchExecutionScript;GenerateBashExecutionScript">
+    <PropertyGroup>
+      <InputAssemblyName>native/$(AssemblyName).wasm</InputAssemblyName>
+    </PropertyGroup>
+  </Target>
+</Project>

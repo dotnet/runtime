@@ -9,7 +9,6 @@ pr:
     - internal/release/*
   paths:
     include:
-    - src/coreclr/ilasm/*
     - src/coreclr/ildasm/*
     - src/tools/ilasm/*
     - src/tools/ildasm/*
@@ -19,6 +18,7 @@ pr:
     - eng/PackageRids.props
     - src/tasks/installer.tasks/*
     - eng/NativeAotToolPackage.targets
+    - eng/packaging.targets
     - eng/Subsets.props
 
 schedules:

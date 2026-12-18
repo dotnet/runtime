@@ -37,11 +37,6 @@ handle_arguments() {
             __ShiftArgs=1
             ;;
 
-        runtimeflavor|-runtimeflavor)
-            __RuntimeFlavor="$2"
-            __ShiftArgs=1
-            ;;
-
         *)
             __UnprocessedBuildArgs="$__UnprocessedBuildArgs $1"
     esac
@@ -57,7 +52,7 @@ __MsbuildDebugLogsDir="$__LogsDir/MsbuildDebugLogs"
 __BinDir="$__RootBinDir/bin/$__TargetRid.$__BuildType"
 __IntermediatesDir="$__RootBinDir/obj/$__TargetRid.$__BuildType"
 
-export __BinDir __IntermediatesDir __RuntimeFlavor
+export __BinDir __IntermediatesDir
 
 __CMakeArgs="-DCLI_CMAKE_FALLBACK_OS=\"$__HostFallbackOS\" -DCLI_CMAKE_COMMIT_HASH=\"$__commit_hash\" $__CMakeArgs"
 

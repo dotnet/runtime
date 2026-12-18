@@ -179,6 +179,7 @@ public partial class QuicConnection
             bool wrapException = false;
 
             X509Chain? chain = null;
+            X509Certificate2Collection? additionalCertificates = null;
             try
             {
                 if (certificate is not null)
@@ -193,6 +194,11 @@ public partial class QuicConnection
                         chain.ChainPolicy.RevocationMode = _revocationMode;
                         chain.ChainPolicy.RevocationFlag = X509RevocationFlag.ExcludeRoot;
 
+                        if (!_isClient && !LocalAppContextSwitches.EnableServerAiaDownloads)
+                        {
+                            chain.ChainPolicy.DisableCertificateDownloads = true;
+                        }
+
                         // TODO: configure chain.ChainPolicy.CustomTrustStore to mirror behavior of SslStream.VerifyRemoteCertificate (https://github.com/dotnet/runtime/issues/73053)
                     }
 
@@ -206,7 +212,7 @@ public partial class QuicConnection
                     if (chainData.Length > 0)
                     {
                         Debug.Assert(X509Certificate2.GetCertContentType(chainData) is X509ContentType.Pkcs7);
-                        X509Certificate2Collection additionalCertificates = new X509Certificate2Collection();
+                        additionalCertificates = new X509Certificate2Collection();
 #pragma warning disable SYSLIB0057
                         additionalCertificates.Import(chainData);
 #pragma warning restore SYSLIB0057
@@ -259,6 +265,14 @@ public partial class QuicConnection
             }
             finally
             {
+                if (additionalCertificates is not null)
+                {
+                    foreach (X509Certificate2 additionalCertificate in additionalCertificates)
+                    {
+                        additionalCertificate.Dispose();
+                    }
+                }
+
                 if (chain is not null)
                 {
                     X509ChainElementCollection elements = chain.ChainElements;

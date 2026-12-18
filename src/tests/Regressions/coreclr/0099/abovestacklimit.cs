@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 using System;
+using System.Runtime.CompilerServices;
 using Xunit;
 using TestLibrary;
 
@@ -9,6 +10,17 @@ public class Test_abovestacklimit{
  [ActiveIssue("https://github.com/dotnet/runtime/issues/132855", typeof(PlatformDetection), nameof(PlatformDetection.IsWasmReadyToRun))]
 	[Fact]
 	public static int TestEntryPoint(){
+		if (PlatformDetection.IsWasmNativeAot)
+		{
+			Assert.Throws<InvalidProgramException>(() => CallWithManyArguments());
+			return 100;
+		}
+
+		return CallWithManyArguments();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static int CallWithManyArguments(){
 		int retVal;
 
 		TestLibrary.TestFramework.BeginTestCase("Jitting a large method");
