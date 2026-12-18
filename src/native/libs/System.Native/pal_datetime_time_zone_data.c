@@ -25,6 +25,7 @@ const char* SystemNative_GetTimeZoneData(const char* name, int* length)
     const uint32_t count = g_wasmTimeZoneData[0];
     const uint32_t* entry = g_wasmTimeZoneData + 1;
     const char* data = (const char*)g_wasmTimeZoneData;
+    // TODO: Use binary search; entries are sorted by name.
     for (uint32_t i = 0; i < count; i++, entry += 2)
     {
         if (strcmp(name + TZ_PREFIX_LENGTH, data + entry[1]) == 0)
