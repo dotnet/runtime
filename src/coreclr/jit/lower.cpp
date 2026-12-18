@@ -6360,21 +6360,23 @@ bool Lowering::IsReturnRegisterCaptureType(var_types type, var_types regType)
 //----------------------------------------------------------------------------------------------
 // TryLowerStoreLclVarsByExtraction: Lower a multiple-definition store from a
 // register-valued source whose destinations do not map directly to source
-// registers by capturing each register in its own local and extracting the
-// destinations from those locals.
+// registers by capturing each register that a destination reads in its own
+// local and extracting the destinations from those locals.
 //
 // Arguments:
 //     store - The multiple-definition store
 //
 // Returns:
 //     If successful, a new store that directly defines one local per source
-//     register. It replaces the original store and is followed by stores of
-//     each original destination. Otherwise nullptr.
+//     register read by a destination. It replaces the original store and is
+//     followed by stores of each original destination. Otherwise nullptr.
 //
 // Remarks:
-//     Sources defining no registers are not supported. Each destination must be
-//     contained in a single source register or overlap none. Destinations outside
-//     all source registers are zeroed; partial overlaps cause failure.
+//     Each destination must be contained in a single source register or
+//     overlap none. Destinations outside all source registers are zeroed;
+//     partial overlaps cause failure. Failure also occurs if no destination
+//     reads a source register, since the capture store would have no
+//     destinations.
 //
 GenTreeStoreLclVars* Lowering::TryLowerStoreLclVarsByExtraction(GenTreeStoreLclVars* store)
 {
@@ -6390,6 +6392,10 @@ GenTreeStoreLclVars* Lowering::TryLowerStoreLclVarsByExtraction(GenTreeStoreLclV
     unsigned*      destRegs = store->gtCount <= ArrLen(destRegsStorage)
                                   ? destRegsStorage
                                   : m_compiler->getAllocator(CMK_ASTNode).allocate<unsigned>(store->gtCount);
+
+    static_assert(MAX_MULTIREG_COUNT <= sizeof(uint32_t) * BITS_PER_BYTE);
+    assert(regCount <= MAX_MULTIREG_COUNT);
+    uint32_t usedRegs = 0;
 
     for (unsigned i = 0; i < store->gtCount; i++)
     {
@@ -6424,6 +6430,7 @@ GenTreeStoreLclVars* Lowering::TryLowerStoreLclVarsByExtraction(GenTreeStoreLclV
             }
 
             destRegs[i] = r;
+            usedRegs |= 1u << r;
             break;
         }
 
@@ -6440,6 +6447,11 @@ GenTreeStoreLclVars* Lowering::TryLowerStoreLclVarsByExtraction(GenTreeStoreLclV
 
     for (unsigned r = 0; r < regCount; r++)
     {
+        if ((usedRegs & (1u << r)) == 0)
+        {
+            continue;
+        }
+
         var_types regType = GetStoreLclVarsRegisterType(source, r);
         if (!IsReturnRegisterCaptureType(genActualType(regType), regType))
         {
@@ -6447,18 +6459,33 @@ GenTreeStoreLclVars* Lowering::TryLowerStoreLclVarsByExtraction(GenTreeStoreLclV
         }
     }
 
-    GenTreeStoreLclVars* capture = m_compiler->gtNewStoreLclVarsNode(source, regCount);
-    unsigned*            regLcls = m_compiler->getAllocator(CMK_ASTNode).allocate<unsigned>(regCount);
+    // Only capture registers that some destination reads.
+    unsigned capturedCount = BitOperations::PopCount(usedRegs);
+    if (capturedCount == 0)
+    {
+        // Every destination lies entirely outside the source's registers (e.g. ABI padding).
+        return nullptr;
+    }
+
+    GenTreeStoreLclVars* capture = m_compiler->gtNewStoreLclVarsNode(source, capturedCount);
+    unsigned             regLcls[MAX_MULTIREG_COUNT];
+    unsigned             capIdx = 0;
     for (unsigned r = 0; r < regCount; r++)
     {
+        if ((usedRegs & (1u << r)) == 0)
+        {
+            continue;
+        }
+
         regLcls[r] = m_compiler->lvaGrabTemp(true DEBUGARG(m_compiler->printfAlloc("Return register %u", r)));
         m_compiler->lvaGetDesc(regLcls[r])->lvType = genActualType(GetStoreLclVarsRegisterType(source, r));
-        GenTreeStoreLclVars::Destination& dest     = capture->GetDestination(r);
+        GenTreeStoreLclVars::Destination& dest     = capture->GetDestination(capIdx++);
         dest.LclNum                                = regLcls[r];
         dest.Offset                                = source->GetSourceRegisterOffset(m_compiler, r);
     }
 
     BlockRange().InsertBefore(store, capture);
+    capture->UpdateUnusedSourceRegisters(m_compiler);
 
     LIR::Range extractions;
     for (unsigned i = 0; i < store->gtCount; i++)
@@ -6506,17 +6533,28 @@ GenTree* Lowering::LowerStoreLclVars(GenTreeStoreLclVars* store)
     GenTree*     next     = store->gtNext;
     GenTreeCall* call     = source->IsCall() ? source->AsCall() : nullptr;
     unsigned     regCount = 0;
-    bool direct = TryGetStoreLclVarsRegisterCount(m_compiler, source, &regCount) && (regCount == store->gtCount);
-    for (unsigned i = 0; direct && i < regCount; i++)
+    if (TryGetStoreLclVarsRegisterCount(m_compiler, source, &regCount) && (store->gtCount <= regCount))
     {
-        GenTreeStoreLclVars::Destination& dest = store->GetDestination(i);
-        direct                                 = (dest.Offset == source->GetSourceRegisterOffset(m_compiler, i)) &&
-                 IsDirectReturnRegisterDestination(m_compiler->lvaGetDesc(dest.LclNum)->TypeGet(),
-                                                   GetStoreLclVarsRegisterType(source, i));
-    }
-    if (direct)
-    {
-        return next;
+        unsigned destIndex = 0;
+        for (unsigned regIndex = 0; (regIndex < regCount) && (destIndex < store->gtCount); regIndex++)
+        {
+            const GenTreeStoreLclVars::Destination* dest =
+                store->TryMatchDestinationToRegister(m_compiler, destIndex, regIndex);
+            if (dest != nullptr)
+            {
+                if (!IsDirectReturnRegisterDestination(m_compiler->lvaGetDesc(dest->LclNum)->TypeGet(),
+                                                       GetStoreLclVarsRegisterType(source, regIndex)))
+                {
+                    break;
+                }
+                destIndex++;
+            }
+        }
+        if (destIndex == store->gtCount)
+        {
+            store->UpdateUnusedSourceRegisters(m_compiler);
+            return next;
+        }
     }
 
     GenTreeStoreLclVars* capture = TryLowerStoreLclVarsByExtraction(store);
@@ -9571,14 +9609,25 @@ void Lowering::CheckNode(Compiler* compiler, GenTree* node)
             assert(!source->IsCall() || !source->AsCall()->ShouldHaveRetBufArg());
             unsigned regCount      = 0;
             bool     isRegisterSrc = TryGetStoreLclVarsRegisterCount(compiler, source, &regCount);
-            assert(isRegisterSrc && (store->gtCount == regCount));
-            for (unsigned i = 0; i < store->gtCount; i++)
+            assert(isRegisterSrc && (store->gtCount > 0) && (store->gtCount <= regCount));
+            unsigned destIndex = 0;
+            for (unsigned regIndex = 0; regIndex < regCount; regIndex++)
             {
-                GenTreeStoreLclVars::Destination& dest = store->GetDestination(i);
-                assert(dest.Offset == source->GetSourceRegisterOffset(compiler, i));
-                var_types type = compiler->lvaGetDesc(dest.LclNum)->TypeGet();
-                assert(IsReturnRegisterCaptureType(type, GetStoreLclVarsRegisterType(source, i)));
+                const GenTreeStoreLclVars::Destination* dest =
+                    store->TryMatchDestinationToRegister(compiler, destIndex, regIndex);
+                if (source->IsMultiRegNode())
+                {
+                    // Registers that no destination reads must be marked unused on the producer, and only those.
+                    assert(source->IsRegUnusedByIdx(regIndex) == (dest == nullptr));
+                }
+                if (dest != nullptr)
+                {
+                    var_types type = compiler->lvaGetDesc(dest->LclNum)->TypeGet();
+                    assert(IsReturnRegisterCaptureType(type, GetStoreLclVarsRegisterType(source, regIndex)));
+                    destIndex++;
+                }
             }
+            assert(destIndex == store->gtCount);
             break;
         }
 

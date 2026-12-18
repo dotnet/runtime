@@ -2105,6 +2105,14 @@ void CodeGen::genProduceReg(GenTree* tree)
                 {
                     regNumber reg  = call->GetRegNumByIdx(i);
                     var_types type = retTypeDesc->GetReturnRegType(i);
+                    if (call->IsRegUnusedByIdx(i))
+                    {
+                        // Unused registers are not consumed, unlike in the single-reg model. That is fine here
+                        // because multi-reg consumption needs only minimal handling (clearing the GCness), which
+                        // we do right away by marking the register as non-GC.
+                        type = TYP_INT;
+                    }
+
                     gcInfo.gcMarkRegPtrVal(reg, type);
                 }
             }

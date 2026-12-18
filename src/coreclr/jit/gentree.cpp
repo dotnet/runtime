@@ -1059,6 +1059,68 @@ unsigned GenTree::GetSourceRegisterOffset(Compiler* comp, int regIndex) const
     return offset;
 }
 
+//-----------------------------------------------------------------------------------
+// TryMatchDestinationToRegister: Match a destination to a source register by byte offset.
+//
+// Arguments:
+//     comp      - Compiler instance
+//     destIndex - The zero-based destination index, or gtCount if none remain
+//     regIndex  - The zero-based source register index
+//
+// Return Value:
+//     The destination if its Offset equals the source register offset; otherwise,
+//     nullptr. Returns nullptr when destIndex is gtCount.
+//
+GenTreeStoreLclVars::Destination* GenTreeStoreLclVars::TryMatchDestinationToRegister(Compiler* comp,
+                                                                                     unsigned  destIndex,
+                                                                                     unsigned  regIndex)
+{
+    assert(destIndex <= gtCount);
+    if (destIndex == gtCount)
+    {
+        return nullptr;
+    }
+
+    Destination& dest   = GetDestination(destIndex);
+    unsigned     offset = Data()->gtSkipReloadOrCopy()->GetSourceRegisterOffset(comp, regIndex);
+    return (dest.Offset == offset) ? &dest : nullptr;
+}
+
+//-----------------------------------------------------------------------------------
+// UpdateUnusedSourceRegisters: Mark unmatched source registers unused on the producer.
+//
+// Arguments:
+//     comp - Compiler instance
+//
+// Remarks:
+//     Destinations must be an ordered subsequence of the source registers, matched
+//     by Destination.Offset == source register offset. Matched registers are marked
+//     used; unmatched registers are treated as defined and immediately dead.
+//     Does nothing for non-multi-register sources.
+//
+void GenTreeStoreLclVars::UpdateUnusedSourceRegisters(Compiler* comp)
+{
+    GenTree* source = Data()->gtSkipReloadOrCopy();
+    if (!source->IsMultiRegNode())
+    {
+        return;
+    }
+
+    unsigned regCount  = source->GetMultiRegCount(comp);
+    unsigned destIndex = 0;
+    for (unsigned regIndex = 0; regIndex < regCount; regIndex++)
+    {
+        bool matched = TryMatchDestinationToRegister(comp, destIndex, regIndex) != nullptr;
+        source->SetRegUnusedByIdx(regIndex, !matched);
+        if (matched)
+        {
+            destIndex++;
+        }
+    }
+
+    assert(destIndex == gtCount);
+}
+
 #ifdef TARGET_ARM64
 //-----------------------------------------------------------------------------------
 // NeedsConsecutiveRegisters: Checks if this tree node needs consecutive registers
@@ -10665,7 +10727,7 @@ GenTreeCall* Compiler::gtNewCallNode(gtCallTypes           callType,
     node->ClearOtherRegs();
 
     // Initialize spill flags of gtOtherRegs
-    node->ClearOtherRegFlags();
+    node->ClearMultiRegFlags();
 
 #if !defined(TARGET_64BIT)
     if (varTypeIsLong(node))
@@ -12286,7 +12348,7 @@ GenTreeCall* Compiler::gtCloneExprCallHelper(GenTreeCall* tree)
 
     copy->gtInlineContext = tree->gtInlineContext;
 
-    copy->CopyOtherRegFlags(tree);
+    copy->CopyMultiRegFlags(tree);
 
     // We keep track of the number of no return calls, so if we've cloned
     // one of these, update the tracking.

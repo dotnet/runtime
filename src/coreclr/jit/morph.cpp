@@ -206,7 +206,7 @@ GenTree* Compiler::fgMorphIntoHelperCall(GenTree* tree, int helper, bool morphAr
 #if FEATURE_MULTIREG_RET
     call->ResetReturnType();
     call->ClearOtherRegs();
-    call->ClearOtherRegFlags();
+    call->ClearMultiRegFlags();
 #ifndef TARGET_64BIT
     if (varTypeIsLong(tree))
     {
