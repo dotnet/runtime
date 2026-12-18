@@ -111,7 +111,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             // Allocate a local return buffer. V128 needs 16 bytes and 16-byte alignment;
             // other types need at most 8 bytes. localRetBufOffset is already 16-byte aligned
             // (argumentsOffset is 16-aligned, and args size is rounded up to 16).
-            int retBufSize = (hasWasmReturn && returnWasmType == WasmValueType.V128) ? 16 : 8;
+            int retBufSize = hasWasmReturn ? WasmThunkArgLayout.ReturnBufferSize(returnWasmType) : 8;
             int localRetBufOffset = sizeOfStoredLocals;
             int totalAlloc = AlignmentHelper.AlignUp(sizeOfStoredLocals + retBufSize, 16);
 
@@ -135,79 +135,10 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             expressions.Add(I32.Store((ulong)(transitionBlockOffset + 4)));
 
             // Store all arguments into the transition block area
-            int? retBufParamIndex = null;
-            foreach (WasmThunkArg arg in layout.Args)
-            {
-                if (arg.Kind == WasmThunkArgKind.RetBuf)
-                {
-                    retBufParamIndex = arg.WasmParamIndex;
-                    continue;
-                }
-
-                int currentOffset = arg.Offset + transitionBlockOffset;
-
-                if (arg.IsEmptyStruct)
-                {
-                    expressions.Add(Local.Get(0));
-                    expressions.Add(I32.Const(0));
-                    expressions.Add(I32.Store((ulong)currentOffset));
-                }
-                else if (arg.IsIndirectStruct)
-                {
-                    // Indirect struct — copy the exact contents from the incoming pointer
-                    int structSize = arg.IndirectStructSize;
-
-                    // memory.copy: (dst, src, len) -> ()
-                    // dst: base + currentOffset
-                    expressions.Add(Local.Get(0));
-                    I32.AddConst(expressions, currentOffset);
-                    // src: the byref pointer passed as the wasm local
-                    expressions.Add(Local.Get(arg.WasmParamIndex));
-                    // len: struct size
-                    expressions.Add(I32.Const(structSize));
-                    expressions.Add(Memory.Copy());
-
-                    // Pad remaining bytes to alignment boundary with zeros
-                    int alignment = structSize <= 4 ? 4 : 8;
-                    int padding = AlignmentHelper.AlignUp(structSize, alignment) - structSize;
-                    if (padding > 0)
-                    {
-                        // memory.fill: (dst, val, len) -> ()
-                        expressions.Add(Local.Get(0));
-                        I32.AddConst(expressions, currentOffset + structSize);
-                        expressions.Add(I32.Const(0));
-                        expressions.Add(I32.Const(padding));
-                        expressions.Add(Memory.Fill());
-                    }
-                }
-                else
-                {
-                    // Scalars, hidden arguments, and each slot of a multi-slot value.
-                    int slotSize = arg.IsMultiSlot ? WasmLowering.GetMultiSegmentSlotSize(arg.WasmType) : 0;
-                    for (int slot = 0; slot < arg.WasmParamCount; slot++)
-                    {
-                        expressions.Add(Local.Get(0));
-                        expressions.Add(Local.Get(arg.WasmParamIndex + slot));
-                        expressions.Add(Memory.Store(arg.WasmType, (ulong)(currentOffset + (slot * slotSize))));
-                    }
-                }
-            }
+            int? retBufParamIndex = layout.EmitArgumentSpill(expressions, () => Local.Get(0), transitionBlockOffset);
 
             // Zero the local return buffer
-            if (retBufSize <= 8)
-            {
-                expressions.Add(Local.Get(0));
-                expressions.Add(I64.Const(0));
-                expressions.Add(I64.Store((ulong)localRetBufOffset));
-            }
-            else
-            {
-                expressions.Add(Local.Get(0));
-                I32.AddConst(expressions, localRetBufOffset);
-                expressions.Add(I32.Const(0));
-                expressions.Add(I32.Const(retBufSize));
-                expressions.Add(Memory.Fill());
-            }
+            layout.EmitZeroReturnBuffer(expressions, () => Local.Get(0), localRetBufOffset, retBufSize);
 
             // Prepare helper call arguments:
             //   arg1: portable entrypoint
