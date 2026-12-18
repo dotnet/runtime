@@ -75,11 +75,11 @@ namespace ILCompiler
 
         protected override bool IsEmpty => _typeMaps.IsEmpty;
 
-        internal bool HasValueExternalTypeMaps => _valueExternalTypeMaps.Count > 0;
-        internal bool HasValueProxyTypeMaps => _valueProxyTypeMaps.Count > 0;
+        internal override bool HasValueExternalTypeMaps => _valueExternalTypeMaps.Count > 0;
+        internal override bool HasValueProxyTypeMaps => _valueProxyTypeMaps.Count > 0;
 
-        internal IEnumerable<IValueExternalTypeMapNode> GetValueExternalTypeMaps() => _valueExternalTypeMaps;
-        internal IEnumerable<IValueProxyTypeMapNode> GetValueProxyTypeMaps() => _valueProxyTypeMaps;
+        internal override IEnumerable<IValueExternalTypeMapNode> GetValueExternalTypeMaps() => _valueExternalTypeMaps;
+        internal override IEnumerable<IValueProxyTypeMapNode> GetValueProxyTypeMaps() => _valueProxyTypeMaps;
 
         internal ValueTypeMapEvaluation GetValueEvaluation(NodeFactory factory, MethodDesc method)
         {
@@ -95,7 +95,7 @@ namespace ILCompiler
             });
         }
 
-        internal IValueExternalTypeMapNode CreateValueExternalTypeMapNode(NodeFactory factory, TypeDesc targetType, TypeDesc valueType)
+        internal override IValueExternalTypeMapNode CreateValueExternalTypeMapNode(NodeFactory factory, TypeDesc targetType, TypeDesc valueType)
         {
             ValueTypeMapScanResult<ValueExternalTypeMapEntry> result = ValueTypeMapScanner.ScanExternal(targetType, valueType, factory.TypeSystemContext.GeneratedAssembly);
             return result.ThrowingMethodStub is not null
@@ -103,19 +103,12 @@ namespace ILCompiler
                 : new ValueExternalTypeMapNode(this, targetType, valueType, result.Entries);
         }
 
-        internal IValueProxyTypeMapNode CreateValueProxyTypeMapNode(NodeFactory factory, TypeDesc targetType, TypeDesc valueType)
+        internal override IValueProxyTypeMapNode CreateValueProxyTypeMapNode(NodeFactory factory, TypeDesc targetType, TypeDesc valueType)
         {
             ValueTypeMapScanResult<ValueProxyTypeMapEntry> result = ValueTypeMapScanner.ScanProxy(targetType, valueType, factory.TypeSystemContext.GeneratedAssembly);
             return result.ThrowingMethodStub is not null
                 ? new InvalidValueProxyTypeMapNode(targetType, valueType, result.ThrowingMethodStub)
                 : new ValueProxyTypeMapNode(this, targetType, valueType, result.Entries);
-        }
-
-        public override void AddToReadyToRunHeader(ReadyToRunHeaderNode header, NodeFactory nodeFactory, INativeFormatTypeReferenceProvider commonFixupsTableNode)
-        {
-            base.AddToReadyToRunHeader(header, nodeFactory, commonFixupsTableNode);
-            header.Add(ReadyToRunSectionType.ValueExternalTypeMaps, new ValueExternalTypeMapObjectNode(GetValueExternalTypeMaps, () => HasValueExternalTypeMaps, commonFixupsTableNode));
-            header.Add(ReadyToRunSectionType.ValueProxyTypeMaps, new ValueProxyTypeMapObjectNode(GetValueProxyTypeMaps, () => HasValueProxyTypeMaps, commonFixupsTableNode));
         }
 
         public override void AttachToDependencyGraph(DependencyAnalyzerBase<NodeFactory> graph)

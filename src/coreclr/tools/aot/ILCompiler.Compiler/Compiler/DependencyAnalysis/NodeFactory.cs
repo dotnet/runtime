@@ -653,12 +653,12 @@ namespace ILCompiler.DependencyAnalysis
 
             _valueExternalTypeMaps = new NodeCache<(TypeDesc TargetType, TypeDesc ValueType), IValueExternalTypeMapNode>(key =>
             {
-                return ((UsageBasedTypeMapManager)TypeMapManager).CreateValueExternalTypeMapNode(this, key.TargetType, key.ValueType);
+                return TypeMapManager.CreateValueExternalTypeMapNode(this, key.TargetType, key.ValueType);
             });
 
             _valueProxyTypeMaps = new NodeCache<(TypeDesc TargetType, TypeDesc ValueType), IValueProxyTypeMapNode>(key =>
             {
-                return ((UsageBasedTypeMapManager)TypeMapManager).CreateValueProxyTypeMapNode(this, key.TargetType, key.ValueType);
+                return TypeMapManager.CreateValueProxyTypeMapNode(this, key.TargetType, key.ValueType);
             });
 
             _typeMapValueArrays = new NodeCache<(TypeDesc TargetType, TypeDesc ValueType, bool IsProxy), TypeMapValueArrayNode>(key =>

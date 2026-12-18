@@ -30,11 +30,10 @@ namespace ILCompiler.DependencyAnalysis
     }
 
     internal sealed class ValueExternalTypeMapObjectNode(
-        Func<IEnumerable<IValueExternalTypeMapNode>> getMaps,
-        Func<bool> hasMaps,
+        TypeMapManager manager,
         INativeFormatTypeReferenceProvider externalReferences) : ObjectNode, ISymbolDefinitionNode
     {
-        public override bool ShouldSkipEmittingObjectNode(NodeFactory factory) => !hasMaps();
+        public override bool ShouldSkipEmittingObjectNode(NodeFactory factory) => !manager.HasValueExternalTypeMaps;
 
         public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
         {
@@ -46,7 +45,7 @@ namespace ILCompiler.DependencyAnalysis
             Section section = writer.NewSection();
             section.Place(mapHashTable);
 
-            foreach (IValueExternalTypeMapNode mapNode in getMaps())
+            foreach (IValueExternalTypeMapNode mapNode in manager.GetValueExternalTypeMaps())
             {
                 uint hash = (uint)ValueTypeMapSupport.ComputeValueMapHashCode(mapNode.TargetType, mapNode.ValueType);
                 mapHashTable.Append(hash, mapNode.CreateTypeMap(factory, writer, section, externalReferences));
@@ -70,11 +69,10 @@ namespace ILCompiler.DependencyAnalysis
     }
 
     internal sealed class ValueProxyTypeMapObjectNode(
-        Func<IEnumerable<IValueProxyTypeMapNode>> getMaps,
-        Func<bool> hasMaps,
+        TypeMapManager manager,
         INativeFormatTypeReferenceProvider externalReferences) : ObjectNode, ISymbolDefinitionNode
     {
-        public override bool ShouldSkipEmittingObjectNode(NodeFactory factory) => !hasMaps();
+        public override bool ShouldSkipEmittingObjectNode(NodeFactory factory) => !manager.HasValueProxyTypeMaps;
 
         public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
         {
@@ -86,7 +84,7 @@ namespace ILCompiler.DependencyAnalysis
             Section section = writer.NewSection();
             section.Place(mapHashTable);
 
-            foreach (IValueProxyTypeMapNode mapNode in getMaps())
+            foreach (IValueProxyTypeMapNode mapNode in manager.GetValueProxyTypeMaps())
             {
                 uint hash = (uint)ValueTypeMapSupport.ComputeValueMapHashCode(mapNode.TargetType, mapNode.ValueType);
                 mapHashTable.Append(hash, mapNode.CreateTypeMap(factory, writer, section, externalReferences));

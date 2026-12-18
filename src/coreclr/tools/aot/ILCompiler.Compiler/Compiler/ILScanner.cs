@@ -1038,45 +1038,26 @@ namespace ILCompiler
                 _externalTypeMapNodes = externalTypeMapNodes.ToImmutable();
                 _proxyTypeMapNodes = proxyTypeMapNodes.ToImmutable();
 
-                if (factory.TypeMapManager is UsageBasedTypeMapManager usageManager)
+                ImmutableArray<IValueExternalTypeMapNode>.Builder valueExternalBuilder = ImmutableArray.CreateBuilder<IValueExternalTypeMapNode>();
+                foreach (IValueExternalTypeMapNode node in factory.TypeMapManager.GetValueExternalTypeMaps())
                 {
-                    ImmutableArray<IValueExternalTypeMapNode>.Builder valueExternalBuilder = ImmutableArray.CreateBuilder<IValueExternalTypeMapNode>();
-                    foreach (IValueExternalTypeMapNode node in usageManager.GetValueExternalTypeMaps())
-                    {
-                        valueExternalBuilder.Add(node.ToAnalysisBasedNode(factory));
-                    }
-
-                    ImmutableArray<IValueProxyTypeMapNode>.Builder valueProxyBuilder = ImmutableArray.CreateBuilder<IValueProxyTypeMapNode>();
-                    foreach (IValueProxyTypeMapNode node in usageManager.GetValueProxyTypeMaps())
-                    {
-                        valueProxyBuilder.Add(node.ToAnalysisBasedNode(factory));
-                    }
-
-                    _valueExternalTypeMapNodes = valueExternalBuilder.ToImmutable();
-                    _valueProxyTypeMapNodes = valueProxyBuilder.ToImmutable();
+                    valueExternalBuilder.Add(node.ToAnalysisBasedNode(factory));
                 }
-                else
+
+                ImmutableArray<IValueProxyTypeMapNode>.Builder valueProxyBuilder = ImmutableArray.CreateBuilder<IValueProxyTypeMapNode>();
+                foreach (IValueProxyTypeMapNode node in factory.TypeMapManager.GetValueProxyTypeMaps())
                 {
-                    _valueExternalTypeMapNodes = ImmutableArray<IValueExternalTypeMapNode>.Empty;
-                    _valueProxyTypeMapNodes = ImmutableArray<IValueProxyTypeMapNode>.Empty;
+                    valueProxyBuilder.Add(node.ToAnalysisBasedNode(factory));
                 }
+
+                _valueExternalTypeMapNodes = valueExternalBuilder.ToImmutable();
+                _valueProxyTypeMapNodes = valueProxyBuilder.ToImmutable();
             }
 
             protected override bool IsEmpty => _externalTypeMapNodes.Length == 0 && _proxyTypeMapNodes.Length == 0;
 
-            public override void AddToReadyToRunHeader(ReadyToRunHeaderNode header, NodeFactory nodeFactory, INativeFormatTypeReferenceProvider commonFixupsTableNode)
-            {
-                base.AddToReadyToRunHeader(header, nodeFactory, commonFixupsTableNode);
-                if (_valueExternalTypeMapNodes.Length > 0)
-                {
-                    header.Add(Internal.Runtime.ReadyToRunSectionType.ValueExternalTypeMaps, new ValueExternalTypeMapObjectNode(() => _valueExternalTypeMapNodes, static () => true, commonFixupsTableNode));
-                }
-
-                if (_valueProxyTypeMapNodes.Length > 0)
-                {
-                    header.Add(Internal.Runtime.ReadyToRunSectionType.ValueProxyTypeMaps, new ValueProxyTypeMapObjectNode(() => _valueProxyTypeMapNodes, static () => true, commonFixupsTableNode));
-                }
-            }
+            internal override bool HasValueExternalTypeMaps => !_valueExternalTypeMapNodes.IsEmpty;
+            internal override bool HasValueProxyTypeMaps => !_valueProxyTypeMapNodes.IsEmpty;
 
             public override void AddCompilationRoots(IRootingServiceProvider rootProvider)
             {
@@ -1105,6 +1086,34 @@ namespace ILCompiler
 
             internal override IEnumerable<IExternalTypeMapNode> GetExternalTypeMaps() => _externalTypeMapNodes;
             internal override IEnumerable<IProxyTypeMapNode> GetProxyTypeMaps() => _proxyTypeMapNodes;
+            internal override IEnumerable<IValueExternalTypeMapNode> GetValueExternalTypeMaps() => _valueExternalTypeMapNodes;
+            internal override IEnumerable<IValueProxyTypeMapNode> GetValueProxyTypeMaps() => _valueProxyTypeMapNodes;
+
+            internal override IValueExternalTypeMapNode CreateValueExternalTypeMapNode(NodeFactory factory, TypeDesc targetType, TypeDesc valueType)
+            {
+                foreach (IValueExternalTypeMapNode node in _valueExternalTypeMapNodes)
+                {
+                    if (node.TargetType == targetType && node.ValueType == valueType)
+                    {
+                        return node;
+                    }
+                }
+
+                return new AnalyzedValueExternalTypeMapNode(targetType, valueType, ImmutableArray<(string, ValueTypeMapEvaluation)>.Empty);
+            }
+
+            internal override IValueProxyTypeMapNode CreateValueProxyTypeMapNode(NodeFactory factory, TypeDesc targetType, TypeDesc valueType)
+            {
+                foreach (IValueProxyTypeMapNode node in _valueProxyTypeMapNodes)
+                {
+                    if (node.TargetType == targetType && node.ValueType == valueType)
+                    {
+                        return node;
+                    }
+                }
+
+                return new AnalyzedValueProxyTypeMapNode(targetType, valueType, ImmutableArray<(TypeDesc, ValueTypeMapEvaluation)>.Empty);
+            }
         }
     }
 }

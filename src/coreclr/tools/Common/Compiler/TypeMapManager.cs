@@ -37,15 +37,32 @@ namespace ILCompiler
 
         protected abstract bool IsEmpty { get; }
 
+#if !READYTORUN
+        internal abstract bool HasValueExternalTypeMaps { get; }
+
+        internal abstract bool HasValueProxyTypeMaps { get; }
+
+        internal abstract IEnumerable<IValueExternalTypeMapNode> GetValueExternalTypeMaps();
+
+        internal abstract IEnumerable<IValueProxyTypeMapNode> GetValueProxyTypeMaps();
+
+        internal abstract IValueExternalTypeMapNode CreateValueExternalTypeMapNode(NodeFactory factory, TypeDesc targetType, TypeDesc valueType);
+
+        internal abstract IValueProxyTypeMapNode CreateValueProxyTypeMapNode(NodeFactory factory, TypeDesc targetType, TypeDesc valueType);
+#endif
+
         public virtual void AddToReadyToRunHeader(ReadyToRunHeaderNode header, NodeFactory nodeFactory, INativeFormatTypeReferenceProvider commonFixupsTableNode)
         {
-            if (IsEmpty)
+            if (!IsEmpty)
             {
-                return; // No type maps to emit
+                header.Add(ReadyToRunSectionType.ExternalTypeMaps, new ExternalTypeMapObjectNode(this, commonFixupsTableNode));
+                header.Add(ReadyToRunSectionType.ProxyTypeMaps, new ProxyTypeMapObjectNode(this, commonFixupsTableNode));
             }
 
-            header.Add(ReadyToRunSectionType.ExternalTypeMaps, new ExternalTypeMapObjectNode(this, commonFixupsTableNode));
-            header.Add(ReadyToRunSectionType.ProxyTypeMaps, new ProxyTypeMapObjectNode(this, commonFixupsTableNode));
+#if !READYTORUN
+            header.Add(ReadyToRunSectionType.ValueExternalTypeMaps, new ValueExternalTypeMapObjectNode(this, commonFixupsTableNode));
+            header.Add(ReadyToRunSectionType.ValueProxyTypeMaps, new ValueProxyTypeMapObjectNode(this, commonFixupsTableNode));
+#endif
         }
     }
 }
