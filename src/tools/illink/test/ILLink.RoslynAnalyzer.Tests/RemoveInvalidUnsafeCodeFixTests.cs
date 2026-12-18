@@ -58,6 +58,34 @@ namespace ILLink.RoslynAnalyzer.Tests
         }
 
         [Fact]
+        public async Task KeepsDirectivesBeforeUnsafe()
+        {
+            // SigParser: the `#endif` of the accessibility's `#if` is leading trivia of `unsafe`.
+            var source = """
+                #if NEVER_DEFINED
+                public
+                #else
+                internal
+                #endif
+                unsafe partial struct {|CS9377:S|} { }
+                """;
+            var fixedSource = """
+                #if NEVER_DEFINED
+                public
+                #else
+                internal
+                #endif
+                partial struct S { }
+                """;
+
+            var test = UnsafeMigrationTestHelpers
+                .CreateCodeFixTest<DynamicallyAccessedMembersAnalyzer, RemoveInvalidUnsafeCodeFixProvider>(
+                    source,
+                    fixedSource);
+            await test.RunAsync();
+        }
+
+        [Fact]
         public async Task DoesNotRemoveUnsafeForAnotherInvalidModifier()
         {
             var source = "class C { public unsafe virtual int {|CS0106:F|}; }";

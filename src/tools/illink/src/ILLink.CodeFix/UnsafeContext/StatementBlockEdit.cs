@@ -169,6 +169,86 @@ namespace ILLink.CodeFix.UnsafeContext
     }
 
     /// <summary>
+    /// Wraps all statements of an accessor of a single-line property such as <c>void* P { get { fixed (...) { ... } } }</c>,
+    /// laying the property out on multiple lines, one accessor per line.
+    /// </summary>
+    internal sealed class SingleLineAccessorBlockEdit(BlockSyntax block, BasePropertyDeclarationSyntax property, int accessorIndex, Coverage coverage, bool isProportionate) : UnsafeContextEdit
+    {
+        public override TextSpan Span => block.Span;
+
+        public override UnsafeContextForm Form => UnsafeContextForm.Block;
+
+        public override bool IsProportionate => isProportionate;
+
+        public override int UnrelatedLeaves => coverage.Unrelated;
+
+        /// <summary>Creates the edit when the property is on a line of its own and its accessors hold no comments.</summary>
+        public static SingleLineAccessorBlockEdit? TryCreate(BlockSyntax block, UnsafeContextFormatting formatting, Coverage coverage, bool isProportionate)
+        {
+            if (block.Parent is not AccessorDeclarationSyntax { Parent: AccessorListSyntax { Parent: BasePropertyDeclarationSyntax property } accessors } accessor)
+                return null;
+
+            SyntaxToken firstToken = property.FirstTokenAfterAttributes;
+            bool isOwnLine = formatting.StartsLine(firstToken)
+                && accessors.CloseBraceToken.EndsLine
+                && !property.DescendantTokens().SkipWhile(t => t != firstToken).TakeWhile(t => t != accessors.CloseBraceToken).Any(static t => t.EndsLine);
+            bool hasOnlyCode = accessors.DescendantTrivia(TextSpan.FromBounds(accessors.OpenBraceToken.Span.End, accessors.CloseBraceToken.SpanStart))
+                .All(static t => t.IsKind(SyntaxKind.WhitespaceTrivia));
+            return isOwnLine && hasOnlyCode ? new SingleLineAccessorBlockEdit(block, property, accessors.Accessors.IndexOf(accessor), coverage, isProportionate) : null;
+        }
+
+        public override void Apply(EditSession session, SyntaxAnnotation annotation)
+        {
+            UnsafeContextFormatting formatting = session.Formatting;
+            string outer = formatting.GetIndentation(property.SpanStart);
+            string accessorIndentation = outer + formatting.IndentUnit;
+            string middle = accessorIndentation + formatting.IndentUnit;
+            SyntaxTriviaList endOfLine = [formatting.EndOfLine];
+
+            var statements = block.Statements.Select(s => s
+                .WithLeadingTrivia(UnsafeContextFormatting.Whitespace(middle + formatting.IndentUnit))
+                .WithTrailingTrivia(formatting.EndOfLine));
+            BlockSyntax expanded = BlockSyntaxFactory
+                .Create(formatting, accessorIndentation, [BlockSyntaxFactory.CreateUnsafe(formatting, middle, statements)], endOfLine)
+                .WithAdditionalAnnotations(annotation);
+
+            session.Editor.ReplaceNode(property, (current, _) =>
+            {
+                var updated = (BasePropertyDeclarationSyntax)current;
+                AccessorListSyntax list = updated.AccessorList!;
+                List<AccessorDeclarationSyntax> accessors = [];
+                for (int i = 0; i < list.Accessors.Count; i++)
+                {
+                    AccessorDeclarationSyntax accessor = list.Accessors[i].WithLeadingTrivia(UnsafeContextFormatting.Whitespace(accessorIndentation));
+                    if (i == accessorIndex)
+                    {
+                        SyntaxToken previous = accessor.Body!.OpenBraceToken.GetPreviousToken();
+                        accessor = accessor.ReplaceToken(previous, previous.WithTrailingTrivia(endOfLine));
+                        accessor = accessor.WithBody(expanded);
+                    }
+                    else
+                    {
+                        accessor = accessor.WithTrailingTrivia(endOfLine);
+                    }
+
+                    accessors.Add(accessor);
+                }
+
+                SyntaxTriviaList indentation = UnsafeContextFormatting.Whitespace(outer);
+                list = list.Update(
+                    SyntaxFactory.Token(indentation, SyntaxKind.OpenBraceToken, endOfLine),
+                    SyntaxFactory.List(accessors),
+                    list.CloseBraceToken.WithLeadingTrivia(indentation));
+
+                // The property's line now ends before the accessor list.
+                SyntaxToken beforeList = updated.AccessorList!.OpenBraceToken.GetPreviousToken();
+                updated = updated.ReplaceToken(beforeList, beforeList.WithTrailingTrivia(endOfLine));
+                return updated.WithAccessorList(list);
+            });
+        }
+    }
+
+    /// <summary>
     /// Wraps the brace-less body of an <c>if</c>, <c>else</c>, loop, <c>using</c>, <c>lock</c> or <c>fixed</c> in
     /// braces holding a new unsafe block, rather than emitting <c>if (c) unsafe { ... }</c>.
     /// </summary>

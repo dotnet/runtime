@@ -221,6 +221,114 @@ namespace ILLink.RoslynAnalyzer.Tests
                 }
                 """);
         }
+
+        [Fact]
+        public Task FixedInSingleLineAccessor_ExpandsProperty()
+        {
+            // StackFrameIterator.RegisterSet: the initializer of a fixed statement takes no unsafe(...) wrapper.
+            return VerifyAsync("""
+                using System.Runtime.InteropServices;
+
+                [StructLayout(LayoutKind.Explicit)]
+                struct S
+                {
+                    [FieldOffset(0)]
+                    private unsafe long _value;
+
+                    internal unsafe void* Address { get { fixed (void* p = &{|CS9362:_value|}) { return p; } } }
+                }
+                """, """
+                using System.Runtime.InteropServices;
+
+                [StructLayout(LayoutKind.Explicit)]
+                struct S
+                {
+                    [FieldOffset(0)]
+                    private unsafe long _value;
+
+                    internal unsafe void* Address
+                    {
+                        get
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                fixed (void* p = &_value) { return p; }
+                            }
+                        }
+                    }
+                }
+                """);
+        }
+
+        [Fact]
+        public Task ConditionalExpressionBodies_KeepDirectives()
+        {
+            // StartupCodeHelpers.ReadFixup: a block body would drop the `#if` arm before the active `=>`.
+            return VerifyAsync("""
+                class C
+                {
+                    static void* Read(void* address)
+                #if NEVER_DEFINED
+                        => *(void**)address;
+                #else
+                        => (byte*)address + {|CS9360:*|}(int*)address;
+                #endif
+                }
+                """, """
+                class C
+                {
+                    static void* Read(void* address)
+                #if NEVER_DEFINED
+                        => *(void**)address;
+                #else
+                        => (byte*)address + /* SAFETY: To be audited */ unsafe(*(int*)address);
+                #endif
+                }
+                """);
+        }
+
+        [Fact]
+        public Task LambdaBindingCascade_IsFixed()
+        {
+            // AsyncHelpers.HandleAsyncEntryPoint: the error in the body rules out ContinueWith(Action<Task<int>>), so `t`
+            // binds as Task and `Result` is missing until the call gets its context.
+            return VerifyAsync("""
+                using System.Threading.Tasks;
+
+                class C
+                {
+                    static unsafe void Resolve(int exitCode) { }
+
+                    static void M(Task<int> task)
+                    {
+                        task.ContinueWith(t =>
+                        {
+                            {|CS9362:Resolve(t.{|CS1061:Result|})|};
+                        });
+                    }
+                }
+                """, """
+                using System.Threading.Tasks;
+
+                class C
+                {
+                    static unsafe void Resolve(int exitCode) { }
+
+                    static void M(Task<int> task)
+                    {
+                        task.ContinueWith(t =>
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Resolve(t.Result);
+                            }
+                        });
+                    }
+                }
+                """);
+        }
     }
 }
 #endif

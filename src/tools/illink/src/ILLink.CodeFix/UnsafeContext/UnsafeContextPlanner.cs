@@ -47,11 +47,12 @@ namespace ILLink.CodeFix.UnsafeContext
             ImmutableArray<UnsafeContextEdit> blocks = [];
 
             // A block body would put nested lambdas and local functions in the unsafe context, would separate
-            // directives between `=>` and the end of the member from their counterparts, and would nest any wrapper.
+            // directives around `=>` (e.g. `#if` arms with alternative bodies) from their counterparts after the
+            // member, and would nest any wrapper.
             if (scope.Kind == UnsafeScopeKind.ExpressionBody
                 && ExpressionBodyBlockEdit.CanConvert(scope.Owner)
                 && !scope.Body.DescendantNodesAndSelf().Any(static n => n is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax || UnsafeContextFacts.IsUnsafeExpression(n))
-                && !scope.Owner.DescendantTrivia(TextSpan.FromBounds(scope.Body.GetFirstToken().GetPreviousToken().SpanStart, scope.Owner.Span.End)).Any(static t => t.IsDirective))
+                && !scope.Owner.DescendantTrivia(TextSpan.FromBounds(scope.Body.GetFirstToken().GetPreviousToken().FullSpan.Start, scope.Owner.Span.End)).Any(static t => t.IsDirective))
             {
                 bool asStatement = UnsafeContextSemantics.RequiresStatementExpressionBody(scope.Owner, context.Model, context.CancellationToken);
                 int position = scope.Owner is LambdaExpressionSyntax ? scope.Owner.SpanStart : scope.Owner.FirstTokenAfterAttributes.SpanStart;
@@ -198,7 +199,9 @@ namespace ILLink.CodeFix.UnsafeContext
                 ? [RegionCandidate.ForRefinement(region => PlanHeaderAndBodies(scope, statement, targets, set, region))]
                 : ExpressionWrapPlanner.Create(targets, scope, statement, context).Select(RegionCandidate.ForEdit);
 
-            return new UnsafeContextRegion(targets, Order(blocks, alternatives), parent);
+            // Expanding a single-line property reformats it, so it is the last resort.
+            ImmutableArray<UnsafeContextEdit> lastResorts = list is not null ? BlockEditFactory.CreateForSingleLineAccessor(list, set, context) : [];
+            return new UnsafeContextRegion(targets, [.. Order(blocks, alternatives), .. lastResorts.Select(RegionCandidate.ForEdit)], parent);
         }
 
         /// <summary>Plans one wrapper region per header group, then the bodies.</summary>

@@ -205,9 +205,7 @@ namespace ILLink.CodeFix
             }
             else if (modifiers.Count > 1)
             {
-                editor.ReplaceNode(
-                    declaration,
-                    WithModifiers(declaration, RemoveUnsafeModifier(modifiers)));
+                editor.ReplaceNode(declaration, RemoveUnsafeModifier(declaration, modifiers));
             }
             else
             {
@@ -235,6 +233,7 @@ namespace ILLink.CodeFix
         private static AccessorDeclarationSyntax RemoveUnsafeModifier(AccessorDeclarationSyntax accessor)
         {
             // Keep declaration-leading trivia attached to the first remaining token.
+            accessor = (AccessorDeclarationSyntax)MoveTriviaBeforeLaterUnsafe(accessor, accessor.Modifiers);
             SyntaxTokenList modifiers = accessor.Modifiers;
             int unsafeIndex = GetUnsafeModifierIndex(modifiers);
             SyntaxTriviaList leadingTrivia = modifiers[unsafeIndex].LeadingTrivia;
@@ -304,6 +303,31 @@ namespace ILLink.CodeFix
             }
 
             return -1;
+        }
+
+        private static SyntaxNode RemoveUnsafeModifier(SyntaxNode declaration, SyntaxTokenList modifiers)
+        {
+            declaration = MoveTriviaBeforeLaterUnsafe(declaration, modifiers);
+            return WithModifiers(declaration, RemoveUnsafeModifier(UnsafeMigrationSyntaxHelpers.GetModifiers(declaration)));
+        }
+
+        /// <summary>
+        /// Moves the leading trivia of an <c>unsafe</c> that isn't the first modifier to the token after it. Usually
+        /// there is none, but it holds the end of an <c>#if</c> around the previous modifier, e.g.
+        /// <c>#if X public #else internal #endif unsafe struct S</c>, which must not be removed with it.
+        /// </summary>
+        private static SyntaxNode MoveTriviaBeforeLaterUnsafe(SyntaxNode declaration, SyntaxTokenList modifiers)
+        {
+            int unsafeIndex = GetUnsafeModifierIndex(modifiers);
+            SyntaxTriviaList leadingTrivia = modifiers[unsafeIndex].LeadingTrivia;
+            if (unsafeIndex == 0 || leadingTrivia.All(static t => t.IsKind(SyntaxKind.WhitespaceTrivia)))
+                return declaration;
+
+            SyntaxToken next = modifiers[unsafeIndex].GetNextToken();
+            return declaration
+                .ReplaceTokens([modifiers[unsafeIndex], next], (original, _) => original == next
+                    ? next.WithLeadingTrivia(leadingTrivia.AddRange(next.LeadingTrivia))
+                    : original.WithLeadingTrivia(default(SyntaxTriviaList)));
         }
 
         private static SyntaxTokenList RemoveUnsafeModifier(SyntaxTokenList modifiers)

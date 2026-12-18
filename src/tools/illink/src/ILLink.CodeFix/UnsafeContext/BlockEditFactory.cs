@@ -65,6 +65,26 @@ namespace ILLink.CodeFix.UnsafeContext
         }
 
         /// <summary>
+        /// Returns the block wrapping the whole body of an accessor in a single-line property, which is laid out on
+        /// multiple lines. Used when no wrapper is valid either, e.g. for the initializer of a <c>fixed</c> statement.
+        /// </summary>
+        public static ImmutableArray<UnsafeContextEdit> CreateForSingleLineAccessor(StatementList list, TargetSet targets, PlanningContext context)
+        {
+            if (list.Owner is not BlockSyntax { Parent: AccessorDeclarationSyntax } block
+                || !block.Statements.All(CanEnclose)
+                || block.ContainsDirectives)
+            {
+                return [];
+            }
+
+            Coverage coverage = default;
+            foreach (StatementSyntax statement in block.Statements)
+                coverage += CountRangeLeaves(statement, targets);
+
+            return SingleLineAccessorBlockEdit.TryCreate(block, context.Formatting, coverage, coverage.IsBalanced) is { } edit ? [edit] : [];
+        }
+
+        /// <summary>
         /// Whether a statement may be moved into a new block. Lambdas and local functions would inherit the context,
         /// <c>yield</c> cannot appear in it, and existing contexts are never nested: placeholder wrappers are merged, and
         /// so are placeholder blocks that are the only statement of their block (e.g. the body of a <c>fixed</c>).

@@ -19,6 +19,7 @@ namespace ILLink.CodeFix.UnsafeContext
     /// compilation. A member is valid when its diagnostics are unchanged except that the targeted unsafe-context
     /// errors are gone: no new errors or warnings (ref safety, definite assignment, scoping, overloads...) and no
     /// pre-existing diagnostic disappearing or changing severity, as an unsafe context may downgrade ref-safety errors.
+    /// Errors cascading from a lambda body that failed to bind because of a targeted error may disappear too.
     /// </summary>
     internal sealed class UnsafeContextValidator(
         Document document,
@@ -66,11 +67,23 @@ namespace ILLink.CodeFix.UnsafeContext
 
                 List<RegionSpans> regionSpans = [.. spans.Select(static s => new RegionSpans(s.Region, s.Old, s.New!.Value))];
                 ImmutableArray<Diagnostic> after = UnsafeContextSemantics.GetDiagnostics(model, member, context.CancellationToken);
-                Compare(baseline[group.Key], after, regionSpans, failed);
+                Compare(baseline[group.Key], after, regionSpans, GetCascadeSpans(baseline[group.Key]), failed);
             }
 
             return failed;
         }
+
+        /// <summary>
+        /// The anonymous functions holding an unsafe-context error. Their bodies failed to bind, so overload resolution
+        /// may have picked another candidate for them and reported cascading errors (e.g. <c>CS1061</c> on a parameter
+        /// typed by that candidate), which go away with the fix.
+        /// </summary>
+        private List<TextSpan> GetCascadeSpans(ImmutableArray<Diagnostic> before) =>
+            [.. before
+                .Where(static d => UnsafeContextFacts.IsFixableDiagnosticId(d.Id) && d.Location.SourceTree is not null)
+                .SelectMany(d => root.FindNode(d.Location.SourceSpan, getInnermostNodeForTie: true).AncestorsAndSelf().OfType<AnonymousFunctionExpressionSyntax>())
+                .Select(static f => f.Span)
+                .Distinct()];
 
         private static MemberDeclarationSyntax GetMember(UnsafeContextRegion region) => region.Targets[0].Scope.Member;
 
@@ -80,7 +93,7 @@ namespace ILLink.CodeFix.UnsafeContext
                 span is { } current ? TextSpan.FromBounds(Math.Min(current.Start, node.SpanStart), Math.Max(current.End, node.Span.End)) : node.Span);
 
         /// <summary>Adds to <paramref name="failed"/> the regions blamed for leftover or changed diagnostics.</summary>
-        private static void Compare(ImmutableArray<Diagnostic> before, ImmutableArray<Diagnostic> after, List<RegionSpans> regions, HashSet<UnsafeContextRegion> failed)
+        private static void Compare(ImmutableArray<Diagnostic> before, ImmutableArray<Diagnostic> after, List<RegionSpans> regions, List<TextSpan> cascadeSpans, HashSet<UnsafeContextRegion> failed)
         {
             // An unsafe-context error left inside a region means its context did not cover the operation.
             foreach (Diagnostic diagnostic in after.Where(static d => UnsafeContextFacts.IsFixableDiagnosticId(d.Id)))
@@ -97,10 +110,15 @@ namespace ILLink.CodeFix.UnsafeContext
                 var newDiagnostics = newByKey[key].ToList();
                 if (newDiagnostics.Count > oldDiagnostics.Count)
                     Blame(regions, newDiagnostics.Select(static d => d.Location.SourceSpan), static r => r.New, failed);
-                else if (oldDiagnostics.Count > newDiagnostics.Count)
+                else if (oldDiagnostics.Count > newDiagnostics.Count && !oldDiagnostics.All(d => IsCascade(d, cascadeSpans)))
                     Blame(regions, oldDiagnostics.Select(static d => d.Location.SourceSpan), static r => r.Old, failed);
             }
         }
+
+        // Unsafe contexts only downgrade other errors to warnings, which are compared, so a lost error is a cascade.
+        private static bool IsCascade(Diagnostic diagnostic, List<TextSpan> cascadeSpans) =>
+            diagnostic.Severity == DiagnosticSeverity.Error
+            && cascadeSpans.Any(span => span.Contains(diagnostic.Location.SourceSpan));
 
         /// <summary>
         /// Attributes changed diagnostics to the regions containing them; failing that, to the nearest preceding
