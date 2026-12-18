@@ -604,10 +604,17 @@ namespace ILCompiler.DependencyAnalysis
         protected override string GetName(NodeFactory context) => $"Invalid value proxy type map: ({TargetType}, {ValueType})";
     }
 
-    internal sealed class TypeMapValueArrayNode(string mangledName, TypeDesc valueType)
-        : ArrayOfEmbeddedDataNode<TypeMapValueDataNode>(mangledName, new Comparer())
+    internal sealed class TypeMapValueArrayNode(NameMangler nameMangler, TypeDesc targetType, TypeDesc valueType, bool isProxy)
+        : ArrayOfEmbeddedDataNode<TypeMapValueDataNode>(CreateMangledName(nameMangler, targetType, valueType, isProxy), new Comparer())
     {
         public TypeDesc ValueType => valueType;
+
+        private static string CreateMangledName(NameMangler nameMangler, TypeDesc targetType, TypeDesc valueType, bool isProxy)
+        {
+            string targetName = nameMangler.GetMangledTypeName(targetType).ToString();
+            string valueName = nameMangler.GetMangledTypeName(valueType).ToString();
+            return $"__type_map_values_{(isProxy ? "proxy_" : "external_")}{targetName.Length}_{targetName}_{valueName.Length}_{valueName}";
+        }
 
         public override int ClassCode => 1295347712;
 
