@@ -23,6 +23,9 @@
 #include <unistd.h>
 #include <errno.h>
 
+PAL_AUTOLINK_FRAMEWORK("Network");
+PAL_AUTOLINK_FRAMEWORK("Security");
+
 static WriteCallback _writeFunc;
 static StatusUpdateCallback _statusFunc;
 static ChallengeCallback _challengeFunc;
