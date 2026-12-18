@@ -31,6 +31,11 @@
                               Exclude="$(LibrariesSharedFrameworkDir)dotnet.native.js;$(LibrariesSharedFrameworkDir)native-flavors\**\*"
                               Condition="'%(Extension)' == '.a' or '%(Extension)' == '.js'" />
     </ItemGroup>
+    <!-- Keep this experiment independent of ILLink's Release defaults.
+         The full-framework call helper table still needs both QCalls. -->
+    <ItemGroup Condition="'$(BrowserHostNativeFlavor)' == 'production' and '$(BrowserHostMetadataUpdaterSupport)' == 'false'">
+      <_EmccLinkStepArgs Include="-Wl,--wrap=AssemblyNative_IsApplyUpdateSupported;-Wl,--wrap=AssemblyNative_ApplyUpdate" />
+    </ItemGroup>
     <Copy SourceFiles="@(_BrowserHostNativeFile->Distinct())"
           DestinationFolder="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)"
           SkipUnchangedFiles="true">

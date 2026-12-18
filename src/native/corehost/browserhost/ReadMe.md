@@ -62,3 +62,13 @@ sharing static web asset identities.
 both flavors together with the static component archives and relinking headers.
 Link optimization and assertions follow `HostConfiguration`; memory defaults come from
 `eng/native.wasm.targets`.
+
+To experiment with removing native Hot Reload code, pass
+`/p:BrowserHostMetadataUpdaterSupport=false` when building the Browser runtime from
+source. The production prelink then uses stubs for the two metadata updater QCalls:
+`MetadataUpdater.IsSupported` returns `false` and applying an update to a runtime
+assembly throws `InvalidOperationException`. This preserves the full-framework call
+helper table without keeping the original QCall implementations alive. The switch
+is separate from ILLink's `MetadataUpdaterSupport` setting. It does not remove other
+Edit and Continue code, change either flavor's default, or affect the diagnostics
+prelink or application-level native relinking.
