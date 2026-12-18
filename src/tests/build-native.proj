@@ -207,7 +207,6 @@
 
     <!-- Work around CMakeParallelization emitting an invalid -g argument. -->
     <ItemGroup>
-      <CMakeNativeToolArguments Include="/m" Condition="$(CMakeGenerator.StartsWith('Visual Studio '))" />
       <CMakeNativeToolArguments Include="-j" Condition="!$(CMakeGenerator.StartsWith('Visual Studio ')) and '$(CMakeGenerator)' != 'NMake Makefiles' and '$(NUMBER_OF_PROCESSORS)' != ''" />
       <CMakeNativeToolArguments Include="$(NUMBER_OF_PROCESSORS)" Condition="!$(CMakeGenerator.StartsWith('Visual Studio ')) and '$(CMakeGenerator)' != 'NMake Makefiles' and '$(NUMBER_OF_PROCESSORS)' != ''" />
     </ItemGroup>
