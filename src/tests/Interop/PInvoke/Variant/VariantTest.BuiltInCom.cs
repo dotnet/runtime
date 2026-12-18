@@ -11,26 +11,28 @@ public partial class Test_VariantTest
 {
     [Fact]
     [PlatformSpecific(TestPlatforms.Windows)]
-    [ActiveIssue("https://github.com/dotnet/runtimelab/issues/155", typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsNativeAot))]
     [Xunit.SkipOnCoreClrAttribute("Depends on marshalled calli", RuntimeTestModes.InterpreterActive)]
     public static int TestEntryPoint()
     {
-        bool builtInComDisabled=false;
-        var comConfig = AppContext.GetData("System.Runtime.InteropServices.BuiltInComInterop.IsSupported");
-        if(comConfig != null && !bool.Parse(comConfig.ToString()))
-        {
-            builtInComDisabled=true;
-        }
+        bool builtInComDisabled = !TestLibrary.PlatformDetection.IsBuiltInComEnabled;
 
         Console.WriteLine($"Built-in COM Disabled?: {builtInComDisabled}");
         try
         {
-            TestByValue(!builtInComDisabled);
-            TestByRef(!builtInComDisabled);
-            TestOut();
-            TestFieldByValue(!builtInComDisabled);
-            TestFieldByRef(!builtInComDisabled);
-            TestBSTRWithTrailingByte();
+            if (builtInComDisabled)
+            {
+                TestBuiltInComDisabled();
+            }
+            else
+            {
+                TestByValue();
+                TestByRef();
+                TestOut();
+                TestFieldByValue();
+                TestFieldByRef();
+                TestArray();
+                TestBSTRWithTrailingByte();
+            }
         }
         catch (Exception e)
         {
