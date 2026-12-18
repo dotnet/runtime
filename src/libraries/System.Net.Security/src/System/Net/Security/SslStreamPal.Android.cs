@@ -148,10 +148,12 @@ namespace System.Net.Security
 
         public static ChannelBinding? QueryContextChannelBinding(
             SafeDeleteContext securityContext,
-            ChannelBindingKind attribute)
+            ChannelBindingKind attribute,
+            bool isServer,
+            X509Certificate2? serverCertificate)
         {
             if (attribute == ChannelBindingKind.Endpoint)
-                return EndpointChannelBindingToken.Build(securityContext);
+                return EndpointChannelBindingToken.Build(securityContext, isServer, serverCertificate);
 
             // Android doesn't expose the Finished messages, so a Unique binding token cannot be built.
             // Return null for not supported kinds

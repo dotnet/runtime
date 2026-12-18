@@ -22,6 +22,7 @@
 #include <StorageDefs.h>
 #elif HAVE_GETAUXVAL
 #include <sys/auxv.h>
+#include <sys/stat.h>
 #endif
 
 #ifdef __cplusplus
@@ -101,6 +102,15 @@ static inline char* minipal_getexepath(void)
     }
 
 #if HAVE_GETAUXVAL && defined(AT_EXECFN)
+    // If the procfs symlink exists but we couldn't resolve it to a valid path,
+    // the symlink approach is no longer valid for use in this case. Do not fall
+    // back to a path that may now resolve to a different file.
+    struct stat sb;
+    if (lstat(symlinkEntrypointExecutable, &sb) == 0)
+    {
+        return NULL;
+    }
+
     // fallback to AT_EXECFN, which does not work properly in rare cases
     // when .NET process is set as interpreter (shebang).
     const char* exePath = (const char *)(getauxval(AT_EXECFN));

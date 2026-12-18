@@ -893,6 +893,42 @@ namespace System.Security.Cryptography.X509Certificates.Tests
             Assert.Contains("AllowDuplicateAttributes", ex.Message);
         }
 
+        [Fact]
+        public void LoadWithLargeAttributeSetFollowedBySmallAttributeSet()
+        {
+            const int AttributeCount = 10_001;
+            byte[] pfx;
+
+            using (ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256))
+            {
+                CertificateRequest request = new("CN=Large Attribute Set", key, HashAlgorithmName.SHA256);
+                DateTimeOffset now = DateTimeOffset.UtcNow;
+
+                using (X509Certificate2 cert = request.CreateSelfSigned(now, now.AddMinutes(1)))
+                {
+                    Pkcs12SafeContents contents = new();
+                    Pkcs12CertBag largeBag = contents.AddCertificate(cert);
+
+                    for (int i = 0; i < AttributeCount; i++)
+                    {
+                        largeBag.Attributes.Add(
+                            new Pkcs9AttributeObject($"1.3.6.1.4.1.311.999.{i}", new byte[] { 5, 0 }));
+                    }
+
+                    Pkcs12CertBag smallBag = contents.AddCertificate(cert);
+                    smallBag.Attributes.Add(new Pkcs9AttributeObject("1.3.6.1.4.1.311.999", new byte[] { 5, 0 }));
+
+                    Pkcs12Builder builder = new();
+                    builder.AddSafeContentsUnencrypted(contents);
+                    builder.SealWithoutIntegrity();
+                    pfx = builder.Encode();
+                }
+            }
+
+            using X509Certificate2 loaded = LoadPfxNoFile(pfx, loaderLimits: new Pkcs12LoaderLimits());
+            Assert.Equal("CN=Large Attribute Set", loaded.Subject);
+        }
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]

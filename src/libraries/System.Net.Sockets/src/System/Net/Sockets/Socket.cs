@@ -3244,8 +3244,7 @@ namespace System.Net.Sockets
             }
             catch (Exception)
             {
-                // Clear in-use flag on event args object.
-                e.Complete();
+                e.CompleteSendPacketsOperation();
                 throw;
             }
 

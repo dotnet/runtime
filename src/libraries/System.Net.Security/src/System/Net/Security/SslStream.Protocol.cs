@@ -134,7 +134,9 @@ namespace System.Net.Security
             ChannelBinding? result = null;
             if (_securityContext != null)
             {
-                result = SslStreamPal.QueryContextChannelBinding(_securityContext, kind);
+                bool isServer = IsServer;
+                X509Certificate2? serverCertificate = isServer ? _sslAuthenticationOptions.CertificateContext?.TargetCertificate : null;
+                result = SslStreamPal.QueryContextChannelBinding(_securityContext, kind, isServer, serverCertificate);
             }
 
             return result;
