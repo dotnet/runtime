@@ -3742,39 +3742,6 @@ SWITCH_OPCODE:
                     INTOP_NEXT;
                 }
 
-                INTOP_CASE(INTOP_CALL)
-                {
-                    // Fast path for the common call: the target already has interpreter code, a child frame is
-                    // cached and the stack has room. It uses only block-local state; everything else takes the
-                    // shared path below.
-                    MethodDesc* pCallTarget = (MethodDesc*)pMethod->pDataItems[ip[3]];
-                    InterpByteCodeStart* pCallTargetIp;
-                    InterpMethodContextFrame* pChildFrame = pFrame->pNext;
-                    if (INTERP_LIKELY(pChildFrame != NULL && pCallTarget->IsInterpreterCodeInitialized(pCallTargetIp) && pCallTargetIp != NULL))
-                    {
-                        int8_t* pCallArgs = LOCAL_VAR_ADDR(ip[2], int8_t);
-                        InterpMethod* pCallTargetMethod = pCallTargetIp->Method;
-                        if (INTERP_LIKELY(pCallArgs + pCallTargetMethod->allocaSize <= pThreadContext->pStackEnd))
-                        {
-                            pFrame->ip = ip + 4;
-                            pChildFrame->ReInit(pFrame, pCallTargetIp, LOCAL_VAR_ADDR(ip[1], int8_t), pCallArgs);
-                            pFrame = pChildFrame;
-                            assert(((size_t)pFrame->pStack % INTERP_STACK_ALIGNMENT) == 0);
-                            pMethod = pCallTargetMethod;
-                            _ASSERTE(pMethod->CheckIntegrity());
-                            stack = pCallArgs;
-                            ip = pCallTargetIp->GetByteCodes();
-                            pThreadContext->pStackPointer = stack + pMethod->allocaSize;
-                            INTOP_NEXT;
-                        }
-                    }
-                    frameNeedsTailcallUpdate = false;
-                    returnOffset = ip[1];
-                    callArgsOffset = ip[2];
-                    methodSlot = ip[3];
-                    ip += 4;
-                    goto CALL_INTERP_SLOT;
-                }
                 INTOP_CASE(INTOP_CALL_NULLCHECK)
                     // Check the target this pointer in the call for null
                     NULL_CHECK(LOCAL_VAR(ip[2], void*));
@@ -3782,6 +3749,7 @@ SWITCH_OPCODE:
                     FALLTHROUGH;
 #endif
                 INTOP_CASE(INTOP_CALL_TAIL)
+                INTOP_CASE(INTOP_CALL)
                 {
                     frameNeedsTailcallUpdate = (opcode == INTOP_CALL_TAIL);
                     returnOffset = ip[1];
