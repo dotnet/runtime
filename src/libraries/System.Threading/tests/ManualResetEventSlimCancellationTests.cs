@@ -87,9 +87,7 @@ namespace System.Threading.Tests
                     // immediately afterwards, with no extra delay: the
                     // cancellation must land while the waiters are entering
                     // Wait, in the window between WaitCore's top-of-loop token
-                    // check and Lock.Wait that the fix closes. Waiting longer
-                    // would let them block first, after which the cancellation
-                    // callback's PulseAll would wake them even without the fix.
+                    // check and Lock.Wait that the fix closes.
                     Assert.True(ready.Wait(TimeSpan.FromSeconds(10)), "Not all waiters started within 10 seconds.");
 
                     for (int i = 0; i < 4; i++)
@@ -101,20 +99,20 @@ namespace System.Threading.Tests
                 finally
                 {
                     mres.Set();
-                // Join the cancelled waiters too, before disposing their sources
-                // below. If the try block failed while a cancelled waiter was still
-                // blocked, setting the event lets it finish instead of leaking a
-                // blocked task. WaitAll then faults with an AggregateException from
-                // the cancelled tasks; that is expected here, so swallow it rather
-                // than let cleanup mask the original failure. Filter out nulls in
-                // case the try block failed before every task was created.
-                try
-                {
-                    Task.WaitAll(Array.FindAll(cancelled, task => task != null), TimeSpan.FromSeconds(10));
-                }
-                catch (AggregateException)
-                {
-                }
+                    // Join the cancelled waiters too, before disposing their sources
+                    // below. If the try block failed while a cancelled waiter was still
+                    // blocked, setting the event lets it finish instead of leaking a
+                    // blocked task. WaitAll then faults with an AggregateException from
+                    // the cancelled tasks; that is expected here, so swallow it rather
+                    // than let cleanup mask the original failure. Filter out nulls in
+                    // case the try block failed before every task was created.
+                    try
+                    {
+                        Task.WaitAll(Array.FindAll(cancelled, task => task != null), TimeSpan.FromSeconds(10));
+                    }
+                    catch (AggregateException)
+                    {
+                    }
                     Assert.True(Task.WaitAll(Array.FindAll(live, task => task != null), TimeSpan.FromSeconds(10)), "A live waiter stayed blocked after the event was set.");
                     foreach (CancellationTokenSource source in sources)
                     {
