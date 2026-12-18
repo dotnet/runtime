@@ -431,6 +431,21 @@ PALEXPORT int32_t SystemNative_IsMemfdSupported(void);
 PALEXPORT intptr_t SystemNative_MemfdCreate(const char* name, int32_t isReadonly);
 
 /**
+ * Returns 1 if this build uses memfd_create for temporary files, or 0 otherwise.
+ */
+PALEXPORT int32_t SystemNative_UsesMemfdForTemporaryFiles(void);
+
+/**
+ * Create an anonymous read/write temporary file. Uses memfd_create when detected at build time
+ * and propagates any failure; otherwise, creates and immediately unlinks a file using the
+ * writable XXXXXX path template.
+ * The returned descriptor is close-on-exec.
+ *
+ * Returns a file descriptor or -1 on failure. Sets errno on failure.
+ */
+PALEXPORT intptr_t SystemNative_CreateTemporaryFile(char* pathTemplate);
+
+/**
  * Open or create a shared memory object. Implemented as shim to shm_open(3).
  *
  * Returns file descriptor or -1 on fiailure. Sets errno on failure.

@@ -12,6 +12,47 @@ namespace System.IO.Tests
 {
     public class FileStream_SafeFileHandle : FileSystemTest
     {
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task CreateTemporaryFile_ReadWrite(bool useAsync)
+        {
+            using SafeFileHandle handle = SafeFileHandle.CreateTemporaryFile(useAsync);
+            Assert.False(handle.IsInvalid);
+            Assert.Equal(OperatingSystem.IsWindows() && useAsync, handle.IsAsync);
+            Assert.Equal(FileHandleType.RegularFile, handle.Type);
+            Assert.Equal(0, RandomAccess.GetLength(handle));
+
+            using FileStream stream = new(handle, FileAccess.ReadWrite, bufferSize: 1, isAsync: handle.IsAsync);
+            Assert.True(stream.CanSeek);
+            byte[] expected = new byte[] { 1, 2, 3, 4 };
+            await stream.WriteAsync(expected);
+            Assert.Equal(expected.Length, stream.Length);
+            stream.Position = 0;
+            byte[] actual = new byte[expected.Length];
+            stream.ReadExactly(actual);
+            Assert.Equal(expected, actual);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        [PlatformSpecific(TestPlatforms.Windows)]
+        public void CreateTemporaryFile_DeleteOnClose(bool useAsync)
+        {
+            string path;
+            using (SafeFileHandle handle = SafeFileHandle.CreateTemporaryFile(useAsync))
+            using (FileStream stream = new(handle, FileAccess.ReadWrite, bufferSize: 1, isAsync: useAsync))
+            {
+                path = stream.Name;
+                Assert.True(File.Exists(path));
+                Assert.Equal(FileAttributes.Temporary, File.GetAttributes(handle) & FileAttributes.Temporary);
+                Assert.Throws<IOException>(() => File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            }
+
+            Assert.False(File.Exists(path));
+        }
+
         [Fact]
         public void HandleNotNull()
         {

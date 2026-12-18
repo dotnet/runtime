@@ -17,6 +17,57 @@ namespace System.Diagnostics.Tests
     [SkipOnPlatform(TestPlatforms.Android | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "sh is not available in the mobile platform sandbox")]
     public partial class ProcessHandlesTests : ProcessTestBase
     {
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task CanRedirectInputFromTemporaryFile(bool useAsync, bool writeAsync)
+        {
+            byte[] input = CreateTemporaryFileInput();
+            using SafeFileHandle inputHandle = SafeFileHandle.CreateTemporaryFile(useAsync);
+
+            if (writeAsync)
+            {
+                await RandomAccess.WriteAsync(inputHandle, input, fileOffset: 0);
+            }
+            else
+            {
+                RandomAccess.Write(inputHandle, input, fileOffset: 0);
+            }
+
+            RemoteInvokeOptions options = new();
+            options.StartInfo.StandardInputHandle = inputHandle;
+            options.StartInfo.InheritedHandles = [];
+
+            using RemoteInvokeHandle remoteHandle = RemoteExecutor.Invoke(static () =>
+            {
+                using SafeFileHandle handle = Console.OpenStandardInputHandle();
+                byte[] expected = CreateTemporaryFileInput();
+                byte[] actual = new byte[expected.Length];
+                int totalRead = 0;
+                while (totalRead < actual.Length)
+                {
+                    int bytesRead = RandomAccess.Read(handle, actual.AsSpan(totalRead), totalRead);
+                    Assert.NotEqual(0, bytesRead);
+                    totalRead += bytesRead;
+                }
+
+                Assert.Equal(expected, actual);
+                Assert.Equal(0, RandomAccess.Read(handle, new byte[1], totalRead));
+                return RemoteExecutor.SuccessExitCode;
+            }, options);
+
+            inputHandle.Dispose();
+        }
+
+        private static byte[] CreateTemporaryFileInput()
+        {
+            byte[] input = new byte[128 * 1024];
+            new Random(42).NextBytes(input);
+            return input;
+        }
+
         [Theory]
         [InlineData(true, false)]
         [InlineData(true, true)]

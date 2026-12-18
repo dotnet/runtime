@@ -13,6 +13,27 @@ namespace System.IO.Tests
     [PlatformSpecific(TestPlatforms.AnyUnix)]
     public partial class SafeFileHandle_GetFileType_Unix : FileSystemTest
     {
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void CreateTemporaryFile_IsUnlinked(bool useAsync)
+        {
+            using SafeFileHandle handle = SafeFileHandle.CreateTemporaryFile(useAsync);
+            Assert.Equal(0, Interop.Sys.FStat(handle, out Interop.Sys.FileStatus status));
+            Assert.Equal(0, status.HardLinkCount);
+            Assert.Equal(Interop.Sys.FileTypes.S_IFREG, status.Mode & Interop.Sys.FileTypes.S_IFMT);
+        }
+
+        [Fact]
+        [PlatformSpecific(TestPlatforms.AnyUnix & ~TestPlatforms.Browser & ~TestPlatforms.Wasi)]
+        public void CreateTemporaryFile_IsCloseOnExec()
+        {
+            const int FdCloseOnExec = 1;
+
+            using SafeFileHandle handle = SafeFileHandle.CreateTemporaryFile(useAsync: false);
+            Assert.Equal(FdCloseOnExec, GetFileDescriptorFlags(handle.DangerousGetHandle()));
+        }
+
         [Fact]
         public void GetFileType_Directory()
         {
@@ -141,6 +162,9 @@ namespace System.IO.Tests
                 return RemoteExecutor.SuccessExitCode;
             }).Dispose();
         }
+
+        [LibraryImport("System.Native", EntryPoint = "SystemNative_FcntlGetFD", SetLastError = true)]
+        private static partial int GetFileDescriptorFlags(IntPtr fd);
 
         [LibraryImport("libc", SetLastError = true)]
         private static partial int dup2(int oldFileDescriptor, int newFileDescriptor);

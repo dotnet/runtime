@@ -22,6 +22,38 @@ namespace Microsoft.Win32.SafeHandles
         {
         }
 
+        public static partial SafeFileHandle CreateTemporaryFile(bool useAsync)
+        {
+            using (DisableMediaInsertionPrompt.Create())
+            {
+                string directory = System.IO.Path.GetTempPath();
+                FileOptions options = FileOptions.DeleteOnClose | (useAsync ? FileOptions.Asynchronous : FileOptions.None);
+
+                // Path.GetTempFileName also caps name-collision retries at 100.
+                for (int attempt = 0; ; attempt++)
+                {
+                    string path = System.IO.Path.Join(directory, System.IO.Path.GetRandomFileName());
+                    SafeFileHandle fileHandle;
+                    try
+                    {
+                        fileHandle = CreateFile(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, options,
+                            Interop.Kernel32.FileAttributes.FILE_ATTRIBUTE_TEMPORARY);
+                    }
+                    catch (IOException ex) when (attempt < 100 && Win32Marshal.TryMakeWin32ErrorCodeFromHR(ex.HResult) == Interop.Errors.ERROR_FILE_EXISTS)
+                    {
+                        continue;
+                    }
+
+                    if (useAsync)
+                    {
+                        fileHandle.InitThreadPoolBinding();
+                    }
+
+                    return fileHandle;
+                }
+            }
+        }
+
         public static partial void CreateAnonymousPipe(out SafeFileHandle readHandle, out SafeFileHandle writeHandle, bool asyncRead, bool asyncWrite)
         {
             Interop.Kernel32.SECURITY_ATTRIBUTES securityAttributes = Interop.Kernel32.SECURITY_ATTRIBUTES.Create();
@@ -141,7 +173,7 @@ namespace Microsoft.Win32.SafeHandles
             }
         }
 
-        private static unsafe SafeFileHandle CreateFile(string fullPath, FileMode mode, FileAccess access, FileShare share, FileOptions options)
+        private static unsafe SafeFileHandle CreateFile(string fullPath, FileMode mode, FileAccess access, FileShare share, FileOptions options, int fileAttributes = 0)
         {
             Interop.Kernel32.SECURITY_ATTRIBUTES secAttrs = Interop.Kernel32.SECURITY_ATTRIBUTES.Create((share & FileShare.Inheritable) != 0);
 
@@ -159,7 +191,7 @@ namespace Microsoft.Win32.SafeHandles
                 mode = FileMode.OpenOrCreate;
             }
 
-            int flagsAndAttributes = (int)options;
+            int flagsAndAttributes = (int)options | fileAttributes;
 
             // For mitigating local elevation of privilege attack through named pipes
             // make sure we always call CreateFile with SECURITY_ANONYMOUS so that the

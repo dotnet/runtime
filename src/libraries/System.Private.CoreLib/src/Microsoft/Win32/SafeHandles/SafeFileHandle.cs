@@ -31,6 +31,24 @@ namespace Microsoft.Win32.SafeHandles
         public static partial void CreateAnonymousPipe(out SafeFileHandle readHandle, out SafeFileHandle writeHandle, bool asyncRead = false, bool asyncWrite = false);
 
         /// <summary>
+        /// Creates a temporary file opened for reading and writing that is automatically deleted when no longer in use.
+        /// </summary>
+        /// <param name="useAsync"><see langword="true"/> to enable asynchronous I/O on Windows; otherwise, <see langword="false"/>. The default is <see langword="false"/>. This parameter is ignored on Unix.</param>
+        /// <returns>An owned handle to an empty, seekable temporary file.</returns>
+        /// <remarks>
+        /// <para>
+        /// Dispose the returned handle when it is no longer needed. The operating system automatically deletes the file
+        /// when its last handle is closed; callers do not need to delete it explicitly. The handle is not inheritable by default.
+        /// </para>
+        /// <para>
+        /// Memory-backed storage is used when available, but the file's contents are not guaranteed to remain in memory.
+        /// </para>
+        /// </remarks>
+        /// <exception cref="System.IO.IOException">An I/O error occurred while creating the file.</exception>
+        /// <exception cref="UnauthorizedAccessException">Access to the temporary directory is denied.</exception>
+        public static partial SafeFileHandle CreateTemporaryFile(bool useAsync = false);
+
+        /// <summary>
         /// Creates a <see cref="T:Microsoft.Win32.SafeHandles.SafeFileHandle" /> around a file handle.
         /// </summary>
         /// <param name="preexistingHandle">Handle to wrap</param>
