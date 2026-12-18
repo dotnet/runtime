@@ -6133,29 +6133,33 @@ public:
     FlowGraphDominanceFrontiers* m_domFrontiers = nullptr;
     BlockReachabilitySets* m_reachabilitySets = nullptr;
 
-    // Experiment (JitHandlerEntryDefs): SSA definitions created by fiat at handler entries in
-    // place of handler phis. The states these defs merge come from throw points rather than
-    // edges, so they carry opaque value numbers and have no defining node.
+    // Handler entry definitions include exceptional states and have no scalar
+    // defining tree. Normal finally inputs can support a separate VN proof;
+    // they are not a complete phi and must not be exposed as one.
+    struct HandlerEntryInput
+    {
+        BasicBlock* block;
+        unsigned    ssaNum;
+    };
     struct HandlerEntryDef
     {
-        unsigned lclNum;
-        unsigned ssaNum;
+        unsigned                       lclNum;
+        unsigned                       ssaNum;
+        ArrayStack<HandlerEntryInput>* normalInputs;
     };
     typedef JitHashTable<BasicBlock*, JitPtrKeyFuncs<BasicBlock>, ArrayStack<HandlerEntryDef>*> HandlerEntryDefsMap;
     HandlerEntryDefsMap* m_handlerEntryDefs = nullptr;
 
-    // Mode 3 models finally entries as merges of the callfinally edges plus one
-    // implicit exceptional input. A fold over the edge args extends to the
-    // exceptional states only when the variable has no defs anywhere in the
-    // finally's EH nest. These sets record defined variables per nest, indexed
-    // by the nest's outermost clause.
+    // Variables defined in each lexical EH nest, indexed by its outermost clause.
+    // An unwritten variable can retain the value from normal finally inputs.
+    // Otherwise refinement must also account for the nest's definitions and entry value.
     VARSET_TP* m_ehNestDefVars = nullptr;
 
-    bool bbIsFiatFinallyMerge(BasicBlock* block);
+    bool bbIsFinallyEntry(BasicBlock* block);
     unsigned ehOutermostRegionIndex(unsigned regionIndex);
     bool ehNestHasDef(BasicBlock* handlerBeg, unsigned varIndex);
     bool ehBlockInNest(BasicBlock* block, unsigned rootIndex);
-    bool fiatFinallyValueClosure(BasicBlock* blk, GenTreeLclVar* newSsaDef, const ValueNumPair& v);
+    bool fgValueNumberFinallyEntryMatches(BasicBlock* blk, const HandlerEntryDef& def, const ValueNumPair& v);
 
     // Do we require loops to be in canonical form? The canonical form ensures that:
     // 1. All loops have preheaders (single entry blocks that always enter the loop)
@@ -6700,18 +6704,14 @@ public:
     // mutated.
     void fgMutateAddressExposedLocal(GenTree* tree DEBUGARG(const char* msg));
 
-    // For a GC heap store at curTree, record the new curMemoryVN's and update curTree's MemorySsaMap.
+    // For a GC heap store at curTree, record the new current memory VN.
     // As GcHeap is a subset of ByrefExposed, this will also record the ByrefExposed store.
     void recordGcHeapStore(GenTree* curTree, ValueNum gcHeapVN DEBUGARG(const char* msg));
 
-    // For a store to an address-exposed local at curTree, record the new curMemoryVN and update curTree's MemorySsaMap.
+    // For a store to an address-exposed local at curTree, record the new current memory VN.
     void recordAddressExposedLocalStore(GenTree* curTree, ValueNum memoryVN DEBUGARG(const char* msg));
 
     void fgSetCurrentMemoryVN(MemoryKind memoryKind, ValueNum newMemoryVN);
-
-    // Tree caused an update in the current memory VN.  If "tree" has an associated heap SSA #, record that
-    // value in that SSA #.
-    void fgValueNumberRecordMemorySsa(MemoryKind memoryKind, GenTree* tree);
 
     // The input 'tree' is a leaf node that is a constant
     // Assign the proper value number to the tree
@@ -12939,30 +12939,6 @@ public:
             compRoot->m_fieldSeqStore = new (alloc) FieldSeqStore(alloc);
         }
         return compRoot->m_fieldSeqStore;
-    }
-
-    NodeToUnsignedMap* m_memorySsaMap[MemoryKindCount];
-
-    // In some cases, we want to assign intermediate SSA #'s to memory states, and know what nodes create those memory
-    // states. (We do this for try blocks, where, if the try block doesn't do a call that loses track of the memory
-    // state, all the possible memory states are possible initial states of the corresponding catch block(s).)
-    NodeToUnsignedMap* GetMemorySsaMap(MemoryKind memoryKind)
-    {
-        if (memoryKind == GcHeap && byrefStatesMatchGcHeapStates)
-        {
-            // Use the same map for GCHeap and ByrefExposed when their states match.
-            memoryKind = ByrefExposed;
-        }
-
-        assert(memoryKind < MemoryKindCount);
-        Compiler* compRoot = impInlineRoot();
-        if (compRoot->m_memorySsaMap[memoryKind] == nullptr)
-        {
-            // Create a CompAllocator that labels sub-structure with CMK_MemorySsaMap, and use that for allocation.
-            CompAllocator ialloc(getAllocator(CMK_MemorySsaMap));
-            compRoot->m_memorySsaMap[memoryKind] = new (ialloc) NodeToUnsignedMap(ialloc);
-        }
-        return compRoot->m_memorySsaMap[memoryKind];
     }
 
     // The Refany type is the only struct type whose structure is implicitly assumed by IL.  We need its fields.

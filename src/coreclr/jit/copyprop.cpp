@@ -119,8 +119,8 @@ void Compiler::optBlockCopyPropPopStacks(BasicBlock*          block,
         }
     }
 
-    // Pop the handler entry by-fiat defs pushed for this block.
-    if (m_handlerEntryDefs != nullptr)
+    // Pop the handler entry opaque defs pushed for this block.
+    if ((m_handlerEntryDefs != nullptr) && block->hasHndIndex())
     {
         ArrayStack<HandlerEntryDef>* defs;
         if (m_handlerEntryDefs->Lookup(block, &defs))
@@ -296,8 +296,8 @@ bool Compiler::optCopyProp(BasicBlock*          block,
         // don't have tools to prove it. So we skip this case.
         if (newLclDefVN != lclDefVN)
         {
-            JITDUMP("orig [%06u] copy [%06u] VNs proved equivalent\n", dspTreeID(tree),
-                    dspTreeID(newLclDef.GetDefNode()));
+            JITDUMP("orig [%06u] copy V%02u/%u VNs differ\n", dspTreeID(tree), newLclNum,
+                    lvaGetDesc(newLclNum)->GetSsaNumForSsaDef(newLclSsaDef));
             continue;
         }
 
@@ -499,9 +499,9 @@ bool Compiler::optBlockCopyProp(BasicBlock*          block,
     TreeLifeUpdater<false> treeLifeUpdater(this);
     bool                   madeChanges = false;
 
-    // Handler entry by-fiat defs must shadow outer definitions here just as the handler
+    // Handler entry opaque defs must shadow outer definitions here just as the handler
     // phi defs they replace did, in sync with the SSA renaming process.
-    if (m_handlerEntryDefs != nullptr)
+    if ((m_handlerEntryDefs != nullptr) && block->hasHndIndex())
     {
         ArrayStack<HandlerEntryDef>* defs;
         if (m_handlerEntryDefs->Lookup(block, &defs))

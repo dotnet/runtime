@@ -506,7 +506,7 @@ LclSsaVarDsc* RangeCheck::GetSsaDefStore(GenTreeLclVarCommon* lclUse)
     LclVarDsc*    varDsc = m_compiler->lvaGetDesc(lclNum);
     LclSsaVarDsc* ssaDef = varDsc->GetPerSsaData(ssaNum);
 
-    // RangeCheck does not care about uninitialized variables.
+    // Without a complete scalar defining expression, keep the range unknown.
     if (ssaDef->GetDefNode() == nullptr)
     {
         // Parameters are expected to be defined in fgFirstBB if FIRST_SSA_NUM is set
