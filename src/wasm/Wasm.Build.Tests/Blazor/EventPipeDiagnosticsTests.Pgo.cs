@@ -437,10 +437,14 @@ public partial class EventPipeDiagnosticsTests
         }
 
         (string ordinaryMibcPath, JsonElement[] ordinaryMethods) = CreateMibc(info, tracePath, referenceDir, "ordinary");
+        int ordinaryEventCount = GetConvertedEventCount();
         if (interpretedFallback)
             Assert.DoesNotContain(ordinaryMethods, method =>
                 method.GetProperty("Method").GetString()!.Contains("FallbackLibrary.WasmPgoScenarios.InterpOnly(", StringComparison.Ordinal));
         (string mibcPath, JsonElement[] allMethods) = CreateMibc(info, tracePath, referenceDir, "basic-block", "--include-interpreted-rundown");
+        int rundownEventCount = GetConvertedEventCount();
+        Assert.True(rundownEventCount > ordinaryEventCount,
+            $"Expected the opt-in conversion to retain more events: ordinary={ordinaryEventCount}, opt-in={rundownEventCount}.");
         AssertTypeHistograms(allMethods);
         JsonElement[] methods = allMethods
             .Where(method => method.GetProperty("Method").GetString()!.Contains("BlazorBasicTestApp.WasmPgoScenarios.", StringComparison.Ordinal))
@@ -489,6 +493,12 @@ public partial class EventPipeDiagnosticsTests
         AssertEdgeCounts(deferredFill, 1);
 
         return (mibcPath, ordinaryMibcPath);
+
+        int GetConvertedEventCount()
+        {
+            using var log = new TraceLog(Path.ChangeExtension(tracePath, ".etlx"));
+            return log.EventCount;
+        }
 
         static bool IsMethod(JsonElement method, string name)
             => Regex.IsMatch(method.GetProperty("Method").GetString()!, $@"\.{Regex.Escape(name)}(?:<|\()");

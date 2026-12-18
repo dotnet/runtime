@@ -1189,6 +1189,8 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 }
             }
 
+            bool includeInterpretedRundown = Get(_command.IncludeInterpretedRundown);
+            TraceLogOptions conversionOptions = includeInterpretedRundown ? new TraceLogOptions { KeepAllEvents = true } : null;
             bool convertedWithAllEvents = false;
             string etlFileName = Get(_command.TraceFilePath);
             foreach (string nettraceExtension in new string[] { ".netperf", ".netperf.zip", ".nettrace" })
@@ -1197,26 +1199,25 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 {
                     string etlxFileName = Path.ChangeExtension(etlFileName, ".etlx");
                     PrintMessage($"Creating ETLX file {etlxFileName} from {etlFileName}");
-                    TraceLog.CreateFromEventPipeDataFile(etlFileName, etlxFileName,
-                        new TraceLogOptions { KeepAllEvents = true });
+                    TraceLog.CreateFromEventPipeDataFile(etlFileName, etlxFileName, conversionOptions);
                     etlFileName = etlxFileName;
-                    convertedWithAllEvents = true;
+                    convertedWithAllEvents = includeInterpretedRundown;
                     break;
                 }
             }
 
             string lttngExtension = ".trace.zip";
-            if (!convertedWithAllEvents && etlFileName.EndsWith(lttngExtension, StringComparison.OrdinalIgnoreCase))
+            if (etlFileName.EndsWith(lttngExtension, StringComparison.OrdinalIgnoreCase))
             {
                 string etlxFileName = Path.ChangeExtension(etlFileName, ".etlx");
                 PrintMessage($"Creating ETLX file {etlxFileName} from {etlFileName}");
-                TraceLog.CreateFromLttngTextDataFile(etlFileName, etlxFileName, new TraceLogOptions { KeepAllEvents = true });
+                TraceLog.CreateFromLttngTextDataFile(etlFileName, etlxFileName, conversionOptions);
                 etlFileName = etlxFileName;
-                convertedWithAllEvents = true;
+                convertedWithAllEvents = includeInterpretedRundown;
             }
 
             UnZipIfNecessary(ref etlFileName, _command.BasicProgressMessages ? Console.Out : new StringWriter());
-            if (!convertedWithAllEvents &&
+            if (includeInterpretedRundown &&
                 !etlFileName.EndsWith(".etlx", StringComparison.OrdinalIgnoreCase) &&
                 !File.Exists(Path.ChangeExtension(etlFileName, ".etlx")))
             {
@@ -1309,7 +1310,6 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                     return -5;
                 }
 
-                bool includeInterpretedRundown = Get(_command.IncludeInterpretedRundown);
                 TraceEvent processInformation = p.EventsInProcess.Filter(t => t.EventName == "ProcessInfo").FirstOrDefault();
                 string traceArchitecture = processInformation?.PayloadByName("ArchInformation")?.ToString();
                 if (includeInterpretedRundown &&
