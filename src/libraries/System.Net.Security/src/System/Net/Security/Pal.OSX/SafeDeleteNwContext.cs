@@ -622,7 +622,7 @@ namespace System.Net.Security
                 {
                     fixed (byte* alpnPtr = alpn)
                     {
-                        return Interop.NetworkFramework.Tls.NwConnectionCreate(options.IsServer, GCHandle.ToIntPtr(thisHandle), idnHost, alpnPtr, alpnLength, minProtocol, maxProtocol, serverIdentity?.DangerousGetHandle() ?? IntPtr.Zero, options.IsServer && options.RemoteCertRequired);
+                        return Interop.NetworkFramework.Tls.NwConnectionCreate(options.IsServer, GCHandle.ToIntPtr(thisHandle), idnHost, alpnPtr, alpnLength, minProtocol, maxProtocol, serverIdentity?.DangerousGetHandle() ?? IntPtr.Zero, options.IsServer && options.RemoteCertRequired, options.AllowRenegotiation);
                     }
                 }
             }

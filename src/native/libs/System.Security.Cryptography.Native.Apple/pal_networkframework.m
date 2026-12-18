@@ -278,13 +278,14 @@ static CFStringRef ExtractNetworkFrameworkError(nw_error_t error, PAL_NetworkFra
 // (connectionless semantics mean the inbound has no upstream peer to depend on).
 static nw_parameters_t BuildTlsParameters(int32_t isServer, void* context, const char* targetName, void* serverIdentity,
     const uint8_t* alpnBuffer, int alpnLength, PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol,
-    dispatch_queue_t sessionQueue, int32_t requireClientCert)
+    dispatch_queue_t sessionQueue, int32_t requireClientCert, int32_t allowRenegotiation)
 {
     nw_parameters_t parameters = nw_parameters_create_secure_udp(
         NW_PARAMETERS_DISABLE_PROTOCOL, NW_PARAMETERS_DEFAULT_CONFIGURATION);
 
     nw_protocol_options_t tls_options = nw_tls_create_options();
     sec_protocol_options_t sec_options = nw_tls_copy_sec_protocol_options(tls_options);
+    sec_protocol_options_set_tls_renegotiation_enabled(sec_options, allowRenegotiation != 0);
 
     if (!isServer && targetName != NULL)
     {
@@ -427,13 +428,13 @@ static nw_parameters_t BuildTlsParameters(int32_t isServer, void* context, const
 
 // Forward declaration for server bootstrap.
 static nw_connection_t CreateServerConnection(void* context, void* serverIdentity, const uint8_t* alpnBuffer, int alpnLength, int32_t requireClientCert,
-    PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol);
+    PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol, int32_t allowRenegotiation);
 
-PALEXPORT nw_connection_t AppleCryptoNative_NwConnectionCreate(int32_t isServer, void* context, char* targetName, const uint8_t * alpnBuffer, int alpnLength, PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol, void* serverIdentity, int32_t requireClientCert)
+PALEXPORT nw_connection_t AppleCryptoNative_NwConnectionCreate(int32_t isServer, void* context, char* targetName, const uint8_t * alpnBuffer, int alpnLength, PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol, void* serverIdentity, int32_t requireClientCert, int32_t allowRenegotiation)
 {
     if (isServer != 0)
     {
-        return CreateServerConnection(context, serverIdentity, alpnBuffer, alpnLength, requireClientCert, minTlsProtocol, maxTlsProtocol);
+        return CreateServerConnection(context, serverIdentity, alpnBuffer, alpnLength, requireClientCert, minTlsProtocol, maxTlsProtocol, allowRenegotiation);
     }
 
     // Per-session serial queue targeting the concurrent root. NW serializes all
@@ -442,7 +443,7 @@ PALEXPORT nw_connection_t AppleCryptoNative_NwConnectionCreate(int32_t isServer,
     dispatch_queue_t sessionQueue = dispatch_queue_create_with_target(
         "com.dotnet.networkframework.session", DISPATCH_QUEUE_SERIAL, _tlsQueue);
 
-    nw_parameters_t parameters = BuildTlsParameters(0, context, targetName, NULL, alpnBuffer, alpnLength, minTlsProtocol, maxTlsProtocol, sessionQueue, 0);
+    nw_parameters_t parameters = BuildTlsParameters(0, context, targetName, NULL, alpnBuffer, alpnLength, minTlsProtocol, maxTlsProtocol, sessionQueue, 0, allowRenegotiation);
     if (parameters == NULL)
     {
         LOG_ERROR(context, "Failed to build TLS parameters");
@@ -482,7 +483,7 @@ PALEXPORT nw_connection_t AppleCryptoNative_NwConnectionCreate(int32_t isServer,
 // connection survives independently. Net cost: 1 fd per session (the inbound),
 // vs the 3 fds (listener+TCP-trigger+inbound) we held alive previously.
 static nw_connection_t CreateServerConnection(void* context, void* serverIdentity, const uint8_t* alpnBuffer, int alpnLength, int32_t requireClientCert,
-    PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol)
+    PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol, int32_t allowRenegotiation)
 {
     if (serverIdentity == NULL)
     {
@@ -496,7 +497,7 @@ static nw_connection_t CreateServerConnection(void* context, void* serverIdentit
     dispatch_queue_t sessionQueue = dispatch_queue_create_with_target(
         "com.dotnet.networkframework.session", DISPATCH_QUEUE_SERIAL, _tlsQueue);
 
-    nw_parameters_t listenerParams = BuildTlsParameters(1, context, NULL, serverIdentity, alpnBuffer, alpnLength, minTlsProtocol, maxTlsProtocol, sessionQueue, requireClientCert);
+    nw_parameters_t listenerParams = BuildTlsParameters(1, context, NULL, serverIdentity, alpnBuffer, alpnLength, minTlsProtocol, maxTlsProtocol, sessionQueue, requireClientCert, allowRenegotiation);
     if (listenerParams == NULL)
     {
         LOG_ERROR(context, "Failed to build server TLS parameters");

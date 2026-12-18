@@ -166,11 +166,12 @@ namespace System.Net.Security.Tests
                 {
                     TargetHost = Configuration.Security.TlsRenegotiationServer,
                     ClientCertificates = certBundle,
-                    EnabledSslProtocols = SslProtocols.Tls12,
+                    EnabledSslProtocols = TestConfiguration.RenegotiationClientProtocols,
                     AllowTlsResume = false,
                 });
                 Assert.True(ssl.IsAuthenticated);
                 Assert.True(ssl.IsEncrypted);
+                Assert.Equal(SslProtocols.Tls12, ssl.SslProtocol);
 
                 // Issue request that triggers regotiation from server.
                 byte[] message = "GET /EchoClientCertificate.ashx HTTP/1.1\r\nHost: corefx-net-tls.azurewebsites.net\r\n\r\n"u8.ToArray();
@@ -190,6 +191,46 @@ namespace System.Net.Security.Tests
                 Assert.InRange(bytesRead, 1, message.Length);
                 Assert.Contains("HTTP/1.1 200 OK", Encoding.UTF8.GetString(message));
             }
+        }
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [PlatformSpecific(TestPlatforms.OSX)]
+        [InlineData(false, SslProtocols.Tls12)]
+        [InlineData(true, SslProtocols.Tls12)]
+        [InlineData(true, SslProtocols.Tls13)]
+        public async Task NegotiateClientCertificateAsync_MacOS_ThrowsPlatformNotSupported(bool useNetworkFramework, SslProtocols protocol)
+        {
+            await RemoteExecutor.Invoke(static async (useNetworkFrameworkValue, protocolValue) =>
+            {
+                AppContext.SetSwitch("System.Net.Security.UseNetworkFramework", bool.Parse(useNetworkFrameworkValue));
+                SslProtocols protocol = Enum.Parse<SslProtocols>(protocolValue);
+                (SslStream client, SslStream server) = TestHelper.GetConnectedSslStreams();
+                using (client)
+                using (server)
+                using (X509Certificate2 certificate = Configuration.Certificates.GetServerCertificate())
+                using (CancellationTokenSource cts = new(TestConfiguration.PassingTestTimeout))
+                {
+                    await TestConfiguration.WhenAllOrAnyFailedWithTimeout(
+                        client.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                        {
+                            TargetHost = "localhost",
+                            EnabledSslProtocols = protocol,
+                            RemoteCertificateValidationCallback = TestHelper.AllowAnyServerCertificate,
+                        }, cts.Token),
+                        server.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+                        {
+                            ServerCertificate = certificate,
+                        }, cts.Token));
+                    Assert.Equal(protocol, client.SslProtocol);
+                    Assert.Equal(protocol, server.SslProtocol);
+                    await TestHelper.PingPong(client, server, cts.Token);
+                    Assert.Null(server.RemoteCertificate);
+
+                    await Assert.ThrowsAsync<PlatformNotSupportedException>(
+                        () => server.NegotiateClientCertificateAsync(cts.Token));
+                    await TestHelper.PingPong(client, server, cts.Token);
+                }
+            }, useNetworkFramework.ToString(), protocol.ToString()).DisposeAsync();
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.SupportsTls13))]
