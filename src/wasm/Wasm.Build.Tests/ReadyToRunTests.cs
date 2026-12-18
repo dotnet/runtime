@@ -709,7 +709,7 @@ namespace Wasm.Build.Tests
             const Configuration Config = Configuration.Debug;
             ProjectInfo info = CopyTestAsset(Config, aot: false, TestAsset.BlazorBasicTestApp, "r2r_pgo_direct_publish",
                 extraProperties: """
-                    <EnableDiagnostics>true</EnableDiagnostics>
+                    <WasmNativeFlavor>Development</WasmNativeFlavor>
                     <WasmEnableThreads>false</WasmEnableThreads>
                     <PublishReadyToRun>true</PublishReadyToRun>
                     <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
@@ -743,7 +743,7 @@ namespace Wasm.Build.Tests
         }
 
         [Theory]
-        [InlineData("-p:EnableDiagnostics=false", "PublishReadyToRunPgoInstrumentation requires EnableDiagnostics=true")]
+        [InlineData("-p:WasmNativeFlavor=Development -p:EnableDiagnostics=false", "PublishReadyToRunPgoInstrumentation requires EnableDiagnostics=true")]
         [InlineData("-p:WasmEnableThreads=true", "PublishReadyToRunPgoInstrumentation supports only single-threaded")]
         [TestCategory("no-workload")]
         public void PgoRejectsUnsupportedConfiguration(string extraArgs, string expectedError)

@@ -451,10 +451,11 @@ dotnet publish -c Release
 ```
 
 The publish compiles both application and framework assemblies with instrumentation,
-using a crossgen2 matching the runtime. Publishing rejects threads and disabled
-diagnostics with this property set. Builds and publishes without ReadyToRun ignore the
-property. In composite builds, all original IL bodies are preserved even when
-`--strip-il-bodies` is specified.
+using a crossgen2 matching the runtime. Enable diagnostics with `EnableDiagnostics=true`
+or `WasmNativeFlavor=Development`; an explicit `EnableDiagnostics` takes precedence.
+Publishing rejects threads and disabled diagnostics with this property set. Builds and
+publishes without ReadyToRun ignore the property. In composite builds, all original IL
+bodies are preserved even when `--strip-il-bodies` is specified.
 
 The instrumentation is the same as the instrumentation for dynamic PGO, and the same
 JIT settings can be passed to crossgen2 with `--codegenopt`. The exception is the
