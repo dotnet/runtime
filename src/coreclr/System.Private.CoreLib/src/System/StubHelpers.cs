@@ -868,12 +868,23 @@ namespace System.StubHelpers
             {
                 RuntimeType marshalerType = RuntimeTypeHandle.GetRuntimeType((MethodTable*)pMT);
 
-                MethodInfo? method = marshalerType.GetMethod(
-                    "GetInstance",
-                    Reflection.BindingFlags.Static | Reflection.BindingFlags.Public | Reflection.BindingFlags.NonPublic,
-                    [typeof(string)]);
+                MethodInfo? method = null;
+                for (Type? type = marshalerType; type is not null; type = type.BaseType)
+                {
+                    method = type.GetMethod(
+                        "GetInstance",
+                        Reflection.BindingFlags.Static | Reflection.BindingFlags.Public | Reflection.BindingFlags.NonPublic | Reflection.BindingFlags.DeclaredOnly | Reflection.BindingFlags.ExactBinding,
+                        [typeof(string)]);
 
-                if (method is null || typeof(ICustomMarshaler) != method.ReturnType)
+                    if (method is not null && method.ReturnType == typeof(ICustomMarshaler))
+                    {
+                        break;
+                    }
+
+                    method = null;
+                }
+
+                if (method is null)
                 {
                     throw new ApplicationException(SR.Format(SR.CustomMarshaler_NoGetInstanceMethod, marshalerType.FullName));
                 }

@@ -2849,17 +2849,21 @@ namespace Mono.Linker.Steps
 
         void MarkCustomMarshalerGetInstance(TypeDefinition type, in DependencyInfo reason, MessageOrigin origin)
         {
-            if (!type.HasMethods)
-                return;
-
-            MarkMethodIf(type.Methods,
-                m =>
-                    m.Name == "GetInstance"
-                    && m.IsStatic
-                    && m.GetMetadataParametersCount() == 1
-                    && m.GetParameter((ParameterIndex)0).ParameterType.MetadataType == MetadataType.String,
-                reason,
-                origin);
+            TypeDefinition? currentType = type;
+            do
+            {
+                if (currentType.HasMethods)
+                {
+                    MarkMethodIf(currentType.Methods,
+                        m =>
+                            m.Name == "GetInstance"
+                            && m.IsStatic
+                            && m.GetMetadataParametersCount() == 1
+                            && m.GetParameter((ParameterIndex)0).ParameterType.MetadataType == MetadataType.String,
+                        reason,
+                        origin);
+                }
+            } while ((currentType = Context.TryResolve(currentType.BaseType)) != null);
         }
 
         void MarkICustomMarshalerMethods(TypeDefinition inputType, in DependencyInfo reason, MessageOrigin origin)
