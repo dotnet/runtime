@@ -102,10 +102,10 @@ public partial class EventPipeDiagnosticsTests
         SaveCompilerLog(info, "pgo-instrumented.jit.txt");
         string frameworkDir = GetBlazorBinFrameworkDir(config, forPublish: true);
         AssetsData producerAssets = (AssetsData)_provider.GetBootJson(_provider.GetBootConfigPath(frameworkDir)).resources;
-        WebcilAsset? producerAssembly = GetPublishedModuleAssets(producerAssets).FirstOrDefault();
-        Assert.True(producerAssembly is not null, $"No boot-listed managed modules in {frameworkDir}.");
+        WebcilAsset? producerAsset = GetPublishedModuleAssets(producerAssets).FirstOrDefault();
+        Assert.True(producerAsset is not null, $"No boot-listed managed modules in {frameworkDir}.");
         string unlistedArtifact = Path.Combine(frameworkDir, "unlisted-compiler-artifact.wasm");
-        File.Copy(Path.Combine(frameworkDir, producerAssembly.name), unlistedArtifact);
+        File.Copy(Path.Combine(frameworkDir, producerAsset.name), unlistedArtifact);
         Dictionary<string, Guid> producerMvids;
         try
         {
@@ -333,7 +333,18 @@ public partial class EventPipeDiagnosticsTests
         AssetsData assets = (AssetsData)_provider.GetBootJson(_provider.GetBootConfigPath(frameworkDir)).resources;
         foreach (WebcilAsset asset in GetPublishedModuleAssets(assets))
         {
-            using var stream = File.OpenRead(Path.Combine(frameworkDir, asset.name));
+            string path = Path.Combine(frameworkDir, asset.name);
+            if (asset.isBundle == true)
+            {
+                var bundle = new WebcilBundleReader(path);
+                foreach ((string fileName, Guid mvid) in bundle.AssemblyMvids)
+                {
+                    modules.Add(Path.GetFileNameWithoutExtension(fileName), mvid);
+                }
+                continue;
+            }
+
+            using var stream = File.OpenRead(path);
             using var reader = new WebcilReader(stream);
             MetadataReader metadata = reader.GetMetadataReader();
             modules.Add(metadata.GetString(metadata.GetAssemblyDefinition().Name),

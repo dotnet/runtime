@@ -247,6 +247,8 @@ category conventions above.
 producer/consumer publish pair per composite mode across sparse-edge counts,
 integer value histograms, type and delegate profiles, and profile-guided
 optimizations. Both rows use Release IL for the backedge and inline assertions.
+The roundtrip matches profiling references by MVID from boot-listed assemblies,
+including the component bundle in the composite row.
 The non-composite row also collects CPU samples in the existing producer and
 consumer browser sessions. The standalone ReadyToRun CPU-sampling test covers
 both Debug and Release publishes. The roundtrip's Crossgen2 invocation stays
