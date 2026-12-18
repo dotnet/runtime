@@ -2359,6 +2359,34 @@ public class WasmArgumentLayoutTests
         return symbols;
     }
 
+    private static string[] ReadWasmDataSegmentNames(byte[] linkingSection)
+    {
+        using var linking = new BinaryReader(new MemoryStream(linkingSection));
+        Assert.Equal(2, linking.Read7BitEncodedInt());
+        while (linking.BaseStream.Position < linking.BaseStream.Length)
+        {
+            var subsection = (WasmLinkingSubsection)linking.ReadByte();
+            int size = linking.Read7BitEncodedInt();
+            if (subsection != WasmLinkingSubsection.SegmentInfo)
+            {
+                linking.BaseStream.Seek(size, SeekOrigin.Current);
+                continue;
+            }
+
+            string[] names = new string[linking.Read7BitEncodedInt()];
+            for (int i = 0; i < names.Length; i++)
+            {
+                names[i] = ReadWasmName(linking);
+                linking.Read7BitEncodedInt(); // alignment
+                linking.Read7BitEncodedInt(); // flags
+            }
+
+            return names;
+        }
+
+        throw new InvalidDataException("Missing linking segment info subsection.");
+    }
+
     // Returns each data segment's contents and the position of those contents within the data section, which is
     // what data relocation offsets are relative to.
     private static List<(int Start, byte[] Bytes)> ReadWasmDataSegments(byte[] dataSection)
@@ -2726,6 +2754,7 @@ public class WasmArgumentLayoutTests
             {
                 Assert.Equal(capacity, objectSymbols.DefinedData["g_wasi_r2r_image"]);
                 WasmLinkingSymbol buffer = Symbol("g_wasi_r2r_image");
+                Assert.Equal(".bss", ReadWasmDataSegmentNames(sections["linking"])[buffer.Segment]);
                 Assert.Equal(new byte[capacity], DataAt(buffer).Slice(0, capacity).ToArray());
                 using var body = new BinaryReader(new MemoryStream(objectSymbols.FunctionBodies["wasi_r2r_image_cap"]));
                 Assert.Equal(0, body.Read7BitEncodedInt()); // No locals.

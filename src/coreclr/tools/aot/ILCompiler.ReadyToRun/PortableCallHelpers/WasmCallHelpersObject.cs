@@ -515,14 +515,12 @@ namespace ILCompiler.PortableCallHelpers
         {
             private const string SymbolName = "g_wasi_r2r_image";
             private const int ImageAlignment = 128;
-            // wasm-ld reserves the memory without keeping the zero bytes in the linked module.
-            private static readonly ObjectNodeSection s_section = new(".bss." + SymbolName, SectionType.Uninitialized);
 
             public override bool IsShareable => false;
             public override bool StaticDependenciesAreComputed => true;
             public override int ClassCode => 1528410287;
             public int Offset => 0;
-            public override ObjectNodeSection GetSection(NodeFactory factory) => s_section;
+            public override ObjectNodeSection GetSection(NodeFactory factory) => ObjectNodeSection.BssSection;
             protected override string GetName(NodeFactory factory) => SymbolName;
             public void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb) => sb.Append(SymbolName);
             public override int CompareToImpl(ISortableNode other, CompilerComparer comparer) => 0;
