@@ -4,7 +4,12 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Threading;
+
+// We need to target netstandard2.0, so keep using ref for MemoryMarshal.Write
+// CS9191: The 'ref' modifier for argument 2 corresponding to 'in' parameter is equivalent to 'in'. Consider using 'in' instead.
+#pragma warning disable CS9191
 
 namespace System.Text.Json
 {
@@ -81,6 +86,9 @@ namespace System.Text.Json
         //   * 28 bits for the number of rows until the next value (never 0)
         private struct MetadataDb : IDisposable
         {
+            private const int SizeOrLengthOffset = 4;
+            private const int NumberOfRowsOffset = 8;
+
             internal int Length { get; private set; }
             private byte[] _data;
 
@@ -219,7 +227,11 @@ namespace System.Text.Json
                 }
 
                 DbRow row = new DbRow(tokenType, startLocation, length);
-                row.Write(_data.AsSpan(Length));
+                // SAFETY: DbRow is a blittable struct of three ints with no references or padding; MemoryMarshal.Write bounds-checks the span.
+                unsafe
+                {
+                    MemoryMarshal.Write(_data.AsSpan(Length), ref row);
+                }
                 Length += DbRow.Size;
             }
 
@@ -261,7 +273,7 @@ namespace System.Text.Json
             {
                 AssertValidIndex(index);
                 Debug.Assert(length >= 0);
-                BinaryPrimitives.WriteInt32LittleEndian(_data.AsSpan(index + DbRow.SizeOrLengthOffset), length);
+                BinaryPrimitives.WriteInt32LittleEndian(_data.AsSpan(index + SizeOrLengthOffset), length);
             }
 
             internal void SetNumberOfRows(int index, int numberOfRows)
@@ -269,7 +281,7 @@ namespace System.Text.Json
                 AssertValidIndex(index);
                 Debug.Assert(numberOfRows is >= 1 and <= 0x0FFFFFFF);
 
-                Span<byte> dataPos = _data.AsSpan(index + DbRow.NumberOfRowsOffset);
+                Span<byte> dataPos = _data.AsSpan(index + NumberOfRowsOffset);
                 int current = BinaryPrimitives.ReadInt32LittleEndian(dataPos);
 
                 // Persist the most significant nybble
@@ -282,7 +294,7 @@ namespace System.Text.Json
                 AssertValidIndex(index);
 
                 // The HasComplexChildren bit is the most significant bit of "SizeOrLength"
-                Span<byte> dataPos = _data.AsSpan(index + DbRow.SizeOrLengthOffset);
+                Span<byte> dataPos = _data.AsSpan(index + SizeOrLengthOffset);
                 int current = BinaryPrimitives.ReadInt32LittleEndian(dataPos);
 
                 int value = current | unchecked((int)0x80000000);
@@ -301,7 +313,12 @@ namespace System.Text.Json
 
                 for (int i = Length - DbRow.Size; i >= 0; i -= DbRow.Size)
                 {
-                    DbRow row = DbRow.Read(data.Slice(i));
+                    DbRow row;
+                    // SAFETY: DbRow is a blittable struct of three ints with no references or padding; MemoryMarshal.Read bounds-checks the span.
+                    unsafe
+                    {
+                        row = MemoryMarshal.Read<DbRow>(data.Slice(i));
+                    }
 
                     if (row.IsUnknownSize && row.TokenType == lookupType)
                     {
@@ -317,13 +334,17 @@ namespace System.Text.Json
             internal DbRow Get(int index)
             {
                 AssertValidIndex(index);
-                return DbRow.Read(_data.AsSpan(index));
+                // SAFETY: DbRow is a blittable struct of three ints with no references or padding; MemoryMarshal.Read bounds-checks the span.
+                unsafe
+                {
+                    return MemoryMarshal.Read<DbRow>(_data.AsSpan(index));
+                }
             }
 
             internal JsonTokenType GetJsonTokenType(int index)
             {
                 AssertValidIndex(index);
-                uint union = BinaryPrimitives.ReadUInt32LittleEndian(_data.AsSpan(index + DbRow.NumberOfRowsOffset));
+                uint union = BinaryPrimitives.ReadUInt32LittleEndian(_data.AsSpan(index + NumberOfRowsOffset));
 
                 return (JsonTokenType)(union >> 28);
             }
@@ -366,21 +387,23 @@ namespace System.Text.Json
                 byte[] newDatabase = new byte[length];
                 _data.AsSpan(startIndex, length).CopyTo(newDatabase);
 
-                Span<byte> newDbSpan = newDatabase.AsSpan();
-                int locationOffset = BinaryPrimitives.ReadInt32LittleEndian(newDbSpan);
-
-                // Need to nudge one forward to account for the hidden quote on the string.
-                if (start.TokenType == JsonTokenType.String)
+                // SAFETY: newDatabase is a freshly allocated, int-aligned byte[] of DbRow-multiple length; int has no invalid bit patterns.
+                unsafe
                 {
-                    locationOffset--;
-                }
+                    Span<int> newDbInts = MemoryMarshal.Cast<byte, int>(newDatabase.AsSpan());
+                    int locationOffset = newDbInts[0];
 
-                for (int i = length - DbRow.Size; i >= 0; i -= DbRow.Size)
-                {
-                    Span<byte> rowSpan = newDbSpan.Slice(i);
-                    int location = BinaryPrimitives.ReadInt32LittleEndian(rowSpan);
-                    Debug.Assert(location >= locationOffset);
-                    BinaryPrimitives.WriteInt32LittleEndian(rowSpan, location - locationOffset);
+                    // Need to nudge one forward to account for the hidden quote on the string.
+                    if (start.TokenType == JsonTokenType.String)
+                    {
+                        locationOffset--;
+                    }
+
+                    for (int i = (length - DbRow.Size) / sizeof(int); i >= 0; i -= DbRow.Size / sizeof(int))
+                    {
+                        Debug.Assert(newDbInts[i] >= locationOffset);
+                        newDbInts[i] -= locationOffset;
+                    }
                 }
 
                 return new MetadataDb(newDatabase);
