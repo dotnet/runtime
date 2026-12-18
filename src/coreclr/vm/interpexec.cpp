@@ -973,14 +973,6 @@ NOINLINE static void InterpTryActivateDelayedR2RCode(InterpreterFrame* pInterpre
 #define NULL_CHECK(o) do { if ((o) == NULL) { INTERP_THROW(kNullReferenceException); } } while (0)
 #define INTERP_THROW(exType) InterpThrow(pFrame, ip, exType)
 
-#if defined(__GNUC__) || defined(__clang__)
-#define INTERP_LIKELY(x) __builtin_expect(!!(x), 1)
-#define INTERP_UNLIKELY(x) __builtin_expect(!!(x), 0)
-#else
-#define INTERP_LIKELY(x) (x)
-#define INTERP_UNLIKELY(x) (x)
-#endif
-
 // When enabled, each opcode dispatches directly to the next one via an indirect goto,
 // avoiding the overhead of the central switch dispatch.
 #if !defined(TARGET_WINDOWS) && !defined(TARGET_WASMARCH) && !defined(DEBUG)
@@ -1629,7 +1621,8 @@ MAIN_LOOP:
     {
         INSTALL_MANAGED_EXCEPTION_DISPATCHER;
         INSTALL_UNWIND_AND_CONTINUE_HANDLER;
-        while (true)
+        // Opcode dispatch. Control never reaches the end of this block: every handler ends with
+        // INTOP_NEXT/INTOP_DISPATCH, which jump straight to the next handler, or leaves via goto, return or throw.
         {
 #if USE_COMPUTED_GOTO
             INTOP_NEXT;
@@ -3767,11 +3760,11 @@ CALL_INTERP_METHOD:
                     pFrame->ip = ip;
 
                     InterpByteCodeStart* targetIp;
-                    if (INTERP_UNLIKELY(!targetMethod->IsInterpreterCodeInitialized(targetIp)))
+                    if (UNLIKELY(!targetMethod->IsInterpreterCodeInitialized(targetIp)))
                     {
                         targetIp = PrepareInterpreterCode(targetMethod, pFrame, pInterpreterFrame, ip);
                     }
-                    if (INTERP_UNLIKELY(targetIp == NULL))
+                    if (UNLIKELY(targetIp == NULL))
                     {
                         // If we didn't get the interpreter code pointer setup, then this is a method we need to invoke as a compiled method.
                         // Interpreter-FIXME: Implement tailcall via helpers, see https://github.com/dotnet/runtime/blob/main/docs/design/features/tailcalls-with-helpers.md
@@ -3780,7 +3773,7 @@ CALL_INTERP_METHOD:
                         INTOP_NEXT;
                     }
 
-                    if (INTERP_UNLIKELY(frameNeedsTailcallUpdate))
+                    if (UNLIKELY(frameNeedsTailcallUpdate))
                     {
 #if defined(TARGET_BROWSER) && defined(PERFTRACING_DISABLE_THREADS)
                         BrowserProfiler_OnMethodLeave(pMethod->methodHnd);
@@ -3794,7 +3787,7 @@ CALL_INTERP_METHOD:
                         // Allocate child frame.
                         {
                             InterpMethodContextFrame *pChildFrame = pFrame->pNext;
-                            if (INTERP_UNLIKELY(!pChildFrame))
+                            if (UNLIKELY(!pChildFrame))
                             {
                                 pChildFrame = (InterpMethodContextFrame*)alloca(sizeof(InterpMethodContextFrame));
                                 // We make sure that a new frame can't be seen with invalid ip/next when a stack
@@ -3816,7 +3809,7 @@ CALL_INTERP_METHOD:
                     stack = pFrame->pStack;
                     ip = pFrame->startIp->GetByteCodes();
 
-                    if (INTERP_UNLIKELY(stack + pMethod->allocaSize > pThreadContext->pStackEnd))
+                    if (UNLIKELY(stack + pMethod->allocaSize > pThreadContext->pStackEnd))
                     {
                         pFrame->ip = ip;
                         HandleInterpreterStackOverflow(pInterpreterFrame);
@@ -5047,7 +5040,7 @@ do                                                                      \
                 // A return to a parent interpreter frame stays in the dispatch loop, like a call does, instead of leaving
                 // the try and re-installing the exception handlers via MAIN_LOOP.
 EXIT_FRAME_IN_LOOP:
-                if (INTERP_LIKELY(pFrame->pParent && pFrame->pParent->ip))
+                if (LIKELY(pFrame->pParent && pFrame->pParent->ip))
                 {
                     pFrame->ip = NULL;
                     pFrame = pFrame->pParent;
@@ -5078,6 +5071,7 @@ EXIT_FRAME_IN_LOOP:
             }
 #endif // !USE_COMPUTED_GOTO
         }
+        UNREACHABLE();
         UNINSTALL_UNWIND_AND_CONTINUE_HANDLER;
         UNINSTALL_MANAGED_EXCEPTION_DISPATCHER;
     }
