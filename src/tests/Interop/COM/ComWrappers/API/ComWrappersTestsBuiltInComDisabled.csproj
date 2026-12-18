@@ -3,7 +3,9 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Uses custom runtime host configuration option -->
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
-    <CLRTestTargetUnsupported Condition="'$(TargetOS)' == 'browser'">true</CLRTestTargetUnsupported>
+    <CLRTestTargetUnsupported Condition="'$(TargetsWasmArch)' == 'true'">true</CLRTestTargetUnsupported>
+    <!-- MockReferenceTrackerRuntime throws C++ exceptions -->
+    <WasmNativeTestUsesCxxExceptions>true</WasmNativeTestUsesCxxExceptions>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
@@ -13,7 +15,7 @@
     <ProjectReference Include="$(TestLibraryProjectPath)" />
   </ItemGroup>
   <ItemGroup>
-    <CMakeProjectReference Include="../MockReferenceTrackerRuntime/CMakeLists.txt" />
+    <NativeProjectReference Include="../MockReferenceTrackerRuntime/CMakeLists.txt" />
   </ItemGroup>
   <ItemGroup>
     <RuntimeHostConfigurationOption Include="System.Runtime.InteropServices.BuiltInComInterop.IsSupported" Value="false" />

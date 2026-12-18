@@ -33,26 +33,4 @@ LEAF_ENTRY RhpPInvoke, _TEXT
         ret
 LEAF_END RhpPInvoke, _TEXT
 
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;
-;; RhpPInvokeReturn
-;;
-;; IN:  RCX: address of pinvoke frame
-;;
-;; TRASHES: RCX, RDX, R8, R9, R10, R11
-;;
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-LEAF_ENTRY RhpPInvokeReturn, _TEXT
-        mov         rdx, [rcx + OFFSETOF__PInvokeTransitionFrame__m_pThread]
-        mov         qword ptr [rdx + OFFSETOF__Thread__m_pTransitionFrame], 0
-        cmp         [RhpTrapThreads], TrapThreadsFlags_None
-        jne         @F                  ; forward branch - predicted not taken
-        ret
-@@:
-        ; passing transition frame pointer in rcx
-        jmp         RhpWaitForGC2
-LEAF_END RhpPInvokeReturn, _TEXT
-
-
 END

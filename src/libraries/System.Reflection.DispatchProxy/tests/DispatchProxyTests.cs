@@ -657,7 +657,6 @@ namespace DispatchProxyTests
         [InlineData(true, false)]
         [InlineData(false, true)]
         [InlineData(false, false)]
-        [SkipOnMono("Mono's AssemblyBuilder writes each custom modifier array in the order given.")]
         public static void Invoke_Method_With_Two_Custom_Modifiers_Of_One_Kind_Invokes_Correct_Method(bool isOptional, bool onReturn)
         {
             // System.Reflection.Emit generates the method so that two required or two optional custom modifiers sit on its return type or parameter.
@@ -683,7 +682,6 @@ namespace DispatchProxyTests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        [SkipOnMono("Mono's AssemblyBuilder writes each custom modifier array in the order given.")]
         public static void Invoke_Method_With_Custom_Modifiers_On_Return_And_Parameters_Invokes_Correct_Method(bool useGenericCreate)
         {
             // System.Reflection.Emit generates the method so that required and optional custom modifiers sit on its return type and its second parameter, and none on its first.
@@ -707,7 +705,6 @@ namespace DispatchProxyTests
         }
 
         [Fact]
-        [SkipOnMono("Mono's AssemblyBuilder writes each custom modifier array in the order given.")]
         public static void Invoke_Method_With_Custom_Modifiers_From_PersistedAssemblyBuilder_Invokes_Correct_Method()
         {
             // PersistedAssemblyBuilder writes the interface, so the proxy's signature must match one the runtime's AssemblyBuilder didn't write.
@@ -1022,7 +1019,6 @@ namespace DispatchProxyTests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        [SkipOnMono("Mono reads a dynamic assembly's IgnoresAccessChecksTo attributes only once")]
         public static unsafe void Invoke_Pointer_Parameter_Receives_Pointer(bool useGenericCreate)
         {
             int value = 42;
@@ -1057,7 +1053,6 @@ namespace DispatchProxyTests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        [SkipOnMono("Mono reads a dynamic assembly's IgnoresAccessChecksTo attributes only once")]
         public static unsafe void Invoke_Pointer_Return_Accepts_Pointer_IntPtr_And_Null(bool useGenericCreate)
         {
             int value = 42;
@@ -1101,7 +1096,6 @@ namespace DispatchProxyTests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        [SkipOnMono("Mono reads a dynamic assembly's IgnoresAccessChecksTo attributes only once")]
         public static unsafe void Invoke_Ref_Out_Pointer_Parameter(bool useGenericCreate)
         {
             int* values = stackalloc int[3];
@@ -1159,7 +1153,6 @@ namespace DispatchProxyTests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        [SkipOnMono("Mono reads a dynamic assembly's IgnoresAccessChecksTo attributes only once")]
         public static unsafe void Invoke_Pointer_Method_Forwarded_To_MethodInfo_Invoke(bool useGenericCreate)
         {
             int* ints = stackalloc int[2];
@@ -1178,7 +1171,6 @@ namespace DispatchProxyTests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        [SkipOnMono("Mono reads a dynamic assembly's IgnoresAccessChecksTo attributes only once")]
         public static unsafe void Invoke_Void_Pointer_Double_Pointer_And_In_Pointer(bool useGenericCreate)
         {
             int value = 42;
@@ -1228,7 +1220,6 @@ namespace DispatchProxyTests
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
         [InlineData(false)]
         [InlineData(true)]
-        [SkipOnMono("Mono reads a dynamic assembly's IgnoresAccessChecksTo attributes only once")]
         public static void Invoke_Pointer_Parameter_In_Another_AssemblyLoadContext(bool useGenericCreate)
         {
             EchoPointerThroughProxy(useGenericCreate);
@@ -1295,10 +1286,94 @@ namespace DispatchProxyTests
             Assert.Equal((nint)(&value), (nint)p);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static void Invoke_RefReadOnly_Return_Method(bool useGenericCreate)
+        {
+            TestType_IRefReadOnlyReturnService proxy = CreateHelper<TestType_IRefReadOnlyReturnService, TestDispatchProxy>(useGenericCreate);
+            object returnValue = null;
+            bool echoArgument = true;
+            MethodInfo invokedMethod = null;
+            ((TestDispatchProxy)proxy).CallOnInvoke = (method, args) =>
+            {
+                invokedMethod = method;
+                return method.IsGenericMethod && echoArgument ? args[0] : returnValue;
+            };
+
+            returnValue = 42;
+            ref readonly int intRef = ref proxy.GetInt();
+            Assert.Equal(nameof(TestType_IRefReadOnlyReturnService.GetInt), invokedMethod.Name);
+            Assert.Equal(42, intRef);
+
+            returnValue = 43;
+            Assert.Equal(43, proxy.GetInt());
+            Assert.Equal(42, intRef);
+
+            Assert.Equal(43, proxy.ReadOnlyProperty);
+            Assert.Equal("get_" + nameof(TestType_IRefReadOnlyReturnService.ReadOnlyProperty), invokedMethod.Name);
+
+            Assert.Equal(43, proxy.GetNullableInt());
+            returnValue = null;
+            Assert.Null(proxy.GetNullableInt());
+
+            Guid guid = new Guid("0f8fad5b-d9cb-469f-a165-70867728950e");
+            returnValue = guid;
+            Assert.Equal(guid, proxy.GetGuid());
+
+            returnValue = "Hello";
+            Assert.Equal("Hello", proxy.GetString());
+            returnValue = null;
+            Assert.Null(proxy.GetString());
+
+            Assert.Equal("Hello", proxy.Echo("Hello"));
+            Assert.Equal(42, proxy.Echo(42));
+            Assert.Equal(DayOfWeek.Monday, proxy.Echo(DayOfWeek.Monday));
+
+            returnValue = "Hello";
+            Assert.Throws<InvalidCastException>(() => proxy.GetInt());
+            returnValue = 42;
+            Assert.Throws<InvalidCastException>(() => proxy.GetString());
+            returnValue = null;
+            Assert.Throws<NullReferenceException>(() => proxy.GetInt());
+
+            echoArgument = false;
+            returnValue = "Hello";
+            Assert.Throws<InvalidCastException>(() => proxy.Echo(42));
+            returnValue = 42;
+            Assert.Throws<InvalidCastException>(() => proxy.Echo("Hello"));
+            returnValue = null;
+            Assert.Throws<NullReferenceException>(() => proxy.Echo(42));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static void Invoke_Ref_Return_Method(bool useGenericCreate)
+        {
+            TestType_IRefReturnService proxy = CreateHelper<TestType_IRefReturnService, TestDispatchProxy>(useGenericCreate);
+            MethodInfo invokedMethod = null;
+            object returnValue = 42;
+            ((TestDispatchProxy)proxy).CallOnInvoke = (method, args) =>
+            {
+                invokedMethod = method;
+                return returnValue;
+            };
+
+            ref int intRef = ref proxy.GetInt();
+            Assert.Equal(nameof(TestType_IRefReturnService.GetInt), invokedMethod.Name);
+            Assert.Equal(42, intRef);
+
+            intRef = 5;
+            Assert.Equal(42, (int)returnValue);
+            ref int secondRef = ref proxy.GetInt();
+            Assert.Equal(42, secondRef);
+            Assert.Equal(5, intRef);
+        }
+
         private static TestType_IHelloService CreateTestHelloProxy(bool useGenericCreate) =>
             CreateHelper<TestType_IHelloService, TestDispatchProxy>(useGenericCreate);
 
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/62503", TestRuntimes.Mono)]
         [Theory]
         [InlineData(false)]
         [InlineData(true)]

@@ -21,14 +21,19 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetSpaceInfoForMountPoint", SetLastError = true)]
-        internal static partial int GetSpaceInfoForMountPoint([MarshalAs(UnmanagedType.LPUTF8Str)] string name, out MountPointInformation mpi);
+        internal static unsafe partial int GetSpaceInfoForMountPoint([MarshalAs(UnmanagedType.LPUTF8Str)] string name, out MountPointInformation mpi);
 
-        internal static unsafe Error GetFileSystemTypeNameForMountPoint(string name, out string format)
+        internal static Error GetFileSystemTypeNameForMountPoint(string name, out string format)
         {
             if (OperatingSystem.IsLinux()  || OperatingSystem.IsAndroid())
             {
                 // Canonicalize and resolve symbolic links.
-                string? path = Sys.RealPath(name);
+                string? path;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    path = Sys.RealPath(name);
+                }
                 if (path is null)
                 {
                     format = "";
@@ -46,7 +51,12 @@ internal static partial class Interop
 
             long formatType;
             byte* formatBuffer = stackalloc byte[MountPointFormatBufferSizeInBytes];    // format names should be small
-            int result = GetFileSystemTypeNameForMountPoint(name, formatBuffer, MountPointFormatBufferSizeInBytes, &formatType);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = GetFileSystemTypeNameForMountPoint(name, formatBuffer, MountPointFormatBufferSizeInBytes, &formatType);
+            }
             if (result == 0)
             {
                 format = formatType == -1 ? Utf8StringMarshaller.ConvertToManaged(formatBuffer)! : "";

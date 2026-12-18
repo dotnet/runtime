@@ -190,7 +190,7 @@ void RhEnableFinalization()
 static int32_t g_fullGcCountSeenByFinalization;
 
 // Indicate that the current round of finalizations is complete.
-EXTERN_C void QCALLTYPE RhpSignalFinalizationComplete(uint32_t fcount, int32_t observedFullGcCount)
+EXTERN_C void QCALLTYPE GC_SignalFinalizationComplete(uint32_t fcount, int32_t observedFullGcCount)
 {
     FireEtwGCFinalizersEnd_V1(fcount, GetClrInstanceId());
 
@@ -206,7 +206,7 @@ EXTERN_C void QCALLTYPE RhpSignalFinalizationComplete(uint32_t fcount, int32_t o
 #endif // FEATURE_MULTITHREADING
 }
 
-EXTERN_C void QCALLTYPE RhWaitForPendingFinalizers(UInt32_BOOL allowReentrantWait)
+EXTERN_C void QCALLTYPE GC_WaitForPendingFinalizers(UInt32_BOOL allowReentrantWait)
 {
     // This must be called via p/invoke rather than RuntimeImport since it blocks and could starve the GC if
     // called in cooperative mode.
@@ -260,7 +260,7 @@ EXTERN_C void QCALLTYPE RhWaitForPendingFinalizers(UInt32_BOOL allowReentrantWai
 
 // Block the current thread until at least one object needs to be finalized (returns true) or memory is low
 // (returns false and the finalizer thread should initiate a garbage collection).
-EXTERN_C UInt32_BOOL QCALLTYPE RhpWaitForFinalizerRequest()
+EXTERN_C UInt32_BOOL QCALLTYPE GC_WaitForFinalizerRequest()
 {
     IGCHeap * pHeap = GCHeapUtilities::GetGCHeap();
 
@@ -342,7 +342,7 @@ EXTERN_C UInt32_BOOL QCALLTYPE RhpWaitForFinalizerRequest()
 //
 
 // Fetch next object which needs finalization or return null if we've reached the end of the list.
-FCIMPL0(OBJECTREF, RhpGetNextFinalizableObject)
+FCIMPL0(OBJECTREF, GC_GetNextFinalizableObject)
 {
     while (true)
     {
@@ -366,7 +366,7 @@ FCIMPL0(OBJECTREF, RhpGetNextFinalizableObject)
 }
 FCIMPLEND
 
-FCIMPL0(FC_BOOL_RET, RhpCurrentThreadIsFinalizerThread)
+FCIMPL0(FC_BOOL_RET, Thread_CurrentThreadIsFinalizerThread)
 {
     FC_RETURN_BOOL(ThreadStore::GetCurrentThread() == g_pFinalizerThread);
 }

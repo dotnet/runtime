@@ -4,11 +4,11 @@
 import type { JSMarshalerArguments, GCHandle, MarshalerToCs, MarshalerToJs, CSFnHandle } from "./types";
 
 import { dotnetAssert, dotnetBrowserUtilsExports, dotnetInteropJSExports, Module } from "./cross-module";
-import { allocStackFrame, getArg, isArgsException, setArgType, setGcHandle } from "./marshal";
-import { marshalExceptionToCs, marshalStringToCs } from "./marshal-to-cs";
+import { allocStackFrame, getArg, isArgsException, setArgKind, setGcHandle } from "./marshal";
+import { marshalStringToCs, marshalThrownToCs } from "./marshal-to-cs";
 import { beginMarshalTaskToJs, endMarshalTaskToJs, marshalExceptionToJs, marshalInt32ToJs, marshalStringToJs, releaseEagerTaskHolder } from "./marshal-to-js";
 import { assertJsInterop, assertRuntimeRunning, isRuntimeRunning } from "./utils";
-import { MarshalerType } from "./types";
+import { MarshalerKind } from "./types";
 
 export function getManagedStackTrace(exceptionGCHandle: GCHandle): string {
     assertRuntimeRunning();
@@ -18,7 +18,7 @@ export function getManagedStackTrace(exceptionGCHandle: GCHandle): string {
         const args = allocStackFrame(size);
 
         const arg1 = getArg(args, 2);
-        setArgType(arg1, MarshalerType.Exception);
+        setArgKind(arg1, MarshalerKind.Exception);
         setGcHandle(arg1, exceptionGCHandle);
 
         dotnetInteropJSExports.SystemInteropJS_GetManagedStackTrace(args);
@@ -44,7 +44,7 @@ export function releaseJsOwnedObjectByGcHandle(gcHandle: GCHandle) {
         const size = 3;
         const args = allocStackFrame(size);
         const arg1 = getArg(args, 2);
-        setArgType(arg1, MarshalerType.Object);
+        setArgKind(arg1, MarshalerKind.Object);
         setGcHandle(arg1, gcHandle);
         // this must stay synchronous for freeGcvHandle sake, to not use-after-free
         // also on JSWebWorker, because the message could arrive after the worker is terminated and the GCHandle of JSProxyContext is already freed
@@ -69,7 +69,7 @@ export function callDelegate(callbackGcHandle: GCHandle, arg1Js: any, arg2Js: an
         const args = allocStackFrame(size);
 
         const arg1 = getArg(args, 2);
-        setArgType(arg1, MarshalerType.Object);
+        setArgKind(arg1, MarshalerKind.Object);
         setGcHandle(arg1, callbackGcHandle);
         // payload arg numbers are shifted by one, the real first is a gcHandle of the callback
 
@@ -110,28 +110,29 @@ export function callDelegate(callbackGcHandle: GCHandle, arg1Js: any, arg2Js: an
     }
 }
 
-export function completeTask(holderGcHandle: GCHandle, error?: any, data?: any, resConverter?: MarshalerToCs) {
+export function completeTask(holderGcHandle: GCHandle, isRejected: boolean, payload: any, resConverter?: MarshalerToCs) {
     assertRuntimeRunning();
     const sp = Module.stackSave();
     try {
         const size = 5;
         const args = allocStackFrame(size);
         const arg1 = getArg(args, 2);
-        setArgType(arg1, MarshalerType.Object);
+        setArgKind(arg1, MarshalerKind.Object);
         setGcHandle(arg1, holderGcHandle);
         const arg2 = getArg(args, 3);
-        if (!error) {
+        if (!isRejected) {
             try {
-                setArgType(arg2, MarshalerType.None);
+                setArgKind(arg2, MarshalerKind.None);
                 const arg3 = getArg(args, 4);
                 dotnetAssert.check(resConverter, "resConverter missing");
-                resConverter(arg3, data);
+                resConverter(arg3, payload);
             } catch (e) {
-                error = e;
+                isRejected = true;
+                payload = e;
             }
         }
-        if (error) {
-            marshalExceptionToCs(arg2, error);
+        if (isRejected) {
+            marshalThrownToCs(arg2, payload);
         }
         try {
             dotnetInteropJSExports.SystemInteropJS_CompleteTask(args);
@@ -158,7 +159,7 @@ export function bindAssemblyExports(assemblyName: string): Promise<void> {
         marshalStringToCs(arg1, assemblyName);
 
         // because this is async, we could pre-allocate the promise
-        let promise = beginMarshalTaskToJs(res, MarshalerType.TaskPreCreated);
+        let promise = beginMarshalTaskToJs(res, MarshalerKind.TaskPreCreated);
 
         try {
             dotnetInteropJSExports.SystemInteropJS_BindAssemblyExports(args);

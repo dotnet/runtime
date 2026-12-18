@@ -309,7 +309,7 @@ GenTree* Compiler::fgMorphExpandCast(GenTreeCast* tree)
             // Overflow-checked casts must NOT be clamped here: the outer
             // CAST_OVF(smallType <- int) is responsible for throwing OverflowException
             // when the value is out of range.
-#if defined(FEATURE_HW_INTRINSICS) || defined(TARGET_WASM)
+#if defined(FEATURE_HW_INTRINSICS) || defined(TARGET_WASMARCH)
             if (!tree->gtOverflow())
             {
                 double smallMin;
@@ -339,12 +339,12 @@ GenTree* Compiler::fgMorphExpandCast(GenTreeCast* tree)
                     // WASM defines FEATURE_HW_INTRINSICS but gtNewSimdMinMaxNativeNode is
                     // NYI there, so it uses scalar GT_INTRINSIC MaxNative/MinNative nodes
                     // (which lower to native WebAssembly min/max) instead.
-#if defined(FEATURE_HW_INTRINSICS) && !defined(TARGET_WASM)
+#if defined(FEATURE_HW_INTRINSICS) && !defined(TARGET_WASMARCH)
                 oper = gtNewSimdMinMaxNativeNode(srcType, gtNewDconNode(smallMin, srcType), oper, srcType,
                                                  /* simdSize */ 0, /* isMax */ true);
                 oper = gtNewSimdMinMaxNativeNode(srcType, gtNewDconNode(smallMax, srcType), oper, srcType,
                                                  /* simdSize */ 0, /* isMax */ false);
-#else  // TARGET_WASM
+#else  // TARGET_WASMARCH
        // WASM f32.min/f64.min propagate NaN; use GT_INTRINSIC nodes which
        // lower to native WebAssembly min/max instructions.
                 const CORINFO_CONST_LOOKUP nullEntry = {IAT_VALUE};
@@ -352,14 +352,14 @@ GenTree* Compiler::fgMorphExpandCast(GenTreeCast* tree)
                                                                  NI_System_Math_MaxNative, nullptr R2RARG(nullEntry));
                 oper = new (this, GT_INTRINSIC) GenTreeIntrinsic(srcType, gtNewDconNode(smallMax, srcType), oper,
                                                                  NI_System_Math_MinNative, nullptr R2RARG(nullEntry));
-#endif // FEATURE_HW_INTRINSICS && !TARGET_WASM
+#endif // FEATURE_HW_INTRINSICS && !TARGET_WASMARCH
             }
 #elif defined(TARGET_ARM) || defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64)
             // Integer-domain clamp is applied after R -> int below.
 #else
 #error "New JIT target: add saturating float-to-small-int support. Either add a float-domain clamp " \
        "(as for xarch/arm64/wasm) or an integer-domain saturating operation (as for arm32/riscv64/la64)."
-#endif // FEATURE_HW_INTRINSICS || TARGET_WASM
+#endif // FEATURE_HW_INTRINSICS || TARGET_WASMARCH
 
             oper = gtNewCastNodeL(TYP_INT, oper, /* fromUnsigned */ false, TYP_INT);
             oper->gtFlags |= (tree->gtFlags & (GTF_OVERFLOW | GTF_EXCEPT));
@@ -572,6 +572,20 @@ GenTree* Compiler::fgMorphExpandCast(GenTreeCast* tree)
         //
         if (fgGlobalMorph && !tree->gtOverflow() && !oper->gtOverflowEx())
         {
+#ifndef TARGET_64BIT
+            if (oper->OperIs(GT_MUL_LONG))
+            {
+                DEBUG_DESTROY_NODE(tree);
+                GenTree* mul = gtNewOperNode(GT_MUL, TYP_INT, oper->AsOp()->gtOp1, oper->AsOp()->gtOp2);
+                if (oper->IsReverseOp())
+                {
+                    mul->gtFlags |= GTF_REVERSE_OPS;
+                }
+                DEBUG_DESTROY_NODE(oper);
+                return fgMorphTree(mul);
+            }
+#endif
+
             // For these operations the lower 32 bits of the result only depends
             // upon the lower 32 bits of the operands.
             //
@@ -658,12 +672,6 @@ GenTree* Compiler::fgMorphExpandCast(GenTreeCast* tree)
                 if (oper->AsOp()->gtOp2 != nullptr)
                 {
                     oper->AsOp()->gtOp2 = gtNewCastNode(TYP_INT, oper->AsOp()->gtOp2, false, dstType);
-                }
-
-                // Clear the GT_MUL_64RSLT if it is set.
-                if (oper->OperIs(GT_MUL) && (oper->gtFlags & GTF_MUL_64RSLT))
-                {
-                    oper->gtFlags &= ~GTF_MUL_64RSLT;
                 }
 
                 // The operation now produces a 32-bit result.
@@ -790,14 +798,10 @@ void CallArgs::ArgsComplete(Compiler* comp, GenTreeCall* call)
                     break;
                 }
 
-#if !FEATURE_FIXED_OUT_ARGS
-                if (!prevArg.AbiInfo.HasAnyRegisterSegment())
+                if (IsArgEvaluatedBefore(prevArg, arg))
                 {
-                    // All stack args are already evaluated and placed in order
-                    // in this case.
                     continue;
                 }
-#endif
 
                 if ((prevArg.GetEarlyNode() == nullptr) || prevArg.m_needTmp)
                 {
@@ -858,6 +862,19 @@ void CallArgs::ArgsComplete(Compiler* comp, GenTreeCall* call)
         {
             if (canEvalToTemp)
             {
+#if defined(TARGET_WASM)
+                // Wasm pushes arguments onto the operand stack in order, so an argument containing a call
+                // can be evaluated in place, after the preceding arguments. Values on the operand stack are
+                // not reported to the GC, so preceding GC references must be cheap to protect across the call.
+                if (m_hasStackArgs || !CanEvaluateWasmCallArgInPlace(&arg))
+                {
+                    SetNeedsTemp(&arg);
+                }
+                else
+                {
+                    JITDUMP("Evaluating call-containing arg [%06u] in place\n", Compiler::dspTreeID(argx));
+                }
+#else
                 if (argCount > 1) // If this is not the only argument
                 {
                     SetNeedsTemp(&arg);
@@ -867,6 +884,7 @@ void CallArgs::ArgsComplete(Compiler* comp, GenTreeCall* call)
                     // Spill all arguments that are floating point calls
                     SetNeedsTemp(&arg);
                 }
+#endif // TARGET_WASM
             }
 
             // All previous arguments may need to be evaluated into temps
@@ -877,14 +895,10 @@ void CallArgs::ArgsComplete(Compiler* comp, GenTreeCall* call)
                     break;
                 }
 
-#if !FEATURE_FIXED_OUT_ARGS
-                if (!prevArg.AbiInfo.HasAnyRegisterSegment())
+                if (IsArgEvaluatedBefore(prevArg, arg))
                 {
-                    // All stack args are already evaluated and placed in order
-                    // in this case.
                     continue;
                 }
-#endif
 
                 // For all previous arguments, if they have any GTF_ALL_EFFECT
                 //  we require that they be evaluated into a temp
@@ -943,14 +957,11 @@ void CallArgs::ArgsComplete(Compiler* comp, GenTreeCall* call)
                             break;
                         }
 
-#if !FEATURE_FIXED_OUT_ARGS
-                        if (!prevArg.AbiInfo.HasAnyRegisterSegment())
+                        if (IsArgEvaluatedBefore(prevArg, arg))
                         {
-                            // All stack args are already evaluated and placed in order
-                            // in this case.
                             continue;
                         }
-#endif
+
                         // Invariant here is that all nodes that were not
                         // already evaluated into temps and that throw can only
                         // be throwing the same single exception as the
@@ -974,7 +985,7 @@ void CallArgs::ArgsComplete(Compiler* comp, GenTreeCall* call)
         }
     }
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
 
     // Wasm passes the shadow stack pointer as an implicit first argument, and GT_LCLHEAP
     // updates it. Arguments are pushed onto the Wasm operand stack in order, so any
@@ -994,7 +1005,7 @@ void CallArgs::ArgsComplete(Compiler* comp, GenTreeCall* call)
 
     const bool hasStackArgsWeCareAbout = m_hasStackArgs;
 
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
     // If we have any stack args we have to force the evaluation
     // of any arguments passed in registers that might throw an exception
@@ -1016,7 +1027,31 @@ void CallArgs::ArgsComplete(Compiler* comp, GenTreeCall* call)
             {
                 if (hasStackArgsWeCareAbout)
                 {
-#if !FEATURE_FIXED_OUT_ARGS
+#if defined(TARGET_WASM)
+                    // GT_LCLHEAP must be evaluated before the stack pointer argument is pushed.
+                    // Evaluating it into a temp moves it ahead of all arguments that are not in
+                    // temps, so preceding arguments with side effects must move with it.
+                    //
+                    if (comp->gtTreeContainsOper(argx, GT_LCLHEAP))
+                    {
+                        SetNeedsTemp(&arg);
+
+                        for (CallArg& prevArg : Args())
+                        {
+                            if (&prevArg == &arg)
+                            {
+                                break;
+                            }
+
+                            if ((prevArg.GetEarlyNode() != nullptr) &&
+                                ((prevArg.GetEarlyNode()->gtFlags & GTF_ALL_EFFECT) != 0))
+                            {
+                                SetNeedsTemp(&prevArg);
+                            }
+                        }
+                        continue;
+                    }
+#elif !FEATURE_FIXED_OUT_ARGS
                     // On x86 we previously recorded a stack depth of zero when
                     // morphing the register arguments of any GT_IND with a GTF_IND_RNGCHK flag
                     // Thus we can not reorder the argument after any stack based argument.
@@ -1597,6 +1632,81 @@ void CallArgs::SetNeedsTemp(CallArg* arg)
 }
 
 //------------------------------------------------------------------------------
+// IsArgEvaluatedBefore: Check whether a preceding argument is evaluated before
+//   an argument, given the temps decided so far, so that the two cannot be
+//   reordered.
+//
+// Arguments:
+//    prevArg - An argument preceding "arg"
+//    arg     - The argument
+//
+// Return Value:
+//    True if "prevArg" is evaluated before "arg".
+//
+// Notes:
+//    On targets that push arguments (x86), stack arguments are evaluated and
+//    pushed in order, before the temps for later arguments and before all
+//    register arguments.
+//    Wasm pushes all arguments onto the operand stack in order and does not
+//    sort them, so an argument that is not evaluated into a temp is evaluated
+//    after the preceding arguments.
+//
+bool CallArgs::IsArgEvaluatedBefore(CallArg& prevArg, CallArg& arg)
+{
+#if defined(TARGET_WASM)
+    return !arg.m_needTmp;
+#elif !FEATURE_FIXED_OUT_ARGS
+    return !prevArg.AbiInfo.HasAnyRegisterSegment();
+#else
+    return false;
+#endif
+}
+
+#if defined(TARGET_WASM)
+//------------------------------------------------------------------------------
+// CanEvaluateWasmCallArgInPlace: Check whether an argument containing a call
+//   can be evaluated in place, rather than into a temp.
+//
+// Arguments:
+//    arg - The argument containing a call
+//
+// Return Value:
+//    True if every preceding argument is a non-GC value, a local address, or a
+//    read of a GC-typed local, so any GC reference left on the Wasm operand
+//    stack can be protected cheaply while the call in "arg" executes.
+//
+bool CallArgs::CanEvaluateWasmCallArgInPlace(CallArg* arg)
+{
+    for (CallArg& prevArg : Args())
+    {
+        if (&prevArg == arg)
+        {
+            return true;
+        }
+
+        GenTree* const prevNode = prevArg.GetEarlyNode();
+
+        if ((prevNode == nullptr) || !prevNode->IsValue())
+        {
+            return false;
+        }
+
+        // Addresses of locals refer to the shadow stack frame and need not be reported. A GC ref
+        // read from a local is protected across the call by fgWasmSpillRefs, which gives the
+        // local a pinned shadow-stack home or spills the value to a pinned slot. Other GC refs
+        // would always need such a spill, which is more expensive than evaluating the call first.
+        if (!varTypeIsArithmetic(prevNode) && !prevNode->OperIs(GT_LCL_ADDR) &&
+            !(prevNode->OperIs(GT_LCL_VAR) && varTypeIsGC(prevNode)))
+        {
+            return false;
+        }
+    }
+
+    unreached();
+}
+#endif // TARGET_WASM
+
+//------------------------------------------------------------------------------
 // fgMakeTemp: Make a temp variable and store 'value' into it.
 //
 // Arguments:
@@ -1723,7 +1833,7 @@ void CallArgs::AddFinalArgsAndDetermineABIInfo(Compiler* comp, GenTreeCall* call
 
     bool addStubCellArg = true;
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     // The portable entrypoint carries enough information to recover the dispatch cell.
     addStubCellArg = false;
 #elif defined(TARGET_X86)
@@ -1756,8 +1866,8 @@ void CallArgs::AddFinalArgsAndDetermineABIInfo(Compiler* comp, GenTreeCall* call
     }
 #if defined(FEATURE_READYTORUN)
 
-#ifdef TARGET_WASM
-    // TARGET_WASM does not use an explicit indirection cell arg for the R2R calling convention since
+#ifdef TARGET_WASMARCH
+    // TARGET_WASMARCH does not use an explicit indirection cell arg for the R2R calling convention since
     // the address of the indirection cell is recoverable from the portable entrypoint which
     // we pass already as part of the Wasm managed calling convention (See LowerPEPCall).
     bool needsIndirectionCellArg = false;
@@ -1797,14 +1907,14 @@ void CallArgs::AddFinalArgsAndDetermineABIInfo(Compiler* comp, GenTreeCall* call
     }
 #endif // defined(FEATURE_READYTORUN)
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     // On WASM, we need to add an initial argument for the stack pointer for managed calls.
     if (!call->IsUnmanaged())
     {
         GenTree* const stackPointer = comp->gtNewLclVarNode(comp->lvaWasmSpArg, TYP_I_IMPL);
         PushFront(comp, NewCallArg::Primitive(stackPointer).WellKnown(WellKnownArg::WasmShadowStackPointer));
     }
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
     ClassifierInfo info;
     info.CallConv = call->GetUnmanagedCallConv();
@@ -2198,7 +2308,7 @@ bool Compiler::fgTryMorphStructArg(CallArg* arg)
         // these as arbitrary struct operands that can be expanded into
         // FIELD_LIST. The async transformation will later store the value into
         // the continuation, so FIELD_LIST allows using decomposed stores.
-        fgTryReplaceStructLocalWithFields(&arg->NodeRef());
+        fgTryReplaceStructLocalWithFields(use);
         return true;
     }
 
@@ -2807,11 +2917,6 @@ void Compiler::fgMoveOpsLeft(GenTree* tree)
             return;
         }
 
-        if (oper == GT_MUL && (op2->gtFlags & GTF_MUL_64RSLT))
-        {
-            return;
-        }
-
         // Check for GTF_ADDRMODE_NO_CSE flag on add/mul Binary Operators
         if (tree->IsPartOfAddressMode())
         {
@@ -3180,7 +3285,7 @@ GenTree* Compiler::fgMorphIndexAddr(GenTreeIndexAddr* indexAddr)
     {
         groupArrayRefWithIndex = false;
     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     // Keep the constant offset outermost so it can fold into the memory instruction's memarg.
     groupArrayRefWithIndex = varTypeIsGC(arrRef) && !varTypeIsStruct(elemTyp);
 #endif
@@ -4349,13 +4454,13 @@ bool Compiler::fgCanFastTailCall(GenTreeCall* callee, const char** failReason)
     // as non-interruptible for fast tail calls.
     //
     // Wasm passes args via fresh wasm locals, not the caller's stack, so this check doesn't apply.
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
     if (calleeArgStackSize > callerArgStackSize)
     {
         reportFastTailCallDecision("Not enough incoming arg space");
         return false;
     }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
     // For Windows some struct parameters are copied on the local frame
     // and then passed by reference. We cannot fast tail call in these situation
@@ -4881,53 +4986,6 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
 
     fgValidateIRForTailCall(call);
 
-    // If this block has a flow successor, make suitable updates.
-    //
-    if (compCurBB->KindIs(BBJ_ALWAYS))
-    {
-        BasicBlock* const curBlock    = compCurBB;
-        BasicBlock* const targetBlock = curBlock->GetTarget();
-
-        // Flow no longer reaches the target from here.
-        //
-        fgRemoveRefPred(curBlock->GetTargetEdge());
-
-        // Adjust profile weights of the successor block.
-        //
-        // Note if this is a tail call to loop, further updates
-        // are needed once we install the loop edge.
-        //
-        if (curBlock->hasProfileWeight() && targetBlock->hasProfileWeight())
-        {
-            targetBlock->decreaseBBProfileWeight(curBlock->bbWeight);
-
-            if (targetBlock->NumSucc() > 0)
-            {
-                JITDUMP("Flow removal out of " FMT_BB " needs to be propagated. Data %s inconsistent.\n",
-                        curBlock->bbNum, fgPgoConsistent ? "is now" : "was already");
-                fgPgoConsistent = false;
-            }
-        }
-    }
-    else
-    {
-        // No unique successor. compCurBB should be a return.
-        //
-        assert(compCurBB->KindIs(BBJ_RETURN));
-    }
-
-#if !FEATURE_TAILCALL_OPT_SHARED_RETURN
-    // We enable shared-ret tail call optimization for recursive calls even if
-    // FEATURE_TAILCALL_OPT_SHARED_RETURN is not defined.
-    if (gtIsRecursiveCall(call))
-#endif
-    {
-        // Many tailcalls will have call and ret in the same block, and thus be
-        // BBJ_RETURN, but if the call falls through to a ret, and we are doing a
-        // tailcall, change it here.
-        compCurBB->SetKindAndTargetEdge(BBJ_RETURN);
-    }
-
     GenTree* stmtExpr = fgMorphStmt->GetRootNode();
 
 #ifdef DEBUG
@@ -4935,6 +4993,7 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
     //    Either a call stmt or
     //    GT_RETURN(GT_CALL(..)) or GT_RETURN(GT_CAST(GT_CALL(..)))
     //    var = GT_CALL(..) or var = (GT_CAST(GT_CALL(..)))
+    //    GT_STORE_LCL_VARS(GT_CALL(..)) or GT_STORE_LCL_VARS(GT_CAST(GT_CALL(..)))
     //    GT_COMMA(GT_CALL(..), GT_NOP) or GT_COMMA(GT_CAST(GT_CALL(..)), GT_NOP)
     // In the above,
     //    GT_CASTS may be nested.
@@ -4945,7 +5004,8 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
     }
     else
     {
-        assert(stmtOper == GT_RETURN || stmtOper == GT_STORE_LCL_VAR || stmtOper == GT_COMMA);
+        assert(stmtOper == GT_RETURN || stmtOper == GT_STORE_LCL_VAR || stmtOper == GT_STORE_LCL_VARS ||
+               stmtOper == GT_COMMA);
         GenTree* treeWithCall;
         if (stmtOper == GT_RETURN)
         {
@@ -4956,6 +5016,10 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
             // Second operation must be nop.
             assert(stmtExpr->gtGetOp2()->IsNothingNode());
             treeWithCall = stmtExpr->gtGetOp1();
+        }
+        else if (stmtOper == GT_STORE_LCL_VARS)
+        {
+            treeWithCall = stmtExpr->AsStoreLclVars()->Data();
         }
         else
         {
@@ -4987,8 +5051,47 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
     {
         // Otherwise we will transform into something that does not return. For
         // fast tailcalls a "jump" and for tailcall via JIT helper a call to a
-        // JIT helper that does not return. So peel off everything after the
-        // call.
+        // JIT helper that does not return. If this block has a flow successor,
+        // remove it and convert the block to BBJ_RETURN, and peel off everything
+        // after the call.
+        if (compCurBB->KindIs(BBJ_ALWAYS))
+        {
+            BasicBlock* const curBlock    = compCurBB;
+            BasicBlock* const targetBlock = curBlock->GetTarget();
+
+            // Flow no longer reaches the target from here.
+            //
+            fgRemoveRefPred(curBlock->GetTargetEdge());
+
+            // Adjust profile weights of the successor block.
+            //
+            // Note if this is a tail call to loop, further updates
+            // are needed once we install the loop edge.
+            //
+            if (curBlock->hasProfileWeight() && targetBlock->hasProfileWeight())
+            {
+                targetBlock->decreaseBBProfileWeight(curBlock->bbWeight);
+
+                if (targetBlock->NumSucc() > 0)
+                {
+                    JITDUMP("Flow removal out of " FMT_BB " needs to be propagated. Data %s inconsistent.\n",
+                            curBlock->bbNum, fgPgoConsistent ? "is now" : "was already");
+                    fgPgoConsistent = false;
+                }
+            }
+
+            // Many tailcalls will have call and ret in the same block, and thus be
+            // BBJ_RETURN, but if the call falls through to a ret, and we are doing a
+            // tailcall, change it here.
+            compCurBB->SetKindAndTargetEdge(BBJ_RETURN);
+        }
+        else
+        {
+            // No unique successor. compCurBB should be a return.
+            //
+            assert(compCurBB->KindIs(BBJ_RETURN));
+        }
+
         Statement* nextMorphStmt = fgMorphStmt->GetNextStmt();
         JITDUMP("Remove all stmts after the call.\n");
         while (nextMorphStmt != nullptr)
@@ -6165,6 +6268,15 @@ void Compiler::fgMorphRecursiveFastTailCallIntoLoop(BasicBlock* block, GenTreeCa
         }
     }
 
+    // Materialize the call's receiver null check before removing the call node.
+    if (recursiveTailCall->NeedsNullCheck())
+    {
+        assert(!info.compIsStatic && recursiveTailCall->gtArgs.HasThisPointer());
+        GenTree* const   nullCheckTarget = gtNewLclVarNode(info.compThisArg);
+        Statement* const nullCheckStmt   = gtNewStmt(gtNewNullCheck(nullCheckTarget), callDI);
+        fgInsertStmtBefore(block, lastStmt, nullCheckStmt);
+    }
+
     // If the method has starg.s 0 or ldarga.s 0 a special local (lvaArg0Var) is created so that
     // compThisArg stays immutable. Normally it's assigned in fgFirstBBScratch block. Since that
     // block won't be in the loop (it's assumed to have no predecessors), we need to update the special local here.
@@ -6371,10 +6483,11 @@ GenTree* Compiler::fgMorphCall(GenTreeCall* call)
 #if FEATURE_MULTIREG_RET
         GenTree* stmtRoot = compCurStmt->GetRootNode();
         if (fgGlobalMorph && call->HasMultiRegRetVal() && varTypeIsStruct(call->TypeGet()) &&
-            !(stmtRoot->OperIs(GT_STORE_LCL_VAR) && (stmtRoot->Data() == call)))
+            !(stmtRoot->OperIs(GT_STORE_LCL_VAR, GT_STORE_LCL_VARS) && (stmtRoot->Data() == call)))
         {
-            // The tail call has been rejected so we must finish the work deferred
-            // by impFixupCallStructReturn for multi-reg-returning calls and transform
+            // After tail call rejection, materialize the temp deferred by impFixupCallStructReturn.
+            // A call directly stored by a STORE_LCL_VAR or STORE_LCL_VARS statement root
+            // already has a destination local and needs no temp. For example, transform
             //     ret call
             // into
             //     temp = call
@@ -7046,6 +7159,13 @@ GenTree* Compiler::fgMorphSmpOp(GenTree* tree, bool* optAssertionPropDone)
         }
         break;
 
+        case GT_STORE_LCL_VARS:
+            if (tree->OperRequiresGlobRefFlag(this))
+            {
+                tree->AddAllEffectsFlags(GTF_GLOB_REF);
+            }
+            break;
+
         case GT_QMARK:
         case GT_JTRUE:
 
@@ -7095,44 +7215,35 @@ GenTree* Compiler::fgMorphSmpOp(GenTree* tree, bool* optAssertionPropDone)
         case GT_MUL:
             noway_assert(op2 != nullptr);
 
-#if !defined(TARGET_64BIT) && !defined(TARGET_WASM)
+#if !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
             if (typ == TYP_LONG)
             {
                 // For (long)int1 * (long)int2, we dont actually do the
                 // casts, and just multiply the 32 bit values, which will
                 // give us the 64 bit result in edx:eax.
-
-                if (tree->Is64RsltMul())
+                GenTree* longMul = fgRecognizeAndMorphLongMul(tree->AsOp());
+                if (longMul != nullptr)
                 {
-                    // We are seeing this node again.
-                    // Morph only the children of casts,
-                    // so as to avoid losing them.
-                    tree = fgMorphLongMul(tree->AsOp());
-
+                    tree = longMul;
+                    oper = tree->OperGet();
+                    op1  = tree->AsOp()->gtGetOp1();
+                    op2  = tree->AsOp()->gtGetOp2();
                     goto DONE_MORPHING_CHILDREN;
                 }
 
-                tree = fgRecognizeAndMorphLongMul(tree->AsOp());
-                op1  = tree->AsOp()->gtGetOp1();
-                op2  = tree->AsOp()->gtGetOp2();
+                op1 = tree->AsOp()->gtGetOp1();
+                op2 = tree->AsOp()->gtGetOp2();
 
-                if (tree->Is64RsltMul())
-                {
-                    goto DONE_MORPHING_CHILDREN;
-                }
+                if (tree->gtOverflow())
+                    helper = tree->IsUnsigned() ? CORINFO_HELP_ULMUL_OVF : CORINFO_HELP_LMUL_OVF;
                 else
-                {
-                    if (tree->gtOverflow())
-                        helper = tree->IsUnsigned() ? CORINFO_HELP_ULMUL_OVF : CORINFO_HELP_LMUL_OVF;
-                    else
-                        helper = CORINFO_HELP_LMUL;
+                    helper = CORINFO_HELP_LMUL;
 
-                    goto USE_HELPER_FOR_ARITH;
-                }
+                goto USE_HELPER_FOR_ARITH;
             }
-#endif // !defined(TARGET_64BIT) && !defined(TARGET_WASM)
+#endif // !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
             if (tree->gtOverflow())
             {
                 // For long multiply with overflow, call the helper.
@@ -7205,7 +7316,7 @@ GenTree* Compiler::fgMorphSmpOp(GenTree* tree, bool* optAssertionPropDone)
                 return fgMorphSmpOp(tree);
             }
 
-#if !defined(TARGET_64BIT) && !defined(TARGET_WASM)
+#if !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
             if (typ == TYP_LONG)
             {
                 helper = CORINFO_HELP_LDIV;
@@ -7219,12 +7330,12 @@ GenTree* Compiler::fgMorphSmpOp(GenTree* tree, bool* optAssertionPropDone)
                 goto USE_HELPER_FOR_ARITH;
             }
 #endif
-#endif // !defined(TARGET_64BIT) && !defined(TARGET_WASM)
+#endif // !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
             break;
 
         case GT_UDIV:
 
-#if !defined(TARGET_64BIT) && !defined(TARGET_WASM)
+#if !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
             if (typ == TYP_LONG)
             {
                 helper = CORINFO_HELP_ULDIV;
@@ -7237,7 +7348,7 @@ GenTree* Compiler::fgMorphSmpOp(GenTree* tree, bool* optAssertionPropDone)
                 goto USE_HELPER_FOR_ARITH;
             }
 #endif
-#endif // !defined(TARGET_64BIT) && !defined(TARGET_WASM)
+#endif // !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
             break;
 
         case GT_MOD:
@@ -7344,7 +7455,7 @@ GenTree* Compiler::fgMorphSmpOp(GenTree* tree, bool* optAssertionPropDone)
                 }
             }
 
-#if !defined(TARGET_64BIT) && !defined(TARGET_WASM)
+#if !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
             if (typ == TYP_LONG)
             {
                 helper = (oper == GT_UMOD) ? CORINFO_HELP_ULMOD : CORINFO_HELP_LMOD;
@@ -7367,7 +7478,7 @@ GenTree* Compiler::fgMorphSmpOp(GenTree* tree, bool* optAssertionPropDone)
                 }
             }
 #endif // TARGET_ARM
-#endif // !defined(TARGET_64BIT) && !defined(TARGET_WASM)
+#endif // !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
 
             if (tree->OperIs(GT_UMOD) && op2->IsIntegralConstUnsignedPow2())
             {
@@ -7444,7 +7555,7 @@ GenTree* Compiler::fgMorphSmpOp(GenTree* tree, bool* optAssertionPropDone)
                     retVal = fgMorphRetInd(tree->AsOp());
                 }
 
-                fgTryReplaceStructLocalWithFields(&retVal);
+                fgTryReplaceStructLocalWithFields(GenTree::EffectiveUse(&retVal));
             }
 
             // normalize small integer return values
@@ -7656,9 +7767,9 @@ GenTree* Compiler::fgMorphSmpOp(GenTree* tree, bool* optAssertionPropDone)
         }
     }
 
-#if !defined(TARGET_64BIT) && !defined(TARGET_WASM)
+#if !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
 DONE_MORPHING_CHILDREN:
-#endif // !defined(TARGET_64BIT) && !defined(TARGET_WASM)
+#endif // !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
 
     gtUpdateNodeOperSideEffects(tree);
 
@@ -7843,14 +7954,9 @@ DONE_MORPHING_CHILDREN:
 
         case GT_MUL:
 
-#if !defined(TARGET_64BIT) && !defined(TARGET_WASM)
-            if (typ == TYP_LONG)
-            {
-                // This must be GTF_MUL_64RSLT
-                INDEBUG(tree->AsOp()->DebugCheckLongMul());
-                return tree;
-            }
-#endif // !defined(TARGET_64BIT) && !defined(TARGET_WASM)
+#if !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
+            assert(typ != TYP_LONG);
+#endif // !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
             goto CM_OVF_OP;
 
         case GT_SUB:
@@ -8390,9 +8496,17 @@ DONE_MORPHING_CHILDREN:
             GenTree*& retVal = tree->AsOp()->ReturnValueRef();
             if ((retVal != nullptr) && ((genReturnBB == nullptr) || (compCurBB == genReturnBB)))
             {
-                if (fgTryReplaceStructLocalWithFields(&retVal))
+                GenTree** effectiveRetVal = GenTree::EffectiveUse(&retVal);
+                if (fgTryReplaceStructLocalWithFields(effectiveRetVal))
                 {
-                    retVal = fgMorphTree(retVal);
+                    *effectiveRetVal = fgMorphTree(*effectiveRetVal);
+
+                    GenTreeFlags newEffects = (*effectiveRetVal)->gtFlags & GTF_ALL_EFFECT;
+                    for (GenTree* comma = retVal; comma->OperIs(GT_COMMA); comma = comma->AsOp()->gtOp2)
+                    {
+                        comma->gtFlags |= newEffects;
+                    }
+                    tree->gtFlags |= newEffects;
                 }
             }
             break;
@@ -9038,7 +9152,8 @@ SKIP:
     // Note that we filter out negative values here so that the transformations
     // below are correct. E. g. "EQ(-1L, CAST_UN(int))" is always "false", but were
     // we to make it into "EQ(-1, int)", "true" becomes possible for negative inputs.
-    if (!op2->TypeIs(TYP_LONG) || ((op2->LngValue() >> 31) != 0))
+    // The AND case below only needs the constant to fit into 32 bits (unsigned).
+    if (!op2->TypeIs(TYP_LONG) || ((op2->LngValue() >> 32) != 0))
     {
         return cmp;
     }
@@ -9046,7 +9161,8 @@ SKIP:
     if (!op1->OperIs(GT_AND))
     {
         // Another interesting case: cast from int.
-        if (op1->OperIs(GT_CAST) && op1->AsCast()->CastOp()->TypeIs(TYP_INT) && !op1->gtOverflow())
+        if (op1->OperIs(GT_CAST) && op1->AsCast()->CastOp()->TypeIs(TYP_INT) && !op1->gtOverflow() &&
+            ((op2->LngValue() >> 31) == 0))
         {
             // Simply make this into an integer comparison.
             cmp->gtOp1 = op1->AsCast()->CastOp();
@@ -10706,7 +10822,7 @@ GenTree* Compiler::fgOptimizeMultiply(GenTreeOp* mul)
 {
     assert(mul->OperIs(GT_MUL));
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     // TODO-WASM: code below doesn't support a 32 bit target with 64 bit integer ops.
     // For example, for wasm32 op2->IsCnsIntOrI() will return false for long constants,
     // since both "int" and "I" are int32.
@@ -11209,7 +11325,10 @@ GenTree* Compiler::fgMorphRetInd(GenTreeOp* ret)
 
 #if defined(TARGET_64BIT)
         bool canFold = (indSize == lclVarSize);
-#else // !TARGET_64BIT
+#elif defined(TARGET_WASMARCH)
+        // TODO-WASM: Wasm codegen does not support bitcasts between SIMD and scalar values.
+        bool canFold = (indSize == lclVarSize) && !varTypeIsSIMD(varDsc);
+#else // !TARGET_64BIT && !TARGET_WASMARCH
       // TODO: improve 32 bit targets handling for LONG returns if necessary, nowadays we do not support `BITCAST
       // long<->double` there.
         bool canFold = (indSize == lclVarSize) && (lclVarSize <= REGSIZE_BYTES);
@@ -11913,7 +12032,7 @@ GenTree* Compiler::fgMorphHWIntrinsicRequired(GenTreeHWIntrinsic* tree)
 
     switch (intrinsic)
     {
-#if !defined(TARGET_WASM)
+#if !defined(TARGET_WASMARCH)
         case NI_Vector_CreateGeometricSequence:
         {
             assert(tree->GetOperandCount() == 2);
@@ -11939,7 +12058,7 @@ GenTree* Compiler::fgMorphHWIntrinsicRequired(GenTreeHWIntrinsic* tree)
             }
             break;
         }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
         default:
         {
@@ -12571,21 +12690,21 @@ GenTree* Compiler::fgRecognizeAndMorphBitwiseRotation(GenTree* tree)
 }
 
 #if !defined(TARGET_64BIT)
-//------------------------------------------------------------------------------
-// fgRecognizeAndMorphLongMul : Check for and morph long multiplication with 32 bit operands.
-//
-// Uses "GenTree::IsValidLongMul" to check for the long multiplication pattern. Will swap
-// operands if the first one is a constant and the second one is not, even for trees which
-// end up not being eligibile for long multiplication.
+//------------------------------------------------------------------------
+// fgRecognizeAndMorphLongMul: Recognize and morph a widening 32x32->64 multiply.
 //
 // Arguments:
-//    mul  -  GT_MUL tree to check for a long multiplication opportunity
+//    mul - A TYP_LONG GT_MUL node.
 //
 // Return Value:
-//    The original tree, with operands possibly swapped, if it is not eligible for long multiplication.
-//    Tree with GTF_MUL_64RSLT set, side effect flags propagated, and children morphed if it is.
+//    A new GT_MUL_LONG GenTreeMultiRegOp, or nullptr if recognition fails.
 //
-GenTreeOp* Compiler::fgRecognizeAndMorphLongMul(GenTreeOp* mul)
+// Remarks:
+//    Validates with IsValidLongMul, swapping a constant op1 to op2 as needed.
+//    Unwraps and morphs the TYP_INT operands, narrowing a fitting constant op2
+//    to GT_CNS_INT. Sets GTF_UNSIGNED to match op1's extension.
+//
+GenTree* Compiler::fgRecognizeAndMorphLongMul(GenTreeOp* mul)
 {
     assert(mul->OperIs(GT_MUL));
     assert(mul->TypeIs(TYP_LONG));
@@ -12593,67 +12712,45 @@ GenTreeOp* Compiler::fgRecognizeAndMorphLongMul(GenTreeOp* mul)
     GenTree* op1 = mul->gtGetOp1();
     GenTree* op2 = mul->gtGetOp2();
 
-    // "IsValidLongMul" and decomposition do not handle constant op1.
     if (op1->IsIntegralConst())
     {
         std::swap(op1, op2);
         mul->gtOp1 = op1;
         mul->gtOp2 = op2;
+        mul->gtFlags &= ~GTF_REVERSE_OPS;
     }
 
     if (!mul->IsValidLongMul())
     {
-        return mul;
+        return nullptr;
     }
 
-    // MUL_LONG needs to do the work the casts would have done.
-    mul->ClearUnsigned();
-    if (op1->IsUnsigned())
+    const bool isUnsigned = op1->IsUnsigned();
+    const bool reverseOps = mul->IsReverseOp();
+
+    GenTree* intOp1 = op1->AsCast()->CastOp();
+    GenTree* intOp2 = op2->OperIs(GT_CAST)
+                          ? op2->AsCast()->CastOp()
+                          : gtNewIconNode(static_cast<int32_t>(op2->AsIntConCommon()->IntegralValue()));
+
+    DEBUG_DESTROY_NODE(op1);
+    DEBUG_DESTROY_NODE(op2);
+    DEBUG_DESTROY_NODE(mul);
+
+    intOp1 = fgMorphTree(intOp1);
+    intOp2 = fgMorphTree(intOp2);
+
+    GenTreeMultiRegOp* mulLong = new (this, GT_MUL_LONG) GenTreeMultiRegOp(GT_MUL_LONG, TYP_LONG, intOp1, intOp2);
+    if (isUnsigned)
     {
-        mul->SetUnsigned();
+        mulLong->SetUnsigned();
     }
-
-    // "IsValidLongMul" returned "true", so this GT_MUL cannot overflow.
-    mul->ClearOverflow();
-    mul->Set64RsltMul();
-
-    return fgMorphLongMul(mul);
-}
-
-//------------------------------------------------------------------------------
-// fgMorphLongMul : Morphs GT_MUL nodes marked with GTF_MUL_64RSLT.
-//
-// Morphs *only* the operands of casts that compose the long mul to
-// avoid them being folded always.
-//
-// Arguments:
-//    mul  -  GT_MUL tree to morph operands of
-//
-// Return Value:
-//    The original tree, with operands morphed and flags propagated.
-//
-GenTreeOp* Compiler::fgMorphLongMul(GenTreeOp* mul)
-{
-    INDEBUG(mul->DebugCheckLongMul());
-
-    GenTree* op1 = mul->gtGetOp1();
-    GenTree* op2 = mul->gtGetOp2();
-
-    // Morph the operands. We cannot allow the casts to go away, so we morph their operands directly.
-    op1->AsCast()->CastOp() = fgMorphTree(op1->AsCast()->CastOp());
-    op1->SetAllEffectsFlags(op1->AsCast()->CastOp());
-
-    if (op2->OperIs(GT_CAST))
+    if (reverseOps)
     {
-        op2->AsCast()->CastOp() = fgMorphTree(op2->AsCast()->CastOp());
-        op2->SetAllEffectsFlags(op2->AsCast()->CastOp());
+        mulLong->gtFlags |= GTF_REVERSE_OPS;
     }
 
-    mul->SetAllEffectsFlags(op1, op2);
-    op1->SetDoNotCSE();
-    op2->SetDoNotCSE();
-
-    return mul;
+    return mulLong;
 }
 #endif // !defined(TARGET_64BIT)
 
@@ -14525,7 +14622,7 @@ void Compiler::fgMergeBlockReturn(BasicBlock* block)
 
 void Compiler::fgSetOptions()
 {
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     // Wasm requires GC polls, and only supports partially interruptible GC reporting.
     optMethodFlags |= OMF_NEEDS_GCPOLLS;
     assert(!GetInterruptible());
@@ -14545,7 +14642,7 @@ void Compiler::fgSetOptions()
         assert(!codeGen->isGCTypeFixed());
         SetInterruptible(true); // debugging is easier this way ...
     }
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
     /* Assume we won't need an explicit stack frame if this is allowed */
 
@@ -15746,14 +15843,14 @@ GenTree* Compiler::fgMorphReduceAddOps(GenTree* tree)
         return tree;
     }
 
-#if !defined(TARGET_64BIT) && !defined(TARGET_WASM)
+#if !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
     // Transforming 64-bit ADD to 64-bit MUL on 32-bit system results in replacing
     // ADD ops with a helper function call. Don't apply optimization in that case.
     if (tree->TypeIs(TYP_LONG))
     {
         return tree;
     }
-#endif // !defined(TARGET_64BIT) && !defined(TARGET_WASM)
+#endif // !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
 
     GenTree* lclVarTree = tree->AsOp()->gtOp2;
     GenTree* consTree   = tree->AsOp()->gtOp1;

@@ -32,7 +32,7 @@ export function wrapAsCancelable<T>(inner: Promise<T>): ControllablePromise<T> {
 export function cancelPromise(task_holder_gc_handle: GCHandle): void {
     // cancelation should not arrive earlier than the promise created by marshaling in SystemInteropJS_InvokeJSImportSync
     if (!isRuntimeRunning()) {
-        dotnetLogger.debug("This promise can't be canceled, mono runtime already exited.");
+        dotnetLogger.debug("This promise can't be canceled, .NET runtime already exited.");
         return;
     }
     const holder = lookupJsOwnedObject(task_holder_gc_handle) as PromiseHolder;

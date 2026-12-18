@@ -126,12 +126,16 @@ namespace System.Diagnostics.Tests
             });
         }
 
-        private static unsafe string GetFileVersionLanguage(uint langid)
+        private static string GetFileVersionLanguage(uint langid)
         {
             const int MaxLength = 256;
             char* lang = stackalloc char[MaxLength];
-            int charsWritten = Interop.Kernel32.VerLanguageName(langid, lang, MaxLength);
-            return new string(lang, 0, charsWritten);
+            // SAFETY: To be audited
+            unsafe
+            {
+                int charsWritten = Interop.Kernel32.VerLanguageName(langid, lang, MaxLength);
+                return new string(lang, 0, charsWritten);
+            }
         }
     }
 }
