@@ -25,19 +25,13 @@ public class DllImportTests : BlazorWasmTestBase
         _enablePerTestCleanup = true;
     }
 
-    public static TheoryData<Configuration, bool, bool> DllImportTheoryData()
-    {
-        var data = new TheoryData<Configuration, bool, bool>();
-        data.Add(Configuration.Debug, /*build*/true, /*publish*/false);
-        data.Add(Configuration.Release, /*build*/true, /*publish*/false);
-        data.Add(Configuration.Release, /*build*/false, /*publish*/true);
-        data.Add(Configuration.Release, /*build*/true, /*publish*/true);
-        return data;
-    }
-
     [Theory]
-    [MemberData(nameof(DllImportTheoryData))]
-    public async Task WithDllImportInMainAssembly(Configuration config, bool build, bool publish)
+    [InlineData(Configuration.Debug, true, false, false)]
+    [InlineData(Configuration.Release, true, false, false)]
+    [InlineData(Configuration.Release, false, true, false)]
+    [InlineData(Configuration.Release, true, true, false)]
+    [InlineData(Configuration.Release, false, true, true)]
+    public async Task WithDllImportInMainAssembly(Configuration config, bool build, bool publish, bool hotReloadWithoutDiagnostics)
     {
         // Based on https://github.com/dotnet/runtime/issues/59255
         string prefix = $"blz_dllimp_{config}_{s_unicodeChars}";
@@ -47,13 +41,34 @@ public class DllImportTests : BlazorWasmTestBase
             prefix += "build";
         else
             prefix += "publish";
-        bool checkDevelopmentRelink = publish && !build;
+        bool checkDevelopmentRelink = publish && !build && !hotReloadWithoutDiagnostics;
         string extraItems = @"<NativeFileReference Include=""mylib.cpp"" />";
-        ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, prefix, extraItems: extraItems,
-            extraProperties: checkDevelopmentRelink ? """
+        if (hotReloadWithoutDiagnostics)
+            extraItems += """<WasmEnvironmentVariable Include="DOTNET_MODIFIABLE_ASSEMBLIES" Value="debug" />""";
+        string extraProperties = hotReloadWithoutDiagnostics
+            ? """
+                <MetadataUpdaterSupport>true</MetadataUpdaterSupport>
+                <EnableDiagnostics>false</EnableDiagnostics>
+                <WasmBuildNative>true</WasmBuildNative>
+                <WasmTestSupport>false</WasmTestSupport>
+                """
+            : checkDevelopmentRelink ? """
                 <WasmNativeFlavor>Development</WasmNativeFlavor>
                 <WasmTestSupport>false</WasmTestSupport>
-                """ : "");
+                """ : "";
+        ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, prefix, extraItems: extraItems, extraProperties: extraProperties);
+        if (hotReloadWithoutDiagnostics)
+        {
+            UpdateFile("Program.cs", new Dictionary<string, string>
+            {
+                ["var builder"] = """
+                    if (!System.Reflection.Metadata.MetadataUpdater.IsSupported)
+                        throw new System.InvalidOperationException("The relinked runtime does not support Hot Reload.");
+
+                    var builder
+                    """
+            });
+        }
         File.Copy(Path.Combine(BuildEnvironment.TestAssetsPath, "EntryPoints", "MyDllImport.cs"), Path.Combine(_projectDir, "Pages", "MyDllImport.cs"));
         File.Copy(Path.Combine(BuildEnvironment.TestAssetsPath, "native-libs", "mylib.cpp"), Path.Combine(_projectDir, "mylib.cpp"));
         UpdateFile(Path.Combine("Pages", "MyDllImport.cs"), new Dictionary<string, string> { { "##NAMESPACE##", info.ProjectName } });
@@ -69,19 +84,23 @@ public class DllImportTests : BlazorWasmTestBase
         if (publish)
         {
             (_, string output) = BlazorPublish(info, config,
-                new PublishOptions(UseCache: false, EnableDiagnostics: checkDevelopmentRelink ? true : null), isNativeBuild: true);
+                new PublishOptions(UseCache: false, AssertAppBundle: !hotReloadWithoutDiagnostics,
+                    EnableDiagnostics: checkDevelopmentRelink ? true : null), isNativeBuild: true);
             Assert.Contains("Linking browser WASM", output);
             string linkResponseFile = Path.Combine(GetBuildPaths(config, forPublish: true).ObjDir, "wasm", "for-publish", "emcc-link.rsp");
             string eventPipeArchive = Assert.Single(File.ReadLines(linkResponseFile)
                 .Select(line => Path.GetFileName(line.Trim('"')))
                 .Where(name => name.StartsWith("libeventpipe-", System.StringComparison.Ordinal)));
             Assert.Equal(checkDevelopmentRelink ? "libeventpipe-enabled.a" : "libeventpipe-disabled.a", eventPipeArchive);
-            if (checkDevelopmentRelink)
+            if (checkDevelopmentRelink || hotReloadWithoutDiagnostics)
             {
                 string frameworkDir = GetBlazorBinFrameworkDir(config, forPublish: true);
                 var bootConfig = _provider.GetBootJson(_provider.GetBootConfigPath(frameworkDir));
-                var diagnosticsModule = Assert.Single(Assert.IsType<AssetsData>(bootConfig.resources).jsModuleDiagnostics);
-                Assert.True(File.Exists(Path.Combine(frameworkDir, diagnosticsModule.name)));
+                var diagnostics = Assert.IsType<AssetsData>(bootConfig.resources).jsModuleDiagnostics;
+                if (hotReloadWithoutDiagnostics)
+                    Assert.False(diagnostics?.Count > 0);
+                else
+                    Assert.True(File.Exists(Path.Combine(frameworkDir, Assert.Single(diagnostics).name)));
             }
         }
 
