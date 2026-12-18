@@ -894,6 +894,11 @@ export async function sumTaskOfAsyncCallback(promise) {
     return first + second;
 }
 
+// a JS function that C# holds as a Func<Task>: its promise resolves to a value of the kind, which C# never reads
+export function getFunctionOfTaskResolvedWith(kind) {
+    return () => resolvePromiseWith(kind);
+}
+
 export async function sumExportedTaskOfAsyncCallback(outerPending, innerPending) {
     const callback = await getTestHelperExport("ExportedTaskOfAsyncCallback")(outerPending, innerPending);
     const first = await callback();

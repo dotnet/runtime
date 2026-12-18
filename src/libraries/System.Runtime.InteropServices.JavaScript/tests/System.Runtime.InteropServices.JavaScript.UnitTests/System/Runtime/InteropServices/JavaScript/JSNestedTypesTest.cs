@@ -358,6 +358,25 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #endregion
 
+        #region A Task without a result inside a delegate
+
+        // C# never reads the value that the promise of a Task without a result resolves to, so it must not be marshaled,
+        // also where the Task is the result of a delegate that came from JS
+        [Theory]
+        [InlineData("null")]
+        [InlineData("string")]
+        [InlineData("object")]
+        [InlineData("bigint")]
+        [InlineData("int16array")]
+        public async Task FuncOfTaskWithoutResultIgnoresResolvedValue(string kind)
+        {
+            Func<Task> callback = JavaScriptTestHelper.getFunctionOfTaskResolvedWith(kind);
+            await callback();
+            await callback();
+        }
+
+        #endregion
+
         #region Hand-bound: shapes the generator doesn't accept yet
 
         private static JSFunctionBinding? s_promiseOfValue;
@@ -937,6 +956,10 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [JSImport("getTaskOfAsyncCallback", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Number>>>>]
         internal static partial Task<Func<Task<int>>> getTaskOfAsyncCallback([JSMarshalAs<JSType.String>] string mode, [JSMarshalAs<JSType.Number>] int value);
+
+        [JSImport("getFunctionOfTaskResolvedWith", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Function<JSType.Promise<JSType.Void>>>]
+        internal static partial Func<Task> getFunctionOfTaskResolvedWith(string kind);
 
         [JSImport("sumTaskOfAsyncCallback", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.Promise<JSType.Number>>]

@@ -79,6 +79,12 @@ export function bindTypeToJs(signature: JSFunctionSignature, type: JSMarshalerTy
     return (arg: JSMarshalerArgument) => converter(arg, elementKind, resConverter, arg1Converter, arg2Converter, arg3Converter);
 }
 
+// A Task without a result type gets the null marshaler: C# never reads the value its promise resolves to, and the dynamic marshaler would marshal it.
+export function bindResultToCs(signature: JSFunctionSignature, type: JSMarshalerType, kind: MarshalerKind): MarshalerToCs | undefined {
+    const resConverter = bindTypeToCs(signature, getSignatureResType(signature, type));
+    return resConverter || (kind === MarshalerKind.Task ? jsToCsMarshalers.get(MarshalerKind.Void) : undefined);
+}
+
 // The JS->C# mirror of bindTypeToJs.
 export function bindTypeToCs(signature: JSFunctionSignature, type: JSMarshalerType): MarshalerToCs | undefined {
     const kind = getTypeKind(type);
@@ -91,7 +97,7 @@ export function bindTypeToCs(signature: JSFunctionSignature, type: JSMarshalerTy
         return undefined;
     }
     const elementKind = getTypeKind(getSignatureArg1Type(signature, type));
-    const resConverter = bindTypeToCs(signature, getSignatureResType(signature, type));
+    const resConverter = bindResultToCs(signature, type, kind);
     const isDelegate = kind === MarshalerKind.Action || kind === MarshalerKind.Function;
     const arg1Converter = isDelegate ? bindTypeToJs(signature, getSignatureArg1Type(signature, type)) : undefined;
     const arg2Converter = isDelegate ? bindTypeToJs(signature, getSignatureArg2Type(signature, type)) : undefined;

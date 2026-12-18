@@ -8,7 +8,7 @@ import { dotnetBrowserUtilsExports, dotnetApi, dotnetAssert, Module } from "./cr
 import type { BoundMarshalerToCs, JSFunctionSignature, JSMarshalerArgument, JSMarshalerArguments, JSMarshalerType, MarshalerToCs, MarshalerToJs, TypedArray } from "./types";
 import { JavaScriptMarshalerArgSize, MarshalerKind } from "./types";
 import {
-    arrayElementSize, bindTypeToCs, bindTypeToJs, getArg, getSignatureArg1Type, getSignatureArg2Type, getSignatureArg3Type, getTypeKind, getSignatureResType,
+    arrayElementSize, bindResultToCs, bindTypeToJs, getArg, getSignatureArg1Type, getSignatureArg2Type, getSignatureArg3Type, getTypeKind,
     getArgKind, getArgGcHandle,
     jsToCsMarshalers, jsInteropState,
     setArgBool, setArgDate, setArgElementKind, setArgF32, setArgF64, setArgI16, setArgI32, setArgI52, setArgI64Big, setArgIntptr, setArgLength, setArgProxyContext,
@@ -61,10 +61,7 @@ export function bindArgMarshalToCs(signature: JSFunctionSignature, type: JSMarsh
     }
     // the children are bound recursively
     const isDelegate = marshalerKind === MarshalerKind.Action || marshalerKind === MarshalerKind.Function;
-    let resMarshaler = bindTypeToCs(signature, getSignatureResType(signature, type));
-    if (marshalerKind === MarshalerKind.Task && !resMarshaler) {
-        resMarshaler = _marshalNullToCs;
-    }
+    const resMarshaler = bindResultToCs(signature, type, marshalerKind);
     const arg1Marshaler = isDelegate ? bindTypeToJs(signature, getSignatureArg1Type(signature, type)) : undefined;
     const arg2Marshaler = isDelegate ? bindTypeToJs(signature, getSignatureArg2Type(signature, type)) : undefined;
     const arg3Marshaler = isDelegate ? bindTypeToJs(signature, getSignatureArg3Type(signature, type)) : undefined;
