@@ -6133,6 +6133,17 @@ public:
     FlowGraphDominanceFrontiers* m_domFrontiers = nullptr;
     BlockReachabilitySets* m_reachabilitySets = nullptr;
 
+    // Experiment (JitHandlerEntryDefs): SSA definitions created by fiat at handler entries in
+    // place of handler phis. The states these defs merge come from throw points rather than
+    // edges, so they carry opaque value numbers and have no defining node.
+    struct HandlerEntryDef
+    {
+        unsigned lclNum;
+        unsigned ssaNum;
+    };
+    typedef JitHashTable<BasicBlock*, JitPtrKeyFuncs<BasicBlock>, ArrayStack<HandlerEntryDef>*> HandlerEntryDefsMap;
+    HandlerEntryDefsMap* m_handlerEntryDefs = nullptr;
+
     // Do we require loops to be in canonical form? The canonical form ensures that:
     // 1. All loops have preheaders (single entry blocks that always enter the loop)
     // 2. All loop exits where bbIsHandlerBeg(exit) is false have only loop predecessors.

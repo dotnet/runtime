@@ -4761,7 +4761,12 @@ public:
                         (lclNum < m_compiler->lvaCount) && (ssaNum == SsaConfig::FIRST_SSA_NUM);
                     const bool noDefBlockOrFirstBB =
                         (ssaInfoDefBlock == nullptr) && (ssaVarDscDefBlock == m_compiler->fgFirstBB);
-                    if (!(initialValOfParamOrLocal && noDefBlockOrFirstBB))
+                    // Handler entry by-fiat defs have no defining IR
+                    const bool handlerEntryDef = (ssaInfoDefBlock == nullptr) && (ssaVarDscDefBlock != nullptr) &&
+                                                 (ssaVarDsc->GetDefNode() == nullptr) &&
+                                                 (m_compiler->m_handlerEntryDefs != nullptr) &&
+                                                 m_compiler->bbIsHandlerBeg(ssaVarDscDefBlock);
+                    if (!(initialValOfParamOrLocal && noDefBlockOrFirstBB) && !handlerEntryDef)
                     {
                         JITDUMP("[error] Wrong def block for V%02u.%u : IR " FMT_BB " SSA " FMT_BB "\n", lclNum, ssaNum,
                                 ssaInfoDefBlock == nullptr ? 0 : ssaInfoDefBlock->bbNum,
