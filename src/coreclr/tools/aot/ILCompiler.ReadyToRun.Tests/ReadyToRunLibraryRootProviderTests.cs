@@ -22,6 +22,7 @@ using crossgen2::ILCompiler.ObjectWriter.WasmInstructions;
 using crossgen2::Internal.ReadyToRunConstants;
 using crossgen2::Internal.JitInterface;
 using crossgen2::Internal.Text;
+using CompilerPgo = crossgen2::Internal.Pgo;
 
 using ILCompiler.ReadyToRun.Tests.TestCasesRunner;
 using ILCompiler.DependencyAnalysisFramework;
@@ -183,6 +184,43 @@ public class ReadyToRunLibraryRootProviderTests
 
         static void SetField(object instance, string name, object value) =>
             instance.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(instance, value);
+    }
+
+    [Fact]
+    public void EagerILBodyFixupRejectsExternalTypeReferences()
+    {
+        string workingDirectory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        Directory.CreateDirectory(workingDirectory);
+        try
+        {
+            string externalPath = Path.Combine(workingDirectory, "External.dll");
+            string hostPath = Path.Combine(workingDirectory, "Host.dll");
+            R2RTestCaseCompiler compiler = new([TestPaths.SystemPrivateCoreLibPath]);
+            compiler.CompileAssembly("External", ["public class ExternalType { }"], externalPath);
+            compiler.CompileAssembly("Host",
+                ["""
+                public class LocalType { }
+                public static class Host
+                {
+                    public static bool IsLocal(object value) => value is LocalType;
+                    public static bool IsExternal(object value) => value is ExternalType;
+                }
+                """], hostPath, additionalReferences: [externalPath]);
+            ReadyToRunCompilerContext context = WasmTestHelpers.CreateContext(hostPath, externalPath);
+            EcmaModule host = (EcmaModule)context.GetModuleForSimpleName("Host");
+            MetadataType type = host.GetType(""u8, "Host"u8);
+            ILBodyFixupSignature local = new(ReadyToRunFixupKind.Check_IL_Body, type.GetMethod("IsLocal"u8, null));
+            ILBodyFixupSignature external = new(ReadyToRunFixupKind.Check_IL_Body, type.GetMethod("IsExternal"u8, null));
+            CoreLibFixupValidator validator = new(host);
+
+            Assert.True(local.ValidateForCoreLib(null!, validator));
+            Assert.False(external.ValidateForCoreLib(null!, validator));
+            Assert.Contains("External", validator.Failure);
+        }
+        finally
+        {
+            Directory.Delete(workingDirectory, recursive: true);
+        }
     }
 
     [Fact]
@@ -389,17 +427,38 @@ public class ReadyToRunLibraryRootProviderTests
             SetField(corInfo, "_compilation", compilation);
             SetField(corInfo, "_methodCodeNode", callerNode);
 
-            MethodInfo canRefType = typeof(CorInfoImpl).GetMethod("CanReferenceTypeProfileTarget", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            MethodInfo canRefDelegate = typeof(CorInfoImpl).GetMethod("CanReferenceDelegateProfileTarget", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var canRefType = typeof(CorInfoImpl).GetMethod("CanReferenceTypeProfileTarget", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .CreateDelegate<Func<TypeDesc, bool>>(corInfo);
+            var canRefDelegate = typeof(CorInfoImpl).GetMethod("CanReferenceDelegateProfileTarget", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .CreateDelegate<Func<MethodDesc, bool>>(corInfo);
 
             Assert.True(compilation.CanInlineForEagerActivation(callerNode, coreLibCallee));
             Assert.Equal(allowExternal, compilation.CanInlineForEagerActivation(callerNode, externalMethod));
 
-            Assert.True((bool)canRefType.Invoke(corInfo, [context.GetWellKnownType(WellKnownType.String)])!);
-            Assert.Equal(allowExternal, (bool)canRefType.Invoke(corInfo, [externalType])!);
+            Assert.True(canRefType(context.GetWellKnownType(WellKnownType.String)));
+            Assert.True(canRefDelegate(coreLibCallee));
 
-            Assert.True((bool)canRefDelegate.Invoke(corInfo, [coreLibCallee])!);
-            Assert.Equal(allowExternal, (bool)canRefDelegate.Invoke(corInfo, [externalMethod])!);
+            CompilerPgo.PgoSchemaElem[] profile =
+            [
+                new() { InstrumentationKind = CompilerPgo.PgoInstrumentationKind.GetLikelyClass, Count = 1, Other = 100,
+                    DataObject = new CompilerPgo.TypeSystemEntityOrUnknown[] { new(externalType) } },
+                new() { InstrumentationKind = CompilerPgo.PgoInstrumentationKind.GetLikelyMethod, ILOffset = 5, Count = 1, Other = 100,
+                    DataObject = new CompilerPgo.TypeSystemEntityOrUnknown[] { new(externalMethod) } },
+            ];
+            const int typeHandle = 100;
+            const int methodHandle = 200;
+            using var data = new MemoryStream();
+            CorInfoImpl.ComputeJitPgoInstrumentationSchema(entity => entity is TypeDesc ? typeHandle : methodHandle,
+                profile, out var schema, data, canRefType, canRefDelegate);
+            using var reader = new BinaryReader(data);
+            Assert.Equal(allowExternal ? typeHandle : 1, ReadHandle(0));
+            Assert.Equal(allowExternal ? methodHandle : 1, ReadHandle(1));
+
+            long ReadHandle(int index)
+            {
+                data.Position = schema[index].Offset.ToInt64();
+                return IntPtr.Size == 4 ? reader.ReadInt32() : reader.ReadInt64();
+            }
         }
         finally
         {
