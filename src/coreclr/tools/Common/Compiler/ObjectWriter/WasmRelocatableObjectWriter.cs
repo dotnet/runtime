@@ -9,18 +9,94 @@ using System.Numerics;
 using ILCompiler.DependencyAnalysis;
 using Internal.JitInterface;
 using Internal.Text;
+#if !READYTORUN
 using Internal.TypeSystem.TypesDebugInfo;
+#endif
 using ILCompiler.DependencyAnalysis.Wasm;
 using System.Linq;
 
 namespace ILCompiler.ObjectWriter
 {
+    // https://github.com/WebAssembly/tool-conventions/blob/main/Linking.md
+    internal enum WasmSymbolKind : byte
+    {
+        Function = 0, // SYMTAB_FUNCTION
+        Data = 1, // SYMTAB_DATA
+        Global = 2, // SYMTAB_GLOBAL
+        Section = 3, // SYMTAB_SECTION
+        Tag = 4, // SYMTAB_EVENT
+        Table = 5, // SYMTAB_TABLE
+    }
+
+    [Flags]
+    internal enum WasmSymbolFlags : uint
+    {
+        None = 0,
+        BindingLocal = 0x2, // WASM_SYM_BINDING_LOCAL
+        Undefined = 0x10, // WASM_SYM_UNDEFINED
+        Exported = 0x20, // WASM_SYM_EXPORTED
+        ExplicitName = 0x40, // WASM_SYM_EXPLICIT_NAME
+    }
+
+    internal enum WasmLinkingSubsection : byte
+    {
+        SegmentInfo = 5, // WASM_SEGMENT_INFO
+        SymbolTable = 8, // WASM_SYMBOL_TABLE
+    }
+
+    internal enum WasmRelocationType : byte
+    {
+        FunctionIndexLeb = 0, // R_WASM_FUNCTION_INDEX_LEB
+        TableIndexSleb = 1, // R_WASM_TABLE_INDEX_SLEB
+        TableIndexI32 = 2, // R_WASM_TABLE_INDEX_I32
+        MemoryAddrLeb = 3, // R_WASM_MEMORY_ADDR_LEB
+        MemoryAddrSleb = 4, // R_WASM_MEMORY_ADDR_SLEB
+        MemoryAddrI32 = 5, // R_WASM_MEMORY_ADDR_I32
+        TypeIndexLeb = 6, // R_WASM_TYPE_INDEX_LEB
+        GlobalIndexLeb = 7, // R_WASM_GLOBAL_INDEX_LEB
+        FunctionOffsetI32 = 8, // R_WASM_FUNCTION_OFFSET_I32
+        SectionOffsetI32 = 9, // R_WASM_SECTION_OFFSET_I32
+        TagIndexLeb = 10, // R_WASM_TAG_INDEX_LEB
+        MemoryAddrRelSleb = 11, // R_WASM_MEMORY_ADDR_REL_SLEB
+        TableIndexRelSleb = 12, // R_WASM_TABLE_INDEX_REL_SLEB
+        GlobalIndexI32 = 13, // R_WASM_GLOBAL_INDEX_I32
+        MemoryAddrLeb64 = 14, // R_WASM_MEMORY_ADDR_LEB64
+        MemoryAddrSleb64 = 15, // R_WASM_MEMORY_ADDR_SLEB64
+        MemoryAddrI64 = 16, // R_WASM_MEMORY_ADDR_I64
+        MemoryAddrRelSleb64 = 17, // R_WASM_MEMORY_ADDR_REL_SLEB64
+        TableIndexSleb64 = 18, // R_WASM_TABLE_INDEX_SLEB64
+        TableIndexI64 = 19, // R_WASM_TABLE_INDEX_I64
+        TableNumberLeb = 20, // R_WASM_TABLE_NUMBER_LEB
+        MemoryAddrTlsSleb = 21, // R_WASM_MEMORY_ADDR_TLS_SLEB
+        FunctionOffsetI64 = 22, // R_WASM_FUNCTION_OFFSET_I64
+        MemoryAddrLocrelI32 = 23, // R_WASM_MEMORY_ADDR_LOCREL_I32
+        TableIndexRelSleb64 = 24, // R_WASM_TABLE_INDEX_REL_SLEB64
+        MemoryAddrTlsSleb64 = 25, // R_WASM_MEMORY_ADDR_TLS_SLEB64
+        FunctionIndexI32 = 26, // R_WASM_FUNCTION_INDEX_I32
+    }
+
+    internal static class WasmRelocationTypeExtensions
+    {
+        /// <summary>Gets a value that indicates whether a relocation of this type is followed by an addend.</summary>
+        public static bool HasAddend(this WasmRelocationType type) => type is
+            WasmRelocationType.MemoryAddrLeb or WasmRelocationType.MemoryAddrSleb or WasmRelocationType.MemoryAddrI32 or
+            WasmRelocationType.FunctionOffsetI32 or WasmRelocationType.SectionOffsetI32 or WasmRelocationType.MemoryAddrRelSleb or
+            WasmRelocationType.MemoryAddrLeb64 or WasmRelocationType.MemoryAddrSleb64 or WasmRelocationType.MemoryAddrI64 or
+            WasmRelocationType.MemoryAddrRelSleb64 or WasmRelocationType.MemoryAddrTlsSleb or WasmRelocationType.FunctionOffsetI64 or
+            WasmRelocationType.MemoryAddrLocrelI32 or WasmRelocationType.MemoryAddrTlsSleb64;
+    }
+
     internal sealed partial class WasmRelocatableObjectWriter : WasmObjectWriter
     {
+#if READYTORUN
+        private protected override string WasmProducerName => "Crossgen2";
+#else
         private protected override string WasmProducerName => "ILCompiler";
+#endif
 
         private readonly InstructionSetSupport _instructionSetSupport;
         private WasmDataSection _dataSection;
+#if !READYTORUN
         private DwarfBuilder _dwarfBuilder;
         private SectionWriter _pdataSectionWriter;
         private SectionWriter _xdataSectionWriter;
@@ -28,44 +104,9 @@ namespace ILCompiler.ObjectWriter
         private readonly Dictionary<Utf8String, uint> _methodStartVirtualIPs = new();
         private static readonly Utf8String RestoreContextTagName = new("__nativeaot_wasm_restore_context_tag");
         private static readonly ObjectNodeSection HydrationTargetSection = new(".bss.hydrated", SectionType.Uninitialized);
+#endif
 
-        // https://github.com/WebAssembly/tool-conventions/blob/main/Linking.md
-        private enum SymbolKind : byte
-        {
-            Function = 0, // SYMTAB_FUNCTION
-            Data = 1, // SYMTAB_DATA
-            Global = 2, // SYMTAB_GLOBAL
-            Section = 3, // SYMTAB_SECTION
-            Tag = 4, // SYMTAB_EVENT
-            Table = 5, // SYMTAB_TABLE
-        }
-
-        private const uint UndefinedSymbol = 0x10; // WASM_SYM_UNDEFINED
-        private const uint LocalSymbol = 0x2; // WASM_SYM_BINDING_LOCAL
-        private const uint ExportedSymbol = 0x20; // WASM_SYM_EXPORTED
-        private const uint ExplicitNameSymbol = 0x40; // WASM_SYM_EXPLICIT_NAME
-        private const byte SegmentInfoSubsection = 5; // WASM_SEGMENT_INFO
-        private const byte SymbolTableSubsection = 8; // WASM_SYMBOL_TABLE
         private const uint LinkingVersion = 2;
-
-        private enum WasmRelocationType : byte
-        {
-            FunctionIndexLeb = 0, // R_WASM_FUNCTION_INDEX_LEB
-            TableIndexSleb = 1, // R_WASM_TABLE_INDEX_SLEB
-            TableIndexI32 = 2, // R_WASM_TABLE_INDEX_I32
-            MemoryAddrLeb = 3, // R_WASM_MEMORY_ADDR_LEB
-            MemoryAddrSleb = 4, // R_WASM_MEMORY_ADDR_SLEB
-            MemoryAddrI32 = 5, // R_WASM_MEMORY_ADDR_I32
-            TypeIndexLeb = 6, // R_WASM_TYPE_INDEX_LEB
-            GlobalIndexLeb = 7, // R_WASM_GLOBAL_INDEX_LEB
-            FunctionOffsetI32 = 8, // R_WASM_FUNCTION_OFFSET_I32
-            SectionOffsetI32 = 9, // R_WASM_SECTION_OFFSET_I32
-            TagIndexLeb = 10, // R_WASM_TAG_INDEX_LEB
-            MemoryAddrRelSleb = 11, // R_WASM_MEMORY_ADDR_REL_SLEB
-            MemoryAddrI64 = 16, // R_WASM_MEMORY_ADDR_I64
-            TableIndexI64 = 19, // R_WASM_TABLE_INDEX_I64
-            MemoryAddrLocrelI32 = 23, // R_WASM_MEMORY_ADDR_LOCREL_I32
-        }
 
         private readonly Dictionary<Utf8String, int> _linkingSymbolIndices = new();
         private readonly Dictionary<int, List<SymbolicRelocation>> _relocations = new();
@@ -78,11 +119,13 @@ namespace ILCompiler.ObjectWriter
 
         private protected override ObjectNodeSection GetEmitSection(ObjectNodeSection section)
         {
+#if !READYTORUN
             if (section == ObjectNodeSection.HydrationTargetSection)
             {
                 // wasm-ld omits zero-initialized segments whose names start with ".bss".
                 return HydrationTargetSection;
             }
+#endif
 
             if (section == ObjectNodeSection.TextSection ||
                 section == ObjectNodeSection.ManagedCodeUnixContentSection ||
@@ -96,12 +139,14 @@ namespace ILCompiler.ObjectWriter
 
         private protected override void EmitSectionsAndLayout()
         {
+#if !READYTORUN
             if (_options.HasFlag(ObjectWritingOptions.GenerateUnwindInfo))
             {
                 _pdataSectionWriter.WriteLittleEndian<uint>(_nextVirtualIP);
                 _pdataSectionWriter.WriteLittleEndian<uint>(0);
                 _pdataSectionWriter.EmitSymbolDefinition(new Utf8String("__pdata_end"), global: true);
             }
+#endif
 
             List<IWasmDataSegment> dataSegments = new();
             foreach (SectionDataEmitter section in _sections.Sections)
@@ -230,6 +275,8 @@ namespace ILCompiler.ObjectWriter
             }
         }
 
+        private bool Is64Bit => _nodeFactory.Target.PointerSize == 8;
+
         private MemoryStream CreateTargetFeaturesSectionPayload()
         {
             // https://github.com/WebAssembly/tool-conventions/blob/main/Linking.md#target-features-section
@@ -246,9 +293,14 @@ namespace ILCompiler.ObjectWriter
                 "simd128",
                 "tail-call",
             ];
-            if (_instructionSetSupport.IsInstructionSetOptimisticallySupported(InstructionSet.Wasm32_RelaxedSimd))
+            if (_instructionSetSupport.IsInstructionSetOptimisticallySupported(InstructionSet.Wasm32_RelaxedSimd)
+                || _instructionSetSupport.IsInstructionSetOptimisticallySupported(InstructionSet.Wasm64_RelaxedSimd))
             {
                 features.Add("relaxed-simd");
+            }
+            if (Is64Bit)
+            {
+                features.Add("memory64");
             }
 
             MemoryStream payload = new();
@@ -294,8 +346,8 @@ namespace ILCompiler.ObjectWriter
                 }
 
                 AddSymbolIndex(name);
-                entries.WriteByte((byte)SymbolKind.Data); // kind: the symbol type (SYMTAB_DATA).
-                WriteULEB128(entries, 0); // flags: a bitfield containing flags for this symbol.
+                entries.WriteByte((byte)WasmSymbolKind.Data); // kind: the symbol type (SYMTAB_DATA).
+                WriteULEB128(entries, (ulong)WasmSymbolFlags.None); // flags: a bitfield containing flags for this symbol.
                 WriteName(entries, name); // name_len/name_data: the UTF-8 symbol name.
                 WriteULEB128(entries, (ulong)_dataSection.GetSegmentIndex(segment)); // index: the index of the data segment.
                 WriteULEB128(entries, checked((ulong)definition.Value)); // offset: the offset within the segment.
@@ -310,8 +362,8 @@ namespace ILCompiler.ObjectWriter
                 }
 
                 AddSymbolIndex(name);
-                entries.WriteByte((byte)SymbolKind.Data); // kind: the symbol type (SYMTAB_DATA).
-                WriteULEB128(entries, UndefinedSymbol); // flags: a bitfield containing flags for this symbol.
+                entries.WriteByte((byte)WasmSymbolKind.Data); // kind: the symbol type (SYMTAB_DATA).
+                WriteULEB128(entries, (ulong)WasmSymbolFlags.Undefined); // flags: a bitfield containing flags for this symbol.
                 WriteName(entries, name); // name_len/name_data: the UTF-8 symbol name.
             }
 
@@ -320,8 +372,8 @@ namespace ILCompiler.ObjectWriter
                 if (section is WasmCustomSection)
                 {
                     AddSymbolIndex(section.SectionName);
-                    entries.WriteByte((byte)SymbolKind.Section);
-                    WriteULEB128(entries, LocalSymbol);
+                    entries.WriteByte((byte)WasmSymbolKind.Section);
+                    WriteULEB128(entries, (ulong)WasmSymbolFlags.BindingLocal);
                     WriteULEB128(entries, (ulong)fileSectionIndices[section.SectionIndex]);
                 }
             }
@@ -329,7 +381,7 @@ namespace ILCompiler.ObjectWriter
             WriteULEB128(symbols, (ulong)_linkingSymbolIndices.Count); // count: number of syminfo entries in infos.
             entries.Position = 0;
             entries.CopyTo(symbols); // infos: sequence of syminfo entries.
-            WriteSubsection(linking, SymbolTableSubsection, symbols);
+            WriteSubsection(linking, WasmLinkingSubsection.SymbolTable, symbols);
 
             if (_dataSection is not null)
             {
@@ -341,7 +393,7 @@ namespace ILCompiler.ObjectWriter
                     WriteULEB128(segments, (ulong)BitOperations.Log2((uint)segment.MemoryAlignment)); // alignment: required segment alignment, encoded as a power of 2.
                     WriteULEB128(segments, 0); // flags: a bitfield containing flags for this segment.
                 }
-                WriteSubsection(linking, SegmentInfoSubsection, segments);
+                WriteSubsection(linking, WasmLinkingSubsection.SegmentInfo, segments);
             }
 
             return linking;
@@ -350,28 +402,28 @@ namespace ILCompiler.ObjectWriter
         private void AddSymbolIndex(Utf8String name) =>
             _linkingSymbolIndices.Add(name, _linkingSymbolIndices.Count);
 
-        private void WriteIndexedSymbol(Stream entries, WasmSymbol symbol)
+        private void WriteIndexedSymbol(MemoryStream entries, WasmSymbol symbol)
         {
             AddSymbolIndex(symbol.Name);
-            SymbolKind kind = symbol.IndexSpace switch
+            WasmSymbolKind kind = symbol.IndexSpace switch
             {
-                WasmIndexSpace.Function => SymbolKind.Function,
-                WasmIndexSpace.Global => SymbolKind.Global,
-                WasmIndexSpace.Table => SymbolKind.Table,
-                WasmIndexSpace.Tag => SymbolKind.Tag,
+                WasmIndexSpace.Function => WasmSymbolKind.Function,
+                WasmIndexSpace.Global => WasmSymbolKind.Global,
+                WasmIndexSpace.Table => WasmSymbolKind.Table,
+                WasmIndexSpace.Tag => WasmSymbolKind.Tag,
                 _ => throw new UnreachableException(),
             };
-            uint flags = symbol.IsImport ? UndefinedSymbol : 0;
+            WasmSymbolFlags flags = symbol.IsImport ? WasmSymbolFlags.Undefined : WasmSymbolFlags.None;
             if (symbol.HasExplicitName)
             {
-                flags |= ExplicitNameSymbol;
+                flags |= WasmSymbolFlags.ExplicitName;
             }
             if (!symbol.IsImport && _definedSymbols.TryGetValue(symbol.Name, out SymbolDefinition definition) && definition.Global)
             {
-                flags |= ExportedSymbol;
+                flags |= WasmSymbolFlags.Exported;
             }
             entries.WriteByte((byte)kind); // kind: the symbol type.
-            WriteULEB128(entries, flags); // flags: a bitfield containing flags for this symbol.
+            WriteULEB128(entries, (ulong)flags); // flags: a bitfield containing flags for this symbol.
             WriteULEB128(entries, (ulong)symbol.Index); // index: the index of the Wasm object corresponding to the symbol.
             if (!symbol.IsImport || symbol.HasExplicitName)
             {
@@ -379,16 +431,16 @@ namespace ILCompiler.ObjectWriter
             }
         }
 
-        private static void WriteSLEB128(Stream stream, long value)
+        private static void WriteSLEB128(MemoryStream stream, long value)
         {
             Span<byte> buffer = stackalloc byte[10];
             int size = DwarfHelper.WriteSLEB128(buffer, value);
             stream.Write(buffer.Slice(0, size));
         }
 
-        private static void WriteSubsection(Stream stream, byte kind, MemoryStream payload)
+        private static void WriteSubsection(MemoryStream stream, WasmLinkingSubsection kind, MemoryStream payload)
         {
-            stream.WriteByte(kind); // type: code identifying the type of subsection.
+            stream.WriteByte((byte)kind); // type: code identifying the type of subsection.
             WriteULEB128(stream, (ulong)payload.Length); // payload_len: size of this subsection in bytes.
             payload.Position = 0;
             payload.CopyTo(stream); // payload_data: content of this subsection, of length payload_len.
@@ -422,6 +474,16 @@ namespace ILCompiler.ObjectWriter
                 fixed (byte* pData = relocScratchBuffer)
                 {
                     long addend = reloc.Addend + Relocation.ReadValue(reloc.Type, pData);
+#if READYTORUN
+                    if (reloc.Type is RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32 or RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB)
+                    {
+                        // ReadyToRun encodes virtual IPs and frame identities using runtime-function-table offsets.
+                        Relocation.WriteValue(reloc.Type, pData, addend);
+                        sectionStream.Position = reloc.Offset;
+                        sectionStream.Write(relocScratchBuffer.AsSpan(0, size));
+                        continue;
+                    }
+#else
                     if (reloc.Type is RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32)
                     {
                         Relocation.WriteValue(reloc.Type, pData, checked(_methodStartVirtualIPs[reloc.SymbolName] + addend));
@@ -439,6 +501,7 @@ namespace ILCompiler.ObjectWriter
                         sectionStream.Write(relocScratchBuffer.AsSpan(0, size));
                         continue;
                     }
+#endif
 
                     bool isFunction = _wasmSymbolManager.TryGetSymbol(reloc.SymbolName, out WasmSymbol symbol) &&
                         symbol.IndexSpace == WasmIndexSpace.Function;
@@ -449,7 +512,9 @@ namespace ILCompiler.ObjectWriter
                         RelocType.WASM_FUNCTION_INDEX_LEB => WasmRelocationType.FunctionIndexLeb,
                         RelocType.WASM_TYPE_INDEX_LEB => WasmRelocationType.TypeIndexLeb,
                         RelocType.WASM_GLOBAL_INDEX_LEB => WasmRelocationType.GlobalIndexLeb,
+#if !READYTORUN
                         RelocType.WASM_CLR_RESTORE_CONTEXT_EXCEPTION_TAG_LEB => WasmRelocationType.TagIndexLeb,
+#endif
                         RelocType.WASM_TABLE_INDEX_SLEB => WasmRelocationType.TableIndexSleb,
                         RelocType.WASM_TABLE_INDEX_I32 => WasmRelocationType.TableIndexI32,
                         RelocType.WASM_TABLE_INDEX_I64 => WasmRelocationType.TableIndexI64,
@@ -458,20 +523,25 @@ namespace ILCompiler.ObjectWriter
                         RelocType.WASM_MEMORY_ADDR_SLEB => WasmRelocationType.MemoryAddrSleb,
                         RelocType.WASM_MEMORY_ADDR_REL_SLEB when isFunction => WasmRelocationType.TableIndexSleb,
                         RelocType.WASM_MEMORY_ADDR_REL_SLEB => WasmRelocationType.MemoryAddrRelSleb,
+                        RelocType.WASM_MEMORY_ADDR_SLEB64 => WasmRelocationType.MemoryAddrSleb64,
+                        RelocType.WASM_TABLE_INDEX_SLEB64 => WasmRelocationType.TableIndexSleb64,
                         RelocType.IMAGE_REL_BASED_HIGHLOW when isFunction && section is WasmCustomSection => WasmRelocationType.FunctionOffsetI32,
                         RelocType.IMAGE_REL_BASED_HIGHLOW when isSection => WasmRelocationType.SectionOffsetI32,
                         RelocType.IMAGE_REL_BASED_HIGHLOW when isFunction => WasmRelocationType.TableIndexI32,
                         RelocType.IMAGE_REL_BASED_HIGHLOW => WasmRelocationType.MemoryAddrI32,
+                        RelocType.IMAGE_REL_BASED_DIR64 when isFunction => WasmRelocationType.TableIndexI64,
                         RelocType.IMAGE_REL_BASED_DIR64 => WasmRelocationType.MemoryAddrI64,
                         RelocType.IMAGE_REL_BASED_RELPTR32 => WasmRelocationType.MemoryAddrLocrelI32,
                         _ => throw new NotSupportedException($"Relocation type {reloc.Type} for symbol '{reloc.SymbolName}' in section {section.SectionName} not yet implemented"),
                     };
                     Utf8String symbolName = reloc.SymbolName;
+#if !READYTORUN
                     if (reloc.Type == RelocType.WASM_CLR_RESTORE_CONTEXT_EXCEPTION_TAG_LEB)
                     {
                         symbolName = RestoreContextTagName;
                         symbol = _wasmSymbolManager.GetSymbol(symbolName);
                     }
+#endif
                     if (isFunction && type != WasmRelocationType.FunctionOffsetI32 && addend != 0)
                     {
                         // The JIT encodes funclet references as parent + ordinal, but the linker can reorder table entries.
@@ -481,10 +551,7 @@ namespace ILCompiler.ObjectWriter
                         symbolName = funcletName;
                         addend = 0;
                     }
-                    bool hasAddend = type is WasmRelocationType.MemoryAddrLeb or WasmRelocationType.MemoryAddrSleb or
-                        WasmRelocationType.MemoryAddrI32 or WasmRelocationType.MemoryAddrI64 or
-                        WasmRelocationType.FunctionOffsetI32 or WasmRelocationType.SectionOffsetI32 or
-                        WasmRelocationType.MemoryAddrRelSleb or WasmRelocationType.MemoryAddrLocrelI32;
+                    bool hasAddend = type.HasAddend();
                     if (!hasAddend && addend != 0)
                     {
                         throw new NotSupportedException($"Nonzero addend for {reloc.Type} relocation to '{reloc.SymbolName}'");
@@ -545,12 +612,16 @@ namespace ILCompiler.ObjectWriter
 
         private protected override void WriteImports()
         {
-            WriteImport(new WasmImport("env", WasmWellKnownGlobalSymbolNode.StackPointerName, import: new WasmGlobalImportType(WasmValueType.I32, WasmMutabilityType.Mut)));
-            WriteImport(new WasmImport("env", WasmWellKnownGlobalSymbolNode.AsyncContinuationName, import: new WasmGlobalImportType(WasmValueType.I32, WasmMutabilityType.Mut)));
-            WriteImport(new WasmImport("env", "__indirect_function_table", new WasmTableImportType()));
-            WriteImport(new WasmImport("env", "memory", new WasmMemoryImportType(WasmLimitType.HasMin, 0)));
+            WasmValueType pointerType = Is64Bit ? WasmValueType.I64 : WasmValueType.I32;
+            WasmLimitType limitType = Is64Bit ? WasmLimitType.HasMin64 : WasmLimitType.HasMin;
+            WriteImport(new WasmImport("env", WasmWellKnownGlobalSymbolNode.StackPointerName, import: new WasmGlobalImportType(pointerType, WasmMutabilityType.Mut)));
+            WriteImport(new WasmImport("env", WasmWellKnownGlobalSymbolNode.AsyncContinuationName, import: new WasmGlobalImportType(pointerType, WasmMutabilityType.Mut)));
+            WriteImport(new WasmImport("env", "__indirect_function_table", new WasmTableImportType(limitType)));
+            WriteImport(new WasmImport("env", "memory", new WasmMemoryImportType(limitType, 0)));
+#if !READYTORUN
             int tagType = RegisterSignature(new WasmFuncType(new([]), new([])));
             WriteImport(new WasmImport("env", RestoreContextTagName.ToString(), new WasmTagImportType(tagType)));
+#endif
         }
 
         private protected override void WriteExports()
@@ -573,6 +644,7 @@ namespace ILCompiler.ObjectWriter
         {
         }
 
+#if !READYTORUN
         private protected override ITypesDebugInfoWriter CreateDebugInfoBuilder()
         {
             return _dwarfBuilder = new DwarfBuilder(
@@ -727,5 +799,6 @@ namespace ILCompiler.ObjectWriter
             _pdataSectionWriter.EmitSymbolDefinition(new Utf8String("__pdata_start"), global: true);
             _xdataSectionWriter = GetOrCreateSection(new ObjectNodeSection(".xdata", SectionType.ReadOnly));
         }
+#endif
     }
 }

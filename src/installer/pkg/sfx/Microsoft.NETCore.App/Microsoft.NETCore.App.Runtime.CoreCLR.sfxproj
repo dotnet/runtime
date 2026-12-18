@@ -1,6 +1,5 @@
-<Project TreatAsLocalProperty="RuntimeFlavor;BuildNativeAOTRuntimePack">
+<Project TreatAsLocalProperty="BuildNativeAOTRuntimePack">
   <PropertyGroup>
-    <RuntimeFlavor>CoreCLR</RuntimeFlavor>
     <BuildNativeAOTRuntimePack>false</BuildNativeAOTRuntimePack>
     <OutDirName>coreclr-pack</OutDirName>
   </PropertyGroup>
@@ -22,11 +21,17 @@
 
   <ItemGroup>
     <LinuxPackageDependency Include="dotnet-hostfxr-$(MajorVersion).$(MinorVersion);dotnet-runtime-deps-$(MajorVersion).$(MinorVersion)" Version="$(InstallerPackageVersion)" />
-    <ProjectReference Include="$(SharedNativeRoot)corehost\browserhost\browserhost.proj"
-                      Condition="'$(TargetOS)' == 'browser' and '$(MSBuildRestoreSessionId)' != ''" />
+    <BrowserHostProject Include="$(SharedNativeRoot)corehost\browserhost\browserhost.proj;
+                                 $(SharedNativeRoot)corehost\browserhost\browserhost.diagnostics.proj"
+                        Condition="'$(TargetOS)' == 'browser'"
+                        AdditionalProperties="Configuration=$(HostConfiguration);LibrariesConfiguration=$(LibrariesConfiguration);RuntimeConfiguration=$(RuntimeConfiguration)" />
+    <!-- BuildBrowserHost runs these references before the native assets are collected. -->
+    <ProjectReference Include="@(BrowserHostProject)"
+                      BuildReference="false"
+                      ReferenceOutputAssembly="false"
+                      SkipGetTargetFrameworkProperties="true" />
     <ProjectReference Include="$(RepoTasksDir)Microsoft.NET.Sdk.WebAssembly.Pack.Tasks\Microsoft.NET.Sdk.WebAssembly.Pack.Tasks.csproj"
                       ReferenceOutputAssembly="false"
-                      SetConfiguration="Configuration=$(TasksConfiguration)"
                       Condition="'$(TargetOS)' == 'browser'" />
   </ItemGroup>
 
@@ -34,7 +39,7 @@
     <PublishReadyToRun>true</PublishReadyToRun>
     <!-- Disable crossgen on NetBSD, illumos, Solaris and Haiku for now. This can be revisited when we have full support. -->
     <PublishReadyToRun Condition="'$(TargetOS)' == 'netbsd' or '$(TargetOS)' == 'illumos' or '$(TargetOS)' == 'solaris' or '$(TargetOS)' == 'haiku'">false</PublishReadyToRun>
-    <PublishReadyToRun Condition="'$(TargetOS)' == 'wasi'">false</PublishReadyToRun>
+    <PublishReadyToRun Condition="'$(TargetOS)' == 'wasi' or '$(TargetsWasm64)' == 'true'">false</PublishReadyToRun>
     <PublishReadyToRun Condition="'$(StageTwoBuild)'=='true'">false</PublishReadyToRun>
     <UsesMuxerHostModel Condition="'$(TargetsMobile)' != 'true'">true</UsesMuxerHostModel>
     <IncludeDiaSymReaderNative Condition="'$(TargetOS)' == 'windows'">true</IncludeDiaSymReaderNative>
@@ -57,7 +62,6 @@
 
   <PropertyGroup>
     <CoreLibConfiguration>$(CoreCLRConfiguration)</CoreLibConfiguration>
-    <LibrariesRuntimeFlavor Condition="'$(LibrariesRuntimeFlavor)' == ''">CoreCLR</LibrariesRuntimeFlavor>
     <UseRuntimeCoreLibProjectReference>false</UseRuntimeCoreLibProjectReference>
     <UseRuntimeManagedProjectReferences>true</UseRuntimeManagedProjectReferences>
   </PropertyGroup>
@@ -65,7 +69,7 @@
   <ItemGroup>
     <PublishReadyToRunExclude Include="System.Private.CoreLib.dll" />
     <ProjectReference Include="$(CoreClrProjectRoot)crossgen-corelib.proj"
-                      GlobalPropertiesToRemove="LibrariesRuntimeFlavor;RuntimeFlavor;RuntimeIdentifier;TargetFramework"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework"
                       OutputItemType="_RuntimeCoreLibFile"
                       ReferenceOutputAssembly="false"
                       SetConfiguration="Configuration=$(CoreCLRConfiguration)"
@@ -74,7 +78,7 @@
     <ProjectReference Include="$(CoreLibProject)"
                       Condition="'$(TargetOS)' == 'browser'"
                       AdditionalProperties="BuildAllProjects=true"
-                      GlobalPropertiesToRemove="LibrariesRuntimeFlavor;RuntimeFlavor;RuntimeIdentifier;TargetFramework"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework"
                       OutputItemType="_WasmCoreLibIL"
                       ReferenceOutputAssembly="false"
                       SetConfiguration="Configuration=$(CoreCLRConfiguration)"
@@ -102,9 +106,21 @@
   <Target Name="BuildBrowserHost"
           BeforeTargets="ResolveLibrariesNativeRuntimeFilesFromLocalBuild"
           Condition="'$(TargetOS)' == 'browser'">
-    <MSBuild Projects="$(SharedNativeRoot)corehost\browserhost\browserhost.proj"
-             Targets="Build"
-             Properties="Configuration=$(HostConfiguration);LibrariesConfiguration=$(LibrariesConfiguration);RuntimeConfiguration=$(RuntimeConfiguration)" />
+    <MSBuild Projects="@(BrowserHostProject)" Targets="Build" />
+  </Target>
+
+  <Target Name="AddBrowserHostNativeFlavorsToPackage"
+          BeforeTargets="_GenerateFrameworkList"
+          DependsOnTargets="BuildBrowserHost"
+          Condition="'$(TargetOS)' == 'browser'">
+    <ItemGroup>
+      <FilesToPackage Include="$(LibrariesSharedFrameworkDir)native-flavors\diagnostics\dotnet.native.js"
+                      TargetPath="data/native-flavors/diagnostics/dotnet.native.js" />
+      <FilesToPackage Include="$(LibrariesSharedFrameworkDir)native-flavors\diagnostics\dotnet.native.js.symbols"
+                      TargetPath="data/native-flavors/diagnostics/dotnet.native.js.symbols" />
+      <FilesToPackage Include="$(LibrariesSharedFrameworkDir)native-flavors\diagnostics\dotnet.native.wasm"
+                      TargetPath="data/native-flavors/diagnostics/dotnet.native.wasm" />
+    </ItemGroup>
   </Target>
 
   <PropertyGroup>

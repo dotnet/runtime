@@ -36,11 +36,12 @@ namespace ILCompiler
 
     public sealed class ReadyToRunCodegenCompilationBuilder : CompilationBuilder
     {
-        private static bool _isJitInitialized = false;
+        private static bool _isJitInitialized;
 
         private readonly ReadyToRunCompilerContext _r2rContext;
         private readonly IEnumerable<string> _inputFiles;
         private readonly string _compositeRootPath;
+        private string _webcilComponentBundlePath;
         private bool _generateMapFile;
         private bool _generateMapCsvFile;
         private bool _generatePdbFile;
@@ -49,7 +50,7 @@ namespace ILCompiler
         private string _perfMapPath;
         private int _perfMapFormatVersion;
         private bool _generateProfileFile;
-        Func<MethodDesc, string> _printReproInstructions;
+        private Func<MethodDesc, string> _printReproInstructions;
         private InstructionSetSupport _instructionSetSupport;
         private ProfileDataManager _profileData;
         private MethodLayoutAlgorithm _r2rMethodLayoutAlgorithm;
@@ -62,7 +63,7 @@ namespace ILCompiler
         private bool _enableDeferredWasmCalls = true;
         private CompositeImageSettings _compositeImageSettings;
         private ulong _imageBase;
-        private NodeFactoryOptimizationFlags _nodeFactoryOptimizationFlags = new NodeFactoryOptimizationFlags();
+        private NodeFactoryOptimizationFlags _nodeFactoryOptimizationFlags;
         private int _genericCycleDetectionDepthCutoff = -1;
         private int _genericCycleDetectionBreadthCutoff = -1;
         private ReadyToRunContainerFormat _format = ReadyToRunContainerFormat.PE;
@@ -90,7 +91,7 @@ namespace ILCompiler
 
         public override CompilationBuilder UseBackendOptions(IEnumerable<string> options)
         {
-            var builder = new ArrayBuilder<KeyValuePair<string, string>>();
+            var builder = default(ArrayBuilder<KeyValuePair<string, string>>);
 
             foreach (string param in options ?? Array.Empty<string>())
             {
@@ -238,6 +239,12 @@ namespace ILCompiler
         public ReadyToRunCodegenCompilationBuilder UseCompositeImageSettings(CompositeImageSettings compositeImageSettings)
         {
             _compositeImageSettings = compositeImageSettings;
+            return this;
+        }
+
+        public ReadyToRunCodegenCompilationBuilder UseWebcilComponentBundle(string path)
+        {
+            _webcilComponentBundlePath = path;
             return this;
         }
 
@@ -432,7 +439,8 @@ namespace ILCompiler
                 _verifyTypeAndFieldLayout,
                 _format,
                 _wasmDebugInfo,
-                deferredWasmCalls);
+                deferredWasmCalls,
+                _webcilComponentBundlePath);
         }
     }
 }

@@ -72,6 +72,7 @@ void            HndDestroyHandleOfUnknownType(HHANDLETABLE hTable, OBJECTHANDLE 
  * owner data associated with handles
  */
 void            HndSetHandleExtraInfo(OBJECTHANDLE handle, uint32_t uType, uintptr_t lExtraInfo);
+void            HndSetHandleExtraInfoRelease(OBJECTHANDLE handle, uint32_t uType, uintptr_t lExtraInfo);
 uintptr_t          HndCompareExchangeHandleExtraInfo(OBJECTHANDLE handle, uint32_t uType, uintptr_t lOldExtraInfo, uintptr_t lNewExtraInfo);
 #endif // !DACCESS_COMPILE
 

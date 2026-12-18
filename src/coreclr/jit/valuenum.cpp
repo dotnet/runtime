@@ -5466,6 +5466,46 @@ ValueNum ValueNumStore::EvalUsingMathIdentity(var_types typ, VNFunc func, ValueN
         opVN  = arg0VN;
     }
 
+    // (x + c1) ==/!= c2 => x ==/!= (c2 - c1)
+    // (x - c1) ==/!= c2 => x ==/!= (c2 + c1)
+    // (x ^ c1) ==/!= c2 => x ==/!= (c2 ^ c1)
+    // (-x)     ==/!= c2 => x ==/!= -c2
+    // (~x)     ==/!= c2 => x ==/!= ~c2
+    if (((func == VNF_EQ) || (func == VNF_NE)) && (cnsVN != NoVN))
+    {
+        var_types opTyp = TypeOfVN(opVN);
+        int64_t   c2;
+        if (((opTyp == TYP_INT) || (opTyp == TYP_LONG)) && (TypeOfVN(cnsVN) == opTyp) &&
+            IsVNIntegralConstant(cnsVN, &c2))
+        {
+            auto makeCns = [=](uint64_t value) -> ValueNum {
+                return (opTyp == TYP_INT) ? VNForIntCon(static_cast<int32_t>(value))
+                                          : VNForLongCon(static_cast<int64_t>(value));
+            };
+
+            ValueNum  x;
+            int64_t   c1;
+            VNFuncApp opApp;
+            if (IsVNBinFuncWithConst(opVN, VNF_ADD, &x, &c1) && (TypeOfVN(x) == opTyp) && !IsVNConstant(x))
+            {
+                return VNForFunc(typ, func, x, makeCns((uint64_t)c2 - (uint64_t)c1));
+            }
+            if (IsVNBinFuncWithConst(opVN, VNF_SUB, &x, &c1) && (TypeOfVN(x) == opTyp) && !IsVNConstant(x))
+            {
+                return VNForFunc(typ, func, x, makeCns((uint64_t)c2 + (uint64_t)c1));
+            }
+            if (IsVNBinFuncWithConst(opVN, VNF_XOR, &x, &c1) && (TypeOfVN(x) == opTyp) && !IsVNConstant(x))
+            {
+                return VNForFunc(typ, func, x, makeCns((uint64_t)(c2 ^ c1)));
+            }
+            if (GetVNFunc(opVN, &opApp) && opApp.FuncIs(VNF_NEG, VNF_NOT) && (TypeOfVN(opApp.GetArg(0)) == opTyp))
+            {
+                uint64_t newCns = opApp.FuncIs(VNF_NEG) ? (0 - (uint64_t)c2) : ~(uint64_t)c2;
+                return VNForFunc(typ, func, opApp.GetArg(0), makeCns(newCns));
+            }
+        }
+    }
+
     auto identityForAddition = [=](bool ovf) -> ValueNum {
         ValueNum ZeroVN = VNZeroForType(typ);
 
@@ -5492,6 +5532,18 @@ ValueNum ValueNumStore::EvalUsingMathIdentity(var_types typ, VNFunc func, ValueN
                     if (IsVNBinFunc(subVN, VNF_SUB, &subOp0, &subOp1) && (subOp1 == otherVN))
                     {
                         return subOp0;
+                    }
+                }
+
+                // x + (-y) == x - y   and   (-y) + x == x - y
+                for (int i = 0; i < 2; i++)
+                {
+                    ValueNum  negVN   = (i == 0) ? arg1VN : arg0VN;
+                    ValueNum  otherVN = (i == 0) ? arg0VN : arg1VN;
+                    VNFuncApp negApp;
+                    if (GetVNFunc(negVN, &negApp) && negApp.FuncIs(VNF_NEG) && (TypeOfVN(negApp.GetArg(0)) == typ))
+                    {
+                        return VNForFunc(typ, VNF_SUB, otherVN, negApp.GetArg(0));
                     }
                 }
             }
@@ -5576,6 +5628,13 @@ ValueNum ValueNumStore::EvalUsingMathIdentity(var_types typ, VNFunc func, ValueN
                     {
                         return arg1Op2;
                     }
+                }
+
+                // x - (-y) == x + y
+                VNFuncApp negApp;
+                if (GetVNFunc(arg1VN, &negApp) && negApp.FuncIs(VNF_NEG) && (TypeOfVN(negApp.GetArg(0)) == typ))
+                {
+                    return VNForFunc(typ, VNF_ADD, arg0VN, negApp.GetArg(0));
                 }
 
                 // (x + a) - x == a
@@ -6231,6 +6290,61 @@ ValueNum ValueNumStore::EvalUsingMathIdentity(var_types typ, VNFunc func, ValueN
                 break;
             }
 
+            case VNF_Cast:
+            {
+                var_types castToType;
+                bool      srcIsUnsigned;
+                GetCastOperFromVN(arg1VN, &castToType, &srcIsUnsigned);
+                var_types srcType = TypeOfVN(arg0VN);
+                if (!varTypeIsIntegral(castToType) || ((srcType != TYP_INT) && (srcType != TYP_LONG)))
+                {
+                    break;
+                }
+
+                // Same-size cast is a no-op
+                if ((genActualType(castToType) == srcType) && (genTypeSize(castToType) == genTypeSize(srcType)))
+                {
+                    resultVN = arg0VN;
+                    break;
+                }
+
+                ValueNum innerSrc, innerCastVN;
+                if (!IsVNBinFunc(arg0VN, VNF_Cast, &innerSrc, &innerCastVN))
+                {
+                    break;
+                }
+
+                var_types innerTo;
+                bool      innerUns;
+                GetCastOperFromVN(innerCastVN, &innerTo, &innerUns);
+                var_types innerSrcType = TypeOfVN(innerSrc);
+                if (!varTypeIsIntegral(innerTo) || ((innerSrcType != TYP_INT) && (innerSrcType != TYP_LONG)))
+                {
+                    break;
+                }
+
+                unsigned outerSize = genTypeSize(castToType);
+                unsigned innerSize = genTypeSize(innerTo);
+
+                // Inner value already fits into the outer type's range
+                bool innerFitsOuter =
+                    (innerTo == castToType) || (varTypeIsUnsigned(innerTo) && (outerSize > innerSize)) ||
+                    (!varTypeIsUnsigned(innerTo) && !varTypeIsUnsigned(castToType) && (outerSize >= innerSize));
+                if (varTypeIsSmall(innerTo) && (genActualType(castToType) == TYP_INT) && innerFitsOuter)
+                {
+                    resultVN = arg0VN;
+                    break;
+                }
+
+                // Outer cast only observes bits that the inner cast preserves from its source.
+                // The new cast never widens, so the "srcIsUnsigned" flags don't matter.
+                if ((outerSize <= innerSize) && (outerSize <= genTypeSize(innerSrcType)))
+                {
+                    resultVN = VNForFunc(typ, VNF_Cast, innerSrc, VNForCastOper(castToType, false));
+                }
+                break;
+            }
+
             case VNF_LT_UN:
             {
                 // Handle `(x < 0) == false` and `(x < x) == false`
@@ -6693,10 +6807,10 @@ void Compiler::fgValueNumberLocalStore(GenTree* storeNode, const TDef& def, Valu
     // Should not have been recorded as updating the GC heap.
     assert(!GetMemorySsaMap(GcHeap)->Lookup(storeNode));
 
-    GenTreeLclVarCommon* defNode   = def.GetDefNode();
-    unsigned             defLclNum = def.GetLclNum();
-    LclVarDsc*           defVarDsc = lvaGetDesc(defLclNum);
-    ValueNumPair         defValue  = value;
+    GenTree*     defNode   = def.GetDefNode();
+    unsigned     defLclNum = def.GetLclNum();
+    LclVarDsc*   defVarDsc = lvaGetDesc(defLclNum);
+    ValueNumPair defValue  = value;
     if (def.HasMultiDefIndex())
     {
         var_types defValueType = TYP_STRUCT;
@@ -11601,7 +11715,7 @@ const uint8_t ValueNumStore::s_vnfOpAttribs[VNF_COUNT] = {
 static genTreeOps genTreeOpsIllegalAsVNFunc[] = {GT_IND, // When we do heap memory.
                                                  GT_NULLCHECK, GT_QMARK, GT_COLON, GT_LOCKADD, GT_XADD, GT_XCHG,
                                                  GT_CMPXCHG, GT_LCLHEAP, GT_BOX, GT_XORR, GT_XAND, GT_STORE_LCL_VAR,
-                                                 GT_STORE_LCL_FLD, GT_STOREIND, GT_STORE_BLK,
+                                                 GT_STORE_LCL_FLD, GT_STORE_LCL_VARS, GT_STOREIND, GT_STORE_BLK,
                                                  // These need special semantics:
                                                  GT_COMMA, // == second argument (but with exception(s) from first).
                                                  GT_ARR_ADDR, GT_BOUNDS_CHECK,
@@ -11969,7 +12083,13 @@ PhaseStatus Compiler::fgValueNumber()
     assert(m_dfsTree != nullptr);
     assert(m_loops != nullptr);
 
+    // The loop indices recorded in memory and opaque VNs refer to these loops. Later phases
+    // may consult this map (and the loops it references) for as long as value numbers are
+    // considered valid, even after m_loops has been cleared, to conservatively assess
+    // whether a VN depends on a loop. Flow changes made after value numbering only remove
+    // edges, so these loops can only over-approximate the current ones.
     m_blockToLoop = BlockToNaturalLoopMap::Build(m_loops);
+    vnStore->SetLoops(m_loops);
     // Compute the side effects of loops.
     optComputeLoopSideEffects();
 
@@ -13836,6 +13956,24 @@ void Compiler::fgValueNumberTree(GenTree* tree)
         {
             fgValueNumberCastTree(tree);
         }
+#ifndef TARGET_64BIT
+        else if (tree->OperIs(GT_MUL_LONG))
+        {
+            ValueNumPair op1vnp;
+            ValueNumPair op1Xvnp;
+            vnStore->VNPUnpackExc(tree->AsOp()->gtOp1->gtVNPair, &op1vnp, &op1Xvnp);
+
+            ValueNumPair op2vnp;
+            ValueNumPair op2Xvnp;
+            vnStore->VNPUnpackExc(tree->AsOp()->gtOp2->gtVNPair, &op2vnp, &op2Xvnp);
+            ValueNumPair excSetPair = vnStore->VNPExcSetUnion(op1Xvnp, op2Xvnp);
+
+            ValueNumPair castOp1VNP = vnStore->VNPairForCast(op1vnp, TYP_LONG, TYP_INT, tree->IsUnsigned(), false);
+            ValueNumPair castOp2VNP = vnStore->VNPairForCast(op2vnp, TYP_LONG, TYP_INT, tree->IsUnsigned(), false);
+            ValueNumPair normalPair = vnStore->VNPairForFunc(TYP_LONG, VNFunc(GT_MUL), castOp1VNP, castOp2VNP);
+            tree->gtVNPair          = vnStore->VNPWithExc(normalPair, excSetPair);
+        }
+#endif
         else if (tree->OperIs(GT_INTRINSIC))
         {
             fgValueNumberIntrinsic(tree);
@@ -13916,6 +14054,20 @@ void Compiler::fgValueNumberTree(GenTree* tree)
                     case GT_STORE_BLK:
                         fgValueNumberStore(tree);
                         break;
+
+                    case GT_STORE_LCL_VARS:
+                    {
+                        GenTree*     value  = tree->Data();
+                        ValueNumPair normal = vnStore->VNPNormalPair(value->gtVNPair);
+                        tree->VisitLogicalLocalDefs(this, [=](const auto& def) {
+                            fgValueNumberLocalStore(tree, def, normal, true);
+                            return GenTree::VisitResult::Continue;
+                        });
+                        tree->gtVNPair =
+                            vnStore->VNPWithExc(ValueNumPair(ValueNumStore::VNForVoid(), ValueNumStore::VNForVoid()),
+                                                vnStore->VNPExceptionSet(value->gtVNPair));
+                        break;
+                    }
 
                     case GT_COMMA:
                     {
@@ -14796,6 +14948,12 @@ ValueNum ValueNumStore::VNForBitCast(ValueNum srcVN, var_types castToType, Value
         return VNZeroForType(castToType);
     }
 
+    // Null is all zero bits.
+    if ((srcVN == VNForNull()) && (castToType != TYP_STRUCT))
+    {
+        return VNZeroForType(castToType);
+    }
+
     return VNForFunc(castToType, VNF_BitCast, srcVN, EncodeBitCastType(castToType, size));
 }
 
@@ -15040,14 +15198,6 @@ void Compiler::fgValueNumberHelperCallFunc(GenTreeCall* call, VNFunc vnf, ValueN
                 }
             }
         }
-        if ((vnf == VNF_ReadyToRunGenericHandle) &&
-            !s_helperCallProperties.NoThrow(call->GetHelperNum(), IsNativeAot()))
-        {
-            // A lookup that failed to build throws the same way wherever it is evaluated.
-            ValueNumPair lookupExc = vnStore->VNPairForFunc(TYP_REF, VNF_HelperOpaqueExc, call->gtVNPair);
-            vnpExc                 = vnStore->VNPExcSetUnion(vnpExc, vnStore->VNPExcSetSingleton(lookupExc));
-        }
-
         // Add the accumulated exceptions.
         call->gtVNPair = vnStore->VNPWithExc(call->gtVNPair, vnpExc);
     }
@@ -15679,7 +15829,7 @@ bool Compiler::fgValueNumberHelperCall(GenTreeCall* call)
     bool isAlloc     = s_helperCallProperties.IsAllocator(helpFunc);
     bool mayRunCctor = s_helperCallProperties.MayRunCctor(helpFunc);
     bool modHeap     = s_helperCallProperties.MutatesHeap(helpFunc) || mayRunCctor; // a cctor may modify the heap
-    bool noThrow     = s_helperCallProperties.NoThrow(helpFunc, IsNativeAot());
+    bool noThrow     = s_helperCallProperties.NoThrow(helpFunc);
 
     ValueNumPair vnpExc = ValueNumStore::VNPForEmptyExcSet();
 
@@ -15807,10 +15957,6 @@ bool Compiler::fgValueNumberHelperCall(GenTreeCall* call)
 
             case CORINFO_HELP_READYTORUN_VIRTUAL_FUNC_PTR:
                 vnpExc = fgValueNumberIndirNullCheckExceptions(call->gtArgs.GetUserArgByIndex(0)->GetNode());
-                break;
-
-            case CORINFO_HELP_READYTORUN_GENERIC_HANDLE:
-                // fgValueNumberHelperCallFunc adds an exception determined by the lookup itself.
                 break;
 
             default:

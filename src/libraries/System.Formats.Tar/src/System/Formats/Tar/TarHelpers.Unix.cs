@@ -133,13 +133,24 @@ namespace System.Formats.Tar
 
         internal static FileId GetFileId(string filePath)
         {
-            Interop.CheckIo(Interop.Sys.Stat(filePath, out Interop.Sys.FileStatus status), filePath);
+            Interop.Sys.FileStatus status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CheckIo(Interop.Sys.Stat(filePath, out status), filePath);
+            }
             return new FileId(status.Dev, status.Ino);
         }
 
         internal static bool TryGetPathInfo(string path, out FileId fileId, out bool isSymlink)
         {
-            int rv = Interop.Sys.LStat(path, out Interop.Sys.FileStatus status);
+            Interop.Sys.FileStatus status;
+            int rv;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rv = Interop.Sys.LStat(path, out status);
+            }
             if (rv != 0)
             {
                 Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();

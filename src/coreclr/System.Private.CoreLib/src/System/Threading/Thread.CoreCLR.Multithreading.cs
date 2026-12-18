@@ -68,13 +68,13 @@ namespace System.Threading
         {
             if (_DONT_USE_InternalThread != IntPtr.Zero)
             {
-                InternalFinalize();
+                FinalizeInternal();
                 GC.RemoveMemoryPressure(EstimatedMemoryPressure);
             }
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private extern void InternalFinalize();
+        private extern void FinalizeInternal();
 
         private void Initialize()
         {

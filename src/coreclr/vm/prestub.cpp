@@ -477,6 +477,7 @@ PCODE MethodDesc::PublishPrecompiledCode(PrepareCodeConfig* pConfig, PCODE pCode
         {
             _ASSERTE(!pConfig->GetCodeVersion().IsFinalTier());
             pConfig->SetShouldCountCalls();
+            pConfig->SetLoadedPrecompiledCode();
         }
 #endif
 
@@ -1218,6 +1219,7 @@ PrepareCodeConfig::PrepareCodeConfig(NativeCodeVersion codeVersion, BOOL needsMu
 #endif
 #ifdef FEATURE_TIERED_COMPILATION
     m_shouldCountCalls(false),
+    m_loadedPrecompiledCode(false),
 #endif
     m_jitSwitchedToMinOpt(false)
 #ifdef FEATURE_TIERED_COMPILATION
@@ -2119,7 +2121,7 @@ FORCEINLINE static void* ExecuteInterpretedMethodBody(
     // shared `asyncContinuation` global (see wasmasynccontinuation.h) that the
     // R2R caller reads after the call. The transition-block register area is
     // unused on wasm.
-    RuntimeAsync_StoreAsyncContinuation((uint32_t)(uintptr_t)*frames.interpreterFrame.GetContinuationPtr());
+    RuntimeAsync_StoreAsyncContinuation(reinterpret_cast<uintptr_t>(*frames.interpreterFrame.GetContinuationPtr()));
 #else
     #error Unsupported architecture
 #endif
@@ -2311,7 +2313,7 @@ void ExecuteInterpretedMethodWithArgs_PortableEntryPoint_Complex(PCODE portableE
 #ifdef TARGET_WASMARCH
                 if (pContinuationRet != nullptr)
                 {
-                    RuntimeAsync_StoreAsyncContinuation((uint32_t)(uintptr_t)continuationRet);
+                    RuntimeAsync_StoreAsyncContinuation(reinterpret_cast<uintptr_t>(continuationRet));
                 }
 #endif // TARGET_WASMARCH
             }
@@ -2425,41 +2427,6 @@ extern "C" void* ExecuteInterpretedMethodFromUnmanaged(MethodDesc* pMD, int8_t* 
 }
 #endif // FEATURE_INTERPRETER
 
-#ifdef _DEBUG
-//
-// These are two functions for testing purposes only, in debug builds only. They can be used by setting
-// InjectFatalError to 3. They ensure that we really can restore the guard page for SEH try/catch clauses.
-//
-// @todo: Do we use this for anything anymore?
-//
-static void TestSEHGuardPageRestoreOverflow()
-{
-}
-
-static void TestSEHGuardPageRestore()
-{
-        PAL_TRY(void *, unused, NULL)
-        {
-            TestSEHGuardPageRestoreOverflow();
-        }
-        PAL_EXCEPT(EXCEPTION_EXECUTE_HANDLER)
-        {
-            _ASSERTE(!"Got first overflow.");
-        }
-        PAL_ENDTRY;
-
-        PAL_TRY(void *, unused, NULL)
-        {
-            TestSEHGuardPageRestoreOverflow();
-        }
-        PAL_EXCEPT(EXCEPTION_EXECUTE_HANDLER)
-        {
-            // If you get two asserts, then it works!
-            _ASSERTE(!"Got second overflow.");
-        }
-        PAL_ENDTRY;
-}
-#endif // _DEBUG
 
 // Separated out the body of PreStubWorker for the case where we don't have a frame.
 //
@@ -2517,10 +2484,6 @@ PCODE MethodDesc::DoPrestub(MethodTable *pDispatchingMT, CallerGCMode callerGCMo
     else if (g_pConfig->InjectFatalError() == 2)
     {
         EEPOLICY_HANDLE_FATAL_ERROR(COR_E_STACKOVERFLOW);
-    }
-    else if (g_pConfig->InjectFatalError() == 3)
-    {
-        TestSEHGuardPageRestore();
     }
 
     // Useful to test GC with the prestub on the call stack
@@ -2737,7 +2700,7 @@ PCODE MethodDesc::DoPrestub(MethodTable *pDispatchingMT, CallerGCMode callerGCMo
     // We suspect that there may be bug in the hardware or that hardware may have shortcuts that may be
     // causing grief. We will try to avoid the race by executing an extra memory barrier.
     //
-    MemoryBarrier();
+    minipal_memory_barrier();
 #endif
 
     if (pCode != (PCODE)NULL)

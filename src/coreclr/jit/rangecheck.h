@@ -866,9 +866,14 @@ public:
 
     bool TryGetRange(BasicBlock* block, GenTree* expr, Range* pRange, ValueNum preferredBoundVN = ValueNumStore::NoVN);
 
-    // Cheaper version of TryGetRange that is based only on incoming assertions.
+    // Cheaper version of TryGetRange that is based only on incoming assertions. With a preferred bound,
+    // the upper limit may be expressed symbolically in terms of it, e.g. "len - 1" for "i < len".
     static Range GetRangeFromAssertions(Compiler* comp, GenTree* tree, ASSERT_VALARG_TP assertions, int budget = 10);
-    static Range GetRangeFromAssertions(Compiler* comp, ValueNum vn, ASSERT_VALARG_TP assertions, int budget = 10);
+    static Range GetRangeFromAssertions(Compiler*        comp,
+                                        ValueNum         vn,
+                                        ASSERT_VALARG_TP assertions,
+                                        ValueNum         preferredBoundVN = ValueNumStore::NoVN,
+                                        int              budget           = 10);
 
     // Compute the range from the given type
     static Range GetRangeFromType(var_types type);
@@ -912,7 +917,7 @@ private:
 
     // Merge assertions from AssertionProp's flags, for the corresponding "phiArg."
     // Requires "pRange" to contain range that is computed partially.
-    void MergeAssertion(BasicBlock* block, GenTree* phiArg, Range* pRange DEBUGARG(int indent));
+    void MergeAssertion(BasicBlock* block, GenTree* phiArg, Range* pRange, bool monIncreasing DEBUGARG(int indent));
 
     // Inspect the "assertions" and extract assertions about the given "phiArg" and
     // refine the "pRange" value.

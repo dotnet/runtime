@@ -18,4 +18,4 @@ Documentation can be found at https://learn.microsoft.com/dotnet/core/extensions
 The APIs and functionality are new in .NET 8 and will continue to be developed.
 
 ## Deployment
-[Microsoft.Extensions.Diagnostics.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.Diagnostics.Abstractions) is included in the ASP.NET Core shared framework. The package is deployed as out-of-band (OOB) too and can be referenced into projects directly.
+[Microsoft.Extensions.Diagnostics.Abstractions](https://www.nuget.org/packages/Microsoft.Extensions.Diagnostics.Abstractions) is included in the .NET shared framework (`Microsoft.NETCore.App`) starting with .NET 11; in .NET 8 through .NET 10, it was included in the ASP.NET Core shared framework. The package is deployed as out-of-band (OOB) too and can be referenced into projects directly.

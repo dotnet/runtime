@@ -2353,6 +2353,134 @@ PhaseStatus Compiler::fgWasmControlFlow()
         }
     }
 
+    // (6) Opportunistically express some Block intervals as if or if/else.
+    //
+    // A Block opened at a BBJ_COND that branches to the Block's end and falls
+    // into the next block can instead be an `if` opened by the branch (with the
+    // condition reversed):
+    //
+    //   block                  cond'
+    //     cond                 if
+    //     br_if 0         =>     A
+    //     A                    end
+    //   end
+    //
+    // If additionally the enclosing Block opened at the same point ends just
+    // after the else part, the then part ends by branching there, and the
+    // else part is only reached from the BBJ_COND, both Blocks become a single
+    // if/else:
+    //
+    //   block                  cond'
+    //     block                if
+    //       cond                 A
+    //       br_if 0         =>   (br elided)
+    //       A                  else
+    //       br 1                 B
+    //     end                  end
+    //     B
+    //   end
+    //
+    {
+        unsigned wasmCursor = 0;
+        unsigned numIfs     = 0;
+
+        for (unsigned cursor = 0; cursor < numBlocks; cursor++)
+        {
+            // Find the intervals that codegen opens at this block.
+            //
+            unsigned const firstOpened = wasmCursor;
+            while ((wasmCursor < fgWasmIntervals->size()) &&
+                   (fgWasmIntervals->at(wasmCursor)->Chain()->Start() <= cursor))
+            {
+                wasmCursor++;
+            }
+
+            unsigned const numOpened = wasmCursor - firstOpened;
+            if (numOpened == 0)
+            {
+                continue;
+            }
+
+            BasicBlock* const block = initialLayout[cursor];
+            BasicBlock* const next  = initialLayout[cursor + 1];
+
+            if (!block->KindIs(BBJ_COND) || !block->FalseTargetIs(next) || !block->CanRemoveJumpToTarget(next, this))
+            {
+                continue;
+            }
+
+            GenTree* const jtrue = block->GetLastLIRNode();
+            if ((jtrue == nullptr) || !jtrue->OperIs(GT_JTRUE) || !jtrue->gtGetOp1()->OperIsCompare())
+            {
+                continue;
+            }
+
+            unsigned const trueNum = block->GetTrueTarget()->bbPreorderNum;
+            if ((trueNum <= (cursor + 1)) || (trueNum >= numBlocks))
+            {
+                continue;
+            }
+
+            // The `if` is opened by the branch, after the block's other code, so
+            // that code must not branch to the `if` end (eg a throw helper).
+            //
+            BasicBlock* const trueTarget = initialLayout[trueNum];
+            if (trueTarget->HasFlag(BBF_THROW_HELPER))
+            {
+                continue;
+            }
+
+            // The innermost interval opened here must be the Block for the branch.
+            //
+            WasmInterval* const inner = fgWasmIntervals->at(wasmCursor - 1);
+            if (!inner->IsBlock() || inner->IsExnRefWrapper() || (inner->Start() != cursor) ||
+                (inner->End() != trueNum))
+            {
+                continue;
+            }
+
+            bool isIfElse = false;
+
+            if (numOpened >= 2)
+            {
+                WasmInterval* const outer = fgWasmIntervals->at(wasmCursor - 2);
+
+                if (outer->IsBlock() && !outer->IsExnRefWrapper() && (outer->End() < numBlocks))
+                {
+                    BasicBlock* const thenLast = initialLayout[trueNum - 1];
+                    BasicBlock* const join     = initialLayout[outer->End()];
+
+                    if (thenLast->KindIs(BBJ_ALWAYS) && thenLast->TargetIs(join) &&
+                        (trueTarget->GetUniquePred(this) == block) && !join->HasFlag(BBF_THROW_HELPER))
+                    {
+                        JITDUMP("Block intervals [%u,%u] and [%u,%u] become if/else at " FMT_BB "\n", outer->Start(),
+                                outer->End(), inner->Start(), inner->End(), block->bbNum);
+                        outer->SetIfElse(trueNum);
+                        inner->SetIfInner();
+                        isIfElse = true;
+                    }
+                }
+            }
+
+            if (!isIfElse)
+            {
+                JITDUMP("Block interval [%u,%u] becomes if at " FMT_BB "\n", inner->Start(), inner->End(),
+                        block->bbNum);
+                inner->SetIf();
+            }
+
+            // The `if` runs the then part (the next block) when the original
+            // condition is false, so reverse the condition and swap the targets.
+            //
+            GenTree* const cond = gtReverseCond(jtrue->gtGetOp1());
+            assert(cond == jtrue->gtGetOp1());
+            std::swap(block->TrueEdgeRef(), block->FalseEdgeRef());
+            numIfs++;
+        }
+
+        JITDUMP("Formed %u wasm if%s\n", numIfs, (numIfs == 1) ? "" : "s");
+    }
+
     // Publish the index to block map for use during codegen.
     //
     fgIndexToBlockMap = initialLayout;
@@ -2472,6 +2600,18 @@ PhaseStatus Compiler::fgWasmFindGCRefCandidates()
     TreeLifeUpdater<false> lifeUpdater(this);
     VarSetOps::AssignNoCopy(this, compCurLife, VarSetOps::MakeEmpty(this));
 
+    // Also note which GC ref locals have more than one def, for fgWasmSpillRefs.
+    VARSET_TP gcRefDefs     = VarSetOps::MakeEmpty(this);
+    VARSET_TP gcRefMultiDef = VarSetOps::MakeEmpty(this);
+    for (unsigned varIndex = 0; varIndex < lvaTrackedCount; varIndex++)
+    {
+        LclVarDsc* const varDsc = lvaGetDescByTrackedIndex(varIndex);
+        if (varTypeIsGC(varDsc->TypeGet()) && (varDsc->lvIsParam || varDsc->lvIsParamRegTarget))
+        {
+            VarSetOps::AddElemD(this, gcRefDefs, varIndex);
+        }
+    }
+
     for (BasicBlock* const block : Blocks())
     {
         VARSET_TP ehLive = VarSetOps::MakeEmpty(this);
@@ -2485,6 +2625,22 @@ PhaseStatus Compiler::fgWasmFindGCRefCandidates()
         VarSetOps::Assign(this, compCurLife, block->bbLiveIn);
         for (GenTree* tree : LIR::AsRange(block))
         {
+            if (tree->OperIsLocalStore())
+            {
+                LclVarDsc* const varDsc = lvaGetDesc(tree->AsLclVarCommon());
+                if (varDsc->lvTracked && varTypeIsGC(varDsc->TypeGet()))
+                {
+                    if (VarSetOps::IsMember(this, gcRefDefs, varDsc->lvVarIndex))
+                    {
+                        VarSetOps::AddElemD(this, gcRefMultiDef, varDsc->lvVarIndex);
+                    }
+                    else
+                    {
+                        VarSetOps::AddElemD(this, gcRefDefs, varDsc->lvVarIndex);
+                    }
+                }
+            }
+
             // compCurLife should reflect liveness into this tree;
             VarSetOps::Assign(this, liveInto, compCurLife);
 
@@ -2535,6 +2691,9 @@ PhaseStatus Compiler::fgWasmFindGCRefCandidates()
 
     JITDUMP("Identified GC ref candidates:\n");
     JITDUMPEXEC(dumpConvertedVarSet(this, *m_wasmGCRefCandidates));
+
+    m_wasmGCRefMultiDefs  = new (this, CMK_WasmGCRefCandidates) BitVec();
+    *m_wasmGCRefMultiDefs = gcRefMultiDef;
 
     return PhaseStatus::MODIFIED_NOTHING;
 }
@@ -2627,6 +2786,26 @@ PhaseStatus Compiler::fgWasmSpillRefs()
                     {
                         JITDUMP("    ");
                         DISPNODE(def);
+
+                        // A read of a single-def local can instead give the local itself an up-to-date
+                        // pinned shadow-stack home (write-thru), which costs one store at its def.
+                        //
+                        // m_wasmGCRefCandidates holds the GC locals that may live only in Wasm locals,
+                        // where the GC cannot see them. The register allocator makes every other
+                        // enregistered GC local write-thru (see lvWasmGCWriteThru), so removing this
+                        // local from the set is what gives it a stack home the GC can see, and no
+                        // spill is needed here.
+                        if (def->OperIs(GT_LCL_VAR))
+                        {
+                            LclVarDsc* const dsc = lvaGetDesc(def->AsLclVar());
+                            if (dsc->lvTracked && !dsc->IsAddressExposed() &&
+                                !VarSetOps::IsMember(this, *m_wasmGCRefMultiDefs, dsc->lvVarIndex))
+                            {
+                                JITDUMP("    V%02u gets a pinned home instead\n", def->AsLclVar()->GetLclNum());
+                                VarSetOps::RemoveElemD(this, *m_wasmGCRefCandidates, dsc->lvVarIndex);
+                                continue;
+                            }
+                        }
 
                         int spillSlot = -1;
                         // Find an existing spill slot of the right type (byref or ref) that isn't in use
@@ -2804,8 +2983,18 @@ void Compiler::fgDumpWasmControlFlow()
             activeIntervals.Pop();
         }
 
-        // Open intervals that start here or earlier
+        if (!activeIntervals.Empty() && activeIntervals.Top()->IsIfElse() &&
+            (activeIntervals.Top()->ElseIndex() == cursor))
+        {
+            JITDUMP("ELSE   (%u)\n", activeIntervals.Top()->End());
+        }
+
+        // Open intervals that start here or earlier. An If is opened by the
+        // block's conditional branch, and the inner Block of an if/else is not
+        // emitted.
         //
+        WasmInterval* pendingIf = nullptr;
+
         if (wasmCursor < fgWasmIntervals->size())
         {
             WasmInterval* interval = fgWasmIntervals->at(wasmCursor);
@@ -2813,10 +3002,17 @@ void Compiler::fgDumpWasmControlFlow()
 
             while (chain->Start() <= cursor)
             {
-                JITDUMP("%s (%u)\n", interval->KindString(), interval->End());
-
                 wasmCursor++;
-                activeIntervals.Push(interval);
+
+                if (interval->IsIf())
+                {
+                    pendingIf = interval;
+                }
+                else if (!interval->IsIfInner())
+                {
+                    JITDUMP("%s (%u)\n", interval->KindString(), interval->End());
+                    activeIntervals.Push(interval);
+                }
 
                 if (wasmCursor >= fgWasmIntervals->size())
                 {
@@ -2904,6 +3100,10 @@ void Compiler::fgDumpWasmControlFlow()
                 {
                     JITDUMP("FALLTHROUGH\n");
                 }
+                else if (WasmInterval::CanFallThroughElse(activeIntervals, cursor + 1, succNum))
+                {
+                    JITDUMP("FALLTHROUGH-else\n");
+                }
                 else
                 {
                     bool const isBackedge = succNum <= cursor;
@@ -2923,6 +3123,15 @@ void Compiler::fgDumpWasmControlFlow()
                 if (trueNum == falseNum)
                 {
                     JITDUMP("FALLTHROUGH\n");
+                    break;
+                }
+
+                if (pendingIf != nullptr)
+                {
+                    assert(trueNum == (cursor + 1));
+                    JITDUMP("%s (%u)\n", pendingIf->KindString(), pendingIf->End());
+                    activeIntervals.Push(pendingIf);
+                    pendingIf = nullptr;
                     break;
                 }
 
@@ -3052,23 +3261,29 @@ void Compiler::fgDumpWasmControlFlowDot()
 
             while (chain->Start() <= cursor)
             {
-                JITDUMP("  subgraph cluster_%u_%u%s {\n", chain->Start(), interval->End(), interval->KindString());
-
-                if (interval->IsLoop())
-                {
-                    JITDUMP("    color=red;\n");
-                }
-                else if (interval->IsTry())
-                {
-                    JITDUMP("    color=blue;\n");
-                }
-                else
-                {
-                    JITDUMP("    color=black;\n");
-                }
-
                 wasmCursor++;
-                activeIntervals.Push(interval);
+
+                // The inner Block of an if/else is not emitted.
+                //
+                if (!interval->IsIfInner())
+                {
+                    JITDUMP("  subgraph cluster_%u_%u%s {\n", chain->Start(), interval->End(), interval->KindString());
+
+                    if (interval->IsLoop())
+                    {
+                        JITDUMP("    color=red;\n");
+                    }
+                    else if (interval->IsTry())
+                    {
+                        JITDUMP("    color=blue;\n");
+                    }
+                    else
+                    {
+                        JITDUMP("    color=black;\n");
+                    }
+
+                    activeIntervals.Push(interval);
+                }
 
                 if (wasmCursor >= fgWasmIntervals->size())
                 {
@@ -3429,6 +3644,11 @@ void Compiler::fgWasmEhTransformTry(ArrayStack<BasicBlock*>* catchRetBlocks,
     // Capture the edge representing normal control flow into the try.
     //
     FlowEdge* const normalEntryEdge = regionEntryBlock->GetTargetEdge();
+
+    // Codegen expects the GT_WASM_JEXCEPT false target to be within the try and
+    // laid out next, so don't let flow opts remove it if it ends up empty.
+    //
+    normalEntryEdge->getDestinationBlock()->SetFlags(BBF_DONT_REMOVE);
 
     // Insert a branch to the switch block: "branch if exception"
     //

@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Xunit;
 using System.IO.Pipes;
 using System.Linq;
+using Microsoft.Win32.SafeHandles;
 
 namespace System.IO.Tests
 {
@@ -228,25 +229,36 @@ namespace System.IO.Tests
         [PlatformSpecific(TestPlatforms.AnyUnix & ~TestPlatforms.Browser & ~TestPlatforms.iOS & ~TestPlatforms.tvOS)]
         public async Task ReadAllBytesAsync_NonSeekableFileStream_InUnix()
         {
-            string fifoPath = GetTestFilePath();
-            Assert.Equal(0, mkfifo(fifoPath, 438 /* 666 in octal */ ));
+            // A fifo would create a non-seekable file that can be opened by path,
+            // but macOS kqueue doesn't reliably report EOF for a fifo (https://github.com/dotnet/runtime/issues/139100).
+            // Use an anonymous pipe instead, with its read end opened by path via /dev/fd/<n>.
+            SafeFileHandle.CreateAnonymousPipe(out SafeFileHandle readHandle, out SafeFileHandle writeHandle);
 
             var contentBytes = new byte[] { 1, 2, 3 };
 
-            await Task.WhenAll(
-                Task.Run(async () =>
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+
+            try
+            {
+                Task writeTask = Task.Run(() =>
                 {
-                    byte[] readBytes = await File.ReadAllBytesAsync(fifoPath);
-                    Assert.Equal<byte>(contentBytes, readBytes);
-                }),
-                Task.Run(() =>
-                {
-                    using var fs = new FileStream(fifoPath, FileMode.Open, FileAccess.Write, FileShare.Read);
+                    using var fs = new FileStream(writeHandle, FileAccess.Write);
                     foreach (byte content in contentBytes)
                     {
                         fs.WriteByte(content);
                     }
-                }));
+                });
+
+                byte[] readBytes = await File.ReadAllBytesAsync($"/dev/fd/{readHandle.DangerousGetHandle()}", cts.Token);
+                Assert.Equal<byte>(contentBytes, readBytes);
+
+                await writeTask;
+            }
+            finally
+            {
+                readHandle.Dispose();
+                writeHandle.Dispose();
+            }
         }
     }
 }
