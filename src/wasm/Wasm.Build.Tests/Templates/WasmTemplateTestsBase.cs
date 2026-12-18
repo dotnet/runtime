@@ -187,6 +187,12 @@ public class WasmTemplateTestsBase : BuildTestBase
                     <KnownCrossgen2Pack Update="@(KnownCrossgen2Pack)">
                         <Crossgen2PackVersion Condition="'%(KnownCrossgen2Pack.TargetFramework)' == '{{targetFramework}}'">{{runtimePackVersion}}</Crossgen2PackVersion>
                     </KnownCrossgen2Pack>
+                    <KnownILCompilerPack Update="@(KnownILCompilerPack)">
+                        <ILCompilerPackVersion Condition="'%(KnownILCompilerPack.TargetFramework)' == '{{targetFramework}}'">{{runtimePackVersion}}</ILCompilerPackVersion>
+                    </KnownILCompilerPack>
+                    <KnownRuntimePack Update="@(KnownRuntimePack)">
+                        <LatestRuntimeFrameworkVersion Condition="'%(KnownRuntimePack.TargetFramework)' == '{{targetFramework}}' and '%(KnownRuntimePack.RuntimePackLabels)' == 'NativeAOT'">{{runtimePackVersion}}</LatestRuntimeFrameworkVersion>
+                    </KnownRuntimePack>
                     </ItemGroup>
                 </Target>
             """;

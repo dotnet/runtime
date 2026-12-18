@@ -1623,10 +1623,6 @@ bool ReplaceVisitor::TryCreateStoreLclVars(GenTree**            use,
                                            Replacement*         dstFirstRep,
                                            Replacement*         dstEndRep)
 {
-#if !HAS_FIXED_REGISTER_SET
-    return false;
-#endif
-
     GenTree* store = *use;
     GenTree* src   = store->Data()->gtEffectiveVal();
     if (src->IsInitVal())
