@@ -38,6 +38,9 @@ namespace System.Threading.RateLimiting
         private static readonly RateLimitLease SuccessfulLease = new FixedWindowLease(true, null);
         private static readonly RateLimitLease FailedLease = new FixedWindowLease(false, null);
 
+        // Timer truncates its period to whole milliseconds, so anything shorter would become 0.
+        private static readonly TimeSpan s_minTimerPeriod = TimeSpan.FromMilliseconds(1);
+
         /// <inheritdoc />
         public override TimeSpan? IdleDuration => RateLimiterHelper.GetElapsedTime(_idleSince);
 
@@ -82,7 +85,9 @@ namespace System.Threading.RateLimiting
 
             if (_options.AutoReplenishment)
             {
-                _renewTimer = new Timer(Replenish, this, _options.Window, _options.Window);
+                // Each tick still refreshes the whole window, so the clamp only makes the limiter a bit stricter.
+                TimeSpan timerPeriod = _options.Window < s_minTimerPeriod ? s_minTimerPeriod : _options.Window;
+                _renewTimer = new Timer(Replenish, this, timerPeriod, timerPeriod);
             }
         }
 

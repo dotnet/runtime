@@ -1016,6 +1016,28 @@ namespace System.Threading.RateLimiting.Test
         }
 
         [Fact]
+        public async Task SubMillisecondWindowWithAutoReplenishmentDoesNotDisableTimer()
+        {
+            // Timer truncates its period to whole milliseconds, so a sub-millisecond Window used to
+            // give a 0 period: one tick, then nothing. The timer is clamped to 1ms now.
+            var subMillisecond = TimeSpan.FromTicks(TimeSpan.TicksPerMillisecond / 2); // 500 microseconds
+            using ReplenishingRateLimiter limiter = new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 1,
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 1,
+                Window = subMillisecond,
+                AutoReplenishment = true
+            });
+
+            // Only the timer is clamped, ReplenishmentPeriod still reports the configured Window.
+            Assert.True(limiter.IsAutoReplenishing);
+            Assert.Equal(subMillisecond, limiter.ReplenishmentPeriod);
+
+            await AssertKeepsReplenishingAsync(limiter);
+        }
+
+        [Fact]
         public async Task RetryAfterWithPartiallyElapsedWindow()
         {
             var options = new FixedWindowRateLimiterOptions
