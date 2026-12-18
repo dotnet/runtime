@@ -33,6 +33,15 @@ namespace ILLink.RoslynAnalyzer
                 _ => default,
             };
 
+        private static SyntaxList<AttributeListSyntax> GetAttributeLists(SyntaxNode declaration) =>
+            declaration switch
+            {
+                MemberDeclarationSyntax member => member.AttributeLists,
+                LocalFunctionStatementSyntax localFunction => localFunction.AttributeLists,
+                AccessorDeclarationSyntax accessor => accessor.AttributeLists,
+                _ => default,
+            };
+
         internal static bool HasModifier(SyntaxNode declaration, SyntaxKind modifier) =>
             GetModifiers(declaration).Any(modifier);
 
@@ -55,10 +64,17 @@ namespace ILLink.RoslynAnalyzer
 
         /// <summary>
         /// Determines whether a declaration is preceded by a <c>// SAFETY:</c> comment, either above the declaration
-        /// (below any XML documentation) or between its attributes and its modifiers.
+        /// (below any XML documentation), before or after any of its attribute lists, or before its modifiers.
         /// </summary>
+        /// <remarks>
+        /// A comment on the same line as an attribute, such as <c>[DllImport("n")] // SAFETY: ...</c>, is trailing
+        /// trivia of the attribute list's closing bracket rather than leading trivia of the next token.
+        /// </remarks>
         internal static bool HasSafetyComment(SyntaxNode declaration) =>
             ContainsSafetyComment(declaration.GetLeadingTrivia())
+            || GetAttributeLists(declaration).Any(static attributeList =>
+                ContainsSafetyComment(attributeList.GetLeadingTrivia())
+                || ContainsSafetyComment(attributeList.GetTrailingTrivia()))
             || GetModifiers(declaration).Any(static modifier => ContainsSafetyComment(modifier.LeadingTrivia));
 
         /// <summary>
