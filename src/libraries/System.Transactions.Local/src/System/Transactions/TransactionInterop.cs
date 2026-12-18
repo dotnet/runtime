@@ -288,12 +288,16 @@ namespace System.Transactions
             {
                 oletxTx.RealOletxTransaction.TransactionShim.GetITransactionNative(out ITransaction transactionNative);
 
-                ComWrappers.TryGetComInstance(transactionNative, out IntPtr transactionNativePtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ComWrappers.TryGetComInstance(transactionNative, out IntPtr transactionNativePtr);
 
-                transactionComObject = (IDtcTransaction)Marshal.GetObjectForIUnknown(transactionNativePtr);
-                Marshal.SetComObjectData(transactionComObject, typeof(ITransaction), transactionNative);
+                    transactionComObject = (IDtcTransaction)Marshal.GetObjectForIUnknown(transactionNativePtr);
+                    Marshal.SetComObjectData(transactionComObject, typeof(ITransaction), transactionNative);
 
-                Marshal.Release(transactionNativePtr);
+                    Marshal.Release(transactionNativePtr);
+                }
             }
             catch (COMException comException)
             {
@@ -311,12 +315,17 @@ namespace System.Transactions
 
         internal static IDtcTransaction GetDtcTransaction(ITransaction transaction)
         {
-            ComWrappers.TryGetComInstance(transaction, out IntPtr transactionNativePtr);
 
-            var transactionNative = (IDtcTransaction)Marshal.GetObjectForIUnknown(transactionNativePtr);
-            Marshal.SetComObjectData(transactionNative, typeof(ITransaction), transaction);
+            IDtcTransaction? transactionNative;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ComWrappers.TryGetComInstance(transaction, out IntPtr transactionNativePtr);
+                transactionNative = (IDtcTransaction)Marshal.GetObjectForIUnknown(transactionNativePtr);
+                Marshal.SetComObjectData(transactionNative, typeof(ITransaction), transaction);
 
-            Marshal.Release(transactionNativePtr);
+                Marshal.Release(transactionNativePtr);
+            }
             return transactionNative;
         }
 
@@ -439,6 +448,7 @@ namespace System.Transactions
         {
             if (Marshal.GetComObjectData(transactionNative, typeof(ITransaction)) is not ITransaction myTransactionNative)
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     nint unknown = Marshal.GetIUnknownForObject(transactionNative);

@@ -795,6 +795,8 @@ namespace Internal.JitInterface
             _stashedPrecodeFixups.Clear();
             _stashedInlinedMethods.Clear();
             _ilBodiesNeeded = null;
+            _pgoCells.Clear();
+            _pgoTokenMissing = false;
             _synthesizedPgoDependencies = null;
 #endif
 
@@ -4815,6 +4817,7 @@ namespace Internal.JitInterface
                 CorInfoReloc.WASM_TYPE_INDEX_LEB => RelocType.WASM_TYPE_INDEX_LEB,
                 CorInfoReloc.WASM_GLOBAL_INDEX_LEB => RelocType.WASM_GLOBAL_INDEX_LEB,
                 CorInfoReloc.WASM_CLR_RESTORE_CONTEXT_EXCEPTION_TAG_LEB => RelocType.WASM_CLR_RESTORE_CONTEXT_EXCEPTION_TAG_LEB,
+                CorInfoReloc.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32 => RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32,
                 CorInfoReloc.WASM_METHOD_FRAME_IDENTITY_SLEB => RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB,
                 _ => throw new ArgumentException("Unsupported relocation type: " + reloc),
             };
@@ -4892,7 +4895,7 @@ namespace Internal.JitInterface
 
 #if READYTORUN
                     case BlockType.BBCounts:
-                        relocTarget = null;
+                        relocTarget = FindPgoCell(target);
                         break;
 #endif
 
@@ -5045,6 +5048,11 @@ namespace Internal.JitInterface
             // Read the user-defined configuration options.
             foreach (var flag in JitConfigProvider.Instance.Flags)
                 flags.Set(flag);
+
+#if READYTORUN
+            if (_compilation.NodeFactory.PgoInstrumentationSchemas is not null)
+                flags.Set(CorJitFlag.CORJIT_FLAG_PGO_INSTR);
+#endif
 
             flags.InstructionSetFlags.Add(_compilation.InstructionSetSupport.OptimisticFlags);
 

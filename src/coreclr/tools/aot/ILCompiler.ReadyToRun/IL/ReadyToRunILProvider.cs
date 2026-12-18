@@ -192,7 +192,7 @@ namespace Internal.IL
             return false;
         }
 
-        private static bool NeedsTaskReturningThunk(EcmaMethod method)
+        internal static bool NeedsTaskReturningThunk(EcmaMethod method)
         {
             Debug.Assert(method.IsTypicalMethodDefinition);
             if (!method.IsAsync)

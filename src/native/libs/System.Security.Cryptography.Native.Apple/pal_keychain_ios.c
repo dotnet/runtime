@@ -5,6 +5,8 @@
 #include "pal_utilities.h"
 #include "pal_x509.h"
 
+PAL_AUTOLINK_FRAMEWORK("Security");
+
 static int32_t EnumerateKeychain(CFStringRef matchType, CFArrayRef* pCertsOut)
 {
     assert(pCertsOut != NULL);

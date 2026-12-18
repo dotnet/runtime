@@ -40,9 +40,10 @@ you will need to separately download a WASI SDK from https://github.com/WebAssem
 
 ## Native linking and ReadyToRun
 
-CoreCLR-WASI links the `wasihost` corehost for each application. The implementation is in
-[`WasiApp.CoreCLR.targets`](build/WasiApp.CoreCLR.targets), which generates the application's
-call-helper tables and runtime configuration source before linking the host.
+CoreCLR-WASI links the `wasihost` corehost for each application in
+[`WasiApp.CoreCLR.targets`](build/WasiApp.CoreCLR.targets). Crossgen2 generates the call helpers
+as a relocatable `callhelpers.o`. The WASI SDK compiles the generated runtime configuration
+and, for ReadyToRun, the image buffer before linking those objects into the host.
 
 ReadyToRun compilation is enabled with `/p:PublishReadyToRun=true`. CoreCLR-WASI requires a
 composite WebAssembly ReadyToRun image and does not support `WasmSingleFileBundle`.

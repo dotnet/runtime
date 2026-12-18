@@ -17,6 +17,6 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_MSync", SetLastError = true)]
-        internal static partial int MSync(IntPtr addr, ulong len, MemoryMappedSyncFlags flags);
+        internal static unsafe partial int MSync(IntPtr addr, ulong len, MemoryMappedSyncFlags flags);
     }
 }
