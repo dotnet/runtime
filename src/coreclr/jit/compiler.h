@@ -6144,6 +6144,17 @@ public:
     typedef JitHashTable<BasicBlock*, JitPtrKeyFuncs<BasicBlock>, ArrayStack<HandlerEntryDef>*> HandlerEntryDefsMap;
     HandlerEntryDefsMap* m_handlerEntryDefs = nullptr;
 
+    // Mode 3 models finally entries as merges of the callfinally edges plus one
+    // implicit exceptional input. A fold over the edge args extends to the
+    // exceptional states only when the variable has no defs anywhere in the
+    // finally's EH nest. These sets record defined variables per nest, indexed
+    // by the nest's outermost clause.
+    VARSET_TP* m_ehNestDefVars = nullptr;
+
+    bool bbIsFiatFinallyMerge(BasicBlock* block);
+    unsigned ehOutermostRegionIndex(unsigned regionIndex);
+    bool ehNestHasDef(BasicBlock* handlerBeg, unsigned varIndex);
+
     // Do we require loops to be in canonical form? The canonical form ensures that:
     // 1. All loops have preheaders (single entry blocks that always enter the loop)
     // 2. All loop exits where bbIsHandlerBeg(exit) is false have only loop predecessors.
