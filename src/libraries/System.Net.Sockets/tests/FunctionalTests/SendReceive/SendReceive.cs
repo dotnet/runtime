@@ -1547,7 +1547,11 @@ namespace System.Net.Sockets.Tests
             using (client)
             using (server)
             {
-                for (int len = 0; len < 2; len++)
+                // On WASI, Wasmtime can report a newly accepted socket as readable before any data arrives,
+                // which completes a zero-byte receive. Without MSG_PEEK that can't be detected, but a real
+                // receive that would block clears the readiness, so run it first.
+                int[] lengths = PlatformDetection.IsWasi ? [1, 0] : [0, 1];
+                foreach (int len in lengths)
                 {
                     CancellationTokenSource cts = new CancellationTokenSource();
                     ValueTask<int> vt = server.ReceiveAsync((Memory<byte>)new byte[len], SocketFlags.None, cts.Token);
