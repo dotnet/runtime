@@ -3743,11 +3743,11 @@ SWITCH_OPCODE:
                     MethodDesc* pCallTarget = (MethodDesc*)pMethod->pDataItems[ip[3]];
                     InterpByteCodeStart* pCallTargetIp;
                     InterpMethodContextFrame* pChildFrame = pFrame->pNext;
-                    if (INTERP_LIKELY(pChildFrame != NULL && pCallTarget->IsInterpreterCodeInitialized(pCallTargetIp) && pCallTargetIp != NULL))
+                    if (LIKELY(pChildFrame != NULL && pCallTarget->IsInterpreterCodeInitialized(pCallTargetIp) && pCallTargetIp != NULL))
                     {
                         int8_t* pCallArgs = LOCAL_VAR_ADDR(ip[2], int8_t);
                         InterpMethod* pCallTargetMethod = pCallTargetIp->Method;
-                        if (INTERP_LIKELY(pCallArgs + pCallTargetMethod->allocaSize <= pThreadContext->pStackEnd))
+                        if (LIKELY(pCallArgs + pCallTargetMethod->allocaSize <= pThreadContext->pStackEnd))
                         {
                             pFrame->ip = ip + 4;
                             pChildFrame->ReInit(pFrame, pCallTargetIp, LOCAL_VAR_ADDR(ip[1], int8_t), pCallArgs);
