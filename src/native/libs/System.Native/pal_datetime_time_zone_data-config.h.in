@@ -1,2 +1,4 @@
 #cmakedefine TZ_FILES_DIR "${TZ_FILES_DIR}"
 #cmakedefine TZ_FILES "${TZ_FILES}"
+#cmakedefine TZ_UNIQUE_FILES "${TZ_UNIQUE_FILES}"
+#define TZ_FILE_INDICES ${TZ_FILE_INDICES}
