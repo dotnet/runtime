@@ -210,7 +210,7 @@ namespace System.Runtime.InteropServices
         /// Set the last platform invoke error on the current thread
         /// </summary>
         /// <param name="error">Error to set</param>
-        // SAFETY: Writes the thread's last P/Invoke error; any value is valid.
+        // SAFETY: Writes thread local variable; any value is valid.
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe void SetLastPInvokeError(int error);
 
