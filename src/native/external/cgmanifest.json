@@ -27,7 +27,7 @@
         "type": "git",
         "git": {
           "repositoryUrl": "https://github.com/libunwind/libunwind",
-          "commitHash": "b3ca1b59a795a617877c01fe5d299ab7a07ff29d"
+          "commitHash": "2c2566c79c4f9cb505e6a23e4ab884d856ef88fe"
         }
       },
       "developmentDependency": false
@@ -37,7 +37,7 @@
         "type": "git",
         "git": {
           "repositoryUrl": "https://github.com/llvm/llvm-project",
-          "commitHash": "18ddebe1a1a9bde349441631365f0472e9693520"
+          "commitHash": "fef02d48c08db859ef83f84232ed78bd9d1c323a"
         }
       },
       "developmentDependency": false
@@ -47,7 +47,7 @@
         "type": "git",
         "git": {
           "repositoryUrl": "https://github.com/Tencent/rapidjson",
-          "commitHash": "d87b698d0fcc10a5f632ecbc80a9cb2a8fa094a5"
+          "commitHash": "24b5e7a8b27f42fa16b96fc70aade9106cf7102f"
         }
       },
       "developmentDependency": false
