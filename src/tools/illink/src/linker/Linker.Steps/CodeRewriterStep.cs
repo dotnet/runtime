@@ -3,7 +3,6 @@
 
 using System;
 using System.Diagnostics;
-using System.Linq;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 
@@ -107,10 +106,8 @@ namespace Mono.Linker.Steps
         {
             var body = new MethodBody(method);
 
-#pragma warning disable RS0030 // MethodReference.Parameters is banned. This code already works and doesn't need to be changed
-            if (method.HasParameters && method.Parameters.Any(l => l.IsOut))
+            if (method.HasOutParameters())
                 throw new NotSupportedException($"Cannot replace body of method '{method.GetDisplayName()}' because it has an out parameter.");
-#pragma warning restore RS0030
 
             var il = body.GetLinkerILProcessor();
             if (method.IsInstanceConstructor() && !method.DeclaringType.IsValueType)
@@ -119,14 +116,10 @@ namespace Mono.Linker.Steps
                 if (baseType is null)
                     return body;
 
-                MethodReference base_ctor = baseType.GetDefaultInstanceConstructor(Context);
-                if (base_ctor == null)
-                    throw new NotSupportedException($"Cannot replace constructor for '{method.DeclaringType}' when no base default constructor exists");
-
-                base_ctor = Assembly.MainModule.ImportReference(base_ctor);
+                var baseCtor = Assembly.MainModule.ImportReference(baseType.GetDefaultInstanceConstructor(Context));
 
                 il.Emit(OpCodes.Ldarg_0);
-                il.Emit(OpCodes.Call, base_ctor);
+                il.Emit(OpCodes.Call, baseCtor);
             }
 
             switch (method.ReturnType.MetadataType)
