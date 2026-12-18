@@ -391,6 +391,7 @@ private:
     void DumpIntervals();
 
     void ResolveReferences();
+    void CoalesceAndResolveReferences();
     void AssignRegisters(PhysicalRegBank* regBankByType, PerFuncletData* perFuncletData, ColorState& colorState);
     void MapColorsToLocals(PhysicalRegBank*          regBankByType,
                            PerFuncletData*           perFuncletData,
