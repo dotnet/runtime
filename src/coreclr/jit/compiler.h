@@ -6156,6 +6156,7 @@ public:
     VARSET_TP* m_ehNestDefVars = nullptr;
 
     bool bbIsFinallyEntry(BasicBlock* block);
+    bool fgIsHandlerEntryDef(BasicBlock* block, unsigned lclNum, unsigned ssaNum);
     unsigned ehOutermostRegionIndex(unsigned regionIndex);
     bool ehNestHasDef(BasicBlock* handlerBeg, unsigned varIndex);
     bool ehBlockInNest(BasicBlock* block, unsigned rootIndex);

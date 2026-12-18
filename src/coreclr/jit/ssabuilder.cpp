@@ -168,6 +168,35 @@ bool Compiler::bbIsFinallyEntry(BasicBlock* block)
 }
 
 //------------------------------------------------------------------------
+// fgIsHandlerEntryDef: Is this SSA name an explicitly recorded handler entry?
+//
+// A missing defining node alone is insufficient: calls can also define locals
+// without providing a scalar defining tree.
+//
+bool Compiler::fgIsHandlerEntryDef(BasicBlock* block, unsigned lclNum, unsigned ssaNum)
+{
+    if ((block == nullptr) || !block->hasHndIndex() || (m_handlerEntryDefs == nullptr))
+    {
+        return false;
+    }
+
+    ArrayStack<HandlerEntryDef>* defs;
+    if (m_handlerEntryDefs->Lookup(block, &defs))
+    {
+        for (int i = 0; i < defs->Height(); i++)
+        {
+            const HandlerEntryDef& def = defs->BottomRef(i);
+            if ((def.lclNum == lclNum) && (def.ssaNum == ssaNum))
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+//------------------------------------------------------------------------
 // ehOutermostRegionIndex: Walk a clause's enclosing regions to the root of
 // its lexical EH nest.
 //
