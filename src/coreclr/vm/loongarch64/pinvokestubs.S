@@ -57,35 +57,3 @@ NESTED_ENTRY JIT_PInvokeBegin, _TEXT, NoHandler
     EPILOG_RETURN
 
 NESTED_END JIT_PInvokeBegin, _TEXT
-
-// ------------------------------------------------------------------
-// IN:
-// InlinedCallFrame ($a0) = pointer to the InlinedCallFrame data, including the GS cookie slot (GS cookie right
-//                         before actual InlinedCallFrame data)
-//
-//
-LEAF_ENTRY JIT_PInvokeEnd, _TEXT
-
-    ld.d      $a1, $a0, InlinedCallFrame__m_pThread
-    // $a0 = pFrame
-    // $a1 = pThread
-
-    // pThread->m_fPreemptiveGCDisabled = 1
-    ori  $t4, $r0, 1
-    st.w   $t4, $a1, Thread_m_fPreemptiveGCDisabled
-
-    // Check return trap
-    PREPARE_EXTERNAL_VAR  g_TrapReturningThreads, $t0
-    ld.w  $t4, $t0, 0
-    bne  $t4, $zero, LOCAL_LABEL(RarePath)
-
-    // pThread->m_pFrame = pFrame->m_Next
-    ld.d  $t4, $a0, Frame__m_Next
-    st.d  $t4, $a1, Thread_m_pFrame
-
-    jirl  $r0, $ra, 0
-
-LOCAL_LABEL(RarePath):
-    b  JIT_PInvokeEndRarePath
-
-LEAF_END JIT_PInvokeEnd, _TEXT

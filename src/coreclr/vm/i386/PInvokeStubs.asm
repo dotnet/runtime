@@ -20,10 +20,6 @@
         option  casemap:none
         .code
 
-extern _g_TrapReturningThreads:DWORD
-
-extern _JIT_PInvokeEndRarePath@0:proc
-
 .686P
 .XMM
 
@@ -65,38 +61,6 @@ _JIT_PInvokeBegin@4 PROC public
         ret
 
 _JIT_PInvokeBegin@4 ENDP
-
-;
-; in:
-; InlinedCallFrame (ecx) = pointer to the InlinedCallFrame data, including the GS cookie slot (GS cookie right
-;                          before actual InlinedCallFrame data)
-;
-;
-_JIT_PInvokeEnd@4 PROC public
-
-        ;; edx = GetThread(). Trashes eax
-        INLINE_GETTHREAD edx, eax
-
-        ;; ecx = pFrame
-        ;; edx = pThread
-
-        ;; pThread->m_fPreemptiveGCDisabled = 1
-        mov             dword ptr [edx + Thread_m_fPreemptiveGCDisabled], 1
-
-        ;; Check return trap
-        cmp             [_g_TrapReturningThreads], 0
-        jnz             RarePath
-
-        ;; pThread->m_pFrame = pFrame->m_Next
-        mov             eax, dword ptr [ecx + Frame__m_Next]
-        mov             dword ptr [edx + Thread_m_pFrame], eax
-
-        ret
-
-RarePath:
-        jmp             _JIT_PInvokeEndRarePath@0
-
-_JIT_PInvokeEnd@4 ENDP
 
 ;
 ; in:

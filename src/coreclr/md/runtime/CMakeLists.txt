@@ -31,9 +31,6 @@ set(MDRUNTIME_HEADERS
   ../inc/mdcolumndescriptors.h
   ../inc/metamodel.h
   ../inc/metamodelro.h
-  ../inc/pdbheap.h
-  ../inc/portablepdbmdds.h
-  ../inc/portablepdbmdi.h
   ../inc/recordpool.h
   ../inc/stgpool.h
   ../inc/stgpooli.h
@@ -66,6 +63,6 @@ set_target_properties(mdruntime-dbi PROPERTIES DBI_COMPONENT TRUE)
 target_compile_definitions(mdruntime-dbi PRIVATE FEATURE_METADATA_PUBLIC_INTERFACES)
 target_precompile_headers(mdruntime-dbi PRIVATE stdafx.h)
 
-add_library_clr(mdruntime_ppdb ${MDRUNTIME_SOURCES})
-target_compile_definitions(mdruntime_ppdb PRIVATE FEATURE_METADATA_EMIT_ALL FEATURE_METADATA_EMIT_PORTABLE_PDB FEATURE_METADATA_PERMISSION_SETS FEATURE_METADATA_PERSISTENCE FEATURE_METADATA_PUBLIC_INTERFACES SELF_NO_HOST)
-target_precompile_headers(mdruntime_ppdb PRIVATE stdafx.h)
+add_library_clr(mdruntime_nohost ${MDRUNTIME_SOURCES})
+target_compile_definitions(mdruntime_nohost PRIVATE FEATURE_METADATA_PERMISSION_SETS FEATURE_METADATA_PUBLIC_INTERFACES FEATURE_METADATA_INTERNAL_FIND_TYPEREF_BY_NAME SELF_NO_HOST)
+target_precompile_headers(mdruntime_nohost PRIVATE stdafx.h)

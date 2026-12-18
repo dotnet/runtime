@@ -5734,8 +5734,9 @@ void emitter::emitCheckAlignFitInCurIG(unsigned nAlignInstr)
 {
     size_t instrDescSize = nAlignInstr * (m_debugInfoSize + sizeof(instrDescAlign));
 
-    // Ensure that all align instructions fall in same IG.
-    if (emitCurIGfreeNext + instrDescSize >= emitCurIGfreeEndp)
+    // Ensure that all align instructions fit in the same IG.
+    if ((emitCurIGfreeNext + instrDescSize >= emitCurIGfreeEndp) ||
+        (emitCurIGinsCnt + nAlignInstr >= EMIT_MAX_IG_INS_COUNT))
     {
         emitForceNewIG = true;
     }
@@ -8525,7 +8526,7 @@ void emitter::emitOutputDataSec(dataSecDsc* sec, AllocMemChunk* chunks)
                 // Async call may have been removed very late, after we have introduced suspension/resumption.
                 // In those cases just encode null.
 #ifdef TARGET_WASMARCH
-                BYTE* target = emitLoc->Valid() && m_compiler->IsReadyToRun() ? emitCodeBlock : nullptr;
+                BYTE* target = emitLoc->Valid() ? emitCodeBlock : nullptr;
 #else
                 BYTE* target = emitLoc->Valid() ? emitOffsetToPtr(emitLoc->CodeOffset(this)) : nullptr;
 #endif

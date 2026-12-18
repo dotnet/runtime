@@ -19,7 +19,6 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
     {
         private ConcurrentBag<(TypeDesc type, string reason)> _typeLoadValidationErrors = new ConcurrentBag<(TypeDesc type, string reason)>();
         private ConcurrentDictionary<TypeDesc, Task<bool>> _firstStageValidationChecks = new ConcurrentDictionary<TypeDesc, Task<bool>>();
-        private ConcurrentDictionary<TypeDesc, (TypeDesc dependendOnType, string reason)[]> _crossTypeValidationDependencies = new ConcurrentDictionary<TypeDesc, (TypeDesc dependendOnType, string reason)[]>();
         private ConcurrentQueue<Task<bool>> _tasksThatMustFinish = new ConcurrentQueue<Task<bool>>();
 
         private TypeValidationChecker() { }
@@ -27,7 +26,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         private void LogErrors(Action<string> loggingFunction)
         {
             var typeLoadValidationErrors = _typeLoadValidationErrors.ToArray();
-            Array.Sort(typeLoadValidationErrors, (ValueTuple<TypeDesc, string> left, ValueTuple<TypeDesc, string> right) =>
+            Array.Sort(typeLoadValidationErrors, ((TypeDesc, string) left, (TypeDesc, string) right) =>
             {
                 return TypeSystemComparer.Instance.Compare(left.Item1, right.Item1);
             });
@@ -63,7 +62,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             bool failAtEnd = false;
             while (_tasksThatMustFinish.TryDequeue(out var taskToComplete))
             {
-                if (!await taskToComplete)
+                if (!await taskToComplete.ConfigureAwait(false))
                     failAtEnd = true;
             }
 
@@ -85,7 +84,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         public static async Task<(bool canSkipValidation, string[] reasonsWhyItFailed)> CanSkipValidation(EcmaModule module)
         {
             TypeValidationChecker checker = new TypeValidationChecker();
-            bool canSkipValidation = await checker.CanSkipValidationInstance(module);
+            bool canSkipValidation = await checker.CanSkipValidationInstance(module).ConfigureAwait(false);
             List<string> reasons = new List<string>();
             checker.LogErrors(reasons.Add);
             return (canSkipValidation, reasons.ToArray());
@@ -104,7 +103,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         {
             Task<bool> ValidateTypeWorkerHelper(TypeDesc typeToCheckForSkipValidation)
             {
-                return ValidateTypeHelper(typeToCheckForSkipValidation.InstantiateSignature(type.Instantiation, new Instantiation()));
+                return ValidateTypeHelper(typeToCheckForSkipValidation.InstantiateSignature(type.Instantiation, default(Instantiation)));
             }
             // The runtime has a number of checks in the type loader which it will skip running if the SkipValidation flag is set
             // This function attempts to document all of them, and implement *some* of them.
@@ -118,7 +117,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 // Validate that the base type is loadable
                 if (type.BaseType != null)
                 {
-                    if (!await ValidateTypeWorkerHelper(type.BaseType))
+                    if (!await ValidateTypeWorkerHelper(type.BaseType).ConfigureAwait(false))
                     {
                         AddTypeValidationError(type, "BaseType failed validation");
                         return false;
@@ -130,7 +129,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 foreach (var interfaceType in type.RuntimeInterfaces)
                 {
                     // Validate that the all referenced interface types are loadable
-                    if (!await ValidateTypeWorkerHelper(interfaceType))
+                    if (!await ValidateTypeWorkerHelper(interfaceType).ConfigureAwait(false))
                     {
                         AddTypeValidationError(type, $"Interface type {interfaceType} failed validation");
                         return false;
@@ -153,7 +152,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 foreach (var field in type.GetFields())
                 {
                     // Validate that all fields on the type are both loadable
-                    if (!await ValidateTypeWorkerHelper(field.FieldType))
+                    if (!await ValidateTypeWorkerHelper(field.FieldType).ConfigureAwait(false))
                     {
                         AddTypeValidationError(type, $"Field {field.GetName()}'s type failed validation");
                         return false;
@@ -564,7 +563,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 HashSet<TypeDesc> constraintsOnDecl = new HashSet<TypeDesc>();
                 foreach (var constraint in parameterOfDecl.TypeConstraints)
                 {
-                    constraintsOnDecl.Add(constraint.InstantiateSignature(declMethod.OwningType.Instantiation, implMethod.Instantiation).InstantiateSignature(implMethod.OwningType.Instantiation, new Instantiation()));
+                    constraintsOnDecl.Add(constraint.InstantiateSignature(declMethod.OwningType.Instantiation, implMethod.Instantiation).InstantiateSignature(implMethod.OwningType.Instantiation, default(Instantiation)));
                 }
 
                 foreach (var constraint in parameterOfImpl.TypeConstraints)
@@ -638,11 +637,11 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
             async Task<bool> ValidateTypeHelperFunctionPointerType(FunctionPointerType functionPointerType)
             {
-                if (!await ValidateTypeHelper(functionPointerType.Signature.ReturnType))
+                if (!await ValidateTypeHelper(functionPointerType.Signature.ReturnType).ConfigureAwait(false))
                     return false;
                 foreach (var type in functionPointerType.Signature)
                 {
-                    if (!await ValidateTypeHelper(type))
+                    if (!await ValidateTypeHelper(type).ConfigureAwait(false))
                         return false;
                 }
                 return true;

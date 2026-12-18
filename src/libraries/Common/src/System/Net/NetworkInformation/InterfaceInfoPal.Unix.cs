@@ -15,7 +15,7 @@ namespace System.Net.NetworkInformation
         // Selected to occupy as much stack space as Windows' threshold (which is 256 two-byte characters.)
         private const int StackAllocationThreshold = 512;
 
-        public static unsafe uint InterfaceNameToIndex<TChar>(ReadOnlySpan<TChar> interfaceName)
+        public static uint InterfaceNameToIndex<TChar>(ReadOnlySpan<TChar> interfaceName)
             where TChar : unmanaged, IBinaryNumber<TChar>
         {
             Debug.Assert(typeof(TChar) == typeof(byte) || typeof(TChar) == typeof(char));
@@ -34,9 +34,13 @@ namespace System.Net.NetworkInformation
             }
             else if (typeof(TChar) == typeof(char))
             {
-                ReadOnlySpan<char> castInterfaceName = MemoryMarshal.Cast<TChar, char>(interfaceName);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ReadOnlySpan<char> castInterfaceName = MemoryMarshal.Cast<TChar, char>(interfaceName);
 
-                bufferSize = Encoding.UTF8.GetByteCount(castInterfaceName) + 1;
+                    bufferSize = Encoding.UTF8.GetByteCount(castInterfaceName) + 1;
+                }
             }
             Debug.Assert(bufferSize <= int.MaxValue - 1);
 
@@ -49,19 +53,31 @@ namespace System.Net.NetworkInformation
 
                 if (typeof(TChar) == typeof(byte))
                 {
-                    ReadOnlySpan<byte> castInterfaceName = MemoryMarshal.Cast<TChar, byte>(interfaceName);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ReadOnlySpan<byte> castInterfaceName = MemoryMarshal.Cast<TChar, byte>(interfaceName);
 
-                    castInterfaceName.CopyTo(buffer);
+                        castInterfaceName.CopyTo(buffer);
+                    }
                 }
                 else if (typeof(TChar) == typeof(char))
                 {
-                    ReadOnlySpan<char> castInterfaceName = MemoryMarshal.Cast<TChar, char>(interfaceName);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ReadOnlySpan<char> castInterfaceName = MemoryMarshal.Cast<TChar, char>(interfaceName);
 
-                    Encoding.UTF8.GetBytes(castInterfaceName, buffer);
+                        Encoding.UTF8.GetBytes(castInterfaceName, buffer);
+                    }
                 }
                 buffer[buffer.Length - 1] = 0;
 
-                return Interop.Sys.InterfaceNameToIndex(buffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Sys.InterfaceNameToIndex(buffer);
+                }
             }
             finally
             {

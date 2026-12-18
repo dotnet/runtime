@@ -17,7 +17,11 @@ namespace Microsoft.Win32.SafeHandles
         {
             IntPtr addr = handle;
             handle = new IntPtr(-1);
-            return Interop.Sys.MUnmap(addr, base.ByteLength) == 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Sys.MUnmap(addr, base.ByteLength) == 0;
+            }
         }
     }
 }

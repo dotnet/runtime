@@ -163,19 +163,27 @@ namespace System.Net
             try
             {
                 ptr = Marshal.SecureStringToGlobalAllocUnicode(sstr);
-                result = Marshal.PtrToStringUni(ptr)!;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Marshal.PtrToStringUni(ptr)!;
+                }
             }
             finally
             {
                 if (ptr != IntPtr.Zero)
                 {
-                    Marshal.ZeroFreeGlobalAllocUnicode(ptr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.ZeroFreeGlobalAllocUnicode(ptr);
+                    }
                 }
             }
             return result;
         }
 
-        private unsafe SecureString MarshalToSecureString(string str)
+        private SecureString MarshalToSecureString(string str)
         {
             if (string.IsNullOrEmpty(str))
             {
@@ -184,7 +192,11 @@ namespace System.Net
 
             fixed (char* ptr = str)
             {
-                return new SecureString(ptr, str.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new SecureString(ptr, str.Length);
+                }
             }
         }
     }
