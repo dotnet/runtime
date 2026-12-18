@@ -5,7 +5,7 @@ using System.Reflection;
 using System.Reflection.Metadata;
 using System.Text;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>/CLASSLIST: the list of the classes defined in the module.</summary>
 internal sealed class ClassListDisassembler : IMetadataDisassembler
@@ -40,7 +40,7 @@ internal sealed class ClassListDisassembler : IMetadataDisassembler
             {
                 case TypeAttributes.AutoLayout: sb.Append("(auto) "); break;
                 case TypeAttributes.SequentialLayout: sb.Append("(sequential) "); break;
-                case TypeAttributes.ExtendedLayout: sb.Append("(extended) "); break;
+                case MetadataHelpers.ExtendedLayout: sb.Append("(extended) "); break;
                 case TypeAttributes.ExplicitLayout: sb.Append("(explicit) "); break;
             }
 

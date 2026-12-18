@@ -5,7 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
 /// Options for controlling IL disassembly output.

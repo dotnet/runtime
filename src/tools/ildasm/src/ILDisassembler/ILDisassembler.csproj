@@ -1,12 +1,27 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>$(NetCoreAppToolCurrent)</TargetFramework>
+    <AssemblyName>Microsoft.DotNet.ILDisassembler</AssemblyName>
+    <RootNamespace>Microsoft.DotNet.ILDisassembler</RootNamespace>
+    <Description>Disassembler for Common Intermediate Language (CIL).</Description>
+    <!-- Keep these targets compatible with Roslyn's tools and tests so they can use the ILDisassembler library. -->
+    <TargetFrameworks>$(NetCoreAppToolCurrent);$(NetCoreAppMinimum);$(NetFrameworkToolCurrent)</TargetFrameworks>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
     <Nullable>enable</Nullable>
-    <IsAotCompatible>true</IsAotCompatible>
+    <!-- SDK pack omits legacy nuspec reference groups even when ref assets are present. -->
+    <NoWarn>$(NoWarn);CS3021;NU5131</NoWarn>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsAotCompatible Condition="'$(TargetFrameworkIdentifier)' == '.NETCoreApp'">true</IsAotCompatible>
+    <IsPackable>true</IsPackable>
     <IsShipping>false</IsShipping>
+    <EnableDefaultPackageReadmeFile>true</EnableDefaultPackageReadmeFile>
+    <ProduceReferenceAssembly>true</ProduceReferenceAssembly>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_AddReferenceAssemblyToPackage</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- Match libraries/Directory.Build.targets: Framework references lack nullable flow annotations. -->
+    <NoWarn Condition="$([MSBuild]::GetTargetFrameworkIdentifier('$(TargetFramework)')) != '.NETCoreApp'">$(NoWarn);nullable</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -15,9 +30,45 @@
     <Compile Include="$(CoreClrProjectRoot)tools/Common/TypeSystem/Common/AlignmentHelper.cs" Link="Common/AlignmentHelper.cs" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(TargetFrameworkIdentifier)' != '.NETCoreApp'">
+    <PackageReference Include="Microsoft.Bcl.HashCode" Version="$(MicrosoftBclHashCodeVersion)" />
+    <PackageReference Include="System.Memory" Version="$(SystemMemoryVersion)" />
+    <!-- Keep the downlevel dependency compatible with consumers using .NET 10 metadata APIs. -->
+    <PackageReference Include="System.Reflection.Metadata" Version="$(PackageVersionNet10)" />
+    <PackageReference Include="System.Runtime.CompilerServices.Unsafe" Version="$(SystemRuntimeCompilerServicesUnsafeVersion)" />
+    <Compile Include="$(CoreLibSharedDir)System\Diagnostics\CodeAnalysis\NullableAttributes.cs" />
+    <Compile Include="$(CoreLibSharedDir)System\Index.cs" />
+    <Compile Include="$(CoreLibSharedDir)System\Numerics\Hashing\HashHelpers.cs" />
+    <Compile Include="$(CoreLibSharedDir)System\Range.cs" />
+    <Compile Include="$(CoreLibSharedDir)System\Runtime\CompilerServices\IsExternalInit.cs" />
+    <Compile Include="$(LibrariesProjectRoot)Common\src\Polyfills\BinaryWriterPolyfills.cs" />
+    <Compile Include="$(LibrariesProjectRoot)Common\src\Polyfills\BitConverterPolyfills.cs" />
+    <Compile Include="$(LibrariesProjectRoot)Common\src\Polyfills\BitOperationsPolyfills.cs" />
+    <Compile Include="$(LibrariesProjectRoot)Common\src\Polyfills\DictionaryPolyfills.cs" />
+    <Compile Include="$(LibrariesProjectRoot)Common\src\Polyfills\DoublePolyfills.cs" />
+    <Compile Include="$(LibrariesProjectRoot)Common\src\Polyfills\EncodingPolyfills.cs" />
+    <Compile Include="$(LibrariesProjectRoot)Common\src\Polyfills\EnumPolyfills.cs" />
+    <Compile Include="$(LibrariesProjectRoot)Common\src\Polyfills\Int32Polyfills.cs" />
+    <Compile Include="$(LibrariesProjectRoot)Common\src\Polyfills\MemoryExtensionsPolyfills.cs" />
+    <Compile Include="$(LibrariesProjectRoot)Common\src\Polyfills\MetadataPolyfills.cs" />
+    <Compile Include="$(LibrariesProjectRoot)Common\src\Polyfills\SinglePolyfills.cs" />
+    <Compile Include="$(LibrariesProjectRoot)Common\src\Polyfills\StreamPolyfills.cs" />
+    <Compile Include="$(LibrariesProjectRoot)Common\src\Polyfills\StreamSpanPolyfills.cs" />
+    <Compile Include="$(LibrariesProjectRoot)Common\src\Polyfills\StringBuilderPolyfills.cs" />
+    <Compile Include="$(LibrariesProjectRoot)Common\src\Polyfills\StringPolyfills.cs" />
+    <Compile Include="$(LibrariesProjectRoot)Common\src\Polyfills\UInt32Polyfills.cs" />
+    <Compile Include="$(LibrariesProjectRoot)Common\src\System\Buffers\SearchValuesPolyfills.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="ildasm" />
     <InternalsVisibleTo Include="ILDisassembler.Tests" />
   </ItemGroup>
+
+  <Target Name="_AddReferenceAssemblyToPackage">
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(TargetRefPath)" PackagePath="ref\$(TargetFramework)" />
+    </ItemGroup>
+  </Target>
 
 </Project>

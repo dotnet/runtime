@@ -6,7 +6,7 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using Xunit;
 
-namespace ILDisassembler.Tests;
+namespace Microsoft.DotNet.ILDisassembler.Tests;
 
 public class ParameterTests
 {

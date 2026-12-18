@@ -6,9 +6,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection.Metadata;
 using System.Text;
-using static ILDisassembler.MetadataHelpers;
+using static Microsoft.DotNet.ILDisassembler.MetadataHelpers;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
 /// The EH clauses of a method body: as nested .try/handler blocks in the code where possible, else as a list after it.

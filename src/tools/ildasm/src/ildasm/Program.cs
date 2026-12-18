@@ -7,7 +7,7 @@ using System.CommandLine;
 using System.IO;
 using System.Text;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 internal sealed class Program
 {

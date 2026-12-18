@@ -8,7 +8,7 @@ using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using Xunit;
 
-namespace ILDisassembler.Tests;
+namespace Microsoft.DotNet.ILDisassembler.Tests;
 
 /// <summary>
 /// Builds a small metadata image with the System.Reflection.Metadata emit APIs. The image starts with a module, an

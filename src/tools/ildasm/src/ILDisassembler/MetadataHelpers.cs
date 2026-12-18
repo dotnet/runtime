@@ -10,7 +10,7 @@ using System.Reflection.Metadata.Ecma335;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
 /// Decoding helpers shared by the disassemblers: little-endian reads, metadata tokens read from the image, and the
@@ -36,6 +36,9 @@ internal static class MetadataHelpers
 
     /// <summary>The row id bits of a metadata token.</summary>
     public const int RowIdMask = 0x00FFFFFF;
+
+    /// <summary>TypeAttributes.ExtendedLayout, which .NET 10 and .NET Framework don't define.</summary>
+    public const TypeAttributes ExtendedLayout = (TypeAttributes)0x00000018;
 
     /// <summary>The token type of user strings (mdtString); the tokens below it are the tokens of the tables.</summary>
     private const uint UserStringTokenType = 0x70000000;

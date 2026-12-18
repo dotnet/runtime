@@ -9,7 +9,7 @@ using System.Reflection.Metadata;
 using Microsoft.DotNet.ILAssembler;
 using Xunit;
 
-namespace ILDisassembler.Tests;
+namespace Microsoft.DotNet.ILDisassembler.Tests;
 
 // Assembles IL with the managed ilasm, disassembles it, reassembles the disassembly and disassembles that again:
 // the two disassemblies must be identical, and the first one must contain the expected lines.

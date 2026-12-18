@@ -9,7 +9,7 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Text;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
 /// Classes, their members, and the global members.
@@ -219,7 +219,7 @@ internal sealed partial class Dasm
             case TypeAttributes.AutoLayout: sb.Append("auto "); break;
             case TypeAttributes.SequentialLayout: sb.Append("sequential "); break;
             case TypeAttributes.ExplicitLayout: sb.Append("explicit "); break;
-            case TypeAttributes.ExtendedLayout: sb.Append("extended "); break;
+            case MetadataHelpers.ExtendedLayout: sb.Append("extended "); break;
         }
 
         switch (attrs & TypeAttributes.StringFormatMask)

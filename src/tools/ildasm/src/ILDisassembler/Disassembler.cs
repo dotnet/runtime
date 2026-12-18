@@ -7,7 +7,7 @@ using System.IO;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
 /// Disassembles a PE image, or the metadata and IL of a mixed-mode (C++/CLI) object file, into IL assembler source that
