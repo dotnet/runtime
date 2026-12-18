@@ -158,7 +158,8 @@ namespace System.Text.Json.Serialization.Metadata
             // inclusion to the UTF-8 cache once deserialization is complete.
 
             ref PropertyRefCacheBuilder? cacheBuilder = ref frame.PropertyRefCacheBuilder;
-            if ((cacheBuilder?.TotalCount ?? utf8PropertyCache.Length) < PropertyRefCacheBuilder.MaxCapacity)
+            if ((info is not null || propertyName.Length <= PropertyRefCacheBuilder.MaxUnmappedPropertyNameLength) &&
+                (cacheBuilder?.TotalCount ?? utf8PropertyCache.Length) < PropertyRefCacheBuilder.MaxCapacity)
             {
                 (cacheBuilder ??= new(utf8PropertyCache)).TryAdd(new(key, info, utf8PropertyName));
             }

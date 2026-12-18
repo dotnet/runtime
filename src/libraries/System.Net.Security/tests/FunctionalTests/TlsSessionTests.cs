@@ -891,9 +891,10 @@ namespace System.Net.Security.Tests
             }
         }
 
-        [Fact]
-        [SkipOnPlatform(TestPlatforms.OSX, "SecureTransport does not expose the TLS exporter required to compute tls-server-end-point channel binding here.")]
-        public async Task ServerSession_ChannelBinding_MatchesSslStreamClient()
+        [Theory]
+        [InlineData(ChannelBindingKind.Endpoint)]
+        [InlineData(ChannelBindingKind.Unique)]
+        public async Task ServerSession_ChannelBinding_MatchesSslStreamClient(ChannelBindingKind kind)
         {
             using X509Certificate2 serverCert = TestCertificates.GetServerCertificate();
             string serverName = serverCert.GetNameInfo(X509NameType.SimpleName, forIssuer: false);
@@ -920,8 +921,15 @@ namespace System.Net.Security.Tests
                 Task serverHandshake = DriveHandshakeAsync(session, serverStream);
                 await Task.WhenAll(clientHandshake, serverHandshake).WaitAsync(TimeSpan.FromSeconds(30));
 
-                using ChannelBinding? serverBinding = session.GetChannelBinding(ChannelBindingKind.Unique);
-                using ChannelBinding? clientBinding = clientSsl.TransportContext?.GetChannelBinding(ChannelBindingKind.Unique);
+                using ChannelBinding? serverBinding = session.GetChannelBinding(kind);
+                using ChannelBinding? clientBinding = clientSsl.TransportContext?.GetChannelBinding(kind);
+
+                if (kind == ChannelBindingKind.Unique && OperatingSystem.IsMacOS())
+                {
+                    Assert.Null(serverBinding);
+                    Assert.Null(clientBinding);
+                    return;
+                }
 
                 Assert.NotNull(serverBinding);
                 Assert.NotNull(clientBinding);
