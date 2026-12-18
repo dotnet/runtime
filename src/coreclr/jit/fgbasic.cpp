@@ -5020,6 +5020,7 @@ BasicBlock* Compiler::fgSplitEdge(BasicBlock* curr, BasicBlock* succ)
 {
     assert(curr->KindIs(BBJ_COND, BBJ_SWITCH, BBJ_ALWAYS, BBJ_CALLFINALLYRET));
     assert(fgPredsComputed);
+    FlowEdge* const oldEdge = (m_blockArguments == nullptr) ? nullptr : fgGetPredForBlock(succ, curr);
     assert(fgGetPredForBlock(succ, curr) != nullptr);
 
     BasicBlock* newBlock;
@@ -5051,6 +5052,24 @@ BasicBlock* Compiler::fgSplitEdge(BasicBlock* curr, BasicBlock* succ)
     // And 'succ' has 'newBlock' as a new predecessor.
     FlowEdge* const newSuccEdge = fgAddRefPred(succ, newBlock);
     newBlock->SetTargetEdge(newSuccEdge);
+
+    // The empty block forwards all local arguments. Keep the phi view in
+    // sync by changing the predecessor on the shared argument nodes.
+    BlockArguments args;
+    if ((oldEdge != nullptr) && m_blockArguments->Lookup(oldEdge, &args))
+    {
+        m_blockArguments->Remove(oldEdge);
+        if ((args.destination == succ) && (args.uses[0].GetNode()->AsPhiArg()->gtPredBB == curr))
+        {
+            for (unsigned i = 0; i < args.count; i++)
+            {
+                GenTreePhiArg* const arg = args.uses[i].GetNode()->AsPhiArg();
+                assert(arg->gtPredBB == curr);
+                arg->gtPredBB = newBlock;
+            }
+            m_blockArguments->Set(newSuccEdge, args);
+        }
+    }
 
     // Set weight for newBlock
     //

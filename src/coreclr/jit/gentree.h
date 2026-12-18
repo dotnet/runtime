@@ -2663,6 +2663,10 @@ struct GenTreePhi final : public GenTree
 
     Use* gtUses;
 
+    // Block parameters are prepended. Number them in insertion order so existing
+    // slots do not move when a new parameter is added.
+    unsigned gtSlot = 0;
+
     GenTreePhi(var_types type)
         : GenTree(GT_PHI, type)
         , gtUses(nullptr)
