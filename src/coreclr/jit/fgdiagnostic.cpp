@@ -4557,6 +4557,16 @@ public:
             return;
         }
 
+        // A shortcut must not leave a use dominated only by the bypassed
+        // block in the old graph. Phi inputs are checked at their sources
+        // when the edge vectors are reconciled.
+        if (m_compiler->optRboJumpThreaded && !m_compiler->optRboNeedsSsaRebuild && !tree->OperIs(GT_PHI_ARG))
+        {
+            BasicBlock* const def = m_compiler->lvaGetDesc(lclNum)->GetPerSsaData(ssaNum)->GetBlock();
+            assert((def == nullptr) ||
+                   (m_compiler->m_dfsTree->Contains(def) && m_compiler->m_domTree->Dominates(def, m_block)));
+        }
+
         SsaKey   key(lclNum, ssaNum);
         SsaInfo* ssaInfo = nullptr;
 

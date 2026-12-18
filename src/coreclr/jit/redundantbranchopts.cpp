@@ -103,6 +103,7 @@ PhaseStatus Compiler::optRedundantBranches()
     };
 
     optReachableBitVecTraits = nullptr;
+    optRboJumpThreaded       = false;
     optRboNeedsSsaRebuild    = false;
     OptRedundantBranchesDomTreeVisitor visitor(this);
     visitor.WalkTree(m_domTree);
@@ -125,43 +126,34 @@ PhaseStatus Compiler::optRedundantBranches()
     }
 #endif // DEBUG
 
-    // Flow graph annotations remain valid if RBO made no changes.
-    //
-    if (visitor.madeChanges)
+    if (optRboJumpThreaded)
+    {
+        // Recompute reachability and dominance once, even when the local SSA
+        // names survive. Removing dead blocks can drop further incoming edges.
+        BlockArgumentMap* const arguments = m_blockArguments;
+        fgDfsBlocksAndRemove();
+        m_domTree = FlowGraphDominatorTree::Build(m_dfsTree);
+        m_loops           = FlowGraphNaturalLoops::Find(m_dfsTree);
+        optLoopsCanonical = false;
+
+        if (!optRboNeedsSsaRebuild && fgReconcileBlockArguments(arguments))
+        {
+            JITDUMP("RBO preserved SSA and VNs after jump threading\n");
+            m_blockArguments = arguments;
+            fgSsaValid       = true;
+#ifdef DEBUG
+            fgDebugCheckSsa();
+#endif
+        }
+        else
+        {
+            JITDUMP("Jump threading modified the flow graph; SSA and value numbers must be rebuilt\n");
+            optRboNeedsSsaRebuild = true;
+        }
+    }
+    else if (visitor.madeChanges)
     {
         fgInvalidateDfsTree();
-    }
-
-    // If we jump threaded, SSA and value numbers are stale and will be rebuilt
-    // by the phases that follow. Recompute the flow graph annotations they need.
-    //
-    if (optRboNeedsSsaRebuild)
-    {
-        JITDUMP("Jump threading modified the flow graph; SSA and value numbers must be rebuilt\n");
-
-        fgDfsBlocksAndRemove();
-        m_domTree = FlowGraphDominatorTree::Build(m_dfsTree);
-        m_loops   = FlowGraphNaturalLoops::Find(m_dfsTree);
-
-        // Jump threading can leave loops non-canonical.
-        //
-        optLoopsCanonical = false;
-    }
-
-    // If we jump threaded, SSA and value numbers are stale and will be rebuilt
-    // by the phases that follow. Recompute the flow graph annotations they need.
-    //
-    if (optRboNeedsSsaRebuild)
-    {
-        JITDUMP("Jump threading modified the flow graph; SSA and value numbers must be rebuilt\n");
-
-        fgDfsBlocksAndRemove();
-        m_domTree = FlowGraphDominatorTree::Build(m_dfsTree);
-        m_loops   = FlowGraphNaturalLoops::Find(m_dfsTree);
-
-        // Jump threading can leave loops non-canonical.
-        //
-        optLoopsCanonical = false;
     }
 
     return visitor.madeChanges ? PhaseStatus::MODIFIED_EVERYTHING : PhaseStatus::MODIFIED_NOTHING;
@@ -1801,10 +1793,9 @@ bool Compiler::optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, GenTreeLclV
 //   after threading each of those uses would see a unique reaching SSA def.
 //
 // Notes:
-//   These are the cases where SSA could be updated in place after threading.
-//   SSA and VNs are now rebuilt after the phase instead, so these limits no
-//   longer serve correctness; they keep phi-based threading (and the cost of
-//   the rebuild) restricted to simple cases.
+//   These checks limit phi-based threading to simple cases. A global use
+//   still requires a rebuild even when all incoming names agree, since a
+//   replacement can change the VNs of its enclosing expressions.
 //
 bool Compiler::optPhiUsesAllowThreading(JumpThreadInfo& jti)
 {
@@ -1921,8 +1912,8 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
     // Since flow is going to bypass block, make sure there
     // is nothing in block that can cause a side effect.
     //
-    // PHI stores are not side effects. Bypassing them leaves SSA and VNs
-    // stale, but they are rebuilt after the phase if we thread.
+    // PHI stores are not side effects. Threading rebuilds SSA and VNs
+    // if the bypassed definitions can escape the block.
     //
     // For PHI-based RBO we additionally limit threading to cases where
     // PHIs are only used locally, or where all uses are found in the block
@@ -2471,6 +2462,50 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
 }
 
 //------------------------------------------------------------------------
+// optCanForwardBlockArguments: Does bypassing this block preserve the SSA
+// names visible to its successors? The threading checks already exclude
+// stores and other side effects. A parameter used outside the block would
+// require substitution and possibly new VNs for its enclosing expressions.
+//
+bool Compiler::optCanForwardBlockArguments(BasicBlock* block)
+{
+    // Keep the full rebuild for cycles. A changed loop can expose new
+    // invariants, and a VN can depend on the original loop structure.
+    if (!fgSsaValid || m_dfsTree->HasCycle() || bbIsHandlerBeg(block) || bbIsTryBeg(block))
+    {
+        return false;
+    }
+
+    for (MemoryKind kind : allMemoryKinds())
+    {
+        if ((block->bbMemorySsaPhiFunc[kind] != nullptr) ||
+            (block->bbMemorySsaNumIn[kind] != block->bbMemorySsaNumOut[kind]))
+        {
+            return false;
+        }
+    }
+
+    // Check both dominance-based and phi-based threading. Promoted fields
+    // can have implicit uses that are absent from the SSA use counts.
+    for (Statement* const stmt : block->Statements())
+    {
+        if (!stmt->IsPhiDefnStmt())
+        {
+            break;
+        }
+
+        GenTreeLclVar* const def = stmt->GetRootNode()->AsLclVar();
+        LclVarDsc* const     var = lvaGetDesc(def);
+        if (var->lvIsStructField || var->GetPerSsaData(def->GetSsaNum())->HasGlobalUse())
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+//------------------------------------------------------------------------
 // optJumpThreadCore: restructure block flow based on jump thread information
 //
 // Arguments:
@@ -2524,6 +2559,12 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
         }
     }
 
+    optRboJumpThreaded = true;
+    if (!optRboNeedsSsaRebuild && ((JitConfig.JitRboSsaRepair() == 0) || !optCanForwardBlockArguments(jti.m_block)))
+    {
+        optRboNeedsSsaRebuild = true;
+    }
+
     // Now reroute the flow from the predecessors.
     // If this pred is in the set that will reuse block, do nothing.
     // Else revise pred to branch directly to the appropriate successor of block.
@@ -2565,7 +2606,36 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
             newTarget = jti.m_falseTarget;
         }
 
+        if (!optRboNeedsSsaRebuild)
+        {
+            for (MemoryKind kind : allMemoryKinds())
+            {
+                if (predBlock->bbMemorySsaNumOut[kind] != jti.m_block->bbMemorySsaNumOut[kind])
+                {
+                    optRboNeedsSsaRebuild = true;
+                    break;
+                }
+            }
+        }
+
         fgReplaceJumpTarget(predBlock, jti.m_block, newTarget);
+
+        // A coalesced edge already has its own arguments. A retargeted edge
+        // can borrow the outgoing vector until we know which edges survive.
+        // Leave the phi trees untouched during the RBO walk.
+        if (!optRboNeedsSsaRebuild && (m_blockArguments != nullptr))
+        {
+            m_blockArguments->Remove(predEdge);
+            if (predEdge->getDestinationBlock() == newTarget)
+            {
+                FlowEdge* const outgoing = isTruePred ? jti.m_block->GetTrueEdge() : jti.m_block->GetFalseEdge();
+                BlockArguments  args;
+                if (m_blockArguments->Lookup(outgoing, &args))
+                {
+                    m_blockArguments->Set(predEdge, args);
+                }
+            }
+        }
 
         if (setNoCseIn && !newTarget->HasFlag(BBF_NO_CSE_IN))
         {
@@ -2624,12 +2694,6 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
         JITDUMP("Updating [%06u] liberal VN from " FMT_VN " to " FMT_VN "\n", dspTreeID(tree), treeOldVN, treeNewVN);
     }
 
-    // We optimized. Threading invalidates SSA and value numbers: uses of the
-    // bypassed block's phi defs (and trees computed from them) may now be
-    // reached by flow that bypasses those phis. So SSA and VNs must be rebuilt
-    // before later phases rely on them.
-    //
-    optRboNeedsSsaRebuild = true;
     Metrics.JumpThreadingsPerformed++;
     fgModified = true;
     return true;
