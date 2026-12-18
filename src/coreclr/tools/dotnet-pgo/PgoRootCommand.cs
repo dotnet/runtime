@@ -44,7 +44,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
         public Option<bool> IncludeFullGraphs { get; } =
             new("--include-full-graphs") { Description = "Include all blocks and edges in the written .mibc file, regardless of profile counts" };
         public Option<bool> IncludeInterpretedRundown { get; } =
-            new("--include-interpreted-rundown") { Description = "Include prepared interpreter methods from CoreCLR Browser/Wasm method load/rundown as profile roots. This option asserts Browser/Wasm input when architecture metadata is unavailable. Code presence does not imply execution or supply counts" };
+            new("--include-interpreted-rundown") { Description = "Include prepared interpreter methods from CoreCLR Browser/Wasm method load/rundown as profile roots. Requires the original .nettrace. This option asserts Browser/Wasm input when architecture metadata is unavailable. Code presence does not imply execution or supply counts" };
         public Option<double> ExcludeEventsBefore { get; } =
             new("--exclude-events-before") { DefaultValueFactory = _ => Double.MinValue, Description = "Exclude data from events before specified time. Time is specified as milliseconds from the start of the trace" };
         public Option<double> ExcludeEventsAfter { get; } =

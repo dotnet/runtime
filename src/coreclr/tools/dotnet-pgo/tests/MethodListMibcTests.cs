@@ -55,17 +55,13 @@ namespace DotNetPgo.Tests
         }
 
         [Theory]
-        [InlineData(true, true, true, false, true, null, null)]
-        [InlineData(true, false, true, false, true, null, null)]
-        [InlineData(true, true, false, true, true, "no interpreted methods were added", null)]
-        [InlineData(true, false, false, true, false, null, "existing .etlx")]
-        [InlineData(true, false, false, false, false, null, "existing .etlx")]
-        [InlineData(true, true, false, false, false, null, "No data in trace")]
-        [InlineData(false, false, false, true, true, null, null)]
-        [InlineData(false, true, true, false, false, null, "No data in trace")]
+        [InlineData(true, true, false, true, null, null)]
+        [InlineData(true, false, true, true, "no interpreted methods were added", null)]
+        [InlineData(true, false, false, false, null, "No data in trace")]
+        [InlineData(false, false, true, true, null, null)]
+        [InlineData(false, true, false, false, null, "No data in trace")]
         public void ValidatesInterpretedRundownAvailability(
             bool includeInterpretedRundown,
-            bool convertedWithAllEvents,
             bool hasMethodLoadRanges,
             bool hasOtherPgoData,
             bool expectedValid,
@@ -74,7 +70,6 @@ namespace DotNetPgo.Tests
         {
             bool valid = Program.ValidateInterpretedRundownAvailability(
                 includeInterpretedRundown,
-                convertedWithAllEvents,
                 hasMethodLoadRanges,
                 hasOtherPgoData,
                 out string warning,

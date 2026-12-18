@@ -404,21 +404,25 @@ public partial class EventPipeDiagnosticsTests
         string name, string extraArgs = "")
     {
         Assert.True(File.Exists(tracePath), $"Missing trace: {tracePath}");
-        // dotnet-pgo is deployed next to the test by the _AddDotnetPgoToTestPayload target.
-        string tool = Path.Combine(AppContext.BaseDirectory, "dotnet-pgo", "dotnet-pgo.dll");
-        Assert.True(File.Exists(tool), $"Missing dotnet-pgo payload: {tool}");
         string mibcPath = Path.Combine(info.LogPath, name + ".mibc");
         string dumpPath = Path.Combine(info.LogPath, name + ".json");
-        foreach (string args in new[] {
-            $"create-mibc {extraArgs} --trace \"{tracePath}\" --reference \"{Path.Combine(referenceDir, "*.dll")}\" --output \"{mibcPath}\"",
-            $"dump --input \"{mibcPath}\" --output \"{dumpPath}\"" })
-        {
-            using var command = new DotNetCommand(s_buildEnv, _testOutput, useDefaultArgs: false).WithWorkingDirectory(_projectDir);
-            command.ExecuteWithCapturedOutput($"exec \"{tool}\" {args}").EnsureSuccessful();
-        }
+        RunCreateMibc(tracePath, referenceDir, mibcPath, extraArgs).EnsureSuccessful();
+        RunPgoTool($"dump --input \"{mibcPath}\" --output \"{dumpPath}\"").EnsureSuccessful();
 
         using JsonDocument dump = JsonDocument.Parse(File.ReadAllText(dumpPath));
         return (mibcPath, dump.RootElement.GetProperty("Methods").EnumerateArray().Select(method => method.Clone()).ToArray());
+    }
+
+    private CommandResult RunCreateMibc(string tracePath, string referenceDir, string mibcPath, string extraArgs) =>
+        RunPgoTool($"create-mibc {extraArgs} --trace \"{tracePath}\" --reference \"{Path.Combine(referenceDir, "*.dll")}\" --output \"{mibcPath}\"");
+
+    private CommandResult RunPgoTool(string args)
+    {
+        // dotnet-pgo is deployed next to the test by the _AddDotnetPgoToTestPayload target.
+        string tool = Path.Combine(AppContext.BaseDirectory, "dotnet-pgo", "dotnet-pgo.dll");
+        Assert.True(File.Exists(tool), $"Missing dotnet-pgo payload: {tool}");
+        using var command = new DotNetCommand(s_buildEnv, _testOutput, useDefaultArgs: false).WithWorkingDirectory(_projectDir);
+        return command.ExecuteWithCapturedOutput($"exec \"{tool}\" {args}");
     }
 
     // Histogram tables have a fixed number of slots; unfilled slots are dumped as zero or unknown entries.
@@ -449,6 +453,12 @@ public partial class EventPipeDiagnosticsTests
 
         (string ordinaryMibcPath, JsonElement[] ordinaryMethods) = CreateMibc(info, tracePath, referenceDir, "ordinary");
         int ordinaryEventCount = GetConvertedEventCount();
+        string cachedMibcPath = Path.Combine(info.LogPath, "cached-rundown.mibc");
+        CommandResult cachedResult = RunCreateMibc(Path.ChangeExtension(tracePath, ".etlx"), referenceDir,
+            cachedMibcPath, "--include-interpreted-rundown").EnsureFailed();
+        Assert.Contains("requires the original .nettrace", cachedResult.Output);
+        Assert.False(File.Exists(cachedMibcPath));
+
         if (interpretedFallback)
             Assert.DoesNotContain(ordinaryMethods, method =>
                 method.GetProperty("Method").GetString()!.Contains("FallbackLibrary.WasmPgoScenarios.InterpOnly(", StringComparison.Ordinal));

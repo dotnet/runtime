@@ -47,9 +47,9 @@ than inferring generic arguments from display names.
 The option requires a 32-bit Wasm trace. If architecture metadata is unavailable,
 the explicit option asserts that the input is CoreCLR Browser/Wasm, with a warning.
 It must not be used to classify JIT code from other platforms as interpreter code.
-Pass the original `.nettrace` when enabling the option so the conversion retains
-the required events. A `.etlx` produced by an ordinary EventPipe conversion may
-not contain them.
+The option requires the original `.nettrace` so conversion retains the required
+events. A converted `.etlx` may have discarded them and is not accepted with
+this option.
 
 ```console
 dotnet-pgo create-mibc --include-interpreted-rundown --trace app.nettrace --reference "<matching-IL-directory>/*.dll" --output app.mibc

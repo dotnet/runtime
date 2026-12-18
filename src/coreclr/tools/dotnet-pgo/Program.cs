@@ -179,7 +179,6 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 
         internal static bool ValidateInterpretedRundownAvailability(
             bool includeInterpretedRundown,
-            bool convertedWithAllEvents,
             bool hasMethodLoadRanges,
             bool hasOtherPgoData,
             out string warning,
@@ -193,12 +192,6 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 if (hasMethodLoadRanges)
                 {
                     return true;
-                }
-
-                if (!convertedWithAllEvents)
-                {
-                    error = "No method-load/rundown ranges are available. Pass the original .nettrace with --include-interpreted-rundown; an existing .etlx may have discarded these events.";
-                    return false;
                 }
 
                 if (hasOtherPgoData)
@@ -1190,18 +1183,22 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             }
 
             bool includeInterpretedRundown = Get(_command.IncludeInterpretedRundown);
-            TraceLogOptions conversionOptions = includeInterpretedRundown ? new TraceLogOptions { KeepAllEvents = true } : null;
-            bool convertedWithAllEvents = false;
             string etlFileName = Get(_command.TraceFilePath);
+            if (includeInterpretedRundown && !etlFileName.EndsWith(".nettrace", StringComparison.OrdinalIgnoreCase))
+            {
+                PrintError("--include-interpreted-rundown requires the original .nettrace file; converted files may have discarded rundown events.");
+                return -5;
+            }
+
             foreach (string nettraceExtension in new string[] { ".netperf", ".netperf.zip", ".nettrace" })
             {
                 if (etlFileName.EndsWith(nettraceExtension, StringComparison.OrdinalIgnoreCase))
                 {
                     string etlxFileName = Path.ChangeExtension(etlFileName, ".etlx");
                     PrintMessage($"Creating ETLX file {etlxFileName} from {etlFileName}");
+                    TraceLogOptions conversionOptions = includeInterpretedRundown ? new TraceLogOptions { KeepAllEvents = true } : null;
                     TraceLog.CreateFromEventPipeDataFile(etlFileName, etlxFileName, conversionOptions);
                     etlFileName = etlxFileName;
-                    convertedWithAllEvents = includeInterpretedRundown;
                     break;
                 }
             }
@@ -1211,18 +1208,11 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             {
                 string etlxFileName = Path.ChangeExtension(etlFileName, ".etlx");
                 PrintMessage($"Creating ETLX file {etlxFileName} from {etlFileName}");
-                TraceLog.CreateFromLttngTextDataFile(etlFileName, etlxFileName, conversionOptions);
+                TraceLog.CreateFromLttngTextDataFile(etlFileName, etlxFileName);
                 etlFileName = etlxFileName;
-                convertedWithAllEvents = includeInterpretedRundown;
             }
 
             UnZipIfNecessary(ref etlFileName, _command.BasicProgressMessages ? Console.Out : new StringWriter());
-            if (includeInterpretedRundown &&
-                !etlFileName.EndsWith(".etlx", StringComparison.OrdinalIgnoreCase) &&
-                !File.Exists(Path.ChangeExtension(etlFileName, ".etlx")))
-            {
-                convertedWithAllEvents = true;
-            }
 
             // For SPGO we need to be able to map raw IPs back to IL offsets in methods.
             // Normally TraceEvent facilitates this remapping automatically and discards the IL<->IP mapping table events.
@@ -1310,25 +1300,30 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                     return -5;
                 }
 
-                TraceEvent processInformation = p.EventsInProcess.Filter(t => t.EventName == "ProcessInfo").FirstOrDefault();
-                string traceArchitecture = processInformation?.PayloadByName("ArchInformation")?.ToString();
-                if (includeInterpretedRundown &&
-                    (string.IsNullOrEmpty(traceArchitecture) ||
-                     string.Equals(traceArchitecture, "unknown", StringComparison.OrdinalIgnoreCase)))
+                TraceEvent processInformation = null;
+                string traceArchitecture = null;
+                bool hasMethodLoadRanges = false;
+                if (includeInterpretedRundown)
                 {
-                    PrintWarning("The trace has no architecture metadata. --include-interpreted-rundown asserts that this is a CoreCLR Browser/Wasm trace; interpreter classification is not valid on other platforms.");
-                    traceArchitecture = "wasm";
+                    processInformation = p.EventsInProcess.Filter(t => t.EventName == "ProcessInfo").FirstOrDefault();
+                    traceArchitecture = processInformation?.PayloadByName("ArchInformation")?.ToString();
+                    if (string.IsNullOrEmpty(traceArchitecture) ||
+                        string.Equals(traceArchitecture, "unknown", StringComparison.OrdinalIgnoreCase))
+                    {
+                        PrintWarning("The trace has no architecture metadata. --include-interpreted-rundown asserts that this is a CoreCLR Browser/Wasm trace; interpreter classification is not valid on other platforms.");
+                        traceArchitecture = "wasm";
+                    }
+                    if (traceLog.PointerSize != 4 ||
+                        !string.Equals(traceArchitecture, "wasm", StringComparison.OrdinalIgnoreCase))
+                    {
+                        PrintError("--include-interpreted-rundown requires a 32-bit CoreCLR Browser/Wasm trace.");
+                        return -5;
+                    }
+
+                    hasMethodLoadRanges =
+                        p.EventsInProcess.ByEventType<MethodLoadUnloadTraceData>().Any() ||
+                        p.EventsInProcess.ByEventType<MethodLoadUnloadVerboseTraceData>().Any();
                 }
-                if (includeInterpretedRundown &&
-                    (traceLog.PointerSize != 4 ||
-                     !string.Equals(traceArchitecture, "wasm", StringComparison.OrdinalIgnoreCase)))
-                {
-                    PrintError("--include-interpreted-rundown requires a 32-bit CoreCLR Browser/Wasm trace.");
-                    return -5;
-                }
-                bool hasMethodLoadRanges =
-                    p.EventsInProcess.ByEventType<MethodLoadUnloadTraceData>().Any() ||
-                    p.EventsInProcess.ByEventType<MethodLoadUnloadVerboseTraceData>().Any();
                 bool hasOtherPgoData =
                     p.EventsInProcess.ByEventType<MethodJittingStartedTraceData>().Any() ||
                     p.EventsInProcess.ByEventType<R2RGetEntryPointTraceData>().Any() ||
@@ -1337,7 +1332,6 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                     p.EventsInProcess.ByEventType<JitInstrumentationDataVerboseTraceData>().Any();
                 if (!ValidateInterpretedRundownAvailability(
                     includeInterpretedRundown,
-                    convertedWithAllEvents,
                     hasMethodLoadRanges,
                     hasOtherPgoData,
                     out string rundownWarning,
@@ -2164,9 +2158,12 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                     var config = new MibcConfig();
 
                     // Look for OS and Arch, e.g. "Windows" and "x64"
-                    TraceEvent processInfo = p.EventsInProcess.Filter(t => t.EventName == "ProcessInfo").FirstOrDefault();
-                    config.Os = processInfo?.PayloadByName("OSInformation")?.ToString();
-                    config.Arch = processInfo?.PayloadByName("ArchInformation")?.ToString();
+                    if (!includeInterpretedRundown)
+                    {
+                        processInformation = p.EventsInProcess.Filter(t => t.EventName == "ProcessInfo").FirstOrDefault();
+                    }
+                    config.Os = processInformation?.PayloadByName("OSInformation")?.ToString();
+                    config.Arch = processInformation?.PayloadByName("ArchInformation")?.ToString();
 
                     // Look for Sku, e.g. "CoreClr"
                     TraceEvent runtimeStart = p.EventsInProcess.Filter(t => t.EventName == "Runtime/Start").FirstOrDefault();
