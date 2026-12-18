@@ -470,9 +470,19 @@ if(NATIVEAOT_PARTIAL_LINK_RUNTIME)
         list(APPEND NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS -fno-emulated-tls)
       endif()
 
+      if(NOT CLR_CMAKE_TARGET_BROWSER)
+        # Select the linker the same way as the rest of the native build (e.g. -fuse-ld=lld from
+        # init-compiler.sh or a toolchain file). eng/native/configuretools.cmake detects LD_LLVM
+        # from the cached value, before configurecompiler.cmake appends final-link-only options.
+        separate_arguments(NATIVEAOT_CONFIGURED_LINKER_FLAGS UNIX_COMMAND "$CACHE{CMAKE_SHARED_LINKER_FLAGS}")
+        list(APPEND NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS ${NATIVEAOT_CONFIGURED_LINKER_FLAGS})
+      endif()
+
       if(CLR_CMAKE_TARGET_BROWSER)
         set(NATIVEAOT_HAS_LLVM_LINKER ON)
-      elseif(LD_LLVM OR CLR_CMAKE_TARGET_WASI)
+      elseif(LD_LLVM)
+        set(NATIVEAOT_HAS_LLVM_LINKER ON)
+      elseif(CLR_CMAKE_TARGET_WASI)
         # WASI defaults to wasm-component-ld (so LD_LLVM is unset); -fuse-ld=lld selects wasm-ld.
         list(APPEND NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS -fuse-ld=lld)
         set(NATIVEAOT_HAS_LLVM_LINKER ON)
