@@ -87,7 +87,7 @@ internal sealed class MethodCollector(CollectorTarget target)
                 : gcInfo.DecodePlatformSpecificGCInfo(gcInfoAddress, gcVersion);
 
             // Force decoding of all GCInfo tables (header, interruptible/no-GC ranges, safe points,
-            // slot lifetimes, and x86 transitions) so the read shim records every byte of the blob.
+            // slot lifetimes, and x86 transitions) so the read shim records every byte GCInfo consumers read.
             _ = gcInfo.GetInterruptibleRanges(handle);
             _ = gcInfo.GetSlotLifetimes(handle);
         }

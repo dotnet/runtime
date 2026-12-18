@@ -2379,6 +2379,55 @@ public unsafe partial class EnumMemoryTests
         debugInfo.Verify(d => d.HasDebugInfo(ip), Times.Once);
     }
 
+    [Theory]
+    // Partially interruptible AMD64 v5: slim header, codeLength=32, safePoints=[8, 24], 1 tracked register (rbx), direct live bitmap.
+    [InlineData(RuntimeInfoArchitecture.X64, new byte[] { 0x80, 0x10, 0xC2, 0x63, 0x30 })]
+    // Fully interruptible AMD64 v5: fat header, codeLength=64, range=[16, 64), 1 tracked register (rbx), 1 chunk.
+    [InlineData(RuntimeInfoArchitecture.X64, new byte[] { 0x01, 0x00, 0x02, 0x08, 0xF2, 0x1A, 0x43, 0x04, 0x06 })]
+    // x86 v5: frame size 2, 1 untracked local, non-pointer push/pop transitions.
+    [InlineData(RuntimeInfoArchitecture.X86, new byte[] { 64, 0x81, 0x82, 0xB8, 0x40, 0, 0xB1, 0xC9, 0xFF })]
+    public void MethodCollection_RecordsEncodedGCInfoBlobBytes(RuntimeInfoArchitecture architecture, byte[] encodedBlob)
+    {
+        const ulong GCInfoAddress = 0x9000;
+        TargetPointer gcInfoPointer = new(GCInfoAddress);
+        uint gcVersion = 5;
+        TargetCodePointer ip = new(0x8000);
+        CodeBlockHandle codeBlock = new(new TargetPointer(0x2000));
+        bool is64Bit = architecture != RuntimeInfoArchitecture.X86;
+
+        MockMemorySpace.Builder memoryBuilder = new(new(new() { IsLittleEndian = true, Is64Bit = is64Bit }));
+        memoryBuilder.AddHeapFragment(new() { Address = GCInfoAddress, Data = encodedBlob, Name = "GCInfo" });
+        MockMemorySpace.MemoryContext memory = memoryBuilder.GetMemoryContext();
+
+        ContractDescriptorTarget target = ContractDescriptorTarget.Create(
+            ContractDescriptorParser.ParseCompact("""{"version":2,"contracts":{"GCInfo":"c1","RuntimeInfo":"c1","ExecutionManager":"c1","DebugInfo":"c1","PlatformMetadata":"c1"}}"""u8),
+            [],
+            memory.ReadFromTarget, memory.WriteToTarget, (_, _, _) => HResults.E_NOTIMPL, (_, _) => HResults.E_NOTIMPL,
+            (ulong _, out ulong address) => { address = 0; return HResults.E_NOTIMPL; },
+            isLittleEndian: true, pointerSize: is64Bit ? 8 : 4,
+            contractRegistrations: [CoreCLRContracts.Register]);
+
+        Mock<IRuntimeInfo> runtimeInfo = new();
+        runtimeInfo.Setup(r => r.GetTargetArchitecture()).Returns(architecture);
+        Mock<IExecutionManager> executionManager = new();
+        executionManager.Setup(e => e.GetCodeBlockHandle(ip)).Returns(codeBlock);
+        executionManager.Setup(e => e.GetCodeKind(ip)).Returns(CodeKind.Jitted);
+        executionManager.Setup(e => e.GetGCInfo(codeBlock, out gcInfoPointer, out gcVersion));
+
+        target.Contracts.Register<IRuntimeInfo>("c1", _ => runtimeInfo.Object);
+        target.Contracts.Register<IExecutionManager>("c1", _ => executionManager.Object);
+        target.Contracts.Register<IDebugInfo>("c1", _ => new Mock<IDebugInfo>().Object);
+        target.Contracts.Register<IPlatformMetadata>("c1", _ => new Mock<IPlatformMetadata>().Object);
+
+        using RecordingCallback callback = new(supportsUpdates: false);
+        MemoryRegionEmitter emitter = new(callback.Address, (uint)target.PointerSize);
+        using IDisposable readScope = target.RegisterReadCallback((address, size) => emitter.Add(address, size));
+
+        new MethodCollector(new(target, DumpType.Mini, emitter)).CaptureMethod(TargetPointer.Null, ip);
+
+        AssertFullyReported(callback, GCInfoAddress, (uint)encodedBlob.Length);
+    }
+
     [Fact]
     public void MethodCollection_GCInfoDecodeFailureDoesNotSkipDebugInfo_AndCancellationPropagates()
     {
