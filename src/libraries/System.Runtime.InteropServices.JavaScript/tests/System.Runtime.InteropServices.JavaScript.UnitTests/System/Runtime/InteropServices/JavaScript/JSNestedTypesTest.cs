@@ -293,6 +293,16 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
                 JavaScriptTestHelper.sumTaskOfAsyncCallback(Task.FromResult<Func<Task<int>>>(() => Task.FromException<int>(expected)))));
         }
 
+        // JS sees null instead of a callback, whether the outer Task is completed or pending, and returns -1
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task TaskOfNullAsyncCallbackToJS(bool outerPending)
+        {
+            Task<Func<Task<int>>> task = outerPending ? JavaScriptTestHelper.Delayed<Func<Task<int>>>(null!) : Task.FromResult<Func<Task<int>>>(null!);
+            Assert.Equal(-1, await JavaScriptTestHelper.sumTaskOfAsyncCallback(task));
+        }
+
         // The JSExport's Task is the position where JS pre-creates the promise; the callback's Tasks are not.
         // A completed outer Task goes through the pre-created promise's holder.
         [Theory]

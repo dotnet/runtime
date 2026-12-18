@@ -886,6 +886,9 @@ export function getTaskOfAsyncCallback(mode, value) {
 // awaits the promise of a C# async callback, calls it twice and adds the results
 export async function sumTaskOfAsyncCallback(promise) {
     const callback = await promise;
+    if (callback === null) {
+        return -1;
+    }
     const first = await callback();
     const second = await callback();
     return first + second;
