@@ -202,7 +202,7 @@ namespace System.Runtime.InteropServices
         /// The last platform invoke error corresponds to the error set by either the most recent platform
         /// invoke that was configured to set the last error or a call to <see cref="SetLastPInvokeError(int)" />.
         /// </remarks>
-        /// <safety>Reads the current thread's last platform-invoke error code and returns it by value; it takes no arguments and dereferences no caller-supplied memory.</safety>
+        // SAFETY: Reads thread local variable.
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe int GetLastPInvokeError();
 
@@ -210,7 +210,7 @@ namespace System.Runtime.InteropServices
         /// Set the last platform invoke error on the current thread
         /// </summary>
         /// <param name="error">Error to set</param>
-        /// <safety>Stores the supplied error code into the current thread's platform-invoke error state; it takes only an integer value and dereferences no memory.</safety>
+        // SAFETY: Writes thread local variable; any value is valid.
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe void SetLastPInvokeError(int error);
 
@@ -232,7 +232,7 @@ namespace System.Runtime.InteropServices
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern /* struct _EXCEPTION_POINTERS* */ IntPtr GetExceptionPointers();
 
-        /// <safety>Returns the current structured-exception code as an integer computed by the runtime; it takes no arguments and dereferences no caller-supplied memory.</safety>
+        // SAFETY: Reads the current exception code.
         [EditorBrowsable(EditorBrowsableState.Never)]
         [Obsolete("GetExceptionCode() may be unavailable in future releases.")]
         [MethodImpl(MethodImplOptions.InternalCall)]
@@ -411,10 +411,11 @@ namespace System.Runtime.InteropServices
         [FeatureSwitchDefinition("System.Runtime.InteropServices.BuiltInComInterop.IsSupported")]
         internal static bool IsBuiltInComSupported { get; } = IsBuiltInComSupportedInternal();
 
+        // SAFETY: Reads configuration set during runtime initialization.
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_IsBuiltInComSupported")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool IsBuiltInComSupportedInternal();
+        private static safe partial bool IsBuiltInComSupportedInternal();
 
         /// <summary>
         /// Returns the HInstance for this module.  Returns -1 if the module doesn't have
@@ -656,11 +657,12 @@ namespace System.Runtime.InteropServices
         public static void CleanupUnusedObjectsInCurrentContext()
             => CleanupUnusedObjectsInCurrentContextInternal();
 
+        // SAFETY: Releases runtime-owned RCWs queued for cleanup.
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_CleanupUnusedObjectsInCurrentContext")]
-        private static partial void CleanupUnusedObjectsInCurrentContextInternal();
+        private static safe partial void CleanupUnusedObjectsInCurrentContextInternal();
 
-        /// <safety>Returns a Boolean computed from runtime COM-cleanup state; it takes no arguments and dereferences no caller-supplied memory.</safety>
+        // SAFETY: Reads runtime COM cleanup state.
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe bool AreComObjectsAvailableForCleanup();
 

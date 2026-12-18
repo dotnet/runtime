@@ -307,7 +307,8 @@
   <Target Name="_WasiCoreCLRCompileRelinkSources"
           DependsOnTargets="_WasiCoreCLRInitializeRelink">
     <!-- Additional native sources (for example a test's native library) are compiled with the
-         wasi-sdk. -->
+         wasi-sdk. User native sources can be C or C++ and can supply per-file flags.
+    -->
     <PropertyGroup>
       <_WasiRelinkUserCompileRsp>$(_WasiRelinkObjDir)compile-user.rsp</_WasiRelinkUserCompileRsp>
     </PropertyGroup>

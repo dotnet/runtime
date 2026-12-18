@@ -7,7 +7,8 @@ internal static partial class Interop
 {
     internal static partial class OpenSsl
     {
+        // SAFETY: Returns the OpenSSL version.
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_OpenSslVersionNumber")]
-        internal static partial long OpenSslVersionNumber();
+        internal static safe partial long OpenSslVersionNumber();
     }
 }
