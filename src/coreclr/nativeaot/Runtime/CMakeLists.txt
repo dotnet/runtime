@@ -445,9 +445,9 @@ else()
 endif()
 
 # On these platforms, each runtime archive contains a single object produced by a partial (relocatable) link.
-# With Clang, the runtime is compiled to LLVM bitcode in optimized configurations, and the partial link performs
-# link-time optimization. The shipped archives then contain native code instead of bitcode, which the LLVM
-# version used to link the app might not be able to read.
+# With Clang and LLD, the runtime is compiled to LLVM bitcode in optimized configurations, and the partial link
+# performs link-time optimization. The shipped archives then contain native code instead of bitcode, which the
+# LLVM version used to link the app might not be able to read.
 set(NATIVEAOT_PARTIAL_LINK_RUNTIME OFF)
 if(CLR_CMAKE_TARGET_UNIX AND NOT CLR_CMAKE_TARGET_APPLE)
   set(NATIVEAOT_PARTIAL_LINK_RUNTIME ON)
@@ -456,138 +456,55 @@ endif()
 set(NATIVEAOT_USE_LTO OFF)
 set(NATIVEAOT_RUNTIME_LTO_OPTIONS "")
 if(NATIVEAOT_PARTIAL_LINK_RUNTIME)
-  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  if(CLR_CMAKE_TARGET_HAIKU AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    # Clang's Haiku driver unconditionally passes -shared even with -r.
+    set(NATIVEAOT_PARTIAL_LINK_COMMAND "${CMAKE_LINKER}" -r)
+  else()
     set(NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS "")
-    if(CMAKE_CXX_COMPILER_TARGET AND NOT CLR_CMAKE_TARGET_BROWSER)
-      list(APPEND NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS "--target=${CMAKE_CXX_COMPILER_TARGET}")
-    endif()
-    if(CLR_CMAKE_TARGET_OPENHARMONY)
-      # Match eng/native/configurecompiler.cmake so Clang does not enable emulated TLS during LTO.
-      list(APPEND NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS -fno-emulated-tls)
-    endif()
-
-    # Disable LTO when sanitizers are enabled: merging multiple -fsanitize=address bitcode objects
-    # with -r renames internal asan.module_ctor symbols without updating their section COMDAT group,
-    # causing final links to fail with relocations to discarded .text.asan.module_ctor.* sections.
-    set(NATIVEAOT_CAN_USE_LTO OFF)
-    if(NOT CLR_CMAKE_ENABLE_SANITIZERS)
-      set(NATIVEAOT_CAN_USE_LTO ON)
-      set(NATIVEAOT_LTO_LEVEL $<IF:$<CONFIG:Release>,${CLR_CMAKE_RELEASE_OPTIMIZATION_LEVEL},2>)
-    endif()
-
-    if(CLR_CMAKE_TARGET_BROWSER)
-      set(NATIVEAOT_USE_LTO ${NATIVEAOT_CAN_USE_LTO})
-      # Pass --lto-O directly to wasm-ld: passing -O to the Emscripten driver would run
-      # optimizations meant for linked modules, and passing -flto with -r would make emcc
-      # emit LLVM bitcode via llvm-link instead of native WebAssembly via wasm-ld.
-      set(NATIVEAOT_PARTIAL_LINK_COMMAND "${CMAKE_CXX_COMPILER}" -nostdlib -r)
-      if(NATIVEAOT_USE_LTO)
-        list(APPEND NATIVEAOT_PARTIAL_LINK_COMMAND $<$<NOT:$<CONFIG:Debug,Checked>>:-Wl,--lto-O${NATIVEAOT_LTO_LEVEL}>)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+      if(CMAKE_CXX_COMPILER_TARGET AND NOT CLR_CMAKE_TARGET_BROWSER)
+        list(APPEND NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS "--target=${CMAKE_CXX_COMPILER_TARGET}")
       endif()
-    elseif(CLR_CMAKE_TARGET_HAIKU)
-      # Clang's Haiku driver unconditionally passes -shared even with -r.
-      set(NATIVEAOT_PARTIAL_LINK_COMMAND "${CMAKE_LINKER}" -r)
-    else()
-      set(NATIVEAOT_LLD "")
-      if(NOT CLR_CMAKE_TARGET_SUNOS
-          AND NOT (CLR_CMAKE_TARGET_ARCH_S390X AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 18))
-        # Link-time optimization requires LLVM tools from the same LLVM as the compiler. Prefer the tools
-        # installed next to the compiler binary (e.g. /usr/lib/llvm-<version>/bin) over unversioned
-        # tools on the PATH, which might come from a different LLVM.
-        if(CLR_CMAKE_TARGET_ARCH_WASMARCH)
-          set(NATIVEAOT_LLD_NAME wasm-ld)
-        else()
-          set(NATIVEAOT_LLD_NAME ld.lld)
-        endif()
+      if(CLR_CMAKE_TARGET_OPENHARMONY)
+        # Match eng/native/configurecompiler.cmake so Clang does not enable emulated TLS during LTO.
+        list(APPEND NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS -fno-emulated-tls)
+      endif()
 
-        set(NATIVEAOT_LLVM_BIN_DIR "")
-        if(IS_ABSOLUTE "${CMAKE_CXX_COMPILER}" AND EXISTS "${CMAKE_CXX_COMPILER}")
-          file(REAL_PATH "${CMAKE_CXX_COMPILER}" NATIVEAOT_CXX_COMPILER_REAL_PATH)
-          get_filename_component(NATIVEAOT_CXX_COMPILER_REAL_NAME "${NATIVEAOT_CXX_COMPILER_REAL_PATH}" NAME)
-          string(TOLOWER "${NATIVEAOT_CXX_COMPILER_REAL_NAME}" NATIVEAOT_CXX_COMPILER_REAL_NAME)
-          # Skip compiler launcher symlinks (e.g. /usr/lib/ccache/clang++ -> /usr/bin/ccache), whose
-          # real path directory (/usr/bin) would match unversioned tools from a different LLVM.
-          if(NATIVEAOT_CXX_COMPILER_REAL_NAME MATCHES "^(clang|llvm)")
-            get_filename_component(NATIVEAOT_LLVM_BIN_DIR "${NATIVEAOT_CXX_COMPILER_REAL_PATH}" DIRECTORY)
-          endif()
-        endif()
-
-        function(find_nativeaot_llvm_tool var name)
-          set(candidateNames "${name}")
-          if(CLR_CMAKE_COMPILER_FILE_NAME_VERSION)
-            list(PREPEND candidateNames "${name}${CLR_CMAKE_COMPILER_FILE_NAME_VERSION}")
-          endif()
-
-          unset(toolPath)
-          if(NATIVEAOT_LLVM_BIN_DIR)
-            find_program(toolPath NAMES ${candidateNames} PATHS "${NATIVEAOT_LLVM_BIN_DIR}" NO_DEFAULT_PATH NO_CACHE)
-          endif()
-          if(NOT toolPath)
-            foreach(candidateName IN LISTS candidateNames)
-              execute_process(
-                COMMAND "${CMAKE_CXX_COMPILER}" ${NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS} -print-prog-name=${candidateName}
-                RESULT_VARIABLE driverToolResult
-                OUTPUT_VARIABLE driverToolPath
-                ERROR_QUIET
-                OUTPUT_STRIP_TRAILING_WHITESPACE)
-              if(driverToolResult EQUAL 0 AND IS_ABSOLUTE "${driverToolPath}" AND EXISTS "${driverToolPath}")
-                set(toolPath "${driverToolPath}")
-                break()
-              endif()
-            endforeach()
-          endif()
-          if(NOT toolPath)
-            unset(toolPath)
-            find_program(toolPath NAMES ${candidateNames} NO_CACHE)
-          endif()
-          if(toolPath)
-            set(${var} "${toolPath}" PARENT_SCOPE)
-          else()
-            set(${var} "" PARENT_SCOPE)
-          endif()
-        endfunction()
-
-        find_nativeaot_llvm_tool(NATIVEAOT_LLD ${NATIVEAOT_LLD_NAME})
-        if(NATIVEAOT_CAN_USE_LTO AND NATIVEAOT_LOCALIZE_LIBUNWIND_SYMBOLS)
-          # Lists the symbols of bitcode objects when localizing the bundled libunwind symbols.
-          find_nativeaot_llvm_tool(NATIVEAOT_LLVM_NM llvm-nm)
+      if(CLR_CMAKE_TARGET_BROWSER)
+        set(NATIVEAOT_HAS_LLVM_LINKER ON)
+      elseif(LD_LLVM OR CLR_CMAKE_TARGET_WASI)
+        # WASI defaults to wasm-component-ld (so LD_LLVM is unset); -fuse-ld=lld selects wasm-ld.
+        list(APPEND NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS -fuse-ld=lld)
+        set(NATIVEAOT_HAS_LLVM_LINKER ON)
+      else()
+        set(NATIVEAOT_HAS_LLVM_LINKER OFF)
+        if(CMAKE_CXX_COMPILER_EXTERNAL_TOOLCHAIN AND CMAKE_CXX_COMPILE_OPTIONS_EXTERNAL_TOOLCHAIN)
+          list(APPEND NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS
+            "${CMAKE_CXX_COMPILE_OPTIONS_EXTERNAL_TOOLCHAIN}${CMAKE_CXX_COMPILER_EXTERNAL_TOOLCHAIN}")
         endif()
       endif()
 
-      if(NATIVEAOT_LLD)
-        if(CLR_CMAKE_TARGET_ARCH_WASMARCH)
-          list(APPEND NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS "-fuse-ld=${NATIVEAOT_LLD}")
-        elseif(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 12)
-          list(APPEND NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS -fuse-ld=lld "--ld-path=${NATIVEAOT_LLD}")
-        else()
-          list(APPEND NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS "-fuse-ld=${NATIVEAOT_LLD}")
-        endif()
-
-        if(NATIVEAOT_CAN_USE_LTO AND (NOT NATIVEAOT_LOCALIZE_LIBUNWIND_SYMBOLS OR NATIVEAOT_LLVM_NM))
-          set(NATIVEAOT_USE_LTO ON)
-        endif()
-      elseif(CMAKE_CXX_COMPILER_EXTERNAL_TOOLCHAIN AND CMAKE_CXX_COMPILE_OPTIONS_EXTERNAL_TOOLCHAIN)
-        list(APPEND NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS
-          "${CMAKE_CXX_COMPILE_OPTIONS_EXTERNAL_TOOLCHAIN}${CMAKE_CXX_COMPILER_EXTERNAL_TOOLCHAIN}")
-      endif()
-
-      if(NATIVEAOT_CAN_USE_LTO AND NOT NATIVEAOT_USE_LTO)
-        message(STATUS "Skipping LTO for NativeAOT runtime (LLVM linker or llvm-nm not available)")
-      endif()
-
-      set(NATIVEAOT_PARTIAL_LINK_COMMAND "${CMAKE_CXX_COMPILER}" ${NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS} -nostdlib -r)
-      if(NATIVEAOT_USE_LTO)
-        list(APPEND NATIVEAOT_PARTIAL_LINK_COMMAND
-          $<$<NOT:$<CONFIG:Debug,Checked>>:-flto>
-          $<$<NOT:$<CONFIG:Debug,Checked>>:-Wl,--lto-O${NATIVEAOT_LTO_LEVEL}>)
+      # Disable LTO when sanitizers are enabled: merging multiple -fsanitize=address bitcode objects
+      # with -r renames internal asan.module_ctor symbols without updating their section COMDAT group,
+      # causing final links to fail with relocations to discarded .text.asan.module_ctor.* sections.
+      if(NATIVEAOT_HAS_LLVM_LINKER AND NOT CLR_CMAKE_ENABLE_SANITIZERS)
+        set(NATIVEAOT_USE_LTO ON)
+      elseif(NOT NATIVEAOT_HAS_LLVM_LINKER)
+        message(STATUS "Skipping LTO for NativeAOT runtime (LLVM linker not available)")
       endif()
     endif()
 
+    set(NATIVEAOT_PARTIAL_LINK_COMMAND "${CMAKE_CXX_COMPILER}" ${NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS} -nostdlib -r)
     if(NATIVEAOT_USE_LTO)
+      set(NATIVEAOT_LTO_LEVEL $<IF:$<CONFIG:Release>,${CLR_CMAKE_RELEASE_OPTIMIZATION_LEVEL},2>)
+      if(NOT CLR_CMAKE_TARGET_BROWSER)
+        # Passing -flto with -r to emcc emits LLVM bitcode via llvm-link instead of native WebAssembly via wasm-ld.
+        list(APPEND NATIVEAOT_PARTIAL_LINK_COMMAND $<$<NOT:$<CONFIG:Debug,Checked>>:-flto>)
+      endif()
+      # Pass --lto-O directly to the linker; on Browser, passing -O to emcc runs whole-module optimizations.
+      list(APPEND NATIVEAOT_PARTIAL_LINK_COMMAND $<$<NOT:$<CONFIG:Debug,Checked>>:-Wl,--lto-O${NATIVEAOT_LTO_LEVEL}>)
       set(NATIVEAOT_RUNTIME_LTO_OPTIONS $<$<AND:$<NOT:$<CONFIG:Debug,Checked>>,$<COMPILE_LANGUAGE:C,CXX>>:-flto>)
     endif()
-  else()
-    set(NATIVEAOT_PARTIAL_LINK_COMMAND "${CMAKE_CXX_COMPILER}" -nostdlib -r)
   endif()
 endif()
 
@@ -597,11 +514,6 @@ if(NATIVEAOT_PRIVATE_LIBUNWIND_SOURCES)
 
   set(NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/Runtime.PrivateLibunwind.localize")
   set(NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS_UNSORTED "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/Runtime.PrivateLibunwind.localize.unsorted")
-  set(NATIVEAOT_PRIVATE_LIBUNWIND_NM "${CMAKE_NM}")
-  if(NATIVEAOT_USE_LTO)
-    # Optimized configurations compile the libunwind sources to LLVM bitcode.
-    set(NATIVEAOT_PRIVATE_LIBUNWIND_NM "$<IF:$<CONFIG:Debug,Checked>,${CMAKE_NM},${NATIVEAOT_LLVM_NM}>")
-  endif()
   # The runtime objects that reference libunwind are part of the same partial link, so their
   # references are resolved before localization. The localize list is generated only from the
   # bundled libunwind source objects.
@@ -614,7 +526,7 @@ if(NATIVEAOT_PRIVATE_LIBUNWIND_SOURCES)
             "${NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS_UNSORTED}"
     COMMAND sh -c "nm_tool=\"$1\" && shift && \"$nm_tool\" --extern-only --defined-only --format=just-symbols \"$@\" > \"$0\""
             "${NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS_UNSORTED}"
-            "${NATIVEAOT_PRIVATE_LIBUNWIND_NM}"
+            "${CMAKE_NM}"
             ${NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOL_OBJECTS}
     COMMAND sort -u -o
             "${NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS}"
