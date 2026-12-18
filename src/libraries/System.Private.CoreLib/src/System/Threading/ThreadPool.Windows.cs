@@ -193,6 +193,18 @@ namespace System.Threading
             }
         }
 
+        internal static void EnsureMultipleWorkersRequested()
+        {
+            if (ThreadPool.UseWindowsThreadPool)
+            {
+                WindowsThreadPool.EnsureWorkerRequested();
+            }
+            else
+            {
+                PortableThreadPool.ThreadPoolInstance.EnsureMultipleWorkersRequested();
+            }
+        }
+
         internal static void ReportThreadStatus(bool isWorking)
         {
             Debug.Assert(!ThreadPool.UseWindowsThreadPool);

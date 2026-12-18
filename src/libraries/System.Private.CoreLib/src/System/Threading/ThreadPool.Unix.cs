@@ -83,6 +83,11 @@ namespace System.Threading
             PortableThreadPool.ThreadPoolInstance.EnsureWorkerRequested();
         }
 
+        internal static void EnsureMultipleWorkersRequested()
+        {
+            PortableThreadPool.ThreadPoolInstance.EnsureMultipleWorkersRequested();
+        }
+
         internal static void ReportThreadStatus(bool isWorking)
         {
             PortableThreadPool.ThreadPoolInstance.ReportThreadStatus(isWorking);

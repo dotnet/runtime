@@ -187,12 +187,18 @@ namespace System.Threading
                     // We generally avoid spurious wakes by requesting one thread at a time. We nearly always should see a request.
                     // However, we allow external wakes when thread goals change, which can result in "stolen" requests.
                     // Therefore we check for request before clearing it and dispatching workitems.
-                    if (threadPoolInstance._separated._hasOutstandingThreadRequest != 0 &&
-                        Interlocked.Exchange(ref threadPoolInstance._separated._hasOutstandingThreadRequest, 0) != 0)
+                    int requestState;
+                    if (Volatile.Read(ref threadPoolInstance._separated._hasOutstandingThreadRequest) != RequestNone &&
+                        (requestState = Interlocked.Exchange(ref threadPoolInstance._separated._hasOutstandingThreadRequest, RequestNone)) != RequestNone)
                     {
                         // We took the request, now we must Dispatch some work items.
                         threadPoolInstance.NotifyDispatchProgress(Environment.TickCount);
-                        ThreadPoolWorkQueue.DispatchResult result = ThreadPoolWorkQueue.Dispatch();
+                        // After a single request, ask for the next worker only if another worker is also processing. Alone,
+                        // this worker is likely serving sparse or serial work that needs no second worker. Otherwise the work
+                        // may be a burst, or items may block their threads (blocked workers still count as processing).
+                        bool ensureNextWorker = requestState > RequestSingle ||
+                            threadPoolInstance._separated.counts.VolatileRead().NumProcessingWork > 1;
+                        ThreadPoolWorkQueue.DispatchResult result = ThreadPoolWorkQueue.Dispatch(ensureNextWorker);
                         if (claimCapStep != 0)
                         {
                             s_semaphore.RecordClaimOutcome(claimCapStep, empty: result == ThreadPoolWorkQueue.DispatchResult.Spurious);

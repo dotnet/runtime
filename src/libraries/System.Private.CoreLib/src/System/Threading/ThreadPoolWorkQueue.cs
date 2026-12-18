@@ -567,7 +567,7 @@ namespace System.Threading
 
             if (movedWorkItem)
             {
-                ThreadPool.EnsureWorkerRequested();
+                ThreadPool.EnsureMultipleWorkersRequested();
             }
 
             // unassigned state
@@ -738,7 +738,7 @@ namespace System.Threading
 
             if (ensureWorkerRequest)
             {
-                ThreadPool.EnsureWorkerRequested();
+                ThreadPool.EnsureMultipleWorkersRequested();
             }
         }
 
@@ -901,7 +901,7 @@ namespace System.Threading
         /// <summary>
         /// Dispatches work items to this thread.
         /// </summary>
-        internal static DispatchResult Dispatch()
+        internal static DispatchResult Dispatch(bool ensureNextWorker = true)
         {
             ThreadPoolWorkQueue workQueue = ThreadPool.s_workQueue;
             ThreadPoolWorkQueueThreadLocals tl = workQueue.GetOrCreateThreadLocals();
@@ -925,7 +925,7 @@ namespace System.Threading
                 // We need to make sure someone will do another pass.
                 if (missedSteal)
                 {
-                    ThreadPool.EnsureWorkerRequested();
+                    ThreadPool.EnsureMultipleWorkersRequested();
                 }
 
                 // The thread found no work.
@@ -937,8 +937,11 @@ namespace System.Threading
             // We are going to process a workitem, which may take unknown time or even block.
             // In a worst case the current workitem will indirectly depend on progress of other
             // items and that would lead to a deadlock if no one else checks the queue.
-            // We must ensure at least one more worker is coming if the queue is not empty.
-            ThreadPool.EnsureWorkerRequested();
+            // We must ensure at least one more worker is coming if more items may remain in the queues.
+            if (ensureNextWorker || missedSteal)
+            {
+                ThreadPool.EnsureMultipleWorkersRequested();
+            }
 
             //
             // After this point, this method is no longer responsible for ensuring thread requests except for missed steals
@@ -985,7 +988,7 @@ namespace System.Threading
                         //
                         if (missedSteal)
                         {
-                            ThreadPool.EnsureWorkerRequested();
+                            ThreadPool.EnsureMultipleWorkersRequested();
                         }
 
                         return DispatchResult.Regular;
