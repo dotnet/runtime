@@ -783,6 +783,8 @@ namespace Internal.JitInterface
 
         // The Swift lowering of a type is baked into generated code, but the runtime type layout
         // check doesn't cover it, so only rely on lowerings that can't change outside the version bubble.
+        // This is a conservative workaround until the runtime can verify the lowering itself.
+        // Tracked by https://github.com/dotnet/runtime/issues/139556.
         private bool IsSwiftLoweringFixedInCurrentVersionBubble(TypeDesc type)
         {
             if (type.IsPrimitive || type.IsEnum)

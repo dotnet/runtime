@@ -4129,8 +4129,10 @@ namespace Internal.JitInterface
         {
             TypeDesc type = HandleToObject(structHnd);
 #if READYTORUN
-            // Generated code depends on which registers carry which bytes, but
-            // the runtime type layout check doesn't verify the Swift lowering.
+            // Generated code depends on which registers carry which bytes, but the runtime
+            // type layout check doesn't verify the Swift lowering. As a conservative workaround,
+            // leave methods whose lowering could change outside the version bubble to the runtime.
+            // Tracked by https://github.com/dotnet/runtime/issues/139556.
             if (!IsSwiftLoweringFixedInCurrentVersionBubble(type))
             {
                 throw new RequiresRuntimeJitException(type);
