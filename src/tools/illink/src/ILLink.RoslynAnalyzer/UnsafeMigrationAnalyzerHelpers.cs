@@ -138,6 +138,21 @@ namespace ILLink.RoslynAnalyzer
                 && part.GetAttributes().Any(static attribute =>
                     attribute.AttributeClass?.IsTypeOf("System.Runtime.InteropServices", "LibraryImportAttribute") == true));
 
+        /// <summary>
+        /// Determines whether a constructor's <c>this(...)</c> or <c>base(...)</c> initializer calls a requires-unsafe
+        /// constructor, which only an <c>unsafe</c> constructor's initializer may do. A callee is requires-unsafe when it
+        /// is declared <c>unsafe</c> or carries <c>RequiresUnsafeAttribute</c>; a pointer signature counts too, as the
+        /// migration keeps or adds <c>unsafe</c> on it.
+        /// </summary>
+        internal static bool CallsRequiresUnsafeConstructor(SyntaxNode declaration, Compilation compilation, CancellationToken cancellationToken) =>
+            declaration is ConstructorDeclarationSyntax { Initializer: { } initializer }
+            && compilation.GetSemanticModel(declaration.SyntaxTree).GetSymbolInfo(initializer, cancellationToken).Symbol is IMethodSymbol callee
+            && (HasPointerOrFunctionPointerSignature(callee)
+                || callee.GetAttributes().Any(static attribute =>
+                    attribute.AttributeClass?.IsTypeOf("System.Diagnostics.CodeAnalysis", "RequiresUnsafeAttribute") == true)
+                || callee.DeclaringSyntaxReferences.Any(reference =>
+                    UnsafeMigrationSyntaxHelpers.HasModifier(reference.GetSyntax(cancellationToken), SyntaxKind.UnsafeKeyword)));
+
         internal static Location GetIdentifierLocation(SyntaxNode declaration) =>
             declaration switch
             {

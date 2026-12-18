@@ -69,6 +69,28 @@ namespace ILLink.RoslynAnalyzer.Tests
         }
 
         [Fact]
+        public async Task KeepsUnsafeForConstructorCallingRequiresUnsafeConstructor()
+        {
+            // Only an unsafe constructor's initializer may call a requires-unsafe constructor.
+            var source = """
+                class C
+                {
+                    public {|IL5005:unsafe|} C()
+                        : this(null)
+                    {
+                    }
+
+                    public {|IL5005:unsafe|} C(int* x)
+                    {
+                    }
+                }
+                """;
+
+            var test = UnsafeMigrationTestHelpers
+                .CreateCodeFixTest<UnsafeMemberMissingSafetyDocumentationAnalyzer, RemoveUndocumentedUnsafeCodeFixProvider>(source, source);
+            await test.RunAsync();
+        }
+        [Fact]
         public async Task KeepsUnsafeForExplicitLayoutField()
         {
             var source = """
