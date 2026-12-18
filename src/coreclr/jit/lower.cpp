@@ -6484,6 +6484,12 @@ GenTreeStoreLclVars* Lowering::TryLowerStoreLclVarsByExtraction(GenTreeStoreLclV
 // LowerStoreLclVars: Keep direct register definitions, extract fields from captured
 // source registers, or expand stores through a stack local.
 //
+// Notes:
+//     Promotion uses STORE_LCL_VARS in HIR even for struct-typed calls with scalar ABI results.
+//     Lowering retypes these calls and folds compatible single-destination stores, or expands other shapes.
+//     Only stores with multi-reg sources survive. This for example means that Wasm does not see
+//     GT_STORE_LCL_VARS after lowering, since it does not have any multi-reg nodes.
+//
 // Arguments:
 //     store - The multiple-definition store
 //
