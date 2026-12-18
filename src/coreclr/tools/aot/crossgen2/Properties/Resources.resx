@@ -306,6 +306,18 @@
   <data name="GeneratePortableCallHelpersOption" xml:space="preserve">
     <value>Generate the portable entry point call helpers as a WASM object into the given directory instead of compiling</value>
   </data>
+  <data name="WasiRuntimeConfigOption" xml:space="preserve">
+    <value>Emit WASI host runtime configuration properties from this JSON file, or an empty table if no file is specified.</value>
+  </data>
+  <data name="WasiR2RImageSizeOption" xml:space="preserve">
+    <value>Reserve an aligned staging buffer of this many bytes for the WASI ReadyToRun composite.</value>
+  </data>
+  <data name="WasiRelinkOptionsRequireWasi" xml:space="preserve">
+    <value>--wasi-runtime-config and --wasi-r2r-image-size require --generate-portable-callhelpers and --targetos:wasi.</value>
+  </data>
+  <data name="WasiR2RImageSizeMustBePositive" xml:space="preserve">
+    <value>--wasi-r2r-image-size must be positive.</value>
+  </data>
   <data name="DirectPInvokeOption" xml:space="preserve">
     <value>PInvoke to call directly</value>
   </data>

@@ -90,6 +90,19 @@ namespace ILCompiler
             {
                 throw new CommandLineException(SR.GeneratePortableCallHelpersRequiresWasmTarget);
             }
+            string wasiRuntimeConfigPath = _command.Result.GetResult(_command.WasiRuntimeConfig) is null
+                ? null
+                : Get(_command.WasiRuntimeConfig) ?? "";
+            int? wasiR2RImageSize = Get(_command.WasiR2RImageSize);
+            if ((wasiRuntimeConfigPath is not null || wasiR2RImageSize is not null) &&
+                (_generatePortableCallHelpers is null || targetOS != TargetOS.Wasi))
+            {
+                throw new CommandLineException(SR.WasiRelinkOptionsRequireWasi);
+            }
+            if (wasiR2RImageSize <= 0)
+            {
+                throw new CommandLineException(SR.WasiR2RImageSizeMustBePositive);
+            }
             if (targetArchitecture == TargetArchitecture.Wasm64 && _generatePortableCallHelpers is null)
             {
                 throw new CommandLineException(SR.Wasm64ReadyToRunUnsupported);
@@ -303,6 +316,8 @@ namespace ILCompiler
                     // The normalized name, so that platform attributes match regardless of how
                     // --targetos was spelled on the command line.
                     TargetOS = targetOS.ToString().ToLowerInvariant(),
+                    WasiRuntimeConfigPath = wasiRuntimeConfigPath,
+                    WasiR2RImageSize = wasiR2RImageSize.GetValueOrDefault(),
                 }, logger);
             }
 

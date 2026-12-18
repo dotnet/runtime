@@ -42,7 +42,7 @@ you will need to separately download a WASI SDK from https://github.com/WebAssem
 
 CoreCLR-WASI links the `wasihost` corehost for each application. The implementation is in
 [`WasiApp.CoreCLR.targets`](build/WasiApp.CoreCLR.targets), which generates the application's
-call-helper tables and runtime configuration source before linking the host.
+call helpers and runtime configuration before linking the host.
 
 ReadyToRun compilation is enabled with `/p:PublishReadyToRun=true`. CoreCLR-WASI requires a
 composite WebAssembly ReadyToRun image and does not support `WasmSingleFileBundle`.

@@ -2678,6 +2678,91 @@ public class WasmArgumentLayoutTests
         }
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(0, true)]
+    [InlineData(513, true)]
+    public void WasiAppRelinkObjectDefinesRuntimeConfigAndOptionalR2RBuffer(int capacity, bool hasRuntimeConfig)
+    {
+        string workingDirectory = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string runtimeConfigPath = "";
+            if (hasRuntimeConfig)
+            {
+                runtimeConfigPath = Path.Combine(workingDirectory, "app config.json");
+                File.WriteAllText(runtimeConfigPath, """
+                    {"runtimeOptions": {"configProperties": {"Z": 17, "A": "caf\u00e9\n", "M": true}}}
+                    """);
+            }
+            ReadyToRunCompilerContext context = WasmTestHelpers.CreateContextWithCoreLib(TargetOS.Wasi, TestPaths.SystemPrivateCoreLibPath);
+            var options = new PortableCallHelpersGeneratorOptions
+            {
+                OutputDirectory = workingDirectory,
+                TargetOS = "wasi",
+                WasiRuntimeConfigPath = runtimeConfigPath,
+                WasiR2RImageSize = capacity,
+            };
+            using var log = new StringWriter();
+            Assert.True(PortableCallHelpersGenerator.Run(context, options, new Logger(log, isVerbose: false)) == 0, log.ToString());
+            byte[] callHelpers = ReadCallHelpersObject(workingDirectory);
+            Dictionary<string, byte[]> sections = ReadWasmObjectSections(callHelpers);
+            List<WasmLinkingSymbol> symbols = ReadWasmLinkingSymbols(sections["linking"]);
+            List<(int Start, byte[] Bytes)> segments = ReadWasmDataSegments(sections[nameof(WasmSectionType.Data)]);
+            List<WasmRelocation> relocations = ReadWasmRelocations(sections["reloc.DATA"]);
+
+            int propertyCount = hasRuntimeConfig ? 3 : 0;
+            Assert.Equal(propertyCount, BinaryPrimitives.ReadInt32LittleEndian(DataAt(Symbol("g_runtimeconfig_property_count"))));
+            Assert.Equal(hasRuntimeConfig ? ["A", "M", "Z"] : [], ReadStringArray("g_runtimeconfig_keys"));
+            Assert.Equal(hasRuntimeConfig ? ["caf\u00e9\n", "true", "17"] : [], ReadStringArray("g_runtimeconfig_values"));
+
+            WasmObjectSymbols objectSymbols = ReadWasmObjectSymbols(callHelpers);
+            if (capacity == 0)
+            {
+                Assert.DoesNotContain("g_wasi_r2r_image", objectSymbols.DefinedData.Keys);
+                Assert.DoesNotContain("wasi_r2r_image_cap", objectSymbols.DefinedFunctions.Keys);
+            }
+            else
+            {
+                Assert.Equal(capacity, objectSymbols.DefinedData["g_wasi_r2r_image"]);
+                WasmLinkingSymbol buffer = Symbol("g_wasi_r2r_image");
+                Assert.Equal(new byte[capacity], DataAt(buffer).Slice(0, capacity).ToArray());
+                using var body = new BinaryReader(new MemoryStream(objectSymbols.FunctionBodies["wasi_r2r_image_cap"]));
+                Assert.Equal(0, body.Read7BitEncodedInt()); // No locals.
+                Assert.Equal(0x41, body.ReadByte()); // i32.const
+                Assert.Equal(capacity, ReadSignedLeb(body));
+                Assert.Equal(0x0b, body.ReadByte()); // end
+            }
+
+            WasmLinkingSymbol Symbol(string name) => Assert.Single(symbols, symbol => symbol.Name == name);
+            ReadOnlySpan<byte> DataAt(WasmLinkingSymbol symbol) => segments[symbol.Segment].Bytes.AsSpan(symbol.Offset);
+
+            string[] ReadStringArray(string name)
+            {
+                WasmLinkingSymbol array = Symbol(name);
+                int start = segments[array.Segment].Start + array.Offset;
+                string[] values = new string[propertyCount];
+                for (int i = 0; i < values.Length; i++)
+                {
+                    int offset = start + i * sizeof(int);
+                    WasmRelocation reloc = Assert.Single(relocations, reloc => reloc.Offset == offset);
+                    Assert.Equal(WasmRelocationType.MemoryAddrI32, reloc.Type);
+                    ReadOnlySpan<byte> utf8 = DataAt(symbols[reloc.Symbol]).Slice(reloc.Addend);
+                    values[i] = Encoding.UTF8.GetString(utf8.Slice(0, utf8.IndexOf((byte)0)));
+                }
+
+                int terminatorOffset = values.Length * sizeof(int);
+                Assert.Equal(0, BinaryPrimitives.ReadInt32LittleEndian(DataAt(array).Slice(terminatorOffset)));
+                Assert.DoesNotContain(relocations, reloc => reloc.Offset == start + terminatorOffset);
+                return values;
+            }
+        }
+        finally
+        {
+            Directory.Delete(workingDirectory, recursive: true);
+        }
+    }
+
     [Fact]
     public void FCallDeclarationsIncludeInstanceReceiver()
     {
