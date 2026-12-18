@@ -655,6 +655,99 @@ namespace ILCompiler.ObjectWriter
         private readonly record struct PendingBaseReloc(int SectionIndex, long Offset, RelocType FileRelocType);
         private readonly List<PendingBaseReloc> _pendingBaseRelocs = new();
 
+        private readonly Dictionary<int, List<WasmBranchHint>> _branchHintsByFunction = [];
+
+        private protected override void RecordMethodDefinition(INodeWithTypeSignature node)
+        {
+            // A body deduplicated into another adds no function definition and shares its hints.
+            int functionDefinitionIndex = ActualFunctionCount;
+            base.RecordMethodDefinition(node);
+            if (ActualFunctionCount == functionDefinitionIndex || node is not INodeWithWasmBranchHints nodeWithHints)
+            {
+                return;
+            }
+
+            foreach (WasmBranchHint hint in nodeWithHints.WasmBranchHints)
+            {
+                int hintFunctionIndex = checked(functionDefinitionIndex + (int)hint.FunctionOrdinal);
+                if (!_branchHintsByFunction.TryGetValue(hintFunctionIndex, out List<WasmBranchHint> hints))
+                {
+                    hints = [];
+                    _branchHintsByFunction.Add(hintFunctionIndex, hints);
+                }
+
+                hints.Add(hint);
+            }
+        }
+
+        private void WriteWasmBranchHints()
+        {
+            if (_branchHintsByFunction.Count == 0)
+            {
+                return;
+            }
+
+            byte[] payload = EncodeBranchHintSectionPayload(
+                _branchHintsByFunction,
+                _wasmSymbolManager.GetImportCount(WasmIndexSpace.Function),
+                ActualFunctionCount);
+            GetOrCreateSection(WasmObjectNodeSection.BranchHintSection).EmitData(payload);
+        }
+
+        internal static byte[] EncodeBranchHintSectionPayload(
+            Dictionary<int, List<WasmBranchHint>> hintsByFunction,
+            int functionImportCount,
+            int functionCount)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(functionImportCount);
+            ArgumentOutOfRangeException.ThrowIfNegative(functionCount);
+            if (hintsByFunction.Count == 0)
+            {
+                return Array.Empty<byte>();
+            }
+
+            using MemoryStream payload = new();
+            WriteULEB128(payload, (ulong)hintsByFunction.Count);
+            List<KeyValuePair<int, List<WasmBranchHint>>> functions = new(hintsByFunction);
+            functions.Sort(static (left, right) => left.Key.CompareTo(right.Key));
+            foreach (KeyValuePair<int, List<WasmBranchHint>> entry in functions)
+            {
+                if ((uint)entry.Key >= (uint)functionCount)
+                {
+                    throw new InvalidDataException($"Wasm branch hint references missing function definition {entry.Key}.");
+                }
+
+                List<WasmBranchHint> hints = entry.Value;
+                if (hints.Count == 0)
+                {
+                    throw new InvalidDataException($"Wasm branch hint function {entry.Key} has no hints.");
+                }
+
+                hints.Sort(static (left, right) => left.CodeOffset.CompareTo(right.CodeOffset));
+                for (int i = 1; i < hints.Count; i++)
+                {
+                    if (hints[i - 1].CodeOffset == hints[i].CodeOffset)
+                    {
+                        throw new InvalidDataException($"Duplicate Wasm branch hint at function {entry.Key}, offset {hints[i].CodeOffset}.");
+                    }
+                }
+
+                WriteULEB128(payload, checked((ulong)checked(functionImportCount + entry.Key)));
+                WriteULEB128(payload, (ulong)hints.Count);
+                foreach (WasmBranchHint hint in hints)
+                {
+                    WriteULEB128(payload, hint.CodeOffset);
+                    WriteULEB128(payload, 1);
+                    WriteULEB128(payload, hint.IsLikelyTaken ? 1UL : 0UL);
+                }
+            }
+
+            return payload.ToArray();
+        }
+
+
+        // Resolve code relocations before the branch-hint section is written, since shrinking
+        // them moves the hinted instructions.
         private void ResolveCodeSectionRelocations()
         {
             if (!_sections.Contains(ObjectNodeSection.WasmCodeSection.Name))
@@ -663,25 +756,22 @@ namespace ILCompiler.ObjectWriter
             }
 
             int sectionIndex = _sections.GetSectionIndex(ObjectNodeSection.WasmCodeSection.Name);
-            SectionDataEmitter section = _sections[sectionIndex];
-            if (_resolvableRelocations.Remove(sectionIndex, out List<SymbolicRelocation> relocations))
+            if (!_resolvableRelocations.Remove(sectionIndex, out List<SymbolicRelocation> relocations))
             {
-                using Stream originalStream = section.ContentReadStream;
-                MemoryStream destinationStream = new((int)originalStream.Length);
-                originalStream.Position = 0;
-                ResolveRelocations(sectionIndex, originalStream, destinationStream, relocations, sectionStart: 0, shrink: true);
-                section.ContentReadStream = destinationStream;
                 return;
             }
 
-            Stream codeStream = section.ContentReadStream;
-            codeStream.Position = 0;
-            List<CodeBlob> blobs = ParseCodeBlobs(codeStream);
-            Debug.Assert(blobs.Count == ActualFunctionCount);
-            for (int i = 0; i < blobs.Count; i++)
+            foreach (List<WasmBranchHint> hints in _branchHintsByFunction.Values)
             {
-                AdjustWasmBranchHintOffsets(i, Array.Empty<WasmCodeOffsetAdjustment>(), checked((uint)blobs[i].Size));
+                hints.Sort(static (left, right) => left.CodeOffset.CompareTo(right.CodeOffset));
             }
+
+            SectionDataEmitter section = _sections[sectionIndex];
+            using Stream originalStream = section.ContentReadStream;
+            MemoryStream destinationStream = new((int)originalStream.Length);
+            originalStream.Position = 0;
+            ResolveRelocations(sectionIndex, originalStream, destinationStream, relocations, sectionStart: 0, shrink: true);
+            section.ContentReadStream = destinationStream;
         }
 
         private protected override void EmitRelocations(int sectionIndex, List<SymbolicRelocation> relocationList)
@@ -770,6 +860,16 @@ namespace ILCompiler.ObjectWriter
             return blobs;
         }
 
+        // Move the sorted hints before offset `end` of a function body back by the relocation shrink so far.
+        private static void ShiftBranchHints(List<WasmBranchHint>? hints, ref int cursor, long end, int shrink)
+        {
+            for (; hints is not null && cursor < hints.Count && hints[cursor].CodeOffset < end; cursor++)
+            {
+                WasmBranchHint hint = hints[cursor];
+                hints[cursor] = new WasmBranchHint(hint.FunctionOrdinal, checked(hint.CodeOffset - (uint)shrink), hint.IsLikelyTaken);
+            }
+        }
+
         /// <summary>
         /// Resolve relocations in the code section, shrinking the size of all ULEB relocations to their minimal size.
         /// This requires code blobs to be pre-split so that we can shrink the size of relocs in each blob independently, and then re-encode the blob with its new size.
@@ -803,8 +903,8 @@ namespace ILCompiler.ObjectWriter
             for (int b = 0; b < blobs.Count; b++)
             {
                 CodeBlob blob = blobs[b];
-                List<WasmCodeOffsetAdjustment> branchHintAdjustments = [];
-                uint totalRelocationShrink = 0;
+                _branchHintsByFunction.TryGetValue(b, out List<WasmBranchHint>? branchHints);
+                int branchHintCursor = 0;
                 // writeCursor is the post-shrink offset where this entry's (new) size prefix will be written.
                 postEntryStart[b] = writeCursor;
                 Debug.Assert(writeCursor <= blobs[b].Start, $"Write cursor {writeCursor} is beyond the start of blob {blobs[b].Start}");
@@ -837,15 +937,9 @@ namespace ILCompiler.ObjectWriter
                             nextReloc = relocs[relocCursor + 1];
                         }
 
+                        ShiftBranchHints(branchHints, ref branchHintCursor, curReloc.Offset - blob.Start, blobShrink[b]);
                         int size = ResolveReloc(sectionIndex, sectionStream, curReloc.Offset, tempStream, tempStream.Position, curReloc, relocScratchBuffer, shrink: shrink);
-                        int relocationShrink = (int)Relocation.GetSize(curReloc.Type) - size;
-                        blobShrink[b] += relocationShrink;
-                        if (relocationShrink > 0)
-                        {
-                            totalRelocationShrink = checked(totalRelocationShrink + (uint)relocationShrink);
-                            uint relocationEndOffset = checked((uint)(curReloc.Offset - blob.Start + Relocation.GetSize(curReloc.Type)));
-                            branchHintAdjustments.Add(new WasmCodeOffsetAdjustment(relocationEndOffset, totalRelocationShrink));
-                        }
+                        blobShrink[b] += (int)Relocation.GetSize(curReloc.Type) - size;
 
                         long nextStart = curReloc.Offset + Relocation.GetSize(curReloc.Type);
                         long nextEnd = nextReloc is not null ? nextReloc.Offset : blob.End;
@@ -885,10 +979,8 @@ namespace ILCompiler.ObjectWriter
                     writeCursor += blob.Size;
                 }
 
-                AdjustWasmBranchHintOffsets(
-                    b,
-                    branchHintAdjustments,
-                    checked((uint)(blob.Size - blobShrink[b])));
+                ShiftBranchHints(branchHints, ref branchHintCursor, long.MaxValue, blobShrink[b]);
+                Debug.Assert(branchHints is null || branchHints.Count == 0 || branchHints[^1].CodeOffset < blob.Size - blobShrink[b]);
             }
             sectionStream.SetLength(writeCursor);
 

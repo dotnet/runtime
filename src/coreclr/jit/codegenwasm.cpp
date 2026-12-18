@@ -1376,7 +1376,7 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
 //
 static bool CanEmitWasmBranchHints(Compiler* compiler)
 {
-    return !compiler->IsNativeAot() && compiler->opts.compSupportsISA.HasInstructionSet(InstructionSet_WasmBranchHints);
+    return !compiler->IsNativeAot() && (JitConfig.JitWasmBranchHints() != 0);
 }
 
 //------------------------------------------------------------------------

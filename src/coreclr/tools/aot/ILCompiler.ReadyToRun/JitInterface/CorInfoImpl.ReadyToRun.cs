@@ -937,10 +937,7 @@ namespace Internal.JitInterface
 
                 if (publishCode && compilationResult == CompilationResult.CompilationComplete && _wasmBranchHints is not null)
                 {
-                    foreach (WasmBranchHint branchHint in _wasmBranchHints)
-                    {
-                        _methodCodeNode.AddWasmBranchHint(branchHint);
-                    }
+                    _methodCodeNode.InitializeWasmBranchHints(_wasmBranchHints.ToArray());
                 }
 
                 if (compilationResult == CompilationResult.CompilationRetryRequested && logger.IsVerbose)

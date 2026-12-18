@@ -69,12 +69,10 @@ namespace Internal.JitInterface
         Wasm32_PackedSimd = InstructionSet_Wasm32.PackedSimd,
         Wasm32_Vector128 = InstructionSet_Wasm32.Vector128,
         Wasm32_RelaxedSimd = InstructionSet_Wasm32.RelaxedSimd,
-        Wasm32_WasmBranchHints = InstructionSet_Wasm32.WasmBranchHints,
         Wasm64_WasmBase = InstructionSet_Wasm64.WasmBase,
         Wasm64_PackedSimd = InstructionSet_Wasm64.PackedSimd,
         Wasm64_Vector128 = InstructionSet_Wasm64.Vector128,
         Wasm64_RelaxedSimd = InstructionSet_Wasm64.RelaxedSimd,
-        Wasm64_WasmBranchHints = InstructionSet_Wasm64.WasmBranchHints,
         X64_X86Base = InstructionSet_X64.X86Base,
         X64_AVX = InstructionSet_X64.AVX,
         X64_AVX2 = InstructionSet_X64.AVX2,
@@ -236,7 +234,6 @@ namespace Internal.JitInterface
         PackedSimd = 2,
         Vector128 = 3,
         RelaxedSimd = 4,
-        WasmBranchHints = 5,
     }
 
     public enum InstructionSet_Wasm64
@@ -247,7 +244,6 @@ namespace Internal.JitInterface
         PackedSimd = 2,
         Vector128 = 3,
         RelaxedSimd = 4,
-        WasmBranchHints = 5,
     }
 
     public enum InstructionSet_X64
@@ -1261,7 +1257,6 @@ namespace Internal.JitInterface
                     yield return new InstructionSetInfo("simd128", "PackedSimd", InstructionSet.Wasm32_PackedSimd, true);
                     yield return new InstructionSetInfo("Vector128", "", InstructionSet.Wasm32_Vector128, false);
                     yield return new InstructionSetInfo("relaxed-simd", "RelaxedSimd", InstructionSet.Wasm32_RelaxedSimd, true);
-                    yield return new InstructionSetInfo("branch-hints", "", InstructionSet.Wasm32_WasmBranchHints, true);
                     break;
 
                 case TargetArchitecture.Wasm64:
@@ -1269,7 +1264,6 @@ namespace Internal.JitInterface
                     yield return new InstructionSetInfo("simd128", "PackedSimd", InstructionSet.Wasm64_PackedSimd, true);
                     yield return new InstructionSetInfo("Vector128", "", InstructionSet.Wasm64_Vector128, false);
                     yield return new InstructionSetInfo("relaxed-simd", "RelaxedSimd", InstructionSet.Wasm64_RelaxedSimd, true);
-                    yield return new InstructionSetInfo("branch-hints", "", InstructionSet.Wasm64_WasmBranchHints, true);
                     break;
 
                 case TargetArchitecture.X64:

@@ -521,6 +521,7 @@ public class ReadyToRunLibraryRootProviderTests
         NativeVarInfo[] variables = new NativeVarInfo[1];
         List<byte> bytes = new();
         List<Relocation> relocations = new();
+        WasmBranchHint[] branchHints = new WasmBranchHint[frames.Length];
 
         for (int i = 0; i < frames.Length; i++)
         {
@@ -551,7 +552,7 @@ public class ReadyToRunLibraryRootProviderTests
             {
                 bytes.Add(DropOpcode);
             }
-            caller.AddWasmBranchHint(new WasmBranchHint((uint)i, (uint)(bytes.Count - start - 5), isLikelyTaken: i % 2 == 0));
+            branchHints[i] = new WasmBranchHint((uint)i, (uint)(bytes.Count - start - 5), isLikelyTaken: i % 2 == 0);
             bytes.AddRange([BrIfOpcode, 0]);
             bytes.Add((byte)WasmExprKind.End);
             byte[] size = new byte[5];
@@ -566,6 +567,7 @@ public class ReadyToRunLibraryRootProviderTests
         caller.SetCode(new ObjectNode.ObjectData(bytes.ToArray(), relocations.ToArray(), 1, [caller]));
         caller.InitializeFrameInfos(frames);
         caller.InitializeFuncletKinds(funcletKinds);
+        caller.InitializeWasmBranchHints(branchHints);
         new DeferredWasmCallRewriter(compilation).Rewrite(caller, locations, variables);
 
         ObjectNode.ObjectData rewritten = caller.GetData(factory, relocsOnly: false);

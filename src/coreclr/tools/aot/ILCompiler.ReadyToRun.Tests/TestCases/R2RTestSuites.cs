@@ -16,7 +16,7 @@ using ILCompiler.Reflection.ReadyToRun;
 using Internal.ReadyToRunConstants;
 using Internal.Runtime;
 using WasmBranchHint = crossgen2::ILCompiler.DependencyAnalysis.Wasm.WasmBranchHint;
-using WasmObjectWriter = crossgen2::ILCompiler.ObjectWriter.WasmObjectWriter;
+using WebCilObjectWriter = crossgen2::ILCompiler.ObjectWriter.WebCilObjectWriter;
 using DwarfHelper = crossgen2::ILCompiler.ObjectWriter.DwarfHelper;
 using Xunit;
 using Xunit.Abstractions;
@@ -47,7 +47,7 @@ public class R2RTestSuites
             [2] = [new WasmBranchHint(0, 7, isLikelyTaken: false)],
         };
 
-        byte[] payload = WasmObjectWriter.EncodeBranchHintSectionPayload(hints, functionImportCount: 2, functionCount: 3);
+        byte[] payload = WebCilObjectWriter.EncodeBranchHintSectionPayload(hints, functionImportCount: 2, functionCount: 3);
 
         Assert.Equal(
             new byte[] { 0x02, 0x02, 0x01, 0x82, 0x01, 0x01, 0x01, 0x04, 0x01, 0x07, 0x01, 0x00 },
@@ -71,7 +71,7 @@ public class R2RTestSuites
                 new(nameof(WasmBranchHintsWithoutProfileMarkOnlyThrowHelpers), [new CrossgenAssembly(input)])
                 {
                     Options = [Crossgen2Option.Optimize],
-                    AdditionalArgs = enableBranchHints ? ["--instruction-set:+branch-hints"] : [],
+                    AdditionalArgs = enableBranchHints ? ["--codegenopt", "JitWasmBranchHints=1"] : [],
                     OutputFileExtension = ".wasm",
                     Validate = reader =>
                     {
@@ -107,7 +107,7 @@ public class R2RTestSuites
                 new(nameof(WasmBranchHintsWithoutProfileSkipThrowGuards), [new CrossgenAssembly(input)])
                 {
                     Options = [Crossgen2Option.Optimize],
-                    AdditionalArgs = ["--instruction-set:+branch-hints"],
+                    AdditionalArgs = ["--codegenopt", "JitWasmBranchHints=1"],
                     OutputFileExtension = ".wasm",
                     Validate = reader =>
                     {
@@ -138,7 +138,7 @@ public class R2RTestSuites
                 new(nameof(WasmBranchHintsTargetConditionalBranches), [new CrossgenAssembly(input)])
                 {
                     Options = [Crossgen2Option.Optimize],
-                    AdditionalArgs = ["--instruction-set:+branch-hints", "--codegenopt", profileOption],
+                    AdditionalArgs = ["--codegenopt", "JitWasmBranchHints=1", "--codegenopt", profileOption],
                     OutputFileExtension = ".wasm",
                     Validate = reader =>
                     {

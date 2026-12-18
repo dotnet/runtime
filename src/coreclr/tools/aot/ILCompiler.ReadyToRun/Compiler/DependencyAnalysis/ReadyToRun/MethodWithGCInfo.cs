@@ -64,7 +64,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         private MethodDesc[] _inlinedMethods;
         private bool _lateTriggeredCompilation;
         private DependencyList _nonRelocationDependencies;
-        private List<WasmBranchHint> _wasmBranchHints;
+        private WasmBranchHint[] _wasmBranchHints;
 
         // Preserve activation imports not represented by the final direct-call
         // relocations. See #PrecodeFixupMinimization.
@@ -86,15 +86,17 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             if (mapOffset is not null && _wasmBranchHints is not null)
             {
                 // Hint offsets are relative to each frame's body, after its padded size prefix.
-                for (int i = 0; i < _wasmBranchHints.Count; i++)
+                var hints = new WasmBranchHint[_wasmBranchHints.Length];
+                for (int i = 0; i < hints.Length; i++)
                 {
                     WasmBranchHint hint = _wasmBranchHints[i];
                     int frameIndex = checked((int)hint.FunctionOrdinal);
                     int bodyStart = checked(_frameInfos[frameIndex].StartOffset + DeferredWasmCallRewriter.BodySizePrefixLength);
                     int newBodyStart = checked(frames[frameIndex].StartOffset + DeferredWasmCallRewriter.BodySizePrefixLength);
                     int newOffset = checked(mapOffset(checked(bodyStart + (int)hint.CodeOffset)) - newBodyStart);
-                    _wasmBranchHints[i] = new WasmBranchHint(hint.FunctionOrdinal, checked((uint)newOffset), hint.IsLikelyTaken);
+                    hints[i] = new WasmBranchHint(hint.FunctionOrdinal, checked((uint)newOffset), hint.IsLikelyTaken);
                 }
+                _wasmBranchHints = hints;
             }
 
             _methodCode = code;
@@ -132,13 +134,12 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             _method = methodDesc;
         }
 
-        public IReadOnlyList<WasmBranchHint> WasmBranchHints =>
-            _wasmBranchHints is null ? Array.Empty<WasmBranchHint>() : _wasmBranchHints;
+        public IReadOnlyList<WasmBranchHint> WasmBranchHints => _wasmBranchHints ?? Array.Empty<WasmBranchHint>();
 
-        public void AddWasmBranchHint(WasmBranchHint branchHint)
+        public void InitializeWasmBranchHints(WasmBranchHint[] branchHints)
         {
-            _wasmBranchHints ??= new List<WasmBranchHint>();
-            _wasmBranchHints.Add(branchHint);
+            Debug.Assert(_wasmBranchHints == null);
+            _wasmBranchHints = branchHints;
         }
 
         protected override void OnMarked(NodeFactory context)
