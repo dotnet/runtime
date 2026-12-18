@@ -207,9 +207,6 @@ CONFIG_INTEGER(JitSplitFunctionSize, "JitSplitFunctionSize", 0)
 // Perturb order of processing of blocks in SSA; 0 = no stress; 1 = use method hash; * = supplied value as random hash
 CONFIG_INTEGER(JitSsaStress, "JitSsaStress", 0)
 
-// Replace handler entry phis with opaque by-fiat SSA definitions
-RELEASE_CONFIG_INTEGER(JitHandlerEntryDefs, "JitHandlerEntryDefs", 0)
-
 CONFIG_INTEGER(JitStackChecks, "JitStackChecks", 0)
 
 // Internal Jit stress mode: 0 = no stress, 2 = all stress, other = vary stress based on a hash of the method and

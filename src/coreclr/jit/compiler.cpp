@@ -383,11 +383,6 @@ Compiler::Compiler(ArenaAllocator*       arena,
 #endif // MEASURE_NODE_SIZE
     }
 
-    for (MemoryKind memoryKind : allMemoryKinds())
-    {
-        m_memorySsaMap[memoryKind] = nullptr;
-    }
-
 #ifdef DEBUG
     if (!compIsForInlining())
     {
