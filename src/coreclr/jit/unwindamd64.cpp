@@ -681,9 +681,6 @@ void Compiler::unwindSaveRegWindows(regNumber reg, unsigned offset)
 // Return Value:
 //    True if JitUnwindV3 is set. Always false in a release JIT.
 //
-// Notes:
-//    TODO-Unwind-V3: Not yet supported with CFI (NativeAOT on Unix).
-//
 bool Compiler::unwindV3Enabled()
 {
 #ifdef DEBUG
