@@ -6154,6 +6154,8 @@ public:
     bool bbIsFiatFinallyMerge(BasicBlock* block);
     unsigned ehOutermostRegionIndex(unsigned regionIndex);
     bool ehNestHasDef(BasicBlock* handlerBeg, unsigned varIndex);
+    bool ehBlockInNest(BasicBlock* block, unsigned rootIndex);
+    bool fiatFinallyValueClosure(BasicBlock* blk, GenTreeLclVar* newSsaDef, const ValueNumPair& v);
 
     // Do we require loops to be in canonical form? The canonical form ensures that:
     // 1. All loops have preheaders (single entry blocks that always enter the loop)

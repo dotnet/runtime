@@ -12490,6 +12490,104 @@ void Compiler::fgValueNumberBlock(BasicBlock* blk)
 //   blk - block with the phi
 //   isUpdate - true if the phi has already been numbered and this is a renumbering
 //
+//------------------------------------------------------------------------
+// fiatFinallyValueClosure: Do all values observable at this fiat finally merge
+// carry the given value number?
+//
+// Arguments:
+//    blk       - The finally entry block
+//    newSsaDef - The merge's phi def, excluded from the def scan
+//    v         - The fold of the callfinally edge args
+//
+// Returns:
+//   True when every def of the variable in the finally's EH nest and the name
+//   reaching the nest root's try entry all have value number v. The observable
+//   states are exactly those plus the edge args, because IL permits no entry
+//   into a try except at its first block.
+//
+bool Compiler::fiatFinallyValueClosure(BasicBlock* blk, GenTreeLclVar* newSsaDef, const ValueNumPair& v)
+{
+    assert(m_domTree != nullptr);
+
+    unsigned const    exceptSsaNum = newSsaDef->GetSsaNum();
+    unsigned const    root         = ehOutermostRegionIndex(blk->getHndIndex());
+    BasicBlock* const rootTryBeg   = ehGetDsc(root)->ebdTryBeg;
+
+    LclVarDsc* const dsc = lvaGetDesc(newSsaDef);
+
+    auto vnMatches = [&](LclSsaVarDsc* d) {
+        return (d->m_vnPair.GetLiberal() == v.GetLiberal()) &&
+               (d->m_vnPair.GetConservative() == v.GetConservative());
+    };
+
+    // Nest defs must all carry v (a def not yet value numbered rejects). Among the
+    // defs outside the nest, find the nearest dominator of the nest root's entry,
+    // that block holds the name entering the nest.
+    BasicBlock* reachBlock = nullptr;
+    for (unsigned i = 0; i < dsc->lvPerSsaData.GetCount(); i++)
+    {
+        LclSsaVarDsc* const d = dsc->lvPerSsaData.GetSsaDefByIndex(i);
+        if (dsc->lvPerSsaData.GetSsaNum(d) == exceptSsaNum)
+        {
+            continue;
+        }
+
+        BasicBlock* defBlock = d->GetBlock();
+        if (defBlock == nullptr)
+        {
+            defBlock = fgFirstBB;
+        }
+
+        if (ehBlockInNest(defBlock, root))
+        {
+            if (!vnMatches(d))
+            {
+                return false;
+            }
+            continue;
+        }
+
+        if (!m_domTree->Dominates(defBlock, rootTryBeg))
+        {
+            continue;
+        }
+
+        if ((reachBlock == nullptr) || m_domTree->Dominates(reachBlock, defBlock))
+        {
+            reachBlock = defBlock;
+        }
+    }
+
+    if (reachBlock == nullptr)
+    {
+        return false;
+    }
+
+    // The last def in reachBlock is the entering name. Statement order within the
+    // block is not tracked here, so require every def in it to match.
+    for (unsigned i = 0; i < dsc->lvPerSsaData.GetCount(); i++)
+    {
+        LclSsaVarDsc* const d = dsc->lvPerSsaData.GetSsaDefByIndex(i);
+        if (dsc->lvPerSsaData.GetSsaNum(d) == exceptSsaNum)
+        {
+            continue;
+        }
+
+        BasicBlock* defBlock = d->GetBlock();
+        if (defBlock == nullptr)
+        {
+            defBlock = fgFirstBB;
+        }
+
+        if ((defBlock == reachBlock) && !vnMatches(d))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 void Compiler::fgValueNumberPhiDef(GenTreeLclVar* newSsaDef, BasicBlock* blk, bool isUpdate)
 {
     ArrayStack<unsigned> phiArgSsaNums(getAllocator(CMK_ValueNumber));
@@ -12574,16 +12672,21 @@ void Compiler::fgValueNumberPhiDef(GenTreeLclVar* newSsaDef, BasicBlock* blk, bo
     if (bbIsFiatFinallyMerge(blk))
     {
         // The phi carries only the callfinally edge args here. Their fold extends to
-        // the implicit exceptional input only when nothing in the EH nest or in the
-        // edge predecessors redefines the variable, since then every observable state
-        // is the single name flowing into the nest. Never materialize a phi def, its
-        // arg list does not enumerate the exceptional states.
+        // the implicit exceptional input when nothing reachable can produce another
+        // value, either by absence of defs or because every producer carries the
+        // fold's value number. Never materialize a phi def, its arg list does not
+        // enumerate the exceptional states.
         unsigned const varIndex = lvaGetDesc(newSsaDef)->lvVarIndex;
-        bool           accept   = sameVNP.BothDefined() && !ehNestHasDef(blk, varIndex);
+        bool           accept   = sameVNP.BothDefined();
 
         for (GenTreePhi::Use& use : phiNode->Uses())
         {
             accept &= !VarSetOps::IsMember(this, use.GetNode()->AsPhiArg()->gtPredBB->bbVarDef, varIndex);
+        }
+
+        if (accept && ehNestHasDef(blk, varIndex))
+        {
+            accept = (JitConfig.JitHandlerEntryDefs() >= 4) && fiatFinallyValueClosure(blk, newSsaDef, sameVNP);
         }
 
         if (accept)
