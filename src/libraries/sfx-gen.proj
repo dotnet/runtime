@@ -10,8 +10,7 @@
   <Import Project="NetCoreAppLibraryProjectReferences.props" />
 
   <ItemGroup>
-    <ProjectReference Include="@(NetCoreAppLibraryGeneratorProject)"
-                      SetTargetFramework="TargetFramework=netstandard2.0" />
+    <ProjectReference Include="@(NetCoreAppLibraryGeneratorProject)" />
   </ItemGroup>
 
 </Project>
