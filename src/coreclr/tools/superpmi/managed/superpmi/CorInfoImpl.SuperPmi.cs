@@ -789,6 +789,11 @@ internal sealed unsafe partial class CorInfoImpl
         freeArray(vars);
     }
 
+    private void reportWasmBranchHint(uint functionOrdinal, uint codeOffset, bool isLikelyTaken)
+    {
+        AddCall("reportWasmBranchHint");
+    }
+
     private void reportMetadata(byte* key, void* value, nuint length)
     {
         AddCall("reportMetadata");

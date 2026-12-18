@@ -697,6 +697,10 @@ internal sealed unsafe partial class CorInfoImpl
     {
     }
 
+    private void reportWasmBranchHint(uint functionOrdinal, uint codeOffset, bool isLikelyTaken)
+    {
+    }
+
     private void getArgNext(CORINFO_ARG_LIST_STRUCT_* args, CORINFO_ARG_LIST_STRUCT_* temp)
     {
         mc.recGetArgNext(args, temp);

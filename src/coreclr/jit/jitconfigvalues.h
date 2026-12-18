@@ -926,6 +926,8 @@ CONFIG_INTEGER(JitDispIns, "JitDispIns", 0)
 CONFIG_STRING(JitR2RUnsupportedRange, "JitR2RUnsupportedRange")
 // Enable processing methods with funclets. Set to 0 to bail to R2R unsupported before codegen.
 RELEASE_CONFIG_INTEGER(JitWasmFunclets, "JitWasmFunclets", 1)
+// Report Wasm branch hints for ReadyToRun code, emitted as a metadata.code.branch_hint custom section.
+RELEASE_CONFIG_INTEGER(JitWasmBranchHints, "JitWasmBranchHints", 0)
 // Method filter for WASM performance instrumentation profiler. Uses standard MethodSet pattern format.
 // Same key as the interpreter's InterpConfig.WasmPerformanceInstrumentation so both engines share it.
 RELEASE_CONFIG_METHODSET(WasmPerformanceInstrumentation, "WasmPerformanceInstrumentation")

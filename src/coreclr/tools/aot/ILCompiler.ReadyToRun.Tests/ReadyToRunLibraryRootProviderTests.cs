@@ -489,6 +489,7 @@ public class ReadyToRunLibraryRootProviderTests
     public void DeferredWasmIndirectCallsRemapFramesAndDebugInfo(bool tailCall, int localCount, WasmValueType localType)
     {
         const byte DropOpcode = 0x1A;
+        const byte BrIfOpcode = 0x0D;
         ReadyToRunCompilerContext context = CreateContext(targetArchitecture: TargetArchitecture.Wasm32);
         MethodDesc method = context.GetWellKnownType(WellKnownType.Int32).GetMethod("GetHashCode"u8, null);
         MethodWithGCInfo target = new(method);
@@ -520,6 +521,7 @@ public class ReadyToRunLibraryRootProviderTests
         NativeVarInfo[] variables = new NativeVarInfo[1];
         List<byte> bytes = new();
         List<Relocation> relocations = new();
+        WasmBranchHint[] branchHints = new WasmBranchHint[frames.Length];
 
         for (int i = 0; i < frames.Length; i++)
         {
@@ -550,6 +552,8 @@ public class ReadyToRunLibraryRootProviderTests
             {
                 bytes.Add(DropOpcode);
             }
+            branchHints[i] = new WasmBranchHint((uint)i, (uint)(bytes.Count - start - 5), isLikelyTaken: i % 2 == 0);
+            bytes.AddRange([BrIfOpcode, 0]);
             bytes.Add((byte)WasmExprKind.End);
             byte[] size = new byte[5];
             DwarfHelper.WritePaddedULEB128(size, (ulong)(bytes.Count - start - size.Length));
@@ -563,6 +567,7 @@ public class ReadyToRunLibraryRootProviderTests
         caller.SetCode(new ObjectNode.ObjectData(bytes.ToArray(), relocations.ToArray(), 1, [caller]));
         caller.InitializeFrameInfos(frames);
         caller.InitializeFuncletKinds(funcletKinds);
+        caller.InitializeWasmBranchHints(branchHints);
         new DeferredWasmCallRewriter(compilation).Rewrite(caller, locations, variables);
 
         ObjectNode.ObjectData rewritten = caller.GetData(factory, relocsOnly: false);
@@ -626,9 +631,14 @@ public class ReadyToRunLibraryRootProviderTests
             {
                 Assert.Equal(DropOpcode, rewritten.Data[position++]);
             }
+            Assert.Equal(new WasmBranchHint((uint)i, (uint)(position - frame.StartOffset - 5), isLikelyTaken: i % 2 == 0),
+                caller.WasmBranchHints[i]);
+            Assert.Equal(BrIfOpcode, rewritten.Data[position++]);
+            AssertImmediate(0);
             AssertInstruction(WasmExprKind.End);
             Assert.Equal(frame.EndOffset, position);
         }
+        Assert.Equal(frames.Length, caller.WasmBranchHints.Count);
         Assert.Equal(rewritten.Data.Length, position);
         Assert.Equal(frames.Length * 4, rewritten.Relocs.Length);
         for (int i = 0; i < rewritten.Relocs.Length; i++)

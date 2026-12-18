@@ -1372,6 +1372,14 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
 }
 
 //------------------------------------------------------------------------
+// CanEmitWasmBranchHints: check whether ReadyToRun output may carry branch hints
+//
+static bool CanEmitWasmBranchHints(Compiler* compiler)
+{
+    return !compiler->IsNativeAot() && (JitConfig.JitWasmBranchHints() != 0);
+}
+
+//------------------------------------------------------------------------
 // genCodeForJTrue: emit Wasm br_if
 //
 // Arguments:
@@ -1379,6 +1387,9 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
 //
 void CodeGen::genCodeForJTrue(GenTreeOp* jtrue)
 {
+    static constexpr weight_t LikelyTrueThreshold  = 0.8;
+    static constexpr weight_t LikelyFalseThreshold = 0.2;
+
     BasicBlock* const block = m_compiler->compCurBB;
     assert(block->KindIs(BBJ_COND));
 
@@ -1390,6 +1401,23 @@ void CodeGen::genCodeForJTrue(GenTreeOp* jtrue)
     // We don't expect degenerate BBJ_COND
     //
     assert(trueTarget != falseTarget);
+
+    // Hint from profile likelihoods, whether measured or synthesized. Without profile weights
+    // the likelihoods are not worth hinting. For `if`, the true edge enters the then part, so the
+    // same likelihood describes its condition.
+    WasmBranchHint branchHint = WasmBranchHint::None;
+    if (CanEmitWasmBranchHints(m_compiler) && m_compiler->fgPgoHaveWeights)
+    {
+        weight_t const trueLikelihood = block->GetTrueEdge()->getLikelihood();
+        if (trueLikelihood >= LikelyTrueThreshold)
+        {
+            branchHint = WasmBranchHint::LikelyTrue;
+        }
+        else if (trueLikelihood <= LikelyFalseThreshold)
+        {
+            branchHint = WasmBranchHint::LikelyFalse;
+        }
+    }
 
     // Open an `if` instead of branching. The true target is the start of the
     // then part, and the false target is the else part or the `if` end.
@@ -1404,7 +1432,7 @@ void CodeGen::genCodeForJTrue(GenTreeOp* jtrue)
         assert(getBlockIndex(falseTarget) == (ifInterval->IsIfElse() ? ifInterval->ElseIndex() : ifInterval->End()));
         assert(wasmExtraControlFlowDepth == 0);
 
-        GetEmitter()->emitIns_BlockTy(INS_if);
+        GetEmitter()->emitIns_BlockTy(INS_if, WasmValueType::Invalid, branchHint);
         wasmControlFlowStack->Push(ifInterval);
 
         BasicBlock* const endBlock = m_compiler->fgIndexToBlockMap[ifInterval->End()];
@@ -1422,7 +1450,7 @@ void CodeGen::genCodeForJTrue(GenTreeOp* jtrue)
 
     // br_if for true target
     //
-    inst_JMP(EJ_jmpif, trueTarget);
+    inst_JMP(EJ_jmpif, trueTarget, branchHint);
 
     // br for false target, if not fallthrough
     //
@@ -2645,7 +2673,10 @@ void CodeGen::genJumpToThrowHlpBlk(SpecialCodeKind codeKind, bool unconditional)
         Compiler::AddCodeDsc* const add = m_compiler->fgGetExcptnTarget(codeKind, m_compiler->compCurBB);
         assert(add != nullptr);
         assert(add->acdUsed);
-        inst_JMP(unconditional ? EJ_jmp : EJ_jmpif, add->acdDstBlk);
+        // Throw helper blocks are cold by construction, so the branch to them is unlikely without a profile.
+        WasmBranchHint const branchHint =
+            (!unconditional && CanEmitWasmBranchHints(m_compiler)) ? WasmBranchHint::LikelyFalse : WasmBranchHint::None;
+        inst_JMP(unconditional ? EJ_jmp : EJ_jmpif, add->acdDstBlk, branchHint);
     }
     else
     {
@@ -4603,11 +4634,11 @@ void CodeGen::genEmitEndBlock()
 //   jmp      - kind of jump to emit
 //   tgtBlock - target of the jump
 //
-void CodeGen::inst_JMP(emitJumpKind jmp, BasicBlock* tgtBlock)
+void CodeGen::inst_JMP(emitJumpKind jmp, BasicBlock* tgtBlock, WasmBranchHint branchHint)
 {
     instruction    instr = emitter::emitJumpKindToIns(jmp);
     unsigned const depth = findTargetDepth(tgtBlock) + wasmExtraControlFlowDepth;
-    GetEmitter()->emitIns_J(instr, EA_4BYTE, depth, tgtBlock);
+    GetEmitter()->emitIns_J(instr, EA_4BYTE, depth, tgtBlock, branchHint);
 }
 
 #if defined(DEBUG)

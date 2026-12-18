@@ -1107,6 +1107,13 @@
             [&](CorInfoExceptionClass** ppException) { _recorder->getWasmWellKnownGlobals(_thisHandle, ppException, pWellKnownGlobalsOut); });
     }
 
+    void reportWasmBranchHint(uint32_t functionOrdinal, uint32_t codeOffset, bool isLikelyTaken) override
+    {
+        CallThenRecord("reportWasmBranchHint",
+            [&]() { _original->reportWasmBranchHint(functionOrdinal, codeOffset, isLikelyTaken); },
+            [&](CorInfoExceptionClass** ppException) { _recorder->reportWasmBranchHint(_thisHandle, ppException, functionOrdinal, codeOffset, isLikelyTaken); });
+    }
+
     uint32_t getThreadTLSIndex(void** ppIndirection) override
     {
         uint32_t result{};

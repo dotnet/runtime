@@ -46,7 +46,7 @@ namespace ILCompiler;
 // final dependency publication; see #PrecodeFixupMinimization.
 internal sealed class DeferredWasmCallRewriter(ReadyToRunCodegenCompilation compilation)
 {
-    private const int BodySizePrefixLength = 5;
+    internal const int BodySizePrefixLength = 5;
     private const int RelocInstructionLength = 6;
     private const int DeferredCallLength = 2 * RelocInstructionLength;
     private readonly HashSet<ISymbolNode> _fixups = new();

@@ -54,6 +54,8 @@ namespace ILCompiler.ObjectWriter
             WasmObjectNodeSection.ExportSection.Name,
             WasmObjectNodeSection.ElementSection.Name,
             WasmObjectNodeSection.DataCountSection.Name,
+            // Code metadata must precede the code section: https://webassembly.github.io/branch-hinting/metadata/code/binary.html
+            WasmObjectNodeSection.BranchHintSection.Name,
             ObjectNodeSection.WasmCodeSection.Name,
             WasmObjectNodeSection.DataSection.Name,
         ];
@@ -83,7 +85,7 @@ namespace ILCompiler.ObjectWriter
         /// </summary>
         private protected int MethodCount => _tableSlotFunctions.Count;
 
-        private int ActualFunctionCount => _wasmSymbolManager.GetDefinitionCount(WasmIndexSpace.Function);
+        private protected int ActualFunctionCount => _wasmSymbolManager.GetDefinitionCount(WasmIndexSpace.Function);
 
         private protected virtual bool ShouldDeduplicateFunctionBodies => false;
         private protected abstract string WasmProducerName { get; }
@@ -693,5 +695,6 @@ namespace ILCompiler.ObjectWriter
         public static readonly ObjectNodeSection TableSection = new("wasm.table", SectionType.ReadOnly, needsAlign: false);
         public static readonly ObjectNodeSection ImportSection = new("wasm.import", SectionType.ReadOnly, needsAlign: false);
         public static readonly ObjectNodeSection GlobalSection = new("wasm.global", SectionType.ReadOnly, needsAlign: false);
+        public static readonly ObjectNodeSection BranchHintSection = new("metadata.code.branch_hint", SectionType.Debug, needsAlign: false);
     }
 }
