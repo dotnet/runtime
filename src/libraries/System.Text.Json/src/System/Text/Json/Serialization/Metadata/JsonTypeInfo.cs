@@ -11,9 +11,6 @@ using System.IO.Pipelines;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
-#if NET12_0_OR_GREATER
-using System.Runtime.InteropServices;
-#endif
 using System.Text.Json.Reflection;
 using System.Text.Json.Serialization.Converters;
 using System.Threading;
@@ -605,48 +602,6 @@ namespace System.Text.Json.Serialization.Metadata
         // Add method delegate for non-generic Stack and Queue; and types that derive from them.
         internal object? AddMethodDelegate { get; set; }
 
-#if NET12_0_OR_GREATER
-        internal volatile bool _isDeserializationConfigured;
-
-        internal void SetCreateObjectForDeserializationIfUnset(Func<object> createObject)
-        {
-            if (!IsReadOnly || !IsCustomized)
-            {
-                _createObject ??= createObject;
-                CreateObjectForExtensionDataProperty ??= createObject;
-            }
-        }
-
-        internal void EnsureDeserializationConfiguredForRead()
-        {
-            if (_isDeserializationConfigured || OriginatingResolver is null)
-            {
-                return;
-            }
-
-            IReadOnlyDictionary<Type, DeserializationHook> hookMap = GetDeserializationHookMap();
-            for (Type? resolverType = OriginatingResolver.GetType();
-                resolverType is not null && resolverType != typeof(object);
-                resolverType = resolverType.BaseType)
-            {
-                if (hookMap.TryGetValue(resolverType, out DeserializationHook hook) && hook.Invoke != null)
-                {
-                    unsafe
-                    {
-                        hook.Invoke(this);
-                    }
-                    return;
-                }
-            }
-
-            _isDeserializationConfigured = true;
-
-            [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
-                Justification = "TypeMapping.GetOrCreateProxyTypeMapping is handled by the trimmer and AOT compiler as an intrinsic.")]
-            static IReadOnlyDictionary<Type, DeserializationHook> GetDeserializationHookMap() =>
-                TypeMapping.GetOrCreateProxyTypeMapping<ReflectionDeserializationHookMap, DeserializationHook>();
-        }
-#endif
 
         internal JsonPropertyInfo? ExtensionDataProperty { get; private set; }
 

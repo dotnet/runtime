@@ -16,7 +16,7 @@ namespace System.Text.Json.Serialization.Metadata
     // MemberAccessor helpers.
     internal delegate bool UnionTryGetValueAccessor<TUnion>(TUnion union, out Type? caseType, out object? value);
 
-    internal abstract class MemberAccessor
+    internal abstract partial class MemberAccessor
     {
         private static MemberAccessor? s_instance;
 
@@ -54,14 +54,6 @@ namespace System.Text.Json.Serialization.Metadata
         public abstract JsonTypeInfo.ParameterizedConstructorDelegate<T, TArg0, TArg1, TArg2, TArg3>? CreateParameterizedConstructor<T, TArg0, TArg1, TArg2, TArg3>(ConstructorInfo constructor);
 
         public abstract Func<object?, T> CreateSingleParameterConstructor<T>(ConstructorInfo constructor);
-
-#if !NET12_0_OR_GREATER
-        public abstract Action<TCollection, object?> CreateAddMethodDelegate<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] TCollection>();
-
-        public abstract Func<IEnumerable<TElement>, TCollection> CreateImmutableEnumerableCreateRangeDelegate<TCollection, TElement>();
-
-        public abstract Func<IEnumerable<KeyValuePair<TKey, TValue>>, TCollection> CreateImmutableDictionaryCreateRangeDelegate<TCollection, TKey, TValue>();
-#endif
 
         public abstract Func<object, TProperty> CreatePropertyGetter<TProperty>(PropertyInfo propertyInfo);
 

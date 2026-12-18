@@ -74,19 +74,6 @@ namespace System.Text.Json.Serialization.Metadata
             return typeInfo;
         }
 
-        [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
-        [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
-        private static JsonTypeInfo CreateJsonTypeInfo(Type type, JsonSerializerOptions options)
-        {
-#if NET12_0_OR_GREATER
-            JsonConverter converter = GetConverterForType(type, options, resolveJsonConverterAttribute: true, out delegate*<JsonTypeInfo, JsonSerializerOptions, void> configureDeserialization);
-            return CreateTypeInfoCore(type, converter, options, configureDeserialization);
-#else
-            JsonConverter converter = GetConverterForType(type, options);
-            return CreateTypeInfoCore(type, converter, options);
-#endif
-        }
-
         /// <summary>
         /// Gets a list of user-defined callbacks that can be used to modify the initial contract.
         /// </summary>

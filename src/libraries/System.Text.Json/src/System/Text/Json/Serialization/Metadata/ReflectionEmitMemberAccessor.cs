@@ -12,7 +12,7 @@ namespace System.Text.Json.Serialization.Metadata
 {
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     [RequiresUnreferencedCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
-    internal sealed class ReflectionEmitMemberAccessor : MemberAccessor
+    internal sealed partial class ReflectionEmitMemberAccessor : MemberAccessor
     {
         public ReflectionEmitMemberAccessor()
         {
@@ -331,82 +331,6 @@ namespace System.Text.Json.Serialization.Metadata
 
             return dynamicMethod;
         }
-
-#if !NET12_0_OR_GREATER
-        public override Action<TCollection, object?> CreateAddMethodDelegate<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] TCollection>() =>
-            CreateDelegate<Action<TCollection, object?>>(CreateAddMethodDelegate(typeof(TCollection)));
-
-        private static DynamicMethod CreateAddMethodDelegate(
-            [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] Type collectionType)
-        {
-            // We verified this won't be null when we created the converter that calls this method.
-            MethodInfo realMethod = (collectionType.GetMethod("Push") ?? collectionType.GetMethod("Enqueue"))!;
-
-            var dynamicMethod = new DynamicMethod(
-                realMethod.Name,
-                typeof(void),
-                new[] { collectionType, typeof(object) },
-                typeof(ReflectionEmitMemberAccessor).Module,
-                skipVisibility: true);
-
-            ILGenerator generator = dynamicMethod.GetILGenerator();
-
-            generator.Emit(OpCodes.Ldarg_0);
-            generator.Emit(OpCodes.Ldarg_1);
-            generator.Emit(OpCodes.Callvirt, realMethod);
-            generator.Emit(OpCodes.Ret);
-
-            return dynamicMethod;
-        }
-
-        public override Func<IEnumerable<TElement>, TCollection> CreateImmutableEnumerableCreateRangeDelegate<TCollection, TElement>() =>
-            CreateDelegate<Func<IEnumerable<TElement>, TCollection>>(
-                CreateImmutableEnumerableCreateRangeDelegate(typeof(TCollection), typeof(TElement), typeof(IEnumerable<TElement>)));
-
-        private static DynamicMethod CreateImmutableEnumerableCreateRangeDelegate(Type collectionType, Type elementType, Type enumerableType)
-        {
-            MethodInfo realMethod = collectionType.GetImmutableEnumerableCreateRangeMethod(elementType);
-
-            var dynamicMethod = new DynamicMethod(
-                realMethod.Name,
-                collectionType,
-                new[] { enumerableType },
-                typeof(ReflectionEmitMemberAccessor).Module,
-                skipVisibility: true);
-
-            ILGenerator generator = dynamicMethod.GetILGenerator();
-
-            generator.Emit(OpCodes.Ldarg_0);
-            generator.Emit(OpCodes.Call, realMethod);
-            generator.Emit(OpCodes.Ret);
-
-            return dynamicMethod;
-        }
-
-        public override Func<IEnumerable<KeyValuePair<TKey, TValue>>, TCollection> CreateImmutableDictionaryCreateRangeDelegate<TCollection, TKey, TValue>() =>
-            CreateDelegate<Func<IEnumerable<KeyValuePair<TKey, TValue>>, TCollection>>(
-                CreateImmutableDictionaryCreateRangeDelegate(typeof(TCollection), typeof(TKey), typeof(TValue), typeof(IEnumerable<KeyValuePair<TKey, TValue>>)));
-
-        private static DynamicMethod CreateImmutableDictionaryCreateRangeDelegate(Type collectionType, Type keyType, Type valueType, Type enumerableType)
-        {
-            MethodInfo realMethod = collectionType.GetImmutableDictionaryCreateRangeMethod(keyType, valueType);
-
-            var dynamicMethod = new DynamicMethod(
-                realMethod.Name,
-                collectionType,
-                new[] { enumerableType },
-                typeof(ReflectionEmitMemberAccessor).Module,
-                skipVisibility: true);
-
-            ILGenerator generator = dynamicMethod.GetILGenerator();
-
-            generator.Emit(OpCodes.Ldarg_0);
-            generator.Emit(OpCodes.Call, realMethod);
-            generator.Emit(OpCodes.Ret);
-
-            return dynamicMethod;
-        }
-#endif
 
         public override Func<object, TProperty> CreatePropertyGetter<TProperty>(PropertyInfo propertyInfo) =>
             CreateDelegate<Func<object, TProperty>>(CreatePropertyGetter(propertyInfo, typeof(TProperty)));

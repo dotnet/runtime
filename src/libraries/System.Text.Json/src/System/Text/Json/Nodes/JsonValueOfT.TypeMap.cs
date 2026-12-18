@@ -8,6 +8,11 @@ using System.Runtime.InteropServices;
 
 namespace System.Text.Json.Nodes;
 
+internal abstract partial class JsonValue<TValue>
+{
+    private static JsonValueKind? DetermineValueKindCore(Type type) => JsonValueKindTypeMap.TryGetValueKind(type);
+}
+
 internal sealed class JsonValueKindTypeMap
 {
     [TypeMapAssociation(typeof(bool))]

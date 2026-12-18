@@ -56,11 +56,11 @@ namespace System.Text.Json
         [RequiresDynamicCode(SerializationRequiresDynamicCodeMessage)]
         private static JsonTypeInfo GetTypeInfoForDeserialization(JsonSerializerOptions? options, Type inputType)
         {
-#if NET12_0_OR_GREATER
-            DefaultJsonTypeInfoResolver.EnableDeserialization();
-#endif
+            OnDeserializationRequested();
             return GetTypeInfo(options, inputType);
         }
+
+        static partial void OnDeserializationRequested();
 
         [RequiresUnreferencedCode(SerializationUnreferencedCodeMessage)]
         [RequiresDynamicCode(SerializationRequiresDynamicCodeMessage)]

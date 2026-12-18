@@ -23,13 +23,6 @@ namespace System.Text.Json.Serialization.Metadata
 
         public override void Clear() => _cache.Clear();
 
-#if !NET12_0_OR_GREATER
-        public override Action<TCollection, object?> CreateAddMethodDelegate<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] TCollection>() =>
-            _cache.GetOrAdd(
-                key: (nameof(CreateAddMethodDelegate), typeof(TCollection), null),
-                _ => _sourceAccessor.CreateAddMethodDelegate<TCollection>());
-#endif
-
         public override Func<object>? CreateParameterlessConstructor(Type type, ConstructorInfo? ctorInfo) =>
             _cache.GetOrAdd(
                 key: (nameof(CreateParameterlessConstructor), type, ctorInfo),
@@ -44,18 +37,6 @@ namespace System.Text.Json.Serialization.Metadata
             _cache.GetOrAdd(
                 key: (nameof(CreateFieldSetter), typeof(TProperty), fieldInfo),
                 valueFactory: key => _sourceAccessor.CreateFieldSetter<TProperty>((FieldInfo)key.member!));
-
-#if !NET12_0_OR_GREATER
-        public override Func<IEnumerable<KeyValuePair<TKey, TValue>>, TCollection> CreateImmutableDictionaryCreateRangeDelegate<TCollection, TKey, TValue>() =>
-            _cache.GetOrAdd(
-                key: (nameof(CreateImmutableDictionaryCreateRangeDelegate), typeof((TCollection, TKey, TValue)), null),
-                valueFactory: _ => _sourceAccessor.CreateImmutableDictionaryCreateRangeDelegate<TCollection, TKey, TValue>());
-
-        public override Func<IEnumerable<TElement>, TCollection> CreateImmutableEnumerableCreateRangeDelegate<TCollection, TElement>() =>
-            _cache.GetOrAdd(
-                key: (nameof(CreateImmutableEnumerableCreateRangeDelegate), typeof((TCollection, TElement)), null),
-                valueFactory: _ => _sourceAccessor.CreateImmutableEnumerableCreateRangeDelegate<TCollection, TElement>());
-#endif
 
         public override Func<object?[], T> CreateParameterizedConstructor<T>(ConstructorInfo constructor) =>
             _cache.GetOrAdd(

@@ -13,7 +13,7 @@ namespace System.Text.Json.Serialization.Metadata
     /// Provides JSON serialization-related metadata about a property or field defined in an object.
     /// </summary>
     [DebuggerDisplay("{DebuggerDisplay,nq}")]
-    public abstract class JsonPropertyInfo
+    public abstract partial class JsonPropertyInfo
     {
         internal static readonly JsonPropertyInfo s_missingProperty = GetPropertyPlaceholder();
 
@@ -699,36 +699,7 @@ namespace System.Text.Json.Serialization.Metadata
 
             potentialNumberType = Nullable.GetUnderlyingType(potentialNumberType) ?? potentialNumberType;
 
-#if NET12_0_OR_GREATER
-            return potentialNumberType == typeof(object) ||
-                Nodes.JsonValueKindTypeMap.TryGetValueKind(potentialNumberType) == JsonValueKind.Number;
-#else
-            return potentialNumberType == typeof(byte) ||
-                potentialNumberType == typeof(decimal) ||
-                potentialNumberType == typeof(double) ||
-                potentialNumberType == typeof(short) ||
-                potentialNumberType == typeof(int) ||
-                potentialNumberType == typeof(long) ||
-                potentialNumberType == typeof(sbyte) ||
-                potentialNumberType == typeof(float) ||
-                potentialNumberType == typeof(ushort) ||
-                potentialNumberType == typeof(uint) ||
-                potentialNumberType == typeof(ulong) ||
-#if NET
-                potentialNumberType == typeof(Half) ||
-#endif
-#if NET
-                potentialNumberType == typeof(Int128) ||
-                potentialNumberType == typeof(UInt128) ||
-#endif
-#if NET11_0_OR_GREATER
-                potentialNumberType == typeof(System.Numerics.BFloat16) ||
-                potentialNumberType == typeof(System.Numerics.Decimal32) ||
-                potentialNumberType == typeof(System.Numerics.Decimal64) ||
-                potentialNumberType == typeof(System.Numerics.Decimal128) ||
-#endif
-                potentialNumberType == typeof(object);
-#endif
+            return IsKnownNumberType(potentialNumberType);
         }
 
         /// <summary>

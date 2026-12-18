@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Text.Json.Reflection;
 using System.Text.Json.Serialization.Converters;
 
 namespace System.Text.Json.Serialization.Metadata;
@@ -12,6 +13,45 @@ public partial class DefaultJsonTypeInfoResolver
 {
     private static Dictionary<Type, JsonConverter>? s_defaultSimpleConverters;
     private static JsonConverterFactory[]? s_defaultFactoryConverters;
+
+    [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
+    [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
+    private static JsonTypeInfo CreateJsonTypeInfo(Type type, JsonSerializerOptions options)
+    {
+        JsonConverter converter = GetConverterForType(type, options);
+        return CreateTypeInfoCore(type, converter, options);
+    }
+
+    [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
+    [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
+    internal static JsonConverter GetConverterForType(Type typeToConvert, JsonSerializerOptions options, bool resolveJsonConverterAttribute = true)
+    {
+        // Priority 1: Attempt to get custom converter from the Converters list.
+        JsonConverter? converter = options.GetConverterFromList(typeToConvert);
+
+        // Priority 2: Attempt to get converter from [JsonConverter] on the type being converted.
+        if (resolveJsonConverterAttribute && converter is null)
+        {
+            JsonConverterAttribute? converterAttribute = typeToConvert.GetUniqueCustomAttribute<JsonConverterAttribute>(inherit: false);
+            if (converterAttribute is not null)
+            {
+                converter = GetConverterFromAttribute(converterAttribute, typeToConvert: typeToConvert, memberInfo: null, options);
+            }
+        }
+
+        // Priority 3: Query the built-in converters.
+        converter ??= GetBuiltInConverter(typeToConvert);
+
+        // Expand if factory converter & validate.
+        converter = options.ExpandConverterFactory(converter, typeToConvert);
+        if (!converter.Type!.IsInSubtypeRelationshipWith(typeToConvert))
+        {
+            ThrowHelper.ThrowInvalidOperationException_SerializationConverterNotCompatible(converter.GetType(), typeToConvert);
+        }
+
+        JsonSerializerOptions.CheckConverterNullabilityIsSameAsPropertyType(converter, typeToConvert);
+        return converter;
+    }
 
     [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]

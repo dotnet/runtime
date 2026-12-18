@@ -15,12 +15,12 @@ namespace System.Text.Json.Serialization.Metadata
         // This section provides helper methods guiding root-level deserialization
         // of values corresponding according to the current JsonTypeInfo configuration.
 
+        partial void OnDeserialize();
+
         internal T? Deserialize(ref Utf8JsonReader reader, ref ReadStack state)
         {
             Debug.Assert(IsConfigured);
-#if NET12_0_OR_GREATER
-            EnsureDeserializationConfiguredForRead();
-#endif
+            OnDeserialize();
             bool success = EffectiveConverter.ReadCore(ref reader, out T? result, Options, ref state);
             Debug.Assert(success, "Should only return false for async deserialization");
             return result;
@@ -140,9 +140,7 @@ namespace System.Text.Json.Serialization.Metadata
             out T? value)
             where TReadBufferState : struct, IReadBufferState<TReadBufferState, TStream>
         {
-#if NET12_0_OR_GREATER
-            EnsureDeserializationConfiguredForRead();
-#endif
+            OnDeserialize();
             Utf8JsonReader reader = bufferState.GetReader(jsonReaderState);
 
             try

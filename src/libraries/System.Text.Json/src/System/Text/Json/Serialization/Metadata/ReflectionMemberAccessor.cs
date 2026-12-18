@@ -11,7 +11,7 @@ namespace System.Text.Json.Serialization.Metadata
 {
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
     [RequiresUnreferencedCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
-    internal sealed class ReflectionMemberAccessor : MemberAccessor
+    internal sealed partial class ReflectionMemberAccessor : MemberAccessor
     {
         public ReflectionMemberAccessor()
         {
@@ -184,37 +184,6 @@ namespace System.Text.Json.Serialization.Metadata
             return value => (T)constructor.InvokeNoWrapExceptions(new object?[] { value });
 #endif
         }
-
-#if !NET12_0_OR_GREATER
-        public override Action<TCollection, object?> CreateAddMethodDelegate<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] TCollection>()
-        {
-            Type collectionType = typeof(TCollection);
-            Type elementType = typeof(object);
-
-            // We verified this won't be null when we created the converter for the collection type.
-            MethodInfo addMethod = (collectionType.GetMethod("Push") ?? collectionType.GetMethod("Enqueue"))!;
-#if NET
-            MethodInvoker invoker = MethodInvoker.Create(addMethod);
-            return (collection, element) => invoker.Invoke(collection, element);
-#else
-            return (collection, element) => addMethod.InvokeNoWrapExceptions(collection, new object[] { element });
-#endif
-        }
-
-        public override Func<IEnumerable<TElement>, TCollection> CreateImmutableEnumerableCreateRangeDelegate<TCollection, TElement>()
-        {
-            MethodInfo createRange = typeof(TCollection).GetImmutableEnumerableCreateRangeMethod(typeof(TElement));
-            return (Func<IEnumerable<TElement>, TCollection>)createRange.CreateDelegate(
-                typeof(Func<IEnumerable<TElement>, TCollection>));
-        }
-
-        public override Func<IEnumerable<KeyValuePair<TKey, TValue>>, TCollection> CreateImmutableDictionaryCreateRangeDelegate<TCollection, TKey, TValue>()
-        {
-            MethodInfo createRange = typeof(TCollection).GetImmutableDictionaryCreateRangeMethod(typeof(TKey), typeof(TValue));
-            return (Func<IEnumerable<KeyValuePair<TKey, TValue>>, TCollection>)createRange.CreateDelegate(
-                typeof(Func<IEnumerable<KeyValuePair<TKey, TValue>>, TCollection>));
-        }
-#endif
 
         public override Func<object, TProperty> CreatePropertyGetter<TProperty>(PropertyInfo propertyInfo)
         {

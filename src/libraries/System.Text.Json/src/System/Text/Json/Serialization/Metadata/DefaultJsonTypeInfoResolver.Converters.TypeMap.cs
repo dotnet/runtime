@@ -13,6 +13,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using System.Text.Json.Nodes;
+using System.Text.Json.Reflection;
 using System.Text.Json.Serialization.Converters;
 using System.Threading;
 
@@ -111,6 +112,71 @@ public partial class DefaultJsonTypeInfoResolver
     private static delegate*<Type, out JsonConverter?, bool> s_tryGetDefaultSimpleConverter;
     private static delegate*<Type, JsonSerializerOptions, out delegate*<JsonTypeInfo, JsonSerializerOptions, void>, JsonConverter?> s_deserializationLookup;
     private static ObjectConverterFactory? s_defaultObjectConverterFactory;
+
+    [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
+    [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
+    private static JsonTypeInfo CreateJsonTypeInfo(Type type, JsonSerializerOptions options)
+    {
+        JsonConverter converter = GetConverterForType(type, options, resolveJsonConverterAttribute: true, out delegate*<JsonTypeInfo, JsonSerializerOptions, void> configureDeserialization);
+        JsonTypeInfo typeInfo = CreateTypeInfoCore(type, converter, options);
+
+        if (configureDeserialization != null)
+        {
+            typeInfo._isDeserializationConfigured = true;
+            unsafe
+            {
+                configureDeserialization(typeInfo, options);
+            }
+        }
+        else if (s_deserializationLookup != null)
+        {
+            typeInfo._isDeserializationConfigured = true;
+        }
+
+        return typeInfo;
+    }
+
+    [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
+    [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
+    internal static JsonConverter GetConverterForType(Type typeToConvert, JsonSerializerOptions options, bool resolveJsonConverterAttribute = true) =>
+        GetConverterForType(typeToConvert, options, resolveJsonConverterAttribute, out _);
+
+    [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
+    [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
+    private static JsonConverter GetConverterForType(
+        Type typeToConvert,
+        JsonSerializerOptions options,
+        bool resolveJsonConverterAttribute,
+        out delegate*<JsonTypeInfo, JsonSerializerOptions, void> configureDeserialization)
+    {
+        configureDeserialization = null;
+
+        // Priority 1: Attempt to get custom converter from the Converters list.
+        JsonConverter? converter = options.GetConverterFromList(typeToConvert);
+
+        // Priority 2: Attempt to get converter from [JsonConverter] on the type being converted.
+        if (resolveJsonConverterAttribute && converter is null)
+        {
+            JsonConverterAttribute? converterAttribute = typeToConvert.GetUniqueCustomAttribute<JsonConverterAttribute>(inherit: false);
+            if (converterAttribute is not null)
+            {
+                converter = GetConverterFromAttribute(converterAttribute, typeToConvert: typeToConvert, memberInfo: null, options);
+            }
+        }
+
+        // Priority 3: Query the built-in converters.
+        converter ??= GetBuiltInConverter(typeToConvert, options, out configureDeserialization);
+
+        // Expand if factory converter & validate.
+        converter = options.ExpandConverterFactory(converter, typeToConvert);
+        if (!converter.Type!.IsInSubtypeRelationshipWith(typeToConvert))
+        {
+            ThrowHelper.ThrowInvalidOperationException_SerializationConverterNotCompatible(converter.GetType(), typeToConvert);
+        }
+
+        JsonSerializerOptions.CheckConverterNullabilityIsSameAsPropertyType(converter, typeToConvert);
+        return converter;
+    }
 
     [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
     [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]

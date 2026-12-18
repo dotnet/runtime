@@ -362,18 +362,36 @@ The System.Text.Json library is built-in as part of the shared framework in .NET
 
   <ItemGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net12.0'))">
     <Compile Include="System\Text\Json\Nodes\JsonValueOfT.TypeMap.cs" />
+    <Compile Include="System\Text\Json\Serialization\Converters\Collection\ImmutableDictionaryOfTKeyTValueConverter.TypeMap.cs" />
+    <Compile Include="System\Text\Json\Serialization\Converters\Collection\ImmutableEnumerableOfTConverter.TypeMap.cs" />
+    <Compile Include="System\Text\Json\Serialization\Converters\Collection\ImmutableSortedDictionaryOfTKeyTValueConverter.TypeMap.cs" />
+    <Compile Include="System\Text\Json\Serialization\Converters\Collection\StackOrQueueConverter.TypeMap.cs" />
+    <Compile Include="System\Text\Json\Serialization\JsonConverter.TypeMap.cs" />
+    <Compile Include="System\Text\Json\Serialization\JsonSerializer.TypeMap.cs" />
     <Compile Include="System\Text\Json\Serialization\Metadata\DefaultJsonTypeInfoResolver.Converters.TypeMap.cs" />
+    <Compile Include="System\Text\Json\Serialization\Metadata\JsonPropertyInfo.TypeMap.cs" />
+    <Compile Include="System\Text\Json\Serialization\Metadata\JsonTypeInfo.TypeMap.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="!$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net12.0'))">
+    <Compile Include="System\Text\Json\Nodes\JsonValueOfT.Legacy.cs" />
     <Compile Include="System\Text\Json\Serialization\Converters\Collection\IAsyncEnumerableConverterFactory.cs" />
     <Compile Include="System\Text\Json\Serialization\Converters\Collection\IEnumerableConverterFactory.cs" />
     <Compile Include="System\Text\Json\Serialization\Converters\Collection\IEnumerableConverterFactoryHelpers.cs" />
+    <Compile Include="System\Text\Json\Serialization\Converters\Collection\ImmutableDictionaryOfTKeyTValueConverter.Legacy.cs" />
+    <Compile Include="System\Text\Json\Serialization\Converters\Collection\ImmutableEnumerableOfTConverter.Legacy.cs" />
+    <Compile Include="System\Text\Json\Serialization\Converters\Collection\ImmutableSortedDictionaryOfTKeyTValueConverter.Legacy.cs" />
     <Compile Include="System\Text\Json\Serialization\Converters\Collection\MemoryConverterFactory.cs" />
+    <Compile Include="System\Text\Json\Serialization\Converters\Collection\StackOrQueueConverter.Legacy.cs" />
     <Compile Include="System\Text\Json\Serialization\Converters\FSharp\FSharpTypeConverterFactory.cs" />
     <Compile Include="System\Text\Json\Serialization\Converters\Node\JsonNodeConverterFactory.cs" />
     <Compile Include="System\Text\Json\Serialization\Converters\Union\JsonUnionConverterFactory.cs" />
     <Compile Include="System\Text\Json\Serialization\Metadata\DefaultJsonTypeInfoResolver.Converters.Legacy.cs" />
+    <Compile Include="System\Text\Json\Serialization\Metadata\JsonPropertyInfo.Legacy.cs" />
+    <Compile Include="System\Text\Json\Serialization\Metadata\MemberAccessor.Legacy.cs" />
+    <Compile Include="System\Text\Json\Serialization\Metadata\ReflectionEmitCachingMemberAccessor.Legacy.cs" />
+    <Compile Include="System\Text\Json\Serialization\Metadata\ReflectionEmitMemberAccessor.Legacy.cs" />
+    <Compile Include="System\Text\Json\Serialization\Metadata\ReflectionMemberAccessor.Legacy.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFrameworkIdentifier)' != '.NETCoreApp'">
