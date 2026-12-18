@@ -196,6 +196,70 @@ static bool IsFiatHandlerEntry(Compiler* comp, BasicBlock* block)
     return true;
 }
 
+//------------------------------------------------------------------------
+// bbIsFiatFinallyMerge: Is this a finally entry whose phi carries only the
+// callfinally edge args, with the exceptional input implied (mode 3)?
+//
+// Arguments:
+//    block - The block to check
+//
+// Returns:
+//   True for finally entries under JitHandlerEntryDefs mode 3 or higher.
+//
+bool Compiler::bbIsFiatFinallyMerge(BasicBlock* block)
+{
+    if ((JitConfig.JitHandlerEntryDefs() < 3) || !bbIsHandlerBeg(block))
+    {
+        return false;
+    }
+
+    EHblkDsc* const dsc = ehGetBlockHndDsc(block);
+    return (dsc != nullptr) && dsc->HasFinallyHandler() && (block == dsc->ebdHndBeg);
+}
+
+//------------------------------------------------------------------------
+// ehOutermostRegionIndex: Walk a clause's enclosing regions to the root of
+// its lexical EH nest.
+//
+// Arguments:
+//    regionIndex - Any clause index within the nest
+//
+// Returns:
+//   The outermost clause index of the nest.
+//
+unsigned Compiler::ehOutermostRegionIndex(unsigned regionIndex)
+{
+    while (true)
+    {
+        bool           inTryRegion;
+        unsigned const enclosing = ehGetEnclosingRegionIndex(regionIndex, &inTryRegion);
+        if (enclosing == EHblkDsc::NO_ENCLOSING_INDEX)
+        {
+            return regionIndex;
+        }
+        regionIndex = enclosing;
+    }
+}
+
+//------------------------------------------------------------------------
+// ehNestHasDef: Is the variable defined anywhere in the EH nest containing
+// this handler entry?
+//
+// Arguments:
+//    handlerBeg - The handler entry block
+//    varIndex   - Tracked index of the variable
+//
+// Returns:
+//   True when the nest contains a def. Exceptional states observable at the
+//   handler entry can then differ from the states on the normal edges.
+//
+bool Compiler::ehNestHasDef(BasicBlock* handlerBeg, unsigned varIndex)
+{
+    assert(m_ehNestDefVars != nullptr);
+    unsigned const root = ehOutermostRegionIndex(handlerBeg->getHndIndex());
+    return VarSetOps::IsMember(this, m_ehNestDefVars[root], varIndex);
+}
+
 Statement* SsaBuilder::InsertPhi(Compiler* comp, BasicBlock* block, unsigned lclNum)
 {
     var_types type = comp->lvaGetDesc(lclNum)->TypeGet();
@@ -727,8 +791,9 @@ void SsaBuilder::AddDefToEHSuccessorPhis(BasicBlock* block, unsigned lclNum, uns
     unsigned lclIndex = m_compiler->lvaTable[lclNum].lvVarIndex;
 
     block->VisitEHSuccs(m_compiler, [=](BasicBlock* succ) {
-        // Handler entry by-fiat defs subsume the handler phis this would populate
-        if (IsFiatHandlerEntry(m_compiler, succ))
+        // Handler entry by-fiat defs subsume the handler phis this would populate,
+        // and fiat finally merges carry only their callfinally edge args
+        if (IsFiatHandlerEntry(m_compiler, succ) || m_compiler->bbIsFiatFinallyMerge(succ))
         {
             return BasicBlockVisit::Continue;
         }
@@ -795,7 +860,7 @@ void SsaBuilder::AddMemoryDefToEHSuccessorPhis(MemoryKind memoryKind, BasicBlock
     block->VisitEHSuccs(m_compiler, [=](BasicBlock* succ) {
         // By-fiat handler entries leave their memory phi arg lists unpopulated,
         // the handler entry memory state is already opaque to VN
-        if (IsFiatHandlerEntry(m_compiler, succ))
+        if (IsFiatHandlerEntry(m_compiler, succ) || m_compiler->bbIsFiatFinallyMerge(succ))
         {
             return BasicBlockVisit::Continue;
         }
@@ -980,6 +1045,14 @@ void SsaBuilder::BlockRenameVariables(BasicBlock* block)
 void SsaBuilder::AddPhiArgsToSuccessors(BasicBlock* block)
 {
     block->VisitAllSuccs(m_compiler, [this, block](BasicBlock* succ) {
+        // A fiat finally merge takes args from its callfinally edges only, not
+        // from the EH flow edges out of its protected region.
+        const bool fiatFinallyMerge = m_compiler->bbIsFiatFinallyMerge(succ);
+        if (fiatFinallyMerge && !(block->KindIs(BBJ_CALLFINALLY) && block->TargetIs(succ)))
+        {
+            return BasicBlockVisit::Continue;
+        }
+
         // Walk the statements for phi nodes.
         for (Statement* const stmt : succ->Statements())
         {
@@ -998,8 +1071,9 @@ void SsaBuilder::AddPhiArgsToSuccessors(BasicBlock* block)
             AddPhiArg(succ, stmt, phi, lclNum, ssaNum, block);
         }
 
-        // Now handle memory. By-fiat handler entries leave their arg lists unpopulated.
-        if (IsFiatHandlerEntry(m_compiler, succ))
+        // Now handle memory. By-fiat handler entries leave their arg lists unpopulated,
+        // and handler entry memory is opaque to VN so fiat finally merges skip it too.
+        if (IsFiatHandlerEntry(m_compiler, succ) || fiatFinallyMerge)
         {
             return BasicBlockVisit::Continue;
         }
@@ -1094,6 +1168,13 @@ void SsaBuilder::AddPhiArgsToNewlyEnteredHandler(BasicBlock* predEnterBlock,
                                                  BasicBlock* enterBlock,
                                                  BasicBlock* handlerStart)
 {
+    // Fiat finally merges carry only their callfinally edge args, and by-fiat
+    // handler entries have no phis at all
+    if (m_compiler->bbIsFiatFinallyMerge(handlerStart))
+    {
+        return;
+    }
+
     for (Statement* const stmt : handlerStart->Statements())
     {
         GenTree* tree = stmt->GetRootNode();
@@ -1119,7 +1200,7 @@ void SsaBuilder::AddPhiArgsToNewlyEnteredHandler(BasicBlock* predEnterBlock,
     }
 
     // Now handle memory. By-fiat handler entries leave their arg lists unpopulated.
-    if (IsFiatHandlerEntry(m_compiler, handlerStart))
+    if (IsFiatHandlerEntry(m_compiler, handlerStart) || m_compiler->bbIsFiatFinallyMerge(handlerStart))
     {
         return;
     }
@@ -1293,10 +1374,43 @@ void SsaBuilder::Build()
 
     // Any handler entry defs from a previous SSA build are stale.
     m_compiler->m_handlerEntryDefs = nullptr;
+    m_compiler->m_ehNestDefVars    = nullptr;
 
     // Compute liveness on the graph.
     m_compiler->fgSsaLiveness();
     EndPhase(PHASE_BUILD_SSA_LIVENESS);
+
+    // Collect per-EH-nest defined variables for the finally merge acceptance check.
+    if ((JitConfig.JitHandlerEntryDefs() >= 3) && (m_compiler->compHndBBtabCount > 0))
+    {
+        unsigned const count = m_compiler->compHndBBtabCount;
+        VARSET_TP*     sets  = m_compiler->getAllocator(CMK_SSA).allocate<VARSET_TP>(count);
+        for (unsigned i = 0; i < count; i++)
+        {
+            sets[i] = VarSetOps::MakeEmpty(m_compiler);
+        }
+
+        for (BasicBlock* const block : m_compiler->Blocks())
+        {
+            unsigned clause;
+            if (block->hasHndIndex())
+            {
+                clause = block->getHndIndex();
+            }
+            else if (block->hasTryIndex())
+            {
+                clause = block->getTryIndex();
+            }
+            else
+            {
+                continue;
+            }
+
+            VarSetOps::UnionD(m_compiler, sets[m_compiler->ehOutermostRegionIndex(clause)], block->bbVarDef);
+        }
+
+        m_compiler->m_ehNestDefVars = sets;
+    }
 
     m_compiler->optRemoveRedundantZeroInits();
     EndPhase(PHASE_ZERO_INITS);

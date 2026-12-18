@@ -12571,7 +12571,31 @@ void Compiler::fgValueNumberPhiDef(GenTreeLclVar* newSsaDef, BasicBlock* blk, bo
     LclSsaVarDsc* newSsaDefDsc = lvaGetDesc(newSsaDef)->GetPerSsaData(newSsaDef->GetSsaNum());
     ValueNumPair  newSsaDefVNP = newSsaDefDsc->m_vnPair;
 
-    if (sameVNP.BothDefined())
+    if (bbIsFiatFinallyMerge(blk))
+    {
+        // The phi carries only the callfinally edge args here. Their fold extends to
+        // the implicit exceptional input only when nothing in the EH nest or in the
+        // edge predecessors redefines the variable, since then every observable state
+        // is the single name flowing into the nest. Never materialize a phi def, its
+        // arg list does not enumerate the exceptional states.
+        unsigned const varIndex = lvaGetDesc(newSsaDef)->lvVarIndex;
+        bool           accept   = sameVNP.BothDefined() && !ehNestHasDef(blk, varIndex);
+
+        for (GenTreePhi::Use& use : phiNode->Uses())
+        {
+            accept &= !VarSetOps::IsMember(this, use.GetNode()->AsPhiArg()->gtPredBB->bbVarDef, varIndex);
+        }
+
+        if (accept)
+        {
+            newSsaDefVNP = sameVNP;
+        }
+        else
+        {
+            newSsaDefVNP.SetBoth(vnStore->VNForExpr(blk, newSsaDef->TypeGet()));
+        }
+    }
+    else if (sameVNP.BothDefined())
     {
         // If all the args of the phi had the same value(s, liberal and conservative), then there wasn't really
         // a reason to have the phi -- just pass on that value.
