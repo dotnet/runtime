@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Buffers.Binary;
 using System.IO;
 
 #if HOST_MODEL
@@ -28,5 +29,15 @@ internal sealed unsafe partial class MachObjectFile
             uint magic = reader.ReadUInt32();
             return Enum.IsDefined(typeof(MachMagic), magic);
         }
+    }
+
+    public static bool IsMachOImage(ReadOnlySpan<byte> image)
+    {
+        if (image.Length < 256) // Header size
+        {
+            return false;
+        }
+        uint magic = BinaryPrimitives.ReadUInt32LittleEndian(image);
+        return Enum.IsDefined(typeof(MachMagic), magic);
     }
 }

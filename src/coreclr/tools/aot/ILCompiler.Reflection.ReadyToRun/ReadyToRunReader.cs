@@ -519,7 +519,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                     ImageReader = new NativeReader(new MemoryStream(Image));
                     byte[] image = Image;
                     ImagePin = new PinningReference(image);
-                    if (MachO.MachObjectFile.IsMachOImage(Filename))
+                    if (MachO.MachObjectFile.IsMachOImage(image))
                     {
                         CompositeReader = new MachO.MachOImageReader(image);
                     }
