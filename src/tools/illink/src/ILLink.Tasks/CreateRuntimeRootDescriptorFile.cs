@@ -14,6 +14,11 @@ namespace ILLink.Tasks
 {
     public class CreateRuntimeRootILLinkDescriptorFile : Task
     {
+#pragma warning disable SYSLIB1045 // GeneratedRegexAttribute is not available for the .NET Framework target.
+        static readonly Regex metasigDefinitionRegex = new Regex(@"^\s*DEFINE_METASIG(?:_T)?\s*\(\s*(IM|SM|GM)\s*\(\s*(\w+)\s*,(.*)\)\s*\)\s*$", RegexOptions.Compiled);
+        static readonly Regex metasigTokenRegex = new Regex(@"\w+|\S", RegexOptions.Compiled);
+#pragma warning restore SYSLIB1045
+
         /// <summary>
         ///   The path to namespace.h.
         /// </summary>
@@ -331,7 +336,7 @@ namespace ILLink.Tasks
 
                 int comment = line.IndexOf("//", StringComparison.Ordinal);
                 string definition = comment < 0 ? line : line.Substring(0, comment);
-                Match match = Regex.Match(definition, @"^\s*DEFINE_METASIG(?:_T)?\s*\(\s*(IM|SM|GM)\s*\(\s*(\w+)\s*,(.*)\)\s*\)\s*$");
+                Match match = metasigDefinitionRegex.Match(definition);
                 if (!match.Success)
                     continue;
 
@@ -348,7 +353,7 @@ namespace ILLink.Tasks
 
         string FormatMetasig(string name, string body)
         {
-            string[] tokens = Regex.Matches(body, @"\w+|\S").Cast<Match>().Select(match => match.Value).ToArray();
+            string[] tokens = metasigTokenRegex.Matches(body).Cast<Match>().Select(match => match.Value).ToArray();
             int position = 0;
             var parameters = new List<string>();
             if (position < tokens.Length && tokens[position] == "_")
