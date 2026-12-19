@@ -26,9 +26,24 @@ namespace System.Collections.Immutable
             private SortedInt32KeyNode<HashBucket>.Enumerator _mapEnumerator;
 
             /// <summary>
-            /// The enumerator in use within an individual HashBucket.
+            /// The enumerator in use within an individual HashBucket's collision list.
             /// </summary>
-            private HashBucket.Enumerator _bucketEnumerator;
+            private ImmutableList<T>.Enumerator _additionalEnumerator;
+
+            /// <summary>
+            /// The current element.
+            /// </summary>
+            private T _current;
+
+            /// <summary>
+            /// Whether <see cref="_current"/> is valid.
+            /// </summary>
+            private bool _hasCurrent;
+
+            /// <summary>
+            /// Whether we are currently enumerating <see cref="_additionalEnumerator"/>.
+            /// </summary>
+            private bool _enumeratingAdditional;
 
             /// <summary>
             /// The version of the builder (when applicable) that is being enumerated.
@@ -44,7 +59,10 @@ namespace System.Collections.Immutable
             {
                 _builder = builder;
                 _mapEnumerator = new SortedInt32KeyNode<HashBucket>.Enumerator(root);
-                _bucketEnumerator = default(HashBucket.Enumerator);
+                _additionalEnumerator = default;
+                _current = default!;
+                _hasCurrent = false;
+                _enumeratingAdditional = false;
                 _enumeratingBuilderVersion = builder != null ? builder.Version : -1;
             }
 
@@ -56,7 +74,12 @@ namespace System.Collections.Immutable
                 get
                 {
                     _mapEnumerator.ThrowIfDisposed();
-                    return _bucketEnumerator.Current;
+                    if (!_hasCurrent)
+                    {
+                        ThrowHelper.ThrowInvalidOperationException();
+                    }
+
+                    return _current;
                 }
             }
 
@@ -79,17 +102,38 @@ namespace System.Collections.Immutable
             {
                 this.ThrowIfChanged();
 
-                if (_bucketEnumerator.MoveNext())
+                if (_enumeratingAdditional)
                 {
-                    return true;
+                    if (_additionalEnumerator.MoveNext())
+                    {
+                        _current = _additionalEnumerator.Current;
+                        return true;
+                    }
+
+                    _additionalEnumerator.Dispose();
+                    _additionalEnumerator = default;
+                    _enumeratingAdditional = false;
                 }
 
-                if (_mapEnumerator.MoveNext())
+                while (_mapEnumerator.MoveNext())
                 {
-                    _bucketEnumerator = new HashBucket.Enumerator(_mapEnumerator.Current.Value);
-                    return _bucketEnumerator.MoveNext();
+                    HashBucket bucket = _mapEnumerator.CurrentValue;
+                    if (!bucket.IsEmpty)
+                    {
+                        _current = bucket.FirstValue;
+                        if (!bucket.AdditionalElements.IsEmpty)
+                        {
+                            _additionalEnumerator = new ImmutableList<T>.Enumerator(bucket.AdditionalElements);
+                            _enumeratingAdditional = true;
+                        }
+
+                        _hasCurrent = true;
+                        return true;
+                    }
                 }
 
+                _current = default!;
+                _hasCurrent = false;
                 return false;
             }
 
@@ -102,9 +146,15 @@ namespace System.Collections.Immutable
                 _enumeratingBuilderVersion = _builder != null ? _builder.Version : -1;
                 _mapEnumerator.Reset();
 
-                // Resetting the bucket enumerator is pointless because we'll start on a new bucket later anyway.
-                _bucketEnumerator.Dispose();
-                _bucketEnumerator = default(HashBucket.Enumerator);
+                if (_enumeratingAdditional)
+                {
+                    _additionalEnumerator.Dispose();
+                    _additionalEnumerator = default;
+                    _enumeratingAdditional = false;
+                }
+
+                _current = default!;
+                _hasCurrent = false;
             }
 
             /// <summary>
@@ -113,7 +163,15 @@ namespace System.Collections.Immutable
             public void Dispose()
             {
                 _mapEnumerator.Dispose();
-                _bucketEnumerator.Dispose();
+                if (_enumeratingAdditional)
+                {
+                    _additionalEnumerator.Dispose();
+                    _additionalEnumerator = default;
+                    _enumeratingAdditional = false;
+                }
+
+                _current = default!;
+                _hasCurrent = false;
             }
 
             /// <summary>
