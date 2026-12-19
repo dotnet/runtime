@@ -443,6 +443,65 @@ namespace System.Runtime.InteropServices.Tests
         [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int NoGetInstanceMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(NoGetInstanceCustomMarshaler))] string str);
 
+        public class InheritedCustomMarshaler : StringForwardingCustomMarshaler { }
+
+        public class DeclaredFactoryCustomMarshaler : InheritedCustomMarshaler
+        {
+            public static new ICustomMarshaler GetInstance(string cookie) => OuterCustomMarshaler.GetInstance(cookie);
+        }
+
+        public class GenericCustomMarshalerBase<T> : NoGetInstanceCustomMarshaler
+        {
+            public static ICustomMarshaler GetInstance(string cookie) => new StringForwardingCustomMarshaler();
+        }
+
+        public class InheritedGenericCustomMarshaler : GenericCustomMarshalerBase<InheritedGenericCustomMarshaler> { }
+
+        public class GenericMethodFactoryCustomMarshaler : GenericCustomMarshalerBase<GenericMethodFactoryCustomMarshaler>
+        {
+            public static ICustomMarshaler GetInstance<T>(string cookie) => null;
+        }
+
+        public class PrivateFactoryCustomMarshalerBase : NoGetInstanceCustomMarshaler
+        {
+            private static ICustomMarshaler GetInstance(string cookie) => new StringForwardingCustomMarshaler();
+        }
+
+        public class InheritedPrivateCustomMarshaler : PrivateFactoryCustomMarshalerBase { }
+
+        public class HiddenFactoryCustomMarshaler : GenericCustomMarshalerBase<HiddenFactoryCustomMarshaler>
+        {
+            public static new void GetInstance(string cookie) { }
+        }
+
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
+        public static extern int InheritedFactoryMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(InheritedCustomMarshaler))] string str);
+
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
+        public static extern int DeclaredFactoryMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(DeclaredFactoryCustomMarshaler))] string str);
+
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
+        public static extern int InheritedGenericFactoryMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(InheritedGenericCustomMarshaler))] string str);
+
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
+        public static extern int GenericMethodFactoryMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(GenericMethodFactoryCustomMarshaler))] string str);
+
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
+        public static extern int InheritedPrivateFactoryMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(InheritedPrivateCustomMarshaler))] string str);
+
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
+        public static extern int HiddenFactoryMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(HiddenFactoryCustomMarshaler))] string str);
+
+        public static void Parameter_InheritedGetInstanceMethod_MarshalsCorrectly()
+        {
+            Assert.Equal(123, InheritedFactoryMethod("123"));
+            Assert.Equal(234, InheritedGenericFactoryMethod("234"));
+            Assert.Equal(345, GenericMethodFactoryMethod("345"));
+            Assert.Equal(345, InheritedPrivateFactoryMethod("345"));
+            Assert.Equal(456, HiddenFactoryMethod("456"));
+            Assert.Equal(234, DeclaredFactoryMethod("567"));
+        }
+
         public static void Parameter_GetInstanceMethodInstanceMethod_ThrowsApplicationException()
         {
             Assert.Throws<ApplicationException>(() => InstanceGetInstanceMethod(""));
@@ -705,6 +764,10 @@ namespace System.Runtime.InteropServices.Tests
                 Parameter_NotICustomMarshaler_ThrowsApplicationException();
                 Parameter_OpenGenericICustomMarshaler_ThrowsTypeLoadException();
                 Parameter_GetInstanceMethodDoesntExist_ThrowsApplicationException();
+                if (PlatformDetection.IsCoreCLR)
+                {
+                    Parameter_InheritedGetInstanceMethod_MarshalsCorrectly();
+                }
                 Parameter_GetInstanceMethodInstanceMethod_ThrowsApplicationException();
                 Parameter_GetInstanceMethodNoParameters_ThrowsApplicationException();
                 Parameter_GetInstanceMethodNonStringParameter_ThrowsApplicationException();
