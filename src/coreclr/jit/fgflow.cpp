@@ -400,45 +400,26 @@ void FlowEdge::ResizeArguments(Compiler* comp, unsigned count)
     m_arguments->count = count;
 }
 
-#ifdef DEBUG
-// Coalescing two transfers must preserve the reaching name of every parameter.
-bool FlowEdge::HasSameArgumentNames(const FlowEdge* other) const
-{
-    if ((m_destBlock != other->m_destBlock) || (ArgumentCount() != other->ArgumentCount()))
-    {
-        return false;
-    }
-
-    for (unsigned i = 0; i < ArgumentCount(); i++)
-    {
-        if (m_arguments->values[i].ssaNum != other->m_arguments->values[i].ssaNum)
-        {
-            return false;
-        }
-    }
-    return true;
-}
-#endif
-
 //------------------------------------------------------------------------
-// CopyArguments: Forward the reaching names on a newly created shortcut.
-// The caller has proved that the bypassed block defines none of them.
+// ThreadedArgument: Compose the arguments of P -> B and B -> T on P -> T.
+// A use of a parameter of B is replaced by the corresponding input from P.
+// Keep the input's edge VN, which may be unknown on a backedge.
 //
-void FlowEdge::CopyArguments(Compiler* comp, const FlowEdge* from)
+static const SsaArgument* ThreadedArgument(Compiler*       comp,
+                                           BlockParameter* param,
+                                           FlowEdge*       incoming,
+                                           FlowEdge*       outgoing)
 {
-    assert(m_destBlock == from->getDestinationBlock());
-    assert(ArgumentCount() == 0);
-    if (from->ArgumentCount() == 0)
+    assert(incoming->getDestinationBlock() == outgoing->getSourceBlock());
+    const SsaArgument* arg = outgoing->Argument(param);
+    assert(arg != nullptr);
+    BlockParameter* const through = comp->lvaGetDesc(param->LclNum)->GetPerSsaData(arg->ssaNum)->GetParameter();
+    if ((through != nullptr) && (through->Block == incoming->getDestinationBlock()))
     {
-        return;
+        arg = incoming->Argument(through);
+        assert(arg != nullptr);
     }
-    for (BlockParameter* const phi : m_destBlock->bbParams)
-    {
-        const SsaArgument* const input = from->Argument(phi);
-        assert(input != nullptr);
-        InitArgument(comp, phi, input->ssaNum);
-        SetArgumentVN(phi, input->vn);
-    }
+    return arg;
 }
 
 //------------------------------------------------------------------------
@@ -470,9 +451,16 @@ void Compiler::fgRedirectEdge(FlowEdge*& edge, BasicBlock* newTarget, FlowEdge* 
 
     if ((predEdge != nullptr) && (predEdge->getSourceBlock() == block))
     {
-        // Coalescing transfers is valid only when both supply the same
-        // names. The forwarding contract excludes definitions in between.
-        assert((forward == nullptr) || predEdge->HasSameArgumentNames(forward));
+        // The existing edge already carries the source's outgoing names.
+#ifdef DEBUG
+        if (forward != nullptr)
+        {
+            for (BlockParameter* param : newTarget->bbParams)
+            {
+                assert(predEdge->Argument(param)->ssaNum == ThreadedArgument(this, param, edge, forward)->ssaNum);
+            }
+        }
+#endif
         edge = predEdge;
         edge->incrementDupCount(dupCount);
     }
@@ -480,10 +468,21 @@ void Compiler::fgRedirectEdge(FlowEdge*& edge, BasicBlock* newTarget, FlowEdge* 
     {
         edge->setNextPredEdge(predEdge);
         *predListPtr = edge;
-        edge->setDestinationBlock(newTarget);
-        if (forward != nullptr)
+        if ((forward != nullptr) && (forward->ArgumentCount() != 0))
         {
-            edge->CopyArguments(this, forward);
+            FlowEdge shortcut(block, newTarget, nullptr);
+            for (BlockParameter* param : newTarget->bbParams)
+            {
+                const SsaArgument* const arg = ThreadedArgument(this, param, edge, forward);
+                shortcut.InitArgument(this, param, arg->ssaNum);
+                shortcut.SetArgumentVN(param, arg->vn);
+            }
+            edge->setDestinationBlock(newTarget);
+            shortcut.MoveArgumentsTo(edge);
+        }
+        else
+        {
+            edge->setDestinationBlock(newTarget);
         }
     }
 

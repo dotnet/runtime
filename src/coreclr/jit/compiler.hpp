@@ -6117,7 +6117,7 @@ Compiler::AssertVisit Compiler::optVisitReachingAssertions(ValueNum vn, TAssertV
 
     LclSsaVarDsc*        ssaDef = lvaGetDesc(phiDef.LclNum)->GetPerSsaData(phiDef.SsaDef);
     BlockParameter* const phi    = ssaDef->GetParameter();
-    if ((phi == nullptr) || phi->Block->HasFlag(BBF_REMOVED))
+    if ((phi == nullptr) || phi->HasSplitUses || phi->Block->HasFlag(BBF_REMOVED))
     {
         return AssertVisit::Abort;
     }

@@ -74,7 +74,7 @@ public class BlockArguments
             PartialThread(false, 5) != 10 || PartialThread(false, -3) != -6)
             return 13;
 
-        if (MoveParameters(true, 5) != 67 || MoveParameters(true, -5) != 23 || MoveParameters(false, 5) != -11)
+        if (SplitParameters(true, 5) != 67 || SplitParameters(true, -5) != 23 || SplitParameters(false, 5) != -11)
             return 14;
 
         if (BothSuccessors(true, 5) != 7 || BothSuccessors(false, 5) != -9)
@@ -91,6 +91,12 @@ public class BlockArguments
 
         if (ThreadLoopExit(data) != 2 || ThreadLoopExit(new[] { 3, 7 }) != 10)
             return 18;
+
+        if (SplitAndRejoin(true, 5) != 87 || SplitAndRejoin(false, 5) != 139)
+            return 19;
+
+        if (SplitThroughFinally(true, 5) != 24 || SplitThroughFinally(false, 5) != 25)
+            return 20;
 
         return 100;
     }
@@ -191,7 +197,7 @@ public class BlockArguments
     // Threading bypasses the join completely. The first two parameters
     // are live only on the true path and the third only on the false path.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int MoveParameters(bool first, int value)
+    private static int SplitParameters(bool first, int value)
     {
         int x, y, z;
         if (first)
@@ -222,7 +228,7 @@ public class BlockArguments
         return -z;
     }
 
-    // One definition cannot move to either successor if both read it.
+    // Each successor needs a separate name after bypassing the join.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int BothSuccessors(bool first, int value)
     {
@@ -236,6 +242,53 @@ public class BlockArguments
             return x;
 
         return -x;
+    }
+
+    // Each arm reads x. The last use needs another parameter where
+    // the two paths rejoin, even though neither arm assigns to x.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SplitAndRejoin(bool first, int value)
+    {
+        int x = first ? Offset(value, 2) : Offset(value, 4);
+        int y;
+        if (first)
+            y = Offset(x, 1);
+        else
+            y = Offset(x, 4);
+
+        return 10 * y + x;
+    }
+
+    // The value flows through the normal continuation of a finally.
+    // The handler also reads it, but the protected region never defines it.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SplitThroughFinally(bool first, int value)
+    {
+        int x;
+        if (first)
+            x = Offset(value, 2);
+        else
+            x = Offset(value, 4);
+
+        int y;
+        if (first)
+        {
+            y = Offset(x, 1);
+            try
+            {
+                y = Offset(y, 2);
+            }
+            finally
+            {
+                y = Offset(y, x);
+            }
+        }
+        else
+        {
+            y = Offset(x, 7);
+        }
+
+        return x + y;
     }
 
     // Folding the inner branch removes both uses. The interface check

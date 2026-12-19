@@ -534,6 +534,8 @@ struct BlockParameter
     unsigned        LclNum;
     unsigned        SsaNum;
     unsigned        Slot;
+    // Other definitions can still use the VN of the original, wider merge.
+    bool HasSplitUses = false;
 };
 
 struct BlockParameterList
@@ -759,8 +761,6 @@ public:
         m_arguments->values[parameter->Slot].vn = vn;
     }
 
-    void CopyArguments(Compiler* comp, const FlowEdge* from);
-
     void MoveArgumentsTo(FlowEdge* to)
     {
         assert(to->m_destBlock == m_destBlock);
@@ -768,10 +768,6 @@ public:
         to->m_arguments = m_arguments;
         ClearArguments();
     }
-
-#ifdef DEBUG
-    bool HasSameArgumentNames(const FlowEdge* other) const;
-#endif
 
     weight_t getLikelihood() const
     {

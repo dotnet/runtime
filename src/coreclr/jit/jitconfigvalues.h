@@ -592,7 +592,6 @@ OPT_CONFIG_INTEGER(JitDoRangeAnalysis, "JitDoRangeAnalysis", 1)                 
 OPT_CONFIG_INTEGER(JitDoVNBasedDeadStoreRemoval, "JitDoVNBasedDeadStoreRemoval", 1) // Perform VN-based dead store
                                                                                     // removal
 OPT_CONFIG_INTEGER(JitDoRedundantBranchOpts, "JitDoRedundantBranchOpts", 1) // Perform redundant branch optimizations
-RELEASE_CONFIG_INTEGER(JitRboSsaRepair, "JitRboSsaRepair", 1) // Forward unchanged SSA arguments during jump threading
 // Max number of dominating compares redundant branch opts inspects for each relop
 CONFIG_INTEGER(JitRboDominatorLimit, "JitRboDominatorLimit", 128)
 OPT_CONFIG_STRING(JitEnableRboRange, "JitEnableRboRange")

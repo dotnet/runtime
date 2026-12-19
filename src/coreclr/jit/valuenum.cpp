@@ -12051,32 +12051,10 @@ PhaseStatus Compiler::fgValueNumber()
         return PhaseStatus::MODIFIED_NOTHING;
     }
 
-    // Allocate the value number store.
-    assert(fgVNPassesCompleted > 0 || vnStore == nullptr);
-    if (fgVNPassesCompleted == 0)
-    {
-        CompAllocator allocator(getAllocator(CMK_ValueNumber));
-        vnStore = new (allocator) ValueNumStore(this, allocator);
-    }
-    else
-    {
-        ValueNumPair noVnp;
-        // Make sure the memory SSA names have no value numbers.
-        for (unsigned i = 0; i < lvMemoryPerSsaData.GetCount(); i++)
-        {
-            lvMemoryPerSsaData.GetSsaDefByIndex(i)->m_vnPair = noVnp;
-        }
-        for (BasicBlock* const blk : Blocks())
-        {
-            for (Statement* const stmt : blk->Statements())
-            {
-                for (GenTree* const tree : stmt->TreeList())
-                {
-                    tree->gtVNPair.SetBoth(ValueNumStore::NoVN);
-                }
-            }
-        }
-    }
+    // OptRepeat resets annotations between iterations.
+    assert((fgVNPassesCompleted == 0) && (vnStore == nullptr));
+    CompAllocator allocator(getAllocator(CMK_ValueNumber));
+    vnStore = new (allocator) ValueNumStore(this, allocator);
 
     assert(m_dfsTree != nullptr);
     assert(m_loops != nullptr);
@@ -12084,8 +12062,7 @@ PhaseStatus Compiler::fgValueNumber()
     // The loop indices recorded in memory and opaque VNs refer to these loops. Later phases
     // may consult this map (and the loops it references) for as long as value numbers are
     // considered valid, even after m_loops has been cleared, to conservatively assess
-    // whether a VN depends on a loop. Flow changes made after value numbering only remove
-    // edges, so these loops can only over-approximate the current ones.
+    // whether a VN depends on a loop. Folding and threading only remove paths.
     m_blockToLoop = BlockToNaturalLoopMap::Build(m_loops);
     vnStore->SetLoops(m_loops);
     // Compute the side effects of loops.

@@ -12,11 +12,8 @@
 
 PhaseStatus Compiler::fgSsaBuild()
 {
-    // If this is not the first invocation, reset data structures for SSA.
-    if (fgSsaPassesCompleted > 0)
-    {
-        fgResetForSsa(/* deepClean */ true);
-    }
+    // OptRepeat resets annotations between iterations.
+    assert(fgSsaPassesCompleted == 0);
 
     SsaBuilder builder(this);
     builder.Build();
@@ -38,7 +35,7 @@ PhaseStatus Compiler::fgSsaBuild()
 //               if false, just remove parameters and arguments
 //
 // Notes:
-//   deepCleaning is needed in order to rebuild SSA.
+//   OptRepeat requests a deep clean between iterations.
 //
 void Compiler::fgResetForSsa(bool deepClean)
 {
@@ -198,7 +195,9 @@ void SsaDefReplacements::Remove(GenTreeLclVarCommon* store, unsigned previous)
 {
     if (m_compiler->fgSsaValid)
     {
-        assert(previous < store->GetSsaNum());
+        // An incrementally inserted parameter can be newer than its uses.
+        assert((previous < store->GetSsaNum()) ||
+               (m_compiler->lvaGetDesc(store)->GetPerSsaData(previous)->GetParameter() != nullptr));
         unsigned const      prior = Lookup(store->GetLclNum(), previous);
         LclSsaVarDsc* const def   = m_compiler->lvaGetDesc(store)->GetPerSsaData(store->GetSsaNum());
         m_names.AddOrUpdate(def, prior == SsaConfig::RESERVED_SSA_NUM ? previous : prior);
@@ -413,6 +412,37 @@ bool Compiler::ehBlockInNest(BasicBlock* block, unsigned rootIndex)
     }
 
     return ehOutermostRegionIndex(clause) == rootIndex;
+}
+
+//------------------------------------------------------------------------
+// EnsureHandlerEntryDef: Find or declare an opaque handler definition.
+// Initial renaming or the incremental builder will allocate its SSA name.
+//
+static Compiler::HandlerEntryDef& EnsureHandlerEntryDef(Compiler* comp, BasicBlock* block, unsigned lclNum)
+{
+    assert(comp->bbIsHandlerBeg(block));
+    CompAllocator alloc = comp->getAllocator(CMK_SSA);
+    if (comp->m_handlerEntryDefs == nullptr)
+    {
+        comp->m_handlerEntryDefs = new (alloc) Compiler::HandlerEntryDefsMap(alloc);
+    }
+
+    ArrayStack<Compiler::HandlerEntryDef>* defs;
+    if (!comp->m_handlerEntryDefs->Lookup(block, &defs))
+    {
+        defs = new (alloc) ArrayStack<Compiler::HandlerEntryDef>(alloc);
+        comp->m_handlerEntryDefs->Set(block, defs);
+    }
+    for (Compiler::HandlerEntryDef& def : defs->BottomUpOrder())
+    {
+        if (def.lclNum == lclNum)
+        {
+            return def;
+        }
+    }
+
+    defs->Push({lclNum, SsaConfig::RESERVED_SSA_NUM, nullptr});
+    return defs->TopRef();
 }
 
 //------------------------------------------------------------------------
@@ -907,33 +937,7 @@ void SsaBuilder::InsertBlockParameters()
 
                 if (m_compiler->bbIsHandlerBeg(bbInDomFront))
                 {
-                    // Exceptional inputs do not correspond to regular edges. Record
-                    // an opaque definition to materialize at rename time instead of a phi.
-                    if (m_compiler->m_handlerEntryDefs == nullptr)
-                    {
-                        m_compiler->m_handlerEntryDefs = new (m_compiler->getAllocator(CMK_SSA))
-                            Compiler::HandlerEntryDefsMap(m_compiler->getAllocator(CMK_SSA));
-                    }
-
-                    ArrayStack<Compiler::HandlerEntryDef>* defs;
-                    if (!m_compiler->m_handlerEntryDefs->Lookup(bbInDomFront, &defs))
-                    {
-                        defs = new (m_compiler->getAllocator(CMK_SSA))
-                            ArrayStack<Compiler::HandlerEntryDef>(m_compiler->getAllocator(CMK_SSA));
-                        m_compiler->m_handlerEntryDefs->Set(bbInDomFront, defs);
-                    }
-
-                    bool found = false;
-                    for (int i = 0; i < defs->Height(); i++)
-                    {
-                        found |= (defs->Bottom(i).lclNum == lclNum);
-                    }
-                    if (!found)
-                    {
-                        defs->Push({lclNum, SsaConfig::RESERVED_SSA_NUM, nullptr});
-                        DBG_SSA_JITDUMP("     Added handler entry def for V%02u at " FMT_BB "\n", lclNum,
-                                        bbInDomFront->bbNum);
-                    }
+                    EnsureHandlerEntryDef(m_compiler, bbInDomFront, lclNum);
                     continue;
                 }
 
@@ -1389,7 +1393,7 @@ void SsaBuilder::Build()
 {
     JITDUMP("*************** In SsaBuilder::Build()\n");
 
-    // Any handler entry defs from a previous SSA build are stale.
+    // Discard any handler entry defs from an earlier OptRepeat iteration.
     m_compiler->m_handlerEntryDefs = nullptr;
     m_compiler->m_ehNestDefVars    = nullptr;
 
@@ -1680,22 +1684,170 @@ void IncrementalLiveInBuilder::MarkLiveInBackwards(unsigned lclNum, BasicBlock* 
 }
 
 //------------------------------------------------------------------------
-// MoveParameter: Redeclare a detached parameter where it dominates all
-// surviving uses. Keep its original name and conservative value number.
-// The caller binds the incoming edges using the old declaration's slot.
+// InsertLocalParameter: Make the value of source available at target
+// when a new path bypasses source. Before the redirect, source is the
+// reaching definition on every input of a live block without a parameter.
+// Keep the original VN as a conservative description of the value. The
+// remaining inputs at source no longer describe all uses of that VN.
 //
-BlockParameter* IncrementalSsaBuilder::MoveParameter(Compiler* comp, BlockParameter* param, BasicBlock* target)
+void IncrementalSsaBuilder::InsertLocalParameter(Compiler* comp, BlockParameter* source, BasicBlock* target)
 {
-    LclSsaVarDsc* const def = comp->lvaGetDesc(param->LclNum)->GetPerSsaData(param->SsaNum);
-    assert(def->GetParameter() == nullptr);
-    assert(target->bbParams.Find(param->LclNum) == nullptr);
-    BlockParameter* const result = InsertParameter(comp, target, param->LclNum);
-    result->SsaNum               = param->SsaNum;
-    def->SetBlock(target);
-    def->SetParameter(result);
-    JITDUMP("Moved parameter V%02u.%u from " FMT_BB " to " FMT_BB "\n", param->LclNum, param->SsaNum,
-            param->Block->bbNum, target->bbNum);
-    return result;
+    const unsigned lclNum = source->LclNum;
+    if (comp->bbIsHandlerBeg(target) || !comp->optLocalIsLiveIntoBlock(lclNum, target))
+    {
+        return;
+    }
+
+    source->HasSplitUses = true;
+    if (target->bbParams.Find(lclNum) != nullptr)
+    {
+        return;
+    }
+
+    const unsigned     oldNum = source->SsaNum;
+    LclVarDsc* const   var    = comp->lvaGetDesc(lclNum);
+    const ValueNumPair vn     = var->GetPerSsaData(oldNum)->m_vnPair;
+
+    auto addParameter = [&](BasicBlock* block) {
+        BlockParameter* const param = InsertParameter(comp, block, lclNum);
+        NameParameter(comp, param);
+        var->GetPerSsaData(param->SsaNum)->m_vnPair = vn;
+        for (FlowEdge* pred : block->PredEdges())
+        {
+            pred->InitArgument(comp, param, oldNum);
+            pred->SetArgumentVN(param, vn);
+        }
+        JITDUMP("Split V%02u.%u at " FMT_BB " into V%02u.%u\n", lclNum, oldNum, block->bbNum, lclNum, param->SsaNum);
+        return param;
+    };
+
+    // Propagate the new reaching name along single-predecessor paths.
+    // A parameter at each live join stops the walk, including on cycles.
+    struct Rename
+    {
+        BasicBlock* block;
+        unsigned    num;
+    };
+    ArrayStack<Rename> work(comp->getAllocator(CMK_SSA));
+    work.Push({target, addParameter(target)->SsaNum});
+    while (!work.Empty())
+    {
+        const Rename        item   = work.Pop();
+        BasicBlock* const   block  = item.block;
+        LclSsaVarDsc* const def    = var->GetPerSsaData(item.num);
+        bool                killed = false;
+        for (Statement* stmt : block->Statements())
+        {
+            for (GenTree* tree : stmt->TreeList())
+            {
+                if (tree->OperIsSsaDef())
+                {
+                    tree->VisitLogicalLocalDefs(comp, [&](const auto& dest) {
+                        if (dest.GetLclNum() != lclNum)
+                        {
+                            return GenTree::VisitResult::Continue;
+                        }
+                        LclSsaVarDsc* const store = var->GetPerSsaData(dest.GetSsaNum(comp));
+                        if (store->GetUseDefSsaNum() == oldNum)
+                        {
+                            store->SetUseDefSsaNum(item.num);
+                            def->AddUse(block);
+                        }
+                        killed = true;
+                        return GenTree::VisitResult::Abort;
+                    });
+                    if (killed)
+                    {
+                        break;
+                    }
+                }
+                else if (tree->OperIsLocalRead())
+                {
+                    GenTreeLclVarCommon* const use = tree->AsLclVarCommon();
+                    if ((use->GetLclNum() == lclNum) && (use->GetSsaNum() == oldNum))
+                    {
+                        use->SetSsaNum(item.num);
+                        def->AddUse(block);
+                    }
+                }
+            }
+            if (killed)
+            {
+                break;
+            }
+        }
+        if (killed)
+        {
+            continue;
+        }
+
+        // A handler can inherit the old name without an explicit entry
+        // definition. In that case the split also reaches the handler and
+        // any continuation of a finally. Never model exceptions as regular
+        // incoming arguments.
+        auto visitHandler = [&](BasicBlock* handler) {
+            if (comp->optLocalIsLiveIntoBlock(lclNum, handler))
+            {
+                Compiler::HandlerEntryDef& entry = EnsureHandlerEntryDef(comp, handler, lclNum);
+                if (entry.ssaNum == SsaConfig::RESERVED_SSA_NUM)
+                {
+                    entry.ssaNum = var->lvPerSsaData.AllocSsaNum(comp->getAllocator(CMK_SSA), handler);
+                    var->GetPerSsaData(entry.ssaNum)->m_vnPair = vn;
+                    work.Push({handler, entry.ssaNum});
+                }
+                else if (block->KindIs(BBJ_CALLFINALLY) && (entry.normalInputs != nullptr))
+                {
+                    for (Compiler::HandlerEntryInput& input : entry.normalInputs->BottomUpOrder())
+                    {
+                        if ((input.block == block) && (input.ssaNum == oldNum))
+                        {
+                            input.ssaNum = item.num;
+                            var->GetPerSsaData(item.num)->AddPhiUse(handler);
+                        }
+                    }
+                }
+            }
+            return BasicBlockVisit::Continue;
+        };
+
+        if (block->HasPotentialEHSuccs(comp))
+        {
+            block->VisitEHSuccs(comp, visitHandler);
+        }
+
+        for (FlowEdge* edge : block->SuccEdges())
+        {
+            BasicBlock* const succ = edge->getDestinationBlock();
+            if (comp->bbIsHandlerBeg(succ))
+            {
+                visitHandler(succ);
+                continue;
+            }
+
+            if (!comp->optLocalIsLiveIntoBlock(lclNum, succ))
+            {
+                continue;
+            }
+
+            BlockParameter* merge = succ->bbParams.Find(lclNum);
+            if (merge == nullptr)
+            {
+                if (succ->GetUniquePred(comp) == block)
+                {
+                    work.Push({succ, item.num});
+                    continue;
+                }
+                merge = addParameter(succ);
+                work.Push({succ, merge->SsaNum});
+            }
+
+            const SsaArgument* const arg = edge->Argument(merge);
+            if ((arg != nullptr) && (arg->ssaNum == oldNum))
+            {
+                edge->ReplaceArgument(comp, merge, item.num);
+            }
+        }
+    }
 }
 
 //------------------------------------------------------------------------
