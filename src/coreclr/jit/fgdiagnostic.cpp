@@ -4564,13 +4564,10 @@ public:
         assert((def == useBlock) || m_compiler->optLocalIsLiveIntoBlock(lclNum, useBlock));
         assert((pred == nullptr) || m_compiler->optLocalIsLiveIntoBlock(lclNum, m_block));
 
-        // A shortcut must not leave a use dominated only by the bypassed
-        // block in the old graph.
-        if (m_compiler->optRboJumpThreaded && !m_compiler->optRboNeedsSsaRebuild)
-        {
-            assert((def == nullptr) ||
-                   (m_compiler->m_dfsTree->Contains(def) && m_compiler->m_domTree->Dominates(def, useBlock)));
-        }
+        // A cloned arm cannot supply an argument on its sibling's edge.
+        // Check the definition against the actual use site in the current CFG.
+        assert((def == nullptr) ||
+               (m_compiler->m_dfsTree->Contains(def) && m_compiler->m_domTree->Dominates(def, useBlock)));
 
         SsaKey   key(lclNum, ssaNum);
         SsaInfo* ssaInfo = nullptr;
