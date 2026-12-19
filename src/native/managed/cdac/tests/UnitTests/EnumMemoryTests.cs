@@ -443,7 +443,7 @@ public unsafe partial class EnumMemoryTests
     private static int InvokeActivation(Guid* iid, nint target, void** instance, ulong contractAddress, string entrypoint)
     {
         Assembly assembly = entrypoint is "pe-exports" or "collector-locator"
-            ? Assembly.Load(OperatingSystem.IsWindows() ? "mscordaccore" : "libmscordaccore")
+            ? Assembly.Load(OperatingSystem.IsWindows() ? "coreclr_dumpcollector" : "libcoreclr_dumpcollector")
             : typeof(Entrypoints).Assembly;
         string methodName = entrypoint switch
         {
