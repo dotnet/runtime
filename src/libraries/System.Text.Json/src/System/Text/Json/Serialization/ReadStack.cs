@@ -331,7 +331,7 @@ namespace System.Text.Json
             {
                 if (propertyName is not null)
                 {
-                    if (propertyName.AsSpan().ContainsSpecialCharacters())
+                    if (propertyName.AsSpan().RequiresBracketNotation())
                     {
                         sb.Append(@"['");
                         sb.AppendEscapedPropertyName(propertyName);
