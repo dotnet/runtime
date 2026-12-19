@@ -6648,6 +6648,7 @@ public:
     // Performs SSA conversion.
     PhaseStatus fgSsaBuild();
 
+    void fgRefreshSsaFlow();
     void fgRemoveBlockParameter(BasicBlock* block, unsigned lclNum);
     void fgRetireSsaDef(GenTreeLclVarCommon* store);
 
@@ -6940,7 +6941,7 @@ public:
     void SplitTreesRemoveCommas();
 
     template <bool (Compiler::*ExpansionFunction)(BasicBlock**, Statement*, GenTreeCall*)>
-    PhaseStatus fgExpandHelper(bool skipRarelyRunBlocks);
+    PhaseStatus fgExpandHelper(bool skipRarelyRunBlocks, bool maintainSsa = false);
 
     template <bool (Compiler::*ExpansionFunction)(BasicBlock**, Statement*, GenTreeCall*)>
     bool fgExpandHelperForBlock(BasicBlock** pBlock);

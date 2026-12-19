@@ -4835,14 +4835,14 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
                 DoPhase(this, PHASE_RANGE_CHECK_CLONING, &Compiler::optRangeCheckCloning);
             }
 
-            fgInvalidateDfsTree();
-
             if (doVNBasedIntrinExpansion)
             {
                 // Expand some intrinsics based on VN data
                 //
                 DoPhase(this, PHASE_VN_BASED_INTRINSIC_EXPAND, &Compiler::fgVNBasedIntrinsicExpansion);
             }
+
+            fgInvalidateDfsTree();
 
             // Conservatively mark all VNs as stale
             vnStore = nullptr;

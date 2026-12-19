@@ -684,9 +684,7 @@ PhaseStatus Compiler::optRangeCheckCloning()
         if (maintainSsa)
         {
             // Refresh control-flow information once after all clones.
-            m_dfsTree  = fgComputeDfs();
-            m_domTree  = FlowGraphDominatorTree::Build(m_dfsTree);
-            fgSsaValid = true;
+            fgRefreshSsaFlow();
             JITDUMP("Preserved local SSA after range check cloning\n");
         }
         return PhaseStatus::MODIFIED_EVERYTHING;

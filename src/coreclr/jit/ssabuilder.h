@@ -75,6 +75,12 @@ public:
     static bool RepairClonedBlock(
         Compiler* comp, BasicBlock* prefix, BasicBlock* fast, BasicBlock* slow, BasicBlock* join);
 
+    static bool RepairConditionalResult(Compiler*             comp,
+                                        BasicBlock*           prefix,
+                                        const UseDefLocation& initial,
+                                        const UseDefLocation& update,
+                                        const UseDefLocation& result);
+
 private:
     // Insert a new GT_PHI statement.
     static Statement* InsertPhi(Compiler* comp, BasicBlock* block, unsigned lclNum);
