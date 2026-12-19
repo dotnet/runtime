@@ -149,7 +149,11 @@ namespace System.Net.Security
 
         internal async Task<Exception?> HandshakeAsync(CancellationToken cancellationToken)
         {
-            Interop.NetworkFramework.Tls.NwConnectionStart(ConnectionHandle, StateHandle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.NetworkFramework.Tls.NwConnectionStart(ConnectionHandle, StateHandle);
+            }
 
             using CancellationTokenRegistration registration = cancellationToken.UnsafeRegister(static (state, token) =>
             {
@@ -274,7 +278,11 @@ namespace System.Net.Security
                                         new IOException(SR.net_io_eof)));
                                 }
 
-                                Interop.NetworkFramework.Tls.NwConnectionCancel(ConnectionHandle);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Interop.NetworkFramework.Tls.NwConnectionCancel(ConnectionHandle);
+                                }
                                 break;
                             }
                         }
@@ -337,6 +345,7 @@ namespace System.Net.Security
                         _currentWriteCompletionSource = transportWriteCompletion;
                         try
                         {
+                            // SAFETY: To be audited
                             unsafe
                             {
                                 Interop.NetworkFramework.Tls.NwConnectionSend(ConnectionHandle, StateHandle, memoryHandle.Pointer, buffer.Length, &CompletionCallback);
@@ -388,7 +397,11 @@ namespace System.Net.Security
                     {
                         if (error != null)
                         {
-                            thisContext._appWriteTcs.TrySetException(Interop.NetworkFramework.CreateExceptionForNetworkFrameworkError(in *error));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                thisContext._appWriteTcs.TrySetException(Interop.NetworkFramework.CreateExceptionForNetworkFrameworkError(in *error));
+                            }
                         }
                         else
                         {
@@ -494,6 +507,7 @@ namespace System.Net.Security
                     if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, $"Waiting for read from connection");
                     try
                     {
+                        // SAFETY: To be audited
                         unsafe
                         {
                             Interop.NetworkFramework.Tls.NwConnectionReceive(ConnectionHandle, StateHandle, 16 * 1024, &CompletionCallback);
@@ -517,37 +531,47 @@ namespace System.Net.Security
                 Debug.Assert(thisContext != null, "Expected thisContext to be non-null");
 
                 if (NetEventSource.Log.IsEnabled())
-                    NetEventSource.Info(thisContext, $"Completing ConnectionRead, status: {(error != null ? error->ErrorCode : 0)}, len: {length}", nameof(FillAppDataBufferAsync));
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NetEventSource.Info(thisContext, $"Completing ConnectionRead, status: {(error != null ? error->ErrorCode : 0)}, len: {length}", nameof(FillAppDataBufferAsync));
+                    }
+                }
 
                 lock (thisContext._sendGate)
                 {
                     ref ArrayBuffer buffer = ref thisContext._appReceiveBuffer;
                     try
                     {
-                        if (error != null && error->ErrorCode != 0)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            if (error->ErrorDomain == (int)Interop.NetworkFramework.NetworkFrameworkErrorDomain.POSIX &&
-                                error->ErrorCode == (int)Interop.NetworkFramework.NWErrorDomainPOSIX.OperationCanceled)
+                            if (error != null && error->ErrorCode != 0)
                             {
-                                if (thisContext._transportEofWithinTlsRecord)
+                                if (error->ErrorDomain == (int)Interop.NetworkFramework.NetworkFrameworkErrorDomain.POSIX &&
+                                    error->ErrorCode == (int)Interop.NetworkFramework.NWErrorDomainPOSIX.OperationCanceled)
                                 {
-                                    thisContext._appReceiveBufferTcs.TrySetException(ExceptionDispatchInfo.SetCurrentStackTrace(new IOException(SR.net_io_eof)));
+                                    if (thisContext._transportEofWithinTlsRecord)
+                                    {
+                                        thisContext._appReceiveBufferTcs.TrySetException(ExceptionDispatchInfo.SetCurrentStackTrace(new IOException(SR.net_io_eof)));
+                                        return;
+                                    }
+
+                                    // We cancelled the connection, so this is expected as pending read will be cancelled.
+                                    if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(thisContext, "Connection read cancelled, no data to process");
+                                    thisContext._appReceiveBufferTcs.TrySetResult();
                                     return;
                                 }
-
-                                // We cancelled the connection, so this is expected as pending read will be cancelled.
-                                if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(thisContext, "Connection read cancelled, no data to process");
-                                thisContext._appReceiveBufferTcs.TrySetResult();
-                                return;
+                                thisContext._appReceiveBufferTcs.TrySetException(ExceptionDispatchInfo.SetCurrentStackTrace(Interop.NetworkFramework.CreateExceptionForNetworkFrameworkError(in *error)));
                             }
-                            thisContext._appReceiveBufferTcs.TrySetException(ExceptionDispatchInfo.SetCurrentStackTrace(Interop.NetworkFramework.CreateExceptionForNetworkFrameworkError(in *error)));
-                        }
-                        else
-                        {
-                            buffer.EnsureAvailableSpace(length);
-                            new Span<byte>(data, length).CopyTo(buffer.AvailableSpan);
-                            buffer.Commit(length);
-                            thisContext._appReceiveBufferTcs.TrySetResult();
+                            else
+                            {
+                                buffer.EnsureAvailableSpace(length);
+                                new Span<byte>(data, length).CopyTo(buffer.AvailableSpan);
+                                buffer.Commit(length);
+                                thisContext._appReceiveBufferTcs.TrySetResult();
+                            }
                         }
                     }
                     catch (Exception ex)
@@ -569,13 +593,18 @@ namespace System.Net.Security
         {
             if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, $"Shutting down Network Framework context");
             _shutdownCts.Cancel();
-            Interop.NetworkFramework.Tls.NwConnectionCancel(ConnectionHandle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.NetworkFramework.Tls.NwConnectionCancel(ConnectionHandle);
+            }
         }
 
         private static bool CheckNetworkFrameworkAvailability()
         {
             try
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     // Call Init with null callbacks to check if Network Framework is available
@@ -618,6 +647,7 @@ namespace System.Net.Security
 
                 string idnHost = TargetHostNameHelper.NormalizeHostName(options.TargetHost);
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     fixed (byte* alpnPtr = alpn)
@@ -808,7 +838,11 @@ namespace System.Net.Security
                 {
                     if (_thisHandle.IsAllocated)
                     {
-                        _thisHandle.Free();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            _thisHandle.Free();
+                        }
                     }
                 }
                 else
@@ -824,7 +858,11 @@ namespace System.Net.Security
                         GCHandle h = (GCHandle)state!;
                         if (h.IsAllocated)
                         {
-                            h.Free();
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                h.Free();
+                            }
                         }
                     }, handleToFree, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 }
@@ -834,7 +872,12 @@ namespace System.Net.Security
 
         private static SafeDeleteNwContext ResolveThisHandle(IntPtr thisHandle)
         {
-            GCHandle handle = GCHandle.FromIntPtr(thisHandle);
+            GCHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = GCHandle.FromIntPtr(thisHandle);
+            }
             return (SafeDeleteNwContext)handle.Target!;
         }
 
@@ -847,7 +890,11 @@ namespace System.Net.Security
                 nwContext = ResolveThisHandle(thisHandle);
                 Debug.Assert(dataLength <= int.MaxValue);
 
-                nwContext.WriteOutboundWireData(new ReadOnlySpan<byte>(data, (int)dataLength));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    nwContext.WriteOutboundWireData(new ReadOnlySpan<byte>(data, (int)dataLength));
+                }
             }
             catch (Exception e)
             {
@@ -934,7 +981,12 @@ namespace System.Net.Security
                 throw new OutOfMemoryException();
             }
 
-            SafeNwIdentityHandle identity = Interop.NetworkFramework.Tls.NwIdentityCreate(context.TargetCertificate.Handle, certificates);
+            SafeNwIdentityHandle identity;
+            // SAFETY: To be audited
+            unsafe
+            {
+                identity = Interop.NetworkFramework.Tls.NwIdentityCreate(context.TargetCertificate.Handle, certificates);
+            }
             if (identity.IsInvalid)
             {
                 AuthenticationException exception = new(SR.net_ssl_nw_identity_create_failed);
@@ -1021,6 +1073,7 @@ namespace System.Net.Security
             bool success = _transportReadTcs.TryGetValueTask(out ValueTask valueTask, this, CancellationToken.None);
             Debug.Assert(success, "Concurrent WriteInboundWireDataAsync detected");
 
+            // SAFETY: To be audited
             unsafe
             {
                 int status = Interop.NetworkFramework.Tls.NwFramerDeliverInput(_framerHandle, StateHandle, (byte*)memoryHandle.Pointer, buf.Length, &CompletionCallback);
@@ -1040,7 +1093,11 @@ namespace System.Net.Security
             [UnmanagedCallersOnly]
             static unsafe void CompletionCallback(IntPtr context, Interop.NetworkFramework.NetworkFrameworkError* error)
             {
-                Debug.Assert(error == null || error->ErrorCode == 0, $"CompletionCallback called with error {(error != null ? error->ErrorCode : 0)}");
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(error == null || error->ErrorCode == 0, $"CompletionCallback called with error {(error != null ? error->ErrorCode : 0)}");
+                }
 
                 SafeDeleteNwContext thisContext = ResolveThisHandle(context);
                 Debug.Assert(thisContext != null, "Expected thisContext to be non-null");
@@ -1121,14 +1178,22 @@ namespace System.Net.Security
                 switch (statusUpdate)
                 {
                     case NetworkFrameworkStatusUpdates.FramerStart:
-                        nwContext!.FramerStartCallback(new SafeNwHandle(Interop.NetworkFramework.Retain(data), true));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            nwContext!.FramerStartCallback(new SafeNwHandle(Interop.NetworkFramework.Retain(data), true));
+                        }
                         break;
                     case NetworkFrameworkStatusUpdates.HandshakeFinished:
                         nwContext!.HandshakeFinished();
                         break;
                     case NetworkFrameworkStatusUpdates.ConnectionFailed:
                         Debug.Assert(error != null, "ConnectionFailed should have an error");
-                        nwContext!.ConnectionFailed(in *error);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            nwContext!.ConnectionFailed(in *error);
+                        }
                         break;
                     case NetworkFrameworkStatusUpdates.ConnectionCancelled:
                         nwContext!.ConnectionClosed();
@@ -1141,7 +1206,13 @@ namespace System.Net.Security
                         break;
                     case NetworkFrameworkStatusUpdates.DebugLog:
                         if (NetEventSource.Log.IsEnabled())
-                            NetEventSource.Info(nwContext, Marshal.PtrToStringAnsi(data)!, "Native");
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                NetEventSource.Info(nwContext, Marshal.PtrToStringAnsi(data)!, "Native");
+                            }
+                        }
                         break;
                     default: // We shouldn't hit here.
                         if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(nwContext, $"Unknown status update: {statusUpdate}");
