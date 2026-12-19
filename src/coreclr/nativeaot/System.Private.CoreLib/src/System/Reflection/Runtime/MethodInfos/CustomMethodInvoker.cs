@@ -109,7 +109,7 @@ namespace System.Reflection.Runtime.MethodInfos
             {
                 if (isOpen)
                 {
-                    return DynamicDelegateAugments.CreateObjectArrayDelegate(Type.GetTypeFromHandle(delegateType),
+                    return DynamicDelegateAugments.CreateObjectArrayDelegateForReflection(Type.GetTypeFromHandle(delegateType),
                         (args) =>
                         {
                             object[] arguments;
