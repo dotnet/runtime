@@ -229,8 +229,7 @@ class LclSsaVarDsc
     // SsaBuilder and changed to fgFirstBB during value numbering. It would be useful to
     // investigate and perhaps eliminate this rather unexpected behavior.
     BasicBlock* m_block = nullptr;
-    // The store node that generates the definition, or nullptr for definitions
-    // of uninitialized variables.
+    // The defining store, or nullptr for implicit, non-store or retired definitions.
     GenTreeLclVarCommon* m_defNode = nullptr;
     // The SSA number associated with the previous definition for partial (GTF_USEASG) defs.
     unsigned m_useDefSsaNum = SsaConfig::RESERVED_SSA_NUM;
@@ -6650,6 +6649,7 @@ public:
     PhaseStatus fgSsaBuild();
 
     void fgRemoveBlockParameter(BasicBlock* block, unsigned lclNum);
+    void fgRetireSsaDef(GenTreeLclVarCommon* store);
 
     // Reset any data structures to the state expected by "fgSsaBuild", so it can be run again.
     void fgResetForSsa(bool deepClean);

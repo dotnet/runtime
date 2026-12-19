@@ -737,6 +737,7 @@ void Compiler::optReplaceWidenedIV(unsigned lclNum, unsigned ssaNum, unsigned ne
                         break;
                     case GT_STORE_LCL_VAR:
                     {
+                        m_compiler->fgRetireSsaDef(node->AsLclVarCommon());
                         node->AsLclVarCommon()->SetLclNum(m_newLclNum);
                         node->gtType = TYP_LONG;
                         node->AsLclVarCommon()->Data() =
@@ -2822,6 +2823,7 @@ bool Compiler::optRemoveUnusedIVs(FlowGraphNaturalLoop* loop, PerLoopInfo* loopI
         JITDUMP(" has no essential uses and will be removed\n");
         auto remove = [=](BasicBlock* block, Statement* stmt) {
             JITDUMP("  Removing " FMT_STMT "\n", stmt->GetID());
+            fgRetireSsaDef(stmt->GetRootNode()->AsLclVarCommon());
             fgRemoveStmt(block, stmt);
             return true;
         };

@@ -30,6 +30,26 @@ struct UseDefLocation
     }
 };
 
+// Batch same-local substitutions without a use list or a walk per store.
+// Definition arrays must remain stable until Apply completes.
+class SsaDefReplacements
+{
+    Compiler*                                  m_compiler;
+    SmallHashTable<LclSsaVarDsc*, unsigned, 4> m_names;
+
+    unsigned Lookup(unsigned lclNum, unsigned ssaNum);
+
+public:
+    explicit SsaDefReplacements(Compiler* compiler)
+        : m_compiler(compiler)
+        , m_names(compiler->getAllocator(CMK_SSA))
+    {
+    }
+
+    void Remove(GenTreeLclVarCommon* store, unsigned previous);
+    void Apply();
+};
+
 class SsaBuilder
 {
     friend class IncrementalSsaBuilder;

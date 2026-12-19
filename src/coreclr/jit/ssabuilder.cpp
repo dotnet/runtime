@@ -153,6 +153,27 @@ static Statement* GetPhiNode(BasicBlock* block, unsigned lclNum)
 }
 
 //------------------------------------------------------------------------
+// fgRetireSsaDef: Detach a store that no longer defines its SSA name.
+// Keep the descriptor and VN for existing VN references. The caller must
+// either remove or forward all uses of the old definition.
+//
+void Compiler::fgRetireSsaDef(GenTreeLclVarCommon* store)
+{
+    assert(store->OperIsLocalStore());
+    store->VisitLogicalLocalDefs(this, [=](const auto& local) {
+        unsigned const ssaNum = local.GetSsaNum(this);
+        if (ssaNum != SsaConfig::RESERVED_SSA_NUM)
+        {
+            LclSsaVarDsc* const def = lvaGetDesc(local.GetLclNum())->GetPerSsaData(ssaNum);
+            assert(def->GetDefNode() == store);
+            def->SetDefNode(nullptr);
+            def->SetUseDefSsaNum(SsaConfig::RESERVED_SSA_NUM);
+        }
+        return GenTree::VisitResult::Continue;
+    });
+}
+
+//------------------------------------------------------------------------
 // fgRemoveBlockParameter: Remove a dead local parameter, if present, and
 // its incoming arguments. The caller must also remove all remaining uses.
 //
@@ -167,7 +188,128 @@ void Compiler::fgRemoveBlockParameter(BasicBlock* block, unsigned lclNum)
         {
             edge->RemoveArgument(phi);
         }
+        fgRetireSsaDef(stmt->GetRootNode()->AsLclVar());
         fgRemoveStmt(block, stmt);
+    }
+}
+
+//------------------------------------------------------------------------
+// Lookup: Return the replacement name or RESERVED_SSA_NUM if unchanged.
+//
+unsigned SsaDefReplacements::Lookup(unsigned lclNum, unsigned ssaNum)
+{
+    unsigned result;
+    return m_names.TryGetValue(m_compiler->lvaGetDesc(lclNum)->GetPerSsaData(ssaNum), &result)
+               ? result
+               : SsaConfig::RESERVED_SSA_NUM;
+}
+
+//------------------------------------------------------------------------
+// Remove: Retire a store known to leave the local's value unchanged.
+// Process in definition order so a chain collapses to its surviving name.
+//
+void SsaDefReplacements::Remove(GenTreeLclVarCommon* store, unsigned previous)
+{
+    if (m_compiler->fgSsaValid)
+    {
+        assert(previous < store->GetSsaNum());
+        unsigned const      prior = Lookup(store->GetLclNum(), previous);
+        LclSsaVarDsc* const def   = m_compiler->lvaGetDesc(store)->GetPerSsaData(store->GetSsaNum());
+        m_names.AddOrUpdate(def, prior == SsaConfig::RESERVED_SSA_NUM ? previous : prior);
+    }
+    m_compiler->fgRetireSsaDef(store);
+}
+
+//------------------------------------------------------------------------
+// Apply: Rewrite local reads, implicit reads in partial definitions and
+// incoming block arguments. Existing use counts may overestimate.
+//
+void SsaDefReplacements::Apply()
+{
+    if (m_names.Count() == 0)
+    {
+        return;
+    }
+
+    assert(m_compiler->fgSsaValid);
+    for (BasicBlock* const block : m_compiler->Blocks())
+    {
+        for (Statement* const stmt : block->Statements())
+        {
+            if (stmt->IsPhiDefnStmt())
+            {
+                GenTreePhi* const phi = stmt->GetRootNode()->AsLclVar()->Data()->AsPhi();
+                for (FlowEdge* const edge : block->PredEdges())
+                {
+                    const SsaArgument* const arg = edge->Argument(phi);
+                    if (arg == nullptr)
+                    {
+                        continue;
+                    }
+                    unsigned const num = Lookup(phi->gtLclNum, arg->ssaNum);
+                    if (num != SsaConfig::RESERVED_SSA_NUM)
+                    {
+                        edge->ReplaceArgument(m_compiler, phi, num);
+                    }
+                }
+                continue;
+            }
+
+            for (GenTree* const tree : stmt->TreeList())
+            {
+                if (tree->OperIs(GT_LCL_VAR, GT_LCL_FLD) && tree->AsLclVarCommon()->HasSsaName())
+                {
+                    GenTreeLclVarCommon* const use = tree->AsLclVarCommon();
+                    unsigned const             num = Lookup(use->GetLclNum(), use->GetSsaNum());
+                    if (num != SsaConfig::RESERVED_SSA_NUM)
+                    {
+                        use->SetSsaNum(num);
+                        m_compiler->lvaGetDesc(use)->GetPerSsaData(num)->AddUse(block);
+                    }
+                }
+            }
+        }
+
+        // Normal inputs to a finally are kept separately from ordinary phis.
+        ArrayStack<Compiler::HandlerEntryDef>* defs;
+        if ((m_compiler->m_handlerEntryDefs != nullptr) && block->hasHndIndex() &&
+            m_compiler->m_handlerEntryDefs->Lookup(block, &defs))
+        {
+            for (Compiler::HandlerEntryDef& def : defs->BottomUpOrder())
+            {
+                if (def.normalInputs != nullptr)
+                {
+                    for (Compiler::HandlerEntryInput& input : def.normalInputs->BottomUpOrder())
+                    {
+                        unsigned const num = Lookup(def.lclNum, input.ssaNum);
+                        if (num != SsaConfig::RESERVED_SSA_NUM)
+                        {
+                            input.ssaNum = num;
+                            m_compiler->lvaGetDesc(def.lclNum)->GetPerSsaData(num)->AddPhiUse(block);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Partial definitions store their input name in the SSA descriptor.
+    for (unsigned lclNum = 0; lclNum < m_compiler->lvaCount; lclNum++)
+    {
+        LclVarDsc* const var = m_compiler->lvaGetDesc(lclNum);
+        for (unsigned i = 0; i < var->lvPerSsaData.GetCount(); i++)
+        {
+            LclSsaVarDsc* const def = var->lvPerSsaData.GetSsaDefByIndex(i);
+            if (def->GetUseDefSsaNum() != SsaConfig::RESERVED_SSA_NUM)
+            {
+                unsigned const num = Lookup(lclNum, def->GetUseDefSsaNum());
+                if (num != SsaConfig::RESERVED_SSA_NUM)
+                {
+                    def->SetUseDefSsaNum(num);
+                    var->GetPerSsaData(num)->AddUse(def->GetBlock());
+                }
+            }
+        }
     }
 }
 
