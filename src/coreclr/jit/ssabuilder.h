@@ -155,6 +155,7 @@ public:
 #ifdef DEBUG
     static void CheckMemoryInputs(Compiler* comp);
 #endif
+    static BlockParameter* MoveParameter(Compiler* comp, BlockParameter* param, BasicBlock* target);
     static void InsertMemoryParameter(Compiler* comp, BasicBlock* target, MemoryKind kind);
 
     void InsertDef(const UseDefLocation& def);

@@ -74,6 +74,12 @@ public class BlockArguments
             PartialThread(false, 5) != 10 || PartialThread(false, -3) != -6)
             return 13;
 
+        if (MoveParameters(true, 5) != 67 || MoveParameters(true, -5) != 23 || MoveParameters(false, 5) != -11)
+            return 14;
+
+        if (BothSuccessors(true, 5) != 7 || BothSuccessors(false, 5) != -9)
+            return 15;
+
         return 100;
     }
 
@@ -90,6 +96,59 @@ public class BlockArguments
             return 17;
 
         return 2 * x;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int Offset(int value, int offset) => value + offset;
+
+    // Threading bypasses the join completely. The first two parameters
+    // are live only on the true path and the third only on the false path.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int MoveParameters(bool first, int value)
+    {
+        int x, y, z;
+        if (first)
+        {
+            if (value > 0)
+            {
+                x = Offset(value, 1);
+                y = Offset(value, 2);
+                z = Offset(value, 3);
+            }
+            else
+            {
+                x = Offset(value, 7);
+                y = Offset(value, 8);
+                z = Offset(value, 9);
+            }
+        }
+        else
+        {
+            x = Offset(value, 4);
+            y = Offset(value, 5);
+            z = Offset(value, 6);
+        }
+
+        if (first)
+            return 10 * x + y;
+
+        return -z;
+    }
+
+    // One definition cannot move to either successor if both read it.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int BothSuccessors(bool first, int value)
+    {
+        int x;
+        if (first)
+            x = Offset(value, 2);
+        else
+            x = Offset(value, 4);
+
+        if (first)
+            return x;
+
+        return -x;
     }
 
     // Folding the inner branch removes both uses. The interface check
