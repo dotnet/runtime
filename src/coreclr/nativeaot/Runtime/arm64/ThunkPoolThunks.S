@@ -15,8 +15,6 @@
 #ifdef TARGET_APPLE
 #define PAGE_SIZE 0x4000
 #define PAGE_SIZE_LOG2 14
-#else
-#error Unsupported OS
 #endif
 
 // THUNK_POOL_NUM_THUNKS_PER_PAGE = min(PAGE_SIZE / THUNK_CODESIZE, PAGE_SIZE / THUNK_DATASIZE)
@@ -24,20 +22,24 @@
 
 //;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;; Thunk Pages ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-.macro THUNKS_PAGE_BLOCK
-    .rept THUNK_POOL_NUM_THUNKS_PER_PAGE
-
-    ldr      x10, THUNKS_MAP_SIZE + POINTER_SIZE
-    ldr      x12, THUNKS_MAP_SIZE - 4
+// Data of a thunk is THUNK_DATASIZE bytes at mapSize bytes past the thunk: the context, passed to the target in
+// x12, and the target.
+.macro THUNK mapSize
+    ldr      x10, . + \mapSize + POINTER_SIZE
+    ldr      x12, . + \mapSize - 4
     br       x10
 
     brk     0xf000      // Stubs need to be 16-byte aligned for CFG table. Filling padding with a
                         // deterministic brk instruction, instead of having it just filled with zeros.
-
-    .endr
 .endm
 
 #ifdef TARGET_APPLE
+.macro THUNKS_PAGE_BLOCK
+    .rept THUNK_POOL_NUM_THUNKS_PER_PAGE
+    THUNK THUNKS_MAP_SIZE
+    .endr
+.endm
+
 // Thunk pool
     .text
     .p2align PAGE_SIZE_LOG2
@@ -49,8 +51,20 @@ C_FUNC(ThunkPool):
     .endr
     .p2align PAGE_SIZE_LOG2
 #else
-#error Unsupported OS
+// ThunkBlocks_AllocateThunksMapping copies one of these to every thunk slot of a mapping. The mapping is
+// THUNKS_MAP_SIZE, or the page size if it is larger.
+    .text
+    .p2align 4
+    .global C_FUNC(RhpThunkTemplate)
+C_FUNC(RhpThunkTemplate):
+    THUNK THUNKS_MAP_SIZE
+
+    .global C_FUNC(RhpThunkTemplate64K)
+C_FUNC(RhpThunkTemplate64K):
+    THUNK 0x10000
 #endif
+
+#ifdef TARGET_APPLE
 
 //;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;; General Helpers ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
@@ -117,3 +131,5 @@ LEAF_ENTRY RhpGetThunkStubsBlockAddress
     sub     x0, x0, x12
     ret
 LEAF_END RhpGetThunkStubsBlockAddress
+
+#endif // TARGET_APPLE

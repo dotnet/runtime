@@ -11,15 +11,19 @@ DATA_SLOT macro stub, field
     exitm @CatStr(stub, <Code + STUB_PAGE_SIZE + >, stub, <Data__>, field)
 endm
 
+; The stubs are padded to their CodeSize with breakpoints since each one is copied to a whole stub slot
+
 LEAF_ENTRY StubPrecodeCode, _TEXT
         mov    r10, QWORD PTR [DATA_SLOT(StubPrecode, SecretParam)]
         jmp    QWORD PTR [DATA_SLOT(StubPrecode, Target)]
+        db     11 dup (0CCh)
 LEAF_END_MARKED StubPrecodeCode, _TEXT
 
 LEAF_ENTRY FixupPrecodeCode, _TEXT
         jmp QWORD PTR [DATA_SLOT(FixupPrecode, Target)]
         mov    r10, QWORD PTR [DATA_SLOT(FixupPrecode, MethodDesc)]
         jmp    QWORD PTR [DATA_SLOT(FixupPrecode, PrecodeFixupThunk)]
+        db     5 dup (0CCh)
 LEAF_END_MARKED FixupPrecodeCode, _TEXT
 
 ifdef FEATURE_TIERED_COMPILATION
