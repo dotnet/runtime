@@ -2418,12 +2418,6 @@ public:
     inline var_types  CastFromType();
     inline var_types& CastToType();
 
-    // Returns "true" iff "this" is a phi-related node (i.e. GT_PHI or a PhiDefn).
-    bool IsPhiNode();
-
-    // Returns "true" iff "*this" is a store (GT_STORE_LCL_VAR) tree that defines an SSA name (lcl = phi(...));
-    bool IsPhiDefn();
-
     // Because of the fact that we hid the assignment operator of "BitSet" (in DEBUG),
     // we can't synthesize an assignment operator.
     // TODO-Cleanup: Could change this w/o liveset on tree nodes
@@ -2433,8 +2427,8 @@ public:
     }
 
     // Returns an iterator that will produce the use edge to each operand of this node. Differs
-    // from the sequence of nodes produced by a loop over `GetChild` in its handling of call, phi,
-    // and block op nodes.
+    // from the sequence of nodes produced by a loop over `GetChild` in its handling of calls
+    // and block operations.
     GenTreeUseEdgeIterator UseEdgesBegin();
     GenTreeUseEdgeIterator UseEdgesEnd();
 
@@ -2533,30 +2527,6 @@ public:
     inline void* operator new(size_t sz, class Compiler*, genTreeOps oper);
 
     inline GenTree(genTreeOps oper, var_types type DEBUGARG(bool largeNode = false));
-};
-
-// A local SSA block parameter. Its enclosing store defines the local.
-// Incoming values live in the corresponding slot on each predecessor edge.
-struct GenTreePhi final : public GenTree
-{
-    BasicBlock* gtBlock;
-    unsigned    gtLclNum;
-    unsigned    gtSlot;
-
-    GenTreePhi(var_types type, BasicBlock* block, unsigned lclNum, unsigned slot)
-        : GenTree(GT_PHI, type)
-        , gtBlock(block)
-        , gtLclNum(lclNum)
-        , gtSlot(slot)
-    {
-    }
-
-#if DEBUGGABLE_GENTREE
-    GenTreePhi()
-        : GenTree()
-    {
-    }
-#endif
 };
 
 // Represents a list of fields constituting a struct, when it is passed as an argument.
@@ -8676,11 +8646,6 @@ public:
         m_prev = prevStmt;
     }
 
-    bool IsPhiDefnStmt() const
-    {
-        return m_rootNode->IsPhiDefn();
-    }
-
     unsigned char GetCostSz() const
     {
         return m_rootNode->GetCostSz();
@@ -8724,7 +8689,7 @@ private:
 // normally used via BasicBlock::Statements(), e.g.:
 //    for (Statement* const stmt : block->Statements()) ...
 // or:
-//    for (Statement* const stmt : block->NonPhiStatements()) ...
+//    for (Statement* const stmt : block->Statements()) ...
 //
 class StatementList
 {

@@ -2531,29 +2531,25 @@ PhaseStatus Rationalizer::DoPhase()
             assert(statement->GetRootNode() != nullptr);
             assert(statement->GetRootNode()->gtNext == nullptr);
 
-            if (!statement->IsPhiDefnStmt()) // Note that we get rid of PHI nodes here.
+            BlockRange().InsertAtEnd(LIR::Range(statement->GetTreeList(), statement->GetRootNode()));
+
+            // If this statement has correct debug information, change it
+            // into a debug info node and insert it into the LIR. Note that
+            // we are currently reporting root info only back to the EE, so
+            // if the leaf debug info is invalid we still attach it.
+            // Note that we would like to have the invariant di.IsValid()
+            // => parent.IsValid() but it is currently not the case for
+            // NEWOBJ IL instructions where the debug info ends up attached
+            // to the allocation instead of the constructor call.
+            DebugInfo di = statement->GetDebugInfo();
+            if (di.IsValid() || di.GetRoot().IsValid())
             {
-                BlockRange().InsertAtEnd(LIR::Range(statement->GetTreeList(), statement->GetRootNode()));
-
-                // If this statement has correct debug information, change it
-                // into a debug info node and insert it into the LIR. Note that
-                // we are currently reporting root info only back to the EE, so
-                // if the leaf debug info is invalid we still attach it.
-                // Note that we would like to have the invariant di.IsValid()
-                // => parent.IsValid() but it is currently not the case for
-                // NEWOBJ IL instructions where the debug info ends up attached
-                // to the allocation instead of the constructor call.
-                DebugInfo di = statement->GetDebugInfo();
-                if (di.IsValid() || di.GetRoot().IsValid())
-                {
-                    GenTreeILOffset* ilOffset =
-                        m_compiler->gtNewILOffsetNode(di DEBUGARG(statement->GetLastILOffset()));
-                    BlockRange().InsertBefore(statement->GetTreeList(), ilOffset);
-                }
-
-                m_block = block;
-                visitor.WalkTree(statement->GetRootNodePointer(), nullptr);
+                GenTreeILOffset* ilOffset = m_compiler->gtNewILOffsetNode(di DEBUGARG(statement->GetLastILOffset()));
+                BlockRange().InsertBefore(statement->GetTreeList(), ilOffset);
             }
+
+            m_block = block;
+            visitor.WalkTree(statement->GetRootNodePointer(), nullptr);
         }
 
         block->SetFirstStmt(nullptr);

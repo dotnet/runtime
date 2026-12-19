@@ -6779,15 +6779,15 @@ GenTree* Compiler::optVNConstantPropOnJTrue(BasicBlock* block, GenTree* test)
         // remaining input. Evaluate the comparison with that input without
         // changing the parameter VN or any of its other users.
         VNFuncApp cmp;
-        if (!optRboJumpThreaded || optRboNeedsSsaRebuild || !block->firstStmt()->IsPhiDefnStmt() ||
+        if (!optRboJumpThreaded || optRboNeedsSsaRebuild || (block->bbParams.Head == nullptr) ||
             (block->GetUniquePred(this) == nullptr) || !m_blockToLoop->IsKnownOutsideLoops(block) ||
             !vnStore->IsVNRelop(vnCns, &cmp))
         {
             return nullptr;
         }
 
-        GenTreePhi* const parameters[] = {optGetBlockParameter(block, cmp.GetArg(0)),
-                                          optGetBlockParameter(block, cmp.GetArg(1))};
+        BlockParameter* const parameters[] = {optGetBlockParameter(block, cmp.GetArg(0)),
+                                              optGetBlockParameter(block, cmp.GetArg(1))};
         vnCns = optEvaluateRelopOnEdge(block->bbPreds, relop->TypeGet(), cmp, parameters, VNK_Conservative);
         if ((vnCns == ValueNumStore::NoVN) || !vnStore->IsVNConstant(vnCns))
         {
@@ -7222,7 +7222,7 @@ PhaseStatus Compiler::optAssertionPropMain()
         fgRemoveRestOfBlock = false;
 
         // Walk the statement trees in this basic block
-        Statement* stmt = block->FirstNonPhiDef();
+        Statement* stmt = block->firstStmt();
         while (stmt != nullptr)
         {
             // Propagation tells us to remove the rest of the block. Remove it.

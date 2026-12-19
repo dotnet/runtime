@@ -432,13 +432,8 @@ void FlowEdge::CopyArguments(Compiler* comp, const FlowEdge* from)
     {
         return;
     }
-    for (Statement* const stmt : m_destBlock->Statements())
+    for (BlockParameter* const phi : m_destBlock->bbParams)
     {
-        if (!stmt->IsPhiDefnStmt())
-        {
-            break;
-        }
-        GenTreePhi* const        phi   = stmt->GetRootNode()->AsLclVar()->Data()->AsPhi();
         const SsaArgument* const input = from->Argument(phi);
         assert(input != nullptr);
         InitArgument(comp, phi, input->ssaNum);

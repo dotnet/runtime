@@ -1033,14 +1033,13 @@ unsigned JitPtrKeyFuncs<BasicBlock>::GetHashCode(const BasicBlock* ptr)
 // isEmpty: check if block is empty or contains only ignorable statements
 //
 // Return Value:
-//    True if block is empty, or contains only PHI stores,
-//    or contains zero or more PHI stores followed by NOPs.
+//    True if the block has no statements or contains only NOPs.
 //
 bool BasicBlock::isEmpty() const
 {
     if (!IsLIR())
     {
-        for (Statement* const stmt : NonPhiStatements())
+        for (Statement* const stmt : Statements())
         {
             if (!stmt->GetRootNode()->OperIs(GT_NOP))
             {
@@ -1067,7 +1066,7 @@ bool BasicBlock::isEmpty() const
 //   it previously was not.
 //
 // Returns:
-//   True if no non-phi statement or node in the block has side effects or
+//   True if no statement or node in the block has side effects or
 //   ordering side effects.
 //
 // Notes:
@@ -1081,7 +1080,7 @@ bool BasicBlock::isSafeToSpeculate() const
 
     if (!IsLIR())
     {
-        for (Statement* const stmt : NonPhiStatements())
+        for (Statement* const stmt : Statements())
         {
             if ((stmt->GetRootNode()->gtFlags & unsafeFlags) != 0)
             {
@@ -1124,20 +1123,9 @@ bool BasicBlock::isValid() const
     }
 }
 
-Statement* BasicBlock::FirstNonPhiDef() const
+Statement* BasicBlock::FirstNonCatchArgStore() const
 {
     Statement* stmt = firstStmt();
-    while ((stmt != nullptr) && stmt->IsPhiDefnStmt())
-    {
-        stmt = stmt->GetNextStmt();
-    }
-
-    return stmt;
-}
-
-Statement* BasicBlock::FirstNonPhiDefOrCatchArgStore() const
-{
-    Statement* stmt = FirstNonPhiDef();
     if (stmt == nullptr)
     {
         return nullptr;

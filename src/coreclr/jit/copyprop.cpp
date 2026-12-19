@@ -119,6 +119,11 @@ void Compiler::optBlockCopyPropPopStacks(BasicBlock*          block,
         }
     }
 
+    for (BlockParameter* param : block->bbParams)
+    {
+        popDef(param->LclNum, param->SsaNum);
+    }
+
     // Pop the handler entry opaque defs pushed for this block.
     if ((m_handlerEntryDefs != nullptr) && block->hasHndIndex())
     {
@@ -155,7 +160,7 @@ void Compiler::optDumpCopyPropStack(LclNumToLiveDefsMap* curSsaName)
             unsigned defSsaNum = lvaGetDesc(defLclNum)->GetSsaNumForSsaDef(ssaDef);
             if (lclDefNode == nullptr)
             {
-                JITDUMP("[hndent]:V%02u/%u ", defLclNum, defSsaNum);
+                JITDUMP("[%s]:V%02u/%u ", ssaDef->GetParameter() != nullptr ? "param" : "hndent", defLclNum, defSsaNum);
             }
             else
             {
@@ -370,7 +375,10 @@ bool Compiler::optCopyProp(BasicBlock*          block,
             JITDUMP("VN based copy assertion for ");
             printTreeID(tree);
             printf(" V%02d " FMT_VN " by ", lclNum, lclDefVN);
-            printTreeID(newLclDef.GetDefNode());
+            if (newLclDef.GetDefNode() != nullptr)
+            {
+                printTreeID(newLclDef.GetDefNode());
+            }
             printf(" V%02d " FMT_VN ".\n", newLclNum, newLclDefVN);
             DISPNODE(tree);
         }
@@ -499,8 +507,7 @@ bool Compiler::optBlockCopyProp(BasicBlock*          block,
     TreeLifeUpdater<false> treeLifeUpdater(this);
     bool                   madeChanges = false;
 
-    // Handler entry opaque defs must shadow outer definitions here just as the handler
-    // phi defs they replace did, in sync with the SSA renaming process.
+    // Push handler definitions and regular parameters in SSA renaming order.
     if ((m_handlerEntryDefs != nullptr) && block->hasHndIndex())
     {
         ArrayStack<HandlerEntryDef>* defs;
@@ -514,7 +521,11 @@ bool Compiler::optBlockCopyProp(BasicBlock*          block,
         }
     }
 
-    // There are no definitions at the start of the block. So clear it.
+    for (BlockParameter* param : block->bbParams)
+    {
+        optCopyPropPushDef(nullptr, param->LclNum, param->SsaNum, curSsaName, liveDefVNCounts);
+    }
+
     compCurLifeTree = nullptr;
     VarSetOps::Assign(this, compCurLife, block->bbLiveIn);
     for (Statement* const stmt : block->Statements())

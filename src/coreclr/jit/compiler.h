@@ -229,20 +229,24 @@ class LclSsaVarDsc
     // SsaBuilder and changed to fgFirstBB during value numbering. It would be useful to
     // investigate and perhaps eliminate this rather unexpected behavior.
     BasicBlock* m_block = nullptr;
-    // The defining store, or nullptr for implicit, non-store or retired definitions.
-    GenTreeLclVarCommon* m_defNode = nullptr;
-    // The SSA number associated with the previous definition for partial (GTF_USEASG) defs.
+    // A definition is either a block parameter or a store. Implicit,
+    // call-defined and retired names have neither.
+    union
+    {
+        GenTreeLclVarCommon* m_defNode = nullptr;
+        BlockParameter*      m_parameter;
+    };
+    // SSA name read by a partial definition (GTF_VAR_USEASG).
     unsigned m_useDefSsaNum = SsaConfig::RESERVED_SSA_NUM;
-    // Number of uses of this SSA def (may be an over-estimate).
-    // May not be accurate for for promoted fields.
+    // Counts and use flags may overestimate and can miss implicit uses of
+    // promoted fields. Pack the discriminator alongside the use flags.
     unsigned short m_numUses = 0;
-    // True if there may be phi args uses of this def
-    // May not be accurate for for promoted fields.
-    // (false implies all uses are non-phi).
-    bool m_hasPhiUse = false;
-    // True if there may be uses of the def in a different block.
-    // May not be accurate for for promoted fields.
-    bool m_hasGlobalUse = false;
+    struct
+    {
+        bool hasPhiUse    : 1;
+        bool hasGlobalUse : 1;
+        bool isParameter  : 1;
+    } m_flags{};
 
 public:
     LclSsaVarDsc()
@@ -272,12 +276,25 @@ public:
 
     GenTreeLclVarCommon* GetDefNode() const
     {
-        return m_defNode;
+        return m_flags.isParameter ? nullptr : m_defNode;
+    }
+
+    BlockParameter* GetParameter() const
+    {
+        return m_flags.isParameter ? m_parameter : nullptr;
+    }
+
+    void SetParameter(BlockParameter* parameter)
+    {
+        assert(parameter->Block == m_block);
+        m_parameter         = parameter;
+        m_flags.isParameter = true;
     }
 
     void SetDefNode(GenTreeLclVarCommon* defNode)
     {
         assert((defNode == nullptr) || defNode->OperIsLocalStore());
+        m_flags.isParameter = false;
         m_defNode = defNode;
     }
 
@@ -300,7 +317,7 @@ public:
     {
         if (block != m_block)
         {
-            m_hasGlobalUse = true;
+            m_flags.hasGlobalUse = true;
         }
 
         if (m_numUses < USHRT_MAX)
@@ -311,18 +328,18 @@ public:
 
     void AddPhiUse(BasicBlock* block)
     {
-        m_hasPhiUse = true;
+        m_flags.hasPhiUse = true;
         AddUse(block);
     }
 
     bool HasPhiUse() const
     {
-        return m_hasPhiUse;
+        return m_flags.hasPhiUse;
     }
 
     bool HasGlobalUse() const
     {
-        return m_hasGlobalUse;
+        return m_flags.hasGlobalUse;
     }
 
     ValueNumPair m_vnPair;
@@ -6649,6 +6666,7 @@ public:
     PhaseStatus fgSsaBuild();
 
     void fgRefreshSsaFlow();
+    void fgClearBlockParameters(BasicBlock* block);
     void fgRemoveBlockParameter(BasicBlock* block, unsigned lclNum);
     void fgRetireSsaDef(GenTreeLclVarCommon* store);
 
@@ -6717,7 +6735,7 @@ public:
 
     // Value number a phi definition
     void fgGetSsaInputs(BasicBlock* block, ArrayStack<FlowEdge*>& inputs);
-    void fgValueNumberPhiDef(GenTreeLclVar* newSsaDef, BasicBlock* block, ArrayStack<FlowEdge*>& inputs, bool isUpdate = false);
+    void fgValueNumberPhiDef(BlockParameter* parameter, ArrayStack<FlowEdge*>& inputs, bool isUpdate = false);
 
     // Requires that "entryBlock" is the header block of "loop" and that "loop" is the
     // innermost loop of which "entryBlock" is the entry.  Returns the value number that should be
@@ -8598,12 +8616,12 @@ public:
                                            bool              domIsSameRelop,
                                            ValueNum          domCmpExcVN,
                                            ValueNum          treeExcVN);
-    GenTreePhi*           optGetBlockParameter(BasicBlock* block, ValueNum vn);
+    BlockParameter*       optGetBlockParameter(BasicBlock* block, ValueNum vn);
     ValueNum              optEvaluateRelopOnEdge(
-                     FlowEdge* edge, var_types type, const VNFuncApp& cmp, GenTreePhi* const parameters[2], ValueNumKind kind);
+                     FlowEdge* edge, var_types type, const VNFuncApp& cmp, BlockParameter* const parameters[2], ValueNumKind kind);
     bool                  optJumpThreadPhi(BasicBlock* const block, GenTree* tree, ValueNum treeNormVN);
     JumpThreadCheckResult optJumpThreadCheck(BasicBlock* const block, BasicBlock* const domBlock);
-    bool optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, GenTreeLclVar* phiDef, JumpThreadInfo& jti);
+    bool optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, BlockParameter* phiDef, JumpThreadInfo& jti);
     bool optPhiUsesAllowThreading(JumpThreadInfo& jti);
     bool optJumpThreadCore(JumpThreadInfo& jti);
     bool                  optCanForwardBlockArguments(BasicBlock* block);
@@ -13335,9 +13353,6 @@ public:
 
             switch (node->OperGet())
             {
-                case GT_PHI:
-                    break;
-
                 case GT_FIELD_LIST:
                     for (GenTreeFieldList::Use& use : node->AsFieldList()->Uses())
                     {

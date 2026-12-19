@@ -396,11 +396,35 @@ bool RangeCheck::IsBinOpMonotonicallyIncreasing(GenTreeOp* binop, bool rejectNeg
     }
 }
 
-// The parameter rejectNegativeConst is true when we are adding two local vars (see above)
-bool RangeCheck::IsMonotonicallyIncreasing(GenTree* expr, bool rejectNegativeConst)
+// A block parameter has no expression node. Its current VN lives on the
+// SSA descriptor, while the incoming VNs live on the edges.
+static ValueNumPair GetRangeVNPair(Compiler* comp, BlockParameter* param)
 {
-    JITDUMP("[RangeCheck::IsMonotonicallyIncreasing] [%06d]\n", Compiler::dspTreeID(expr));
+    return comp->lvaGetDesc(param->LclNum)->GetPerSsaData(param->SsaNum)->m_vnPair;
+}
 
+static ValueNumPair GetRangeVNPair(Compiler* comp, GenTree* tree)
+{
+    return tree->gtVNPair;
+}
+
+bool RangeCheck::IsDefIncreasing(LclSsaVarDsc* def, bool rejectNegativeConst)
+{
+    if (def == nullptr)
+    {
+        return false;
+    }
+    if (def->GetParameter() != nullptr)
+    {
+        return IsMonotonicallyIncreasing(def->GetParameter(), rejectNegativeConst);
+    }
+    return IsMonotonicallyIncreasing(def->GetDefNode()->Data(), rejectNegativeConst);
+}
+
+// Expressions and parameters share the cycle check and traversal budget.
+template <typename T>
+bool RangeCheck::IsMonotonicallyIncreasing(T* expr, bool rejectNegativeConst)
+{
     if (IsOverBudget())
     {
         return false;
@@ -436,7 +460,7 @@ bool RangeCheck::IsMonotonicallyIncreasing(GenTree* expr, bool rejectNegativeCon
 
     // If expr is constant, then it is not part of the dependency
     // loop which has to increase monotonically.
-    ValueNum vn = expr->gtVNPair.GetConservative();
+    ValueNum vn = GetRangeVNPair(m_compiler, expr).GetConservative();
     if (m_compiler->vnStore->IsVNInt32Constant(vn))
     {
         if (rejectNegativeConst)
@@ -449,24 +473,14 @@ bool RangeCheck::IsMonotonicallyIncreasing(GenTree* expr, bool rejectNegativeCon
             return true;
         }
     }
-    // If the expr is local, then try to find the def of the local.
-    else if (expr->IsLocal())
+    else if constexpr (std::is_same_v<T, BlockParameter>)
     {
-        LclSsaVarDsc* ssaDef = GetSsaDefStore(expr->AsLclVarCommon());
-        return (ssaDef != nullptr) && IsMonotonicallyIncreasing(ssaDef->GetDefNode()->Data(), rejectNegativeConst);
-    }
-    else if (expr->OperIs(GT_ADD))
-    {
-        return IsBinOpMonotonicallyIncreasing(expr->AsOp(), rejectNegativeConst);
-    }
-    else if (expr->OperIs(GT_PHI))
-    {
-        GenTreePhi* const phi = expr->AsPhi();
-        if (phi->gtBlock->HasFlag(BBF_REMOVED) || (phi->gtBlock->bbPreds == nullptr))
+        BlockParameter* const phi = expr;
+        if (phi->Block->HasFlag(BBF_REMOVED) || (phi->Block->bbPreds == nullptr))
         {
             return false;
         }
-        for (FlowEdge* const edge : phi->gtBlock->PredEdges())
+        for (FlowEdge* const edge : phi->Block->PredEdges())
         {
             const SsaArgument* const arg = edge->Argument(phi);
             if ((arg == nullptr) || IsOverBudget())
@@ -484,13 +498,23 @@ bool RangeCheck::IsMonotonicallyIncreasing(GenTree* expr, bool rejectNegativeCon
                 continue;
             }
 
-            LclSsaVarDsc* def = GetSsaDefStore(phi->gtLclNum, arg->ssaNum);
-            if ((def == nullptr) || !IsMonotonicallyIncreasing(def->GetDefNode()->Data(), rejectNegativeConst))
+            LclSsaVarDsc* def = GetSsaDef(phi->LclNum, arg->ssaNum);
+            if (!IsDefIncreasing(def, rejectNegativeConst))
             {
                 return false;
             }
         }
         return true;
+    }
+    // If the expr is local, then try to find the def of the local.
+    else if (expr->IsLocal())
+    {
+        LclSsaVarDsc* ssaDef = GetSsaDef(expr->AsLclVarCommon());
+        return IsDefIncreasing(ssaDef, rejectNegativeConst);
+    }
+    else if (expr->OperIs(GT_ADD))
+    {
+        return IsBinOpMonotonicallyIncreasing(expr->AsOp(), rejectNegativeConst);
     }
     else if (expr->OperIs(GT_COMMA))
     {
@@ -500,8 +524,8 @@ bool RangeCheck::IsMonotonicallyIncreasing(GenTree* expr, bool rejectNegativeCon
     return false;
 }
 
-// Given a lclvar use, try to find the lclvar's defining store and its containing block.
-LclSsaVarDsc* RangeCheck::GetSsaDefStore(GenTreeLclVarCommon* lclUse)
+// Look up a full local definition or a block parameter.
+LclSsaVarDsc* RangeCheck::GetSsaDef(GenTreeLclVarCommon* lclUse)
 {
     // RangeCheck does not understand reads through LCL_FLD nodes: a LCL_FLD use reads a
     // sub-range of the local (a different offset and/or a narrower type), so the value
@@ -511,10 +535,10 @@ LclSsaVarDsc* RangeCheck::GetSsaDefStore(GenTreeLclVarCommon* lclUse)
         return nullptr;
     }
 
-    return GetSsaDefStore(lclUse->GetLclNum(), lclUse->GetSsaNum());
+    return GetSsaDef(lclUse->GetLclNum(), lclUse->GetSsaNum());
 }
 
-LclSsaVarDsc* RangeCheck::GetSsaDefStore(unsigned lclNum, unsigned ssaNum)
+LclSsaVarDsc* RangeCheck::GetSsaDef(unsigned lclNum, unsigned ssaNum)
 {
     if (ssaNum == SsaConfig::RESERVED_SSA_NUM)
     {
@@ -523,6 +547,11 @@ LclSsaVarDsc* RangeCheck::GetSsaDefStore(unsigned lclNum, unsigned ssaNum)
 
     LclVarDsc*    varDsc = m_compiler->lvaGetDesc(lclNum);
     LclSsaVarDsc* ssaDef = varDsc->GetPerSsaData(ssaNum);
+
+    if (ssaDef->GetParameter() != nullptr)
+    {
+        return ssaDef;
+    }
 
     // Without a complete scalar defining expression, keep the range unknown.
     if (ssaDef->GetDefNode() == nullptr)
@@ -2173,20 +2202,25 @@ Range RangeCheck::GetRangeFromType(var_types type)
 // Compute the range for a local var definition.
 Range RangeCheck::ComputeRangeForLocalDef(GenTreeLclVarCommon* lcl, bool monIncreasing DEBUGARG(int indent))
 {
-    LclSsaVarDsc* ssaDef = GetSsaDefStore(lcl);
+    LclSsaVarDsc* ssaDef = GetSsaDef(lcl);
     if (ssaDef == nullptr)
     {
         return Range(Limit(Limit::keUnknown));
     }
-#ifdef DEBUG
-    if (m_compiler->verbose)
+    return GetDefRange(ssaDef, monIncreasing DEBUGARG(indent));
+}
+
+Range RangeCheck::GetDefRange(LclSsaVarDsc* def, bool monIncreasing DEBUGARG(int indent))
+{
+    BlockParameter* const phi = def->GetParameter();
+    if (phi == nullptr)
     {
-        JITDUMP("----------------------------------------------------\n");
-        m_compiler->gtDispTree(ssaDef->GetDefNode());
-        JITDUMP("----------------------------------------------------\n");
+        return GetRangeWorker(def->GetBlock(), def->GetDefNode()->Data(), monIncreasing DEBUGARG(indent));
     }
-#endif
-    return GetRangeWorker(ssaDef->GetBlock(), ssaDef->GetDefNode()->Data(), monIncreasing DEBUGARG(indent));
+
+    Range* cached = nullptr;
+    return GetRangeMap()->Lookup(phi, &cached) ? *cached
+                                               : ComputeRange(phi->Block, phi, monIncreasing DEBUGARG(indent));
 }
 
 // Get the limit's maximum possible value.
@@ -2345,7 +2379,7 @@ bool RangeCheck::DoesBinOpOverflow(BasicBlock* block, GenTreeOp* binop, const Ra
 // Check if the var definition the rhs involves arithmetic that overflows.
 bool RangeCheck::DoesVarDefOverflow(BasicBlock* block, GenTreeLclVarCommon* lcl, const Range& range)
 {
-    LclSsaVarDsc* ssaDef = GetSsaDefStore(lcl);
+    LclSsaVarDsc* ssaDef = GetSsaDef(lcl);
     if (ssaDef == nullptr)
     {
         if ((lcl->GetSsaNum() == SsaConfig::FIRST_SSA_NUM) && m_compiler->lvaIsParameter(lcl->GetLclNum()))
@@ -2377,13 +2411,17 @@ bool RangeCheck::DoesSsaDefOverflow(LclSsaVarDsc* ssaDef, const Range& range, co
         return false;
     }
 
+    if (ssaDef->GetParameter() != nullptr)
+    {
+        return ComputeDoesOverflow(ssaDef->GetBlock(), ssaDef->GetParameter(), range);
+    }
     return ComputeDoesOverflow(ssaDef->GetBlock(), ssaDef->GetDefNode()->Data(), range);
 }
 
-bool RangeCheck::DoesPhiOverflow(BasicBlock* block, GenTree* expr, const Range& range)
+bool RangeCheck::DoesPhiOverflow(BlockParameter* phi, const Range& range)
 {
-    GenTreePhi* const phi = expr->AsPhi();
-    if ((phi->gtBlock != block) || (block->bbPreds == nullptr))
+    BasicBlock* block = phi->Block;
+    if (block->bbPreds == nullptr)
     {
         return true;
     }
@@ -2399,10 +2437,10 @@ bool RangeCheck::DoesPhiOverflow(BasicBlock* block, GenTree* expr, const Range& 
             continue;
         }
         m_nVisitBudget--;
-        LclSsaVarDsc* const def = GetSsaDefStore(phi->gtLclNum, arg->ssaNum);
+        LclSsaVarDsc* const def = GetSsaDef(phi->LclNum, arg->ssaNum);
         if (def == nullptr)
         {
-            if ((arg->ssaNum == SsaConfig::FIRST_SSA_NUM) && m_compiler->lvaIsParameter(phi->gtLclNum))
+            if ((arg->ssaNum == SsaConfig::FIRST_SSA_NUM) && m_compiler->lvaIsParameter(phi->LclNum))
             {
                 continue;
             }
@@ -2410,7 +2448,7 @@ bool RangeCheck::DoesPhiOverflow(BasicBlock* block, GenTree* expr, const Range& 
         }
 
         Range asserted = Limit(Limit::keUnknown);
-        MergeArgumentAssertion(edge, phi->gtLclNum, arg->ssaNum, &asserted, false);
+        MergeArgumentAssertion(edge, phi->LclNum, arg->ssaNum, &asserted, false);
         GetSearchPath()->Set(arg, block);
         bool overflows = DoesSsaDefOverflow(def, range, asserted);
         GetSearchPath()->Remove(arg);
@@ -2435,11 +2473,15 @@ bool RangeCheck::DoesPhiOverflow(BasicBlock* block, GenTree* expr, const Range& 
 // Return value:
 //   True if the computation may have involved an impactful overflow.
 //
-bool RangeCheck::ComputeDoesOverflow(BasicBlock* block, GenTree* expr, const Range& range)
+template <typename T>
+bool RangeCheck::ComputeDoesOverflow(BasicBlock* block, T* expr, const Range& range)
 {
     ValueNumStore* vnStore = m_compiler->vnStore;
 
-    JITDUMP("Does overflow [%06d]?\n", Compiler::dspTreeID(expr));
+    if constexpr (!std::is_same_v<T, BlockParameter>)
+    {
+        JITDUMP("Does overflow [%06d]?\n", Compiler::dspTreeID(expr));
+    }
 
     if (IsOverBudget())
     {
@@ -2456,9 +2498,14 @@ bool RangeCheck::ComputeDoesOverflow(BasicBlock* block, GenTree* expr, const Ran
         overflows = true;
     }
     // If the definition chain resolves to a constant, it doesn't overflow.
-    else if (vnStore->IsVNConstant(expr->gtVNPair.GetConservative()))
+    else if (vnStore->IsVNConstant(GetRangeVNPair(m_compiler, expr).GetConservative()))
     {
         overflows = false;
+    }
+    else if constexpr (std::is_same_v<T, BlockParameter>)
+    {
+        assert(expr->Block == block);
+        overflows = DoesPhiOverflow(expr, range);
     }
     else if (expr->OperIs(GT_IND, GT_ARR_LENGTH))
     {
@@ -2497,17 +2544,15 @@ bool RangeCheck::ComputeDoesOverflow(BasicBlock* block, GenTree* expr, const Ran
         // For XOR we only care about Log2 pattern for now, which never overflows.
         overflows = false;
     }
-    // Walk through phi arguments to check if phi arguments involve arithmetic that overflows.
-    else if (expr->OperIs(GT_PHI))
-    {
-        overflows = DoesPhiOverflow(block, expr, range);
-    }
     else if (expr->OperIs(GT_CAST))
     {
         overflows = ComputeDoesOverflow(block, expr->gtGetOp1(), range);
     }
     GetSearchPath()->Remove(expr);
-    JITDUMP("[%06d] %s\n", Compiler::dspTreeID(expr), ((overflows) ? "overflows" : "does not overflow"));
+    if constexpr (!std::is_same_v<T, BlockParameter>)
+    {
+        JITDUMP("[%06d] %s\n", Compiler::dspTreeID(expr), ((overflows) ? "overflows" : "does not overflow"));
+    }
     return overflows;
 }
 
@@ -2532,12 +2577,21 @@ bool RangeCheck::ComputeDoesOverflow(BasicBlock* block, GenTree* expr, const Ran
 //   while merging phi node. eg.: merge((0, dep), (dep, dep)) = (0, dep),
 //   merge((0, 1), (dep, dep)) = (0, dep), merge((0, 5), (dep, 10)) = (0, 10).
 //
-Range RangeCheck::ComputeRange(BasicBlock* block, GenTree* expr, bool monIncreasing DEBUGARG(int indent))
+template <typename T>
+Range RangeCheck::ComputeRange(BasicBlock* block, T* expr, bool monIncreasing DEBUGARG(int indent))
 {
-    bool  newlyAdded = !GetSearchPath()->Set(expr, block, SearchPath::Overwrite);
-    Range range      = Limit(Limit::keUndef);
-
-    ValueNum vn = m_compiler->vnStore->VNConservativeNormalValue(expr->gtVNPair);
+    bool      newlyAdded = !GetSearchPath()->Set(expr, block, SearchPath::Overwrite);
+    Range     range      = Limit(Limit::keUndef);
+    ValueNum  vn         = m_compiler->vnStore->VNConservativeNormalValue(GetRangeVNPair(m_compiler, expr));
+    var_types type;
+    if constexpr (std::is_same_v<T, BlockParameter>)
+    {
+        type = m_compiler->lvaGetDesc(expr->LclNum)->TypeGet();
+    }
+    else
+    {
+        type = expr->TypeGet();
+    }
 
     // If we just added 'expr' in the current search path, then reduce the budget.
     if (newlyAdded)
@@ -2563,10 +2617,18 @@ Range RangeCheck::ComputeRange(BasicBlock* block, GenTree* expr, bool monIncreas
         range = Range(Limit(Limit::keUnknown));
         JITDUMP("GetRangeWorker not tractable within max stack depth.\n");
     }
-    else if (genActualType(expr) != TYP_INT)
+    else if (genActualType(type) != TYP_INT)
     {
         // TYP_LONG and other expressions are only supported for non dependent/symbolic ranges
-        range = GetRangeFromAssertions(m_compiler, expr, block->bbAssertionIn);
+        if (varTypeIsIntegral(type))
+        {
+            range = (vn == ValueNumStore::NoVN) ? GetRangeFromType(type)
+                                                : GetRangeFromAssertions(m_compiler, vn, block->bbAssertionIn);
+        }
+        else
+        {
+            range = Limit(Limit::keUnknown);
+        }
     }
     // If VN is constant return range as constant.
     else if (m_compiler->vnStore->IsVNConstant(vn))
@@ -2590,28 +2652,10 @@ Range RangeCheck::ComputeRange(BasicBlock* block, GenTree* expr, bool monIncreas
     {
         range = Range(Limit(Limit::keBinOpArray, m_preferredBound, 0));
     }
-    // If local, find the definition from the def map and evaluate the range for rhs.
-    else if (expr->IsLocal())
-    {
-        range = ComputeRangeForLocalDef(expr->AsLclVarCommon(), monIncreasing DEBUGARG(indent + 1));
-        MergeAssertion(block, expr, &range, monIncreasing DEBUGARG(indent + 1));
-    }
-    // compute the range for binary operation
-    else if (expr->OperIs(GT_XOR, GT_OR, GT_ADD, GT_AND, GT_RSH, GT_RSZ, GT_LSH, GT_UMOD, GT_MUL))
-    {
-        range = ComputeRangeForBinOp(block, expr->AsOp(), monIncreasing DEBUGARG(indent + 1));
-    }
-    else if (expr->OperIs(GT_NEG))
-    {
-        // Compute range for negation, e.g.: [0..8] -> [-8..0]
-        Range op1Range = GetRangeWorker(block, expr->gtGetOp1(), monIncreasing DEBUGARG(indent + 1));
-        range          = RangeOps::Negate(op1Range);
-    }
     // If phi, then compute the range for arguments, calling the result "dependent" when looping begins.
-    else if (expr->OperIs(GT_PHI))
+    else if constexpr (std::is_same_v<T, BlockParameter>)
     {
-        GenTreePhi* const phi = expr->AsPhi();
-
+        BlockParameter* const phi = expr;
         // Visit later predecessors first. In particular, walking a loop's
         // backedge before its entry can expose the seed while solving a
         // cyclic range. Bound the scratch space by the remaining budget.
@@ -2626,7 +2670,7 @@ Range RangeCheck::ComputeRange(BasicBlock* block, GenTree* expr, bool monIncreas
             edges.Push(edge);
         }
 
-        if (edges.Empty() || (phi->gtBlock != block))
+        if (edges.Empty() || (phi->Block != block))
         {
             range = Limit(Limit::keUnknown);
             edges.Reset();
@@ -2660,20 +2704,36 @@ Range RangeCheck::ComputeRange(BasicBlock* block, GenTree* expr, bool monIncreas
             }
             else
             {
-                LclSsaVarDsc* const def = GetSsaDefStore(phi->gtLclNum, arg->ssaNum);
+                LclSsaVarDsc* const def = GetSsaDef(phi->LclNum, arg->ssaNum);
                 if (def != nullptr)
                 {
                     GetSearchPath()->Set(arg, block);
-                    argRange =
-                        GetRangeWorker(def->GetBlock(), def->GetDefNode()->Data(), monIncreasing DEBUGARG(indent + 1));
+                    argRange = GetDefRange(def, monIncreasing DEBUGARG(indent + 1));
                     GetSearchPath()->Remove(arg);
                 }
             }
-            MergeArgumentAssertion(edge, phi->gtLclNum, arg->ssaNum, &argRange, monIncreasing);
+            MergeArgumentAssertion(edge, phi->LclNum, arg->ssaNum, &argRange, monIncreasing);
             JITDUMP("Merging ranges %s %s:", range.ToString(m_compiler), argRange.ToString(m_compiler));
             range = RangeOps::Merge(range, argRange, monIncreasing);
             JITDUMP("%s\n", range.ToString(m_compiler));
         }
+    }
+    // If local, find the definition from the def map and evaluate the range for rhs.
+    else if (expr->IsLocal())
+    {
+        range = ComputeRangeForLocalDef(expr->AsLclVarCommon(), monIncreasing DEBUGARG(indent + 1));
+        MergeAssertion(block, expr, &range, monIncreasing DEBUGARG(indent + 1));
+    }
+    // compute the range for binary operation
+    else if (expr->OperIs(GT_XOR, GT_OR, GT_ADD, GT_AND, GT_RSH, GT_RSZ, GT_LSH, GT_UMOD, GT_MUL))
+    {
+        range = ComputeRangeForBinOp(block, expr->AsOp(), monIncreasing DEBUGARG(indent + 1));
+    }
+    else if (expr->OperIs(GT_NEG))
+    {
+        // Compute range for negation, e.g.: [0..8] -> [-8..0]
+        Range op1Range = GetRangeWorker(block, expr->gtGetOp1(), monIncreasing DEBUGARG(indent + 1));
+        range          = RangeOps::Negate(op1Range);
     }
     else if (expr->OperIs(GT_COMMA))
     {

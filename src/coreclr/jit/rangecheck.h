@@ -879,8 +879,8 @@ public:
     static Range GetRangeFromType(var_types type);
 
 private:
-    typedef JitHashTable<GenTree*, JitPtrKeyFuncs<GenTree>, Range*>      RangeMap;
-    // A recursive walk visits both expressions and individual edge arguments.
+    typedef JitHashTable<const void*, JitPtrKeyFuncs<const void>, Range*> RangeMap;
+    // A recursive walk visits expressions, block parameters and individual edge arguments.
     typedef JitHashTable<const void*, JitPtrKeyFuncs<const void>, BasicBlock*> SearchPath;
 
     // Cheaper version of TryGetRange that is based only on incoming assertions.
@@ -908,10 +908,12 @@ private:
 
     // Given the local variable, first find the definition of the local and find the range of the rhs.
     // Helper for GetRangeWorker.
+    Range GetDefRange(LclSsaVarDsc* def, bool monIncreasing DEBUGARG(int indent));
     Range ComputeRangeForLocalDef(GenTreeLclVarCommon* lcl, bool monIncreasing DEBUGARG(int indent));
 
     // Compute the range, rather than retrieve a cached value. Helper for GetRangeWorker.
-    Range ComputeRange(BasicBlock* block, GenTree* expr, bool monIncreasing DEBUGARG(int indent));
+    template <typename T>
+    Range ComputeRange(BasicBlock* block, T* expr, bool monIncreasing DEBUGARG(int indent));
 
     // Compute the range for the op1 and op2 for the given binary operator.
     Range ComputeRangeForBinOp(BasicBlock* block, GenTreeOp* binop, bool monIncreasing DEBUGARG(int indent));
@@ -962,7 +964,7 @@ private:
     bool DoesBinOpOverflow(BasicBlock* block, GenTreeOp* binop, const Range& range);
 
     // Do the phi operands involve a definition that could overflow?
-    bool DoesPhiOverflow(BasicBlock* block, GenTree* expr, const Range& range);
+    bool DoesPhiOverflow(BlockParameter* phi, const Range& range);
 
     // Find the def of the "expr" local and recurse on the arguments if any of them involve a
     // calculation that overflows.
@@ -970,7 +972,8 @@ private:
     bool DoesSsaDefOverflow(LclSsaVarDsc* def, const Range& range, const Range& assertionRange);
 
     // Does the current "expr", which is a use, involve a definition that overflows.
-    bool ComputeDoesOverflow(BasicBlock* block, GenTree* expr, const Range& range);
+    template <typename T>
+    bool ComputeDoesOverflow(BasicBlock* block, T* expr, const Range& range);
 
     // Widen the range by first checking if the induction variable is monotonically increasing.
     // Requires "pRange" to be partially computed.
@@ -980,16 +983,18 @@ private:
     bool IsBinOpMonotonicallyIncreasing(GenTreeOp* binop, bool rejectNegativeConst);
 
     // Given an expression trace its value to check if it is monotonically increasing.
-    bool IsMonotonicallyIncreasing(GenTree* tree, bool rejectNegativeConst);
+    template <typename T>
+    bool IsMonotonicallyIncreasing(T* expr, bool rejectNegativeConst);
+    bool IsDefIncreasing(LclSsaVarDsc* def, bool rejectNegativeConst);
 
     // We allocate a budget to avoid walking long UD chains. When traversing each link in the UD
     // chain, we decrement the budget. When the budget hits 0, then no more range check optimization
     // will be applied for the currently compiled method.
     bool IsOverBudget();
 
-    // Given a lclvar use, try to find the lclvar's defining store and its containing block.
-    LclSsaVarDsc* GetSsaDefStore(GenTreeLclVarCommon* lclUse);
-    LclSsaVarDsc* GetSsaDefStore(unsigned lclNum, unsigned ssaNum);
+    // Look up a full local definition or a block parameter.
+    LclSsaVarDsc* GetSsaDef(GenTreeLclVarCommon* lclUse);
+    LclSsaVarDsc* GetSsaDef(unsigned lclNum, unsigned ssaNum);
 
     // When we have this bound and a constant, we prefer to use this bound (if set)
     ValueNum m_preferredBound;

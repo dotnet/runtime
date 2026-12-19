@@ -561,7 +561,7 @@ void Liveness<TLiveness>::PerBlockLocalVarLiveness()
         else if (!TLiveness::IsEarly)
         {
             assert(m_compiler->fgNodeThreading == NodeThreading::AllTrees);
-            for (Statement* const stmt : block->NonPhiStatements())
+            for (Statement* const stmt : block->Statements())
             {
                 m_compiler->compCurStmt = stmt;
                 for (GenTree* const node : stmt->TreeList())
@@ -1141,7 +1141,7 @@ void Liveness<TLiveness>::InterBlockLocalVarLiveness()
             assert(m_compiler->fgNodeThreading == NodeThreading::AllTrees);
             /* Get the first statement in the block */
 
-            Statement* firstStmt = block->FirstNonPhiDef();
+            Statement* firstStmt = block->firstStmt();
 
             if (firstStmt == nullptr)
             {

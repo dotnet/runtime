@@ -1677,12 +1677,11 @@ private:
 //   True if there is a phi arg for each pred in the set, and all of those
 //   phi args have the same SSA number.
 //
-static bool optPhiArgsAgreeForPreds(JumpThreadInfo& jti, GenTreeLclVar* phiDef, BitVec preds)
+static bool optPhiArgsAgreeForPreds(JumpThreadInfo& jti, BlockParameter* phi, BitVec preds)
 {
     bool              foundSsaNum  = false;
     BitVec            coveredPreds = BitVecOps::MakeEmpty(&jti.traits);
     unsigned          ssaNum       = SsaConfig::RESERVED_SSA_NUM;
-    GenTreePhi* const phi          = phiDef->Data()->AsPhi();
 
     for (FlowEdge* const edge : jti.m_block->PredEdges())
     {
@@ -1760,10 +1759,10 @@ static BitVec optPredsReachingSuccessor(JumpThreadInfo& jti, BasicBlock* success
 // Returns:
 //   True if every recorded SSA use for the PHI def is found.
 //
-bool Compiler::optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, GenTreeLclVar* phiDef, JumpThreadInfo& jti)
+bool Compiler::optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, BlockParameter* phiDef, JumpThreadInfo& jti)
 {
-    unsigned const lclNum = phiDef->GetLclNum();
-    unsigned const ssaNum = phiDef->GetSsaNum();
+    unsigned const lclNum = phiDef->LclNum;
+    unsigned const ssaNum = phiDef->SsaNum;
 
     LclSsaVarDsc* const ssaVarDsc    = lvaGetDesc(lclNum)->GetPerSsaData(ssaNum);
     int const           expectedUses = ssaVarDsc->GetNumUses();
@@ -1819,16 +1818,10 @@ bool Compiler::optPhiUsesAllowThreading(JumpThreadInfo& jti)
 {
     BasicBlock* const block = jti.m_block;
 
-    for (Statement* const stmt : block->Statements())
+    for (BlockParameter* const phiDef : block->bbParams)
     {
-        if (!stmt->IsPhiDefnStmt())
-        {
-            break;
-        }
-
-        GenTreeLclVar* const phiDef = stmt->GetRootNode()->AsLclVar();
-        unsigned const       lclNum = phiDef->GetLclNum();
-        unsigned const       ssaNum = phiDef->GetSsaNum();
+        unsigned const lclNum = phiDef->LclNum;
+        unsigned const ssaNum = phiDef->SsaNum;
 
         LclSsaVarDsc* const ssaVarDsc = lvaGetDesc(lclNum)->GetPerSsaData(ssaNum);
         if (!ssaVarDsc->HasGlobalUse())
@@ -1930,7 +1923,7 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
     // Since flow is going to bypass block, make sure there
     // is nothing in block that can cause a side effect.
     //
-    // PHI stores are not side effects. Threading rebuilds SSA and VNs
+    // Block parameters do not execute. Threading rebuilds SSA and VNs
     // if the bypassed definitions can escape the block.
     //
     // For PHI-based RBO we additionally limit threading to cases where
@@ -1946,47 +1939,40 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
     bool const       isPhiRBO         = (domBlock == nullptr);
     bool             hasGlobalPhiUses = false;
 
+    if (isPhiRBO)
+    {
+        for (BlockParameter* const phiDef : block->bbParams)
+        {
+            unsigned const   lclNum = phiDef->LclNum;
+            unsigned const   ssaNum = phiDef->SsaNum;
+            LclVarDsc* const varDsc = lvaGetDesc(lclNum);
+
+            // We do not put implicit uses of promoted local fields into SSA.
+            // So assume the worst here, that there is some implicit use of this ssa
+            // def we don't know about.
+            //
+            if (varDsc->lvIsStructField)
+            {
+                JITDUMP(FMT_BB " has phi for promoted field V%02u.%u; no phi-based threading\n", block->bbNum, lclNum,
+                        ssaNum);
+                return JumpThreadCheckResult::CannotThread;
+            }
+
+            LclSsaVarDsc* const ssaVarDsc = varDsc->GetPerSsaData(ssaNum);
+
+            // Note a phi use is ok if it's local (self loop)
+            //
+            if (ssaVarDsc->HasGlobalUse())
+            {
+                JITDUMP(FMT_BB " has global phi for V%02u.%u; must look for phi uses\n", block->bbNum, lclNum, ssaNum);
+                hasGlobalPhiUses = true;
+            }
+        }
+    }
+
     for (Statement* const stmt : block->Statements())
     {
         GenTree* const tree = stmt->GetRootNode();
-
-        if (stmt->IsPhiDefnStmt())
-        {
-            if (isPhiRBO)
-            {
-                GenTreeLclVarCommon* const phiDef = tree->AsLclVarCommon();
-                unsigned const             lclNum = phiDef->GetLclNum();
-                unsigned const             ssaNum = phiDef->GetSsaNum();
-                LclVarDsc* const           varDsc = lvaGetDesc(lclNum);
-
-                // We do not put implicit uses of promoted local fields into SSA.
-                // So assume the worst here, that there is some implicit use of this ssa
-                // def we don't know about.
-                //
-                if (varDsc->lvIsStructField)
-                {
-                    JITDUMP(FMT_BB " has phi for promoted field V%02u.%u; no phi-based threading\n", block->bbNum,
-                            lclNum, ssaNum);
-                    return JumpThreadCheckResult::CannotThread;
-                }
-
-                LclSsaVarDsc* const ssaVarDsc = varDsc->GetPerSsaData(ssaNum);
-
-                // Note a phi use is ok if it's local (self loop)
-                //
-                if (ssaVarDsc->HasGlobalUse())
-                {
-                    JITDUMP(FMT_BB " has global phi for V%02u.%u; must look for phi uses\n", block->bbNum, lclNum,
-                            ssaNum);
-                    hasGlobalPhiUses = true;
-                }
-            }
-
-            continue;
-        }
-
-        // This is a "real" statement.
-        //
         // We can ignore exception side effects in the jump tree.
         //
         // For dominator-based threading, the caller has verified they are covered by
@@ -2237,7 +2223,7 @@ bool Compiler::optJumpThreadDom(
 // optGetBlockParameter: Resolve a phi VN to a parameter of this block.
 // A copy can have a phi VN defined in a different block.
 //
-GenTreePhi* Compiler::optGetBlockParameter(BasicBlock* block, ValueNum vn)
+BlockParameter* Compiler::optGetBlockParameter(BasicBlock* block, ValueNum vn)
 {
     VNPhiDef phi;
     if (!vnStore->GetPhiDef(vn, &phi))
@@ -2246,14 +2232,12 @@ GenTreePhi* Compiler::optGetBlockParameter(BasicBlock* block, ValueNum vn)
     }
 
     LclSsaVarDsc* const        def   = lvaGetDesc(phi.LclNum)->GetPerSsaData(phi.SsaDef);
-    GenTreeLclVarCommon* const store = def->GetDefNode();
-    if ((def->GetBlock() != block) || (store == nullptr) || !store->IsPhiDefn())
+    BlockParameter* const      param = def->GetParameter();
+    if ((def->GetBlock() != block) || (param == nullptr))
     {
         return nullptr;
     }
-
-    GenTreePhi* const param = store->Data()->AsPhi();
-    assert((param->gtBlock == block) && (param->gtLclNum == phi.LclNum) && (store->GetSsaNum() == phi.SsaDef));
+    assert((param->Block == block) && (param->LclNum == phi.LclNum) && (param->SsaNum == phi.SsaDef));
     return param;
 }
 
@@ -2263,14 +2247,14 @@ GenTreePhi* Compiler::optGetBlockParameter(BasicBlock* block, ValueNum vn)
 // Return NoVN if the edge supplies no usable inputs.
 //
 ValueNum Compiler::optEvaluateRelopOnEdge(
-    FlowEdge* edge, var_types type, const VNFuncApp& cmp, GenTreePhi* const parameters[2], ValueNumKind kind)
+    FlowEdge* edge, var_types type, const VNFuncApp& cmp, BlockParameter* const parameters[2], ValueNumKind kind)
 {
     assert(cmp.GetArity() == 2);
     ValueNum args[]  = {cmp.GetArg(0), cmp.GetArg(1)};
     bool     updated = false;
     for (unsigned i = 0; i < 2; i++)
     {
-        GenTreePhi* const phi = parameters[i];
+        BlockParameter* const phi = parameters[i];
         if (phi == nullptr)
         {
             continue;
@@ -2282,7 +2266,7 @@ ValueNum Compiler::optEvaluateRelopOnEdge(
             continue;
         }
 
-        JITDUMP("... " FMT_BB " slot %u supplies V%02u.%u\n", edge->getSourceBlock()->bbNum, phi->gtSlot, phi->gtLclNum,
+        JITDUMP("... " FMT_BB " slot %u supplies V%02u.%u\n", edge->getSourceBlock()->bbNum, phi->Slot, phi->LclNum,
                 input->ssaNum);
         args[i] = vnStore->VNNormalValue(input->vn.Get(kind));
         updated = true;
@@ -2331,8 +2315,8 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
         return false;
     }
 
-    GenTreePhi* const parameters[] = {optGetBlockParameter(block, treeNormVNFuncApp.GetArg(0)),
-                                      optGetBlockParameter(block, treeNormVNFuncApp.GetArg(1))};
+    BlockParameter* const parameters[] = {optGetBlockParameter(block, treeNormVNFuncApp.GetArg(0)),
+                                          optGetBlockParameter(block, treeNormVNFuncApp.GetArg(1))};
     if ((parameters[0] == nullptr) && (parameters[1] == nullptr))
     {
         JITDUMP("No usable PhiDef VNs\n");
@@ -2486,16 +2470,10 @@ bool Compiler::optCanForwardBlockArguments(BasicBlock* block)
 
     // Check both dominance-based and phi-based threading. Promoted fields
     // can have implicit uses that are absent from the SSA use counts.
-    for (Statement* const stmt : block->Statements())
+    for (BlockParameter* const param : block->bbParams)
     {
-        if (!stmt->IsPhiDefnStmt())
-        {
-            break;
-        }
-
-        GenTreeLclVar* const def = stmt->GetRootNode()->AsLclVar();
-        LclVarDsc* const     var = lvaGetDesc(def);
-        if (var->lvIsStructField || var->GetPerSsaData(def->GetSsaNum())->HasGlobalUse())
+        LclVarDsc* const var = lvaGetDesc(param->LclNum);
+        if (var->lvIsStructField || var->GetPerSsaData(param->SsaNum)->HasGlobalUse())
         {
             return false;
         }
@@ -2913,14 +2891,6 @@ bool Compiler::optRedundantRelop(BasicBlock* const block)
 
             JITDUMP(" -- prev tree has side effects, allowing as prev tree is immediately before jumpTree\n");
             sideEffect = true;
-        }
-
-        // If we are seeing PHIs we have run out of interesting stmts.
-        //
-        if (prevTreeValue->OperIs(GT_PHI))
-        {
-            JITDUMP(" -- prev tree is a phi\n");
-            break;
         }
 
         // Figure out what local is defined here.

@@ -3092,10 +3092,7 @@ var_types LclVarDsc::GetRegisterType(const GenTreeLclVarCommon* tree) const
 #ifdef DEBUG
     if ((targetType != TYP_UNDEF) && tree->OperIs(GT_STORE_LCL_VAR) && lvNormalizeOnStore())
     {
-        const bool phiStore = (tree->gtGetOp1()->OperIsLocal() == false);
-        // Ensure that the lclVar node is typed correctly,
-        // does not apply to phi-stores because they do not produce code in the merge block.
-        assert(phiStore || targetType == genActualType(TypeGet()));
+        assert(targetType == genActualType(TypeGet()));
     }
 #endif
     return targetType;
@@ -3462,7 +3459,7 @@ void Compiler::lvaMarkLocalVars(BasicBlock* block)
     JITDUMP("\n*** marking local variables in block " FMT_BB " (weight=%s)\n", block->bbNum,
             refCntWtd2str(block->getBBWeight(this)));
 
-    for (Statement* const stmt : block->NonPhiStatements())
+    for (Statement* const stmt : block->Statements())
     {
         MarkLocalVarsVisitor visitor(this, block, stmt);
         DISPSTMT(stmt);

@@ -19,7 +19,6 @@ GTNODE(NONE             , char               ,0,0,GTK_SPECIAL)
 //  Nodes related to locals:
 //-----------------------------------------------------------------------------
 
-GTNODE(PHI              , GenTreePhi         ,0,0,GTK_SPECIAL)          // phi node for ssa.
 GTNODE(LCL_VAR          , GenTreeLclVar      ,0,0,GTK_LEAF)             // local variable
 GTNODE(LCL_FLD          , GenTreeLclFld      ,0,0,GTK_LEAF)             // field in a non-primitive variable
 GTNODE(STORE_LCL_VAR    , GenTreeLclVar      ,0,1,GTK_UNOP|GTK_EXOP|GTK_NOVALUE|GTK_STORE) // store to local variable

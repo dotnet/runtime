@@ -1285,7 +1285,7 @@ PhaseStatus Compiler::fgExpandHelper(bool skipRarelyRunBlocks, bool maintainSsa)
 template <bool (Compiler::*ExpansionFunction)(BasicBlock**, Statement*, GenTreeCall*)>
 bool Compiler::fgExpandHelperForBlock(BasicBlock** pBlock)
 {
-    for (Statement* const stmt : (*pBlock)->NonPhiStatements())
+    for (Statement* const stmt : (*pBlock)->Statements())
     {
         if ((stmt->GetRootNode()->gtFlags & GTF_CALL) == 0)
         {
