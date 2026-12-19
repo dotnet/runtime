@@ -43,12 +43,16 @@ namespace System.IO.Pipes
             // as if we allowed the server fd to be inherited, then when this process
             // closes its end of the pipe, the client won't receive an EOF or broken
             // pipe notification, as the child will still have open its dup of the fd.
-            if (inheritability == HandleInheritability.Inheritable &&
-                Interop.Sys.Fcntl.SetFD(clientHandle, 0) == -1)
+            // SAFETY: To be audited
+            unsafe
             {
-                serverHandle.Dispose();
-                clientHandle.Dispose();
-                throw Interop.GetExceptionForIoErrno(Interop.Sys.GetLastErrorInfo());
+                if (inheritability == HandleInheritability.Inheritable &&
+                    Interop.Sys.Fcntl.SetFD(clientHandle, 0) == -1)
+                {
+                    serverHandle.Dispose();
+                    clientHandle.Dispose();
+                    throw Interop.GetExceptionForIoErrno(Interop.Sys.GetLastErrorInfo());
+                }
             }
 
             // Configure the pipe.  For buffer size, the size applies to the pipe, rather than to
@@ -56,7 +60,11 @@ namespace System.IO.Pipes
             // bufferSize is just advisory and ignored if platform does not support setting pipe capacity via fcntl.
             if (bufferSize > 0 && Interop.Sys.Fcntl.CanGetSetPipeSz)
             {
-                Interop.Sys.Fcntl.SetPipeSz(serverHandle, bufferSize); // advisory, ignore errors
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.Fcntl.SetPipeSz(serverHandle, bufferSize); // advisory, ignore errors
+                }
             }
 
             // We're connected.  Finish initialization using the newly created handles.
