@@ -59,6 +59,22 @@ public class ClonedBlocks
         }
     }
 
+    // Range check cloning splits this single-block loop. The offset update
+    // moves to the join, but the loop header still reads it on the backedge.
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private static void WriteBytes(uint[] values, byte[] bytes, int offset)
+    {
+        for (int i = 0; i < values.Length; i++)
+        {
+            uint value = values[i];
+            bytes[offset] = (byte)(value >> 24);
+            bytes[offset + 1] = (byte)(value >> 16);
+            bytes[offset + 2] = (byte)(value >> 8);
+            bytes[offset + 3] = (byte)value;
+            offset += 4;
+        }
+    }
+
     [Fact]
     public static int TestEntryPoint()
     {
@@ -73,6 +89,14 @@ public class ClonedBlocks
         Assert.Throws<IndexOutOfRangeException>(() => Join(a, 2));
         if (s_observed != 99 || InTry(a, 1) != 14 || InTry(a, 2) != -1)
             return 3;
+
+        byte[] bytes = new byte[9];
+        WriteBytes(new uint[] { 0x01020304, 0x05060708 }, bytes, 1);
+        for (int i = 0; i < bytes.Length; i++)
+        {
+            if (bytes[i] != i)
+                return 6;
+        }
 
         if (Write(a, -1) != 5)
             return 4;

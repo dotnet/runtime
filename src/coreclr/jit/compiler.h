@@ -271,6 +271,14 @@ public:
 
     void SetBlock(BasicBlock* block)
     {
+        // A self-loop argument counts as a use in the header. Splitting
+        // the block can move its definition out of the header while the
+        // argument stays on the backedge.
+        if (m_flags.hasPhiUse && (block != m_block))
+        {
+            m_flags.hasGlobalUse = true;
+        }
+
         m_block = block;
     }
 
