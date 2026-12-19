@@ -308,6 +308,55 @@ namespace System.Reflection.Tests
             public static void Throw() => throw new Exception("Here");
         }
 
+        [Theory]
+        [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.NoArgs), null)]
+        [InlineData(typeof(IStaticAbstractMethods<int>), nameof(IStaticAbstractMethods<int>.OneArg), new object[] { 42 })]
+        [InlineData(typeof(IStaticAbstractMethods<string>), nameof(IStaticAbstractMethods<string>.OneArg), new object[] { "abc" })]
+        // A Span or ref Span return can't be invoked either; CoreCLR reports the static abstract error first.
+        [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.SpanReturn), null)]
+        [InlineData(typeof(IStaticAbstractMethods), nameof(IStaticAbstractMethods.RefSpanReturn), null)]
+        public void Invoke_StaticAbstract_Throws(Type type, string methodName, object?[]? parameters)
+        {
+            MethodInfo method = type.GetMethod(methodName)!;
+            Exception ex = AssertStaticAbstractThrows(() => Invoke(method, null, parameters));
+            if (PlatformDetection.IsNotNativeAot)
+            {
+                Assert.Contains($"{type}.{methodName}", ex.Message);
+            }
+        }
+
+        [Theory]
+        [InlineData(typeof(int))]
+        [InlineData(typeof(string))]
+        public void Invoke_StaticAbstractGenericMethod_Throws(Type typeArgument)
+        {
+            MethodInfo method = typeof(IStaticAbstractMethods).GetMethod(nameof(IStaticAbstractMethods.GenericNoArgs))!.MakeGenericMethod(typeArgument);
+            Exception ex = AssertStaticAbstractThrows(() => Invoke(method, null, null));
+            if (PlatformDetection.IsNotNativeAot)
+            {
+                Assert.Contains($"{typeof(IStaticAbstractMethods)}.{nameof(IStaticAbstractMethods.GenericNoArgs)}", ex.Message);
+            }
+        }
+
+        // A static abstract method has no body: CoreCLR rejects the call, and NativeAOT generates no code for the method
+        protected static Exception AssertStaticAbstractThrows(Action testCode) =>
+            PlatformDetection.IsNativeAot ?
+                Assert.Throws<NotSupportedException>(testCode) :
+                Assert.Throws<MemberAccessException>(testCode);
+
+        protected interface IStaticAbstractMethods
+        {
+            static abstract void NoArgs();
+            static abstract void GenericNoArgs<T>();
+            static abstract Span<int> SpanReturn();
+            static abstract ref Span<int> RefSpanReturn();
+        }
+
+        protected interface IStaticAbstractMethods<T>
+        {
+            static abstract T OneArg(T value);
+        }
+
         public static IEnumerable<object[]> PropertyTestData()
         {
             yield return new object[] { "Bool", TestClass.BoolValue };
