@@ -82,7 +82,9 @@ namespace System.Runtime.InteropServices.ObjectiveC
             ArgumentNullException.ThrowIfNull(trackedObjectEnteredFinalization);
             ArgumentNullException.ThrowIfNull(unhandledExceptionPropagationHandler);
 
-            if (UnhandledExceptionPropagation.s_handler != null
+            // Reading s_initialized first runs the static constructor, which may fail,
+            // before any callbacks are registered with the runtime.
+            if (s_initialized
                 || !TryInitializeReferenceTracker(
                     beginEndCallback,
                     isReferencedCallback,
