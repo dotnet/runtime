@@ -80,7 +80,7 @@ private:
 #endif
     void MarkUseDef(GenTreeLclVarCommon* tree);
     template <typename TOccurrence>
-    void MarkUseDef(const TOccurrence& occurrence);
+    void MarkUseDef(const TOccurrence& occurrence, GenTreeCall* call = nullptr);
 
     void                 InterBlockLocalVarLiveness();
     void                 DoLiveVarAnalysis();
@@ -877,7 +877,7 @@ void Liveness<TLiveness>::PerNodeLocalVarLiveness(GenTree* tree)
             }
 
             auto visitDef = [=](GenTreeLclVarCommon* lcl) {
-                MarkUseDef(lcl);
+                MarkUseDef(LocalOccurrence(lcl), call);
                 return GenTree::VisitResult::Continue;
             };
             call->VisitCallLocalDefNodes(m_compiler, visitDef);
@@ -915,11 +915,34 @@ void Liveness<TLiveness>::PerNodeLocalVarLiveness(GenTreeHWIntrinsic* hwintrinsi
 #endif // FEATURE_HW_INTRINSICS
 
 //------------------------------------------------------------------------
+// VisitTrackedFieldDefs: A partial write to a promoted local can overwrite
+// some fields in full, update others partially, and leave siblings untouched.
+// Use the same field ranges as SSA renaming in both liveness walks.
+//
+template <typename TVisitor>
+static void VisitTrackedFieldDefs(Compiler* comp, GenTree* tree, GenTree* local, TVisitor visit)
+{
+    tree->VisitLogicalLocalDefs(comp, [&](const auto& def) {
+        // A call can define more than one local.
+        if (def.GetDefNode() == local)
+        {
+            LclVarDsc* const field = comp->lvaGetDesc(def.GetLclNum());
+            if (field->lvTracked)
+            {
+                visit(field->lvVarIndex, def.IsEntire(comp));
+            }
+        }
+        return GenTree::VisitResult::Continue;
+    });
+}
+
+//------------------------------------------------------------------------
 // MarkUseDef:
 //   Mark a local in the current def/use set.
 //
 // Parameters:
-//   tree - The local
+//   tree or occurrence - The local reference
+//   call - The defining call for a local address, if any
 //
 // Template parameters:
 //   ssaLiveness - Whether the liveness computed is for SSA and should follow
@@ -942,7 +965,7 @@ void Liveness<TLiveness>::MarkUseDef(GenTreeLclVarCommon* tree)
 
 template <typename TLiveness>
 template <typename TOccurrence>
-void Liveness<TLiveness>::MarkUseDef(const TOccurrence& occurrence)
+void Liveness<TLiveness>::MarkUseDef(const TOccurrence& occurrence, GenTreeCall* call)
 {
     GenTree* tree = occurrence.GetNode();
     assert((tree->OperIsLocal() && !tree->OperIs(GT_PHI_ARG)) || tree->OperIs(GT_LCL_ADDR, GT_STORE_LCL_VARS));
@@ -962,6 +985,17 @@ void Liveness<TLiveness>::MarkUseDef(const TOccurrence& occurrence)
     const bool isFullDef = isDef && ((occurrence.GetFlags() & GTF_VAR_USEASG) == 0);
     const bool isUse     = TLiveness::SsaLiveness ? !isFullDef : !isDef;
 
+    auto markTracked = [this](unsigned index, bool use, bool def) {
+        if (use && !VarSetOps::IsMember(m_compiler, m_curDefSet, index))
+        {
+            VarSetOps::AddElemD(m_compiler, m_curUseSet, index);
+        }
+        if (def)
+        {
+            VarSetOps::AddElemD(m_compiler, m_curDefSet, index);
+        }
+    };
+
     if (varDsc->lvTracked)
     {
         assert(varDsc->lvVarIndex < m_compiler->lvaTrackedCount);
@@ -980,17 +1014,7 @@ void Liveness<TLiveness>::MarkUseDef(const TOccurrence& occurrence)
                    tree->OperIs(GT_LCL_VAR, GT_STORE_LCL_VAR, GT_STORE_LCL_VARS));
         }
 
-        if (isUse && !VarSetOps::IsMember(m_compiler, m_curDefSet, varDsc->lvVarIndex))
-        {
-            // This is an exposed use; add it to the set of uses.
-            VarSetOps::AddElemD(m_compiler, m_curUseSet, varDsc->lvVarIndex);
-        }
-
-        if (TLiveness::SsaLiveness ? isDef : isFullDef)
-        {
-            // This is a def, add it to the set of defs.
-            VarSetOps::AddElemD(m_compiler, m_curDefSet, varDsc->lvVarIndex);
-        }
+        markTracked(varDsc->lvVarIndex, isUse, TLiveness::SsaLiveness ? isDef : isFullDef);
     }
     else
     {
@@ -1013,29 +1037,23 @@ void Liveness<TLiveness>::MarkUseDef(const TOccurrence& occurrence)
             }
         }
 
-        if (varTypeIsPromotable(varDsc))
+        if (varTypeIsPromotable(varDsc) && (m_compiler->lvaGetPromotionType(varDsc) != Compiler::PROMOTION_TYPE_NONE))
         {
-            Compiler::lvaPromotionType promotionType = m_compiler->lvaGetPromotionType(varDsc);
-
-            if (promotionType != Compiler::PROMOTION_TYPE_NONE)
+            if (TLiveness::SsaLiveness && isDef && !isFullDef)
             {
-                for (unsigned i = varDsc->lvFieldLclStart; i < varDsc->lvFieldLclStart + varDsc->lvFieldCnt; ++i)
+                VisitTrackedFieldDefs(m_compiler, call != nullptr ? call : tree, tree,
+                                      [&](unsigned index, bool entire) {
+                    markTracked(index, !entire, true);
+                });
+                return;
+            }
+
+            for (unsigned i = varDsc->lvFieldLclStart; i < varDsc->lvFieldLclStart + varDsc->lvFieldCnt; ++i)
+            {
+                LclVarDsc* const field = m_compiler->lvaGetDesc(i);
+                if (field->lvTracked)
                 {
-                    if (!m_compiler->lvaTable[i].lvTracked)
-                    {
-                        continue;
-                    }
-
-                    unsigned varIndex = m_compiler->lvaTable[i].lvVarIndex;
-                    if (isUse && !VarSetOps::IsMember(m_compiler, m_curDefSet, varIndex))
-                    {
-                        VarSetOps::AddElemD(m_compiler, m_curUseSet, varIndex);
-                    }
-
-                    if (TLiveness::SsaLiveness ? isDef : isFullDef)
-                    {
-                        VarSetOps::AddElemD(m_compiler, m_curDefSet, varIndex);
-                    }
+                    markTracked(field->lvVarIndex, isUse, isFullDef);
                 }
             }
         }
@@ -1651,10 +1669,9 @@ void Liveness<TLiveness>::ComputeLife(VARSET_TP&           life,
     AGAIN:
         assert(!tree->OperIs(GT_QMARK));
 
-        bool       isUse        = false;
-        bool       doAgain      = false;
-        bool       storeRemoved = false;
-        LclVarDsc* varDsc       = nullptr;
+        GenTreeLclVarCommon* partialDef   = nullptr;
+        bool                 doAgain      = false;
+        bool                 storeRemoved = false;
 
         if (tree->OperIs(GT_STORE_LCL_VARS))
         {
@@ -1662,21 +1679,18 @@ void Liveness<TLiveness>::ComputeLife(VARSET_TP&           life,
         }
         else if (tree->IsCall())
         {
-            GenTreeLclVarCommon* const partialDef = ComputeLifeCall(life, keepAliveVars, tree->AsCall());
-            if (partialDef != nullptr)
-            {
-                assert((partialDef->gtFlags & GTF_VAR_USEASG) != 0);
-                isUse  = true;
-                varDsc = m_compiler->lvaGetDesc(partialDef);
-            }
+            partialDef = ComputeLifeCall(life, keepAliveVars, tree->AsCall());
         }
         else if (tree->OperIsNonPhiLocal())
         {
-            isUse            = (tree->gtFlags & GTF_VAR_USEASG) != 0;
-            bool isDeadStore = ComputeLifeLocal(life, keepAliveVars, tree);
-            if (isDeadStore)
+            if ((tree->gtFlags & GTF_VAR_USEASG) != 0)
             {
-                varDsc = m_compiler->lvaGetDesc(tree->AsLclVarCommon());
+                partialDef = tree->AsLclVarCommon();
+            }
+
+            if (ComputeLifeLocal(life, keepAliveVars, tree))
+            {
+                LclVarDsc* const varDsc = m_compiler->lvaGetDesc(tree->AsLclVarCommon());
 
                 if (RemoveDeadStore(&tree, varDsc, life, &doAgain, pStmtInfoDirty, &storeRemoved DEBUGARG(treeModf)))
                 {
@@ -1686,26 +1700,28 @@ void Liveness<TLiveness>::ComputeLife(VARSET_TP&           life,
             }
         }
 
-        // SSA and VN treat "partial definitions" as true uses, so for this
-        // front-end liveness pass we must add them to the live set in case
-        // we failed to remove the dead store.
-        //
-        if ((varDsc != nullptr) && isUse && !storeRemoved)
+        // A retained partial definition uses the old SSA name even if the
+        // new value is dead. An entire field definition kills the old name.
+        if ((partialDef != nullptr) && !storeRemoved)
         {
+            assert((partialDef->gtFlags & GTF_VAR_USEASG) != 0);
+            LclVarDsc* const varDsc = m_compiler->lvaGetDesc(partialDef);
             if (varDsc->lvTracked)
             {
                 VarSetOps::AddElemD(m_compiler, life, varDsc->lvVarIndex);
             }
-            if (varDsc->lvPromoted)
+            else if (varDsc->lvPromoted)
             {
-                for (unsigned fieldIndex = 0; fieldIndex < varDsc->lvFieldCnt; fieldIndex++)
-                {
-                    LclVarDsc* fieldVarDsc = m_compiler->lvaGetDesc(varDsc->lvFieldLclStart + fieldIndex);
-                    if (fieldVarDsc->lvTracked)
+                VisitTrackedFieldDefs(m_compiler, tree, partialDef, [&](unsigned index, bool entire) {
+                    if (!entire)
                     {
-                        VarSetOps::AddElemD(m_compiler, life, fieldVarDsc->lvVarIndex);
+                        VarSetOps::AddElemD(m_compiler, life, index);
                     }
-                }
+                    else if (!VarSetOps::IsMember(m_compiler, keepAliveVars, index))
+                    {
+                        VarSetOps::RemoveElemD(m_compiler, life, index);
+                    }
+                });
             }
         }
 
