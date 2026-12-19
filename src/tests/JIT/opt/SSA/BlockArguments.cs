@@ -80,7 +80,94 @@ public class BlockArguments
         if (BothSuccessors(true, 5) != 7 || BothSuccessors(false, 5) != -9)
             return 15;
 
+        int[] data = { 2, -3, 5, -7, 11 };
+        if (ThreadLoopUse(data) != 20 || ThreadLoopUse(new[] { -1, 0, 3 }) != 5)
+            return 16;
+
+        int cell = 0;
+        if (ThreadLoopBody(data, ref cell) != 33 || cell != 12 ||
+            ThreadLoopBody(data, ref data[2]) != 32 || data[2] != 12)
+            return 17;
+
+        if (ThreadLoopExit(data) != 2 || ThreadLoopExit(new[] { 3, 7 }) != 10)
+            return 18;
+
         return 100;
+    }
+
+    // Only the negative path is known to produce zero. The other
+    // path must still use the current iteration's value after threading.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ThreadLoopUse(int[] data)
+    {
+        int sum = 0;
+        for (int i = 0; i < data.Length; i++)
+        {
+            int value = data[i];
+            int x = 0;
+            if (value >= 0)
+                x = value;
+
+            if (x == 0)
+                sum++;
+            else
+                sum += x;
+        }
+
+        return sum;
+    }
+
+    // Both arms stay in the loop. The memory state and the accumulator
+    // are carried into the next iteration, and cell may alias a future read.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ThreadLoopBody(int[] data, ref int cell)
+    {
+        int sum = 0;
+        for (int i = 0; i < data.Length; i++)
+        {
+            int value = data[i];
+            int x, y;
+            if (value > 0)
+            {
+                cell = value + 1;
+                x = 1;
+                y = 5;
+            }
+            else
+            {
+                cell = value - 1;
+                x = 8;
+                y = 3;
+            }
+
+            if (x < y)
+                sum += cell;
+            else
+                sum -= cell;
+        }
+
+        return sum;
+    }
+
+    // As in ThreadLoopUse, but the shortcut leaves the loop.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ThreadLoopExit(int[] data)
+    {
+        int sum = 0;
+        for (int i = 0; i < data.Length; i++)
+        {
+            int value = data[i];
+            int x = 0;
+            if (value >= 0)
+                x = value;
+
+            if (x == 0)
+                break;
+
+            sum += x;
+        }
+
+        return sum;
     }
 
     // The known predecessor bypasses the test and returns a constant.

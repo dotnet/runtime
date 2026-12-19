@@ -2457,19 +2457,34 @@ bool Compiler::optPlanBlockArguments(JumpThreadInfo& jti)
         return false;
     }
 
-    // A shortcut outside loops cannot bypass an iteration or change a loop
-    // entry. Use the original VN loop map for all redirects in this phase.
+    // A shortcut within one loop iteration cannot introduce a new
+    // iteration or change the loop membership of a moved parameter.
+    // Use the loop map that VN built before any paths were removed.
     if (m_dfsTree->HasCycle())
     {
         if ((m_blockToLoop == nullptr) || (m_blockToLoop->GetLoops() != m_loops) ||
-            !m_blockToLoop->IsKnownOutsideLoops(block))
+            (m_loops->ImproperLoopHeaders() != 0) || !m_blockToLoop->IsKnownBlock(block))
         {
             return false;
         }
 
+        FlowGraphNaturalLoop* const loop = m_blockToLoop->GetLoop(block);
+        // Inside loops, limit forwarding to branches resolved by local
+        // parameters. Retain the VN refresh for dominated comparisons and
+        // memory merges, where it can eliminate work on every iteration.
+        if ((loop != nullptr) &&
+            (!jti.m_isPhiBased || (block == loop->GetHeader()) || (block->bbMemoryEntryDef != emptyMemoryKindSet)))
+        {
+            return false;
+        }
+
+        auto sameLoop = [=](BasicBlock* other) {
+            return m_blockToLoop->IsKnownBlock(other) && (m_blockToLoop->GetLoop(other) == loop);
+        };
+
         for (BasicBlock* const pred : block->PredBlocks())
         {
-            if (!m_blockToLoop->IsKnownOutsideLoops(pred))
+            if (!sameLoop(pred))
             {
                 return false;
             }
@@ -2477,12 +2492,12 @@ bool Compiler::optPlanBlockArguments(JumpThreadInfo& jti)
 
         for (BasicBlock* const succ : block->Succs())
         {
-            if (!m_blockToLoop->IsKnownOutsideLoops(succ))
+            if (!sameLoop(succ) || ((loop != nullptr) && (succ == loop->GetHeader())))
             {
                 return false;
             }
         }
-        JITDUMP("RBO shortcut outside loops at " FMT_BB "\n", block->bbNum);
+        JITDUMP("RBO shortcut %s at " FMT_BB "\n", (loop == nullptr) ? "outside loops" : "within loop", block->bbNum);
     }
 
     // The branch can merge memory states, but must not write memory.
