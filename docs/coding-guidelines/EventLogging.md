@@ -16,4 +16,4 @@ Event Logging is a mechanism by which CoreClr can provide a variety of informati
 
 # Adding New Logging System
 
-Though the Event logging system was designed for ETW, the build system provides a mechanism, basically an [adapter generator - EventDataGenerator.cs](../../src/coreclr/scripts/EventDataGenerator.cs) so that other Logging System can be added and used by CoreClr. An Example of such an extension for the [LTTng logging system](https://lttng.org/) is its LTTng provider generation.
+Though the Event logging system was designed for ETW, the build system provides a mechanism, basically an [adapter generator - EventDataGenerator.cs](../../src/coreclr/tools/EventDataGenerator/EventDataGenerator.cs) so that other Logging System can be added and used by CoreClr. An Example of such an extension for the [LTTng logging system](https://lttng.org/) is its LTTng provider generation.

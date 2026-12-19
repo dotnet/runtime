@@ -148,22 +148,6 @@ PhaseStatus Compiler::optRedundantBranches()
         optLoopsCanonical = false;
     }
 
-    // If we jump threaded, SSA and value numbers are stale and will be rebuilt
-    // by the phases that follow. Recompute the flow graph annotations they need.
-    //
-    if (optRboNeedsSsaRebuild)
-    {
-        JITDUMP("Jump threading modified the flow graph; SSA and value numbers must be rebuilt\n");
-
-        fgDfsBlocksAndRemove();
-        m_domTree = FlowGraphDominatorTree::Build(m_dfsTree);
-        m_loops   = FlowGraphNaturalLoops::Find(m_dfsTree);
-
-        // Jump threading can leave loops non-canonical.
-        //
-        optLoopsCanonical = false;
-    }
-
     return visitor.madeChanges ? PhaseStatus::MODIFIED_EVERYTHING : PhaseStatus::MODIFIED_NOTHING;
 }
 
