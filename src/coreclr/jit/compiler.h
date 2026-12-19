@@ -8624,7 +8624,7 @@ public:
     bool optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, BlockParameter* phiDef, JumpThreadInfo& jti);
     bool optPhiUsesAllowThreading(JumpThreadInfo& jti);
     bool optJumpThreadCore(JumpThreadInfo& jti);
-    bool                  optCanForwardBlockArguments(const JumpThreadInfo& jti);
+    bool                  optPlanBlockArguments(JumpThreadInfo& jti);
     void                  optFoldRedundantBranch(BasicBlock* block, Statement* stmt);
 
     enum class ReachabilityResult

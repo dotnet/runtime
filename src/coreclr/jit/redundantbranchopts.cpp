@@ -1615,6 +1615,17 @@ struct JumpThreadInfo
         GenTreeLclVarCommon* m_use;
     };
     ArrayStack<PhiUse> m_phiUses;
+    // A fully bypassed definition can move to its only live successor.
+    struct ParameterMove
+    {
+        BlockParameter* source;
+        BasicBlock*     target;
+        BlockParameter* result;
+        ParameterMove*  next;
+    };
+    ParameterMove* m_trueMoves  = nullptr;
+    ParameterMove* m_falseMoves = nullptr;
+
     // Total number of predecessors
     int m_numPreds;
     // Number of predecessors that can't be threaded or for which the predicate
@@ -2433,12 +2444,12 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
 }
 
 //------------------------------------------------------------------------
-// optCanForwardBlockArguments: Does bypassing this block preserve the SSA
+// optPlanBlockArguments: Does bypassing this block preserve the SSA
 // names visible to its successors? The threading checks already exclude
 // stores and other side effects. An escaping parameter only needs a new
 // definition if it is live on a path that will bypass this block.
 //
-bool Compiler::optCanForwardBlockArguments(const JumpThreadInfo& jti)
+bool Compiler::optPlanBlockArguments(JumpThreadInfo& jti)
 {
     BasicBlock* const block = jti.m_block;
     if (!fgSsaValid || bbIsHandlerBeg(block) || bbIsTryBeg(block))
@@ -2493,14 +2504,38 @@ bool Compiler::optCanForwardBlockArguments(const JumpThreadInfo& jti)
             return false;
         }
 
+        if (!var->GetPerSsaData(param->SsaNum)->HasGlobalUse())
+        {
+            continue;
+        }
+
         // A use on an unthreaded path still sees the original parameter.
         // Live-ins include parameters, so this also covers edge arguments.
-        if (var->GetPerSsaData(param->SsaNum)->HasGlobalUse() &&
-            (((jti.m_numTruePreds != 0) && optLocalIsLiveIntoBlock(param->LclNum, jti.m_trueTarget)) ||
-             ((jti.m_numFalsePreds != 0) && optLocalIsLiveIntoBlock(param->LclNum, jti.m_falseTarget))))
+        const bool liveTrue  = optLocalIsLiveIntoBlock(param->LclNum, jti.m_trueTarget);
+        const bool liveFalse = optLocalIsLiveIntoBlock(param->LclNum, jti.m_falseTarget);
+        if ((!liveTrue || (jti.m_numTruePreds == 0)) && (!liveFalse || (jti.m_numFalsePreds == 0)))
+        {
+            continue;
+        }
+
+        // If this block disappears, the sole live successor can take over
+        // the name. Every surviving use must be reached through that successor.
+        BasicBlock* const target = liveTrue ? jti.m_trueTarget : jti.m_falseTarget;
+        if ((jti.m_numAmbiguousPreds != 0) || (liveTrue && liveFalse) || (target->GetUniquePred(this) != block) ||
+            (target->bbParams.Head != nullptr))
         {
             return false;
         }
+        for (FlowEdge* const edge : block->PredEdges())
+        {
+            if (edge->Argument(param) == nullptr)
+            {
+                return false;
+            }
+        }
+
+        auto& moves = liveTrue ? jti.m_trueMoves : jti.m_falseMoves;
+        moves       = new (this, CMK_RedundantBranch) JumpThreadInfo::ParameterMove{param, target, nullptr, moves};
     }
 
     return true;
@@ -2561,9 +2596,25 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
     }
 
     optRboJumpThreaded = true;
-    if (!optRboNeedsSsaRebuild && ((JitConfig.JitRboSsaRepair() == 0) || !optCanForwardBlockArguments(jti)))
+    if (!optRboNeedsSsaRebuild && ((JitConfig.JitRboSsaRepair() == 0) || !optPlanBlockArguments(jti)))
     {
         optRboNeedsSsaRebuild = true;
+    }
+
+    // Commit the plan only after checking every parameter. All incoming
+    // edges will be redirected and the old block will be unreachable.
+    const bool moveParameters =
+        !optRboNeedsSsaRebuild && ((jti.m_trueMoves != nullptr) || (jti.m_falseMoves != nullptr));
+    if (moveParameters)
+    {
+        fgClearBlockParameters(jti.m_block);
+        for (auto* moves : {jti.m_trueMoves, jti.m_falseMoves})
+        {
+            for (auto* move = moves; move != nullptr; move = move->next)
+            {
+                move->result = IncrementalSsaBuilder::MoveParameter(this, move->source, move->target);
+            }
+        }
     }
 
     // Now reroute the flow from the predecessors.
@@ -2632,7 +2683,26 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
 
         FlowEdge* const outgoing = isTruePred ? jti.m_block->GetTrueEdge() : jti.m_block->GetFalseEdge();
         predBlock->SetFlags(BBF_MARKED);
-        fgReplaceJumpTarget(predBlock, jti.m_block, newTarget, optRboNeedsSsaRebuild ? nullptr : outgoing);
+        auto* const moves = isTruePred ? jti.m_trueMoves : jti.m_falseMoves;
+        if (moveParameters && (moves != nullptr))
+        {
+            // Save the incoming slots before retargeting clears them. The
+            // unique predecessor check rules out coalescing on this path.
+            FlowEdge incoming(predBlock, jti.m_block, nullptr);
+            predEdge->MoveArgumentsTo(&incoming);
+            fgReplaceJumpTarget(predBlock, jti.m_block, newTarget);
+            assert(predEdge->getDestinationBlock() == newTarget);
+            for (auto* move = moves; move != nullptr; move = move->next)
+            {
+                const SsaArgument* const arg = incoming.Argument(move->source);
+                predEdge->InitArgument(this, move->result, arg->ssaNum);
+                predEdge->SetArgumentVN(move->result, arg->vn);
+            }
+        }
+        else
+        {
+            fgReplaceJumpTarget(predBlock, jti.m_block, newTarget, optRboNeedsSsaRebuild ? nullptr : outgoing);
+        }
 
         if (setNoCseIn && !newTarget->HasFlag(BBF_NO_CSE_IN))
         {
@@ -2646,6 +2716,8 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
             modifiedProfile = true;
         }
     }
+
+    assert(!moveParameters || (jti.m_block->bbPreds == nullptr));
 
     // jti.m_block is unreachable, but we won't remove it until the next flowgraph simplification pass.
     // Mark the profile as inconsistent to pass the post-phase checks.

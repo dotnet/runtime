@@ -1680,6 +1680,25 @@ void IncrementalLiveInBuilder::MarkLiveInBackwards(unsigned lclNum, BasicBlock* 
 }
 
 //------------------------------------------------------------------------
+// MoveParameter: Redeclare a detached parameter where it dominates all
+// surviving uses. Keep its original name and conservative value number.
+// The caller binds the incoming edges using the old declaration's slot.
+//
+BlockParameter* IncrementalSsaBuilder::MoveParameter(Compiler* comp, BlockParameter* param, BasicBlock* target)
+{
+    LclSsaVarDsc* const def = comp->lvaGetDesc(param->LclNum)->GetPerSsaData(param->SsaNum);
+    assert(def->GetParameter() == nullptr);
+    assert(target->bbParams.Find(param->LclNum) == nullptr);
+    BlockParameter* const result = InsertParameter(comp, target, param->LclNum);
+    result->SsaNum               = param->SsaNum;
+    def->SetBlock(target);
+    def->SetParameter(result);
+    JITDUMP("Moved parameter V%02u.%u from " FMT_BB " to " FMT_BB "\n", param->LclNum, param->SsaNum,
+            param->Block->bbNum, target->bbNum);
+    return result;
+}
+
+//------------------------------------------------------------------------
 // CheckMemoryInputs: A live memory state without an entry definition
 // must have the same reaching name along every regular incoming edge.
 // Only a block that writes memory can change its name before exit.
