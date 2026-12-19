@@ -17,7 +17,7 @@ namespace System.Tests.Types
         private const BindingFlags Bindings = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
         [Fact]
-        public static unsafe void TypeMembers()
+        public static void TypeMembers()
         {
             FieldInfo fi = typeof(ModifiedTypeHolder).Project().GetField(nameof(ModifiedTypeHolder._volatileInt), Bindings);
 
@@ -152,7 +152,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void Fields_Modified()
+        public static void Fields_Modified()
         {
             Type volatileInt = typeof(ModifiedTypeHolder).Project().GetField(nameof(ModifiedTypeHolder._volatileInt), Bindings).GetModifiedFieldType();
             Verify(volatileInt);
@@ -189,7 +189,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void Fields_Generic_Unmodified()
+        public static void Fields_Generic_Unmodified()
         {
             Type arrayGenericFcnPtr = typeof(ModifiedTypeHolder).Project().GetField(nameof(ModifiedTypeHolder._arrayGenericFcnPtr), Bindings).FieldType;
             Assert.True(arrayGenericFcnPtr.IsGenericType);
@@ -209,7 +209,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void Fields_Generic_Modified()
+        public static void Fields_Generic_Modified()
         {
             Type arrayGenericFcnPtr = typeof(ModifiedTypeHolder).Project().GetField(nameof(ModifiedTypeHolder._arrayGenericFcnPtr), Bindings).GetModifiedFieldType();
             Assert.True(IsModifiedType(arrayGenericFcnPtr));
@@ -231,7 +231,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void Methods_OpenGeneric_Unmodified()
+        public static void Methods_OpenGeneric_Unmodified()
         {
             MethodInfo mi = typeof(ModifiedTypeHolder).Project().GetMethod(nameof(ModifiedTypeHolder.M_ArrayOpenGenericFcnPtr), Bindings);
             Assert.Equal(1, mi.GetGenericArguments().Length);
@@ -253,7 +253,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void Methods_OpenGeneric_Modified()
+        public static void Methods_OpenGeneric_Modified()
         {
             MethodInfo mi = typeof(ModifiedTypeHolder).Project().GetMethod(nameof(ModifiedTypeHolder.M_ArrayOpenGenericFcnPtr), Bindings);
             Assert.Equal(1, mi.GetGenericArguments().Length);
@@ -277,7 +277,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void Fields_Unmodified()
+        public static void Fields_Unmodified()
         {
             Type volatileInt = typeof(ModifiedTypeHolder).Project().GetField(nameof(ModifiedTypeHolder._volatileInt), Bindings).FieldType;
             Verify(volatileInt);
@@ -308,7 +308,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void Fields_Parameterized_Basic()
+        public static void Fields_Parameterized_Basic()
         {
             Type ptr_ptr_int = typeof(ModifiedTypeHolder).Project().GetField(nameof(ModifiedTypeHolder._ptr_ptr_int), Bindings).GetModifiedFieldType();
             Verify(ptr_ptr_int);
@@ -328,7 +328,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void Fields_Parameterized_FcnPtr()
+        public static void Fields_Parameterized_FcnPtr()
         {
             Type ptr_fcnPtr = typeof(ModifiedTypeHolder).Project().GetField(nameof(ModifiedTypeHolder._ptr_fcnPtr), Bindings).GetModifiedFieldType();
             Assert.True(ptr_fcnPtr.IsPointer);
@@ -358,7 +358,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void Fields_VerifyIdempotency()
+        public static void Fields_VerifyIdempotency()
         {
             // Call these again to ensure any backing caching strategy works.
             Fields_Modified();
@@ -368,7 +368,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void MethodParameters()
+        public static void MethodParameters()
         {
             ParameterInfo[] parameters = typeof(ModifiedTypeHolder).Project().GetMethod(nameof(ModifiedTypeHolder.M_P0IntOut), Bindings).GetParameters();
             Assert.True(IsModifiedType(parameters[0].GetModifiedParameterType()));
@@ -391,7 +391,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void ConstructorParameters_Unmodified()
+        public static void ConstructorParameters_Unmodified()
         {
             ParameterInfo[] parameters = typeof(ModifiedTypeHolder).Project().GetConstructors()[0].GetParameters();
 
@@ -403,7 +403,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void ConstructorParameters_Modified()
+        public static void ConstructorParameters_Modified()
         {
             ParameterInfo[] parameters = typeof(ModifiedTypeHolder).Project().GetConstructors()[0].GetParameters();
 
@@ -416,7 +416,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void FunctionPointerParameters_fcnPtrP0Out_Unmodified()
+        public static void FunctionPointerParameters_fcnPtrP0Out_Unmodified()
         {
             Type fcnPtr = typeof(ModifiedTypeHolder).Project().GetField(nameof(ModifiedTypeHolder._fcnPtrP0Out), Bindings).GetModifiedFieldType();
             Assert.True(fcnPtr.IsFunctionPointer);
@@ -426,7 +426,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void FunctionPointerParameters_fcnPtrP0Out_Modified()
+        public static void FunctionPointerParameters_fcnPtrP0Out_Modified()
         {
             Type fcnPtr = typeof(ModifiedTypeHolder).Project().GetField(nameof(ModifiedTypeHolder._fcnPtrP0Out), Bindings).FieldType;
             Assert.True(fcnPtr.IsFunctionPointer);
@@ -436,7 +436,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void FunctionPointerParameters_fcnPtr_fcnPtrP0Out_Unmodified()
+        public static void FunctionPointerParameters_fcnPtr_fcnPtrP0Out_Unmodified()
         {
             Type fcnPtr = typeof(ModifiedTypeHolder).Project().GetField(nameof(ModifiedTypeHolder._fcnPtr_fcnPtrP0Out), Bindings).FieldType;
             Type param0 = fcnPtr.GetFunctionPointerParameterTypes()[0];
@@ -448,7 +448,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void FunctionPointerParameters_fcnPtr_fcnPtrP0Out_Modified()
+        public static void FunctionPointerParameters_fcnPtr_fcnPtrP0Out_Modified()
         {
             // Modified
             Type fcnPtr = typeof(ModifiedTypeHolder).Project().GetField(nameof(ModifiedTypeHolder._fcnPtr_fcnPtrP0Out), Bindings).GetModifiedFieldType();
@@ -462,7 +462,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void FunctionPointerParameters_fcnPtr_fcnPtrP0Ref_Unmodified()
+        public static void FunctionPointerParameters_fcnPtr_fcnPtrP0Ref_Unmodified()
         {
             Type fcnPtr = typeof(ModifiedTypeHolder).Project().GetField(nameof(ModifiedTypeHolder._fcnPtr_fcnPtrP0Ref), Bindings).FieldType;
             Type param0 = fcnPtr.GetFunctionPointerParameterTypes()[0];
@@ -475,7 +475,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void FunctionPointerParameters_fcnPtr_fcnPtrP0Ref_Modified()
+        public static void FunctionPointerParameters_fcnPtr_fcnPtrP0Ref_Modified()
         {
             Type fcnPtr = typeof(ModifiedTypeHolder).Project().GetField(nameof(ModifiedTypeHolder._fcnPtr_fcnPtrP0Ref), Bindings).GetModifiedFieldType();
             Type param0 = fcnPtr.GetFunctionPointerParameterTypes()[0];
@@ -488,7 +488,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void FunctionPointerParameters_fcnPtr_fcnPtrRetP0Ref_Unmodified()
+        public static void FunctionPointerParameters_fcnPtr_fcnPtrRetP0Ref_Unmodified()
         {
             Type fcnPtr = typeof(ModifiedTypeHolder).Project().GetField(nameof(ModifiedTypeHolder._fcnPtr_fcnPtrRetP0Out), Bindings).FieldType;
             Type param0 = fcnPtr.GetFunctionPointerReturnType().GetFunctionPointerParameterTypes()[0];
@@ -498,7 +498,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void FunctionPointerParameters_fcnPtr_fcnPtrRetP0Ref_Modified()
+        public static void FunctionPointerParameters_fcnPtr_fcnPtrRetP0Ref_Modified()
         {
             Type fcnPtr = typeof(ModifiedTypeHolder).Project().GetField(nameof(ModifiedTypeHolder._fcnPtr_fcnPtrRetP0Out), Bindings).GetModifiedFieldType();
             Type param0 = fcnPtr.GetFunctionPointerReturnType().GetFunctionPointerParameterTypes()[0];
@@ -509,7 +509,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void FunctionPointerParameters_fcnPtr_complex_Unmodified()
+        public static void FunctionPointerParameters_fcnPtr_complex_Unmodified()
         {
             Type fcnPtr = typeof(ModifiedTypeHolder).Project().GetField(nameof(ModifiedTypeHolder._fcnPtr_complex), Bindings).FieldType;
             Assert.Equal("System.SByte()(System.Byte(), System.Void(System.Int32)()[][], System.Void(System.Int32, System.String, System.Boolean&)()())", fcnPtr.ToString());
@@ -532,7 +532,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void FunctionPointerParameters_fcnPtr_complex_Modified()
+        public static void FunctionPointerParameters_fcnPtr_complex_Modified()
         {
             Type fcnPtr = typeof(ModifiedTypeHolder).Project().GetField(nameof(ModifiedTypeHolder._fcnPtr_complex), Bindings).GetModifiedFieldType();
             Assert.Equal("System.SByte()(System.Byte(), System.Void(System.Int32)()[][], System.Void(System.Int32, System.String, System.Boolean&)()())", fcnPtr.ToString());
@@ -556,7 +556,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void Property_FcnPtr_Complex_Unmodified()
+        public static void Property_FcnPtr_Complex_Unmodified()
         {
             Type mt = typeof(ModifiedTypeHolder).Project().GetProperty(nameof(ModifiedTypeHolder.Property_FcnPtr_Complex), Bindings).PropertyType;
             Type f1 = mt.GetElementType();
@@ -572,7 +572,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void Property_FcnPtr_Complex_Modified()
+        public static void Property_FcnPtr_Complex_Modified()
         {
             Type mt = typeof(ModifiedTypeHolder).Project().GetProperty(nameof(ModifiedTypeHolder.Property_FcnPtr_Complex), Bindings).GetModifiedPropertyType();
 
@@ -589,7 +589,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void MethodWithGenericParameterWithModifiers_Unmodified()
+        public static void MethodWithGenericParameterWithModifiers_Unmodified()
         {
             MethodInfo mi = typeof(GenericWithModifiers).Project().GetMethod(nameof(GenericWithModifiers.MethodWithGenericParameter), Bindings);
             Assert.False(mi.ContainsGenericParameters);
@@ -610,7 +610,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void MethodWithGenericParameterWithModifiers_Modified()
+        public static void MethodWithGenericParameterWithModifiers_Modified()
         {
             MethodInfo mi = typeof(GenericWithModifiers).Project().GetMethod(nameof(GenericWithModifiers.MethodWithGenericParameter), Bindings);
             Assert.False(mi.ContainsGenericParameters);
@@ -633,7 +633,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void GenericFieldWithModifiers_Unmodified()
+        public static void GenericFieldWithModifiers_Unmodified()
         {
             FieldInfo fi = typeof(GenericWithModifiers).Project().GetField(nameof(GenericWithModifiers.GenericField), Bindings);
 
@@ -653,7 +653,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void GenericFieldWithModifiers_Modified()
+        public static void GenericFieldWithModifiers_Modified()
         {
             FieldInfo fi = typeof(GenericWithModifiers).Project().GetField(nameof(GenericWithModifiers.GenericField), Bindings);
 
@@ -675,7 +675,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void GenericPropertyWithModifiers_Unmodified()
+        public static void GenericPropertyWithModifiers_Unmodified()
         {
             PropertyInfo pi = typeof(GenericWithModifiers).Project().GetProperty(nameof(GenericWithModifiers.GenericProperty), Bindings);
 
@@ -695,7 +695,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void GenericPropertyWithModifiers_Modified()
+        public static void GenericPropertyWithModifiers_Modified()
         {
             PropertyInfo pi = typeof(GenericWithModifiers).Project().GetProperty(nameof(GenericWithModifiers.GenericProperty), Bindings);
 
@@ -717,7 +717,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void GenericMethod_Unmodified()
+        public static void GenericMethod_Unmodified()
         {
             MethodInfo mi = typeof(GenericWithModifiers).Project().GetMethod(nameof(GenericWithModifiers.GenericMethod), Bindings);
             Assert.True(mi.ContainsGenericParameters);
@@ -729,7 +729,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void GenericMethod_Modified()
+        public static void GenericMethod_Modified()
         {
             MethodInfo mi = typeof(GenericWithModifiers).Project().GetMethod(nameof(GenericWithModifiers.GenericMethod), Bindings);
             Assert.True(mi.ContainsGenericParameters);
@@ -786,28 +786,28 @@ namespace System.Tests.Types
             return !ReferenceEquals(type, type.UnderlyingSystemType);
         }
 
-        public unsafe class ModifiedTypeHolder
+        public class ModifiedTypeHolder
         {
-            public ModifiedTypeHolder(delegate*<out int, void> d) { }
+            public unsafe ModifiedTypeHolder(delegate*<out int, void> d) { }
 
             public static volatile int _volatileInt;
             public static volatile int[] _volatileIntArray;
-            public static volatile int* _volatileIntPointer;
-            public static volatile delegate* unmanaged[Cdecl]<bool, void> _volatileFcnPtr;
+            public static volatile unsafe int* _volatileIntPointer;
+            public static volatile unsafe delegate* unmanaged[Cdecl]<bool, void> _volatileFcnPtr;
 
             // Although function pointer types can't be used as generic parameters, they can be used indirectly
             // as an array element type.
-            public static volatile Tuple<delegate*<out bool, void>[]> _arrayGenericFcnPtr;
+            public static volatile unsafe Tuple<delegate*<out bool, void>[]> _arrayGenericFcnPtr;
 
-            public static int** _ptr_ptr_int;
-            public static int*[] _array_ptr_int;
-            public static delegate*<void>* _ptr_fcnPtr;
-            public static delegate*<void>*[] _array_ptr_fcnPtr;
-            public static delegate*<delegate*<void>> _fcnPtr_fcnPtrReturn;
+            public static unsafe int** _ptr_ptr_int;
+            public static unsafe int*[] _array_ptr_int;
+            public static unsafe delegate*<void>* _ptr_fcnPtr;
+            public static unsafe delegate*<void>*[] _array_ptr_fcnPtr;
+            public static unsafe delegate*<delegate*<void>> _fcnPtr_fcnPtrReturn;
 
             public static void M_P0IntOut(out int i) { i = 42; }
-            public static void M_P0FcnPtrOut(delegate*<out int, void> fp) { }
-            public static void M_ArrayOpenGenericFcnPtr<T>(T t, delegate*<out bool, void>[] fp) { }
+            public static unsafe void M_P0FcnPtrOut(delegate*<out int, void> fp) { }
+            public static unsafe void M_ArrayOpenGenericFcnPtr<T>(T t, delegate*<out bool, void>[] fp) { }
             public static void M_GenericWithParameterConstraint1<T>(out T value) where T : unmanaged { value = default; }
             public static void M_GenericWithParameterConstraint2<T>(T value) where T : MyConstraint, new() { value = default; }
 
@@ -815,14 +815,14 @@ namespace System.Tests.Types
 
             public class MyConstraint { }
 
-            public static delegate*<out int, void> Property_FcnPtr { get; set; }
+            public static unsafe delegate*<out int, void> Property_FcnPtr { get; set; }
 
-            public static delegate*<out int, void> _fcnPtrP0Out;
-            public static delegate*<delegate*<out int, void>, void> _fcnPtr_fcnPtrP0Out;
-            public static delegate*<delegate*<ref int, void>, void> _fcnPtr_fcnPtrP0Ref;
-            public static delegate*<delegate*<out int, void>> _fcnPtr_fcnPtrRetP0Out;
+            public static unsafe delegate*<out int, void> _fcnPtrP0Out;
+            public static unsafe delegate*<delegate*<out int, void>, void> _fcnPtr_fcnPtrP0Out;
+            public static unsafe delegate*<delegate*<ref int, void>, void> _fcnPtr_fcnPtrP0Ref;
+            public static unsafe delegate*<delegate*<out int, void>> _fcnPtr_fcnPtrRetP0Out;
 
-            public delegate*
+            public unsafe delegate*
             <
                 delegate*<int>, // p0
                 delegate*       // p1
@@ -835,7 +835,7 @@ namespace System.Tests.Types
                 bool // ret
             >[] Property_FcnPtr_Complex { get; }
 
-            public static delegate*
+            public static unsafe delegate*
             <
                 delegate*<byte>, // p0
                 delegate*        // p1
@@ -856,7 +856,7 @@ namespace System.Tests.Types
             > _fcnPtr_complex;
         }
         [Fact]
-        public static unsafe void GetNullableUnderlyingType_ModifiedType()
+        public static void GetNullableUnderlyingType_ModifiedType()
         {
             FieldInfo fi = typeof(NullableModifiedTypeHolder).Project().GetField(nameof(NullableModifiedTypeHolder._fcnPtr_NullableReturn), Bindings);
 
@@ -874,7 +874,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void GetNullableUnderlyingType_ModifiedType_NonNullable_ReturnsNull()
+        public static void GetNullableUnderlyingType_ModifiedType_NonNullable_ReturnsNull()
         {
             FieldInfo fi = typeof(ModifiedTypeHolder).Project().GetField(nameof(ModifiedTypeHolder._volatileInt), Bindings);
             Type modifiedInt = fi.GetModifiedFieldType();
@@ -882,9 +882,9 @@ namespace System.Tests.Types
             Assert.Null(modifiedInt.GetNullableUnderlyingType());
         }
 
-        public unsafe class NullableModifiedTypeHolder
+        public class NullableModifiedTypeHolder
         {
-            public static volatile delegate*<int?> _fcnPtr_NullableReturn;
+            public static volatile unsafe delegate*<int?> _fcnPtr_NullableReturn;
         }
     }
 }

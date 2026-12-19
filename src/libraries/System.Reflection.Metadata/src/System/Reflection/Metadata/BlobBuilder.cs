@@ -672,7 +672,11 @@ namespace System.Reflection.Metadata
                 Throw.InvalidOperationBuilderAlreadyLinked();
             }
 
-            WriteBytesUnchecked(new ReadOnlySpan<byte>(buffer, byteCount));
+            // SAFETY: To be audited
+            unsafe
+            {
+                WriteBytesUnchecked(new ReadOnlySpan<byte>(buffer, byteCount));
+            }
         }
 
         private void WriteBytesUnchecked(ReadOnlySpan<byte> buffer)
@@ -1006,7 +1010,11 @@ namespace System.Reflection.Metadata
 
             if (BitConverter.IsLittleEndian)
             {
-                WriteBytesUnchecked(MemoryMarshal.AsBytes(value));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    WriteBytesUnchecked(MemoryMarshal.AsBytes(value));
+                }
             }
             else
             {
@@ -1078,7 +1086,7 @@ namespace System.Reflection.Metadata
             WriteUTF8(value, 0, value.Length, allowUnpairedSurrogates, prependSize: false);
         }
 
-        internal unsafe void WriteUTF8(string str, int start, int length, bool allowUnpairedSurrogates, bool prependSize)
+        internal void WriteUTF8(string str, int start, int length, bool allowUnpairedSurrogates, bool prependSize)
         {
             Debug.Assert(start >= 0);
             Debug.Assert(length >= 0);
@@ -1097,24 +1105,38 @@ namespace System.Reflection.Metadata
                 // the max size of compressed int is 4B:
                 int byteLimit = FreeBytes - (prependSize ? sizeof(uint) : 0);
 
-                int bytesToCurrent = BlobUtilities.GetUTF8ByteCount(currentPtr, length, byteLimit, out nextPtr);
+                int bytesToCurrent;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    bytesToCurrent = BlobUtilities.GetUTF8ByteCount(currentPtr, length, byteLimit, out nextPtr);
+                }
                 int charsToCurrent = (int)(nextPtr - currentPtr);
                 int charsToNext = length - charsToCurrent;
-                int bytesToNext = BlobUtilities.GetUTF8ByteCount(nextPtr, charsToNext);
-
-                if (prependSize)
+                int bytesToNext;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    WriteCompressedInteger(bytesToCurrent + bytesToNext);
-                }
+                    bytesToNext = BlobUtilities.GetUTF8ByteCount(nextPtr, charsToNext);
 
-                _buffer.WriteUTF8(Length, currentPtr, charsToCurrent, bytesToCurrent, allowUnpairedSurrogates);
+                    if (prependSize)
+                    {
+                        WriteCompressedInteger(bytesToCurrent + bytesToNext);
+                    }
+
+                    _buffer.WriteUTF8(Length, currentPtr, charsToCurrent, bytesToCurrent, allowUnpairedSurrogates);
+                }
                 AddLength(bytesToCurrent);
 
                 if (bytesToNext > 0)
                 {
                     Expand(bytesToNext);
 
-                    _buffer.WriteUTF8(0, nextPtr, charsToNext, bytesToNext, allowUnpairedSurrogates);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _buffer.WriteUTF8(0, nextPtr, charsToNext, bytesToNext, allowUnpairedSurrogates);
+                    }
                     AddLength(bytesToNext);
                 }
             }

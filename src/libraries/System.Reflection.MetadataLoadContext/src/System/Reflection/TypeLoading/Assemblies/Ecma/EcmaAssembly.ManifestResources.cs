@@ -75,6 +75,7 @@ namespace System.Reflection.TypeLoading.Ecma
 
             if ((internalManifestResourceInfo.ResourceLocation & ResourceLocation.Embedded) != 0)
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     return new UnmanagedMemoryStream(internalManifestResourceInfo.PointerToResource, internalManifestResourceInfo.SizeOfResource);
