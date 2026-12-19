@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 
+using ILCompiler.DependencyAnalysis.Wasm;
 using Internal.IL;
 using Internal.JitInterface;
 using Internal.TypeSystem;
@@ -57,7 +58,7 @@ namespace ILCompiler.PortableCallHelpers
             // here or the emitted g_ReverseThunks key won't be found at lookup time (#130129).
             // This key drops the enclosing-type chain, so nested types with the same simple name in
             // different namespaces collide; the duplicate-key check in PInvokeTableGenerator
-            // (EmitNativeToInterp) turns that into a build error.
+            // (PrepareCallbacks) turns that into a build error.
             // Tracked by https://github.com/dotnet/runtime/issues/130739.
             Namespace = type.ContainingType is not null ? string.Empty : type.Namespace.ToString();
             MethodName = method.Name.ToString();
@@ -128,7 +129,7 @@ namespace ILCompiler.PortableCallHelpers
     {
         private readonly OSPlatformSupport _platformSupport = new(targetOS);
 
-        public void CollectPInvokes(List<PInvokeInfo> pinvokes, List<PInvokeCallback> callbacks, Dictionary<string, MethodDesc> signatures, EcmaType type)
+        public void CollectPInvokes(List<PInvokeInfo> pinvokes, List<PInvokeCallback> callbacks, Dictionary<string, WasmSignature> signatures, EcmaType type)
         {
             foreach (MethodDesc methodDesc in type.GetMethods())
             {
@@ -184,12 +185,12 @@ namespace ILCompiler.PortableCallHelpers
         /// method's body. The interpreter calls those through the same thunks as P/Invokes, and a
         /// function pointer's signature appears nowhere else the scan looks.
         /// </summary>
-        private void CollectUnmanagedCalliSignatures(Dictionary<string, MethodDesc> signatures, EcmaMethod method)
+        private void CollectUnmanagedCalliSignatures(Dictionary<string, WasmSignature> signatures, EcmaMethod method)
         {
             if (method.IsPInvoke || method.IsAbstract)
                 return;
 
-            MethodIL methodIL = EcmaMethodIL.Create(method);
+            EcmaMethodIL methodIL = EcmaMethodIL.Create(method);
             if (methodIL is null)
                 return;
 
@@ -219,23 +220,21 @@ namespace ILCompiler.PortableCallHelpers
                     continue;
                 }
 
-                string signature;
+                WasmSignature signature;
                 try
                 {
-                    signature = WasmLowering.GetSignature(calliSignature, WasmLowering.LoweringFlags.None).SignatureString;
-                    foreach (string token in InteropSignature.ParseSignatureTokens(signature))
-                        InteropSignature.TokenToNativeType(token);
+                    signature = WasmLowering.GetSignature(calliSignature, WasmLowering.LoweringFlags.None);
                 }
-                catch (Exception ex) when (ex is InvalidSignatureCharException or LogAsErrorException or TypeSystemException)
+                catch (TypeSystemException ex)
                 {
-                    // A P/Invoke with such a signature is a build error, but a calli is only a call
-                    // site that may never run. Leave it to fail at run time rather than fail the build.
+                    // A calli is only a call site that may never run. Leave it to fail at run time
+                    // rather than fail the build.
                     log.Verbose($"Skipping unmanaged calli in '{method.OwningType}.{method.Name.ToString()}': {ex.Message}");
                     continue;
                 }
 
-                if (signatures.TryAdd(signature, method))
-                    log.Verbose($"Adding calli signature {signature} for method '{method.OwningType}.{method.Name.ToString()}'");
+                if (signatures.TryAdd(signature.SignatureString, signature))
+                    log.Verbose($"Adding calli signature {signature.SignatureString} for method '{method.OwningType}.{method.Name.ToString()}'");
             }
 
             static bool ContainsSignatureVariables(MethodSignature signature)
@@ -253,11 +252,11 @@ namespace ILCompiler.PortableCallHelpers
             }
         }
 
-        private void AddSignature(Dictionary<string, MethodDesc> signatures, MethodDesc method, WasmLowering.LoweringFlags flags, string kind)
+        private void AddSignature(Dictionary<string, WasmSignature> signatures, MethodDesc method, WasmLowering.LoweringFlags flags, string kind)
         {
-            string signature = InteropSignature.GetMethodSignature(method, flags);
-            if (signatures.TryAdd(signature, method))
-                log.Verbose($"Adding {kind} signature {signature} for method '{method.OwningType}.{method.Name.ToString()}'");
+            WasmSignature signature = WasmLowering.GetSignature(method.Signature, flags);
+            if (signatures.TryAdd(signature.SignatureString, signature))
+                log.Verbose($"Adding {kind} signature {signature.SignatureString} for method '{method.OwningType}.{method.Name.ToString()}'");
         }
 
         private bool IsMethodCallback(EcmaMethod method)

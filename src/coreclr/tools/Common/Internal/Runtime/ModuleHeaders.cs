@@ -90,6 +90,7 @@ namespace Internal.Runtime
         WasmAsyncResumeInfo         = 127, // Added in V29
         AuxiliaryModuleMetadata     = 128, // Added in V34.1
         WasmGCInfo                  = 129,
+        PgoInstrumentationSchemas   = 130, // Added in V34.2
 
         //
         // NativeAOT ReadyToRun sections

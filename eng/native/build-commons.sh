@@ -60,18 +60,6 @@ build_native()
     cmakeArgs="$6"
     message="$7"
 
-    # When sccache is enabled, use it as the compiler launcher.
-    # On macOS, CMake wraps PCH includes with -Xarch_<arch> which sccache
-    # cannot parse.  Use a thin wrapper that strips -Xarch_<arch> flags
-    # (safe in single-architecture builds) before forwarding to sccache.
-    if [[ "${USE_SCCACHE:-}" == "true" ]]; then
-        local __sccacheLauncher="sccache"
-        if [[ "$targetOS" == osx || "$targetOS" == maccatalyst ]]; then
-            __sccacheLauncher="$__RepoRootDir/eng/native/sccache-xarch-wrapper.sh"
-        fi
-        cmakeArgs="-DCMAKE_C_COMPILER_LAUNCHER=$__sccacheLauncher -DCMAKE_CXX_COMPILER_LAUNCHER=$__sccacheLauncher $cmakeArgs"
-    fi
-
     # All set to commence the build
     echo "Commencing build of \"$target\" target in \"$message\" for $__TargetOS.$__TargetArch.$__BuildType in $intermediatesDir"
 
@@ -260,6 +248,13 @@ build_native()
     fi
 
     local exit_code
+    local emscripten_env=()
+    if [[ "$hostArch" == "wasm64" && "$targetOS" == "browser" ]]; then
+        # The Emscripten SDK package only prebuilds the wasm32 system libraries in its frozen cache.
+        # Build the wasm64 ones on demand in a separate cache: unfreezing the shared cache would
+        # clear it, because its sanity stamp comes from the machine that packaged it.
+        emscripten_env=(env EM_FROZEN_CACHE= EM_CACHE="$__RepoRootDir/artifacts/obj/emscripten-cache-wasm64")
+    fi
     if [[ "$__StaticAnalyzer" == 1 ]]; then
         pushd "$intermediatesDir"
 
@@ -271,7 +266,7 @@ build_native()
         popd
     else
         cmake_command=cmake
-        if [[ "$build_arch" == "wasm" && "$__TargetOS" == "browser" ]]; then
+        if [[ ( "$build_arch" == "wasm" || "$build_arch" == "wasm64" ) && "$__TargetOS" == "browser" ]]; then
             cmake_command="emcmake cmake"
             echo "Executing $cmake_command --build \"$intermediatesDir\" --target $target -- -j $__NumProc"
             $cmake_command --build "$intermediatesDir" --target $target -- -j "$__NumProc"
@@ -282,7 +277,7 @@ build_native()
             pushd "$intermediatesDir"
 
             echo "Executing $buildTool -j $__NumProc $target"
-            "$buildTool" -j "$__NumProc" $target
+            "${emscripten_env[@]}" "$buildTool" -j "$__NumProc" $target
             exit_code="$?"
 
             popd
@@ -526,6 +521,10 @@ while :; do
             __TargetArch=wasm
             ;;
 
+        wasm64|-wasm64)
+            __TargetArch=wasm64
+            ;;
+
         targetrid|-targetrid|outputrid|-outputrid)
             if [[ -n "$2" ]]; then
                 __TargetRid="$2"
@@ -613,7 +612,7 @@ if [[ "$__PortableBuild" == 0 ]]; then
     __CommonMSBuildArgs="$__CommonMSBuildArgs /p:PortableBuild=false"
 fi
 
-if [[ "$__TargetArch" == wasm ]]; then
+if [[ "$__TargetArch" == wasm || "$__TargetArch" == wasm64 ]]; then
     # nothing to do here
     true
 elif [[ "$__TargetOS" == ios || "$__TargetOS" == iossimulator ]]; then

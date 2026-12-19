@@ -10,11 +10,11 @@ internal static partial class Interop
     {
         [LibraryImport(Interop.Libraries.NetSecurityNative, EntryPoint = "NetSecurityNative_IsNtlmInstalled")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool IsNtlmInstalled();
+        internal static unsafe partial bool IsNtlmInstalled();
 
         [LibraryImport(Interop.Libraries.NetSecurityNative, EntryPoint = "NetSecurityNative_IsGetNameAttributeSupported")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool IsGetNameAttributeSupported();
+        internal static unsafe partial bool IsGetNameAttributeSupported();
 
         [LibraryImport(Interop.Libraries.NetSecurityNative, EntryPoint = "NetSecurityNative_EnsureGssInitialized")]
         private static unsafe partial int EnsureGssInitialized();

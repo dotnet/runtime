@@ -14,7 +14,7 @@ using TestLibrary;
 using Xunit;
 
 [ActiveIssue("https://github.com/dotnet/runtime/issues/123946", typeof(PlatformDetection), nameof(PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
-[ActiveIssue("https://github.com/dotnet/runtime/issues/131811", typeof(PlatformDetection), nameof(PlatformDetection.IsCoreCLR), nameof(PlatformDetection.IsWasm))]
+[ActiveIssue("https://github.com/dotnet/runtime/issues/127361", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm))]
 public static class Program
 {
 	public static bool IsSystemV =>

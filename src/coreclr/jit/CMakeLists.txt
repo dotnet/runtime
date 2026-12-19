@@ -89,6 +89,8 @@ function(create_standalone_jit)
   if (TARGETDETAILS_ARCH STREQUAL "wasm")
     target_compile_definitions(${TARGETDETAILS_TARGET} PRIVATE FEATURE_SIMD)
     target_compile_definitions(${TARGETDETAILS_TARGET} PRIVATE FEATURE_HW_INTRINSICS)
+    # Standalone Wasm JITs must support Browser profiling regardless of the configured host OS.
+    target_compile_definitions(${TARGETDETAILS_TARGET} PRIVATE FEATURE_R2R_PGO)
   endif ()
 endfunction()
 
@@ -609,7 +611,6 @@ endif()
 add_custom_target(jit_exports DEPENDS ${JIT_EXPORTS_FILE})
 
 set(JIT_LINK_LIBRARIES
-   utilcodestaticnohost
    minipal
 )
 
@@ -620,7 +621,6 @@ set(JIT_ARCH_LINK_LIBRARIES
 if(CLR_CMAKE_HOST_UNIX)
     list(APPEND JIT_LINK_LIBRARIES
        mscorrc
-       coreclrpal
        coreclrminipal
     )
 else()

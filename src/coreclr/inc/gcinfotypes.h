@@ -949,15 +949,19 @@ struct X86GcInfoEncoding {
     static const bool HAS_INTERRUPTIBLE_RANGES = true;
 };
 
-#elif defined(TARGET_WASMARCH) && !defined(TARGET_64BIT)
+#elif defined(TARGET_WASMARCH)
 
 #ifndef TARGET_POINTER_SIZE
-#define TARGET_POINTER_SIZE 4   // equal to sizeof(void*) and the managed pointer size in bytes for this target
+#ifdef TARGET_64BIT
+#define TARGET_POINTER_SIZE 8
+#else
+#define TARGET_POINTER_SIZE 4
+#endif
 #endif
 
-#define TargetGcInfoEncoding Wasm32GcInfoEncoding
+#define TargetGcInfoEncoding WasmGcInfoEncoding
 
-struct Wasm32GcInfoEncoding {
+struct WasmGcInfoEncoding {
     static const bool USES_COMPACT_WASM_HEADER = true;
     static const int REGISTER_BITS = 3;
     static const uint32_t NUM_NORM_CODE_OFFSETS_PER_CHUNK = (64);

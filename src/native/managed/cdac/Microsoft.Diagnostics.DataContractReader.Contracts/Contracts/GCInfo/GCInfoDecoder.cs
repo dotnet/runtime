@@ -142,13 +142,19 @@ internal sealed class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IG
     private List<GcSlotDesc> _slots = [];
     private int _liveStateBitOffset;
 
+    // Cap initial list capacity to avoid OOM/ArgumentOutOfRangeException on corrupt blobs
+    // while avoiding resizes for typical methods.
+    private const int MaxInitialListCapacity = 1024;
+
     public GcInfoDecoder(Target target, TargetPointer gcInfoAddress, uint gcVersion)
     {
         _target = target;
         _pGcInfo = gcInfoAddress;
         _gcVersion = gcVersion;
 
-        TargetStream targetStream = new TargetStream(_target, _pGcInfo, /*arbitrary*/ 10000);
+        // GCInfo does not encode its total byte length up front; TargetStream relies on
+        // Target.ReadBuffer to fail if decoding reads past mapped target memory.
+        TargetStream targetStream = new TargetStream(_target, _pGcInfo, int.MaxValue);
         _reader = new NativeReader(targetStream, _target.IsLittleEndian);
 
         _arch = target.Contracts.RuntimeInfo.GetTargetArchitecture();
@@ -233,15 +239,15 @@ internal sealed class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IG
             _numUntrackedSlots = _reader.DecodeVarLengthUnsigned(TTraits.NUM_UNTRACKED_SLOTS_ENCBASE, ref _bitOffset);
         }
 
-        _numSlots = _numRegisters + numStackSlots + _numUntrackedSlots;
-        _slots = new List<GcSlotDesc>((int)_numSlots);
+        _numSlots = checked(_numRegisters + numStackSlots + _numUntrackedSlots);
+        _slots = new List<GcSlotDesc>((int)Math.Min(_numSlots, MaxInitialListCapacity));
 
         // Decode register slots
         if (_numRegisters > 0)
         {
             uint regNum = 0;
             GcSlotFlags flags = 0;
-            for (int i = 0; i < _numRegisters; i++)
+            for (uint i = 0; i < _numRegisters; i++)
             {
                 bool absolute = i == 0 || flags != 0;
                 if (_gcVersion >= 6)
@@ -279,7 +285,7 @@ internal sealed class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IG
 
             _slots.Add(GcSlotDesc.CreateStackSlot(spOffset, spBase, flags));
 
-            for (int i = 1; i < numStackSlots; i++)
+            for (uint i = 1; i < numStackSlots; i++)
             {
                 spBase = (GcStackSlotBase)_reader.ReadBits(2, ref _bitOffset);
 
@@ -311,7 +317,7 @@ internal sealed class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IG
 
             _slots.Add(GcSlotDesc.CreateStackSlot(spOffset, spBase, flags));
 
-            for (int i = 1; i < _numUntrackedSlots; i++)
+            for (uint i = 1; i < _numUntrackedSlots; i++)
             {
                 spBase = (GcStackSlotBase)_reader.ReadBits(2, ref _bitOffset);
 
@@ -366,7 +372,7 @@ internal sealed class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IG
 
         uint lastInterruptibleRangeStopOffsetNormalized = 0;
 
-        _interruptibleRanges = new List<InterruptibleRange>((int)_numInterruptibleRanges);
+        _interruptibleRanges = new List<InterruptibleRange>((int)Math.Min(_numInterruptibleRanges, MaxInitialListCapacity));
         for (uint i = 0; i < _numInterruptibleRanges; i++)
         {
             uint normStartDelta = _reader.DecodeVarLengthUnsigned(TTraits.INTERRUPTIBLE_RANGE_DELTA1_ENCBASE, ref _bitOffset);
@@ -392,9 +398,18 @@ internal sealed class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IG
 
     private IEnumerable<DecodePoints> DecodeSafePoints()
     {
-        uint numBitsPerOffset = CeilOfLog2(NormalizeCodeOffset(_codeLength));
+        if (_numSafePoints == 0)
+            yield break;
 
-        _safePoints = new List<uint>((int)_numSafePoints);
+        uint normalizedCodeLength = NormalizeCodeOffset(_codeLength);
+        if (normalizedCodeLength == 0)
+            throw new BadImageFormatException($"GCInfo has {_numSafePoints} safe points for zero code length.");
+
+        uint numBitsPerOffset = CeilOfLog2(normalizedCodeLength);
+        if (numBitsPerOffset == 0 && _numSafePoints > 1)
+            throw new BadImageFormatException($"GCInfo has {_numSafePoints} safe points with 0 bits per offset.");
+
+        _safePoints = new List<uint>((int)Math.Min(_numSafePoints, MaxInitialListCapacity));
         for (uint i = 0; i < _numSafePoints; i++)
         {
             uint offset = DenormalizeCodeOffset((uint)_reader.ReadBits((int)numBitsPerOffset, ref _bitOffset));
@@ -774,10 +789,10 @@ internal sealed class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IG
             IReadOnlyList<uint> safePoints = GetSafePoints();
             uint[] liveStart = new uint[numTracked];
             bool[] prevLive = new bool[numTracked];
+            bool[] curLive = new bool[numTracked];
 
             for (uint sp = 0; sp < _numSafePoints; sp++)
             {
-                bool[] curLive = new bool[numTracked];
                 int spBitOffset;
 
                 if (numBitsPerOffset != 0)
@@ -791,6 +806,8 @@ internal sealed class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IG
 
                     if (_reader.ReadBits(1, ref spBitOffset) != 0)
                     {
+                        Array.Clear(curLive);
+
                         // RLE encoded
                         bool fSkip = _reader.ReadBits(1, ref spBitOffset) == 0;
                         bool fReport = true;
@@ -801,6 +818,8 @@ internal sealed class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IG
                         {
                             uint cnt = (uint)_reader.DecodeVarLengthUnsigned(
                                 fSkip ? TTraits.LIVESTATE_RLE_SKIP_ENCBASE : TTraits.LIVESTATE_RLE_RUN_ENCBASE, ref spBitOffset) + 1;
+                            if (cnt > numTracked - readSlots)
+                                throw new BadImageFormatException($"GCInfo RLE run length {cnt} exceeds remaining tracked slots {numTracked - readSlots}.");
                             if (fReport)
                             {
                                 for (uint si = readSlots; si < readSlots + cnt; si++)
@@ -841,7 +860,7 @@ internal sealed class GcInfoDecoder<TTraits> : IGCInfoDecoder where TTraits : IG
                     }
                 }
 
-                Array.Copy(curLive, prevLive, numTracked);
+                (prevLive, curLive) = (curLive, prevLive);
             }
 
             // Close any slots still live at the last safe point
