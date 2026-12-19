@@ -560,7 +560,7 @@ internal class LoongArch64Unwinder(Target target)
         }
     }
 
-    private unsafe bool UnwindCustom(
+    private bool UnwindCustom(
         ref LoongArch64Context context,
         byte customCode)
     {
@@ -676,7 +676,7 @@ internal class LoongArch64Unwinder(Target target)
                 context.Pc = _target.Read<ulong>(sourceAddress);
 
                 sourceAddress = startingSp + (uint)Marshal.OffsetOf<LoongArch64Context>(nameof(LoongArch64Context.F));
-                for (uint regIndex = 0; regIndex < 32; regIndex++)
+                for (int regIndex = 0; regIndex < 32; regIndex++)
                 {
                     context.F[regIndex] = _target.Read<ulong>(sourceAddress);
                     sourceAddress += sizeof(ulong);

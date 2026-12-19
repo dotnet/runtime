@@ -519,7 +519,7 @@ internal class ARMUnwinder(Target target)
         return status;
     }
 
-    private unsafe bool UnwindCustom(
+    private bool UnwindCustom(
         ref ARMContext context,
         byte opcode)
     {
@@ -898,14 +898,14 @@ internal class ARMUnwinder(Target target)
         return mask;
     }
 
-    private unsafe bool PopVfpRegisterRange(
+    private bool PopVfpRegisterRange(
         ref ARMContext context,
         uint regStart,
         uint regStop)
     {
         for (uint regIndex = regStart; regIndex <= regStop; regIndex++)
         {
-            context.D[regIndex] = _target.Read<ulong>(context.Sp);
+            context.D[(int)regIndex] = _target.Read<ulong>(context.Sp);
             context.Sp += 8;
         }
         return true;

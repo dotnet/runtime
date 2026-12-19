@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.Diagnostics.DataContractReader.Contracts.StackWalkHelpers.AMD64;
 
@@ -421,7 +422,13 @@ internal struct AMD64Context : IPlatformContext
 
     [Register(RegisterType.FloatingPoint)]
     [FieldOffset(0x1a0)]
-    public unsafe fixed ulong Xmm[16 * 2];
+    public XmmBuffer Xmm;
+
+    [InlineArray(16 * 2)]
+    internal struct XmmBuffer
+    {
+        private ulong _element0;
+    }
 
     #endregion
 
