@@ -4557,13 +4557,19 @@ public:
             return;
         }
 
+        // A phi reads its argument at the end of the predecessor. The
+        // parameter itself is live on entry to the destination.
+        BasicBlock* const useBlock = (pred == nullptr) ? m_block : pred;
+        BasicBlock* const def      = m_compiler->lvaGetDesc(lclNum)->GetPerSsaData(ssaNum)->GetBlock();
+        assert((def == useBlock) || m_compiler->optLocalIsLiveIntoBlock(lclNum, useBlock));
+        assert((pred == nullptr) || m_compiler->optLocalIsLiveIntoBlock(lclNum, m_block));
+
         // A shortcut must not leave a use dominated only by the bypassed
-        // block in the old graph. Edge arguments are uses at the source.
+        // block in the old graph.
         if (m_compiler->optRboJumpThreaded && !m_compiler->optRboNeedsSsaRebuild)
         {
-            BasicBlock* const def = m_compiler->lvaGetDesc(lclNum)->GetPerSsaData(ssaNum)->GetBlock();
-            assert((def == nullptr) || (m_compiler->m_dfsTree->Contains(def) &&
-                                        m_compiler->m_domTree->Dominates(def, pred == nullptr ? m_block : pred)));
+            assert((def == nullptr) ||
+                   (m_compiler->m_dfsTree->Contains(def) && m_compiler->m_domTree->Dominates(def, useBlock)));
         }
 
         SsaKey   key(lclNum, ssaNum);
@@ -4635,6 +4641,16 @@ public:
     void SetBlock(BasicBlock* block)
     {
         m_block = block;
+        // Tracked live-ins must be live out of every reachable regular
+        // predecessor. Incrementally inserted locals only track live-ins.
+        for (BasicBlock* const pred : block->PredBlocks())
+        {
+            if (m_compiler->m_dfsTree->Contains(pred))
+            {
+                assert(VarSetOps::IsSubset(m_compiler, block->bbLiveIn, pred->bbLiveOut));
+            }
+        }
+
         CheckPhis(block);
     }
 
@@ -4812,6 +4828,7 @@ public:
 // * There is at most one SSA def for a given SSA num, and it is in the expected block.
 // * Operands that should have SSA numbers have them
 // * Operands that should not have SSA numbers do not have them
+// * Cross-block uses and phi inputs are covered by liveness. Extra live bits are allowed.
 // * GetNumUses is accurate or an over-estimate
 // * HasGlobalUse is properly set or an over-estimate
 // * HasPhiUse is properly set or an over-estimate
