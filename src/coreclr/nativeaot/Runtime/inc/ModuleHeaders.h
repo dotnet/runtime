@@ -13,7 +13,6 @@ struct ReadyToRunHeaderConstants
 
     static const uint32_t CurrentMajorVersion = 35;
     static const uint32_t CurrentMinorVersion = 0;
-    static const uint32_t MinimumWasmMajorVersion = 35;
 };
 
 struct ReadyToRunHeader

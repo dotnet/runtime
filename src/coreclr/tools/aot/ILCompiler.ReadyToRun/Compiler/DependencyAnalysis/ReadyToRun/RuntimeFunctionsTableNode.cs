@@ -6,6 +6,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 
 using ILCompiler.ObjectWriter;
+using Internal.Runtime;
 using Internal.Text;
 using Internal.TypeSystem;
 
@@ -150,7 +151,8 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                     _methodToVirtualIP.Add((method, frame), virtualIP);
                     precedingIsFunclet = frame != 0;
                     _wasmRuntimeFunctions.Add(new WasmRuntimeFunction(virtualIP, unwindOffset, precedingIsFunclet));
-                    virtualIP = checked(virtualIP + GetFunctionLocalVirtualIPCountFromUnwindBlob(method.FrameInfos[frame].BlobData));
+                    ulong unwindData = DwarfHelper.ReadULEB128(method.FrameInfos[frame].BlobData);
+                    virtualIP = checked(virtualIP + WasmUnwindData.GetVirtualIPCount(unwindData));
                 }
             }
 
@@ -211,16 +213,6 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
             LayoutRuntimeFunctions();
             return _methodToVirtualIP[(lookupMethod, lookupFrameIndex)];
-        }
-
-        /// <summary>
-        /// Read the virtual IP count from a WASM unwind blob.
-        /// </summary>
-        private static uint GetFunctionLocalVirtualIPCountFromUnwindBlob(byte[] blobData)
-        {
-            ulong encoded = DwarfHelper.ReadULEB128(blobData.AsSpan());
-            return (uint)(((encoded >> 4) & 0xF) | (((encoded >> 12) & 0xF) << 4) |
-                          (((encoded >> 32) & 0xFFFF) << 8)) * 2;
         }
 
         public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)

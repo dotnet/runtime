@@ -774,7 +774,7 @@ So on exit from the prolog the stack pointer (`$sp`) will point to the bottom of
 
 ### R2R stack frame layout
 
-R2R methods and funclets that can be interrupted by GC or EH have an unwindable frame. This includes methods and funclets that contain calls. The Wasm unwind blob for each R2R function or funclet is one ULEB128 value that interleaves two fields:
+R2R methods and funclets that can be interrupted by GC or EH have an unwindable frame. This includes methods and funclets that contain calls. The [Wasm unwind blob](readytorun-format.md#unwindinfo-wasm) for each R2R function or funclet is one ULEB128 value that interleaves two fields:
 
 1. The fixed frame size, in 16-byte units.
 2. The virtual IP span for the function or funclet, encoded in units of 2.

@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using Internal.Runtime;
 using Microsoft.Diagnostics.DataContractReader.ExecutionManagerHelpers;
 
 namespace Microsoft.Diagnostics.DataContractReader.Contracts.StackWalkHelpers.Wasm;
@@ -255,14 +256,10 @@ internal sealed class WasmUnwinder
             && TryGetEstablishingFramePointer(frameBase, out framePointer);
     }
 
-    // Mirrors the native DecodeWasmUnwindInfo: the frame size (16-byte units) and virtual IP count
-    // (2-IP units) are interleaved in one uint64 ULEB128 value.
     private void DecodeUnwindData(TargetPointer unwindData, out uint frameSize, out uint virtualIPCount)
     {
         ulong encoded = UnwindDataSize.ReadWasmUnwindData(_target, unwindData, out _);
-        frameSize = (uint)((encoded & 0xF) | (((encoded >> 8) & 0xF) << 4) |
-                           (((encoded >> 16) & 0xFFFF) << 8)) * 16;
-        virtualIPCount = (uint)(((encoded >> 4) & 0xF) | (((encoded >> 12) & 0xF) << 4) |
-                                (((encoded >> 32) & 0xFFFF) << 8)) * 2;
+        frameSize = WasmUnwindData.GetFrameSize(encoded);
+        virtualIPCount = WasmUnwindData.GetVirtualIPCount(encoded);
     }
 }

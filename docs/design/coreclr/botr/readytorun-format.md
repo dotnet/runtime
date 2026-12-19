@@ -528,7 +528,7 @@ is below 256 bytes and the virtual IP count is below 16.
 ReadyToRun format 35.0 uses this packed unwind data and the compact Wasm GC encoding described
 below. The runtime requires ReadyToRun format 35.0 or later on every architecture and only
 decodes GCInfo v6. Earlier images must be regenerated. Inspection tools retain older non-Wasm
-format support, but reject earlier Wasm images before interpreting their unwind or GC metadata.
+format support. Earlier experimental Wasm images are not supported.
 
 The virtual IP count (after multiplying by 2) gives the span of virtual IPs covered by this
 function or funclet. All virtual IPs are forced to even numbers so that the runtime can force all virtual

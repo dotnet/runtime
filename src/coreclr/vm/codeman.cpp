@@ -1295,7 +1295,7 @@ PTR_VOID GetUnwindDataBlob(TADDR unwindInfoBase, PTR_RUNTIME_FUNCTION pRuntimeFu
 #elif defined(TARGET_WASMARCH)
     PTR_BYTE pUnwindInfo(dac_cast<PTR_BYTE>(unwindInfoBase + RUNTIME_FUNCTION__GetUnwindDataOffset(pRuntimeFunction)));
     PTR_BYTE pUnwindData = pUnwindInfo;
-    DecodeULEB128AsU64(&pUnwindData);
+    ReadWasmUnwindData(&pUnwindData);
     *pSize = static_cast<SIZE_T>(pUnwindData - pUnwindInfo);
     return pUnwindInfo;
 #else
@@ -5956,7 +5956,7 @@ static TADDR GetWasmVirtualIPFromRuntimeFunction(ReadyToRunInfo* pR2RInfo, PTR_R
         PTR_BYTE pUnwindData = dac_cast<PTR_BYTE>(pR2RInfo->GetGCInfoBase() + RUNTIME_FUNCTION__GetUnwindDataOffset(pRuntimeFunction));
         UINT32 frameSize;
         UINT32 virtualIPCount;
-        DecodeWasmUnwindInfo(DecodeULEB128AsU64(&pUnwindData), frameSize, virtualIPCount);
+        DecodeWasmUnwindInfo(ReadWasmUnwindData(&pUnwindData), frameSize, virtualIPCount);
         // Two virtual IP units cover the prolog and the sole observable IP (1).
         *pHasSingleVirtualIP = virtualIPCount == 4;
     }

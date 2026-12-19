@@ -1899,7 +1899,7 @@ static void WasmUnwindStackFrameCore(TADDR* pSP, TADDR* pIP, UINT_PTR GCInfoBase
         PTR_BYTE pUnwindData = dac_cast<PTR_BYTE>(GCInfoBase + RUNTIME_FUNCTION__GetUnwindDataOffset(FunctionEntry));
         UINT32 frameSize;
         UINT32 virtualIPCount;
-        DecodeWasmUnwindInfo(DecodeULEB128AsU64(&pUnwindData), frameSize, virtualIPCount);
+        DecodeWasmUnwindInfo(ReadWasmUnwindData(&pUnwindData), frameSize, virtualIPCount);
         *pSP = fp + frameSize;
         // A reverse-pinvoke frame's caller is native, not an R2R shadow frame; leave the IP unset so the walk
         // continues via the Frame chain instead of reading the native caller SP as a shadow frame.

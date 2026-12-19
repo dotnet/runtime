@@ -15,5 +15,6 @@
     <CDacSourceManifestSource Include="src/coreclr/tools/Common/CallingConvention/TransitionBlock.cs" />
     <CDacSourceManifestSource Include="src/coreclr/tools/Common/Internal/Runtime/CorConstants.cs" />
     <CDacSourceManifestSource Include="src/coreclr/tools/Common/TypeSystem/Common/TargetArchitecture.cs" />
+    <CDacSourceManifestSource Include="src/coreclr/tools/Common/Wasm/WasmUnwindData.cs" />
   </ItemGroup>
 </Project>

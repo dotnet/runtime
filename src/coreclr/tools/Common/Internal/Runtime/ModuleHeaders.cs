@@ -21,7 +21,6 @@ namespace Internal.Runtime
 
         public const ushort CurrentMajorVersion = 35;
         public const ushort CurrentMinorVersion = 0;
-        public const ushort MinimumWasmMajorVersion = 35;
     }
 #if READYTORUN
     [StructLayout(LayoutKind.Sequential)]

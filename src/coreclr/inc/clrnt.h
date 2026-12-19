@@ -535,7 +535,7 @@ RtlVirtualUnwind (
     __inout_opt PT_KNONVOLATILE_CONTEXT_POINTERS ContextPointers
     );
 
-UINT64 DecodeULEB128AsU64(PTR_BYTE* ppData);
+UINT64 ReadWasmUnwindData(PTR_BYTE* ppData);
 
 inline void DecodeWasmUnwindInfo(UINT64 encoded, UINT32& frameSize, UINT32& virtualIPCount)
 {

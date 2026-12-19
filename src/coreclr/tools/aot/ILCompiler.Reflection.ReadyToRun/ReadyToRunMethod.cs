@@ -84,26 +84,15 @@ namespace ILCompiler.Reflection.ReadyToRun
         /// <param name="readyToRunMinorVersion">The minor ReadyToRun format version.</param>
         /// <returns>The corresponding GC-info version.</returns>
         public static int ReadyToRunVersionToGcInfoVersion(int readyToRunMajorVersion, int readyToRunMinorVersion)
-        {
-            if (readyToRunMajorVersion == 1)
-                return 1;
-
-            // R2R 2.0+ uses GCInfo v2
-            // R2R 9.2+ uses GCInfo v3
-            if (readyToRunMajorVersion < 9 || (readyToRunMajorVersion == 9 && readyToRunMinorVersion < 2))
-                return 2;
-
-            // R2R 11.0+ uses GCInfo v4
-            if (readyToRunMajorVersion < 11)
-                return 3;
-
-            // R2R 21.0+ uses GCInfo v5
-            if (readyToRunMajorVersion < 21)
-                return 4;
-
-            // R2R 35.0+ uses GCInfo v6.
-            return readyToRunMajorVersion >= 35 ? 6 : 5;
-        }
+            => (readyToRunMajorVersion, readyToRunMinorVersion) switch
+            {
+                (1, _) => 1,
+                (< 9, _) or (9, < 2) => 2,
+                (< 11, _) => 3,
+                (< 21, _) => 4,
+                (< 35, _) => 5,
+                _ => 6,
+            };
     }
 
     /// <summary>

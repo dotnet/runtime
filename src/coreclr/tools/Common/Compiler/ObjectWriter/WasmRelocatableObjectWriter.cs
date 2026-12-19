@@ -8,6 +8,7 @@ using System.IO;
 using System.Numerics;
 using ILCompiler.DependencyAnalysis;
 using Internal.JitInterface;
+using Internal.Runtime;
 using Internal.Text;
 #if !READYTORUN
 using Internal.TypeSystem.TypesDebugInfo;
@@ -712,14 +713,11 @@ namespace ILCompiler.ObjectWriter
             for (int i = 0; i < frames.Length; i++)
             {
                 FrameInfo frame = frames[i];
-                // The JIT interleaves frame size / 16 and virtual IP span / 2 in one ULEB128.
-                // As in CoreCLR, the runtime doubles JIT virtual IPs, so method starts stay odd.
                 ulong encoded = DwarfHelper.ReadULEB128(frame.BlobData);
-                uint frameSize = (uint)((encoded & 0xF) | (((encoded >> 8) & 0xF) << 4) |
-                                        (((encoded >> 16) & 0xFFFF) << 8)) * 16;
+                uint frameSize = WasmUnwindData.GetFrameSize(encoded);
                 Debug.Assert(frameSize % _nodeFactory.Target.PointerSize == 0);
-                uint virtualSize = (uint)(((encoded >> 4) & 0xF) | (((encoded >> 12) & 0xF) << 4) |
-                                         (((encoded >> 32) & 0xFFFF) << 8)) * 2;
+                // The runtime doubles JIT virtual IPs, so method starts stay odd.
+                uint virtualSize = WasmUnwindData.GetVirtualIPCount(encoded);
                 Debug.Assert(virtualSize != 0);
                 uint virtualStart = _nextVirtualIP;
                 _nextVirtualIP = checked(virtualStart + virtualSize);

@@ -2932,19 +2932,42 @@ PCODE DynamicHelpers::CreateDictionaryLookupHelper(LoaderAllocator * pAllocator,
 #endif // FEATURE_STUBPRECODE_DYNAMIC_HELPERS
 
 #ifdef TARGET_WASMARCH
-UINT64 DecodeULEB128AsU64(PTR_BYTE* ppData)
+static bool TryDecodeULEB128AsU64(PTR_BYTE* ppData, UINT64* pValue)
 {
+    LIMITED_METHOD_CONTRACT;
+
     UINT64 result = 0;
     for (int shift = 0; shift < 64; shift += 7)
     {
         BYTE b = *(*ppData)++;
         if (shift == 63 && b > 1)
-            COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+            return false;
         result |= static_cast<UINT64>(b & 0x7F) << shift;
         if ((b & 0x80) == 0)
-            return result;
+        {
+            *pValue = result;
+            return true;
+        }
     }
-    COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+    return false;
+}
+
+UINT64 ReadWasmUnwindData(PTR_BYTE* ppData)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    UINT64 encoded;
+    if (!TryDecodeULEB128AsU64(ppData, &encoded))
+    {
+#ifdef DACCESS_COMPILE
+        DacError_NoRet(CORDBG_E_TARGET_INCONSISTENT);
+#else
+        // GC and stack walking cannot proceed without valid unwind data.
+        EEPOLICY_HANDLE_FATAL_ERROR_WITH_MESSAGE(COR_E_BADIMAGEFORMAT, W("Invalid Wasm unwind data."));
+        UNREACHABLE();
+#endif
+    }
+    return encoded;
 }
 
 static bool TryDecodeULEB128AsU32(PTR_BYTE* ppData, PTR_BYTE pEnd, UINT32* pValue)
@@ -3061,9 +3084,13 @@ void ReadyToRunInfo::RegisterVirtualIPRange(Module* pModule)
         UINT32 lastEntryVirtualIPIndex = RUNTIME_FUNCTION__BeginAddress(pLastEntry);
 
         PTR_BYTE pUnwindData = dac_cast<PTR_BYTE>(GetGCInfoBase() + RUNTIME_FUNCTION__GetUnwindDataOffset(pLastEntry));
+        UINT64 encoded;
+        if (!TryDecodeULEB128AsU64(&pUnwindData, &encoded))
+            COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+
         UINT32 frameSize;
         UINT32 lastEntryVIPCount;
-        DecodeWasmUnwindInfo(DecodeULEB128AsU64(&pUnwindData), frameSize, lastEntryVIPCount);
+        DecodeWasmUnwindInfo(encoded, frameSize, lastEntryVIPCount);
 
         UINT32 totalVirtualIPs = lastEntryVirtualIPIndex + lastEntryVIPCount;
 
