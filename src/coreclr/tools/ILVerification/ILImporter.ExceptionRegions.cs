@@ -7,7 +7,7 @@ using ILVerify;
 
 namespace Internal.IL
 {
-    partial class ILImporter
+    internal partial class ILImporter
     {
         private struct ExceptionRegionRange
         {
