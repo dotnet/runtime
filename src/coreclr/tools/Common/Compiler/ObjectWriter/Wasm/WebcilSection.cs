@@ -48,4 +48,74 @@ namespace ILCompiler.ObjectWriter
             return (int)ContentReadStream.Length + (int)Padding;
         }
     }
+
+    /// <summary>
+    /// An AuxiliaryWebcilSection is allocated space in the primary module, but the content
+    /// is stored in an auxiliary module's data segment and copied during module activation.
+    /// Its WebcilSection functionality emits 0s for the allocated space in the primary module.
+    /// <see cref="GetAuxiliaryDataSegment"/> generates the wasm data segment that contains
+    /// the actual content for the auxiliary module.
+    /// </summary>
+    internal class AuxiliaryWebcilSection : WebcilSection
+    {
+        private readonly Stream _auxiliaryContent;
+
+        public AuxiliaryWebcilSection(
+            Utf8String utf8String,
+            WebcilSectionHeader webcilSectionHeader,
+            Stream sectionStream,
+            int sectionIndex)
+            : base(utf8String, webcilSectionHeader, new ZeroStream(sectionStream), sectionIndex)
+        {
+            _auxiliaryContent = sectionStream;
+        }
+
+        public override int EncodeSize() => (int)ContentReadStream.Length;
+
+        public IWasmDataSegment GetAuxiliaryDataSegment()
+        {
+            byte[] data = new byte[_auxiliaryContent.Length];
+            _auxiliaryContent.Position = 0;
+            _auxiliaryContent.ReadExactly(data);
+            return new WasmByteArrayDataSegment(data, SectionName, fileAlignment: 1);
+        }
+    }
+
+    internal class ZeroStream(Stream inner) : Stream
+    {
+        long _position;
+        public override bool CanRead => true;
+        public override bool CanSeek => true;
+        public override bool CanWrite => false;
+        public override long Length => inner.Length;
+        public override long Position { get => _position; set => _position = value; }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            int toRead = (int)Math.Clamp(Length - _position, 0, count);
+            Array.Clear(buffer, offset, toRead);
+            _position += toRead;
+            return toRead;
+        }
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            switch (origin)
+            {
+                case SeekOrigin.Begin:
+                    _position = offset;
+                    break;
+                case SeekOrigin.Current:
+                    _position += offset;
+                    break;
+                case SeekOrigin.End:
+                    _position = inner.Length + offset;
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(origin), origin, null);
+            }
+            return _position;
+        }
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
 }
