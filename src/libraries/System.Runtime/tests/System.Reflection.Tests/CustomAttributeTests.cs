@@ -608,15 +608,12 @@ namespace System.Reflection.Tests
         {
             s_sideEffectLog.Clear();
 
-            Type exceptionType = PlatformDetection.IsMonoRuntime ? typeof(InvalidOperationException) : typeof(CustomAttributeFormatException);
+            Type exceptionType = typeof(CustomAttributeFormatException);
             Exception exception = Assert.Throws(exceptionType,
                 () => typeof(SideEffectTarget).GetCustomAttribute<SideEffectAttribute>());
 
-            if (!PlatformDetection.IsMonoRuntime)
-            {
-                TargetInvocationException invocationException = Assert.IsType<TargetInvocationException>(exception.InnerException);
-                exception = Assert.IsType<InvalidOperationException>(invocationException.InnerException);
-            }
+            TargetInvocationException invocationException = Assert.IsType<TargetInvocationException>(exception.InnerException);
+            exception = Assert.IsType<InvalidOperationException>(invocationException.InnerException);
             Assert.Equal("second failed", exception.Message);
             Assert.Equal(new[] { "ctor", "first:1", "second:2" }, s_sideEffectLog);
         }

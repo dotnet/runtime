@@ -76,8 +76,9 @@ namespace SdtEventSources
         public void StartTrackingActivity() { WriteEvent(15); }
 
         [Event(17, Keywords = Keywords.Transfer | Keywords.HasStringArgs, Opcode = EventOpcode.Send, Task = Tasks.WorkItem)]
-        public unsafe void LogTaskScheduled(Guid RelatedActivityId, string message)
+        public void LogTaskScheduled(Guid RelatedActivityId, string message)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 if (message == null) message = "";
@@ -111,6 +112,7 @@ namespace SdtEventSources
         [Event(23, Keywords = Keywords.Transfer | Keywords.HasStringArgs, Opcode = EventOpcode.Send, Task = Tasks.WorkItemBad)]
         public void LogTaskScheduledBad(Guid RelatedActivityId, string message)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 if (message == null) message = "";
@@ -156,6 +158,7 @@ namespace SdtEventSources
         {
             if (IsEnabled(EventLevel.Informational, Keywords.HasNoArgs))
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     EventSource.EventData* descrs = stackalloc EventSource.EventData[11];
@@ -194,6 +197,7 @@ namespace SdtEventSources
         [Event(31, Keywords = Keywords.Transfer | Keywords.HasNoArgs, Level = EventLevel.Informational, Opcode = EventOpcode.Send, Task = Tasks.WorkWeirdArgs)]
         public void EventWithXferWeirdArgs(Guid RelatedActivityId, IntPtr iptr, bool b, MyLongEnum le /*, decimal dec */)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 EventSource.EventData* descrs = stackalloc EventSource.EventData[4];
@@ -225,7 +229,7 @@ namespace SdtEventSources
         { WriteEvent(33, msg, percentage); }
 
         [Event(36, Level = EventLevel.Informational, Message = "Int arg after byte ptr: {2}")]
-        public unsafe void EventWithIncorrectNumberOfParameters(string message, string path = "", int line = 0)
+        public void EventWithIncorrectNumberOfParameters(string message, string path = "", int line = 0)
         {
             string text = string.Concat("{", path, ":", line, "}", message);
             WriteEvent(36, text);
@@ -321,7 +325,7 @@ namespace SdtEventSources
         }
 
         [Event(53)]
-        public unsafe void EventWithByteArrayCustom(byte[] arr)
+        public void EventWithByteArrayCustom(byte[] arr)
         {
             // This implementation does not guard against passing null as DataPointer for Length == 0 case
             arr ??= Array.Empty<byte>();
@@ -333,18 +337,22 @@ namespace SdtEventSources
                 const int NumEventDatas = 2;
                 var descrs = stackalloc EventData[NumEventDatas];
 
-                descrs[0] = new EventData
+                // SAFETY: To be audited
+                unsafe
                 {
-                    DataPointer = (IntPtr)(&bufferLength),
-                    Size = sizeof(int)
-                };
-                descrs[1] = new EventData
-                {
-                    DataPointer = (IntPtr)arg1Ptr,
-                    Size = arr.Length
-                };
+                    descrs[0] = new EventData
+                    {
+                        DataPointer = (IntPtr)(&bufferLength),
+                        Size = sizeof(int)
+                    };
+                    descrs[1] = new EventData
+                    {
+                        DataPointer = (IntPtr)arg1Ptr,
+                        Size = arr.Length
+                    };
 
-                WriteEventCore(53, 2, descrs);
+                    WriteEventCore(53, 2, descrs);
+                }
             }
         }
 
@@ -357,7 +365,11 @@ namespace SdtEventSources
                 Size = length
             };
 
-            WriteEventCore(54, 1, &data);
+            // SAFETY: To be audited
+            unsafe
+            {
+                WriteEventCore(54, 1, &data);
+            }
         }
 
         #region Keywords / Tasks /Opcodes / Channels

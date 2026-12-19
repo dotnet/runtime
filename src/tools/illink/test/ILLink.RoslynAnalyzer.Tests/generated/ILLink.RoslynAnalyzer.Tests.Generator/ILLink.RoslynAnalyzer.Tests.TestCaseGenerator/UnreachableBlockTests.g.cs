@@ -38,6 +38,12 @@ namespace ILLink.RoslynAnalyzer.Tests
         }
 
         [Fact]
+        public Task EndScopeOnMethodWithNullTryEnd()
+        {
+            return RunTest(allowMissingWarnings: true);
+        }
+
+        [Fact]
         public Task EndScopeOnMethoEnd()
         {
             return RunTest(allowMissingWarnings: true);
@@ -63,6 +69,12 @@ namespace ILLink.RoslynAnalyzer.Tests
 
         [Fact]
         public Task MultiStageRemoval()
+        {
+            return RunTest(allowMissingWarnings: true);
+        }
+
+        [Fact]
+        public Task NestedFinallyInFinallyHandler()
         {
             return RunTest(allowMissingWarnings: true);
         }

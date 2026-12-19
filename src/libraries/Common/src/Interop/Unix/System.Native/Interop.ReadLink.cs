@@ -22,14 +22,14 @@ internal static partial class Interop
         /// Returns the number of bytes placed into the buffer on success; bufferSize if the buffer is too small; and -1 on error.
         /// </returns>
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_ReadLink", SetLastError = true)]
-        private static partial int ReadLink([MarshalUsing(typeof(SpanOfCharAsUtf8StringMarshaller))] ReadOnlySpan<char> path, ref byte buffer, int bufferSize);
+        private static unsafe partial int ReadLink([MarshalUsing(typeof(SpanOfCharAsUtf8StringMarshaller))] ReadOnlySpan<char> path, ref byte buffer, int bufferSize);
 
         /// <summary>
         /// Takes a path to a symbolic link and returns the link target path.
         /// </summary>
         /// <param name="path">The path to the symlink.</param>
         /// <returns>Returns the link to the target path on success; and null otherwise.</returns>
-        internal static unsafe string? ReadLink(ReadOnlySpan<char> path)
+        internal static string? ReadLink(ReadOnlySpan<char> path)
         {
             const int StackBufferSize = 256;
 
@@ -40,7 +40,12 @@ internal static partial class Interop
                 int error = 0;
                 try
                 {
-                    int resultLength = ReadLink(path, ref MemoryMarshal.GetReference(spanBuffer), spanBuffer.Length);
+                    int resultLength;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        resultLength = ReadLink(path, ref MemoryMarshal.GetReference(spanBuffer), spanBuffer.Length);
+                    }
 
                     if (resultLength < 0)
                     {

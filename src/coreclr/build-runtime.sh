@@ -1,23 +1,5 @@
 #!/usr/bin/env bash
 
-# resolve python-version to use
-if [[ -z "$PYTHON" ]]; then
-    if ! PYTHON=$(command -v python3 || command -v python2 || command -v python || command -v py)
-    then
-       echo "Unable to locate build-dependency python!" 1>&2
-       exit 1
-    fi
-fi
-# validate python-dependency
-# useful in case of explicitly set option.
-if ! command -v "$PYTHON" > /dev/null
-then
-   echo "Unable to locate build-dependency python ($PYTHON)!" 1>&2
-   exit 1
-fi
-
-export PYTHON
-
 usage_list+=("-pgodatapath: path to profile guided optimization data.")
 usage_list+=("-pgoinstrument: generate instrumented code for profile guided optimization enabled binaries.")
 usage_list+=("-staticanalyzer: use scan_build static analyzer.")
@@ -152,6 +134,17 @@ export MSBUILDDEBUGPATH
 
 # Check prereqs.
 check_prereqs
+
+# Some components, such as eventing, generate sources with .NET while building. build.sh passes its .NET host;
+# when this script is run directly, restore (or update) the repo's .NET SDK the way dotnet.sh does and use it.
+if [[ "$__SkipConfigure" == 0 && "$__CMakeArgs" != *"-DCLR_DOTNET_HOST_PATH="* ]]; then
+    __DotNetDir="$(source "$__RepoRootDir/eng/common/tools.sh" && InitializeDotNetCli true 1>&2 && echo "$_InitializeDotNetCli")"
+    if [[ ! -x "$__DotNetDir/dotnet" ]]; then
+        echo "ERROR: Failed to restore the repo's .NET SDK." 1>&2
+        exit 1
+    fi
+    __CMakeArgs="-DCLR_DOTNET_HOST_PATH=\"$__DotNetDir/dotnet\" $__CMakeArgs"
+fi
 
 # Build the coreclr (native) components.
 __CMakeArgs="-DCLR_CMAKE_PGO_INSTRUMENT=$__PgoInstrument -DCLR_CMAKE_OPTDATA_PATH=$__PgoOptDataPath -DCLR_CMAKE_PGO_OPTIMIZE=$__PgoOptimize -DCLI_CMAKE_FALLBACK_OS=\"$__HostFallbackOS\" $__CMakeArgs"

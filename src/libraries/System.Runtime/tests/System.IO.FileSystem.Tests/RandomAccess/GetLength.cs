@@ -55,5 +55,23 @@ namespace System.IO.Tests
             }
             catch (IOException) { }
         }
+
+        [PlatformSpecific(TestPlatforms.Windows)]
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsPrivilegedProcess))]
+        [MemberData(nameof(GetSyncAsyncOptions))]
+        public unsafe void ReturnsVolumeLengthForVolumes(FileOptions options)
+        {
+            string root = Path.GetPathRoot(Environment.SystemDirectory)!;
+
+            using (SafeFileHandle handle = File.OpenHandle($@"\\.\{root.TrimEnd('\\')}", FileMode.Open, FileAccess.Read, FileShare.ReadWrite, options))
+            {
+                // PARTITION_INFORMATION_EX: PartitionLength is at offset 16 of the 144-byte struct.
+                const uint IOCTL_DISK_GET_PARTITION_INFO_EX = 0x00070048;
+                byte* partitionInformation = stackalloc byte[144];
+                Assert.True(DllImports.DeviceIoControl(handle, IOCTL_DISK_GET_PARTITION_INFO_EX, null, 0, partitionInformation, 144, out _, IntPtr.Zero));
+
+                Assert.Equal(*(long*)(partitionInformation + 16), RandomAccess.GetLength(handle));
+            }
+        }
     }
 }

@@ -2270,12 +2270,25 @@ void CodeGen::genCodeForBinary(GenTreeOp* tree)
         genProduceReg(tree);
         return;
     }
-    else if (op2->OperIs(GT_CAST) && op2->isContained())
+    else if (op2->OperIs(GT_CAST, GT_BFIZ) && op2->isContained())
     {
         assert(varTypeIsIntegral(tree) || tree->TypeIs(TYP_BYREF));
 
+        GenTreeCast* cast;
+        unsigned     shift = 0;
+        if (op2->OperIs(GT_BFIZ))
+        {
+            cast  = op2->gtGetOp1()->AsCast();
+            shift = static_cast<unsigned>(op2->gtGetOp2()->AsIntCon()->IconValue());
+            assert(cast->isContained() && emitter::isValidExtendShift(shift));
+        }
+        else
+        {
+            cast = op2->AsCast();
+        }
+
         GenTree* a = op1;
-        GenTree* b = op2->AsCast()->CastOp();
+        GenTree* b = cast->CastOp();
 
         instruction ins = genGetInsForOper(tree->OperGet(), targetType);
         insOpts     opt = INS_OPTS_NONE;
@@ -2305,23 +2318,23 @@ void CodeGen::genCodeForBinary(GenTreeOp* tree)
             }
         }
 
-        bool isZeroExtending = op2->AsCast()->IsZeroExtending();
+        bool isZeroExtending = cast->IsZeroExtending();
 
-        if (varTypeIsByte(op2->CastToType()))
+        if (varTypeIsByte(cast->CastToType()))
         {
             opt = isZeroExtending ? INS_OPTS_UXTB : INS_OPTS_SXTB;
         }
-        else if (varTypeIsShort(op2->CastToType()))
+        else if (varTypeIsShort(cast->CastToType()))
         {
             opt = isZeroExtending ? INS_OPTS_UXTH : INS_OPTS_SXTH;
         }
         else
         {
-            assert(op2->TypeIs(TYP_LONG) && genActualTypeIsInt(b));
+            assert(cast->TypeIs(TYP_LONG) && genActualTypeIsInt(b));
             opt = isZeroExtending ? INS_OPTS_UXTW : INS_OPTS_SXTW;
         }
 
-        emit->emitIns_R_R_R(ins, emitActualTypeSize(tree), targetReg, a->GetRegNum(), b->GetRegNum(), opt);
+        emit->emitIns_R_R_R_I(ins, emitActualTypeSize(tree), targetReg, a->GetRegNum(), b->GetRegNum(), shift, opt);
 
         genProduceReg(tree);
         return;
@@ -2389,7 +2402,7 @@ void CodeGen::genCodeForLclVar(GenTreeLclVar* tree)
     // If this is a register candidate that has been spilled, genConsumeReg() will
     // reload it at the point of use.  Otherwise, if it's not in a register, we load it here.
 
-    if (!isRegCandidate && !tree->IsMultiReg() && !(tree->gtFlags & GTF_SPILLED))
+    if (!isRegCandidate && !(tree->gtFlags & GTF_SPILLED))
     {
         // targetType must be a normal scalar type and not a TYP_STRUCT
         assert(targetType != TYP_STRUCT);
@@ -2494,7 +2507,7 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* lclNode)
     }
 
     LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNode);
-    if (lclNode->IsMultiReg())
+    if (lclNode->IsMultiRegStore())
     {
         // This is the case of storing to a multi-reg HFA local from a fixed-size SIMD type.
         assert(varTypeIsSIMD(data));
@@ -3238,7 +3251,7 @@ void CodeGen::genLockedInstructions(GenTreeOp* treeNode)
 
     assert(treeNode->OperIs(GT_XCHG) || !varTypeIsSmall(treeNode->TypeGet()));
 
-    emitAttr dataSize = emitActualTypeSize(data);
+    emitAttr dataSize = emitActualTypeSize(treeNode);
 
     if (m_compiler->compOpportunisticallyDependsOn(InstructionSet_Atomics))
     {
@@ -3416,7 +3429,7 @@ void CodeGen::genCodeForCmpXchg(GenTreeCmpXchg* treeNode)
     genConsumeRegs(data);
     genConsumeRegs(comparand);
 
-    emitAttr dataSize = emitActualTypeSize(data);
+    emitAttr dataSize = emitActualTypeSize(treeNode);
 
     if (m_compiler->compOpportunisticallyDependsOn(InstructionSet_Atomics))
     {
@@ -4168,14 +4181,27 @@ void CodeGen::genCodeForCompare(GenTreeOp* tree)
                     break;
 
                 case GT_CAST:
+                case GT_BFIZ:
                 {
                     assert(ins == INS_cmp);
-                    assert(cmpSize >= genTypeSize(op2->CastToType()));
+
+                    GenTreeCast* cast;
+                    unsigned     shift = 0;
+                    if (op2->OperIs(GT_BFIZ))
+                    {
+                        cast  = op2->gtGetOp1()->AsCast();
+                        shift = static_cast<unsigned>(op2->gtGetOp2()->AsIntCon()->IconValue());
+                        assert(cast->isContained() && emitter::isValidExtendShift(shift));
+                    }
+                    else
+                    {
+                        cast = op2->AsCast();
+                    }
+
+                    assert(cmpSize >= genTypeSize(cast->CastToType()));
                     assert(cmpSize == EA_4BYTE || cmpSize == EA_8BYTE);
                     assert(op1->gtHasReg(m_compiler));
-                    assert(op2->gtGetOp1()->gtHasReg(m_compiler));
-
-                    GenTreeCast* cast = op2->AsCast();
+                    assert(cast->CastOp()->gtHasReg(m_compiler));
 
                     GenIntCastDesc desc(cast);
 
@@ -4203,7 +4229,8 @@ void CodeGen::genCodeForCompare(GenTreeOp* tree)
                             unreached();
                     }
 
-                    emit->emitIns_R_R(INS_cmp, cmpSize, op1->GetRegNum(), cast->gtGetOp1()->GetRegNum(), extOpts);
+                    emit->emitIns_R_R_I(INS_cmp, cmpSize, op1->GetRegNum(), cast->CastOp()->GetRegNum(), shift,
+                                        extOpts);
                     break;
                 }
                 default:

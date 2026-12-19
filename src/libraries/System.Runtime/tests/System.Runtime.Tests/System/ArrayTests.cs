@@ -2170,7 +2170,6 @@ namespace System.Tests
         [InlineData(33)]
         [InlineData(256)]
         [InlineData(257)]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/39002", TestRuntimes.Mono)]
         public void CreateInstance_RankMoreThanMaxRank_ThrowsTypeLoadException(int length)
         {
             var lengths = new int[length];

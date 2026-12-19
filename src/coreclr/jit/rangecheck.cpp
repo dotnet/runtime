@@ -591,12 +591,15 @@ Range RangeCheck::GetRangeFromAssertions(Compiler* comp, GenTree* tree, ASSERT_V
 //    comp             - the compiler instance
 //    vn               - the value number to analyze range for
 //    assertions       - the assertions to use
+//    preferredBoundVN - optional never negative bound to express the upper limit with,
+//                       e.g. "len - 1" for "i < len"
 //    budget           - the remaining budget for recursive analysis
 //
 // Return Value:
 //    The computed range
 //
-Range RangeCheck::GetRangeFromAssertions(Compiler* comp, ValueNum vn, ASSERT_VALARG_TP assertions, int budget)
+Range RangeCheck::GetRangeFromAssertions(
+    Compiler* comp, ValueNum vn, ASSERT_VALARG_TP assertions, ValueNum preferredBoundVN, int budget)
 {
     if (vn == ValueNumStore::NoVN)
     {
@@ -604,7 +607,18 @@ Range RangeCheck::GetRangeFromAssertions(Compiler* comp, ValueNum vn, ASSERT_VAL
     }
 
     ValueNumStore::SmallValueNumSet set;
-    return GetRangeFromAssertionsWorker(comp, vn, assertions, budget, &set);
+    Range                           range = GetRangeFromAssertionsWorker(comp, vn, assertions, budget, &set);
+
+    if (preferredBoundVN != ValueNumStore::NoVN)
+    {
+        if (range.LowerLimit().IsUnknown())
+        {
+            range = GetRangeFromType(comp->vnStore->TypeOfVN(vn));
+        }
+        MergeEdgeAssertions(comp, vn, preferredBoundVN, assertions, &range);
+    }
+
+    return range;
 }
 
 //------------------------------------------------------------------------

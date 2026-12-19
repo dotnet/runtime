@@ -696,5 +696,7 @@ namespace System.Diagnostics
             remainingTimeoutMs = (int)Math.Min(remaining, int.MaxValue);
             return true;
         }
+
+        private static SafeFileHandle GetSafeHandleFromStreamReader(StreamReader reader) => ((FileStream)reader.BaseStream).SafeFileHandle;
     }
 }

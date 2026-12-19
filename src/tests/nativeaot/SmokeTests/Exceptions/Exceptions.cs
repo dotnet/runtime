@@ -166,7 +166,7 @@ public class BringUpTest
 
         if (!OperatingSystem.IsAndroid())
         {
-            // Environment.Exit doesn't propagate to MonoRunner.java
+            // Environment.Exit doesn't propagate to RuntimeRunner.java
             throw new Exception("UnhandledException");
 
             return Fail;

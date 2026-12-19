@@ -11,6 +11,6 @@
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)Program.cs" Link="Program.cs" />
     <!-- CI copies the prebuilt native-test artifact beside each managed test through this reference. -->
-    <CMakeProjectReference Include="$(MSBuildThisFileDirectory)CMakeLists.txt" />
+    <NativeProjectReference Include="$(MSBuildThisFileDirectory)CMakeLists.txt" />
   </ItemGroup>
 </Project>
