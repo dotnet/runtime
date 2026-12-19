@@ -127,16 +127,6 @@
 
         NESTED_END
 
-;; ------------------------------------------------------------------
-;; ThePreStubPatch()
-
-        LEAF_ENTRY ThePreStubPatch
-        nop
-ThePreStubPatchLabel
-        EXPORT          ThePreStubPatchLabel
-        ret             lr
-        LEAF_END
-
 #ifdef FEATURE_COMINTEROP
 
 ; ------------------------------------------------------------------
