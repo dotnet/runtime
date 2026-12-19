@@ -12387,7 +12387,7 @@ void Compiler::fgValueNumberBlock(BasicBlock* blk)
     for (MemoryKind memoryKind : allMemoryKinds())
     {
         // Is there a phi for this block?
-        if (blk->bbMemorySsaPhiFunc[memoryKind] == nullptr)
+        if (!blk->HasMemoryEntryDef(memoryKind))
         {
             ValueNum newMemoryVN = GetMemoryPerSsaData(blk->bbMemorySsaNumIn[memoryKind])->m_vnPair.GetLiberal();
             fgSetCurrentMemoryVN(memoryKind, newMemoryVN);
@@ -12398,7 +12398,7 @@ void Compiler::fgValueNumberBlock(BasicBlock* blk)
             {
                 // The update for GcHeap will copy its result to ByrefExposed.
                 assert(memoryKind < GcHeap);
-                assert(blk->bbMemorySsaPhiFunc[memoryKind] == blk->bbMemorySsaPhiFunc[GcHeap]);
+                assert(blk->HasMemoryEntryDef(GcHeap));
                 continue;
             }
 
@@ -12416,42 +12416,47 @@ void Compiler::fgValueNumberBlock(BasicBlock* blk)
             }
             else
             {
-                // Are all the VN's the same?
-                BasicBlock::MemoryPhiArg* phiArgs = blk->bbMemorySsaPhiFunc[memoryKind];
-                assert(phiArgs != BasicBlock::EmptyMemoryPhiDef);
-                // There should be > 1 args to a phi.
-                // But OSR might leave around "dead" try entry blocks...
-                assert((phiArgs->m_nextArg != nullptr) || opts.IsOSR());
-                phiArgSsaNums.Reset();
-
-                JITDUMP("  Building memory phi def for block " FMT_BB ".\n", blk->bbNum);
-                ValueNum sameVN = ValueNumStore::NoVN;
-
-                while (phiArgs != nullptr)
+                if (inputs.Empty())
                 {
-                    ValueNum phiArgVN = GetMemoryPerSsaData(phiArgs->GetSsaNum())->m_vnPair.GetLiberal();
-
-                    if (phiArgSsaNums.Height() == 0)
-                    {
-                        sameVN = phiArgVN;
-                    }
-                    else
-                    {
-                        if ((phiArgVN == ValueNumStore::NoVN) || (phiArgVN != sameVN))
-                        {
-                            sameVN = ValueNumStore::NoVN;
-                        }
-                    }
-
-                    phiArgSsaNums.Push(phiArgs->GetSsaNum());
-                    phiArgs = phiArgs->m_nextArg;
+                    fgGetSsaInputs(blk, inputs);
                 }
+
+                // Each edge supplies its source's outgoing name, even if several
+                // predecessors carry the same name. Charge VN's search budget
+                // only once per distinct input, in reverse order of first use.
+                phiArgSsaNums.Reset();
+                SmallHashTable<unsigned, bool, 8> seen(getAllocator(CMK_ValueNumber));
+                ValueNum sameVN = ValueNumStore::NoVN;
+                for (FlowEdge* const edge : inputs.BottomUpOrder())
+                {
+                    unsigned const ssaNum = edge->getSourceBlock()->bbMemorySsaNumOut[memoryKind];
+                    assert(ssaNum != SsaConfig::RESERVED_SSA_NUM);
+                    if (!seen.AddOrUpdate(ssaNum, true))
+                    {
+                        continue;
+                    }
+
+                    ValueNum const vn = GetMemoryPerSsaData(ssaNum)->m_vnPair.GetLiberal();
+                    if (phiArgSsaNums.Empty())
+                    {
+                        sameVN = vn;
+                    }
+                    else if (sameVN != vn)
+                    {
+                        sameVN = ValueNumStore::NoVN;
+                    }
+                    phiArgSsaNums.Push(ssaNum);
+                }
+
+                // OSR may leave a single reachable predecessor.
+                assert((phiArgSsaNums.Height() > 1) || opts.IsOSR());
                 if (sameVN != ValueNumStore::NoVN)
                 {
                     newMemoryVN = sameVN;
                 }
                 else
                 {
+                    phiArgSsaNums.Reverse();
                     newMemoryVN = vnStore->VNForMemoryPhiDef(blk, phiArgSsaNums);
                 }
             }
@@ -12630,6 +12635,30 @@ bool Compiler::fgValueNumberFinallyEntryMatches(BasicBlock* blk, const HandlerEn
 }
 
 //------------------------------------------------------------------------
+// fgGetSsaInputs: Collect reachable incoming edges once per block visit.
+// Local and memory merges share this order. Incremental SSA already uses
+// predecessor list order. Initial renaming visits the dominator tree.
+//
+void Compiler::fgGetSsaInputs(BasicBlock* blk, ArrayStack<FlowEdge*>& inputs)
+{
+    assert(inputs.Empty());
+    for (FlowEdge* const edge : blk->PredEdges())
+    {
+        if (m_dfsTree->Contains(edge->getSourceBlock()))
+        {
+            inputs.Push(edge);
+        }
+    }
+    // VN walks can short-circuit, so order affects budgets and EE queries.
+    if (fgSsaValid && (inputs.Height() > 1))
+    {
+        jitstd::sort(inputs.Data(), inputs.Data() + inputs.Height(), [this](FlowEdge* a, FlowEdge* b) {
+            return m_domTree->GetPreorderNum(a->getSourceBlock()) < m_domTree->GetPreorderNum(b->getSourceBlock());
+        });
+    }
+}
+
+//------------------------------------------------------------------------
 // fgValueNumberPhiDef: Assign a value number to a phi definition.
 //
 // Arguments:
@@ -12649,25 +12678,9 @@ void Compiler::fgValueNumberPhiDef(GenTreeLclVar*         newSsaDef,
     ValueNumPair sameVNP;
     VNSet        loopInvariantCache(getAllocator(CMK_ValueNumber));
 
-    // Keep the reverse order of SSA renaming. VN visitors can short-circuit,
-    // so the order affects both their budgets and which EE queries they make.
     if (inputs.Empty())
     {
-        for (FlowEdge* const edge : blk->PredEdges())
-        {
-            if (m_dfsTree->Contains(edge->getSourceBlock()))
-            {
-                inputs.Push(edge);
-            }
-        }
-
-        // Incremental SSA already visits edges in predecessor list order.
-        if (fgSsaValid && (inputs.Height() > 1))
-        {
-            jitstd::sort(inputs.Data(), inputs.Data() + inputs.Height(), [this](FlowEdge* a, FlowEdge* b) {
-                return m_domTree->GetPreorderNum(a->getSourceBlock()) < m_domTree->GetPreorderNum(b->getSourceBlock());
-            });
-        }
+        fgGetSsaInputs(blk, inputs);
     }
 
     for (int i = inputs.Height() - 1; i >= 0; i--)

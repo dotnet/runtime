@@ -877,24 +877,24 @@ bool Compiler::fgDumpFlowGraph(Phases phase, PhasePosition pos)
 
                 if (ssaIn != SsaConfig::RESERVED_SSA_NUM)
                 {
-                    ValueNum                  vnIn   = GetMemoryPerSsaData(ssaIn)->m_vnPair.GetLiberal();
-                    BasicBlock::MemoryPhiArg* memPhi = block->bbMemorySsaPhiFunc[k];
-                    if ((memPhi != nullptr) && (memPhi != BasicBlock::EmptyMemoryPhiDef))
+                    ValueNum const vnIn = GetMemoryPerSsaData(ssaIn)->m_vnPair.GetLiberal();
+                    fprintf(fgxFile, "MI %d " FMT_VN, ssaIn, vnIn);
+                    if (block->HasMemoryEntryDef(k) && !bbIsHandlerBeg(block))
                     {
-                        fprintf(fgxFile, "MI %d " FMT_VN " = PHI(", ssaIn, vnIn);
-                        bool first = true;
-                        for (; memPhi != nullptr; memPhi = memPhi->m_nextArg)
+                        fprintf(fgxFile, " = PHI(");
+                        const char* sep = "";
+                        for (FlowEdge* const edge : block->PredEdges())
                         {
-                            ValueNum phiVN = GetMemoryPerSsaData(memPhi->GetSsaNum())->m_vnPair.GetLiberal();
-                            fprintf(fgxFile, "%s%d " FMT_VN, first ? "" : ",", memPhi->m_ssaNum, phiVN);
-                            first = false;
+                            BasicBlock* const pred = edge->getSourceBlock();
+                            unsigned const    name = pred->bbMemorySsaNumOut[k];
+                            if (name != SsaConfig::RESERVED_SSA_NUM)
+                            {
+                                ValueNum const vn = GetMemoryPerSsaData(name)->m_vnPair.GetLiberal();
+                                fprintf(fgxFile, "%s" FMT_BB ":%u " FMT_VN, sep, pred->bbNum, name, vn);
+                                sep = ",";
+                            }
                         }
                         fprintf(fgxFile, ")");
-                    }
-                    else
-                    {
-                        ValueNum vn = GetMemoryPerSsaData(block->bbMemorySsaNumIn[k])->m_vnPair.GetLiberal();
-                        fprintf(fgxFile, "MI %d " FMT_VN, block->bbMemorySsaNumIn[k], vn);
                     }
                     fprintf(fgxFile, "\\n");
 
@@ -2509,22 +2509,22 @@ void Compiler::fgDumpBlockMemorySsaIn(BasicBlock* block)
             printf("SSA MEM: %s", memoryKindNames[memoryKind]);
         }
 
-        if (block->bbMemorySsaPhiFunc[memoryKind] == nullptr)
+        if (!block->HasMemoryEntryDef(memoryKind))
         {
             printf(" = m:%u\n", block->bbMemorySsaNumIn[memoryKind]);
         }
-        else if (block->bbMemorySsaPhiFunc[memoryKind] == BasicBlock::EmptyMemoryPhiDef)
+        else if (bbIsHandlerBeg(block))
         {
-            printf(" = phi([not filled])\n");
+            printf(" = handler m:%u\n", block->bbMemorySsaNumIn[memoryKind]);
         }
         else
         {
             printf(" = phi(");
             const char* sep = "";
-            for (BasicBlock::MemoryPhiArg* arg = block->bbMemorySsaPhiFunc[memoryKind]; arg != nullptr;
-                 arg                           = arg->m_nextArg)
+            for (FlowEdge* const edge : block->PredEdges())
             {
-                printf("%sm:%u", sep, arg->GetSsaNum());
+                BasicBlock* const pred = edge->getSourceBlock();
+                printf("%s" FMT_BB ":m:%u", sep, pred->bbNum, pred->bbMemorySsaNumOut[memoryKind]);
                 sep = ", ";
             }
             printf(")\n");
