@@ -10,8 +10,6 @@
 #include <unistd.h>
 #include <sys/ioctl.h>
 #include <stdlib.h>
-#include <sys/socket.h>
-#include <pal_networking_common.h>
 
 /* Open device file in non-blocking mode and without controlling terminal */
 intptr_t SystemIoPortsNative_SerialPortOpen(const char * name)
@@ -22,6 +20,25 @@ intptr_t SystemIoPortsNative_SerialPortOpen(const char * name)
     if (fd < 0)
     {
         return fd;
+    }
+
+    if (fd == 0)
+    {
+        // SafeFileHandle derives from SafeHandleZeroOrMinusOneIsInvalid and
+        // treats 0 as invalid. Replace the descriptor with an equivalent non-zero one.
+        intptr_t newFd;
+        while ((newFd = fcntl(fd, F_DUPFD_CLOEXEC, 0)) < 0 && errno == EINTR);
+
+        if (newFd < 0)
+        {
+            int oldErrno = errno;
+            close(fd);
+            errno = oldErrno;
+            return -1;
+        }
+
+        close(fd);
+        fd = newFd;
     }
 
     if (ioctl(fd, TIOCEXCL) != 0)
@@ -36,17 +53,10 @@ intptr_t SystemIoPortsNative_SerialPortOpen(const char * name)
     return fd;
 }
 
-int SystemIoPortsNative_SerialPortClose(intptr_t handle)
+void SystemIoPortsNative_ClearExclusive(intptr_t handle)
 {
-    int fd = ToFileDescriptor(handle);
-    // some devices don't unlock handles from exclusive access
-    // preventing reopening after closing the handle
-
     // ignoring the error - best effort
-    ioctl(fd, TIOCNXCL);
-    int result = close(fd);
-    if (result < 0 && errno == EINTR) result = 0; // on all supported platforms, close(2) returning EINTR still means it was released
-    return result;
+    (void)ioctl(ToFileDescriptor(handle), TIOCNXCL);
 }
 
 int32_t SystemIoPortsNative_Read(intptr_t fd, void* buffer, int32_t bufferSize)
@@ -62,11 +72,6 @@ int32_t SystemIoPortsNative_Write(intptr_t fd, const void* buffer, int32_t buffe
 int32_t SystemIoPortsNative_Poll(PollEvent* pollEvents, uint32_t eventCount, int32_t milliseconds, uint32_t* triggered)
 {
     return Common_Poll(pollEvents, eventCount, milliseconds, triggered);
-}
-
-int32_t SystemIoPortsNative_Shutdown(intptr_t socket, int32_t socketShutdown)
-{
-    return Common_Shutdown(socket, socketShutdown);
 }
 
 int32_t SystemIoPortsNative_ConvertErrorPlatformToPal(int32_t platformErrno)

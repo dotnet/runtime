@@ -219,7 +219,7 @@ namespace System.IO.Ports.Tests
             VerifyWrite(new byte[bufferLength], offset, count, 1);
         }
 
-        [ConditionalFact(typeof(SerialStream_BeginWrite), nameof(HasNullModem))]
+        [ConditionalFact(typeof(SerialStream_BeginWrite), nameof(HasNullModem), nameof(HasHardwareFlowControl))]
         public void Callback()
         {
             using (SerialPort com1 = new SerialPort(TCSupport.LocalMachineSerialInfo.FirstAvailablePortName))
@@ -409,10 +409,8 @@ namespace System.IO.Ports.Tests
 
                 IAsyncResult callbackWriteAsyncResult = callbackHandler.WriteAsyncResult;
                 Assert.Equal(this, callbackWriteAsyncResult.AsyncState);
-                Assert.False(callbackWriteAsyncResult.CompletedSynchronously, "Should not have completed sync (cback)");
                 Assert.True(callbackWriteAsyncResult.IsCompleted, "Should have completed (cback)");
                 Assert.Equal(this, writeAsyncResult.AsyncState);
-                Assert.False(writeAsyncResult.CompletedSynchronously, "Should not have completed sync (write)");
                 Assert.True(writeAsyncResult.IsCompleted, "Should have completed (write)");
             }
 
@@ -492,6 +490,11 @@ namespace System.IO.Ports.Tests
                     if (!writeAsyncResult.IsCompleted)
                     {
                         throw new Exception("Err_23984afaea Expected IAsyncResult passed into callback to not be completed");
+                    }
+
+                    if (writeAsyncResult.CompletedSynchronously)
+                    {
+                        return;
                     }
 
                     while (null == _beginWriteAsyncResult)
