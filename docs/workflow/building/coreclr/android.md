@@ -176,6 +176,31 @@ To build and run the test on Android with CoreCLR, run the following command fro
 > [!NOTE]
 > Similarly to the `HelloAndroid` sample, the emulator needs to be up and running.
 
+### Testing in CI
+
+Android x64 tests run on a shared KVM-enabled Helix queue
+(`Ubuntu.2204.Amd64.Android.Multi`) inside an Ubuntu 26.04 container image from
+[dotnet-buildtools-prereqs-docker](https://github.com/dotnet/dotnet-buildtools-prereqs-docker).
+The image supplies the Android SDK, system image and AVD for a single API level.
+Images are referenced by an immutable digest in the CoreCLR and libraries
+`helix-queues-setup.yml` templates.
+
+Each work item boots its own emulator and shuts it down afterwards, so no state
+carries over between work items. `eng/testing/Android/start-emulator.sh` and
+`stop-emulator.sh` own that lifecycle. Both libraries and CoreCLR Helix
+submissions import `eng/testing/Android/helix.targets`, which adds these scripts
+for Android queues that specify a container image (`queue@image`). Windows
+device queues do not receive the hooks.
+
+The container host must provide `/dev/kvm` and read/write access for the
+container user. The scripts verify access without changing the host or device
+permissions. They do not enable root access or core-dump collection inside
+Android.
+
+CI uses API 29 by default. To test another API level, queue the
+`runtime-androidemulator` pipeline manually in Azure DevOps and select API 24,
+29, 31 or 35 in the `Android emulator API level` parameter.
+
 ## Debugging the runtime and the sample app
 
 See [Debugging CoreCLR on Android](../../debugging/android-debugging.md) for native debugging with
