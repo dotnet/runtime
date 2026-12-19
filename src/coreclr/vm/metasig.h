@@ -33,15 +33,12 @@
 //
 //   b  -- Byte -- (unsigned) byte
 //   u  -- Char -- character (2 byte unsigned unicode)
-//   d  -- Dbl  -- double
-//   f  -- Flt  -- float
 //   i  -- Int  -- integer
 //   K  -- UInt  -- unsigned integer
 //   I  -- IntPtr -- agnostic integer
 //   U  -- UIntPtr -- agnostic unsigned integer
 //   l  -- Long -- long integer
 //   L  -- ULong -- unsigned long integer
-//   h  -- Shrt -- short integer
 //   H  -- UShrt -- unsigned short integer
 //   v  -- Void -- Void
 //   B  -- SByt -- signed byte
@@ -50,11 +47,8 @@
 //   s  -- Str  -- System.String
 //   C  --      -- class
 //   g  --      -- struct
-//   T  -- TypedReference -- TypedReference
-//   G  --      -- Generic type variable
 //   M  --      -- Generic method variable
 //   GI --      -- Generic type instantiation
-//   Q          -- modreq
 
 //#DEFINE_METASIG
 // Use DEFINE_METASIG for signatures that does not reference other types
@@ -94,22 +88,18 @@
 
 #define b METASIG_ATOM(ELEMENT_TYPE_U1)
 #define u METASIG_ATOM(ELEMENT_TYPE_CHAR)
-#define d METASIG_ATOM(ELEMENT_TYPE_R8)
-#define f METASIG_ATOM(ELEMENT_TYPE_R4)
 #define i METASIG_ATOM(ELEMENT_TYPE_I4)
 #define K METASIG_ATOM(ELEMENT_TYPE_U4)
 #define I METASIG_ATOM(ELEMENT_TYPE_I)
 #define U METASIG_ATOM(ELEMENT_TYPE_U)
 #define l METASIG_ATOM(ELEMENT_TYPE_I8)
 #define L METASIG_ATOM(ELEMENT_TYPE_U8)
-#define h METASIG_ATOM(ELEMENT_TYPE_I2)
 #define H METASIG_ATOM(ELEMENT_TYPE_U2)
 #define v METASIG_ATOM(ELEMENT_TYPE_VOID)
 #define B METASIG_ATOM(ELEMENT_TYPE_I1)
 #define F METASIG_ATOM(ELEMENT_TYPE_BOOLEAN)
 #define j METASIG_ATOM(ELEMENT_TYPE_OBJECT)
 #define s METASIG_ATOM(ELEMENT_TYPE_STRING)
-#define T METASIG_ATOM(ELEMENT_TYPE_TYPEDBYREF)
 
 
 // METASIG_RECURSE controls whether to recurse into the complex types
@@ -123,7 +113,6 @@
 #define P(x) METASIG_ATOM(ELEMENT_TYPE_PTR) x
 #define r(x) METASIG_ATOM(ELEMENT_TYPE_BYREF) x
 
-#define G(n) METASIG_ATOM(ELEMENT_TYPE_VAR) METASIG_ATOM(n)
 #define M(n) METASIG_ATOM(ELEMENT_TYPE_MVAR) METASIG_ATOM(n)
 
 #define GI(type, n, x) METASIG_ATOM(ELEMENT_TYPE_GENERICINST) type METASIG_ATOM(n) x
@@ -135,9 +124,6 @@
 #ifndef g
 #define g(x) METASIG_ATOM(ELEMENT_TYPE_VALUETYPE) METASIG_ATOM(CLASS__ ## x % 0x100) METASIG_ATOM(CLASS__ ## x / 0x100)
 #endif
-#ifndef Q
-#define Q(x) METASIG_ATOM(ELEMENT_TYPE_CMOD_REQD) METASIG_ATOM(CLASS__ ## x % 0x100) METASIG_ATOM(CLASS__ ## x / 0x100)
-#endif
 
 #else
 
@@ -145,7 +131,6 @@
 #define P(x) METASIG_ATOM(ELEMENT_TYPE_PTR)
 #define r(x) METASIG_ATOM(ELEMENT_TYPE_BYREF)
 
-#define G(n) METASIG_ATOM(ELEMENT_TYPE_VAR)
 #define M(n) METASIG_ATOM(ELEMENT_TYPE_MVAR)
 
 #define GI(type, n, x) METASIG_ATOM(ELEMENT_TYPE_GENERICINST)
@@ -157,8 +142,6 @@
 #ifndef g
 #define g(x) METASIG_ATOM(ELEMENT_TYPE_VALUETYPE)
 #endif
-
-#define Q(x)
 
 #endif
 
@@ -370,15 +353,12 @@ DEFINE_METASIG_T(GM(ValueTaskOfT_RetT, IMAGE_CEE_CS_CALLCONV_DEFAULT, 1, GI(g(VA
 #undef r
 #undef b
 #undef u
-#undef d
-#undef f
 #undef i
 #undef K
 #undef I
 #undef U
 #undef l
 #undef L
-#undef h
 #undef H
 #undef v
 #undef B
@@ -387,11 +367,8 @@ DEFINE_METASIG_T(GM(ValueTaskOfT_RetT, IMAGE_CEE_CS_CALLCONV_DEFAULT, 1, GI(g(VA
 #undef s
 #undef C
 #undef g
-#undef T
-#undef G
 #undef M
 #undef GI
-#undef Q
 
 #undef _
 
