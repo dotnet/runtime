@@ -446,7 +446,6 @@ namespace System.Security.Cryptography
         private void ExportKeyWithEncryptedOnlyExport(KeySelectorFunc keySelector, MLDsaAlgorithm algorithm, Span<byte> destination)
         {
             ArraySegment<byte> pkcs8 = GetRentedPkcs8ForEncryptedOnlyExport();
-            byte[]? newPkcs8 = null;
 
             try
             {
@@ -466,7 +465,6 @@ namespace System.Security.Cryptography
             }
             finally
             {
-                CryptographicOperations.ZeroMemory(newPkcs8);
                 CryptoPool.Return(pkcs8);
             }
         }

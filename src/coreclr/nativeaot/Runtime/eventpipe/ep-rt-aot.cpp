@@ -234,6 +234,7 @@ ep_rt_aot_diagnostics_command_line_get (void)
     char *line = NULL;
     size_t line_len = 0;
     if (::getline (&line, &line_len, cmdline_file) == -1) {
+        ::free (line);
         ::fclose (cmdline_file);
         return "";
     }

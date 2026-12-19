@@ -50,8 +50,9 @@ namespace System.Runtime.Loader
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetLoadedAssemblies")]
         private static partial void GetLoadedAssemblies(ObjectHandleOnStack retAssemblies);
 
+        // SAFETY: Reads tracing state.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern bool IsTracingEnabled();
+        internal static extern safe bool IsTracingEnabled();
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_TraceResolvingHandlerInvoked", StringMarshalling = StringMarshalling.Utf16)]

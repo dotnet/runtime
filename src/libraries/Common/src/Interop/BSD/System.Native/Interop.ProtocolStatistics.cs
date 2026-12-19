@@ -158,7 +158,8 @@ internal static partial class Interop
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetNativeIPInterfaceStatistics", StringMarshalling = StringMarshalling.Utf8)]
         public static partial int GetNativeIPInterfaceStatistics(string name, out NativeIPInterfaceStatistics stats);
 
+        // SAFETY: Reads the route table into a native-owned buffer.
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetNumRoutes")]
-        public static partial int GetNumRoutes();
+        public static safe partial int GetNumRoutes();
     }
 }

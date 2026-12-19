@@ -131,6 +131,7 @@
     <Compile Include="..\..\Common\Compiler\DependencyAnalysis\Target_RiscV64\Register.cs" Link="Compiler\DependencyAnalysis\Target_RiscV64\Register.cs" />
     <Compile Include="..\..\Common\Compiler\DependencyAnalysis\Target_RiscV64\TargetRegisterMap.cs" Link="Compiler\DependencyAnalysis\Target_RiscV64\TargetRegisterMap.cs" />
     <Compile Include="..\..\Common\Compiler\DependencyAnalysis\Target_Wasm\WasmEmitter.cs" Link="Compiler\DependencyAnalysis\Target_Wasm\WasmEmitter.cs" />
+    <Compile Include="..\..\Common\Compiler\DependencyAnalysis\Target_Wasm\WasmPointerType.cs" Link="Compiler\DependencyAnalysis\Target_Wasm\WasmPointerType.cs" />
     <Compile Include="..\..\Common\Compiler\DependencyAnalysis\Target_Wasm\WasmTypes.cs" Link="Compiler\DependencyAnalysis\Target_Wasm\WasmTypes.cs" />
     <Compile Include="..\..\Common\Compiler\DependencyAnalysis\Target_X64\AddrMode.cs" Link="Compiler\DependencyAnalysis\Target_X64\AddrMode.cs" />
     <Compile Include="..\..\Common\Compiler\DependencyAnalysis\Target_X64\Register.cs" Link="Compiler\DependencyAnalysis\Target_X64\Register.cs" />
@@ -352,10 +353,11 @@
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\TypesTableNode.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\VirtualResolutionFixupSignature.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\WasmAsyncResumeInfoFixupsNode.cs" />
+    <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\Target_Wasm\WasmCallHelperEntryLookupNode.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\WasmClosedStaticRetBufThunkNode.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\WasmImportThunk.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\WasmImportThunkPortableEntrypoint.cs" />
-    <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\WasmInterpreterToR2RThunkNode.cs" />
+    <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\WasmInterpreterToCompiledCodeThunkNode.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\WasmMethodFrameIdentityNode.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\WasmMethodRelativeVirtualIPNode.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\WasmR2RToInterpreterThunkNode.cs" />
@@ -408,10 +410,11 @@
     <Compile Include="PortableCallHelpers\PortableCallHelpersGenerator.cs" />
     <Compile Include="PortableCallHelpers\InteropSignature.cs" />
     <Compile Include="PortableCallHelpers\InternalCallSignatureCollector.cs" />
-    <Compile Include="PortableCallHelpers\InterpToNativeGenerator.cs" />
     <Compile Include="PortableCallHelpers\PInvokeCollector.cs" />
     <Compile Include="PortableCallHelpers\PInvokeTableGenerator.cs" />
     <Compile Include="PortableCallHelpers\TypeNames.cs" />
+    <Compile Include="PortableCallHelpers\WasmCallHelpersObject.cs" />
+    <Compile Include="PortableCallHelpers\WasmImportTableGenerator.cs" />
     <Compile Include="JitInterface\WasmLowering.ReadyToRun.cs" />
     <Compile Include="ObjectWriter\TargetExtensions.cs" />
     <Compile Include="TypeSystem\MethodDescExtensions.cs" />

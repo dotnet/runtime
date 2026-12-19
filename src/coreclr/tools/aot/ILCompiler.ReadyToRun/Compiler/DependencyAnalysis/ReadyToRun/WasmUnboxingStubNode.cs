@@ -206,7 +206,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             sink.Add(_stub, "Wasm unboxing stub for target method");
             sink.Add(context.CompiledMethodNode(_targetMethod), "Target method for Wasm unboxing stub");
             sink.Add(context.WasmR2RToInterpreterThunk(WasmLowering.GetSignature(_targetMethod)), "Interpreter fallback for Wasm unboxing target");
-            sink.Add(context.WasmInterpreterToR2RThunk(_signature), "Interpreter-to-R2R thunk for Wasm unboxing stub target");
+            sink.Add(context.WasmInterpreterToCompiledCodeThunk(_signature), "Interpreter-to-R2R thunk for Wasm unboxing stub target");
         }
 
         public override void SearchDynamicDependencies(

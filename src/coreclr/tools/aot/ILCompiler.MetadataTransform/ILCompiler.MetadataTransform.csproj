@@ -36,6 +36,9 @@
     <Compile Include="$(LibrariesProjectRoot)\System.Private.CoreLib\src\System\Reflection\MdSigCallingConvention.cs">
       <Link>Common\System\Reflection\MdSigCallingConvention.cs</Link>
     </Compile>
+    <Compile Include="$(LibrariesProjectRoot)\System.Private.CoreLib\src\System\Reflection\SigParser.cs">
+      <Link>Common\System\Reflection\SigParser.cs</Link>
+    </Compile>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="$(NativeFormatCommonPath)\NativeFormat.cs" />
@@ -54,6 +57,7 @@
     <Compile Include="$(MetadataCommonPath)\NativeMetadataReader.cs" />
     <Compile Include="$(MetadataCommonPath)\NativeFormatReaderGen.cs" />
     <Compile Include="$(MetadataCommonPath)\NativeFormatSignatures.cs" />
+    <Compile Include="$(MetadataCommonPath)\SigParser.NativeFormat.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="$(MetadataWriterPath)\MdBinaryWriter.cs" />

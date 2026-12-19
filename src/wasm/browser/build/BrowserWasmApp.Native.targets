@@ -352,7 +352,7 @@
 
       <WasmNativeAsset Include="$(_WasmRelinkedWasmPath)" />
       <WasmNativeAsset Include="$(_WasmRelinkedJsPath)" />
-      <WasmNativeAsset Include="$(_WasmRelinkedSymbolMapPath)" Condition="Exists('$(_WasmRelinkedSymbolMapPath)')" />
+      <WasmNativeAsset Include="$(_WasmRelinkedSymbolMapPath)" WasmProjectLocal="true" Condition="Exists('$(_WasmRelinkedSymbolMapPath)')" />
     </ItemGroup>
   </Target>
 </Project>
