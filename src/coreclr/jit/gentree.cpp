@@ -2008,6 +2008,13 @@ bool GenTreeCall::NeedsVzeroupper(Compiler* comp)
 
         case CT_HELPER:
         {
+            // The signature describes the managed target. The dispatch stub only saves XMM
+            // registers on the slow path, regardless of the target's signature.
+            if (IsHelperCall(CORINFO_HELP_INTERFACEDISPATCH_FOR_SLOT))
+            {
+                return false;
+            }
+
             // A few special cases exist that can't be found by signature alone, so we handle
             // those explicitly here instead.
             needsVzeroupper =
