@@ -472,13 +472,46 @@ namespace System.Formats.Asn1
             return tag;
         }
 
+        private static bool TryReadTagAndLength(
+            ReadOnlySpan<byte> source,
+            AsnEncodingRules ruleSet,
+            out Asn1Tag tag,
+            out int? contentsLength,
+            out int bytesRead)
+        {
+            contentsLength = null;
+
+            if (!Asn1Tag.TryDecode(source, out tag, out int tagBytesRead) ||
+                !TryReadLength(source.Slice(tagBytesRead), ruleSet, out contentsLength, out int lengthBytesRead))
+            {
+                bytesRead = 0;
+                return false;
+            }
+
+            bytesRead = tagBytesRead + lengthBytesRead;
+
+            if (tag.IsConstructed)
+            {
+                // T-REC-X.690-201508 sec 9.1 (CER: Length forms) says constructed is always indefinite.
+                return ruleSet != AsnEncodingRules.CER || contentsLength == null;
+            }
+
+            // T-REC-X.690-201508 sec 8.1.3.2 says primitive encodings must use a definite form.
+            return contentsLength != null;
+        }
+
         private static void ValidateEndOfContents(Asn1Tag tag, int? length, int headerLength)
         {
-            // T-REC-X.690-201508 sec 8.1.5 excludes the BER 8100 length form for 0.
-            if (tag.IsConstructed || length != 0 || headerLength != EndOfContentsEncodedLength)
+            if (!TryValidateEndOfContents(tag, length, headerLength))
             {
                 throw new AsnContentException();
             }
+        }
+
+        private static bool TryValidateEndOfContents(Asn1Tag tag, int? length, int headerLength)
+        {
+            // T-REC-X.690-201508 sec 8.1.5 excludes the BER 8100 length form for 0.
+            return !(tag.IsConstructed || length != 0 || headerLength != EndOfContentsEncodedLength);
         }
 
         private static LengthValidity ValidateLength(
@@ -521,11 +554,15 @@ namespace System.Formats.Asn1
                 return LengthValidity.Valid;
             }
 
-            // Assign actualLength first, so no assignments leak if SeekEndOfContents
-            // throws an exception.
-            actualLength = SeekEndOfContents(source, ruleSet);
-            bytesConsumed = actualLength + EndOfContentsEncodedLength;
-            return LengthValidity.Valid;
+            if (TrySeekEndOfContents(source, ruleSet, out int indefiniteLength))
+            {
+                actualLength = indefiniteLength;
+                bytesConsumed = indefiniteLength + EndOfContentsEncodedLength;
+                return LengthValidity.Valid;
+            }
+
+            actualLength = bytesConsumed = 0;
+            return LengthValidity.NoEndOfContents;
         }
 
         private static AsnContentException GetValidityException(LengthValidity validity)
@@ -539,6 +576,7 @@ namespace System.Formats.Asn1
                 case LengthValidity.LengthExceedsInput:
                     return new AsnContentException(SR.ContentException_LengthExceedsPayload);
                 case LengthValidity.PrimitiveEncodingRequiresDefinite:
+                case LengthValidity.NoEndOfContents:
                     return new AsnContentException();
                 default:
                     Debug.Fail($"No handler for validity {validity}.");
@@ -565,6 +603,21 @@ namespace System.Formats.Asn1
         /// </summary>
         private static int SeekEndOfContents(ReadOnlySpan<byte> source, AsnEncodingRules ruleSet)
         {
+            if (TrySeekEndOfContents(source, ruleSet, out int length))
+            {
+                return length;
+            }
+
+            throw new AsnContentException();
+        }
+
+        /// <summary>
+        /// Get the number of bytes between the start of <paramref name="source" /> and
+        /// the End-of-Contents marker. Report a value within the scan that is not valid
+        /// under <paramref name="ruleSet"/> as <see langword="false"/>.
+        /// </summary>
+        private static bool TrySeekEndOfContents(ReadOnlySpan<byte> source, AsnEncodingRules ruleSet, out int length)
+        {
             ReadOnlySpan<byte> cur = source;
             int totalLen = 0;
 
@@ -576,11 +629,19 @@ namespace System.Formats.Asn1
 
             while (!cur.IsEmpty)
             {
-                Asn1Tag tag = ReadTagAndLength(cur, ruleSet, out int? length, out int bytesRead);
+                if (!TryReadTagAndLength(cur, ruleSet, out Asn1Tag tag, out int? encodedLength, out int bytesRead))
+                {
+                    length = 0;
+                    return false;
+                }
 
                 if (tag == Asn1Tag.EndOfContents)
                 {
-                    ValidateEndOfContents(tag, length, bytesRead);
+                    if (!TryValidateEndOfContents(tag, encodedLength, bytesRead))
+                    {
+                        length = 0;
+                        return false;
+                    }
 
                     depth--;
 
@@ -590,30 +651,37 @@ namespace System.Formats.Asn1
                         // End-of-Contents octets are "after" the contents octets, not
                         // "at the end" of them, so we don't include these bytes in the
                         // accumulator.
-                        return totalLen;
+                        length = totalLen;
+                        return true;
                     }
                 }
 
-                // We found another indefinite length, that means we need to find another
-                // EndOfContents marker to balance it out.
-                if (length == null)
+                if (encodedLength == null)
                 {
+                    // We found another indefinite length, that means we need to find another
+                    // EndOfContents marker to balance it out.
                     depth++;
                     cur = cur.Slice(bytesRead);
                     totalLen += bytesRead;
                 }
                 else
                 {
-                    // This will throw an AsnContentException if the length exceeds our bounds.
-                    ReadOnlySpan<byte> tlv = Slice(cur, 0, bytesRead + length.Value);
+                    int contentLen = encodedLength.Value;
+                    // Check if the length exceeds our bounds.
+                    if (cur.Length - bytesRead < contentLen)
+                    {
+                        length = 0;
+                        return false;
+                    }
 
-                    // No exception? Then slice the data and continue.
-                    cur = cur.Slice(tlv.Length);
-                    totalLen += tlv.Length;
+                    int tlvLength = bytesRead + contentLen;
+                    cur = cur.Slice(tlvLength);
+                    totalLen += tlvLength;
                 }
             }
 
-            throw new AsnContentException();
+            length = 0;
+            return false;
         }
 
         private static int ParseNonNegativeIntAndSlice(ref ReadOnlySpan<byte> data, int bytesToRead)
@@ -741,6 +809,7 @@ namespace System.Formats.Asn1
             CerRequiresIndefinite,
             PrimitiveEncodingRequiresDefinite,
             LengthExceedsInput,
+            NoEndOfContents,
             Valid,
         }
     }
