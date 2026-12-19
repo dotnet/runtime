@@ -2871,6 +2871,41 @@ namespace System.Text.RegularExpressions.Tests
             Assert.Equal(expected_matchlength, m.Length);
         }
 
+        public static IEnumerable<object[]> StressTestNfaModeWithTimeout_TestData()
+        {
+            foreach (object[] data in StressTestNfaMode_TestData())
+            {
+                yield return data;
+            }
+
+            // Matches longer than the number of characters the NFA loop processes between timeout checks,
+            // with and without an end anchor (they take different code paths).
+            yield return new object[] { "(?:a.{20}|a.{10})bc+$", "a01234567890123456789b" + new string('c', 5_000), 5_022 };
+            yield return new object[] { "(?:a.{20}|a.{10})bc+", "a01234567890123456789b" + new string('c', 5_000) + "d", 5_022 };
+        }
+
+        /// <summary>
+        /// With a finite timeout, the NFA mode processes the input in chunks and checks the timeout between them.
+        /// The search must continue after each chunk.
+        /// </summary>
+        [Theory]
+        [SkipOnTargetFramework(TargetFrameworkMonikers.NetFramework, "Doesn't support NonBacktracking")]
+        [MemberData(nameof(StressTestNfaModeWithTimeout_TestData))]
+        public async Task StressTestNfaMode_FiniteTimeout(string pattern, string input_suffix, int expected_matchlength)
+        {
+            Random random = new Random(0);
+            byte[] buffer = new byte[50_000];
+            random.NextBytes(buffer);
+            var input = new string(Array.ConvertAll(buffer, b => (b <= 0x7F ? 'a' : 'b')));
+            input += input_suffix;
+            Regex re = await RegexHelpers.GetRegexAsync(RegexEngine.NonBacktracking, pattern, RegexOptions.Singleline, TimeSpan.FromHours(1));
+            Match m = re.Match(input);
+            Assert.True(m.Success);
+            Assert.Equal(buffer.Length, m.Index);
+            Assert.Equal(expected_matchlength, m.Length);
+            Assert.True(re.IsMatch(input));
+        }
+
         public static IEnumerable<object[]> AllMatches_TestData()
         {
             foreach (RegexEngine engine in RegexHelpers.AvailableEngines)
