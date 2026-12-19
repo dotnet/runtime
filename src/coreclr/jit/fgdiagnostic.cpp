@@ -2449,6 +2449,15 @@ void Compiler::fgDumpBlock(BasicBlock* block)
 
     if (!block->IsLIR())
     {
+        for (SsaPhi* phi : block->bbSsaPhis)
+        {
+            printf("V%02u.%u = PHI(", phi->LclNum, phi->SsaNum);
+            for (SsaPhiArg* arg = phi->Args; arg != nullptr; arg = arg->Next)
+            {
+                printf("%s" FMT_BB ":%u", arg == phi->Args ? "" : ", ", arg->Pred->bbNum, arg->SsaNum);
+            }
+            printf(")\n");
+        }
         for (Statement* const stmt : block->Statements())
         {
             fgDumpStmtTree(block, stmt);
@@ -3622,7 +3631,7 @@ void Compiler::fgDebugCheckType(GenTree* node)
             return;
         }
 
-        if (node->OperIsIndir() || node->OperIs(GT_NULLCHECK) || node->IsPhiNode() || node->IsAnyLocal())
+        if (node->OperIsIndir() || node->OperIs(GT_NULLCHECK) || node->IsAnyLocal())
         {
             return;
         }
@@ -3782,7 +3791,7 @@ void Compiler::fgDebugCheckNodeLinks(BasicBlock* block, Statement* stmt)
                 // The GT_CATCH_ARG should always have GTF_ORDER_SIDEEFF set
                 noway_assert(tree->gtFlags & GTF_ORDER_SIDEEFF);
                 // The GT_CATCH_ARG has to be the first thing evaluated
-                noway_assert(stmt == block->FirstNonPhiDef());
+                noway_assert(stmt == block->firstStmt());
                 noway_assert(stmt->GetTreeList()->OperIs(GT_CATCH_ARG));
                 // The root of the tree should have GTF_ORDER_SIDEEFF set
                 noway_assert(stmt->GetRootNode()->gtFlags & GTF_ORDER_SIDEEFF);
@@ -4474,7 +4483,8 @@ public:
             if (ssaNum != SsaConfig::RESERVED_SSA_NUM)
             {
                 SetHasErrors();
-                JITDUMP("[error] Unexpected SSA number on def [%06u] (V%02u)\n", m_compiler->dspTreeID(tree), lclNum);
+                JITDUMP("[error] Unexpected SSA number on def [%06u] (V%02u)\n",
+                        tree == nullptr ? 0 : m_compiler->dspTreeID(tree), lclNum);
             }
             return;
         }
@@ -4484,7 +4494,8 @@ public:
         if (ssaNum == SsaConfig::RESERVED_SSA_NUM)
         {
             SetHasErrors();
-            JITDUMP("[error] Missing SSA number on def [%06u] (V%02u)\n", m_compiler->dspTreeID(tree), lclNum);
+            JITDUMP("[error] Missing SSA number on def [%06u] (V%02u)\n",
+                    tree == nullptr ? 0 : m_compiler->dspTreeID(tree), lclNum);
             return;
         }
 
@@ -4538,7 +4549,8 @@ public:
             if (ssaNum != SsaConfig::RESERVED_SSA_NUM)
             {
                 SetHasErrors();
-                JITDUMP("[error] Unexpected SSA number on [%06u] (V%02u)\n", m_compiler->dspTreeID(tree), lclNum);
+                JITDUMP("[error] Unexpected SSA number on [%06u] (V%02u)\n",
+                        tree == nullptr ? 0 : m_compiler->dspTreeID(tree), lclNum);
             }
             return;
         }
@@ -4552,7 +4564,8 @@ public:
             if (varDsc->lvPerSsaData.GetCount() > 0)
             {
                 SetHasErrors();
-                JITDUMP("[error] Missing SSA number on use [%06u] (V%02u)\n", m_compiler->dspTreeID(tree), lclNum);
+                JITDUMP("[error] Missing SSA number on use [%06u] (V%02u)\n",
+                        tree == nullptr ? 0 : m_compiler->dspTreeID(tree), lclNum);
             }
             return;
         }
@@ -4566,7 +4579,7 @@ public:
             m_infoMap.Set(key, ssaInfo);
         }
 
-        if (tree->OperIs(GT_PHI_ARG))
+        if (tree == nullptr)
         {
             ssaInfo->AddPhiUse(m_block, key);
         }
@@ -4601,7 +4614,7 @@ public:
         {
             ProcessDefs(tree);
         }
-        else if (tree->OperIs(GT_LCL_VAR, GT_LCL_FLD, GT_PHI_ARG))
+        else if (tree->OperIs(GT_LCL_VAR, GT_LCL_FLD))
         {
             ProcessUses(tree->AsLclVarCommon());
         }
@@ -4631,66 +4644,31 @@ public:
 
     void CheckPhis(BasicBlock* block)
     {
-        Statement* nonPhiStmt = nullptr;
-        for (Statement* const stmt : block->Statements())
+        for (SsaPhi* phi : block->bbSsaPhis)
         {
-            // All PhiDefs should appear before any other statements
-            //
-            if (!stmt->IsPhiDefnStmt())
-            {
-                if (nonPhiStmt == nullptr)
-                {
-                    nonPhiStmt = stmt;
-                }
-                continue;
-            }
+            assert(!m_compiler->bbIsHandlerBeg(block));
+            assert(phi->Block == block);
+            assert(m_compiler->lvaGetDesc(phi->LclNum)->GetPerSsaData(phi->SsaNum)->GetPhi() == phi);
+            ProcessDef(nullptr, phi->LclNum, phi->SsaNum);
 
-            if (nonPhiStmt != nullptr)
-            {
-                SetHasErrors();
-                JITDUMP("[error] " FMT_BB " PhiDef " FMT_STMT " appears after non-PhiDef " FMT_STMT "\n", block->bbNum,
-                        stmt->GetID(), nonPhiStmt->GetID());
-            }
-
-            GenTreeLclVar* const phiDefNode = stmt->GetRootNode()->AsLclVar();
-            GenTreePhi* const    phi        = phiDefNode->Data()->AsPhi();
-            assert(phiDefNode->IsPhiDefn());
-
-            // Verify each GT_PHI_ARG is the right local.
-            //
-            // If block does not begin a handler, verify GT_PHI_ARG blocks are unique
-            // (that is, each pred supplies at most one ssa def).
+            // Each regular predecessor supplies at most one SSA name.
             //
             BitVecTraits bitVecTraits(m_compiler->fgBBNumMax + 1, m_compiler);
             BitVec       phiPreds(BitVecOps::MakeEmpty(&bitVecTraits));
 
-            for (GenTreePhi::Use& use : phi->Uses())
+            for (SsaPhiArg* arg = phi->Args; arg != nullptr; arg = arg->Next)
             {
-                GenTreePhiArg* const phiArgNode = use.GetNode()->AsPhiArg();
-                if (phiArgNode->GetLclNum() != phiDefNode->GetLclNum())
-                {
-                    SetHasErrors();
-                    JITDUMP("[error] Wrong local V%02u in PhiArg [%06u] -- expected V%02u\n", phiArgNode->GetLclNum(),
-                            m_compiler->dspTreeID(phiArgNode), phiDefNode->GetLclNum());
-                }
+                ProcessUse(nullptr, phi->LclNum, arg->SsaNum);
 
-                // Handlers can have multiple PhiArgs from the same block and implicit preds.
-                // So we can't easily check their PhiArgs.
-                //
-                if (m_compiler->bbIsHandlerBeg(block))
-                {
-                    continue;
-                }
-
-                BasicBlock* const phiArgBlock = phiArgNode->gtPredBB;
+                BasicBlock* const phiArgBlock = arg->Pred;
 
                 if (phiArgBlock != nullptr)
                 {
                     if (BitVecOps::IsMember(&bitVecTraits, phiPreds, phiArgBlock->bbNum))
                     {
                         SetHasErrors();
-                        JITDUMP("[error] " FMT_BB " [%06u]: multiple PhiArgs for predBlock " FMT_BB "\n", block->bbNum,
-                                m_compiler->dspTreeID(phi), phiArgBlock->bbNum);
+                        JITDUMP("[error] " FMT_BB " V%02u: multiple phi inputs for " FMT_BB "\n", block->bbNum,
+                                phi->LclNum, phiArgBlock->bbNum);
                     }
 
                     BitVecOps::AddElemD(&bitVecTraits, phiPreds, phiArgBlock->bbNum);
@@ -4703,8 +4681,8 @@ public:
 
                     if (edge == nullptr)
                     {
-                        JITDUMP("[info] " FMT_BB " [%06u]: stale PhiArg [%06u] pred block " FMT_BB "\n", block->bbNum,
-                                m_compiler->dspTreeID(phi), m_compiler->dspTreeID(phiArgNode), phiArgBlock->bbNum);
+                        JITDUMP("[info] " FMT_BB " V%02u: stale phi input from " FMT_BB "\n", block->bbNum, phi->LclNum,
+                                phiArgBlock->bbNum);
                     }
                 }
             }

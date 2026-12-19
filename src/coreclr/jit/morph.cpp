@@ -11455,7 +11455,7 @@ GenTree* Compiler::fgMorphSmpOpOptional(GenTreeOp* tree, bool* optAssertionPropD
         case GT_STORE_BLK:
         case GT_STORE_LCL_VAR:
         case GT_STORE_LCL_FLD:
-            if (varTypeIsStruct(typ) && !tree->IsPhiDefn())
+            if (varTypeIsStruct(typ))
             {
                 // Block ops handle assertion kill/gen specially.
                 // See PrepareDst and PropagateAssertions
@@ -12914,15 +12914,6 @@ GenTree* Compiler::fgMorphTree(GenTree* tree)
             for (dim = 0; dim < tree->AsArrElem()->gtArrRank; dim++)
             {
                 tree->gtFlags |= tree->AsArrElem()->gtArrInds[dim]->gtFlags & GTF_ALL_EFFECT;
-            }
-            break;
-
-        case GT_PHI:
-            tree->gtFlags &= ~GTF_ALL_EFFECT;
-            for (GenTreePhi::Use& use : tree->AsPhi()->Uses())
-            {
-                use.SetNode(fgMorphTree(use.GetNode()));
-                tree->gtFlags |= use.GetNode()->gtFlags & GTF_ALL_EFFECT;
             }
             break;
 

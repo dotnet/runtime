@@ -1269,15 +1269,14 @@ public:
 
     static bool OperIsLocal(genTreeOps gtOper)
     {
-        static_assert(AreContiguous(GT_PHI_ARG, GT_LCL_VAR, GT_LCL_FLD, GT_STORE_LCL_VAR, GT_STORE_LCL_FLD));
-        return (GT_PHI_ARG <= gtOper) && (gtOper <= GT_STORE_LCL_FLD);
+        static_assert(AreContiguous(GT_LCL_VAR, GT_LCL_FLD, GT_STORE_LCL_VAR, GT_STORE_LCL_FLD));
+        return (GT_LCL_VAR <= gtOper) && (gtOper <= GT_STORE_LCL_FLD);
     }
 
     static bool OperIsAnyLocal(genTreeOps gtOper)
     {
-        static_assert(
-            AreContiguous(GT_PHI_ARG, GT_LCL_VAR, GT_LCL_FLD, GT_STORE_LCL_VAR, GT_STORE_LCL_FLD, GT_LCL_ADDR));
-        return (GT_PHI_ARG <= gtOper) && (gtOper <= GT_LCL_ADDR);
+        static_assert(AreContiguous(GT_LCL_VAR, GT_LCL_FLD, GT_STORE_LCL_VAR, GT_STORE_LCL_FLD, GT_LCL_ADDR));
+        return (GT_LCL_VAR <= gtOper) && (gtOper <= GT_LCL_ADDR);
     }
 
     static bool OperIsLocalField(genTreeOps gtOper)
@@ -1293,11 +1292,6 @@ public:
     static bool OperIsScalarLocal(genTreeOps gtOper)
     {
         return StaticOperIs(gtOper, GT_LCL_VAR, GT_STORE_LCL_VAR);
-    }
-
-    static bool OperIsNonPhiLocal(genTreeOps gtOper)
-    {
-        return OperIsLocal(gtOper) && (gtOper != GT_PHI_ARG);
     }
 
     static bool OperIsLocalRead(genTreeOps gtOper)
@@ -1408,11 +1402,6 @@ public:
     bool OperIsScalarLocal() const
     {
         return OperIsScalarLocal(OperGet());
-    }
-
-    bool OperIsNonPhiLocal() const
-    {
-        return OperIsNonPhiLocal(OperGet());
     }
 
     bool OperIsLocalStore() const
@@ -2429,12 +2418,6 @@ public:
     inline var_types  CastFromType();
     inline var_types& CastToType();
 
-    // Returns "true" iff "this" is a phi-related node (i.e. a GT_PHI_ARG, GT_PHI, or a PhiDefn).
-    bool IsPhiNode();
-
-    // Returns "true" iff "*this" is a store (GT_STORE_LCL_VAR) tree that defines an SSA name (lcl = phi(...));
-    bool IsPhiDefn();
-
     // Because of the fact that we hid the assignment operator of "BitSet" (in DEBUG),
     // we can't synthesize an assignment operator.
     // TODO-Cleanup: Could change this w/o liveset on tree nodes
@@ -2444,8 +2427,8 @@ public:
     }
 
     // Returns an iterator that will produce the use edge to each operand of this node. Differs
-    // from the sequence of nodes produced by a loop over `GetChild` in its handling of call, phi,
-    // and block op nodes.
+    // from the sequence of nodes produced by a loop over `GetChild` in its handling of calls
+    // and block operations.
     GenTreeUseEdgeIterator UseEdgesBegin();
     GenTreeUseEdgeIterator UseEdgesEnd();
 
@@ -2544,181 +2527,6 @@ public:
     inline void* operator new(size_t sz, class Compiler*, genTreeOps oper);
 
     inline GenTree(genTreeOps oper, var_types type DEBUGARG(bool largeNode = false));
-};
-
-// Represents a GT_PHI node - a variable sized list of GT_PHI_ARG nodes.
-// All PHI_ARG nodes must represent uses of the same local variable and
-// the PHI node's type must be the same as the local variable's type.
-//
-// The PHI node does not represent a definition by itself, it is always
-// the value operand of a STORE_LCL_VAR node. The local store node itself
-// is the definition for the same local variable referenced by all the
-// used PHI_ARG nodes:
-//
-//   STORE_LCL_VAR<V01>(PHI(PHI_ARG(V01), PHI_ARG(V01), PHI_ARG(V01)))
-//
-// The order of the PHI_ARG uses is not currently relevant and it may be
-// the same or not as the order of the predecessor blocks.
-//
-struct GenTreePhi final : public GenTree
-{
-    class Use
-    {
-        GenTree* m_node;
-        Use*     m_next;
-
-    public:
-        Use(GenTree* node, Use* next = nullptr)
-            : m_node(node)
-            , m_next(next)
-        {
-            assert(node->OperIs(GT_PHI_ARG));
-        }
-
-        GenTree*& NodeRef()
-        {
-            return m_node;
-        }
-
-        GenTree* GetNode() const
-        {
-            assert(m_node->OperIs(GT_PHI_ARG));
-            return m_node;
-        }
-
-        void SetNode(GenTree* node)
-        {
-            assert(node->OperIs(GT_PHI_ARG));
-            m_node = node;
-        }
-
-        Use*& NextRef()
-        {
-            return m_next;
-        }
-
-        Use* GetNext() const
-        {
-            return m_next;
-        }
-    };
-
-    class UseIterator
-    {
-        Use* m_use;
-
-    public:
-        UseIterator(Use* use)
-            : m_use(use)
-        {
-        }
-
-        Use& operator*() const
-        {
-            return *m_use;
-        }
-
-        Use* operator->() const
-        {
-            return m_use;
-        }
-
-        UseIterator& operator++()
-        {
-            m_use = m_use->GetNext();
-            return *this;
-        }
-
-        bool operator==(const UseIterator& i) const
-        {
-            return m_use == i.m_use;
-        }
-
-        bool operator!=(const UseIterator& i) const
-        {
-            return m_use != i.m_use;
-        }
-    };
-
-    class UseList
-    {
-        Use* m_uses;
-
-    public:
-        UseList(Use* uses)
-            : m_uses(uses)
-        {
-        }
-
-        UseIterator begin() const
-        {
-            return UseIterator(m_uses);
-        }
-
-        UseIterator end() const
-        {
-            return UseIterator(nullptr);
-        }
-    };
-
-    Use* gtUses;
-
-    GenTreePhi(var_types type)
-        : GenTree(GT_PHI, type)
-        , gtUses(nullptr)
-    {
-    }
-
-    UseList Uses()
-    {
-        return UseList(gtUses);
-    }
-
-    //--------------------------------------------------------------------------
-    // Equals: Checks if 2 PHI nodes are equal.
-    //
-    // Arguments:
-    //    phi1 - The first PHI node
-    //    phi2 - The second PHI node
-    //
-    // Return Value:
-    //    true if the 2 PHI nodes have the same type, number of uses, and the
-    //    uses are equal.
-    //
-    // Notes:
-    //    The order of uses must be the same for equality, even if the
-    //    order is not usually relevant and is not guaranteed to reflect
-    //    a particular order of the predecessor blocks.
-    //
-    static bool Equals(GenTreePhi* phi1, GenTreePhi* phi2)
-    {
-        if (phi1->TypeGet() != phi2->TypeGet())
-        {
-            return false;
-        }
-
-        GenTreePhi::UseIterator i1   = phi1->Uses().begin();
-        GenTreePhi::UseIterator end1 = phi1->Uses().end();
-        GenTreePhi::UseIterator i2   = phi2->Uses().begin();
-        GenTreePhi::UseIterator end2 = phi2->Uses().end();
-
-        for (; (i1 != end1) && (i2 != end2); ++i1, ++i2)
-        {
-            if (!Compare(i1->GetNode(), i2->GetNode()))
-            {
-                return false;
-            }
-        }
-
-        return (i1 == end1) && (i2 == end2);
-    }
-
-#if DEBUGGABLE_GENTREE
-    GenTreePhi()
-        : GenTree()
-    {
-    }
-#endif
 };
 
 // Represents a list of fields constituting a struct, when it is passed as an argument.
@@ -3010,7 +2818,7 @@ class GenTreeUseEdgeIterator final
     AdvanceFn m_advance;
     GenTree*  m_node;
     GenTree** m_edge;
-    // Pointer sized state storage, GenTreePhi::Use* or CallArg*
+    // Pointer sized state storage, GenTreeFieldList::Use* or CallArg*
     // or the exclusive end/beginning of GenTreeMultiOp's operand array.
     void* m_statePtr;
     // Integer sized state storage, usually the operand index for non-list based nodes.
@@ -3022,7 +2830,6 @@ class GenTreeUseEdgeIterator final
     void AdvanceCmpXchg();
     void AdvanceArrElem();
     void AdvanceFieldList();
-    void AdvancePhi();
     void AdvanceConditional();
 #ifdef TARGET_WASMARCH
     void AdvanceWasmSelect();
@@ -3752,7 +3559,7 @@ private:
     }
 };
 
-// Common supertype of [STORE_]LCL_VAR, [STORE_]LCL_FLD, PHI_ARG, LCL_ADDR.
+// Common supertype of [STORE_]LCL_VAR, [STORE_]LCL_FLD, LCL_ADDR.
 // This inherits from UnOp because lclvar stores are unary.
 //
 struct GenTreeLclVarCommon : public GenTreeUnOp
@@ -8839,11 +8646,6 @@ public:
         m_prev = prevStmt;
     }
 
-    bool IsPhiDefnStmt() const
-    {
-        return m_rootNode->IsPhiDefn();
-    }
-
     unsigned char GetCostSz() const
     {
         return m_rootNode->GetCostSz();
@@ -8887,7 +8689,7 @@ private:
 // normally used via BasicBlock::Statements(), e.g.:
 //    for (Statement* const stmt : block->Statements()) ...
 // or:
-//    for (Statement* const stmt : block->NonPhiStatements()) ...
+//    for (Statement* const stmt : block->Statements()) ...
 //
 class StatementList
 {
@@ -8942,26 +8744,6 @@ public:
 /*  NOTE: Any tree nodes that are larger than 8 bytes (two ints or
     pointers) must be flagged as 'large' in GenTree::InitNodeSize().
  */
-
-/* gtPhiArg -- phi node rhs argument, var = phi(phiarg, phiarg, phiarg...); GT_PHI_ARG */
-struct GenTreePhiArg : public GenTreeLclVarCommon
-{
-    BasicBlock* gtPredBB;
-
-    GenTreePhiArg(var_types type, unsigned lclNum, unsigned ssaNum, BasicBlock* block)
-        : GenTreeLclVarCommon(GT_PHI_ARG, type, lclNum)
-        , gtPredBB(block)
-    {
-        SetSsaNum(ssaNum);
-    }
-
-#if DEBUGGABLE_GENTREE
-    GenTreePhiArg()
-        : GenTreeLclVarCommon()
-    {
-    }
-#endif
-};
 
 /* gtPutArgStk -- Argument passed on stack (GT_PUTARG_STK) */
 

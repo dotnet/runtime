@@ -1583,14 +1583,16 @@ struct JumpThreadInfo
     // Uses of block-local phi defs found in the block or its successors.
     struct PhiUse
     {
-        PhiUse(BasicBlock* block, GenTreeLclVarCommon* use)
+        PhiUse(BasicBlock* block, unsigned lclNum, unsigned ssaNum)
             : m_block(block)
-            , m_use(use)
+            , m_lclNum(lclNum)
+            , m_ssaNum(ssaNum)
         {
         }
 
-        BasicBlock*          m_block;
-        GenTreeLclVarCommon* m_use;
+        BasicBlock* m_block;
+        unsigned    m_lclNum;
+        unsigned    m_ssaNum;
     };
     ArrayStack<PhiUse> m_phiUses;
     // Total number of predecessors
@@ -1643,7 +1645,7 @@ public:
             GenTreeLclVarCommon* const lclUse = node->AsLclVarCommon();
             if ((lclUse->GetLclNum() == m_lclNum) && (lclUse->GetSsaNum() == m_ssaNum))
             {
-                m_uses->Emplace(m_block, lclUse);
+                m_uses->Emplace(m_block, m_lclNum, m_ssaNum);
             }
         }
 
@@ -1670,17 +1672,14 @@ private:
 //   True if there is a phi arg for each pred in the set, and all of those
 //   phi args have the same SSA number.
 //
-static bool optPhiArgsAgreeForPreds(JumpThreadInfo& jti, GenTreeLclVar* phiDef, BitVec preds)
+static bool optPhiArgsAgreeForPreds(JumpThreadInfo& jti, SsaPhi* phiDef, BitVec preds)
 {
-    bool              foundSsaNum  = false;
-    BitVec            coveredPreds = BitVecOps::MakeEmpty(&jti.traits);
-    unsigned          ssaNum       = SsaConfig::RESERVED_SSA_NUM;
-    GenTreePhi* const phi          = phiDef->Data()->AsPhi();
-
-    for (GenTreePhi::Use& use : phi->Uses())
+    bool     foundSsaNum  = false;
+    BitVec   coveredPreds = BitVecOps::MakeEmpty(&jti.traits);
+    unsigned ssaNum       = SsaConfig::RESERVED_SSA_NUM;
+    for (SsaPhiArg* arg = phiDef->Args; arg != nullptr; arg = arg->Next)
     {
-        GenTreePhiArg* const phiArgNode = use.GetNode()->AsPhiArg();
-        BasicBlock* const    predBlock  = phiArgNode->gtPredBB;
+        BasicBlock* const predBlock = arg->Pred;
 
         if (!BitVecOps::IsMember(&jti.traits, preds, predBlock->bbPostorderNum))
         {
@@ -1691,10 +1690,10 @@ static bool optPhiArgsAgreeForPreds(JumpThreadInfo& jti, GenTreeLclVar* phiDef, 
 
         if (!foundSsaNum)
         {
-            ssaNum      = phiArgNode->GetSsaNum();
+            ssaNum      = arg->SsaNum;
             foundSsaNum = true;
         }
-        else if (ssaNum != phiArgNode->GetSsaNum())
+        else if (ssaNum != arg->SsaNum)
         {
             return false;
         }
@@ -1750,10 +1749,10 @@ static BitVec optPredsReachingSuccessor(JumpThreadInfo& jti, BasicBlock* success
 // Returns:
 //   True if every recorded SSA use for the PHI def is found.
 //
-bool Compiler::optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, GenTreeLclVar* phiDef, JumpThreadInfo& jti)
+bool Compiler::optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, SsaPhi* phiDef, JumpThreadInfo& jti)
 {
-    unsigned const lclNum = phiDef->GetLclNum();
-    unsigned const ssaNum = phiDef->GetSsaNum();
+    unsigned const lclNum = phiDef->LclNum;
+    unsigned const ssaNum = phiDef->SsaNum;
 
     LclSsaVarDsc* const ssaVarDsc    = lvaGetDesc(lclNum)->GetPerSsaData(ssaNum);
     int const           expectedUses = ssaVarDsc->GetNumUses();
@@ -1764,6 +1763,24 @@ bool Compiler::optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, GenTreeLclV
 
     int const initialUseCount = jti.m_phiUses.Height();
 
+    // Phi inputs count as uses at the merge, just as they did in the statement list.
+    auto recordPhiUses = [&](BasicBlock* useBlock) {
+        for (SsaPhi* phi : useBlock->bbSsaPhis)
+        {
+            if (phi->LclNum == lclNum)
+            {
+                for (SsaPhiArg* arg = phi->Args; arg != nullptr; arg = arg->Next)
+                {
+                    if (arg->SsaNum == ssaNum)
+                    {
+                        jti.m_phiUses.Emplace(useBlock, lclNum, ssaNum);
+                    }
+                }
+            }
+        }
+    };
+
+    recordPhiUses(block);
     JumpThreadPhiUseVisitor blockVisitor(this, lclNum, ssaNum, block, &jti.m_phiUses);
     for (Statement* const blockStmt : block->Statements())
     {
@@ -1777,6 +1794,7 @@ bool Compiler::optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, GenTreeLclV
             continue;
         }
 
+        recordPhiUses(successor);
         JumpThreadPhiUseVisitor succVisitor(this, lclNum, ssaNum, successor, &jti.m_phiUses);
         for (Statement* const succStmt : successor->Statements())
         {
@@ -1810,16 +1828,10 @@ bool Compiler::optPhiUsesAllowThreading(JumpThreadInfo& jti)
 {
     BasicBlock* const block = jti.m_block;
 
-    for (Statement* const stmt : block->Statements())
+    for (SsaPhi* phiDef : block->bbSsaPhis)
     {
-        if (!stmt->IsPhiDefnStmt())
-        {
-            break;
-        }
-
-        GenTreeLclVar* const phiDef = stmt->GetRootNode()->AsLclVar();
-        unsigned const       lclNum = phiDef->GetLclNum();
-        unsigned const       ssaNum = phiDef->GetSsaNum();
+        unsigned const lclNum = phiDef->LclNum;
+        unsigned const ssaNum = phiDef->SsaNum;
 
         LclSsaVarDsc* const ssaVarDsc = lvaGetDesc(lclNum)->GetPerSsaData(ssaNum);
         if (!ssaVarDsc->HasGlobalUse())
@@ -1839,8 +1851,7 @@ bool Compiler::optPhiUsesAllowThreading(JumpThreadInfo& jti)
         auto hasUseIn = [&](BasicBlock* useBlock) {
             for (JumpThreadInfo::PhiUse& phiUse : jti.m_phiUses.BottomUpOrder())
             {
-                if ((phiUse.m_block == useBlock) && (phiUse.m_use->GetLclNum() == lclNum) &&
-                    (phiUse.m_use->GetSsaNum() == ssaNum))
+                if ((phiUse.m_block == useBlock) && (phiUse.m_lclNum == lclNum) && (phiUse.m_ssaNum == ssaNum))
                 {
                     return true;
                 }
@@ -1937,46 +1948,40 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
     bool const       isPhiRBO         = (domBlock == nullptr);
     bool             hasGlobalPhiUses = false;
 
+    if (isPhiRBO)
+    {
+        for (SsaPhi* phiDef : block->bbSsaPhis)
+        {
+            unsigned const   lclNum = phiDef->LclNum;
+            unsigned const   ssaNum = phiDef->SsaNum;
+            LclVarDsc* const varDsc = lvaGetDesc(lclNum);
+
+            // We do not put implicit uses of promoted local fields into SSA.
+            // So assume the worst here, that there is some implicit use of this ssa
+            // def we don't know about.
+            //
+            if (varDsc->lvIsStructField)
+            {
+                JITDUMP(FMT_BB " has phi for promoted field V%02u.%u; no phi-based threading\n", block->bbNum, lclNum,
+                        ssaNum);
+                return JumpThreadCheckResult::CannotThread;
+            }
+
+            LclSsaVarDsc* const ssaVarDsc = varDsc->GetPerSsaData(ssaNum);
+
+            // Note a phi use is ok if it's local (self loop)
+            //
+            if (ssaVarDsc->HasGlobalUse())
+            {
+                JITDUMP(FMT_BB " has global phi for V%02u.%u; must look for phi uses\n", block->bbNum, lclNum, ssaNum);
+                hasGlobalPhiUses = true;
+            }
+        }
+    }
+
     for (Statement* const stmt : block->Statements())
     {
         GenTree* const tree = stmt->GetRootNode();
-
-        if (stmt->IsPhiDefnStmt())
-        {
-            if (isPhiRBO)
-            {
-                GenTreeLclVarCommon* const phiDef = tree->AsLclVarCommon();
-                unsigned const             lclNum = phiDef->GetLclNum();
-                unsigned const             ssaNum = phiDef->GetSsaNum();
-                LclVarDsc* const           varDsc = lvaGetDesc(lclNum);
-
-                // We do not put implicit uses of promoted local fields into SSA.
-                // So assume the worst here, that there is some implicit use of this ssa
-                // def we don't know about.
-                //
-                if (varDsc->lvIsStructField)
-                {
-                    JITDUMP(FMT_BB " has phi for promoted field V%02u.%u; no phi-based threading\n", block->bbNum,
-                            lclNum, ssaNum);
-                    return JumpThreadCheckResult::CannotThread;
-                }
-
-                LclSsaVarDsc* const ssaVarDsc = varDsc->GetPerSsaData(ssaNum);
-
-                // Note a phi use is ok if it's local (self loop)
-                //
-                if (ssaVarDsc->HasGlobalUse())
-                {
-                    JITDUMP(FMT_BB " has global phi for V%02u.%u; must look for phi uses\n", block->bbNum, lclNum,
-                            ssaNum);
-                    hasGlobalPhiUses = true;
-                }
-            }
-
-            continue;
-        }
-
-        // This is a "real" statement.
         //
         // We can ignore exception side effects in the jump tree.
         //
@@ -2268,7 +2273,7 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
     // We currently just do one level of func destructuring.
     //
     unsigned funcArgToPhiLocalMap[]   = {BAD_VAR_NUM, BAD_VAR_NUM};
-    GenTree* funcArgToPhiDefNodeMap[] = {nullptr, nullptr};
+    SsaPhi*  funcArgToPhiDefNodeMap[] = {nullptr, nullptr};
     bool     foundPhiDef              = false;
 
     for (int i = 0; i < 2; i++)
@@ -2296,26 +2301,16 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
 
         // Find the PHI for lclNum local in the current block.
         //
-        GenTree* phiNode = nullptr;
-        for (Statement* const stmt : block->Statements())
+        for (SsaPhi* phiDefNode : block->bbSsaPhis)
         {
-            // If the tree is not an SSA def, break out of the loop: we're done.
-            if (!stmt->IsPhiDefnStmt())
+            if (phiDefNode->LclNum == lclNum)
             {
-                break;
-            }
-
-            GenTreeLclVar* const phiDefNode = stmt->GetRootNode()->AsLclVar();
-            assert(phiDefNode->IsPhiDefn());
-
-            if (phiDefNode->GetLclNum() == lclNum)
-            {
-                if (phiDefNode->GetSsaNum() == ssaDefNum)
+                if (phiDefNode->SsaNum == ssaDefNum)
                 {
                     funcArgToPhiLocalMap[i]   = lclNum;
                     funcArgToPhiDefNodeMap[i] = phiDefNode;
                     foundPhiDef               = true;
-                    JITDUMP("Found local PHI [%06u] for V%02u\n", dspTreeID(phiDefNode), lclNum);
+                    JITDUMP("Found local PHI for V%02u.%u\n", lclNum, ssaDefNum);
                 }
                 else
                 {
@@ -2358,16 +2353,14 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
                 continue;
             }
 
-            GenTree* const    phiDef = funcArgToPhiDefNodeMap[i];
-            GenTreePhi* const phi    = phiDef->AsLclVar()->Data()->AsPhi();
-            for (GenTreePhi::Use& use : phi->Uses())
+            SsaPhi* const phi = funcArgToPhiDefNodeMap[i];
+            assert(phi->LclNum == funcArgToPhiLocalMap[i]);
+            for (SsaPhiArg* arg = phi->Args; arg != nullptr; arg = arg->Next)
             {
-                GenTreePhiArg* const phiArgNode = use.GetNode()->AsPhiArg();
-                assert(phiArgNode->GetLclNum() == funcArgToPhiLocalMap[i]);
 
-                if (phiArgNode->gtPredBB == predBlock)
+                if (arg->Pred == predBlock)
                 {
-                    ValueNum phiArgVN = phiArgNode->GetVN(VNK_Liberal);
+                    ValueNum phiArgVN = arg->VNs.GetLiberal();
 
                     // We sometimes see cases where phi args do not have VNs.
                     // (VN works in RPO, so PHIs from back edges won't have VNs.
@@ -2862,14 +2855,6 @@ bool Compiler::optRedundantRelop(BasicBlock* const block)
 
             JITDUMP(" -- prev tree has side effects, allowing as prev tree is immediately before jumpTree\n");
             sideEffect = true;
-        }
-
-        // If we are seeing PHIs we have run out of interesting stmts.
-        //
-        if (prevTreeValue->OperIs(GT_PHI))
-        {
-            JITDUMP(" -- prev tree is a phi\n");
-            break;
         }
 
         // Figure out what local is defined here.

@@ -199,7 +199,8 @@ enum class RelopEvaluationResult
     False,
 };
 
-typedef JitHashTable<GenTree*, JitPtrKeyFuncs<GenTree>, Scev*> ScalarEvolutionMap;
+// Cache ordinary expressions and phi definitions by their stable identities.
+typedef JitHashTable<const void*, JitPtrKeyFuncs<const void>, Scev*> ScalarEvolutionMap;
 
 struct SimplificationAssumptions
 {
@@ -224,9 +225,11 @@ class ScalarEvolutionContext
     ScalarEvolutionMap m_ephemeralCache;
     bool               m_usingEphemeralCache = false;
 
-    Scev* Analyze(BasicBlock* block, GenTree* tree, int depth);
+    template <typename T>
+    Scev* Analyze(BasicBlock* block, T* value, int depth);
+    Scev* AnalyzeNew(BasicBlock* block, SsaPhi* phi, int depth);
     Scev* AnalyzeNew(BasicBlock* block, GenTree* tree, int depth);
-    Scev* CreateSimpleAddRec(GenTreePhi* headerPhi, ScevLocal* start, BasicBlock* stepDefBlock, GenTree* stepDefData);
+    Scev* CreateSimpleAddRec(SsaPhi* headerPhi, ScevLocal* start, BasicBlock* stepDefBlock, GenTree* stepDefData);
     Scev* MakeAddRecFromRecursiveScev(Scev* start, Scev* scev, Scev* recursiveScev);
     Scev* CreateSimpleInvariantScev(GenTree* tree);
     Scev* CreateScevForConstant(GenTreeIntConCommon* tree);
@@ -250,6 +253,7 @@ public:
     ScevAddRec*   NewAddRec(Scev* start, Scev* step);
 
     Scev* Analyze(BasicBlock* block, GenTree* tree);
+    Scev* Analyze(SsaPhi* phi);
 
     static const SimplificationAssumptions NoAssumptions;
     Scev* Simplify(Scev* scev, const SimplificationAssumptions& assumptions = NoAssumptions);

@@ -119,6 +119,11 @@ void Compiler::optBlockCopyPropPopStacks(BasicBlock*          block,
         }
     }
 
+    for (SsaPhi* phi : block->bbSsaPhis)
+    {
+        popDef(phi->LclNum, phi->SsaNum);
+    }
+
     // Pop the handler entry opaque defs pushed for this block.
     if ((m_handlerEntryDefs != nullptr) && block->hasHndIndex())
     {
@@ -155,7 +160,7 @@ void Compiler::optDumpCopyPropStack(LclNumToLiveDefsMap* curSsaName)
             unsigned defSsaNum = lvaGetDesc(defLclNum)->GetSsaNumForSsaDef(ssaDef);
             if (lclDefNode == nullptr)
             {
-                JITDUMP("[hndent]:V%02u/%u ", defLclNum, defSsaNum);
+                JITDUMP("[%s]:V%02u/%u ", ssaDef->GetPhi() == nullptr ? "hndent" : "phi", defLclNum, defSsaNum);
             }
             else
             {
@@ -370,7 +375,10 @@ bool Compiler::optCopyProp(BasicBlock*          block,
             JITDUMP("VN based copy assertion for ");
             printTreeID(tree);
             printf(" V%02d " FMT_VN " by ", lclNum, lclDefVN);
-            printTreeID(newLclDef.GetDefNode());
+            if (newLclDef.GetDefNode() != nullptr)
+            {
+                printTreeID(newLclDef.GetDefNode());
+            }
             printf(" V%02d " FMT_VN ".\n", newLclNum, newLclDefVN);
             DISPNODE(tree);
         }
@@ -514,7 +522,12 @@ bool Compiler::optBlockCopyProp(BasicBlock*          block,
         }
     }
 
-    // There are no definitions at the start of the block. So clear it.
+    // Phi definitions precede the executable statements.
+    for (SsaPhi* phi : block->bbSsaPhis)
+    {
+        optCopyPropPushDef(nullptr, phi->LclNum, phi->SsaNum, curSsaName, liveDefVNCounts);
+    }
+
     compCurLifeTree = nullptr;
     VarSetOps::Assign(this, compCurLife, block->bbLiveIn);
     for (Statement* const stmt : block->Statements())

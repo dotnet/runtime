@@ -286,7 +286,7 @@ LoopDefinitions::LocalDefinitionsMap* LoopDefinitions::GetOrCreateMap(FlowGraphN
             return BasicBlockVisit::Continue;
         }
 
-        for (Statement* stmt : block->NonPhiStatements())
+        for (Statement* stmt : block->Statements())
         {
             visitor.WalkTree(stmt->GetRootNodePointer(), nullptr);
         }

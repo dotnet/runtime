@@ -902,18 +902,12 @@ void Compiler::fgCompactBlock(BasicBlock* block)
 
     // Start compacting - move all the statements in the second block to the first block
 
-    // First move any phi definitions of the second block after the phi defs of the first.
-    // TODO-CQ: This may be the wrong thing to do. If we're compacting blocks, it's because a
-    // control-flow choice was constant-folded away. So probably phi's need to go away,
-    // as well, in favor of one of the incoming branches. Or at least be modified.
-
     assert(block->IsLIR() == target->IsLIR());
     if (block->IsLIR())
     {
         LIR::Range& blockRange  = LIR::AsRange(block);
         LIR::Range& targetRange = LIR::AsRange(target);
 
-        // Does target have any phis?
         GenTree* targetNode = targetRange.FirstNode();
 
         // Does the block have any code?
@@ -925,74 +919,22 @@ void Compiler::fgCompactBlock(BasicBlock* block)
     }
     else
     {
-        Statement* blkNonPhi1    = block->FirstNonPhiDef();
-        Statement* targetNonPhi1 = target->FirstNonPhiDef();
-        Statement* blkFirst      = block->firstStmt();
-        Statement* targetFirst   = target->firstStmt();
-
-        // Does the second have any phis?
-        if ((targetFirst != nullptr) && (targetFirst != targetNonPhi1))
+        if (target->bbSsaPhis.Head != nullptr)
         {
-            Statement* targetLast = targetFirst->GetPrevStmt();
-            assert(targetLast->GetNextStmt() == nullptr);
-
-            // Does "blk" have phis?
-            if (blkNonPhi1 != blkFirst)
+            // Preserve the order of the two phi prefixes.
+            SsaPhi** tail = &block->bbSsaPhis.Head;
+            while (*tail != nullptr)
             {
-                // Yes, has phis.
-                // Insert after the last phi of "block."
-                // First, targetPhis after last phi of block.
-                Statement* blkLastPhi = (blkNonPhi1 != nullptr) ? blkNonPhi1->GetPrevStmt() : blkFirst->GetPrevStmt();
-                blkLastPhi->SetNextStmt(targetFirst);
-                targetFirst->SetPrevStmt(blkLastPhi);
-
-                // Now, rest of "block" after last phi of "target".
-                Statement* targetLastPhi =
-                    (targetNonPhi1 != nullptr) ? targetNonPhi1->GetPrevStmt() : targetFirst->GetPrevStmt();
-                targetLastPhi->SetNextStmt(blkNonPhi1);
-
-                if (blkNonPhi1 != nullptr)
-                {
-                    blkNonPhi1->SetPrevStmt(targetLastPhi);
-                }
-                else
-                {
-                    // block has no non phis, so make the last statement be the last added phi.
-                    blkFirst->SetPrevStmt(targetLastPhi);
-                }
-
-                // Now update the first statement of "target".
-                target->SetFirstStmt(targetNonPhi1);
-                if (targetNonPhi1 != nullptr)
-                {
-                    targetNonPhi1->SetPrevStmt(targetLast);
-                }
+                tail = &(*tail)->Next;
             }
-            else
+            *tail = target->bbSsaPhis.Head;
+            for (SsaPhi* phi : target->bbSsaPhis)
             {
-                if (blkFirst != nullptr) // If "block" has no statements, fusion will work fine...
-                {
-                    // First, targetPhis at start of block.
-                    Statement* blkLast = blkFirst->GetPrevStmt();
-                    block->SetFirstStmt(targetFirst);
-                    // Now, rest of "block" (if it exists) after last phi of "target".
-                    Statement* targetLastPhi =
-                        (targetNonPhi1 != nullptr) ? targetNonPhi1->GetPrevStmt() : targetFirst->GetPrevStmt();
-
-                    targetFirst->SetPrevStmt(blkLast);
-                    targetLastPhi->SetNextStmt(blkFirst);
-                    blkFirst->SetPrevStmt(targetLastPhi);
-                    // Now update the first statement of "target"
-                    target->SetFirstStmt(targetNonPhi1);
-                    if (targetNonPhi1 != nullptr)
-                    {
-                        targetNonPhi1->SetPrevStmt(targetLast);
-                    }
-                }
+                phi->Block = block;
             }
+            target->bbSsaPhis.Head = nullptr;
         }
 
-        // Now proceed with the updated bbTreeLists.
         Statement* stmtList1 = block->firstStmt();
         Statement* stmtList2 = target->firstStmt();
 
@@ -1228,17 +1170,9 @@ void Compiler::fgUnreachableBlock(BasicBlock* block)
     }
     else
     {
-        // TODO-Cleanup: I'm not sure why this happens -- if the block is unreachable, why does it have phis?
-        // Anyway, remove any phis.
-
-        Statement* firstNonPhi = block->FirstNonPhiDef();
-        if (block->firstStmt() != firstNonPhi)
+        if (block->bbSsaPhis.Head != nullptr)
         {
-            if (firstNonPhi != nullptr)
-            {
-                firstNonPhi->SetPrevStmt(block->lastStmt());
-            }
-            block->SetFirstStmt(firstNonPhi);
+            block->bbSsaPhis.Head = nullptr;
         }
 
         for (Statement* const stmt : block->Statements())
@@ -2062,7 +1996,7 @@ bool Compiler::fgBlockIsGoodTailDuplicationCandidate(BasicBlock* target, unsigne
     }
 
     Statement* const lastStmt  = target->lastStmt();
-    Statement* const firstStmt = target->FirstNonPhiDef();
+    Statement* const firstStmt = target->firstStmt();
 
     // We currently allow just one statement aside from the branch.
     //
@@ -2301,7 +2235,7 @@ bool Compiler::fgOptimizeUncondBranchToSimpleCond(BasicBlock* block, BasicBlock*
 
     // Duplicate the target block at the end of this block
     //
-    for (Statement* stmt : target->NonPhiStatements())
+    for (Statement* stmt : target->Statements())
     {
         GenTree* clone = gtCloneExpr(stmt->GetRootNode());
         noway_assert(clone);
@@ -2788,7 +2722,7 @@ bool Compiler::fgOptimizeBranch(BasicBlock* bJump)
 
     // Visit all the statements in bDest
 
-    for (Statement* const curStmt : bDest->NonPhiStatements())
+    for (Statement* const curStmt : bDest->Statements())
     {
         // Clone/substitute the expression.
         Statement* stmt = gtCloneStmt(curStmt);
@@ -5112,7 +5046,7 @@ unsigned Compiler::fgGetCodeEstimate(BasicBlock* block)
             break;
     }
 
-    for (Statement* const stmt : block->NonPhiStatements())
+    for (Statement* const stmt : block->Statements())
     {
         unsigned char cost = stmt->GetCostSz();
         costSz += cost;
@@ -5624,9 +5558,6 @@ PhaseStatus Compiler::fgHeadTailMerge(bool early)
                 continue;
             }
 
-            // We don't expect to see PHIs but watch for them anyways.
-            //
-            assert(!lastStmt->IsPhiDefnStmt());
             predInfo.Emplace(predBlock, lastStmt);
         }
 

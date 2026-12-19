@@ -94,7 +94,7 @@ void TreeLifeUpdater<ForCodeGen>::UpdateLifeScalar(GenTree* tree, unsigned lclNu
 template <bool ForCodeGen>
 void TreeLifeUpdater<ForCodeGen>::UpdateLifeVar(GenTree* tree, GenTreeLclVarCommon* lclVarTree)
 {
-    assert(lclVarTree->OperIsNonPhiLocal() || lclVarTree->OperIs(GT_LCL_ADDR));
+    assert(lclVarTree->OperIsLocal() || lclVarTree->OperIs(GT_LCL_ADDR));
 
     unsigned int lclNum = lclVarTree->GetLclNum();
     LclVarDsc*   varDsc = m_compiler->lvaGetDesc(lclNum);
@@ -230,7 +230,7 @@ void TreeLifeUpdater<ForCodeGen>::UpdateLife(GenTree* tree)
             UpdateLifeScalar(tree, def.LclNum, def.Flags, REG_NA);
         }
     }
-    else if (tree->OperIsNonPhiLocal())
+    else if (tree->OperIsLocal())
     {
         UpdateLifeVar(tree, tree->AsLclVarCommon());
     }

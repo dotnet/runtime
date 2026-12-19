@@ -229,21 +229,24 @@ class LclSsaVarDsc
     // SsaBuilder and changed to fgFirstBB during value numbering. It would be useful to
     // investigate and perhaps eliminate this rather unexpected behavior.
     BasicBlock* m_block = nullptr;
-    // The store node that generates the definition, or nullptr for definitions
-    // of uninitialized variables.
-    GenTreeLclVarCommon* m_defNode = nullptr;
-    // The SSA number associated with the previous definition for partial (GTF_USEASG) defs.
+    // A definition is either a phi definition or a store. Implicit,
+    // call-defined and retired names have neither.
+    union
+    {
+        GenTreeLclVarCommon* m_defNode = nullptr;
+        SsaPhi*              m_phi;
+    };
+    // SSA name read by a partial definition (GTF_VAR_USEASG).
     unsigned m_useDefSsaNum = SsaConfig::RESERVED_SSA_NUM;
-    // Number of uses of this SSA def (may be an over-estimate).
-    // May not be accurate for for promoted fields.
+    // Counts and use flags may overestimate and can miss implicit uses of
+    // promoted fields. Pack the discriminator alongside the use flags.
     unsigned short m_numUses = 0;
-    // True if there may be phi args uses of this def
-    // May not be accurate for for promoted fields.
-    // (false implies all uses are non-phi).
-    bool m_hasPhiUse = false;
-    // True if there may be uses of the def in a different block.
-    // May not be accurate for for promoted fields.
-    bool m_hasGlobalUse = false;
+    struct
+    {
+        bool hasPhiUse    : 1;
+        bool hasGlobalUse : 1;
+        bool isPhi        : 1;
+    } m_flags{};
 
 public:
     LclSsaVarDsc()
@@ -273,13 +276,26 @@ public:
 
     GenTreeLclVarCommon* GetDefNode() const
     {
-        return m_defNode;
+        return m_flags.isPhi ? nullptr : m_defNode;
+    }
+
+    SsaPhi* GetPhi() const
+    {
+        return m_flags.isPhi ? m_phi : nullptr;
+    }
+
+    void SetPhi(SsaPhi* phi)
+    {
+        assert(phi->Block == m_block);
+        m_phi         = phi;
+        m_flags.isPhi = true;
     }
 
     void SetDefNode(GenTreeLclVarCommon* defNode)
     {
         assert((defNode == nullptr) || defNode->OperIsLocalStore());
-        m_defNode = defNode;
+        m_flags.isPhi = false;
+        m_defNode     = defNode;
     }
 
     unsigned GetUseDefSsaNum() const
@@ -301,7 +317,7 @@ public:
     {
         if (block != m_block)
         {
-            m_hasGlobalUse = true;
+            m_flags.hasGlobalUse = true;
         }
 
         if (m_numUses < USHRT_MAX)
@@ -312,18 +328,18 @@ public:
 
     void AddPhiUse(BasicBlock* block)
     {
-        m_hasPhiUse = true;
+        m_flags.hasPhiUse = true;
         AddUse(block);
     }
 
     bool HasPhiUse() const
     {
-        return m_hasPhiUse;
+        return m_flags.hasPhiUse;
     }
 
     bool HasGlobalUse() const
     {
-        return m_hasGlobalUse;
+        return m_flags.hasGlobalUse;
     }
 
     ValueNumPair m_vnPair;
@@ -6690,7 +6706,7 @@ public:
     void fgValueNumberBlock(BasicBlock* blk);
 
     // Value number a phi definition
-    void fgValueNumberPhiDef(GenTreeLclVar* newSsaDef, BasicBlock* block, bool isUpdate = false);
+    void fgValueNumberPhiDef(SsaPhi* phi, bool isUpdate = false);
 
     // Requires that "entryBlock" is the header block of "loop" and that "loop" is the
     // innermost loop of which "entryBlock" is the entry.  Returns the value number that should be
@@ -8573,9 +8589,9 @@ public:
                                            ValueNum          treeExcVN);
     bool                  optJumpThreadPhi(BasicBlock* const block, GenTree* tree, ValueNum treeNormVN);
     JumpThreadCheckResult optJumpThreadCheck(BasicBlock* const block, BasicBlock* const domBlock);
-    bool optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, GenTreeLclVar* phiDef, JumpThreadInfo& jti);
-    bool optPhiUsesAllowThreading(JumpThreadInfo& jti);
-    bool optJumpThreadCore(JumpThreadInfo& jti);
+    bool                  optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, SsaPhi* phiDef, JumpThreadInfo& jti);
+    bool                  optPhiUsesAllowThreading(JumpThreadInfo& jti);
+    bool                  optJumpThreadCore(JumpThreadInfo& jti);
 
     enum class ReachabilityResult
     {
@@ -13302,17 +13318,6 @@ public:
 
             switch (node->OperGet())
             {
-                case GT_PHI:
-                    for (GenTreePhi::Use& use : node->AsPhi()->Uses())
-                    {
-                        result = WalkTree(&use.NodeRef(), node);
-                        if (result == fgWalkResult::WALK_ABORT)
-                        {
-                            return result;
-                        }
-                    }
-                    break;
-
                 case GT_FIELD_LIST:
                     for (GenTreeFieldList::Use& use : node->AsFieldList()->Uses())
                     {

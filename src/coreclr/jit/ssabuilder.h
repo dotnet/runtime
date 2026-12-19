@@ -18,6 +18,19 @@ struct UseDefLocation
     Statement*     Stmt  = nullptr;
     GenTreeLclVar* Tree  = nullptr;
 
+    unsigned PhiSsaNum = SsaConfig::RESERVED_SSA_NUM;
+
+    unsigned GetSsaNum() const
+    {
+        return Tree != nullptr ? Tree->GetSsaNum() : PhiSsaNum;
+    }
+
+    explicit UseDefLocation(SsaPhi* phi)
+        : Block(phi->Block)
+        , PhiSsaNum(phi->SsaNum)
+    {
+    }
+
     UseDefLocation()
     {
     }
@@ -44,34 +57,15 @@ public:
     // Constructor
     SsaBuilder(Compiler* pCompiler);
 
-    // Requires stmt nodes to be already sequenced in evaluation order. Analyzes the graph
-    // for introduction of phi-nodes as GT_PHI tree nodes at the beginning of each block.
-    // Each GT_LCL_VAR is given its ssa number through its GetSsaNum() field in the node.
-    // Each GT_PHI node will be under a STORE_LCL_VAR node as the store's value operand.
-    // The inputs to the PHI are represented as a linked list of GT_PHI_ARG nodes. Each
-    // use or def is denoted by the corresponding local nodes. All defs of a particular
-    // variable are stored in the "per SSA data" on the local descriptor.
+    // Insert local phis in block metadata and rename definitions and uses.
     void Build();
 
 private:
-    // Insert a new GT_PHI statement.
-    static Statement* InsertPhi(Compiler* comp, BasicBlock* block, unsigned lclNum);
+    static SsaPhi* InsertPhi(Compiler* comp, BasicBlock* block, unsigned lclNum);
+    void           AddPhiArg(SsaPhi* phi, unsigned ssaNum, BasicBlock* pred);
+    static void    AddNewPhiArg(Compiler* comp, SsaPhi* phi, unsigned ssaNum, BasicBlock* pred);
 
-    // Add a new GT_PHI_ARG node to an existing GT_PHI node
-    void AddPhiArg(
-        BasicBlock* block, Statement* stmt, GenTreePhi* phi, unsigned lclNum, unsigned ssaNum, BasicBlock* pred);
-
-    static void AddNewPhiArg(Compiler*   comp,
-                             BasicBlock* block,
-                             Statement*  stmt,
-                             GenTreePhi* phi,
-                             unsigned    lclNum,
-                             unsigned    ssaNum,
-                             BasicBlock* pred);
-
-    // Requires "postOrder" to hold the blocks of the flowgraph in topologically sorted order. Requires
-    // count to be the valid entries in the "postOrder" array. Inserts GT_PHI nodes at the beginning
-    // of basic blocks that require them.
+    // Insert phis for live variables at dominance frontiers.
     void InsertPhiFunctions();
 
     // Rename all definitions and uses within the compiled method.
@@ -84,7 +78,7 @@ private:
     // Rename a use of a local variable.
     void RenameLclUse(GenTreeLclVarCommon* lclNode, BasicBlock* block);
 
-    // Add GT_PHI_ARG nodes to the GT_PHI nodes within block's successors.
+    // Add inputs for the phis in each successor.
     void AddPhiArgsToSuccessors(BasicBlock* block);
 
     Compiler*      m_compiler;

@@ -4355,13 +4355,6 @@ GenTree::VisitResult GenTree::VisitOperandUses(TVisitor visitor)
             return VisitResult::Continue;
 #endif
 
-        case GT_PHI:
-            for (GenTreePhi::Use& use : AsPhi()->Uses())
-            {
-                RETURN_IF_ABORT(visitor(&use.NodeRef()));
-            }
-            return VisitResult::Continue;
-
         case GT_FIELD_LIST:
             for (GenTreeFieldList::Use& field : AsFieldList()->Uses())
             {
@@ -6090,9 +6083,9 @@ Compiler::AssertVisit Compiler::optVisitReachingAssertions(ValueNum vn, TAssertV
         return AssertVisit::Abort;
     }
 
-    LclSsaVarDsc*        ssaDef = lvaGetDesc(phiDef.LclNum)->GetPerSsaData(phiDef.SsaDef);
-    GenTreeLclVarCommon* node   = ssaDef->GetDefNode();
-    assert(node->IsPhiDefn());
+    LclSsaVarDsc* ssaDef = lvaGetDesc(phiDef.LclNum)->GetPerSsaData(phiDef.SsaDef);
+    SsaPhi* const phi    = ssaDef->GetPhi();
+    assert(phi != nullptr);
 
     // Keep track of the set of phi-preds
     //
@@ -6101,8 +6094,8 @@ Compiler::AssertVisit Compiler::optVisitReachingAssertions(ValueNum vn, TAssertV
     BitVec       actualPreds   = BitVecOps::MakeEmpty(&traits);
 
     // Given an ssaDef and its block, we must consider two edge cases:
-    //  1) ssaDef->GetBlock()->PredBlocks() contains blocks that do not exist in AsPhi()->Uses()
-    //  2) AsPhi()->Uses() contains blocks that do not exist in ssaDef->GetBlock()->PredBlocks()
+    //  1) ssaDef->GetBlock()->PredBlocks() contains blocks that do not exist in the phi input list
+    //  2) the phi input list contains blocks that do not exist in ssaDef->GetBlock()->PredBlocks()
     //
     // We conservatively terminate the walk if either mismatch occurs.
     //
@@ -6120,46 +6113,44 @@ Compiler::AssertVisit Compiler::optVisitReachingAssertions(ValueNum vn, TAssertV
         return (block->bbPreds == nullptr) && (block != fgFirstBB) && !bbIsHandlerBeg(block);
     };
 
-    for (GenTreePhi::Use& use : node->Data()->AsPhi()->Uses())
+    for (SsaPhiArg* phiArg = phi->Args; phiArg != nullptr; phiArg = phiArg->Next)
     {
-        GenTreePhiArg* phiArg = use.GetNode()->AsPhiArg();
-
         // Ignore phi-args coming from unreachable blocks.
-        if (isUnreachableBlock(phiArg->gtPredBB))
+        if (isUnreachableBlock(phiArg->Pred))
         {
             JITDUMP("... optVisitReachingAssertions in " FMT_BB ": phi-pred " FMT_BB " is unreachable, ignoring\n",
-                    ssaDef->GetBlock()->bbNum, phiArg->gtPredBB->bbNum);
+                    ssaDef->GetBlock()->bbNum, phiArg->Pred->bbNum);
 
             // Mark as visited so the coverage check below doesn't fail if this block is
             // still listed in ssaDef's pred list.
-            BitVecOps::AddElemD(&traits, visitedBlocks, phiArg->gtPredBB->bbNum);
+            BitVecOps::AddElemD(&traits, visitedBlocks, phiArg->Pred->bbNum);
             continue;
         }
 
-        if (!BitVecOps::IsMember(&traits, actualPreds, phiArg->gtPredBB->bbNum))
+        if (!BitVecOps::IsMember(&traits, actualPreds, phiArg->Pred->bbNum))
         {
             JITDUMP("... optVisitReachingAssertions in " FMT_BB ": phi-pred " FMT_BB " not a block pred\n",
-                    ssaDef->GetBlock()->bbNum, phiArg->gtPredBB->bbNum);
+                    ssaDef->GetBlock()->bbNum, phiArg->Pred->bbNum);
 
-            // We probably can just ignore this phi-pred if we know for sure phiArg->gtPredBB never reaches
+            // We probably can just ignore this phi-pred if we know for sure phiArg->Pred never reaches
             // the ssaDef's block. For now, conservatively fail the phi inference in this case.
             // Alternatively, we can request optRepeat here.
             return AssertVisit::Abort;
         }
 
-        // fgValueNumberPhiDef may leave gtVNPair as NoVN when it refuses to back-patch
+        // fgValueNumberPhiDef may leave the input VN as NoVN when it refuses to back-patch
         // a loop-varying SSA-def VN into the phi-arg slot (a hygiene constraint for general
-        // gtVNPair consumers that does not apply here, since we hand the VN to the visitor
+        // VN consumers that does not apply here, since we hand the VN to the visitor
         // together with this edge's assertion set and never write it back into any tree).
-        LclSsaVarDsc* phiArgSsaDef = lvaGetDesc(phiArg)->GetPerSsaData(phiArg->GetSsaNum());
+        LclSsaVarDsc* phiArgSsaDef = lvaGetDesc(phi->LclNum)->GetPerSsaData(phiArg->SsaNum);
         ValueNum      phiArgVN     = vnStore->VNConservativeNormalValue(phiArgSsaDef->m_vnPair);
-        ASSERT_TP     assertions   = optGetEdgeAssertions(ssaDef->GetBlock(), phiArg->gtPredBB);
+        ASSERT_TP     assertions   = optGetEdgeAssertions(ssaDef->GetBlock(), phiArg->Pred);
         if (argVisitor(phiArgVN, assertions) == AssertVisit::Abort)
         {
             // The visitor wants to abort the walk.
             return AssertVisit::Abort;
         }
-        BitVecOps::AddElemD(&traits, visitedBlocks, phiArg->gtPredBB->bbNum);
+        BitVecOps::AddElemD(&traits, visitedBlocks, phiArg->Pred->bbNum);
     }
 
     // Verify the set of phi-preds covers the set of block preds

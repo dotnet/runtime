@@ -28,7 +28,7 @@
 static bool blockNeedsGCPoll(BasicBlock* block)
 {
     bool blockMayNeedGCPoll = block->HasFlag(BBF_NEEDS_GCPOLL);
-    for (Statement* const stmt : block->NonPhiStatements())
+    for (Statement* const stmt : block->Statements())
     {
         if ((stmt->GetRootNode()->gtFlags & GTF_CALL) != 0)
         {

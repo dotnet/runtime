@@ -5492,7 +5492,7 @@ void Compiler::SplitTreesRandomly()
 
     for (BasicBlock* block : Blocks())
     {
-        for (Statement* stmt : block->NonPhiStatements())
+        for (Statement* stmt : block->Statements())
         {
             if ((splitLimit >= 0) && (numSplit >= splitLimit))
             {
@@ -5564,7 +5564,7 @@ void Compiler::SplitTreesRemoveCommas()
 
     for (BasicBlock* block : Blocks())
     {
-        Statement* stmt = block->FirstNonPhiDef();
+        Statement* stmt = block->firstStmt();
         while (stmt != nullptr)
         {
             Statement* nextStmt = stmt->GetNextStmt();
@@ -5627,7 +5627,7 @@ void Compiler::SplitTreesRemoveCommas()
 
     for (BasicBlock* block : Blocks())
     {
-        for (Statement* stmt : block->NonPhiStatements())
+        for (Statement* stmt : block->Statements())
         {
             for (GenTree* tree : stmt->TreeList())
             {
@@ -8000,7 +8000,7 @@ Compiler::NodeToIntMap* Compiler::FindReachableNodesInNodeTestData()
 
     for (BasicBlock* const block : Blocks())
     {
-        for (Statement* const stmt : block->NonPhiStatements())
+        for (Statement* const stmt : block->Statements())
         {
             for (GenTree* const tree : stmt->TreeList())
             {

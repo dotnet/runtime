@@ -18,6 +18,7 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 
 #include "vartype.h" // For "var_types.h"
 #include "_typeinfo.h"
+#include "valuenumtype.h"
 /*****************************************************************************/
 
 // Defines VARSET_TP
@@ -521,6 +522,58 @@ enum class BasicBlockVisit
 };
 
 // clang-format on
+
+// Local SSA merges are metadata, separate from executable statements.
+// Each phi owns its ordinary predecessor inputs. Handler entry definitions
+// are recorded separately.
+struct SsaPhiArg
+{
+    BasicBlock*  Pred;
+    SsaPhiArg*   Next;
+    unsigned     SsaNum;
+    ValueNumPair VNs;
+};
+
+struct SsaPhi
+{
+    BasicBlock* Block;
+    SsaPhi*     Next;
+    unsigned    LclNum;
+    unsigned    SsaNum;
+    SsaPhiArg*  Args;
+};
+
+struct SsaPhiList
+{
+    SsaPhi* Head = nullptr;
+
+    struct Iterator
+    {
+        SsaPhi* Current;
+        SsaPhi* operator*() const
+        {
+            return Current;
+        }
+        Iterator& operator++()
+        {
+            Current = Current->Next;
+            return *this;
+        }
+        bool operator!=(Iterator other) const
+        {
+            return Current != other.Current;
+        }
+    };
+
+    Iterator begin() const
+    {
+        return {Head};
+    }
+    Iterator end() const
+    {
+        return {nullptr};
+    }
+};
 
 //-------------------------------------------------------------------------
 // FlowEdge -- control flow edge
@@ -1310,8 +1363,7 @@ public:
         return bbWeight < (getCalledCount(comp) * BB_COLD_WEIGHT);
     }
 
-    // Returns "true" if the block is empty. Empty here means there are no statement
-    // trees *except* PHI definitions.
+    // A block with only phi definitions and no executable statements is empty.
     bool isEmpty() const;
 
     bool isValid() const;
@@ -1661,6 +1713,8 @@ public:
     VARSET_TP bbLiveIn;  // variables live on entry
     VARSET_TP bbLiveOut; // variables live on exit
 
+    SsaPhiList bbSsaPhis;
+
     // Use, def, live in/out information for the implicit memory variable.
     MemoryKindSet bbMemoryUse : MemoryKindCount; // must be set for any MemoryKinds this block references
     MemoryKindSet bbMemoryDef : MemoryKindCount; // must be set for any MemoryKinds this block mutates
@@ -1671,7 +1725,7 @@ public:
                                                    // unanalyzed call, store through unknown pointer...)
 
     // We want to make phi functions for the special implicit var memory.  But since this is not a real
-    // lclVar, and thus has no local #, we can't use a GenTreePhiArg.  Instead, we use this struct.
+    // lclVar, each memory phi input only needs a memory SSA name.
     struct MemoryPhiArg
     {
         unsigned      m_ssaNum;  // SSA# for incoming value.
@@ -1775,16 +1829,7 @@ public:
         return StatementList(firstStmt());
     }
 
-    // NonPhiStatements: convenience method for enabling range-based `for` iteration over the statement list,
-    // excluding any initial PHI statements, e.g.:
-    //    for (Statement* const stmt : block->NonPhiStatements())
-    //
-    StatementList NonPhiStatements() const
-    {
-        return StatementList(FirstNonPhiDef());
-    }
-
-    // True if the block's non-phi statements/nodes can be executed on paths
+    // True if the block's statements/nodes can be executed on paths
     // where they previously were not.
     //
     bool isSafeToSpeculate() const;
@@ -1810,10 +1855,8 @@ public:
 
     bool endsWithTailCallConvertibleToLoop(Compiler* comp, GenTreeCall** tailCall) const;
 
-    // Returns the first statement in the statement list of "this" that is
-    // not an SSA definition (a lcl = phi(...) store).
-    Statement* FirstNonPhiDef() const;
-    Statement* FirstNonPhiDefOrCatchArgStore() const;
+    // Skip the handler prolog store when inserting at block entry.
+    Statement* FirstNonCatchArgStore() const;
 
     BasicBlock()
         : bbStmtList(nullptr)

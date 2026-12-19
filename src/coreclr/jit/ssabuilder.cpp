@@ -70,15 +70,7 @@ void Compiler::fgResetForSsa(bool deepClean)
         {
             blk->bbMemorySsaPhiFunc[memoryKind] = nullptr;
         }
-        if (blk->firstStmt() != nullptr)
-        {
-            Statement* last = blk->lastStmt();
-            blk->SetFirstStmt(blk->FirstNonPhiDef());
-            if (blk->firstStmt() != nullptr)
-            {
-                blk->firstStmt()->SetPrevStmt(last);
-            }
-        }
+        blk->bbSsaPhis.Head = nullptr;
 
         if (deepClean)
         {
@@ -120,30 +112,16 @@ SsaBuilder::SsaBuilder(Compiler* pCompiler)
 {
 }
 
-/**
- * Returns the phi GT_PHI node if the variable already has a phi node.
- *
- * @param block The block for which the existence of a phi node needs to be checked.
- * @param lclNum The lclNum for which the occurrence of a phi node needs to be checked.
- *
- * @return If there is a phi node for the lclNum, returns the GT_PHI tree, else NULL.
- */
-static Statement* GetPhiNode(BasicBlock* block, unsigned lclNum)
+//------------------------------------------------------------------------
+// GetPhiNode: Find the local's phi at block entry, if any.
+//
+static SsaPhi* GetPhiNode(BasicBlock* block, unsigned lclNum)
 {
-    // Walk the statements for phi nodes.
-    for (Statement* const stmt : block->Statements())
+    for (SsaPhi* phi : block->bbSsaPhis)
     {
-        // A prefix of the statements of the block are phi definition nodes. If we complete processing
-        // that prefix, exit.
-        if (!stmt->IsPhiDefnStmt())
+        if (phi->LclNum == lclNum)
         {
-            break;
-        }
-
-        GenTree* tree = stmt->GetRootNode();
-        if (tree->AsLclVar()->GetLclNum() == lclNum)
-        {
-            return stmt;
+            return phi;
         }
     }
 
@@ -269,143 +247,54 @@ bool Compiler::ehBlockInNest(BasicBlock* block, unsigned rootIndex)
 }
 
 //------------------------------------------------------------------------
-// InsertPhi: Insert a new GT_PHI statement.
+// InsertPhi: Prepend a phi. Inputs may arrive before the block is renamed.
 //
-// Arguments:
-//    block  - The block where to insert the statement
-//    lclNum - The variable number
-//
-// Returns:
-//   Inserted phi definition.
-//
-Statement* SsaBuilder::InsertPhi(Compiler* comp, BasicBlock* block, unsigned lclNum)
+SsaPhi* SsaBuilder::InsertPhi(Compiler* comp, BasicBlock* block, unsigned lclNum)
 {
     // Handler inputs include state from inside predecessor blocks, so they
     // require entry definitions instead of ordinary edge phis.
     assert(!comp->bbIsHandlerBeg(block));
 
-    var_types type = comp->lvaGetDesc(lclNum)->TypeGet();
-
-    // PHIs and all the associated nodes do not generate any code so the costs are always 0
-    GenTree* phi = new (comp, GT_PHI) GenTreePhi(type);
-    phi->SetCosts(0, 0);
-    GenTreeLclVar* store = comp->gtNewStoreLclVarNode(lclNum, phi);
-    store->SetCosts(0, 0);
-    store->gtType = type; // TODO-ASG-Cleanup: delete. This quirk avoided diffs from costing-induced tail dup.
-
-    // Create the statement and chain everything in linear order - PHI, STORE_LCL_VAR.
-    Statement* stmt = comp->gtNewStmt(store);
-    stmt->SetTreeList(phi);
-    phi->gtNext   = store;
-    store->gtPrev = phi;
-
-#ifdef DEBUG
-    unsigned seqNum = 1;
-    for (GenTree* const node : stmt->TreeList())
-    {
-        node->gtSeqNum = seqNum++;
-    }
-#endif // DEBUG
-
-    comp->fgInsertStmtAtBeg(block, stmt);
-
+    SsaPhi* phi =
+        new (comp, CMK_SSA) SsaPhi{block, block->bbSsaPhis.Head, lclNum, SsaConfig::RESERVED_SSA_NUM, nullptr};
+    block->bbSsaPhis.Head = phi;
     JITDUMP("Added PHI definition for V%02u at start of " FMT_BB ".\n", lclNum, block->bbNum);
-    return stmt;
+    return phi;
+}
+
+static void NamePhi(Compiler* comp, SsaPhi* phi)
+{
+    LclVarDsc* var = comp->lvaGetDesc(phi->LclNum);
+    phi->SsaNum    = var->lvPerSsaData.AllocSsaNum(comp->getAllocator(CMK_SSA), phi->Block);
+    var->GetPerSsaData(phi->SsaNum)->SetPhi(phi);
 }
 
 //------------------------------------------------------------------------
-// AddPhiArg: Ensure an existing GT_PHI node contains an appropriate PhiArg
-//    for an ssa def arriving via pred
+// AddPhiArg: Record one SSA name per predecessor.
 //
-// Arguments:
-//    block  - The block that contains the statement
-//    stmt   - The statement that contains the GT_PHI node
-//    lclNum - The variable number
-//    ssaNum - The SSA number
-//    pred   - The predecessor block
-//
-void SsaBuilder::AddPhiArg(
-    BasicBlock* block, Statement* stmt, GenTreePhi* phi, unsigned lclNum, unsigned ssaNum, BasicBlock* pred)
+void SsaBuilder::AddPhiArg(SsaPhi* phi, unsigned ssaNum, BasicBlock* pred)
 {
-    // If there's already a phi arg for this pred, it had better have
-    // matching ssaNum, unless this block is a handler entry.
-    //
-    const bool isHandlerEntry = m_compiler->bbIsHandlerBeg(block);
-
-    for (GenTreePhi::Use& use : phi->Uses())
+    for (SsaPhiArg* arg = phi->Args; arg != nullptr; arg = arg->Next)
     {
-        GenTreePhiArg* const phiArg = use.GetNode()->AsPhiArg();
-
-        if (phiArg->gtPredBB == pred)
+        if (arg->Pred == pred)
         {
-            if (phiArg->GetSsaNum() == ssaNum)
-            {
-                // We already have this (pred, ssaNum) phiArg
-                return;
-            }
-
-            // Add another ssaNum for this pred?
-            // Should only be possible at handler entries.
-            //
-            noway_assert(isHandlerEntry);
+            noway_assert(arg->SsaNum == ssaNum);
+            return;
         }
     }
 
-    // Didn't find a match, add a new phi arg
-    AddNewPhiArg(m_compiler, block, stmt, phi, lclNum, ssaNum, pred);
+    AddNewPhiArg(m_compiler, phi, ssaNum, pred);
 }
 
 //------------------------------------------------------------------------
-// AddNewPhiArg: Do the IR manipulations to add a new phi arg to a GenTreePhi
-// node.
+// AddNewPhiArg: Record a distinct input in reverse insertion order.
 //
-// Arguments:
-//    comp   - Compiler instance
-//    block  - Block containing the phi node
-//    stmt   - The statement that contains the GT_PHI node
-//    phi    - The phi node
-//    lclNum - The local
-//    ssaNum - SSA number of the phi arg
-//    pred   - The predecessor block corresponding to the phi arg
-//
-void SsaBuilder::AddNewPhiArg(Compiler*   comp,
-                              BasicBlock* block,
-                              Statement*  stmt,
-                              GenTreePhi* phi,
-                              unsigned    lclNum,
-                              unsigned    ssaNum,
-                              BasicBlock* pred)
+void SsaBuilder::AddNewPhiArg(Compiler* comp, SsaPhi* phi, unsigned ssaNum, BasicBlock* pred)
 {
-    var_types type = comp->lvaGetDesc(lclNum)->TypeGet();
-
-    GenTree* phiArg = new (comp, GT_PHI_ARG) GenTreePhiArg(type, lclNum, ssaNum, pred);
-    // Costs are not relevant for PHI args.
-    phiArg->SetCosts(0, 0);
-    // The argument order doesn't matter so just insert at the front of the list because
-    // it's easier. It's also easier to insert in linear order since the first argument
-    // will be first in linear order as well.
-    phi->gtUses = new (comp, CMK_ASTNode) GenTreePhi::Use(phiArg, phi->gtUses);
-
-    GenTree* head = stmt->GetTreeList();
-    assert(head->OperIs(GT_PHI, GT_PHI_ARG));
-    stmt->SetTreeList(phiArg);
-    phiArg->gtNext = head;
-    head->gtPrev   = phiArg;
-
-    LclVarDsc* const    varDsc  = comp->lvaGetDesc(lclNum);
-    LclSsaVarDsc* const ssaDesc = varDsc->GetPerSsaData(ssaNum);
-    ssaDesc->AddPhiUse(block);
-
-#ifdef DEBUG
-    unsigned seqNum = 1;
-    for (GenTree* const node : stmt->TreeList())
-    {
-        node->gtSeqNum = seqNum++;
-    }
-#endif // DEBUG
-
-    DBG_SSA_JITDUMP("Added PHI arg u:%d for V%02u from " FMT_BB " in " FMT_BB ".\n", ssaNum, lclNum, pred->bbNum,
-                    block->bbNum);
+    phi->Args = new (comp, CMK_SSA) SsaPhiArg{pred, phi->Args, ssaNum, ValueNumPair()};
+    comp->lvaGetDesc(phi->LclNum)->GetPerSsaData(ssaNum)->AddPhiUse(phi->Block);
+    DBG_SSA_JITDUMP("Added PHI arg u:%d for V%02u from " FMT_BB " in " FMT_BB ".\n", ssaNum, phi->LclNum, pred->bbNum,
+                    phi->Block->bbNum);
 }
 
 /**
@@ -744,6 +633,12 @@ void SsaBuilder::BlockRenameVariables(BasicBlock* block)
         }
     }
 
+    for (SsaPhi* phi : block->bbSsaPhis)
+    {
+        NamePhi(m_compiler, phi);
+        m_renameStack.Push(block, phi->LclNum, phi->SsaNum);
+    }
+
     // Walk the statements of the block and rename definitions and uses.
     for (Statement* const stmt : block->Statements())
     {
@@ -799,7 +694,7 @@ void SsaBuilder::BlockRenameVariables(BasicBlock* block)
 }
 
 //------------------------------------------------------------------------
-// AddPhiArgsToSuccessors: Add GT_PHI_ARG nodes to the GT_PHI nodes within block's successors.
+// AddPhiArgsToSuccessors: Supply the current SSA names to successor phis.
 //
 // Arguments:
 //    block - The block
@@ -837,22 +732,9 @@ void SsaBuilder::AddPhiArgsToSuccessors(BasicBlock* block)
             return BasicBlockVisit::Continue;
         }
 
-        // Walk the statements for phi nodes.
-        for (Statement* const stmt : succ->Statements())
+        for (SsaPhi* phi : succ->bbSsaPhis)
         {
-            // A prefix of the statements of the block are phi definition nodes. If we complete
-            // processing that prefix, exit.
-            if (!stmt->IsPhiDefnStmt())
-            {
-                break;
-            }
-
-            GenTreeLclVar* store  = stmt->GetRootNode()->AsLclVar();
-            GenTreePhi*    phi    = store->Data()->AsPhi();
-            unsigned       lclNum = store->GetLclNum();
-            unsigned       ssaNum = m_renameStack.Top(lclNum);
-
-            AddPhiArg(succ, stmt, phi, lclNum, ssaNum, block);
+            AddPhiArg(phi, m_renameStack.Top(phi->LclNum), block);
         }
 
         for (MemoryKind memoryKind : allMemoryKinds())
@@ -1294,8 +1176,7 @@ void IncrementalLiveInBuilder::MarkLiveInBackwards(unsigned              lclNum,
                                                    const UseDefLocation& use,
                                                    const UseDefLocation& reachingDef)
 {
-    assert(m_compiler->lvaGetDesc(lclNum)->GetPerSsaData(reachingDef.Tree->GetSsaNum())->GetBlock() ==
-           reachingDef.Block);
+    assert(m_compiler->lvaGetDesc(lclNum)->GetPerSsaData(reachingDef.GetSsaNum())->GetBlock() == reachingDef.Block);
 
     if (use.Block == reachingDef.Block)
     {
@@ -1360,17 +1241,11 @@ UseDefLocation IncrementalSsaBuilder::FindOrCreateReachingDef(const UseDefLocati
 
         if (BitVecOps::IsMember(&m_poTraits, m_iteratedDominanceFrontiers, dom->bbPostorderNum))
         {
-            Statement* phiDef = GetPhiNode(dom, m_lclNum);
+            SsaPhi* phiDef = GetPhiNode(dom, m_lclNum);
             if (phiDef == nullptr)
             {
                 phiDef = SsaBuilder::InsertPhi(m_compiler, dom, m_lclNum);
-
-                LclVarDsc* dsc    = m_compiler->lvaGetDesc(m_lclNum);
-                unsigned   ssaNum = dsc->lvPerSsaData.AllocSsaNum(m_compiler->getAllocator(CMK_SSA), dom,
-                                                                  phiDef->GetRootNode()->AsLclVarCommon());
-                phiDef->GetRootNode()->AsLclVar()->SetSsaNum(ssaNum);
-
-                GenTreePhi* phi = phiDef->GetRootNode()->AsLclVar()->Data()->AsPhi();
+                NamePhi(m_compiler, phiDef);
 
                 // The local is always live into blocks with phi defs.
                 bool marked = m_compiler->AddInsertedSsaLiveIn(dom, m_lclNum);
@@ -1387,21 +1262,18 @@ UseDefLocation IncrementalSsaBuilder::FindOrCreateReachingDef(const UseDefLocati
 
                     UseDefLocation phiArgUse         = UseDefLocation(pred, nullptr, nullptr);
                     UseDefLocation phiArgReachingDef = FindOrCreateReachingDef(phiArgUse);
-                    SsaBuilder::AddNewPhiArg(m_compiler, dom, phiDef, phi, m_lclNum,
-                                             phiArgReachingDef.Tree->GetSsaNum(), pred);
+                    SsaBuilder::AddNewPhiArg(m_compiler, phiDef, phiArgReachingDef.GetSsaNum(), pred);
 
                     // The phi arg is modelled at the end of the pred block;
                     // mark liveness for it.
                     m_liveInBuilder.MarkLiveInBackwards(m_lclNum, phiArgUse, phiArgReachingDef);
                 }
 
-                m_compiler->fgValueNumberPhiDef(phiDef->GetRootNode()->AsLclVar(), dom);
-
-                JITDUMP("  New phi def:\n");
-                DISPSTMT(phiDef);
+                m_compiler->fgValueNumberPhiDef(phiDef);
+                JITDUMP("  New phi def V%02u d:%u\n", m_lclNum, phiDef->SsaNum);
             }
 
-            return UseDefLocation(dom, phiDef, phiDef->GetRootNode()->AsLclVar());
+            return UseDefLocation(phiDef);
         }
     }
 
@@ -1674,11 +1546,11 @@ void IncrementalSsaBuilder::InsertUse(const UseDefLocation& use)
         }
     }
 
-    JITDUMP("  Reaching def is [%06u] d:%d\n", Compiler::dspTreeID(reachingDef.Tree), reachingDef.Tree->GetSsaNum());
+    JITDUMP("  Reaching def is V%02u d:%u\n", m_lclNum, reachingDef.GetSsaNum());
 
-    use.Tree->SetSsaNum(reachingDef.Tree->GetSsaNum());
+    use.Tree->SetSsaNum(reachingDef.GetSsaNum());
     m_liveInBuilder.MarkLiveInBackwards(m_lclNum, use, reachingDef);
 
     LclVarDsc* dsc = m_compiler->lvaGetDesc(m_lclNum);
-    dsc->GetPerSsaData(reachingDef.Tree->GetSsaNum())->AddUse(use.Block);
+    dsc->GetPerSsaData(reachingDef.GetSsaNum())->AddUse(use.Block);
 }
