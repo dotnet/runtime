@@ -4790,17 +4790,27 @@ def summarize_json_summaries(coreclr_args):
         base_jit_options = []
         diff_jit_options = []
         summarizable_tp_diffs = []
+        empty_summaries = []
 
         for json_file in coreclr_args.summaries:
             with open(json_file, "r") as fh:
-                (base_jit_build_string_decoded, diff_jit_build_string_decoded, base_jit_options, diff_jit_options, tp_diffs) = json.load(fh)
+                data = json.load(fh)
+                # superpmi_diffs.py uploads this placeholder when a partition produced no results.
+                if data == "<empty>":
+                    empty_summaries.append(os.path.basename(json_file))
+                    continue
+                (base_jit_build_string_decoded, diff_jit_build_string_decoded, base_jit_options, diff_jit_options, tp_diffs) = data
                 summarizable_tp_diffs.extend(tp_diffs)
 
         # Sort by collection name
         summarizable_tp_diffs.sort(key=lambda t: t[0])
 
         with open(overall_md_summary_file, "w", encoding="utf-8") as write_fh:
-            write_tpdiff_markdown_summary(write_fh, base_jit_build_string_decoded, diff_jit_build_string_decoded, base_jit_options, diff_jit_options, summarizable_tp_diffs)
+            for name in empty_summaries:
+                logging.warning("No throughput results in %s", name)
+                write_fh.write(f"**Warning** No throughput results in `{name}`.\n\n")
+            if summarizable_tp_diffs:
+                write_tpdiff_markdown_summary(write_fh, base_jit_build_string_decoded, diff_jit_build_string_decoded, base_jit_options, diff_jit_options, summarizable_tp_diffs)
             logging.info("  Summary Markdown file: %s", overall_md_summary_file)
 
 def get_mch_files_for_replay(local_mch_paths, filters):
