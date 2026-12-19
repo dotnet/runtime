@@ -8577,6 +8577,9 @@ public:
                                            bool              domIsSameRelop,
                                            ValueNum          domCmpExcVN,
                                            ValueNum          treeExcVN);
+    GenTreePhi*           optGetBlockParameter(BasicBlock* block, ValueNum vn);
+    ValueNum              optEvaluateRelopOnEdge(
+                     FlowEdge* edge, var_types type, const VNFuncApp& cmp, GenTreePhi* const parameters[2], ValueNumKind kind);
     bool                  optJumpThreadPhi(BasicBlock* const block, GenTree* tree, ValueNum treeNormVN);
     JumpThreadCheckResult optJumpThreadCheck(BasicBlock* const block, BasicBlock* const domBlock);
     bool optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, GenTreeLclVar* phiDef, JumpThreadInfo& jti);

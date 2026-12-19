@@ -25,18 +25,60 @@ public class MemorySsaTests
                 return 103;
         }
 
-        if (ForwardToRead(true, 1) != 22 || ForwardToRead(false, 0) != 33 || ForwardToRead(false, 1) != -1)
+        if (ForwardToMerge(true, true, 1, 3, 2) != 21 || ForwardToMerge(false, true, 1, 2, 2) != 32 ||
+            ForwardToMerge(false, false, 0, 1, 2) != 33 || ForwardToMerge(false, false, 1, 3, 2) != -1)
             return 104;
+
+        if (ForwardToRead(true, 1) != 22 || ForwardToRead(false, 0) != 33 || ForwardToRead(false, 1) != -1)
+            return 105;
 
         if (ForwardToReturn(true, 1) != -1 || _intStatic != 22 ||
             ForwardToReturn(false, 0) != -1 || _intStatic != 33 || ForwardToReturn(false, 1) != 33)
-            return 105;
+            return 106;
 
         return 100;
     }
 
-    // The shortcut for known reaches a static load. The load must see
-    // the correct value from either incoming path.
+    // The direct path gives Target a memory merge before jump threading.
+    // The shortcut for known must carry the store of 22 into that merge.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ForwardToMerge(bool direct, bool known, int value, int x, int limit)
+    {
+        if (direct)
+        {
+            _intStatic = 11;
+            goto Target;
+        }
+
+        _intStatic = 22;
+        int flag = 0;
+        if (!known)
+        {
+            _intStatic = 33;
+            flag = value;
+        }
+
+        if (flag != 0)
+            return -1;
+
+    Target:
+        if (x < limit)
+            return _intStatic;
+
+        // Removing the redundant second test leaves selected with one input.
+        // Folding the unsigned comparison must preserve the store at the join.
+        int selected = x;
+        if (x < limit)
+            selected = -1;
+
+        _intStatic += 10;
+        if ((uint)x > (uint)selected)
+            return -2;
+
+        return _intStatic;
+    }
+
+    // Without the direct path the load needs a new memory merge.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int ForwardToRead(bool known, int value)
     {
