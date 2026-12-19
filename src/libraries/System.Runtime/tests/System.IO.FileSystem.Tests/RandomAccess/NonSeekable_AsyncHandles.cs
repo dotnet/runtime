@@ -240,6 +240,8 @@ namespace System.IO.Tests
         [InlineData(FileAccess.Write, true)]
         public async Task CanceledOperationDoesNotRetainBuffer(FileAccess access, bool multipleBuffers)
         {
+            const int TimeoutMilliseconds = 3_000;
+
             SafeFileHandle.CreateAnonymousPipe(out SafeFileHandle readHandle, out SafeFileHandle writeHandle,
                 asyncRead: true, asyncWrite: true);
 
@@ -251,11 +253,23 @@ namespace System.IO.Tests
                     access == FileAccess.Read ? readHandle : writeHandle, access, multipleBuffers, cancellation.Token);
                 Assert.False(operation.IsCompleted);
                 cancellation.Cancel();
-                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => operation.WaitAsync(TimeSpan.FromSeconds(3)));
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => operation.WaitAsync(TimeSpan.FromMilliseconds(TimeoutMilliseconds)));
 
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-                GC.Collect();
+                // An async I/O wrapper can publish cancellation before its state machine releases the buffer.
+                long deadline = Environment.TickCount64 + TimeoutMilliseconds;
+                while (true)
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                    if (!buffer.IsAlive || Environment.TickCount64 >= deadline)
+                    {
+                        break;
+                    }
+
+                    await Task.Delay(50);
+                }
+
                 Assert.False(buffer.IsAlive);
                 GC.KeepAlive(readHandle);
                 GC.KeepAlive(writeHandle);
