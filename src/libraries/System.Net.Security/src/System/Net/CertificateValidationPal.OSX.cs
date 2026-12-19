@@ -55,7 +55,12 @@ namespace System.Net
 
             try
             {
-                long chainSize = Interop.AppleCrypto.X509ChainGetChainSize(chainHandle);
+                long chainSize;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    chainSize = Interop.AppleCrypto.X509ChainGetChainSize(chainHandle);
+                }
 
                 if (retrieveChainCertificates && chainSize > 1)
                 {
@@ -69,8 +74,12 @@ namespace System.Net
                     // Any any additional intermediate CAs to ExtraStore.
                     for (int i = 1; i < chainSize; i++)
                     {
-                        IntPtr certHandle = Interop.AppleCrypto.X509ChainGetCertificateAtIndex(chainHandle, i);
-                        chain.ChainPolicy.ExtraStore.Add(new X509Certificate2(certHandle));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            IntPtr certHandle = Interop.AppleCrypto.X509ChainGetCertificateAtIndex(chainHandle, i);
+                            chain.ChainPolicy.ExtraStore.Add(new X509Certificate2(certHandle));
+                        }
                     }
                 }
 
@@ -78,8 +87,12 @@ namespace System.Net
                 // to match what the Windows and Unix PALs do.
                 if (chainSize > 0)
                 {
-                    IntPtr certHandle = Interop.AppleCrypto.X509ChainGetCertificateAtIndex(chainHandle, 0);
-                    result = new X509Certificate2(certHandle);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        IntPtr certHandle = Interop.AppleCrypto.X509ChainGetCertificateAtIndex(chainHandle, 0);
+                        result = new X509Certificate2(certHandle);
+                    }
                 }
             }
             finally
