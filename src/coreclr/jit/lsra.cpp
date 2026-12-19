@@ -11327,7 +11327,6 @@ void LinearScan::dumpLsraAllocationEvent(LsraDumpEvent event,
         case LSRA_EVENT_SPILL_EXTENDED_LIFETIME:
         case LSRA_EVENT_END_BB:
         case LSRA_EVENT_FREE_REGS:
-        case LSRA_EVENT_INCREMENT_RANGE_END:
         case LSRA_EVENT_LAST_USE:
         case LSRA_EVENT_LAST_USE_DELAYED:
             break;
@@ -12937,22 +12936,9 @@ void LinearScan::RegisterSelection::try_BEST_FIT()
         SingleTypeRegSet bestFitCandidateBit    = genSingleTypeRegMask(bestFitCandidateRegNum);
         bestFitCandidates ^= bestFitCandidateBit;
 
-        // Find the next RefPosition of the register.
-        LsraLocation nextIntervalLocation = linearScan->getNextIntervalRef(bestFitCandidateRegNum, regType);
-        LsraLocation nextPhysRefLocation  = linearScan->getNextFixedRef(bestFitCandidateRegNum, regType);
-        nextPhysRefLocation               = Min(nextPhysRefLocation, nextIntervalLocation);
-        // If the nextPhysRefLocation is a fixedRef for the rangeEndRefPosition, increment it so that
-        // we don't think it isn't covering the live range.
-        // This doesn't handle the case where earlier RefPositions for this Interval are also
-        // FixedRefs of this regNum, but at least those are only interesting in the case where those
-        // are "local last uses" of the Interval - otherwise the liveRange would interfere with the reg.
-        // TODO: This duplicates code in an earlier loop, and is basically here to duplicate previous
-        // behavior; see if we can avoid this.
-        if (nextPhysRefLocation == rangeEndLocation && rangeEndRefPosition->isFixedRefOfReg(bestFitCandidateRegNum))
-        {
-            INDEBUG(linearScan->dumpLsraAllocationEvent(LSRA_EVENT_INCREMENT_RANGE_END, currentInterval));
-            nextPhysRefLocation++;
-        }
+        // TODO-CQ: Can we reuse the earlier coverage results here? The fixed-use adjustment also affects
+        // ties, and JitLsraOrdering can run BEST_FIT before COVERS_FULL.
+        LsraLocation nextPhysRefLocation = getRegisterCoverageEnd(bestFitCandidateRegNum);
 
         if (nextPhysRefLocation == bestFitLocation)
         {

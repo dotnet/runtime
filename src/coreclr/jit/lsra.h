@@ -1537,7 +1537,6 @@ private:
         LSRA_EVENT_KILL_REGS,
 
         // Characteristics of the current RefPosition
-        LSRA_EVENT_INCREMENT_RANGE_END, // ???
         LSRA_EVENT_LAST_USE,
         LSRA_EVENT_LAST_USE_DELAYED,
         LSRA_EVENT_NEEDS_NEW_REG,
