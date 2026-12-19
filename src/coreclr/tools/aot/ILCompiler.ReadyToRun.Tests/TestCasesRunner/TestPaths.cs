@@ -43,6 +43,8 @@ internal static class TestPaths
 
     public static bool IsIosArm64Target => TargetOS is "ios" && TargetArchitecture is "arm64";
 
+    public static bool IsAppleArm64Target => TargetArchitecture is "arm64" && TargetOS is "osx" or "ios";
+
     public static bool IsWindowsHost => OperatingSystem.IsWindows();
 
     /// <summary>
