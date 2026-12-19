@@ -37,7 +37,11 @@ namespace System.Drawing
 
             try
             {
-                installedVersion = new Version(GetLibgdiplusVersion());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    installedVersion = new Version(GetLibgdiplusVersion());
+                }
             }
             catch (DllNotFoundException)
             {
@@ -129,27 +133,34 @@ namespace System.Drawing
         private const int MONITOR_DEFAULTTOPRIMARY = 1;
 
         [DllImport("libgdiplus", ExactSpelling = true)]
-        internal static extern string GetLibgdiplusVersion();
+        internal static extern unsafe string GetLibgdiplusVersion();
 
         [DllImport("user32.dll", SetLastError = true)]
-        private static extern IntPtr MonitorFromWindow(IntPtr hWnd, int dwFlags);
+        private static extern unsafe IntPtr MonitorFromWindow(IntPtr hWnd, int dwFlags);
 
         [DllImport("user32.dll", SetLastError = true)]
-        private static extern int GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO monitorInfo);
+        private static extern unsafe int GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO monitorInfo);
 
         [DllImport("user32.dll", SetLastError = true)]
-        public static extern IntPtr GetForegroundWindow();
+        public static extern unsafe IntPtr GetForegroundWindow();
 
         [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
-        public static extern int GetGuiResources(IntPtr hProcess, uint flags);
+        public static extern unsafe int GetGuiResources(IntPtr hProcess, uint flags);
 
         [DllImport("user32.dll", SetLastError = true)]
-        public static extern IntPtr GetDC(IntPtr hWnd);
+        public static extern unsafe IntPtr GetDC(IntPtr hWnd);
 
         [DllImport("user32.dll", SetLastError = true)]
-        public static extern IntPtr GetWindowDC(IntPtr hWnd);
+        public static extern unsafe IntPtr GetWindowDC(IntPtr hWnd);
 
-        public static Rectangle GetWindowDCRect(IntPtr hdc) => GetHWndRect(WindowFromDC(hdc));
+        public static Rectangle GetWindowDCRect(IntPtr hdc)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetHWndRect(WindowFromDC(hdc));
+            }
+        }
 
         public static Rectangle GetHWndRect(IntPtr hWnd)
         {
@@ -159,29 +170,43 @@ namespace System.Drawing
             }
 
             var rect = new RECT();
-            GetClientRect(hWnd, ref rect);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetClientRect(hWnd, ref rect);
+            }
 
             return GetRectangle(rect);
         }
 
         private static Rectangle GetMonitorRectForWindow(IntPtr hWnd)
         {
-            IntPtr hMonitor = MonitorFromWindow(hWnd, MONITOR_DEFAULTTOPRIMARY);
+            IntPtr hMonitor;
+            // SAFETY: To be audited
+            unsafe
+            {
+                hMonitor = MonitorFromWindow(hWnd, MONITOR_DEFAULTTOPRIMARY);
+            }
             Assert.NotEqual(IntPtr.Zero, hMonitor);
 
             var info = new MONITORINFO();
             info.cbSize = Marshal.SizeOf(info);
-            int result = GetMonitorInfo(hMonitor, ref info);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = GetMonitorInfo(hMonitor, ref info);
+            }
             Assert.NotEqual(0, result);
 
             return GetRectangle(info.rcMonitor);
         }
 
         [DllImport("user32.dll", SetLastError = true)]
-        private static extern int GetClientRect(IntPtr hWnd, ref RECT lpRect);
+        private static extern unsafe int GetClientRect(IntPtr hWnd, ref RECT lpRect);
 
         [DllImport("user32.dll", SetLastError = true)]
-        private static extern IntPtr WindowFromDC(IntPtr hdc);
+        private static extern unsafe IntPtr WindowFromDC(IntPtr hdc);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct MONITORINFO
