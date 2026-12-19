@@ -51,6 +51,11 @@ namespace System.Collections.Generic
         /// </summary>
         private const int Log2Arity = 2;
 
+        /// <summary>
+        /// The minimum batch-to-queue size ratio for rebuilding a non-empty heap.
+        /// </summary>
+        private const int MinBatchToQueueRatioForHeapify = 32;
+
 #if DEBUG
         static PriorityQueue()
         {
@@ -439,10 +444,10 @@ namespace System.Collections.Generic
                     Heapify();
                 }
             }
-            else if (collection is not null && count > 0 && count >= _size)
+            else if (collection is not null && count > 0 && (long)count >= (long)_size * MinBatchToQueueRatioForHeapify)
             {
-                // For a sufficiently large batch, appending and heapifying is O(n + m),
-                // whereas enqueuing each item individually is O(m log(n + m)).
+                // Heapify revisits the existing nodes, so require a substantially larger
+                // batch before paying the cost of rebuilding the entire heap.
                 int oldSize = _size;
 
                 collection.CopyTo(_nodes, oldSize);
@@ -450,6 +455,14 @@ namespace System.Collections.Generic
                 _size = checked(oldSize + count);
                 _version++;
                 Heapify();
+            }
+            else if (items is (TElement Element, TPriority Priority)[] array)
+            {
+                // Avoid interface-based enumeration for array inputs.
+                for (int i = 0; i < array.Length; i++)
+                {
+                    Enqueue(array[i].Element, array[i].Priority);
+                }
             }
             else
             {
@@ -512,47 +525,42 @@ namespace System.Collections.Generic
                 _size = i;
                 _version++;
             }
-            else if (collection is not null && count > 0 && count >= _size)
+            else if (collection is not null && count > 0 && (long)count >= (long)_size * MinBatchToQueueRatioForHeapify)
             {
-                // For a sufficiently large batch, appending and heapifying is O(n + m),
-                // whereas enqueuing each item individually is O(m log(n + m)).
+                // Heapify revisits the existing nodes, so require a substantially larger
+                // batch before paying the cost of rebuilding the entire heap.
                 int oldSize = _size;
                 (TElement Element, TPriority Priority)[] nodes = _nodes;
                 int i = oldSize;
 
-                try
+                if (elements is TElement[] array)
                 {
-                    if (elements is TElement[] array)
+                    // Avoid the interface enumerator for the common array input case.
+                    int end = oldSize + count;
+                    for (; i < end; i++)
                     {
-                        // Avoid the interface enumerator for the common array input case.
-                        int end = oldSize + count;
-                        for (; i < end; i++)
-                        {
-                            nodes[i] = (array[i - oldSize], priority);
-                        }
-                    }
-                    else
-                    {
-                        foreach (TElement element in collection)
-                        {
-                            nodes[i++] = (element, priority);
-                        }
+                        nodes[i] = (array[i - oldSize], priority);
                     }
                 }
-                catch
+                else
                 {
-                    // Clear any partially copied references because the queue size is unchanged.
-                    if (RuntimeHelpers.IsReferenceOrContainsReferences<(TElement, TPriority)>())
+                    foreach (TElement element in collection)
                     {
-                        Array.Clear(nodes, oldSize, i - oldSize);
+                        nodes[i++] = (element, priority);
                     }
-
-                    throw;
                 }
 
                 _size = i;
                 _version++;
                 Heapify();
+            }
+            else if (elements is TElement[] array)
+            {
+                // Avoid interface-based enumeration for array inputs.
+                for (int i = 0; i < array.Length; i++)
+                {
+                    Enqueue(array[i], priority);
+                }
             }
             else
             {
