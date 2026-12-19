@@ -168,6 +168,32 @@ namespace System.Collections.Tests
         }
 
         [Fact]
+        public void PriorityQueue_Generic_EnqueueRange_ArrayBatchSiftsNewNodesUp()
+        {
+            PriorityQueue<int, int> queue = new();
+
+            for (int i = 199; i >= 100; i--)
+            {
+                queue.Enqueue(i, i);
+            }
+
+            (int Element, int Priority)[] batch = Enumerable.Range(0, 100)
+                .Reverse()
+                .Select(i => (i, i))
+                .ToArray();
+
+            queue.EnqueueRange(batch);
+
+            Assert.Equal(200, queue.Count);
+            for (int expected = 0; expected < 200; expected++)
+            {
+                Assert.Equal(expected, queue.Dequeue());
+            }
+
+            Assert.Empty(queue.UnorderedItems);
+        }
+
+        [Fact]
         public void PriorityQueue_Generic_EnqueueRange_LargeBatchIntoNonEmptyQueue()
         {
             PriorityQueue<int, int> queue = new();

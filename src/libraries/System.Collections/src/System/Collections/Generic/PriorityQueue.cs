@@ -444,24 +444,38 @@ namespace System.Collections.Generic
                     Heapify();
                 }
             }
-            else if (collection is not null && count > 0 && (long)count >= (long)_size * MinBatchToQueueRatioForHeapify)
+            else if (collection is not null && count > 0)
             {
-                // Heapify revisits the existing nodes, so require a substantially larger
-                // batch before paying the cost of rebuilding the entire heap.
+                // Append the batch once, then restore the heap only along the new nodes' ancestor paths.
+                // This avoids revisiting the pre-existing heap for ordinary batch sizes.
                 int oldSize = _size;
+                int newSize = checked(oldSize + count);
+                (TElement Element, TPriority Priority)[] nodes = _nodes;
 
-                collection.CopyTo(_nodes, oldSize);
-
-                _size = checked(oldSize + count);
-                _version++;
-                Heapify();
-            }
-            else if (items is (TElement Element, TPriority Priority)[] array)
-            {
-                // Avoid interface-based enumeration for array inputs.
-                for (int i = 0; i < array.Length; i++)
+                if (items is (TElement Element, TPriority Priority)[] array)
                 {
-                    Enqueue(array[i].Element, array[i].Priority);
+                    Array.Copy(array, 0, nodes, oldSize, count);
+                }
+                else
+                {
+                    collection.CopyTo(nodes, oldSize);
+                }
+
+                _size = newSize;
+                _version++;
+
+                if ((long)count >= (long)oldSize * MinBatchToQueueRatioForHeapify)
+                {
+                    // For overwhelmingly large batches, rebuilding is cheaper than sifting each new node up.
+                    Heapify();
+                }
+                else if (_comparer == null)
+                {
+                    MoveUpRangeDefaultComparer(nodes, oldSize, newSize);
+                }
+                else
+                {
+                    MoveUpRangeCustomComparer(nodes, oldSize, newSize);
                 }
             }
             else
@@ -556,10 +570,30 @@ namespace System.Collections.Generic
             }
             else if (elements is TElement[] array)
             {
-                // Avoid interface-based enumeration for array inputs.
-                for (int i = 0; i < array.Length; i++)
+                // Append the array once, then sift only the newly added nodes.
+                int oldSize = _size;
+                int newSize = checked(oldSize + array.Length);
+                (TElement Element, TPriority Priority)[] nodes = _nodes;
+
+                for (int i = oldSize, j = 0; i < newSize; i++, j++)
                 {
-                    Enqueue(array[i], priority);
+                    nodes[i] = (array[j], priority);
+                }
+
+                _size = newSize;
+                _version++;
+
+                if ((long)array.Length >= (long)oldSize * MinBatchToQueueRatioForHeapify)
+                {
+                    Heapify();
+                }
+                else if (_comparer == null)
+                {
+                    MoveUpRangeDefaultComparer(nodes, oldSize, newSize);
+                }
+                else
+                {
+                    MoveUpRangeCustomComparer(nodes, oldSize, newSize);
                 }
             }
             else
@@ -845,6 +879,74 @@ namespace System.Collections.Generic
             }
 
             nodes[nodeIndex] = node;
+        }
+
+        /// <summary>
+        /// Moves a range of appended nodes up to restore heap order.
+        /// </summary>
+        private void MoveUpRangeDefaultComparer((TElement Element, TPriority Priority)[] nodes, int startIndex, int endIndex)
+        {
+            Debug.Assert(_comparer is null);
+            Debug.Assert(0 <= startIndex && startIndex <= endIndex && endIndex <= _size);
+
+            for (int index = startIndex; index < endIndex; index++)
+            {
+                (TElement Element, TPriority Priority) node = nodes[index];
+                int nodeIndex = index;
+
+                while (nodeIndex > 0)
+                {
+                    int parentIndex = GetParentIndex(nodeIndex);
+                    (TElement Element, TPriority Priority) parent = nodes[parentIndex];
+
+                    if (Comparer<TPriority>.Default.Compare(node.Priority, parent.Priority) < 0)
+                    {
+                        nodes[nodeIndex] = parent;
+                        nodeIndex = parentIndex;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+
+                nodes[nodeIndex] = node;
+            }
+        }
+
+        /// <summary>
+        /// Moves a range of appended nodes up to restore heap order.
+        /// </summary>
+        private void MoveUpRangeCustomComparer((TElement Element, TPriority Priority)[] nodes, int startIndex, int endIndex)
+        {
+            Debug.Assert(_comparer is not null);
+            Debug.Assert(0 <= startIndex && startIndex <= endIndex && endIndex <= _size);
+
+            IComparer<TPriority> comparer = _comparer;
+
+            for (int index = startIndex; index < endIndex; index++)
+            {
+                (TElement Element, TPriority Priority) node = nodes[index];
+                int nodeIndex = index;
+
+                while (nodeIndex > 0)
+                {
+                    int parentIndex = GetParentIndex(nodeIndex);
+                    (TElement Element, TPriority Priority) parent = nodes[parentIndex];
+
+                    if (comparer.Compare(node.Priority, parent.Priority) < 0)
+                    {
+                        nodes[nodeIndex] = parent;
+                        nodeIndex = parentIndex;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+
+                nodes[nodeIndex] = node;
+            }
         }
 
         /// <summary>
