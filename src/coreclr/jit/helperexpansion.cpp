@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #include "jitpch.h"
+#include "ssabuilder.h"
 #include <minipal/utf8.h>
 #ifdef _MSC_VER
 #pragma hdrstop
@@ -42,9 +43,9 @@ static void InheritFlags(BasicBlock* dst, const BasicBlock* flagSrc)
 //    bottomBlock - [out] Bottom block after the split
 //
 // Return Value:
-//    Number of the local that replaces the tree
+//    The local read that replaces the tree
 //
-static unsigned SplitAtTreeAndReplaceItWithLocal(
+static GenTreeLclVar* SplitAtTreeAndReplaceItWithLocal(
     Compiler* comp, BasicBlock* block, Statement* stmt, GenTree* tree, BasicBlock** topBlock, BasicBlock** bottomBlock)
 {
     BasicBlock* prevBb       = block;
@@ -67,14 +68,15 @@ static unsigned SplitAtTreeAndReplaceItWithLocal(
     comp->lvaTable[tmpNum].lvType = tree->TypeGet();
 
     // Replace the original call with that temp
-    *callUse = comp->gtNewLclvNode(tmpNum, tree->TypeGet());
+    GenTreeLclVar* const use = comp->gtNewLclvNode(tmpNum, tree->TypeGet());
+    *callUse                 = use;
 
     comp->fgMorphStmtBlockOps(block, stmt);
     comp->gtUpdateStmtSideEffects(stmt);
 
     *topBlock    = prevBb;
     *bottomBlock = block;
-    return tmpNum;
+    return use;
 }
 
 //------------------------------------------------------------------------------
@@ -1224,11 +1226,15 @@ bool Compiler::fgExpandThreadLocalAccessForCall(BasicBlock** pBlock, Statement* 
 //------------------------------------------------------------------------------
 // fgExpandHelper: Expand the helper using ExpansionFunction.
 //
+// Arguments:
+//    skipRarelyRunBlocks - skip cold blocks
+//    maintainSsa         - the expander repairs local SSA or clears fgSsaValid
+//
 // Returns:
-//    true if there was any helper that was expanded.
+//    Whether any helper was expanded.
 //
 template <bool (Compiler::*ExpansionFunction)(BasicBlock**, Statement*, GenTreeCall*)>
-PhaseStatus Compiler::fgExpandHelper(bool skipRarelyRunBlocks)
+PhaseStatus Compiler::fgExpandHelper(bool skipRarelyRunBlocks, bool maintainSsa)
 {
     PhaseStatus result = PhaseStatus::MODIFIED_NOTHING;
     for (BasicBlock* block = fgFirstBB; block != nullptr; block = block->Next())
@@ -1253,7 +1259,12 @@ PhaseStatus Compiler::fgExpandHelper(bool skipRarelyRunBlocks)
 
     if (result == PhaseStatus::MODIFIED_EVERYTHING)
     {
+        bool const repaired = maintainSsa && fgSsaValid;
         fgInvalidateDfsTree();
+        if (repaired)
+        {
+            fgRefreshSsaFlow();
+        }
     }
 
     return result;
@@ -1625,7 +1636,7 @@ PhaseStatus Compiler::fgVNBasedIntrinsicExpansion()
         JITDUMP("Optimized for size - bail out.\n")
         return result;
     }
-    return fgExpandHelper<&Compiler::fgVNBasedIntrinsicExpansionForCall>(true);
+    return fgExpandHelper<&Compiler::fgVNBasedIntrinsicExpansionForCall>(true, /* maintainSsa */ true);
 }
 
 //------------------------------------------------------------------------------
@@ -1667,7 +1678,7 @@ bool Compiler::fgVNBasedIntrinsicExpansionForCall(BasicBlock** pBlock, Statement
 //
 //    becomes:
 //
-//      bytesWritten = 0; // default value
+//      bytesWritten = -1; // buffer too small
 //      if (buffer.Length >= 13)
 //      {
 //          memcpy(buffer, "Hello, world!"u8, 13); // note the u8 suffix
@@ -1740,8 +1751,9 @@ bool Compiler::fgVNBasedIntrinsicExpansionForCall_ReadUtf8(BasicBlock** pBlock, 
 
     DebugInfo debugInfo = stmt->GetDebugInfo();
 
-    BasicBlock*    prevBb;
-    const unsigned resultLclNum = SplitAtTreeAndReplaceItWithLocal(this, block, stmt, call, &prevBb, &block);
+    BasicBlock*          prevBb;
+    GenTreeLclVar* const resultUse    = SplitAtTreeAndReplaceItWithLocal(this, block, stmt, call, &prevBb, &block);
+    unsigned const       resultLclNum = resultUse->GetLclNum();
 
     *pBlock = block;
 
@@ -1753,8 +1765,7 @@ bool Compiler::fgVNBasedIntrinsicExpansionForCall_ReadUtf8(BasicBlock** pBlock, 
     // We don't need this flag anymore.
     call->gtCallMoreFlags &= ~GTF_CALL_M_SPECIAL_INTRINSIC;
 
-    // srcLenU8 is the length of the string literal in chars (UTF16)
-    // but we're going to use the same value as the "bytesWritten" result in the fast path and in the length check.
+    // The UTF-8 byte count is both the required capacity and the successful result.
     GenTree* srcLenU8Node = gtNewIconNode(srcLenU8);
     fgValueNumberTreeConst(srcLenU8Node);
 
@@ -1782,8 +1793,9 @@ bool Compiler::fgVNBasedIntrinsicExpansionForCall_ReadUtf8(BasicBlock** pBlock, 
     lengthCheckBb->SetFlags(BBF_INTERNAL);
 
     // Set bytesWritten -1 by default, if the fast path is not taken we'll return it as the result.
-    GenTree* bytesWrittenDefaultVal = gtNewStoreLclVarNode(resultLclNum, gtNewIconNode(-1));
-    fgInsertStmtAtEnd(lengthCheckBb, fgNewStmtFromTree(bytesWrittenDefaultVal, debugInfo));
+    GenTreeLclVar* const initial     = gtNewStoreLclVarNode(resultLclNum, gtNewIconNode(-1));
+    Statement* const     initialStmt = fgNewStmtFromTree(initial, debugInfo);
+    fgInsertStmtAtEnd(lengthCheckBb, initialStmt);
 
     GenTree* dstLen      = call->gtArgs.GetUserArgByIndex(3)->GetNode();
     GenTree* lengthCheck = gtNewOperNode(GT_LT, TYP_INT, gtCloneExpr(dstLen), srcLenU8Node);
@@ -1845,7 +1857,8 @@ bool Compiler::fgVNBasedIntrinsicExpansionForCall_ReadUtf8(BasicBlock** pBlock, 
     }
 
     // Finally, store the number of bytes written to the resultLcl local
-    Statement* finalStmt = fgNewStmtFromTree(gtNewStoreLclVarNode(resultLclNum, gtCloneExpr(srcLenU8Node)), debugInfo);
+    GenTreeLclVar* const update    = gtNewStoreLclVarNode(resultLclNum, gtCloneExpr(srcLenU8Node));
+    Statement* const     finalStmt = fgNewStmtFromTree(update, debugInfo);
     fgInsertStmtAtEnd(fastpathBb, finalStmt);
     fastpathBb->bbCodeOffs    = block->bbCodeOffsEnd;
     fastpathBb->bbCodeOffsEnd = block->bbCodeOffsEnd;
@@ -1892,10 +1905,21 @@ bool Compiler::fgVNBasedIntrinsicExpansionForCall_ReadUtf8(BasicBlock** pBlock, 
     assert(BasicBlock::sameEHRegion(prevBb, lengthCheckBb));
     assert(BasicBlock::sameEHRegion(prevBb, fastpathBb));
 
-    // Extra step: merge prevBb with lengthCheckBb if possible
+    if (fgSsaValid)
+    {
+        fgValueNumberTreeConst(initial->Data());
+        fgSsaValid = SsaBuilder::RepairConditionalResult(this, prevBb, {lengthCheckBb, initialStmt, initial},
+                                                         {fastpathBb, finalStmt, update}, {block, stmt, resultUse});
+    }
+
+    // Compaction keeps the outgoing edges but moves the default definition.
     if (fgCanCompactBlock(prevBb))
     {
         fgCompactBlock(prevBb);
+        if (fgSsaValid)
+        {
+            lvaGetDesc(initial)->GetPerSsaData(initial->GetSsaNum())->SetBlock(prevBb);
+        }
     }
 
     JITDUMP("ReadUtf8: succesfully expanded!\n")
@@ -2366,7 +2390,7 @@ bool Compiler::fgLateCastExpansionForCall(BasicBlock** pBlock, Statement* stmt, 
 
     BasicBlock*    firstBb;
     BasicBlock*    lastBb;
-    const unsigned tmpNum = SplitAtTreeAndReplaceItWithLocal(this, block, stmt, call, &firstBb, &lastBb);
+    const unsigned tmpNum = SplitAtTreeAndReplaceItWithLocal(this, block, stmt, call, &firstBb, &lastBb)->GetLclNum();
 
     // TODO-InlineCast: we can't set tmp's class because it's assigned to obj before we can make any assumptions
     // we need to slightly reshape the expansion to make it work. Although, it's possible that there is no value

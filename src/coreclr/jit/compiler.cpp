@@ -4777,23 +4777,11 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
                 // Optimize redundant branches
                 //
                 DoPhase(this, PHASE_OPTIMIZE_BRANCHES, &Compiler::optRedundantBranches);
-
-                // Jump threading invalidates SSA and value numbers, so rebuild them.
-                //
-                if (optRboNeedsSsaRebuild)
-                {
-                    DoPhase(this, PHASE_BUILD_SSA, &Compiler::fgSsaBuild);
-                    DoPhase(this, PHASE_VALUE_NUMBER, &Compiler::fgValueNumber);
-                }
             }
             else
             {
                 fgInvalidateDfsTree();
             }
-
-            // Later phases do not maintain SSA.
-            //
-            fgSsaValid = false;
 
             if (doCse)
             {
@@ -4827,12 +4815,8 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
                 DoPhase(this, PHASE_OPTIMIZE_INDUCTION_VARIABLES, &Compiler::optInductionVariables);
             }
 
-            fgInvalidateDfsTree();
-
             if (doVNBasedDeadStoreRemoval)
             {
-                // Note: this invalidates SSA and value numbers on tree nodes.
-                //
                 DoPhase(this, PHASE_VN_BASED_DEAD_STORE_REMOVAL, &Compiler::optVNBasedDeadStoreRemoval);
             }
 
@@ -4849,6 +4833,8 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
                 //
                 DoPhase(this, PHASE_VN_BASED_INTRINSIC_EXPAND, &Compiler::fgVNBasedIntrinsicExpansion);
             }
+
+            fgInvalidateDfsTree();
 
             // Conservatively mark all VNs as stale
             vnStore = nullptr;
@@ -4875,7 +4861,7 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
             // Iterate if requested, resetting annotations first.
             if (opts.optRepeatIteration == opts.optRepeatCount)
             {
-                // If we're done optimizing, just remove the PHIs
+                // Drop the phis after optimization.
                 //
                 fgResetForSsa(/* deepClean */ false);
                 break;

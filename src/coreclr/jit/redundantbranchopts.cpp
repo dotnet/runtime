@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #include "jitpch.h"
+#include "ssabuilder.h"
 
 //------------------------------------------------------------------------
 // optRedundantBranches: try and optimize redundant branches in the method
@@ -103,18 +104,28 @@ PhaseStatus Compiler::optRedundantBranches()
     };
 
     optReachableBitVecTraits = nullptr;
-    optRboNeedsSsaRebuild    = false;
+    optRboJumpThreaded       = false;
     OptRedundantBranchesDomTreeVisitor visitor(this);
     visitor.WalkTree(m_domTree);
 
-    // BBF_STALE_PREDICATE is only meaningful while this phase runs, since it is tied to
-    // the dominator info we started with. Clear it so a later run sees a clean slate.
-    //
+    // Collect changed sources for the incremental liveness walk.
+    ArrayStack<BasicBlock*> changed(getAllocator(CMK_SSA));
     if (visitor.madeChanges)
     {
         for (BasicBlock* const block : Blocks())
         {
             block->RemoveFlags(BBF_STALE_PREDICATE);
+            if (block->HasFlag(BBF_MARKED))
+            {
+                if (optRboJumpThreaded)
+                {
+                    changed.Push(block);
+                }
+                else
+                {
+                    block->RemoveFlags(BBF_MARKED);
+                }
+            }
         }
     }
 
@@ -125,43 +136,42 @@ PhaseStatus Compiler::optRedundantBranches()
     }
 #endif // DEBUG
 
-    // Flow graph annotations remain valid if RBO made no changes.
-    //
-    if (visitor.madeChanges)
+    if (optRboJumpThreaded)
+    {
+        // Recompute reachability and dominance once, even when the local SSA
+        // names survive. Removing dead blocks can drop further incoming edges.
+        fgDfsBlocksAndRemove();
+        m_domTree         = FlowGraphDominatorTree::Build(m_dfsTree);
+        m_loops           = FlowGraphNaturalLoops::Find(m_dfsTree);
+        optLoopsCanonical = false;
+
+        fgSsaValid = true;
+        // A shortcut can leave a memory merge with a single input.
+        // Look only at the first load before any intervening effects.
+        for (BasicBlock* const pred : changed.BottomUpOrder())
+        {
+            if (m_dfsTree->Contains(pred))
+            {
+                for (BasicBlock* const succ : pred->Succs())
+                {
+                    if (succ->HasMemoryEntryDef(GcHeap) && (succ->GetUniquePred(this) == pred))
+                    {
+                        fgRefineEntryLoad(succ, pred);
+                    }
+                }
+            }
+        }
+
+        fgSsaLiveness(&changed);
+#ifdef DEBUG
+        IncrementalSsaBuilder::CheckMemoryInputs(this);
+        fgDebugCheckSsa();
+#endif
+        JITDUMP("RBO updated SSA after jump threading\n");
+    }
+    else if (visitor.madeChanges)
     {
         fgInvalidateDfsTree();
-    }
-
-    // If we jump threaded, SSA and value numbers are stale and will be rebuilt
-    // by the phases that follow. Recompute the flow graph annotations they need.
-    //
-    if (optRboNeedsSsaRebuild)
-    {
-        JITDUMP("Jump threading modified the flow graph; SSA and value numbers must be rebuilt\n");
-
-        fgDfsBlocksAndRemove();
-        m_domTree = FlowGraphDominatorTree::Build(m_dfsTree);
-        m_loops   = FlowGraphNaturalLoops::Find(m_dfsTree);
-
-        // Jump threading can leave loops non-canonical.
-        //
-        optLoopsCanonical = false;
-    }
-
-    // If we jump threaded, SSA and value numbers are stale and will be rebuilt
-    // by the phases that follow. Recompute the flow graph annotations they need.
-    //
-    if (optRboNeedsSsaRebuild)
-    {
-        JITDUMP("Jump threading modified the flow graph; SSA and value numbers must be rebuilt\n");
-
-        fgDfsBlocksAndRemove();
-        m_domTree = FlowGraphDominatorTree::Build(m_dfsTree);
-        m_loops   = FlowGraphNaturalLoops::Find(m_dfsTree);
-
-        // Jump threading can leave loops non-canonical.
-        //
-        optLoopsCanonical = false;
     }
 
     return visitor.madeChanges ? PhaseStatus::MODIFIED_EVERYTHING : PhaseStatus::MODIFIED_NOTHING;
@@ -756,6 +766,18 @@ bool Compiler::optRelopTryInferWithOneEqualOperand(const VNFuncApp&      domApp,
 }
 
 //------------------------------------------------------------------------
+// optFoldRedundantBranch: Fold a branch after replacing its condition.
+//
+void Compiler::optFoldRedundantBranch(BasicBlock* block, Statement* stmt)
+{
+    // The branch can lose both local uses and a successor.
+    block->SetFlags(BBF_MARKED);
+    fgMorphBlockStmt(block, stmt DEBUGARG(__FUNCTION__), /* allowFGChange */ true,
+                     /* invalidateDFSTreeOnFGChange */ false);
+    Metrics.RedundantBranchesEliminated++;
+}
+
+//------------------------------------------------------------------------
 // optRedundantDominatingBranch: see if we can optimize a branch in a
 //    dominating block.
 //
@@ -1178,9 +1200,7 @@ bool Compiler::optRedundantDominatingBranch(BasicBlock* const block, int* pReach
 
         JITDUMP("\nRedundant dominating branch opt in " FMT_BB ":\n", domBlockProbe->bbNum);
 
-        fgMorphBlockStmt(domBlockProbe, domStmt DEBUGARG(__FUNCTION__), /* allowFGChange */ true,
-                         /* invalidateDFSTreeOnFGChange */ false);
-        Metrics.RedundantBranchesEliminated++;
+        optFoldRedundantBranch(domBlockProbe, domStmt);
 
         if (newRelop != GT_NONE)
         {
@@ -1533,9 +1553,7 @@ bool Compiler::optRedundantBranch(BasicBlock* const block)
 
     JITDUMP("\nRedundant branch opt in " FMT_BB ":\n", block->bbNum);
 
-    fgMorphBlockStmt(block, stmt DEBUGARG(__FUNCTION__), /* allowFGChange */ true,
-                     /* invalidateDFSTreeOnFGChange */ false);
-    Metrics.RedundantBranchesEliminated++;
+    optFoldRedundantBranch(block, stmt);
     return true;
 }
 
@@ -1583,16 +1601,14 @@ struct JumpThreadInfo
     // Uses of block-local phi defs found in the block or its successors.
     struct PhiUse
     {
-        PhiUse(BasicBlock* block, unsigned lclNum, unsigned ssaNum)
+        PhiUse(BasicBlock* block, GenTreeLclVarCommon* use)
             : m_block(block)
-            , m_lclNum(lclNum)
-            , m_ssaNum(ssaNum)
+            , m_use(use)
         {
         }
 
-        BasicBlock* m_block;
-        unsigned    m_lclNum;
-        unsigned    m_ssaNum;
+        BasicBlock*          m_block;
+        GenTreeLclVarCommon* m_use;
     };
     ArrayStack<PhiUse> m_phiUses;
     // Total number of predecessors
@@ -1645,7 +1661,7 @@ public:
             GenTreeLclVarCommon* const lclUse = node->AsLclVarCommon();
             if ((lclUse->GetLclNum() == m_lclNum) && (lclUse->GetSsaNum() == m_ssaNum))
             {
-                m_uses->Emplace(m_block, m_lclNum, m_ssaNum);
+                m_uses->Emplace(m_block, lclUse);
             }
         }
 
@@ -1672,20 +1688,25 @@ private:
 //   True if there is a phi arg for each pred in the set, and all of those
 //   phi args have the same SSA number.
 //
-static bool optPhiArgsAgreeForPreds(JumpThreadInfo& jti, SsaPhi* phiDef, BitVec preds)
+static bool optPhiArgsAgreeForPreds(JumpThreadInfo& jti, SsaPhi* phi, BitVec preds)
 {
     bool     foundSsaNum  = false;
     BitVec   coveredPreds = BitVecOps::MakeEmpty(&jti.traits);
     unsigned ssaNum       = SsaConfig::RESERVED_SSA_NUM;
-    for (SsaPhiArg* arg = phiDef->Args; arg != nullptr; arg = arg->Next)
-    {
-        BasicBlock* const predBlock = arg->Pred;
 
+    for (FlowEdge* const edge : jti.m_block->PredEdges())
+    {
+        BasicBlock* const predBlock = edge->getSourceBlock();
         if (!BitVecOps::IsMember(&jti.traits, preds, predBlock->bbPostorderNum))
         {
             continue;
         }
 
+        const SsaPhiArg* const arg = phi->FindArg(predBlock);
+        if (arg == nullptr)
+        {
+            return false;
+        }
         BitVecOps::AddElemD(&jti.traits, coveredPreds, predBlock->bbPostorderNum);
 
         if (!foundSsaNum)
@@ -1763,24 +1784,6 @@ bool Compiler::optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, SsaPhi* phi
 
     int const initialUseCount = jti.m_phiUses.Height();
 
-    // Phi inputs count as uses at the merge, just as they did in the statement list.
-    auto recordPhiUses = [&](BasicBlock* useBlock) {
-        for (SsaPhi* phi : useBlock->bbSsaPhis)
-        {
-            if (phi->LclNum == lclNum)
-            {
-                for (SsaPhiArg* arg = phi->Args; arg != nullptr; arg = arg->Next)
-                {
-                    if (arg->SsaNum == ssaNum)
-                    {
-                        jti.m_phiUses.Emplace(useBlock, lclNum, ssaNum);
-                    }
-                }
-            }
-        }
-    };
-
-    recordPhiUses(block);
     JumpThreadPhiUseVisitor blockVisitor(this, lclNum, ssaNum, block, &jti.m_phiUses);
     for (Statement* const blockStmt : block->Statements())
     {
@@ -1794,7 +1797,6 @@ bool Compiler::optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, SsaPhi* phi
             continue;
         }
 
-        recordPhiUses(successor);
         JumpThreadPhiUseVisitor succVisitor(this, lclNum, ssaNum, successor, &jti.m_phiUses);
         for (Statement* const succStmt : successor->Statements())
         {
@@ -1819,16 +1821,14 @@ bool Compiler::optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, SsaPhi* phi
 //   after threading each of those uses would see a unique reaching SSA def.
 //
 // Notes:
-//   These are the cases where SSA could be updated in place after threading.
-//   SSA and VNs are now rebuilt after the phase instead, so these limits no
-//   longer serve correctness; they keep phi-based threading (and the cost of
-//   the rebuild) restricted to simple cases.
+//   These checks limit phi-based threading to simple cases. Forwarding
+//   SSA arguments is checked separately for the redirected paths.
 //
 bool Compiler::optPhiUsesAllowThreading(JumpThreadInfo& jti)
 {
     BasicBlock* const block = jti.m_block;
 
-    for (SsaPhi* phiDef : block->bbSsaPhis)
+    for (SsaPhi* const phiDef : block->bbSsaPhis)
     {
         unsigned const lclNum = phiDef->LclNum;
         unsigned const ssaNum = phiDef->SsaNum;
@@ -1851,7 +1851,8 @@ bool Compiler::optPhiUsesAllowThreading(JumpThreadInfo& jti)
         auto hasUseIn = [&](BasicBlock* useBlock) {
             for (JumpThreadInfo::PhiUse& phiUse : jti.m_phiUses.BottomUpOrder())
             {
-                if ((phiUse.m_block == useBlock) && (phiUse.m_lclNum == lclNum) && (phiUse.m_ssaNum == ssaNum))
+                if ((phiUse.m_block == useBlock) && (phiUse.m_use->GetLclNum() == lclNum) &&
+                    (phiUse.m_use->GetSsaNum() == ssaNum))
                 {
                     return true;
                 }
@@ -1932,8 +1933,8 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
     // Since flow is going to bypass block, make sure there
     // is nothing in block that can cause a side effect.
     //
-    // PHI stores are not side effects. Bypassing them leaves SSA and VNs
-    // stale, but they are rebuilt after the phase if we thread.
+    // Phis do not execute. Redirected edges supply their
+    // arguments once the predecessors have been classified.
     //
     // For PHI-based RBO we additionally limit threading to cases where
     // PHIs are only used locally, or where all uses are found in the block
@@ -1950,7 +1951,7 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
 
     if (isPhiRBO)
     {
-        for (SsaPhi* phiDef : block->bbSsaPhis)
+        for (SsaPhi* const phiDef : block->bbSsaPhis)
         {
             unsigned const   lclNum = phiDef->LclNum;
             unsigned const   ssaNum = phiDef->SsaNum;
@@ -1982,7 +1983,6 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
     for (Statement* const stmt : block->Statements())
     {
         GenTree* const tree = stmt->GetRootNode();
-        //
         // We can ignore exception side effects in the jump tree.
         //
         // For dominator-based threading, the caller has verified they are covered by
@@ -2230,6 +2230,61 @@ bool Compiler::optJumpThreadDom(
 }
 
 //------------------------------------------------------------------------
+// optGetSsaPhi: Resolve a phi VN to a phi in this block.
+// A copy can have a phi VN defined in a different block.
+//
+SsaPhi* Compiler::optGetSsaPhi(BasicBlock* block, ValueNum vn)
+{
+    VNPhiDef phiDef;
+    if (!vnStore->GetPhiDef(vn, &phiDef))
+    {
+        return nullptr;
+    }
+
+    LclSsaVarDsc* const def = lvaGetDesc(phiDef.LclNum)->GetPerSsaData(phiDef.SsaDef);
+    SsaPhi* const       phi = def->GetPhi();
+    if ((def->GetBlock() != block) || (phi == nullptr) || phi->HasSplitUses)
+    {
+        return nullptr;
+    }
+    assert((phi->Block == block) && (phi->LclNum == phiDef.LclNum) && (phi->SsaNum == phiDef.SsaDef));
+    return phi;
+}
+
+//------------------------------------------------------------------------
+// optEvaluateRelopOnEdge: Evaluate a binary predicate with the incoming
+// values of its phis. Leave all tree and definition VNs intact.
+// Return NoVN if the edge supplies no usable inputs.
+//
+ValueNum Compiler::optEvaluateRelopOnEdge(
+    FlowEdge* edge, var_types type, const VNFuncApp& cmp, SsaPhi* const phis[2], ValueNumKind kind)
+{
+    assert(cmp.GetArity() == 2);
+    ValueNum args[]  = {cmp.GetArg(0), cmp.GetArg(1)};
+    bool     updated = false;
+    for (unsigned i = 0; i < 2; i++)
+    {
+        SsaPhi* const phi = phis[i];
+        if (phi == nullptr)
+        {
+            continue;
+        }
+
+        const SsaPhiArg* const input = phi->FindArg(edge->getSourceBlock());
+        if ((input == nullptr) || (input->VNs.Get(kind) == ValueNumStore::NoVN))
+        {
+            continue;
+        }
+
+        JITDUMP("... " FMT_BB " supplies V%02u.%u\n", edge->getSourceBlock()->bbNum, phi->LclNum, input->SsaNum);
+        args[i] = vnStore->VNNormalValue(input->VNs.Get(kind));
+        updated = true;
+    }
+
+    return updated ? vnStore->VNForFunc(type, cmp.GetFunc(), args[0], args[1]) : ValueNumStore::NoVN;
+}
+
+//------------------------------------------------------------------------
 // optJumpThreadPhi: attempt jump threading by disambiguating through phis.
 //
 // Arguments:
@@ -2269,63 +2324,10 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
         return false;
     }
 
-    // Find occurrences of phi def VNs in the relop VN.
-    // We currently just do one level of func destructuring.
-    //
-    unsigned funcArgToPhiLocalMap[]   = {BAD_VAR_NUM, BAD_VAR_NUM};
-    SsaPhi*  funcArgToPhiDefNodeMap[] = {nullptr, nullptr};
-    bool     foundPhiDef              = false;
-
-    for (int i = 0; i < 2; i++)
+    SsaPhi* const phis[] = {optGetSsaPhi(block, treeNormVNFuncApp.GetArg(0)),
+                            optGetSsaPhi(block, treeNormVNFuncApp.GetArg(1))};
+    if ((phis[0] == nullptr) && (phis[1] == nullptr))
     {
-        const ValueNum phiDefVN = treeNormVNFuncApp.GetArg(i);
-        VNPhiDef       phiDef;
-        if (!vnStore->GetPhiDef(phiDefVN, &phiDef))
-        {
-            // This input is not a phi def. If it's a func app it might depend on
-            // transitively on a phi def; consider a general search utility.
-            //
-            continue;
-        }
-
-        // The PhiDef args tell us which local and which SSA def of that local.
-        //
-        const unsigned lclNum    = phiDef.LclNum;
-        const unsigned ssaDefNum = phiDef.SsaDef;
-        JITDUMP("... JT-PHI [interestingVN] in " FMT_BB " relop %s operand VN is PhiDef for V%02u.%u\n", block->bbNum,
-                i == 0 ? "first" : "second", lclNum, ssaDefNum);
-        if (!foundPhiDef)
-        {
-            DISPTREE(tree);
-        }
-
-        // Find the PHI for lclNum local in the current block.
-        //
-        for (SsaPhi* phiDefNode : block->bbSsaPhis)
-        {
-            if (phiDefNode->LclNum == lclNum)
-            {
-                if (phiDefNode->SsaNum == ssaDefNum)
-                {
-                    funcArgToPhiLocalMap[i]   = lclNum;
-                    funcArgToPhiDefNodeMap[i] = phiDefNode;
-                    foundPhiDef               = true;
-                    JITDUMP("Found local PHI for V%02u.%u\n", lclNum, ssaDefNum);
-                }
-                else
-                {
-                    // Relop input is phi def from some other block.
-                    //
-                    break;
-                }
-            }
-        }
-    }
-
-    if (!foundPhiDef)
-    {
-        // No usable PhiDef VNs in the relop's VN.
-        //
         JITDUMP("No usable PhiDef VNs\n");
         return false;
     }
@@ -2336,51 +2338,13 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
     JumpThreadInfo jti(this, block);
     jti.m_isPhiBased = true;
 
-    for (BasicBlock* const predBlock : block->PredBlocks())
+    for (FlowEdge* const edge : block->PredEdges())
     {
+        BasicBlock* const predBlock = edge->getSourceBlock();
         jti.m_numPreds++;
 
-        // Find VNs for the relevant phi inputs from this block.
-        //
-        ValueNum newRelopArgs[] = {treeNormVNFuncApp.GetArg(0), treeNormVNFuncApp.GetArg(1)};
-        bool     updatedArg     = false;
-
-        for (int i = 0; i < 2; i++)
-        {
-            if (funcArgToPhiLocalMap[i] == BAD_VAR_NUM)
-            {
-                // this relop VN arg not phi dependent
-                continue;
-            }
-
-            SsaPhi* const phi = funcArgToPhiDefNodeMap[i];
-            assert(phi->LclNum == funcArgToPhiLocalMap[i]);
-            for (SsaPhiArg* arg = phi->Args; arg != nullptr; arg = arg->Next)
-            {
-
-                if (arg->Pred == predBlock)
-                {
-                    ValueNum phiArgVN = arg->VNs.GetLiberal();
-
-                    // We sometimes see cases where phi args do not have VNs.
-                    // (VN works in RPO, so PHIs from back edges won't have VNs.
-                    //
-                    if (phiArgVN != ValueNumStore::NoVN)
-                    {
-                        newRelopArgs[i] = phiArgVN;
-                        updatedArg      = true;
-                        break;
-                    }
-                }
-            }
-        }
-
-        // We may not find predBlock in the phi args, as we only have one phi
-        // arg per ssa num, not one per pred.
-        //
-        // See SsaBuilder::AddPhiArgsToSuccessors.
-        //
-        if (!updatedArg)
+        ValueNum const substVN = optEvaluateRelopOnEdge(edge, tree->TypeGet(), treeNormVNFuncApp, phis, VNK_Liberal);
+        if (substVN == ValueNumStore::NoVN)
         {
             JITDUMP("Could not map phi inputs from pred " FMT_BB "\n", predBlock->bbNum);
             JITDUMP(FMT_BB " is an ambiguous pred\n", predBlock->bbNum);
@@ -2388,16 +2352,6 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
             jti.m_numAmbiguousPreds++;
             continue;
         }
-
-        // We have a refined set of args for the relop VN for this
-        // pred. See if that simplifies the relop.
-        //
-        const ValueNum substVN =
-            vnStore->VNForFunc(tree->TypeGet(), treeNormVNFuncApp.GetFunc(), newRelopArgs[0], newRelopArgs[1]);
-
-        JITDUMP("... substituting (" FMT_VN "," FMT_VN ") for (" FMT_VN "," FMT_VN ") in " FMT_VN " gives " FMT_VN "\n",
-                newRelopArgs[0], newRelopArgs[1], treeNormVNFuncApp.GetArg(0), treeNormVNFuncApp.GetArg(1), treeNormVN,
-                substVN);
 
         // If this VN is constant, we're all set!
         //
@@ -2483,6 +2437,36 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
 //
 bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
 {
+    // A shortcut must be expressible as a composition of two regular edges.
+    // Handler entry values also include exceptional inputs. A memory write
+    // in the bypassed block cannot be represented by an edge argument.
+    if (bbIsHandlerBeg(jti.m_block))
+    {
+        return false;
+    }
+    for (MemoryKind kind : allMemoryKinds())
+    {
+        if (jti.m_block->bbMemorySsaNumIn[kind] != jti.m_block->bbMemorySsaNumOut[kind])
+        {
+            return false;
+        }
+    }
+
+    // Bypassing a cycle header can make two evaluations of the same VN
+    // from different iterations available on one path (Runtime_135813).
+    // Only thread through blocks without an incoming backedge.
+    if (m_dfsTree->HasCycle())
+    {
+        for (BasicBlock* pred : jti.m_block->PredBlocks())
+        {
+            if (m_dfsTree->Contains(pred) && m_dfsTree->IsAncestor(jti.m_block, pred))
+            {
+                JITDUMP("Skipping jump threading across cycle header " FMT_BB "\n", jti.m_block->bbNum);
+                return false;
+            }
+        }
+    }
+
     // All preds should have been classified.
     //
     assert(jti.m_numPreds == jti.m_numTruePreds + jti.m_numFalsePreds + jti.m_numAmbiguousPreds);
@@ -2516,13 +2500,36 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
                 continue;
             }
 
-            if (jti.m_block->bbMemorySsaPhiFunc[memoryKind] != nullptr)
+            if (jti.m_block->HasMemoryEntryDef(memoryKind))
             {
                 JITDUMP(FMT_BB " has %s memory phi; will be marking blocks with BBF_NO_CSE_IN\n", jti.m_block->bbNum,
                         memoryKindNames[memoryKind]);
                 setNoCseIn = true;
                 break;
             }
+        }
+    }
+
+    optRboJumpThreaded = true;
+
+    // A shortcut can bypass the definition of a value used downstream.
+    // Split its live range before changing predecessors. Existing destination
+    // phis can take the new input directly.
+    for (SsaPhi* phi : jti.m_block->bbSsaPhis)
+    {
+        LclVarDsc* const var = lvaGetDesc(phi->LclNum);
+        if (!var->lvIsStructField && !var->GetPerSsaData(phi->SsaNum)->HasGlobalUse())
+        {
+            continue;
+        }
+
+        if (jti.m_numTruePreds != 0)
+        {
+            IncrementalSsaBuilder::InsertLocalPhi(this, phi, jti.m_trueTarget);
+        }
+        if (jti.m_numFalsePreds != 0)
+        {
+            IncrementalSsaBuilder::InsertLocalPhi(this, phi, jti.m_falseTarget);
         }
     }
 
@@ -2567,7 +2574,29 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
             newTarget = jti.m_falseTarget;
         }
 
-        fgReplaceJumpTarget(predBlock, jti.m_block, newTarget);
+        for (MemoryKind kind : allMemoryKinds())
+        {
+            if (predBlock->bbMemorySsaNumOut[kind] == jti.m_block->bbMemorySsaNumOut[kind])
+            {
+                continue;
+            }
+
+            // The shortcut adds a previously merged input directly to
+            // the destination. Declare its parameter before adding the edge.
+            MemoryKindSet const live = byrefStatesMatchGcHeapStates ? fullMemoryKindSet : memoryKindSet(kind);
+            if (!newTarget->HasMemoryEntryDef(kind) && ((newTarget->bbMemoryLiveIn & live) != 0))
+            {
+                assert(newTarget->bbMemorySsaNumIn[kind] == jti.m_block->bbMemorySsaNumOut[kind]);
+                IncrementalSsaBuilder::InsertMemoryPhi(this, newTarget, kind);
+            }
+            JITDUMP("RBO forwarding %s m:%u to " FMT_BB " (%s)\n", memoryKindNames[kind],
+                    predBlock->bbMemorySsaNumOut[kind], newTarget->bbNum,
+                    newTarget->HasMemoryEntryDef(kind) ? "merge" : "dead");
+        }
+
+        FlowEdge* const outgoing = isTruePred ? jti.m_block->GetTrueEdge() : jti.m_block->GetFalseEdge();
+        predBlock->SetFlags(BBF_MARKED);
+        fgReplaceJumpTarget(predBlock, jti.m_block, newTarget, outgoing);
 
         if (setNoCseIn && !newTarget->HasFlag(BBF_NO_CSE_IN))
         {
@@ -2626,12 +2655,6 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
         JITDUMP("Updating [%06u] liberal VN from " FMT_VN " to " FMT_VN "\n", dspTreeID(tree), treeOldVN, treeNewVN);
     }
 
-    // We optimized. Threading invalidates SSA and value numbers: uses of the
-    // bypassed block's phi defs (and trees computed from them) may now be
-    // reached by flow that bypasses those phis. So SSA and VNs must be rebuilt
-    // before later phases rely on them.
-    //
-    optRboNeedsSsaRebuild = true;
     Metrics.JumpThreadingsPerformed++;
     fgModified = true;
     return true;
@@ -3068,10 +3091,7 @@ bool Compiler::optRedundantRelop(BasicBlock* const block)
         // Make sure the removed store node isn't referenced by an SSA definition
         assert(candidateStmt->GetRootNode()->OperIs(GT_STORE_LCL_VAR));
         GenTreeLclVarCommon* const rootNode = candidateStmt->GetRootNode()->AsLclVarCommon();
-        LclVarDsc* const           varDsc   = lvaGetDesc(rootNode);
-        LclSsaVarDsc* const        defDsc   = varDsc->GetPerSsaData(rootNode->GetSsaNum());
-        assert(defDsc->GetDefNode() == rootNode);
-        defDsc->SetDefNode(nullptr);
+        fgRetireSsaDef(rootNode);
 
         DEBUG_DESTROY_NODE(rootNode);
     }

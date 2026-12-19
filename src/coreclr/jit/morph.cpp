@@ -1752,7 +1752,7 @@ GenTree* Compiler::fgMakeMultiUse(GenTree** pOp)
 
     if (tree->IsInvariant() || tree->OperIsLocal())
     {
-        return gtCloneExpr(tree);
+        return gtCloneExprForUse(tree);
     }
 
     return fgInsertCommaFormTemp(pOp);
@@ -3154,7 +3154,7 @@ GenTree* Compiler::fgMorphIndexAddr(GenTreeIndexAddr* indexAddr)
         }
         else
         {
-            arrRef2 = gtCloneExpr(arrRef);
+            arrRef2 = gtCloneExprForUse(arrRef);
             noway_assert(arrRef2 != nullptr);
         }
 
@@ -3169,7 +3169,7 @@ GenTree* Compiler::fgMorphIndexAddr(GenTreeIndexAddr* indexAddr)
         }
         else
         {
-            index2 = gtCloneExpr(index);
+            index2 = gtCloneExprForUse(index);
             noway_assert(index2 != nullptr);
         }
 

@@ -18,19 +18,6 @@ struct UseDefLocation
     Statement*     Stmt  = nullptr;
     GenTreeLclVar* Tree  = nullptr;
 
-    unsigned PhiSsaNum = SsaConfig::RESERVED_SSA_NUM;
-
-    unsigned GetSsaNum() const
-    {
-        return Tree != nullptr ? Tree->GetSsaNum() : PhiSsaNum;
-    }
-
-    explicit UseDefLocation(SsaPhi* phi)
-        : Block(phi->Block)
-        , PhiSsaNum(phi->SsaNum)
-    {
-    }
-
     UseDefLocation()
     {
     }
@@ -41,6 +28,26 @@ struct UseDefLocation
         , Tree(tree)
     {
     }
+};
+
+// Batch same-local substitutions without a use list or a walk per store.
+// Definition arrays must remain stable until Apply completes.
+class SsaDefReplacements
+{
+    Compiler*                                  m_compiler;
+    SmallHashTable<LclSsaVarDsc*, unsigned, 4> m_names;
+
+    unsigned Lookup(unsigned lclNum, unsigned ssaNum);
+
+public:
+    explicit SsaDefReplacements(Compiler* compiler)
+        : m_compiler(compiler)
+        , m_names(compiler->getAllocator(CMK_SSA))
+    {
+    }
+
+    void Remove(GenTreeLclVarCommon* store, unsigned previous);
+    void Apply();
 };
 
 class SsaBuilder
@@ -57,16 +64,33 @@ public:
     // Constructor
     SsaBuilder(Compiler* pCompiler);
 
-    // Insert local phis in block metadata and rename definitions and uses.
+    // Declare phis, rename local definitions and uses, and
+    // record the incoming names during the dominator walk.
     void Build();
 
-private:
-    static SsaPhi* InsertPhi(Compiler* comp, BasicBlock* block, unsigned lclNum);
-    void           AddPhiArg(SsaPhi* phi, unsigned ssaNum, BasicBlock* pred);
-    static void    AddNewPhiArg(Compiler* comp, SsaPhi* phi, unsigned ssaNum, BasicBlock* pred);
+    static bool RepairClonedBlock(
+        Compiler* comp, BasicBlock* prefix, BasicBlock* fast, BasicBlock* slow, BasicBlock* join);
 
-    // Insert phis for live variables at dominance frontiers.
-    void InsertPhiFunctions();
+    static bool RepairConditionalResult(Compiler*             comp,
+                                        BasicBlock*           prefix,
+                                        const UseDefLocation& initial,
+                                        const UseDefLocation& update,
+                                        const UseDefLocation& result);
+
+private:
+    static unsigned NewMemoryName(Compiler* comp)
+    {
+        return comp->lvMemoryPerSsaData.AllocSsaNum(comp->getAllocator(CMK_SSA));
+    }
+
+    void AddPhiInputs(FlowEdge* edge);
+
+#ifdef DEBUG
+    void CheckPhiInputs();
+#endif
+
+    // Declare the phis required at each block entry.
+    void InsertSsaPhis();
 
     // Rename all definitions and uses within the compiled method.
     void RenameVariables();
@@ -78,8 +102,8 @@ private:
     // Rename a use of a local variable.
     void RenameLclUse(GenTreeLclVarCommon* lclNode, BasicBlock* block);
 
-    // Add inputs for the phis in each successor.
-    void AddPhiArgsToSuccessors(BasicBlock* block);
+    // Supply local SSA arguments to successors.
+    void AddArgumentsToSuccessors(BasicBlock* block);
 
     Compiler*      m_compiler;
     CompAllocator  m_allocator;
@@ -98,7 +122,7 @@ public:
     {
     }
 
-    void MarkLiveInBackwards(unsigned lclNum, const UseDefLocation& use, const UseDefLocation& reachingDef);
+    void MarkLiveInBackwards(unsigned lclNum, BasicBlock* useBlock, unsigned ssaNum);
 };
 
 class IncrementalSsaBuilder
@@ -115,9 +139,9 @@ class IncrementalSsaBuilder
     bool m_finalizedDefs = false;
 #endif
 
-    UseDefLocation FindOrCreateReachingDef(const UseDefLocation& use);
-    bool           FindReachingDefInBlock(const UseDefLocation& use, BasicBlock* block, UseDefLocation* def);
-    bool           FindReachingDefInSameStatement(const UseDefLocation& use, UseDefLocation* def);
+    unsigned FindOrCreateReachingDef(const UseDefLocation& use);
+    bool     FindReachingDefInBlock(const UseDefLocation& use, BasicBlock* block, UseDefLocation* def);
+    bool     FindReachingDefInSameStatement(const UseDefLocation& use, UseDefLocation* def);
 public:
     IncrementalSsaBuilder(Compiler* comp, unsigned lclNum)
         : m_compiler(comp)
@@ -127,6 +151,12 @@ public:
         , m_liveInBuilder(comp)
     {
     }
+
+#ifdef DEBUG
+    static void CheckMemoryInputs(Compiler* comp);
+#endif
+    static void InsertLocalPhi(Compiler* comp, SsaPhi* source, BasicBlock* target);
+    static void InsertMemoryPhi(Compiler* comp, BasicBlock* target, MemoryKind kind);
 
     void InsertDef(const UseDefLocation& def);
     bool FinalizeDefs();

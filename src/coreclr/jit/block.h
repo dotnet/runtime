@@ -523,9 +523,8 @@ enum class BasicBlockVisit
 
 // clang-format on
 
-// Local SSA merges are metadata, separate from executable statements.
-// Each phi owns its ordinary predecessor inputs. Handler entry definitions
-// are recorded separately.
+// An ordinary local phi owns a list of (predecessor, SSA name) inputs.
+// The incoming VN can differ from the defining VN on a loop backedge.
 struct SsaPhiArg
 {
     BasicBlock*  Pred;
@@ -541,11 +540,43 @@ struct SsaPhi
     unsigned    LclNum;
     unsigned    SsaNum;
     SsaPhiArg*  Args;
+    // Other definitions can still use the VN of the original, wider merge.
+    bool HasSplitUses = false;
+
+    SsaPhiArg* FindArg(BasicBlock* pred) const
+    {
+        for (SsaPhiArg* arg = Args; arg != nullptr; arg = arg->Next)
+        {
+            if (arg->Pred == pred)
+            {
+                return arg;
+            }
+        }
+        return nullptr;
+    }
+
+    SsaPhiArg* AddArg(Compiler* comp, BasicBlock* pred, unsigned ssaNum);
+    void       ReplaceArg(Compiler* comp, SsaPhiArg* arg, unsigned ssaNum);
 };
 
 struct SsaPhiList
 {
     SsaPhi* Head = nullptr;
+
+    // Relabel a predecessor on a split, or unlink its inputs on deletion.
+    void ReplacePred(BasicBlock* pred, BasicBlock* replacement);
+
+    SsaPhi* Find(unsigned lclNum) const
+    {
+        for (SsaPhi* phi = Head; phi != nullptr; phi = phi->Next)
+        {
+            if (phi->LclNum == lclNum)
+            {
+                return phi;
+            }
+        }
+        return nullptr;
+    }
 
     struct Iterator
     {
@@ -780,10 +811,10 @@ private:
 
     BBKinds bbKind; // jump (if any) at the end of this block
 
-    Statement* bbStmtList; // Head of the statement list for this block
-
     unsigned bbCatchType =
         BBCT_NONE; // catch type: class token of handler, or one of BBCT_*. Only set on first block of catch handler.
+
+    Statement* bbStmtList; // Head of the statement list for this block
 
     EntryState* bbEntryState = nullptr; // verifier tracked state of all entries in stack.
 
@@ -1724,33 +1755,15 @@ public:
                                                    // that leaves memory in an unknown state. (E.g.,
                                                    // unanalyzed call, store through unknown pointer...)
 
-    // We want to make phi functions for the special implicit var memory.  But since this is not a real
-    // lclVar, each memory phi input only needs a memory SSA name.
-    struct MemoryPhiArg
+    // A regular memory merge takes each predecessor's outgoing SSA name.
+    // Handler entry definitions are opaque, including on normal finally entry.
+    MemoryKindSet bbMemoryEntryDef : MemoryKindCount;
+
+    bool HasMemoryEntryDef(MemoryKind kind) const
     {
-        unsigned      m_ssaNum;  // SSA# for incoming value.
-        MemoryPhiArg* m_nextArg; // Next arg in the list, else NULL.
+        return (bbMemoryEntryDef & memoryKindSet(kind)) != 0;
+    }
 
-        unsigned GetSsaNum()
-        {
-            return m_ssaNum;
-        }
-
-        MemoryPhiArg(unsigned ssaNum, MemoryPhiArg* nextArg = nullptr)
-            : m_ssaNum(ssaNum)
-            , m_nextArg(nextArg)
-        {
-        }
-
-        void* operator new(size_t sz, class Compiler* comp);
-    };
-    static MemoryPhiArg* EmptyMemoryPhiDef; // Special value (0x1, FWIW) to represent a to-be-filled in Phi arg list
-                                            // for Heap.
-    MemoryPhiArg* bbMemorySsaPhiFunc[MemoryKindCount]; // If the "in" Heap SSA var is not a phi definition, this value
-                                                       // is NULL.
-    // Otherwise, it is either the special value EmptyMemoryPhiDefn, to indicate
-    // that Heap needs a phi definition on entry, or else it is the linked list
-    // of the phi arguments.
     unsigned bbMemorySsaNumIn[MemoryKindCount];  // The SSA # of memory on entry to the block.
     unsigned bbMemorySsaNumOut[MemoryKindCount]; // The SSA # of memory on exit from the block.
 

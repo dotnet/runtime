@@ -160,7 +160,7 @@ void Compiler::optDumpCopyPropStack(LclNumToLiveDefsMap* curSsaName)
             unsigned defSsaNum = lvaGetDesc(defLclNum)->GetSsaNumForSsaDef(ssaDef);
             if (lclDefNode == nullptr)
             {
-                JITDUMP("[%s]:V%02u/%u ", ssaDef->GetPhi() == nullptr ? "hndent" : "phi", defLclNum, defSsaNum);
+                JITDUMP("[%s]:V%02u/%u ", ssaDef->GetPhi() != nullptr ? "phi" : "hndent", defLclNum, defSsaNum);
             }
             else
             {
@@ -507,8 +507,7 @@ bool Compiler::optBlockCopyProp(BasicBlock*          block,
     TreeLifeUpdater<false> treeLifeUpdater(this);
     bool                   madeChanges = false;
 
-    // Handler entry opaque defs must shadow outer definitions here just as the handler
-    // phi defs they replace did, in sync with the SSA renaming process.
+    // Push handler definitions and ordinary phis in SSA renaming order.
     if ((m_handlerEntryDefs != nullptr) && block->hasHndIndex())
     {
         ArrayStack<HandlerEntryDef>* defs;
@@ -522,7 +521,6 @@ bool Compiler::optBlockCopyProp(BasicBlock*          block,
         }
     }
 
-    // Phi definitions precede the executable statements.
     for (SsaPhi* phi : block->bbSsaPhis)
     {
         optCopyPropPushDef(nullptr, phi->LclNum, phi->SsaNum, curSsaName, liveDefVNCounts);

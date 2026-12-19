@@ -879,6 +879,12 @@ void Compiler::fgCompactBlock(BasicBlock* block)
     assert(fgFirstColdBlock == nullptr);
 
     BasicBlock* const target = block->GetTarget();
+    if (target->bbSsaPhis.Head != nullptr)
+    {
+        // Compaction of a merge requires substitution if SSA is still live.
+        assert(!fgSsaValid);
+        fgClearSsaPhis(target);
+    }
 
     JITDUMP("\nCompacting " FMT_BB " into " FMT_BB ":\n", target->bbNum, block->bbNum);
     fgRemoveRefPred(block->GetTargetEdge());
@@ -908,6 +914,7 @@ void Compiler::fgCompactBlock(BasicBlock* block)
         LIR::Range& blockRange  = LIR::AsRange(block);
         LIR::Range& targetRange = LIR::AsRange(target);
 
+        // Does target have any phis?
         GenTree* targetNode = targetRange.FirstNode();
 
         // Does the block have any code?
@@ -919,22 +926,6 @@ void Compiler::fgCompactBlock(BasicBlock* block)
     }
     else
     {
-        if (target->bbSsaPhis.Head != nullptr)
-        {
-            // Preserve the order of the two phi prefixes.
-            SsaPhi** tail = &block->bbSsaPhis.Head;
-            while (*tail != nullptr)
-            {
-                tail = &(*tail)->Next;
-            }
-            *tail = target->bbSsaPhis.Head;
-            for (SsaPhi* phi : target->bbSsaPhis)
-            {
-                phi->Block = block;
-            }
-            target->bbSsaPhis.Head = nullptr;
-        }
-
         Statement* stmtList1 = block->firstStmt();
         Statement* stmtList2 = target->firstStmt();
 
@@ -1172,11 +1163,23 @@ void Compiler::fgUnreachableBlock(BasicBlock* block)
     {
         if (block->bbSsaPhis.Head != nullptr)
         {
-            block->bbSsaPhis.Head = nullptr;
+            fgClearSsaPhis(block);
         }
 
         for (Statement* const stmt : block->Statements())
         {
+            // Reachability can change after renaming. Even while the DFS
+            // tree is invalid, later VN clients still visit SSA descriptors.
+            if ((vnStore != nullptr) && (fgNodeThreading == NodeThreading::AllTrees))
+            {
+                for (GenTree* const tree : stmt->TreeList())
+                {
+                    if (tree->OperIsLocalStore())
+                    {
+                        fgRetireSsaDef(tree->AsLclVarCommon());
+                    }
+                }
+            }
             fgRemoveStmt(block, stmt);
         }
         noway_assert(block->firstStmt() == nullptr);

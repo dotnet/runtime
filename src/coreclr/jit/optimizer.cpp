@@ -11,6 +11,7 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 */
 
 #include "jitpch.h"
+#include "ssabuilder.h"
 #ifdef _MSC_VER
 #pragma hdrstop
 #endif
@@ -3485,7 +3486,7 @@ bool Compiler::optNarrowTree(GenTree* tree, var_types srct, var_types dstt, Valu
 //   SSA defs are introducing new defs for locals that do not require PHIs
 //   or updating existing defs in place.
 //
-//   Currently does not examine PHI_ARG nodes as no opt phases introduce new PHIs.
+//   Block arguments are recorded separately when edges are populated.
 //
 //   Assumes block is a block that was rewritten by SSA or introduced post-SSA
 //   (in particular, block is not unreachable).
@@ -5801,6 +5802,30 @@ void Compiler::optRemoveRedundantZeroInits()
         bool            removedTrackedDefs = false;
         bool            hasEHSuccs         = block->HasPotentialEHSuccs(this);
 
+        // A removed first store exposes the implicit entry value to subsequent
+        // uses. The scan only visits a straight-line prefix, so extend liveness
+        // back to entry without rerunning the dataflow analysis.
+        auto removeDef = [&](const auto& def) {
+            unsigned const   lclNum = def.GetLclNum();
+            LclVarDsc* const var    = lvaGetDesc(lclNum);
+            if (var->lvTracked)
+            {
+                removedTrackedDefs = true;
+                unsigned* count    = defsInBlock.LookupPointer(lclNum);
+                assert((count != nullptr) && (*count > 0));
+                --*count;
+
+                VarSetOps::AddElemD(this, block->bbVarUse, var->lvVarIndex);
+                VarSetOps::AddElemD(this, block->bbLiveIn, var->lvVarIndex);
+                for (BasicBlock* pred = block->GetUniquePred(this); pred != nullptr; pred = pred->GetUniquePred(this))
+                {
+                    VarSetOps::AddElemD(this, pred->bbLiveOut, var->lvVarIndex);
+                    VarSetOps::AddElemD(this, pred->bbLiveIn, var->lvVarIndex);
+                }
+            }
+            return GenTree::VisitResult::Continue;
+        };
+
         for (Statement* stmt = block->firstStmt(); stmt != nullptr;)
         {
             Statement* next = stmt->GetNextStmt();
@@ -5940,16 +5965,11 @@ void Compiler::optRemoveRedundantZeroInits()
                                     // can be safely removed.
                                     if (tree == stmt->GetRootNode())
                                     {
+                                        // A struct store may define tracked fields even if the parent is untracked.
+                                        tree->VisitLogicalLocalDefs(this, removeDef);
                                         fgRemoveStmt(block, stmt);
                                         removedExplicitZeroInit      = true;
                                         lclDsc->lvSuppressedZeroInit = 1;
-
-                                        if (lclDsc->lvTracked)
-                                        {
-                                            removedTrackedDefs   = true;
-                                            unsigned* pDefsCount = defsInBlock.LookupPointer(lclNum);
-                                            *pDefsCount          = (*pDefsCount) - 1;
-                                        }
                                     }
                                 }
 
@@ -6034,8 +6054,8 @@ void Compiler::optRemoveRedundantZeroInits()
 //------------------------------------------------------------------------
 // optVNBasedDeadStoreRemoval: VN(value)-based dead store removal.
 //
-// The phase iterates over partial stores referenced by the SSA
-// descriptors and deletes those which do not change the local's value.
+// Remove stores that leave a local unchanged. Preserve evaluation of their
+// operands and forward SSA uses to the preceding definition when possible.
 //
 // Return Value:
 //    A suitable phase status.
@@ -6053,7 +6073,8 @@ PhaseStatus Compiler::optVNBasedDeadStoreRemoval()
     }
 #endif
 
-    bool madeChanges = false;
+    SsaDefReplacements replacements(this);
+    bool               madeChanges = false;
 
     for (unsigned lclNum = 0; lclNum < lvaCount; lclNum++)
     {
@@ -6094,6 +6115,7 @@ PhaseStatus Compiler::optVNBasedDeadStoreRemoval()
                     continue;
                 }
 
+                unsigned previous;
                 ValueNum oldStoreValue;
                 if ((store->gtFlags & GTF_VAR_USEASG) == 0)
                 {
@@ -6120,11 +6142,13 @@ PhaseStatus Compiler::optVNBasedDeadStoreRemoval()
                         continue;
                     }
 
+                    previous      = varDsc->GetSsaNumForSsaDef(lastDefDsc);
                     oldStoreValue = lastDefDsc->m_vnPair.GetConservative();
                 }
                 else
                 {
-                    ValueNum oldLclValue = varDsc->GetPerSsaData(defDsc->GetUseDefSsaNum())->m_vnPair.GetConservative();
+                    previous             = defDsc->GetUseDefSsaNum();
+                    ValueNum oldLclValue = varDsc->GetPerSsaData(previous)->m_vnPair.GetConservative();
                     oldStoreValue =
                         vnStore->VNForLoad(VNK_Conservative, oldLclValue, lvaLclValueSize(lclNum), store->TypeGet(),
                                            store->AsLclFld()->GetLclOffs(), store->AsLclFld()->GetValueSize());
@@ -6145,6 +6169,8 @@ PhaseStatus Compiler::optVNBasedDeadStoreRemoval()
                 {
                     JITDUMP("Removed dead store:\n");
                     DISPTREE(store);
+
+                    replacements.Remove(store, previous);
 
                     // TODO-ASG: delete this hack.
                     GenTree* nop  = gtNewNothingNode();
@@ -6169,5 +6195,6 @@ PhaseStatus Compiler::optVNBasedDeadStoreRemoval()
         }
     }
 
+    replacements.Apply();
     return madeChanges ? PhaseStatus::MODIFIED_EVERYTHING : PhaseStatus::MODIFIED_NOTHING;
 }

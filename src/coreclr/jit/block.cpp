@@ -820,12 +820,6 @@ const char* BasicBlock::dspToString(int blockNumPadding /* = 0 */) const
 
 #endif // DEBUG
 
-// Allocation function for MemoryPhiArg.
-void* BasicBlock::MemoryPhiArg::operator new(size_t sz, Compiler* comp)
-{
-    return comp->getAllocator(CMK_MemoryPhiArg).allocate<char>(sz);
-}
-
 //------------------------------------------------------------------------
 // CloneBlockState: Try to populate `to` block with a copy of `from` block's statements, replacing
 //                  uses of local `varNum` with IntCns `varVal`.
@@ -1022,9 +1016,6 @@ BasicBlock* BasicBlock::GetUniqueSucc() const
 {
     return KindIs(BBJ_ALWAYS) ? GetTarget() : nullptr;
 }
-
-// Static vars.
-BasicBlock::MemoryPhiArg* BasicBlock::EmptyMemoryPhiDef = (BasicBlock::MemoryPhiArg*)0x1;
 
 unsigned JitPtrKeyFuncs<BasicBlock>::GetHashCode(const BasicBlock* ptr)
 {
@@ -1480,16 +1471,16 @@ BasicBlock* BasicBlock::New(Compiler* compiler)
         VarSetOps::AssignNoCopy(compiler, block->bbLiveOut, VarSetOps::UninitVal());
     }
 
-    block->bbMemoryUse     = emptyMemoryKindSet;
-    block->bbMemoryDef     = emptyMemoryKindSet;
-    block->bbMemoryLiveIn  = emptyMemoryKindSet;
-    block->bbMemoryLiveOut = emptyMemoryKindSet;
+    block->bbMemoryUse      = emptyMemoryKindSet;
+    block->bbMemoryDef      = emptyMemoryKindSet;
+    block->bbMemoryLiveIn   = emptyMemoryKindSet;
+    block->bbMemoryLiveOut  = emptyMemoryKindSet;
+    block->bbMemoryEntryDef = emptyMemoryKindSet;
 
     for (MemoryKind memoryKind : allMemoryKinds())
     {
-        block->bbMemorySsaPhiFunc[memoryKind] = nullptr;
-        block->bbMemorySsaNumIn[memoryKind]   = 0;
-        block->bbMemorySsaNumOut[memoryKind]  = 0;
+        block->bbMemorySsaNumIn[memoryKind]  = 0;
+        block->bbMemorySsaNumOut[memoryKind] = 0;
     }
 
     block->bbPreorderNum  = 0;

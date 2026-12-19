@@ -3052,11 +3052,12 @@ GenTree* Compiler::optVNBasedFoldExpr_Call_Memset(GenTreeCall* call)
 
     for (size_t offset = 0; offset < len; offset++)
     {
-        // Clone dst and add offset if necessary.
+        GenTree*         currDst    = (offset == 0) ? dst : gtCloneExprForUse(dst);
+        GenTree*         currVal    = (offset == 0) ? val : gtCloneExprForUse(val);
         GenTree*         offsetNode = gtNewIconNode((ssize_t)(offset * lengthScale), TYP_I_IMPL);
-        GenTree*         currDst    = gtNewOperNode(GT_ADD, dst->TypeGet(), gtCloneExpr(dst), offsetNode);
+        GenTree*         addr       = gtNewOperNode(GT_ADD, dst->TypeGet(), currDst, offsetNode);
         GenTreeStoreInd* storeInd =
-            gtNewStoreIndNode(valType, currDst, gtCloneExpr(val), GTF_IND_UNALIGNED | GTF_IND_ALLOW_NON_ATOMIC);
+            gtNewStoreIndNode(valType, addr, currVal, GTF_IND_UNALIGNED | GTF_IND_ALLOW_NON_ATOMIC);
 
         // Merge with the previous result.
         result = result == nullptr ? storeInd : gtNewOperNode(GT_COMMA, TYP_VOID, result, storeInd);
@@ -3133,11 +3134,10 @@ GenTree* Compiler::optVNBasedFoldExpr_Call_Memmove(GenTreeCall* call)
     {
         const ssize_t offset = (ssize_t)len - (ssize_t)lenRemaining;
 
-        // Clone dst and add offset if necessary.
-        GenTree* currDst = gtCloneExpr(dst);
+        GenTree* currDst = dst;
         if (offset != 0)
         {
-            currDst = gtNewOperNode(GT_ADD, dst->TypeGet(), currDst, gtNewIconNode(offset, TYP_I_IMPL));
+            currDst = gtNewOperNode(GT_ADD, dst->TypeGet(), gtCloneExprForUse(dst), gtNewIconNode(offset, TYP_I_IMPL));
         }
 
         // Create an unaligned STOREIND node using the largest possible word size.
@@ -5705,32 +5705,33 @@ bool Compiler::optWriteBarrierAssertionProp_StoreInd(ASSERT_VALARG_TP assertions
 
     GCInfo::WriteBarrierForm barrierType = GCInfo::WriteBarrierForm::WBF_BarrierUnknown;
 
-    // First, analyze the value being stored
-    bool needsRelease = false;
-    auto vnVisitor    = [&](ValueNum vn) -> ValueNumStore::VNVisit {
-        if ((vn == ValueNumStore::VNForNull()) || vnStore->IsVNObjHandle(vn))
-        {
-#ifndef TARGET_XARCH
-            // GC barrier elision must preserve publication ordering for mutable objects.
-            if (!needsRelease && !indir->IsVolatile() && (vn != ValueNumStore::VNForNull()))
-            {
-                needsRelease = !info.compCompHnd->isObjectImmutable(vnStore->ConstantObjHandle(vn));
-            }
-#endif
-            // No write barrier is required for null or nongc object handles as values
-            return ValueNumStore::VNVisit::Continue;
-        }
-        return ValueNumStore::VNVisit::Abort;
+    // First prove that every reaching value is null or a non-GC object.
+    const ValueNum storedVN       = optConservativeNormalVN(value);
+    auto           needsNoBarrier = [=](ValueNum vn) {
+        return ((vn == ValueNumStore::VNForNull()) || vnStore->IsVNObjHandle(vn)) ? ValueNumStore::VNVisit::Continue
+                                                                                            : ValueNumStore::VNVisit::Abort;
     };
 
-    if (vnStore->VNVisitReachingVNs(optConservativeNormalVN(value), vnVisitor) == ValueNumStore::VNVisit::Continue)
+    if (vnStore->VNVisitReachingVNs(storedVN, needsNoBarrier) == ValueNumStore::VNVisit::Continue)
     {
         barrierType = GCInfo::WriteBarrierForm::WBF_NoBarrier;
-        if (needsRelease)
+#ifndef TARGET_XARCH
+        // Only ask the runtime about immutability when eliding the barrier.
+        // Any mutable object still requires release ordering for publication.
+        auto isImmutable = [=](ValueNum vn) {
+            return ((vn == ValueNumStore::VNForNull()) ||
+                    info.compCompHnd->isObjectImmutable(vnStore->ConstantObjHandle(vn)))
+                       ? ValueNumStore::VNVisit::Continue
+                       : ValueNumStore::VNVisit::Abort;
+        };
+
+        if (!indir->IsVolatile() &&
+            (vnStore->VNVisitReachingVNs(storedVN, isImmutable) == ValueNumStore::VNVisit::Abort))
         {
             indir->gtFlags |= GTF_IND_VOLATILE;
             indir->SetHasOrderingSideEffect();
         }
+#endif
     }
     // Next, analyze the address if we haven't already determined the barrier type from the value
     else if ((indir->gtFlags & GTF_IND_TGT_HEAP) == 0)
@@ -6775,7 +6776,24 @@ GenTree* Compiler::optVNConstantPropOnJTrue(BasicBlock* block, GenTree* test)
     ValueNum vnCns = vnStore->VNConservativeNormalValue(relop->gtVNPair);
     if (!vnStore->IsVNConstant(vnCns))
     {
-        return nullptr;
+        // After RBO removes a predecessor, a phi can have just one
+        // remaining input. Evaluate the comparison with that input without
+        // changing the phi VN or any of its other users.
+        VNFuncApp cmp;
+        if (!optRboJumpThreaded || (block->bbSsaPhis.Head == nullptr) || (block->GetUniquePred(this) == nullptr) ||
+            !m_blockToLoop->IsKnownOutsideLoops(block) || !vnStore->IsVNRelop(vnCns, &cmp))
+        {
+            return nullptr;
+        }
+
+        SsaPhi* const phis[] = {optGetSsaPhi(block, cmp.GetArg(0)), optGetSsaPhi(block, cmp.GetArg(1))};
+        vnCns                = optEvaluateRelopOnEdge(block->bbPreds, relop->TypeGet(), cmp, phis, VNK_Conservative);
+        if ((vnCns == ValueNumStore::NoVN) || !vnStore->IsVNConstant(vnCns))
+        {
+            return nullptr;
+        }
+
+        JITDUMP("Folded comparison through single-input phi in " FMT_BB "\n", block->bbNum);
     }
 
     GenTree* sideEffects = gtWrapWithSideEffects(gtNewNothingNode(), relop);

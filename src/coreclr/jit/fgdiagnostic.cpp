@@ -877,24 +877,24 @@ bool Compiler::fgDumpFlowGraph(Phases phase, PhasePosition pos)
 
                 if (ssaIn != SsaConfig::RESERVED_SSA_NUM)
                 {
-                    ValueNum                  vnIn   = GetMemoryPerSsaData(ssaIn)->m_vnPair.GetLiberal();
-                    BasicBlock::MemoryPhiArg* memPhi = block->bbMemorySsaPhiFunc[k];
-                    if ((memPhi != nullptr) && (memPhi != BasicBlock::EmptyMemoryPhiDef))
+                    ValueNum const vnIn = GetMemoryPerSsaData(ssaIn)->m_vnPair.GetLiberal();
+                    fprintf(fgxFile, "MI %d " FMT_VN, ssaIn, vnIn);
+                    if (block->HasMemoryEntryDef(k) && !bbIsHandlerBeg(block))
                     {
-                        fprintf(fgxFile, "MI %d " FMT_VN " = PHI(", ssaIn, vnIn);
-                        bool first = true;
-                        for (; memPhi != nullptr; memPhi = memPhi->m_nextArg)
+                        fprintf(fgxFile, " = PHI(");
+                        const char* sep = "";
+                        for (FlowEdge* const edge : block->PredEdges())
                         {
-                            ValueNum phiVN = GetMemoryPerSsaData(memPhi->GetSsaNum())->m_vnPair.GetLiberal();
-                            fprintf(fgxFile, "%s%d " FMT_VN, first ? "" : ",", memPhi->m_ssaNum, phiVN);
-                            first = false;
+                            BasicBlock* const pred = edge->getSourceBlock();
+                            unsigned const    name = pred->bbMemorySsaNumOut[k];
+                            if (name != SsaConfig::RESERVED_SSA_NUM)
+                            {
+                                ValueNum const vn = GetMemoryPerSsaData(name)->m_vnPair.GetLiberal();
+                                fprintf(fgxFile, "%s" FMT_BB ":%u " FMT_VN, sep, pred->bbNum, name, vn);
+                                sep = ",";
+                            }
                         }
                         fprintf(fgxFile, ")");
-                    }
-                    else
-                    {
-                        ValueNum vn = GetMemoryPerSsaData(block->bbMemorySsaNumIn[k])->m_vnPair.GetLiberal();
-                        fprintf(fgxFile, "MI %d " FMT_VN, block->bbMemorySsaNumIn[k], vn);
                     }
                     fprintf(fgxFile, "\\n");
 
@@ -2451,12 +2451,17 @@ void Compiler::fgDumpBlock(BasicBlock* block)
     {
         for (SsaPhi* phi : block->bbSsaPhis)
         {
-            printf("V%02u.%u = PHI(", phi->LclNum, phi->SsaNum);
+            printf("PHI V%02u.%u", phi->LclNum, phi->SsaNum);
             for (SsaPhiArg* arg = phi->Args; arg != nullptr; arg = arg->Next)
             {
-                printf("%s" FMT_BB ":%u", arg == phi->Args ? "" : ", ", arg->Pred->bbNum, arg->SsaNum);
+                printf(" " FMT_BB ":V%02u.%u", arg->Pred->bbNum, phi->LclNum, arg->SsaNum);
             }
-            printf(")\n");
+            if ((vnStore != nullptr) && (phi->SsaNum != SsaConfig::RESERVED_SSA_NUM))
+            {
+                printf(" ");
+                vnpPrint(lvaGetDesc(phi->LclNum)->GetPerSsaData(phi->SsaNum)->m_vnPair, 0);
+            }
+            printf("\n");
         }
         for (Statement* const stmt : block->Statements())
         {
@@ -2518,22 +2523,22 @@ void Compiler::fgDumpBlockMemorySsaIn(BasicBlock* block)
             printf("SSA MEM: %s", memoryKindNames[memoryKind]);
         }
 
-        if (block->bbMemorySsaPhiFunc[memoryKind] == nullptr)
+        if (!block->HasMemoryEntryDef(memoryKind))
         {
             printf(" = m:%u\n", block->bbMemorySsaNumIn[memoryKind]);
         }
-        else if (block->bbMemorySsaPhiFunc[memoryKind] == BasicBlock::EmptyMemoryPhiDef)
+        else if (bbIsHandlerBeg(block))
         {
-            printf(" = phi([not filled])\n");
+            printf(" = handler m:%u\n", block->bbMemorySsaNumIn[memoryKind]);
         }
         else
         {
             printf(" = phi(");
             const char* sep = "";
-            for (BasicBlock::MemoryPhiArg* arg = block->bbMemorySsaPhiFunc[memoryKind]; arg != nullptr;
-                 arg                           = arg->m_nextArg)
+            for (FlowEdge* const edge : block->PredEdges())
             {
-                printf("%sm:%u", sep, arg->GetSsaNum());
+                BasicBlock* const pred = edge->getSourceBlock();
+                printf("%s" FMT_BB ":m:%u", sep, pred->bbNum, pred->bbMemorySsaNumOut[memoryKind]);
                 sep = ", ";
             }
             printf(")\n");
@@ -4540,7 +4545,7 @@ public:
         tree->VisitLogicalLocalDefs(m_compiler, visitDef);
     }
 
-    void ProcessUse(GenTree* tree, unsigned lclNum, unsigned ssaNum)
+    void ProcessUse(GenTree* tree, unsigned lclNum, unsigned ssaNum, BasicBlock* pred = nullptr)
     {
         // If the var is not in ssa, the tree should not have an ssa num.
         //
@@ -4570,6 +4575,18 @@ public:
             return;
         }
 
+        // A phi reads its argument at the end of the predecessor. The
+        // phi itself is live on entry to the destination.
+        BasicBlock* const useBlock = (pred == nullptr) ? m_block : pred;
+        BasicBlock* const def      = m_compiler->lvaGetDesc(lclNum)->GetPerSsaData(ssaNum)->GetBlock();
+        assert((def == useBlock) || m_compiler->optLocalIsLiveIntoBlock(lclNum, useBlock));
+        assert((pred == nullptr) || m_compiler->optLocalIsLiveIntoBlock(lclNum, m_block));
+
+        // A cloned arm cannot supply an argument on its sibling's edge.
+        // Check the definition against the actual use site in the current CFG.
+        assert((def == nullptr) ||
+               (m_compiler->m_dfsTree->Contains(def) && m_compiler->m_domTree->Dominates(def, useBlock)));
+
         SsaKey   key(lclNum, ssaNum);
         SsaInfo* ssaInfo = nullptr;
 
@@ -4579,7 +4596,7 @@ public:
             m_infoMap.Set(key, ssaInfo);
         }
 
-        if (tree == nullptr)
+        if (pred != nullptr)
         {
             ssaInfo->AddPhiUse(m_block, key);
         }
@@ -4639,52 +4656,53 @@ public:
     void SetBlock(BasicBlock* block)
     {
         m_block = block;
-        CheckPhis(block);
+        // Tracked live-ins must be live out of every reachable regular
+        // predecessor. Incrementally inserted locals only track live-ins.
+        for (BasicBlock* const pred : block->PredBlocks())
+        {
+            if (m_compiler->m_dfsTree->Contains(pred))
+            {
+                assert(VarSetOps::IsSubset(m_compiler, block->bbLiveIn, pred->bbLiveOut));
+            }
+        }
+
+        CheckSsaPhis(block);
     }
 
-    void CheckPhis(BasicBlock* block)
+    void CheckSsaPhis(BasicBlock* block)
     {
         for (SsaPhi* phi : block->bbSsaPhis)
         {
-            assert(!m_compiler->bbIsHandlerBeg(block));
             assert(phi->Block == block);
+            assert(phi->SsaNum != SsaConfig::RESERVED_SSA_NUM);
             assert(m_compiler->lvaGetDesc(phi->LclNum)->GetPerSsaData(phi->SsaNum)->GetPhi() == phi);
             ProcessDef(nullptr, phi->LclNum, phi->SsaNum);
 
-            // Each regular predecessor supplies at most one SSA name.
-            //
-            BitVecTraits bitVecTraits(m_compiler->fgBBNumMax + 1, m_compiler);
-            BitVec       phiPreds(BitVecOps::MakeEmpty(&bitVecTraits));
-
+            // Missing inputs on reachable edges are checked below. Also
+            // reject duplicates and inputs left behind by a CFG edit.
             for (SsaPhiArg* arg = phi->Args; arg != nullptr; arg = arg->Next)
             {
-                ProcessUse(nullptr, phi->LclNum, arg->SsaNum);
+                assert(phi->FindArg(arg->Pred) == arg);
+                assert(m_compiler->fgGetPredForBlock(block, arg->Pred) != nullptr);
+            }
 
-                BasicBlock* const phiArgBlock = arg->Pred;
-
-                if (phiArgBlock != nullptr)
+            for (FlowEdge* const edge : block->PredEdges())
+            {
+                BasicBlock* const pred = edge->getSourceBlock();
+                if (!m_compiler->m_dfsTree->Contains(pred))
                 {
-                    if (BitVecOps::IsMember(&bitVecTraits, phiPreds, phiArgBlock->bbNum))
-                    {
-                        SetHasErrors();
-                        JITDUMP("[error] " FMT_BB " V%02u: multiple phi inputs for " FMT_BB "\n", block->bbNum,
-                                phi->LclNum, phiArgBlock->bbNum);
-                    }
-
-                    BitVecOps::AddElemD(&bitVecTraits, phiPreds, phiArgBlock->bbNum);
-
-                    // If phiArgBlock is not a pred of block we either have messed up when building
-                    // SSA or made modifications after building SSA and possibly should have pruned
-                    // out or updated this PhiArg.
-                    //
-                    FlowEdge* const edge = m_compiler->fgGetPredForBlock(block, phiArgBlock);
-
-                    if (edge == nullptr)
-                    {
-                        JITDUMP("[info] " FMT_BB " V%02u: stale phi input from " FMT_BB "\n", block->bbNum, phi->LclNum,
-                                phiArgBlock->bbNum);
-                    }
+                    continue;
                 }
+
+                const SsaPhiArg* const arg = phi->FindArg(pred);
+                if (arg == nullptr)
+                {
+                    SetHasErrors();
+                    JITDUMP("[error] Missing phi input for V%02u on " FMT_BB " -> " FMT_BB "\n", phi->LclNum,
+                            pred->bbNum, block->bbNum);
+                    continue;
+                }
+                ProcessUse(nullptr, phi->LclNum, arg->SsaNum, pred);
             }
         }
     }
@@ -4814,12 +4832,12 @@ public:
 // * There is at most one SSA def for a given SSA num, and it is in the expected block.
 // * Operands that should have SSA numbers have them
 // * Operands that should not have SSA numbers do not have them
+// * Cross-block uses and phi inputs are covered by liveness. Extra live bits are allowed.
 // * GetNumUses is accurate or an over-estimate
 // * HasGlobalUse is properly set or an over-estimate
 // * HasPhiUse is properly set or an over-estimate
 //
 // Todo:
-// * Try and sanity check PHIs
 // * Verify VNs on uses match the VN on the def
 //
 void Compiler::fgDebugCheckSsa()

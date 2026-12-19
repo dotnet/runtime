@@ -229,7 +229,7 @@ class LclSsaVarDsc
     // SsaBuilder and changed to fgFirstBB during value numbering. It would be useful to
     // investigate and perhaps eliminate this rather unexpected behavior.
     BasicBlock* m_block = nullptr;
-    // A definition is either a phi definition or a store. Implicit,
+    // A definition is either a phi or a store. Implicit,
     // call-defined and retired names have neither.
     union
     {
@@ -271,6 +271,14 @@ public:
 
     void SetBlock(BasicBlock* block)
     {
+        // A self-loop argument counts as a use in the header. Splitting
+        // the block can move its definition out of the header while the
+        // argument stays on the backedge.
+        if (m_flags.hasPhiUse && (block != m_block))
+        {
+            m_flags.hasGlobalUse = true;
+        }
+
         m_block = block;
     }
 
@@ -2642,6 +2650,11 @@ public:
         return m_dfsTree;
     }
 
+    unsigned GetPreorderNum(BasicBlock* block) const
+    {
+        return m_preorderNum[block->bbPostorderNum];
+    }
+
     BasicBlock* Intersect(BasicBlock* block, BasicBlock* block2);
     bool Dominates(BasicBlock* dominator, BasicBlock* dominated);
 
@@ -2693,6 +2706,12 @@ class BlockToNaturalLoopMap
 
 public:
     FlowGraphNaturalLoop* GetLoop(BasicBlock* block);
+
+    // A missing entry or an unrecognized cycle cannot prove a block is acyclic.
+    bool IsKnownOutsideLoops(BasicBlock* block)
+    {
+        return (m_loops->ImproperLoopHeaders() == 0) && IsKnownBlock(block) && (GetLoop(block) == nullptr);
+    }
 
     bool IsInLoop(FlowGraphNaturalLoop* loop, BasicBlock* block);
 
@@ -4070,6 +4089,18 @@ public:
 
     // Create a copy of `tree`
     GenTree* gtCloneExpr(GenTree* tree);
+
+    // Clone an expression for another use in the current block. The ordinary
+    // clone operation also serves speculative copies and replacements.
+    GenTree* gtCloneExprForUse(GenTree* tree)
+    {
+        GenTree* copy = gtCloneExpr(tree);
+        if (fgSsaValid && !tree->IsInvariant())
+        {
+            optRecordSsaUses(copy, compCurBB);
+        }
+        return copy;
+    }
 
     Statement* gtCloneStmt(Statement* stmt)
     {
@@ -6642,6 +6673,11 @@ public:
     // Performs SSA conversion.
     PhaseStatus fgSsaBuild();
 
+    void fgRefreshSsaFlow();
+    void fgClearSsaPhis(BasicBlock* block);
+    void fgRemoveSsaPhi(BasicBlock* block, unsigned lclNum);
+    void fgRetireSsaDef(GenTreeLclVarCommon* store);
+
     // Reset any data structures to the state expected by "fgSsaBuild", so it can be run again.
     void fgResetForSsa(bool deepClean);
 
@@ -6680,6 +6716,7 @@ public:
 
     void fgValueNumberArrayElemStore(GenTree* storeNode, VNFuncApp* addrFunc, ValueSize storeSize, ValueNum value);
 
+    void fgRefineEntryLoad(BasicBlock* block, BasicBlock* pred);
     void fgValueNumberFieldLoad(GenTree* loadTree, GenTree* baseAddr, FieldSeq* fieldSeq, ssize_t offset);
 
     void fgValueNumberFieldStore(
@@ -6706,6 +6743,7 @@ public:
     void fgValueNumberBlock(BasicBlock* blk);
 
     // Value number a phi definition
+    void fgGetSsaInputs(BasicBlock* block, ArrayStack<FlowEdge*>& inputs);
     void fgValueNumberPhiDef(SsaPhi* phi, bool isUpdate = false);
 
     // Requires that "entryBlock" is the header block of "loop" and that "loop" is the
@@ -6930,7 +6968,7 @@ public:
     void SplitTreesRemoveCommas();
 
     template <bool (Compiler::*ExpansionFunction)(BasicBlock**, Statement*, GenTreeCall*)>
-    PhaseStatus fgExpandHelper(bool skipRarelyRunBlocks);
+    PhaseStatus fgExpandHelper(bool skipRarelyRunBlocks, bool maintainSsa = false);
 
     template <bool (Compiler::*ExpansionFunction)(BasicBlock**, Statement*, GenTreeCall*)>
     bool fgExpandHelperForBlock(BasicBlock** pBlock);
@@ -6980,7 +7018,7 @@ public:
 
     void fgRemoveEhfSuccessor(FlowEdge* succEdge);
 
-    void fgReplaceJumpTarget(BasicBlock* block, BasicBlock* oldTarget, BasicBlock* newTarget);
+    void fgReplaceJumpTarget(BasicBlock* block, BasicBlock* oldTarget, BasicBlock* newTarget, FlowEdge* forward = nullptr);
 
     void fgReplacePred(FlowEdge* edge, BasicBlock* const newPred);
 
@@ -6992,7 +7030,7 @@ private:
     FlowEdge** fgGetPredInsertPoint(BasicBlock* blockPred, BasicBlock* newTarget);
 
 public:
-    void fgRedirectEdge(FlowEdge*& edgeRef, BasicBlock* newTarget);
+    void fgRedirectEdge(FlowEdge*& edgeRef, BasicBlock* newTarget, FlowEdge* forward = nullptr);
 
     void fgFindBasicBlocks();
 
@@ -7592,7 +7630,7 @@ public:
         return !opts.MinOpts() || m_regAlloc->willEnregisterLocalVars();
     }
 
-    void fgSsaLiveness();
+    void fgSsaLiveness(ArrayStack<BasicBlock*>* changed = nullptr);
     void fgAsyncLiveness();
     void fgPostLowerLiveness();
     PhaseStatus fgEarlyLiveness();
@@ -8578,20 +8616,24 @@ public:
         NeedsPhiUseCheck,
     };
 
-    PhaseStatus           optRedundantBranches();
-    bool                  optRedundantRelop(BasicBlock* const block);
-    bool                  optRedundantDominatingBranch(BasicBlock* const block, int* pReachabilityBudget);
-    bool                  optRedundantBranch(BasicBlock* const block);
-    bool                  optJumpThreadDom(BasicBlock* const block,
-                                           BasicBlock* const domBlock,
-                                           bool              domIsSameRelop,
-                                           ValueNum          domCmpExcVN,
-                                           ValueNum          treeExcVN);
+    PhaseStatus optRedundantBranches();
+    bool        optRedundantRelop(BasicBlock* const block);
+    bool        optRedundantDominatingBranch(BasicBlock* const block, int* pReachabilityBudget);
+    bool        optRedundantBranch(BasicBlock* const block);
+    bool        optJumpThreadDom(BasicBlock* const block,
+                                 BasicBlock* const domBlock,
+                                 bool              domIsSameRelop,
+                                 ValueNum          domCmpExcVN,
+                                 ValueNum          treeExcVN);
+    SsaPhi*     optGetSsaPhi(BasicBlock* block, ValueNum vn);
+    ValueNum    optEvaluateRelopOnEdge(
+           FlowEdge* edge, var_types type, const VNFuncApp& cmp, SsaPhi* const phis[2], ValueNumKind kind);
     bool                  optJumpThreadPhi(BasicBlock* const block, GenTree* tree, ValueNum treeNormVN);
     JumpThreadCheckResult optJumpThreadCheck(BasicBlock* const block, BasicBlock* const domBlock);
     bool                  optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, SsaPhi* phiDef, JumpThreadInfo& jti);
     bool                  optPhiUsesAllowThreading(JumpThreadInfo& jti);
     bool                  optJumpThreadCore(JumpThreadInfo& jti);
+    void                  optFoldRedundantBranch(BasicBlock* block, Statement* stmt);
 
     enum class ReachabilityResult
     {
@@ -8607,7 +8649,7 @@ public:
 
     BitVecTraits* optReachableBitVecTraits;
     BitVec        optReachableBitVec;
-    bool          optRboNeedsSsaRebuild = false; // RBO must rebuild SSA and VNs (set by jump threading)
+    bool          optRboJumpThreaded = false;
     void          optRelopImpliesRelop(RelopImplicationInfo* rii);
     bool          optRelopTryInferWithOneEqualOperand(const VNFuncApp&      domApp,
                                                       const VNFuncApp&      treeApp,

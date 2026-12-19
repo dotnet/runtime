@@ -396,16 +396,11 @@ bool RangeCheck::IsBinOpMonotonicallyIncreasing(GenTreeOp* binop, bool rejectNeg
     }
 }
 
-// A phi definition has no expression node. Its current VN lives on the
-// SSA descriptor, while the incoming VNs live on the phi inputs.
+// A phi has no expression node. Its current VN lives on the
+// SSA descriptor, while the incoming VNs live on the edges.
 static ValueNumPair GetRangeVNPair(Compiler* comp, SsaPhi* phi)
 {
     return comp->lvaGetDesc(phi->LclNum)->GetPerSsaData(phi->SsaNum)->m_vnPair;
-}
-
-static ValueNumPair GetRangeVNPair(Compiler* comp, SsaPhiArg* arg)
-{
-    return arg->VNs;
 }
 
 static ValueNumPair GetRangeVNPair(Compiler* comp, GenTree* tree)
@@ -428,7 +423,7 @@ bool RangeCheck::IsDefIncreasing(LclSsaVarDsc* def, bool rejectNegativeConst)
 
 // Expressions and phis share the cycle check and traversal budget.
 template <typename T>
-bool RangeCheck::IsMonotonicallyIncreasing(T* expr, bool rejectNegativeConst, SsaPhi* owner)
+bool RangeCheck::IsMonotonicallyIncreasing(T* expr, bool rejectNegativeConst)
 {
     if (IsOverBudget())
     {
@@ -481,18 +476,35 @@ bool RangeCheck::IsMonotonicallyIncreasing(T* expr, bool rejectNegativeConst, Ss
     else if constexpr (std::is_same_v<T, SsaPhi>)
     {
         SsaPhi* const phi = expr;
-        for (SsaPhiArg* arg = phi->Args; arg != nullptr; arg = arg->Next)
+        if (phi->Block->HasFlag(BBF_REMOVED) || (phi->Block->bbPreds == nullptr))
         {
-            if (!searchPath->Lookup(arg) && !IsMonotonicallyIncreasing(arg, rejectNegativeConst, phi))
+            return false;
+        }
+        for (FlowEdge* const edge : phi->Block->PredEdges())
+        {
+            const SsaPhiArg* const arg = phi->FindArg(edge->getSourceBlock());
+            if ((arg == nullptr) || IsOverBudget())
+            {
+                return false;
+            }
+            m_nVisitBudget--;
+            ValueNum argVN = arg->VNs.GetConservative();
+            if (m_compiler->vnStore->IsVNInt32Constant(argVN))
+            {
+                if (rejectNegativeConst && (m_compiler->vnStore->ConstantValue<int>(argVN) < 0))
+                {
+                    return false;
+                }
+                continue;
+            }
+
+            LclSsaVarDsc* def = GetSsaDef(phi->LclNum, arg->SsaNum);
+            if (!IsDefIncreasing(def, rejectNegativeConst))
             {
                 return false;
             }
         }
         return true;
-    }
-    else if constexpr (std::is_same_v<T, SsaPhiArg>)
-    {
-        return IsDefIncreasing(GetSsaDef(owner->LclNum, expr->SsaNum), rejectNegativeConst);
     }
     // If the expr is local, then try to find the def of the local.
     else if (expr->IsLocal())
@@ -512,7 +524,7 @@ bool RangeCheck::IsMonotonicallyIncreasing(T* expr, bool rejectNegativeConst, Ss
     return false;
 }
 
-// Look up a full local definition or a phi definition.
+// Look up a full local definition or a phi.
 LclSsaVarDsc* RangeCheck::GetSsaDef(GenTreeLclVarCommon* lclUse)
 {
     // RangeCheck does not understand reads through LCL_FLD nodes: a LCL_FLD use reads a
@@ -1976,16 +1988,17 @@ public:
 };
 
 // Only facts on this incoming edge apply to the supplied SSA name.
-void RangeCheck::MergeArgumentAssertion(SsaPhi* phi, SsaPhiArg* arg, Range* range, bool monIncreasing)
+void RangeCheck::MergeArgumentAssertion(
+    FlowEdge* edge, unsigned lclNum, unsigned ssaNum, Range* range, bool monIncreasing)
 {
-    BasicBlock* const pred = arg->Pred;
+    BasicBlock* const pred = edge->getSourceBlock();
     if ((m_compiler->GetAssertionCount() == 0) ||
         ((pred->bbPreds == nullptr) && (pred != m_compiler->fgFirstBB) && !m_compiler->bbIsHandlerBeg(pred)))
     {
         return;
     }
-    ASSERT_TP assertions = m_compiler->optGetEdgeAssertions(phi->Block, pred);
-    MergeLocalAssertions(phi->LclNum, arg->SsaNum, assertions, range, monIncreasing);
+    ASSERT_TP assertions = m_compiler->optGetEdgeAssertions(edge->getDestinationBlock(), pred);
+    MergeLocalAssertions(lclNum, ssaNum, assertions, range, monIncreasing);
 }
 
 void RangeCheck::MergeAssertion(BasicBlock* block, GenTree* op, Range* pRange, bool monIncreasing DEBUGARG(int indent))
@@ -2407,9 +2420,38 @@ bool RangeCheck::DoesSsaDefOverflow(LclSsaVarDsc* ssaDef, const Range& range, co
 
 bool RangeCheck::DoesPhiOverflow(SsaPhi* phi, const Range& range)
 {
-    for (SsaPhiArg* arg = phi->Args; arg != nullptr; arg = arg->Next)
+    BasicBlock* block = phi->Block;
+    if (block->bbPreds == nullptr)
     {
-        bool overflows = !GetSearchPath()->Lookup(arg) && ComputeDoesOverflow(phi->Block, arg, range, phi);
+        return true;
+    }
+    for (FlowEdge* const edge : block->PredEdges())
+    {
+        const SsaPhiArg* const arg = phi->FindArg(edge->getSourceBlock());
+        if ((arg == nullptr) || IsOverBudget())
+        {
+            return true;
+        }
+        if (GetSearchPath()->Lookup(arg) || m_compiler->vnStore->IsVNConstant(arg->VNs.GetConservative()))
+        {
+            continue;
+        }
+        m_nVisitBudget--;
+        LclSsaVarDsc* const def = GetSsaDef(phi->LclNum, arg->SsaNum);
+        if (def == nullptr)
+        {
+            if ((arg->SsaNum == SsaConfig::FIRST_SSA_NUM) && m_compiler->lvaIsParameter(phi->LclNum))
+            {
+                continue;
+            }
+            return true;
+        }
+
+        Range asserted = Limit(Limit::keUnknown);
+        MergeArgumentAssertion(edge, phi->LclNum, arg->SsaNum, &asserted, false);
+        GetSearchPath()->Set(arg, block);
+        bool overflows = DoesSsaDefOverflow(def, range, asserted);
+        GetSearchPath()->Remove(arg);
         if (overflows)
         {
             return true;
@@ -2432,11 +2474,11 @@ bool RangeCheck::DoesPhiOverflow(SsaPhi* phi, const Range& range)
 //   True if the computation may have involved an impactful overflow.
 //
 template <typename T>
-bool RangeCheck::ComputeDoesOverflow(BasicBlock* block, T* expr, const Range& range, SsaPhi* owner)
+bool RangeCheck::ComputeDoesOverflow(BasicBlock* block, T* expr, const Range& range)
 {
     ValueNumStore* vnStore = m_compiler->vnStore;
 
-    if constexpr (std::is_base_of_v<GenTree, T>)
+    if constexpr (!std::is_same_v<T, SsaPhi>)
     {
         JITDUMP("Does overflow [%06d]?\n", Compiler::dspTreeID(expr));
     }
@@ -2464,20 +2506,6 @@ bool RangeCheck::ComputeDoesOverflow(BasicBlock* block, T* expr, const Range& ra
     {
         assert(expr->Block == block);
         overflows = DoesPhiOverflow(expr, range);
-    }
-    else if constexpr (std::is_same_v<T, SsaPhiArg>)
-    {
-        LclSsaVarDsc* const def = GetSsaDef(owner->LclNum, expr->SsaNum);
-        if (def == nullptr)
-        {
-            overflows = (expr->SsaNum != SsaConfig::FIRST_SSA_NUM) || !m_compiler->lvaIsParameter(owner->LclNum);
-        }
-        else
-        {
-            Range asserted = Limit(Limit::keUnknown);
-            MergeArgumentAssertion(owner, expr, &asserted, false);
-            overflows = DoesSsaDefOverflow(def, range, asserted);
-        }
     }
     else if (expr->OperIs(GT_IND, GT_ARR_LENGTH))
     {
@@ -2521,7 +2549,7 @@ bool RangeCheck::ComputeDoesOverflow(BasicBlock* block, T* expr, const Range& ra
         overflows = ComputeDoesOverflow(block, expr->gtGetOp1(), range);
     }
     GetSearchPath()->Remove(expr);
-    if constexpr (std::is_base_of_v<GenTree, T>)
+    if constexpr (!std::is_same_v<T, SsaPhi>)
     {
         JITDUMP("[%06d] %s\n", Compiler::dspTreeID(expr), ((overflows) ? "overflows" : "does not overflow"));
     }
@@ -2550,7 +2578,7 @@ bool RangeCheck::ComputeDoesOverflow(BasicBlock* block, T* expr, const Range& ra
 //   merge((0, 1), (dep, dep)) = (0, dep), merge((0, 5), (dep, 10)) = (0, 10).
 //
 template <typename T>
-Range RangeCheck::ComputeRange(BasicBlock* block, T* expr, bool monIncreasing DEBUGARG(int indent), SsaPhi* owner)
+Range RangeCheck::ComputeRange(BasicBlock* block, T* expr, bool monIncreasing DEBUGARG(int indent))
 {
     bool      newlyAdded = !GetSearchPath()->Set(expr, block, SearchPath::Overwrite);
     Range     range      = Limit(Limit::keUndef);
@@ -2559,10 +2587,6 @@ Range RangeCheck::ComputeRange(BasicBlock* block, T* expr, bool monIncreasing DE
     if constexpr (std::is_same_v<T, SsaPhi>)
     {
         type = m_compiler->lvaGetDesc(expr->LclNum)->TypeGet();
-    }
-    else if constexpr (std::is_same_v<T, SsaPhiArg>)
-    {
-        type = m_compiler->lvaGetDesc(owner->LclNum)->TypeGet();
     }
     else
     {
@@ -2632,30 +2656,67 @@ Range RangeCheck::ComputeRange(BasicBlock* block, T* expr, bool monIncreasing DE
     else if constexpr (std::is_same_v<T, SsaPhi>)
     {
         SsaPhi* const phi = expr;
-        for (SsaPhiArg* arg = phi->Args; arg != nullptr; arg = arg->Next)
+        // Visit later predecessors first. In particular, walking a loop's
+        // backedge before its entry can expose the seed while solving a
+        // cyclic range. Bound the scratch space by the remaining budget.
+        ArrayStack<FlowEdge*> edges(m_alloc);
+        for (FlowEdge* const edge : block->PredEdges())
         {
-            Range argRange = Limit(Limit::keDependent);
-            if (!GetSearchPath()->Lookup(arg))
+            if (edges.Height() >= m_nVisitBudget)
             {
-                Range* cached = nullptr;
-                argRange      = GetRangeMap()->Lookup(arg, &cached)
-                                    ? *cached
-                                    : ComputeRange(block, arg, monIncreasing DEBUGARG(indent + 1), phi);
+                edges.Reset();
+                break;
+            }
+            edges.Push(edge);
+        }
+
+        if (edges.Empty() || (phi->Block != block))
+        {
+            range = Limit(Limit::keUnknown);
+            edges.Reset();
+        }
+
+        while (!edges.Empty())
+        {
+            FlowEdge* const        edge = edges.Pop();
+            const SsaPhiArg* const arg  = phi->FindArg(edge->getSourceBlock());
+            if ((arg == nullptr) || IsOverBudget())
+            {
+                range = Limit(Limit::keUnknown);
+                break;
             }
 
-            // Refine even cached and dependent inputs with this edge's assertions.
-            MergeArgumentAssertion(phi, arg, &argRange, monIncreasing);
+            m_nVisitBudget--;
+            Range    argRange = Limit(Limit::keUnknown);
+            int      cns;
+            ValueNum argVN = m_compiler->vnStore->VNConservativeNormalValue(arg->VNs);
+            if (GetSearchPath()->Lookup(arg))
+            {
+                argRange = Limit(Limit::keDependent);
+            }
+            else if (m_compiler->vnStore->IsVNIntegralConstant(argVN, &cns))
+            {
+                argRange = Range(Limit(Limit::keConstant, cns));
+            }
+            else if ((m_preferredBound != ValueNumStore::NoVN) && (argVN == m_preferredBound))
+            {
+                argRange = Range(Limit(Limit::keBinOpArray, m_preferredBound, 0));
+            }
+            else
+            {
+                LclSsaVarDsc* const def = GetSsaDef(phi->LclNum, arg->SsaNum);
+                if (def != nullptr)
+                {
+                    GetSearchPath()->Set(arg, block);
+                    argRange = GetDefRange(def, monIncreasing DEBUGARG(indent + 1));
+                    GetSearchPath()->Remove(arg);
+                }
+            }
+            MergeArgumentAssertion(edge, phi->LclNum, arg->SsaNum, &argRange, monIncreasing);
             JITDUMP("Merging ranges %s %s:", range.ToString(m_compiler), argRange.ToString(m_compiler));
             range = RangeOps::Merge(range, argRange, monIncreasing);
             JITDUMP("%s\n", range.ToString(m_compiler));
         }
-    }
-    else if constexpr (std::is_same_v<T, SsaPhiArg>)
-    {
-        LclSsaVarDsc* const def = GetSsaDef(owner->LclNum, expr->SsaNum);
-        range =
-            (def == nullptr) ? Range(Limit(Limit::keUnknown)) : GetDefRange(def, monIncreasing DEBUGARG(indent + 1));
-        MergeArgumentAssertion(owner, expr, &range, monIncreasing);
     }
     // If local, find the definition from the def map and evaluate the range for rhs.
     else if (expr->IsLocal())

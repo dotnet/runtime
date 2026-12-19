@@ -880,7 +880,7 @@ public:
 
 private:
     typedef JitHashTable<const void*, JitPtrKeyFuncs<const void>, Range*> RangeMap;
-    // A recursive walk visits expressions, phi definitions and individual phi inputs.
+    // A recursive walk visits expressions, phis and individual phi inputs.
     typedef JitHashTable<const void*, JitPtrKeyFuncs<const void>, BasicBlock*> SearchPath;
 
     // Cheaper version of TryGetRange that is based only on incoming assertions.
@@ -913,7 +913,7 @@ private:
 
     // Compute the range, rather than retrieve a cached value. Helper for GetRangeWorker.
     template <typename T>
-    Range ComputeRange(BasicBlock* block, T* expr, bool monIncreasing DEBUGARG(int indent), SsaPhi* owner = nullptr);
+    Range ComputeRange(BasicBlock* block, T* expr, bool monIncreasing DEBUGARG(int indent));
 
     // Compute the range for the op1 and op2 for the given binary operator.
     Range ComputeRangeForBinOp(BasicBlock* block, GenTreeOp* binop, bool monIncreasing DEBUGARG(int indent));
@@ -921,7 +921,7 @@ private:
     // Merge assertions at a local read or on an incoming edge.
     // Requires "pRange" to contain range that is computed partially.
     void MergeAssertion(BasicBlock* block, GenTree* op, Range* pRange, bool monIncreasing DEBUGARG(int indent));
-    void MergeArgumentAssertion(SsaPhi* phi, SsaPhiArg* arg, Range* range, bool monIncreasing);
+    void MergeArgumentAssertion(FlowEdge* edge, unsigned lclNum, unsigned ssaNum, Range* range, bool monIncreasing);
     void MergeLocalAssertions(
         unsigned lclNum, unsigned ssaNum, ASSERT_VALARG_TP assertions, Range* range, bool monIncreasing);
 
@@ -973,7 +973,7 @@ private:
 
     // Does the current "expr", which is a use, involve a definition that overflows.
     template <typename T>
-    bool ComputeDoesOverflow(BasicBlock* block, T* expr, const Range& range, SsaPhi* owner = nullptr);
+    bool ComputeDoesOverflow(BasicBlock* block, T* expr, const Range& range);
 
     // Widen the range by first checking if the induction variable is monotonically increasing.
     // Requires "pRange" to be partially computed.
@@ -984,7 +984,7 @@ private:
 
     // Given an expression trace its value to check if it is monotonically increasing.
     template <typename T>
-    bool IsMonotonicallyIncreasing(T* expr, bool rejectNegativeConst, SsaPhi* owner = nullptr);
+    bool IsMonotonicallyIncreasing(T* expr, bool rejectNegativeConst);
     bool IsDefIncreasing(LclSsaVarDsc* def, bool rejectNegativeConst);
 
     // We allocate a budget to avoid walking long UD chains. When traversing each link in the UD
@@ -992,7 +992,7 @@ private:
     // will be applied for the currently compiled method.
     bool IsOverBudget();
 
-    // Look up a full local definition or a phi definition.
+    // Look up a full local definition or a phi.
     LclSsaVarDsc* GetSsaDef(GenTreeLclVarCommon* lclUse);
     LclSsaVarDsc* GetSsaDef(unsigned lclNum, unsigned ssaNum);
 

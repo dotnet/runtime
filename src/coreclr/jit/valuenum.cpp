@@ -11,6 +11,7 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 */
 
 #include "jitpch.h"
+#include "jitstd/algorithm.h"
 #ifdef _MSC_VER
 #pragma hdrstop
 #endif
@@ -7010,6 +7011,64 @@ void Compiler::fgValueNumberArrayElemStore(GenTree* storeNode, VNFuncApp* addrFu
 }
 
 //------------------------------------------------------------------------
+// fgRefineEntryLoad: Use the remaining predecessor's heap for an
+// instance field load at entry to a threaded successor. A more precise
+// liberal VN lets CSE recognize a value already computed on that path.
+// Preserve the conservative VN, exception set and downstream SSA VNs.
+//
+void Compiler::fgRefineEntryLoad(BasicBlock* block, BasicBlock* pred)
+{
+    Statement* const stmt = block->firstStmt();
+    if (stmt == nullptr)
+    {
+        return;
+    }
+
+    const ValueNum heap = GetMemoryPerSsaData(pred->bbMemorySsaNumOut[GcHeap])->m_vnPair.GetLiberal();
+    if ((heap == ValueNumStore::NoVN) ||
+        (heap == GetMemoryPerSsaData(block->bbMemorySsaNumIn[GcHeap])->m_vnPair.GetLiberal()))
+    {
+        return;
+    }
+
+    for (GenTree* tree : stmt->TreeList())
+    {
+        if (!tree->OperIs(GT_IND))
+        {
+            if ((tree->gtFlags & (GTF_PERSISTENT_SIDE_EFFECTS | GTF_ORDER_SIDEEFF)) != 0)
+            {
+                return;
+            }
+            continue;
+        }
+
+        GenTree*  baseAddr = nullptr;
+        FieldSeq* fieldSeq = nullptr;
+        ssize_t   offset   = 0;
+        if (((tree->gtFlags & (GTF_IND_VOLATILE | GTF_IND_INVARIANT)) != 0) ||
+            !tree->AsIndir()->Addr()->IsFieldAddr(this, &baseAddr, &fieldSeq, &offset) || (baseAddr == nullptr))
+        {
+            return;
+        }
+
+        // Leave compCurTree unset. Hoisting is over, so map selects need not record loop memory dependencies.
+        assert(compCurTree == nullptr);
+        ScopedSetVariable<BasicBlock*> currentBlock(&compCurBB, block);
+        ScopedSetVariable<ValueNum>    currentHeap(&fgCurMemoryVN[GcHeap], heap);
+        ValueNumPair                   original = tree->gtVNPair;
+        fgValueNumberFieldLoad(tree, baseAddr, fieldSeq, offset);
+        const ValueNum value = tree->gtVNPair.GetLiberal();
+        tree->gtVNPair       = original;
+        if (value != vnStore->VNLiberalNormalValue(original))
+        {
+            JITDUMP("Refined field load [%06u] at " FMT_BB "\n", dspTreeID(tree), block->bbNum);
+            tree->gtVNPair.SetLiberal(vnStore->VNWithExc(value, vnStore->VNExceptionSet(original.GetLiberal())));
+        }
+        return;
+    }
+}
+
+//------------------------------------------------------------------------
 // fgValueNumberFieldLoad: Value number a class/static field load.
 //
 // Arguments:
@@ -12050,32 +12109,10 @@ PhaseStatus Compiler::fgValueNumber()
         return PhaseStatus::MODIFIED_NOTHING;
     }
 
-    // Allocate the value number store.
-    assert(fgVNPassesCompleted > 0 || vnStore == nullptr);
-    if (fgVNPassesCompleted == 0)
-    {
-        CompAllocator allocator(getAllocator(CMK_ValueNumber));
-        vnStore = new (allocator) ValueNumStore(this, allocator);
-    }
-    else
-    {
-        ValueNumPair noVnp;
-        // Make sure the memory SSA names have no value numbers.
-        for (unsigned i = 0; i < lvMemoryPerSsaData.GetCount(); i++)
-        {
-            lvMemoryPerSsaData.GetSsaDefByIndex(i)->m_vnPair = noVnp;
-        }
-        for (BasicBlock* const blk : Blocks())
-        {
-            for (Statement* const stmt : blk->Statements())
-            {
-                for (GenTree* const tree : stmt->TreeList())
-                {
-                    tree->gtVNPair.SetBoth(ValueNumStore::NoVN);
-                }
-            }
-        }
-    }
+    // OptRepeat resets annotations between iterations.
+    assert((fgVNPassesCompleted == 0) && (vnStore == nullptr));
+    CompAllocator allocator(getAllocator(CMK_ValueNumber));
+    vnStore = new (allocator) ValueNumStore(this, allocator);
 
     assert(m_dfsTree != nullptr);
     assert(m_loops != nullptr);
@@ -12083,8 +12120,7 @@ PhaseStatus Compiler::fgValueNumber()
     // The loop indices recorded in memory and opaque VNs refer to these loops. Later phases
     // may consult this map (and the loops it references) for as long as value numbers are
     // considered valid, even after m_loops has been cleared, to conservatively assess
-    // whether a VN depends on a loop. Flow changes made after value numbering only remove
-    // edges, so these loops can only over-approximate the current ones.
+    // whether a VN depends on a loop. Folding and threading only remove paths.
     m_blockToLoop = BlockToNaturalLoopMap::Build(m_loops);
     vnStore->SetLoops(m_loops);
     // Compute the side effects of loops.
@@ -12264,13 +12300,10 @@ void Compiler::fgValueNumberBlocks(BasicBlock* block, BitVec& visitedBlocks, Bit
 
         // Re-value number all the PhiDefs in block
         //
-        for (SsaPhi* phi : block->bbSsaPhis)
+        for (SsaPhi* const phi : block->bbSsaPhis)
         {
             fgValueNumberPhiDef(phi, /* isUpdate */ true);
         }
-
-        // TODO: Propagate those new VNs to their uses?
-        //
     }
 }
 
@@ -12349,8 +12382,9 @@ void Compiler::fgValueNumberBlock(BasicBlock* blk)
 
     Statement* stmt = blk->firstStmt();
 
-    // First: visit phis and check to see if all phi args have the same value.
-    for (SsaPhi* phi : blk->bbSsaPhis)
+    // Number phis before the statements that consume them.
+    ArrayStack<FlowEdge*> inputs(getAllocator(CMK_ValueNumber));
+    for (SsaPhi* const phi : blk->bbSsaPhis)
     {
         fgValueNumberPhiDef(phi);
     }
@@ -12360,7 +12394,7 @@ void Compiler::fgValueNumberBlock(BasicBlock* blk)
     for (MemoryKind memoryKind : allMemoryKinds())
     {
         // Is there a phi for this block?
-        if (blk->bbMemorySsaPhiFunc[memoryKind] == nullptr)
+        if (!blk->HasMemoryEntryDef(memoryKind))
         {
             ValueNum newMemoryVN = GetMemoryPerSsaData(blk->bbMemorySsaNumIn[memoryKind])->m_vnPair.GetLiberal();
             fgSetCurrentMemoryVN(memoryKind, newMemoryVN);
@@ -12371,7 +12405,7 @@ void Compiler::fgValueNumberBlock(BasicBlock* blk)
             {
                 // The update for GcHeap will copy its result to ByrefExposed.
                 assert(memoryKind < GcHeap);
-                assert(blk->bbMemorySsaPhiFunc[memoryKind] == blk->bbMemorySsaPhiFunc[GcHeap]);
+                assert(blk->HasMemoryEntryDef(GcHeap));
                 continue;
             }
 
@@ -12389,42 +12423,47 @@ void Compiler::fgValueNumberBlock(BasicBlock* blk)
             }
             else
             {
-                // Are all the VN's the same?
-                BasicBlock::MemoryPhiArg* phiArgs = blk->bbMemorySsaPhiFunc[memoryKind];
-                assert(phiArgs != BasicBlock::EmptyMemoryPhiDef);
-                // There should be > 1 args to a phi.
-                // But OSR might leave around "dead" try entry blocks...
-                assert((phiArgs->m_nextArg != nullptr) || opts.IsOSR());
-                phiArgSsaNums.Reset();
-
-                JITDUMP("  Building memory phi def for block " FMT_BB ".\n", blk->bbNum);
-                ValueNum sameVN = ValueNumStore::NoVN;
-
-                while (phiArgs != nullptr)
+                if (inputs.Empty())
                 {
-                    ValueNum phiArgVN = GetMemoryPerSsaData(phiArgs->GetSsaNum())->m_vnPair.GetLiberal();
-
-                    if (phiArgSsaNums.Height() == 0)
-                    {
-                        sameVN = phiArgVN;
-                    }
-                    else
-                    {
-                        if ((phiArgVN == ValueNumStore::NoVN) || (phiArgVN != sameVN))
-                        {
-                            sameVN = ValueNumStore::NoVN;
-                        }
-                    }
-
-                    phiArgSsaNums.Push(phiArgs->GetSsaNum());
-                    phiArgs = phiArgs->m_nextArg;
+                    fgGetSsaInputs(blk, inputs);
                 }
+
+                // Each edge supplies its source's outgoing name, even if several
+                // predecessors carry the same name. Charge VN's search budget
+                // only once per distinct input, in reverse order of first use.
+                phiArgSsaNums.Reset();
+                SmallHashTable<unsigned, bool, 8> seen(getAllocator(CMK_ValueNumber));
+                ValueNum                          sameVN = ValueNumStore::NoVN;
+                for (FlowEdge* const edge : inputs.BottomUpOrder())
+                {
+                    unsigned const ssaNum = edge->getSourceBlock()->bbMemorySsaNumOut[memoryKind];
+                    assert(ssaNum != SsaConfig::RESERVED_SSA_NUM);
+                    if (!seen.AddOrUpdate(ssaNum, true))
+                    {
+                        continue;
+                    }
+
+                    ValueNum const vn = GetMemoryPerSsaData(ssaNum)->m_vnPair.GetLiberal();
+                    if (phiArgSsaNums.Empty())
+                    {
+                        sameVN = vn;
+                    }
+                    else if (sameVN != vn)
+                    {
+                        sameVN = ValueNumStore::NoVN;
+                    }
+                    phiArgSsaNums.Push(ssaNum);
+                }
+
+                // OSR may leave a single reachable predecessor.
+                assert((phiArgSsaNums.Height() > 1) || opts.IsOSR());
                 if (sameVN != ValueNumStore::NoVN)
                 {
                     newMemoryVN = sameVN;
                 }
                 else
                 {
+                    phiArgSsaNums.Reverse();
                     newMemoryVN = vnStore->VNForMemoryPhiDef(blk, phiArgSsaNums);
                 }
             }
@@ -12603,11 +12642,34 @@ bool Compiler::fgValueNumberFinallyEntryMatches(BasicBlock* blk, const HandlerEn
 }
 
 //------------------------------------------------------------------------
+// fgGetSsaInputs: Collect reachable incoming edges for the full VN pass.
+// Local and memory merges share the order of the initial SSA renaming walk.
+//
+void Compiler::fgGetSsaInputs(BasicBlock* blk, ArrayStack<FlowEdge*>& inputs)
+{
+    assert(inputs.Empty());
+    for (FlowEdge* const edge : blk->PredEdges())
+    {
+        if (m_dfsTree->Contains(edge->getSourceBlock()))
+        {
+            inputs.Push(edge);
+        }
+    }
+    // VN walks can short-circuit, so order affects budgets and EE queries.
+    if (inputs.Height() > 1)
+    {
+        jitstd::sort(inputs.Data(), inputs.Data() + inputs.Height(), [this](FlowEdge* a, FlowEdge* b) {
+            return m_domTree->GetPreorderNum(a->getSourceBlock()) < m_domTree->GetPreorderNum(b->getSourceBlock());
+        });
+    }
+}
+
+//------------------------------------------------------------------------
 // fgValueNumberPhiDef: Assign a value number to a phi definition.
 //
 // Arguments:
-//   phi - local phi at block entry
-//   isUpdate - whether this is a second visit to a loop header
+//   phi - the local phi being numbered
+//   isUpdate - true if the phi has already been numbered and this is a renumbering
 //
 void Compiler::fgValueNumberPhiDef(SsaPhi* phi, bool isUpdate)
 {
@@ -12617,14 +12679,16 @@ void Compiler::fgValueNumberPhiDef(SsaPhi* phi, bool isUpdate)
     ValueNumPair         sameVNP;
     VNSet                loopInvariantCache(getAllocator(CMK_ValueNumber));
 
-    for (SsaPhiArg* phiArg = phi->Args; phiArg != nullptr; phiArg = phiArg->Next)
+    // Inputs were prepended during renaming, in reverse dominator order.
+    for (SsaPhiArg* arg = phi->Args; arg != nullptr; arg = arg->Next)
     {
-        if ((vnState != nullptr) && !vnState->IsReachableThroughPred(blk, phiArg->Pred))
+        BasicBlock* const pred = arg->Pred;
+        if ((vnState != nullptr) && !vnState->IsReachableThroughPred(blk, pred))
         {
-            JITDUMP("  Phi arg u:%u is unnecessary; path through pred " FMT_BB " cannot be taken\n", phiArg->SsaNum,
-                    phiArg->Pred->bbNum);
+            JITDUMP("  Phi arg u:%u is unnecessary; path through pred " FMT_BB " cannot be taken\n", arg->SsaNum,
+                    pred->bbNum);
 
-            if ((phiArg->Next != nullptr) || (phiArgSsaNums.Height() > 0))
+            if ((arg->Next != nullptr) || (phiArgSsaNums.Height() > 0))
             {
                 continue;
             }
@@ -12633,9 +12697,9 @@ void Compiler::fgValueNumberPhiDef(SsaPhi* phi, bool isUpdate)
             JITDUMP("  ..but no other path can, so we are using it anyway\n");
         }
 
-        ValueNumPair phiArgVNP = var->GetPerSsaData(phiArg->SsaNum)->m_vnPair;
+        ValueNumPair phiArgVNP = var->GetPerSsaData(arg->SsaNum)->m_vnPair;
 
-        if (isUpdate && (phiArgVNP != phiArg->VNs))
+        if (isUpdate && (phiArgVNP != arg->VNs))
         {
             FlowGraphNaturalLoop* const blockLoop = m_loops->GetLoopByHeader(blk);
             bool const canUseNewVN = optVNIsLoopInvariant(phiArgVNP.GetConservative(), blockLoop, &loopInvariantCache);
@@ -12645,8 +12709,8 @@ void Compiler::fgValueNumberPhiDef(SsaPhi* phi, bool isUpdate)
 #ifdef DEBUG
                 if (verbose)
                 {
-                    printf("Updating phi arg u:%u VN from ", phiArg->SsaNum);
-                    vnpPrint(phiArg->VNs, 0);
+                    printf("Updating phi arg u:%u VN from ", arg->SsaNum);
+                    vnpPrint(arg->VNs, 0);
                     printf(" to ");
                     vnpPrint(phiArgVNP, 0);
                     printf("\n");
@@ -12655,16 +12719,16 @@ void Compiler::fgValueNumberPhiDef(SsaPhi* phi, bool isUpdate)
             }
             else
             {
-                JITDUMP("Can't update phi arg u:%u with " FMT_VN " -- varies in " FMT_LP "\n", phiArg->SsaNum,
+                JITDUMP("Can't update phi arg u:%u with " FMT_VN " -- varies in " FMT_LP "\n", arg->SsaNum,
                         phiArgVNP.GetConservative(), blockLoop->GetIndex());
 
                 // Code below uses phiArgVNP, reset to the old value
                 //
-                phiArgVNP = phiArg->VNs;
+                phiArgVNP = arg->VNs;
             }
         }
 
-        phiArg->VNs = phiArgVNP;
+        arg->VNs = phiArgVNP;
 
         if (phiArgSsaNums.Height() == 0)
         {
@@ -12683,7 +12747,7 @@ void Compiler::fgValueNumberPhiDef(SsaPhi* phi, bool isUpdate)
             }
         }
 
-        phiArgSsaNums.Push(phiArg->SsaNum);
+        phiArgSsaNums.Push(arg->SsaNum);
     }
 
     LclSsaVarDsc* newSsaDefDsc = var->GetPerSsaData(phi->SsaNum);
