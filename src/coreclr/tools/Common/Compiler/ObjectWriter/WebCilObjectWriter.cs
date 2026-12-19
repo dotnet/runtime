@@ -961,14 +961,18 @@ namespace ILCompiler.ObjectWriter
                     case RelocType.WASM_TABLE_INDEX_SLEB:
                     case RelocType.WASM_TABLE_INDEX_REL_I32:
                     {
-                        long tableSlot = GetTableSlot(reloc.SymbolName);
+                        // The JIT encodes a funclet reference as its parent symbol plus a one-based
+                        // funclet ordinal. Padding can leave gaps between their table slots.
+                        long tableSlot = reloc.Type == RelocType.WASM_TABLE_INDEX_SLEB && addend != 0
+                            ? GetTableSlot(GetFuncletName(reloc.SymbolName, checked((int)addend - 1)))
+                            : GetTableSlot(reloc.SymbolName) + addend;
                         if (shrink && Relocation.IsVariableLength(reloc.Type))
                         {
-                            actualLength = Relocation.WriteVariableLengthValue(reloc.Type, pData, tableSlot + addend);
+                            actualLength = Relocation.WriteVariableLengthValue(reloc.Type, pData, tableSlot);
                         }
                         else
                         {
-                            Relocation.WriteValue(reloc.Type, pData, tableSlot + addend);
+                            Relocation.WriteValue(reloc.Type, pData, tableSlot);
                         }
                         break;
                     }
