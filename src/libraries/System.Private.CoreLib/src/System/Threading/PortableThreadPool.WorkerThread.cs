@@ -18,6 +18,16 @@ namespace System.Threading
 
             private static readonly short SpuriousDispatchNoSpinThreshold = DetermineSpuriousDispatchNoSpinThreshold();
 
+            // Stopwatch ticks; -1 when the recency check is disabled.
+            private static readonly long SpuriousDispatchExternalWorkItemRecencyTicks = DetermineSpuriousDispatchExternalWorkItemRecencyTicks();
+
+            // Producers publish the external work item timestamp at most once per this many Stopwatch ticks to limit
+            // writes to the shared cache line, so the recency check may expire up to this much early.
+            // -1 when the recency check is disabled and producers do not need to publish anything.
+            internal static readonly long ExternalWorkItemTimestampGranularity =
+                SpuriousDispatchExternalWorkItemRecencyTicks < 0 ? -1 :
+                Math.Max(SpuriousDispatchExternalWorkItemRecencyTicks / 8, Stopwatch.Frequency / 100_000);
+
             // This value represents an assumption of how much uncommitted stack space a worker thread may use in the future.
             // Used in calculations to estimate when to throttle the rate of thread injection to reduce the possibility of
             // preexisting threads from running out of memory when using new stack space in low-memory situations.
@@ -44,15 +54,36 @@ namespace System.Threading
                 // At more than this working threads we start parking threads after a spurious dispatch.
                 short DefaultSpuriousDispatchNoSpinThreshold = (short)(Environment.ProcessorCount * 2 / 3);
 
-                // When a worker is invited to dispatch work items but finds none, it may park without spinning first.
-                // That is only preferable while more than this number of workers are still processing work and can take
-                // the next request. Set to 0 to park without spinning when at least one other worker is still processing work.
+                // After a recent external thread request, park an empty dispatch without spinning when more than
+                // this number of workers are still processing work. Set to 0 to park when at least one other worker
+                // is processing work. With the recency check enabled, empty dispatches without a recent external
+                // request park at any worker count.
                 short threshold =
                     AppContextConfigHelper.GetInt16Config(
                         "System.Threading.ThreadPool.SpuriousDispatchNoSpinThreshold",
                         "DOTNET_ThreadPool_SpuriousDispatchNoSpinThreshold",
                         DefaultSpuriousDispatchNoSpinThreshold);
                 return threshold >= 0 ? threshold : DefaultSpuriousDispatchNoSpinThreshold;
+            }
+
+            private static long DetermineSpuriousDispatchExternalWorkItemRecencyTicks()
+            {
+                const int DefaultRecencyUsec = 250;
+
+                // This window, in microseconds, controls spinning after a spurious dispatch: within this long after an
+                // external work item is observed, a spurious dispatch spins before parking.
+                // Set to -1 to disable the recency check and retain only the processing-worker threshold.
+                int recencyUsec =
+                    AppContextConfigHelper.GetInt32Config(
+                        "System.Threading.ThreadPool.SpuriousDispatchExternalWorkItemRecencyUsec",
+                        "DOTNET_ThreadPool_SpuriousDispatchExternalWorkItemRecencyUsec",
+                        DefaultRecencyUsec);
+                if (recencyUsec < -1)
+                {
+                    recencyUsec = DefaultRecencyUsec;
+                }
+
+                return recencyUsec < 0 ? -1 : Stopwatch.Frequency * recencyUsec / 1_000_000;
             }
 
             /// <summary>
@@ -124,9 +155,15 @@ namespace System.Threading
                 while (true)
                 {
                     bool noSpin = false;
-                    while (noSpin ? semaphore.WaitNoSpin(timeoutMs) : semaphore.Wait(timeoutMs))
+                    while (true)
                     {
-                        noSpin = WorkerDoWork(threadPoolInstance);
+                        int claimCapStep = 0;
+                        if (!(noSpin ? semaphore.WaitNoSpin(timeoutMs) : semaphore.Wait(timeoutMs, out claimCapStep)))
+                        {
+                            break;
+                        }
+
+                        noSpin = WorkerDoWork(threadPoolInstance, claimCapStep);
                     }
 
                     // We've timed out waiting on the semaphore. Time to exit.
@@ -139,9 +176,10 @@ namespace System.Threading
             }
 
             // returns true if the worker should Wait without spinning.
-            private static bool WorkerDoWork(PortableThreadPool threadPoolInstance)
+            private static bool WorkerDoWork(PortableThreadPool threadPoolInstance, int claimCapStep)
             {
-                bool spurious;
+                bool spurious = false;
+                bool didWork = false;
                 short numProcessingWork;
 
                 do
@@ -154,11 +192,18 @@ namespace System.Threading
                     {
                         // We took the request, now we must Dispatch some work items.
                         threadPoolInstance.NotifyDispatchProgress(Environment.TickCount);
-                        switch (ThreadPoolWorkQueue.Dispatch())
+                        ThreadPoolWorkQueue.DispatchResult result = ThreadPoolWorkQueue.Dispatch();
+                        if (claimCapStep != 0)
+                        {
+                            s_semaphore.RecordClaimOutcome(claimCapStep, empty: result == ThreadPoolWorkQueue.DispatchResult.Spurious);
+                            claimCapStep = 0;
+                        }
+
+                        switch (result)
                         {
                             case ThreadPoolWorkQueue.DispatchResult.Spurious:
                                 // We were invited but found no work. This is counterproductive. We may want to park.
-                                spurious = true;
+                                spurious = !didWork;
                                 break;
 
                             case ThreadPoolWorkQueue.DispatchResult.ShouldStop:
@@ -169,6 +214,7 @@ namespace System.Threading
                             default:
                                 // We did some work, but then there was nothing to do.
                                 // Spin a bit before parking in case we are invited back.
+                                didWork = true;
                                 spurious = false;
                                 break;
                         }
@@ -187,10 +233,21 @@ namespace System.Threading
                     // See `TryIncrementProcessingWork` for details about Saturated state.
                 } while (!TryRemoveWorkingWorker(threadPoolInstance, out numProcessingWork));
 
-                // Parking right away after a spurious dispatch is only worthwhile while other workers remain
-                // processing work and can take the next request. When few workers are left, the next request is
-                // likely to come to this thread, so it is cheaper to spin and stay available.
-                return spurious && numProcessingWork > SpuriousDispatchNoSpinThreshold;
+                if (claimCapStep != 0)
+                {
+                    s_semaphore.RecordClaimOutcome(claimCapStep, empty: true);
+                }
+
+                // Spinners have already left NumProcessingWork, so a low processing count alone does not
+                // imply that another poller is useful. Preserve polling capacity for recent external producers,
+                // which can introduce another burst after the queues drain. For work produced entirely by
+                // workers, park empty dispatches promptly instead of competing with the productive workers.
+                // The clock is read only on this path, after an empty dispatch. A timestamp published after the
+                // clock read gives a negative difference, which counts as recent.
+                return spurious && (numProcessingWork > SpuriousDispatchNoSpinThreshold ||
+                        (SpuriousDispatchExternalWorkItemRecencyTicks >= 0 &&
+                         Stopwatch.GetTimestamp() - Volatile.Read(ref threadPoolInstance._separated.lastExternalWorkItemTimestamp)
+                            > SpuriousDispatchExternalWorkItemRecencyTicks));
             }
 
             // returns true if the worker is shutting down
