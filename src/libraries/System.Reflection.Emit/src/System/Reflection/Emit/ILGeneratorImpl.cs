@@ -571,6 +571,8 @@ namespace System.Reflection.Emit
         {
             ArgumentNullException.ThrowIfNull(signature);
 
+            // The token comes first, so a signature the module rejects leaves the IL stream and stack size unchanged.
+            int token = _moduleBuilder.GetSignatureMetadataToken(signature);
             EmitOpcode(opcode);
             // The only IL instruction that has VarPop behaviour, that takes a Signature
             // token as a parameter is Calli. Pop the parameters and the native function pointer.
@@ -584,7 +586,7 @@ namespace System.Reflection.Emit
                 stackChange--;
                 UpdateStackSize(stackChange);
             }
-            _il.Token(_moduleBuilder.GetSignatureMetadataToken(signature));
+            _il.Token(token);
         }
 
         public override void Emit(OpCode opcode, FieldInfo field)

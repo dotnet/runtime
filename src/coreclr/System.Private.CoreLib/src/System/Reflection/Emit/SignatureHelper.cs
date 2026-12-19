@@ -106,9 +106,38 @@ namespace System.Reflection.Emit
             return new SignatureHelper(mod, intCall, returnType, null, null);
         }
 
-        internal static SignatureHelper GetMethodSigHelper(DynamicScope scope, Type functionPointerType)
+        internal static SignatureHelper GetMethodSigHelper(DynamicScope? scope, Type functionPointerType, ModuleBuilder? module)
         {
             Debug.Assert(functionPointerType.IsFunctionPointer);
+
+            if (scope is null)
+            {
+                // Without a scope, the encoding below writes class and value types that have no element type of their
+                // own as process-local type handles (ELEMENT_TYPE_INTERNAL, docs/design/datacontracts/Signature.md) and
+                // drops modifiers. A module's signature can't hold the handles and a type other than a RuntimeType may
+                // carry modifiers, so neither a signature with a module nor such a type is encoded without a scope.
+                if (module is not null || functionPointerType is not RuntimeType)
+                    throw new NotSupportedException(SR.Format(SR.NotSupported_FunctionPointerSignature, functionPointerType));
+
+                Type returnType = functionPointerType.GetFunctionPointerReturnType();
+                Type[] parameterTypes = functionPointerType.GetFunctionPointerParameterTypes();
+                bool isUnmanaged = functionPointerType.IsUnmanagedFunctionPointer;
+
+                // Only the default and unmanaged conventions are written here: which unmanaged convention a pointer has
+                // takes no part in the type's identity (docs/design/specs/Ecma-335-Augments.md, "Function Pointer Type
+                // Identity"), and a vararg or instance pointer, which MakeFunctionPointerType can't rebuild, would load
+                // as another type.
+                if (returnType.MakeFunctionPointerType(parameterTypes, isUnmanaged) != functionPointerType)
+                    throw new NotSupportedException(SR.Format(SR.NotSupported_FunctionPointerSignature, functionPointerType));
+
+                // Readers of the signature take an ELEMENT_TYPE_INTERNAL type handle for a class or value type, so a
+                // function pointer among the return and parameter types is written as FNPTR followed by its own method
+                // signature (ECMA-335 II.23.2.12), not as a type handle. A RuntimeType carries no custom modifiers.
+                SignatureHelper signature = new(null, isUnmanaged ? MdSigCallingConvention.Unmanaged : MdSigCallingConvention.Default);
+                signature.AddOneArgTypeHelper(returnType);
+                signature.AddArguments(parameterTypes, null, null);
+                return signature;
+            }
 
             Type retType = functionPointerType.GetFunctionPointerReturnType();
             Type[] retTypeModReqs = retType.GetRequiredCustomModifiers();
@@ -463,12 +492,10 @@ namespace System.Reflection.Emit
             }
             else if (clsArgument.IsFunctionPointer)
             {
-                if (scope == null)
-                    throw new NotSupportedException(SR.NotSupported_FunctionPointerSignature);
+                SignatureHelper sig = GetMethodSigHelper(scope, clsArgument, m_module);
+                byte[] bytes = sig.GetSignature();
 
                 AddData((int)CorElementType.ELEMENT_TYPE_FNPTR);
-                SignatureHelper sig = GetMethodSigHelper(scope, clsArgument);
-                byte[] bytes = sig.GetSignature();
 
                 if (m_currSig + bytes.Length > m_signature.Length)
                 {

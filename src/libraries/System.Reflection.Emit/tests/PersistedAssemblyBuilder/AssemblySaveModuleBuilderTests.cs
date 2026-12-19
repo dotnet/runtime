@@ -1,7 +1,12 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Generic;
 using System.IO;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Xunit;
 
@@ -10,6 +15,8 @@ namespace System.Reflection.Emit.Tests
     [ConditionalClass(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
     public class AssemblySaveModuleBuilderTests
     {
+        private const int FirstStandaloneSignatureToken = 0x11000001; // StandAloneSig table, row 1
+
         [Fact]
         public void DefineGlobalMethodAndCreateGlobalFunctionsTest()
         {
@@ -319,6 +326,251 @@ namespace System.Reflection.Emit.Tests
 
             Assert.True(signatureToken > 0);
             Assert.True(stringToken > 0);
+        }
+
+        // A SignatureHelper created without a module writes Version, List<> and TimeSpan, alone or inside these types, as
+        // type handles of the current process. Each type that holds another has a row with a handle only there: an
+        // array's, a by-ref's and a pointer's element type, a function pointer's parameter and return type, and the
+        // return type of a function pointer that is another's parameter. No row has one only in a generic type's
+        // argument, as the generic type is written as a handle too.
+        public static unsafe IEnumerable<object[]> ProcessLocalSignatureTypes_TestData() =>
+            WithEachSignatureKind(typeof(Version), typeof(Version[]), typeof(List<int>), typeof(delegate*<Version, TimeSpan>), typeof(delegate*<delegate*<TimeSpan>, void>),
+                typeof(Version[,]), typeof(Version).MakeByRefType(), typeof(TimeSpan*), typeof(delegate*<Version, int>), typeof(delegate*<TimeSpan>));
+
+        // Created with the module, a SignatureHelper writes Version, List<> and TimeSpan, alone or inside these types,
+        // as metadata tokens instead. It throws for a function pointer type, so the function pointer rows above are
+        // matched by portable ones below. A type of this module has no token until the assembly's metadata is generated
+        // (Save or GenerateMetadata), so no row holds one.
+        public static unsafe IEnumerable<object[]> MetadataTokenSignatureTypes_TestData() =>
+            WithEachSignatureKind(typeof(Version), typeof(TimeSpan), typeof(Version[]), typeof(List<int>), typeof(Version[,]), typeof(Version).MakeByRefType(), typeof(TimeSpan*));
+
+        // After the function pointers come the other kinds of type a SignatureHelper writes without a type handle, one
+        // each, so that a validator rejecting any of them fails a row: a by-ref, a pointer, an array with a rank, and a
+        // generic parameter of a type and of a method.
+        public static unsafe IEnumerable<object[]> PortableSignatureTypes_TestData() =>
+            WithEachSignatureKind(typeof(string), typeof(int[]), typeof(delegate*<int, int>), typeof(delegate*<int>), typeof(delegate*<delegate*<int>, void>), typeof(delegate* unmanaged<delegate*<int>, void>),
+                typeof(int).MakeByRefType(), typeof(int*), typeof(int[,]), typeof(List<>).GetGenericArguments()[0], typeof(Array).GetMethod(nameof(Array.Empty))!.GetGenericArguments()[0]);
+
+        // Each kind puts the type in another place of a signature, so that the rows check the type in each of them: a
+        // method's and a property's parameter, a local, a field, a parameter after a vararg sentinel (decoded apart from
+        // the parameters before it), and a pinned local. A pair that its kind's signature can't hold is left out, so
+        // that an accepted row is a valid signature of its kind and a rejected row's only fault is the one its theory
+        // tests. A standalone signature describes a method or local variables (ECMA-335 II.22.36), but the module also
+        // stores a field's or a property's signature, so the rows cover those too.
+        private static IEnumerable<object[]> WithEachSignatureKind(params Type[] types)
+        {
+            foreach (string kind in new[] { "Method", "Local", "Field", "Property", "VarargParameter", "PinnedLocal" })
+            {
+                foreach (Type type in types)
+                {
+                    if (IsValidIn(kind, type))
+                    {
+                        yield return [kind, type];
+                    }
+                }
+            }
+        }
+
+        // ECMA-335 II.23.2.9: a pinned local's type is a reference type or includes BYREF. ELEMENT_TYPE_MVAR is a generic
+        // parameter in a generic method definition (II.23.1.16); a field's or a property's signature belongs to no method,
+        // so it has none. A field's signature may hold a by-ref type: docs/design/specs/Ecma-335-Augments.md, "Ref
+        // Fields", allows one in an instance field of a byref-like type (I.8.2.1.1).
+        private static bool IsValidIn(string kind, Type type) => kind switch
+        {
+            "PinnedLocal" => type.IsByRef || !(type.IsValueType || type.IsPointer || type.IsFunctionPointer || type.IsGenericParameter),
+            "Field" or "Property" => !type.IsGenericMethodParameter,
+            _ => true,
+        };
+
+        private static SignatureHelper CreateSignature(ModuleBuilder? module, string kind, Type type)
+        {
+            SignatureHelper signature = kind switch
+            {
+                "Method" => SignatureHelper.GetMethodSigHelper(module, CallingConventions.Standard, typeof(void)),
+                "VarargParameter" => SignatureHelper.GetMethodSigHelper(module, CallingConventions.VarArgs, typeof(void)),
+                "Local" or "PinnedLocal" => SignatureHelper.GetLocalVarSigHelper(module),
+                "Field" => SignatureHelper.GetFieldSigHelper(module),
+                "Property" => SignatureHelper.GetPropertySigHelper(module, typeof(int), Type.EmptyTypes),
+                _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+            };
+
+            if (kind == "VarargParameter")
+            {
+                signature.AddSentinel();
+            }
+
+            if (kind == "PinnedLocal")
+            {
+                signature.AddArgument(type, pinned: true);
+            }
+            else
+            {
+                signature.AddArgument(type);
+            }
+
+            return signature;
+        }
+
+        [Theory]
+        [MemberData(nameof(ProcessLocalSignatureTypes_TestData))]
+        public void GetSignatureMetadataToken_ProcessLocalTypeHandle_ThrowsArgumentException(string kind, Type type)
+        {
+            AssemblySaveTools.PopulateAssemblyAndModule(out ModuleBuilder module);
+            SignatureHelper signature = CreateSignature(null, kind, type);
+
+            AssertExtensions.Throws<ArgumentException>("signature", () => module.GetSignatureMetadataToken(signature));
+
+            // A row for the rejected signature would be saved with the module, so none is added: the next signature gets
+            // the table's first row.
+            Assert.Equal(FirstStandaloneSignatureToken, module.GetSignatureMetadataToken(CreateSignature(module, kind, typeof(string))));
+        }
+
+        // The rejected signature's bytes, type handle included, would reach the saved file even with no row pointing at
+        // them, so the blob heap must be the one of a module that never saw them.
+        [Fact]
+        public void GetSignatureMetadataToken_ProcessLocalTypeHandle_AddsNoBlob()
+        {
+            Assert.Equal(SavedBlobHeapSize(addRejectedSignature: false), SavedBlobHeapSize(addRejectedSignature: true));
+        }
+
+        private static int SavedBlobHeapSize(bool addRejectedSignature)
+        {
+            PersistedAssemblyBuilder assembly = AssemblySaveTools.PopulateAssemblyAndModule(out ModuleBuilder module);
+            if (addRejectedSignature)
+            {
+                SignatureHelper rejected = CreateSignature(null, "Local", typeof(Version));
+                AssertExtensions.Throws<ArgumentException>("signature", () => module.GetSignatureMetadataToken(rejected));
+            }
+
+            using MemoryStream stream = new();
+            assembly.Save(stream);
+            stream.Position = 0;
+            using PEReader peReader = new(stream);
+            return peReader.GetMetadataReader().GetHeapSize(HeapIndex.Blob);
+        }
+
+        [Theory]
+        [MemberData(nameof(MetadataTokenSignatureTypes_TestData))]
+        public void GetSignatureMetadataToken_SignatureCreatedWithThisModule_ReturnsToken(string kind, Type type)
+        {
+            AssemblySaveTools.PopulateAssemblyAndModule(out ModuleBuilder module);
+            SignatureHelper signature = CreateSignature(module, kind, type);
+
+            Assert.Equal(FirstStandaloneSignatureToken, module.GetSignatureMetadataToken(signature));
+        }
+
+        private static SignatureHelper CreateReturnTypeSignature(ModuleBuilder? module, string kind, Type parameterType) => kind switch
+        {
+            "Method" => SignatureHelper.GetMethodSigHelper(module, typeof(TimeSpan), [parameterType]),
+            "Property" => SignatureHelper.GetPropertySigHelper(module, typeof(TimeSpan), [parameterType]),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+        };
+
+        // The theory above never puts these types in a return type; here a method and a property return one. An int row
+        // differs from its ProcessLocalReturnType row below only in the module, so a check rejecting a metadata token
+        // in the return type fails it.
+        [Theory]
+        [InlineData("Method", typeof(int))]
+        [InlineData("Method", typeof(Version))]
+        [InlineData("Property", typeof(int))]
+        [InlineData("Property", typeof(Version))]
+        public void GetSignatureMetadataToken_ReturnTypeCreatedWithThisModule_ReturnsToken(string kind, Type parameterType)
+        {
+            AssemblySaveTools.PopulateAssemblyAndModule(out ModuleBuilder module);
+            SignatureHelper signature = CreateReturnTypeSignature(module, kind, parameterType);
+
+            Assert.Equal(FirstStandaloneSignatureToken, module.GetSignatureMetadataToken(signature));
+        }
+
+        // Created without the module, the return type is the only type written as a type handle of the current
+        // process; the rows of the ProcessLocalTypeHandle theory have none there, so this theory alone fails for a
+        // check that skips the signature's own return type.
+        [Theory]
+        [InlineData("Method")]
+        [InlineData("Property")]
+        public void GetSignatureMetadataToken_ProcessLocalReturnType_ThrowsArgumentException(string kind)
+        {
+            AssemblySaveTools.PopulateAssemblyAndModule(out ModuleBuilder module);
+            SignatureHelper signature = CreateReturnTypeSignature(null, kind, typeof(int));
+
+            AssertExtensions.Throws<ArgumentException>("signature", () => module.GetSignatureMetadataToken(signature));
+        }
+
+        [Theory]
+        [MemberData(nameof(PortableSignatureTypes_TestData))]
+        public void GetSignatureMetadataToken_PortableSignature_ReturnsToken(string kind, Type type)
+        {
+            AssemblySaveTools.PopulateAssemblyAndModule(out ModuleBuilder module);
+            SignatureHelper signature = CreateSignature(null, kind, type);
+
+            Assert.Equal(FirstStandaloneSignatureToken, module.GetSignatureMetadataToken(signature));
+        }
+
+        public static IEnumerable<object[]> GenericTypeParameter_TestData() => WithEachSignatureKind(typeof(List<>).GetGenericArguments()[0]);
+
+        // Nullable<>'s T has the struct constraint, so it reports IsValueType.
+        public static IEnumerable<object[]> ValueTypeGenericParameter_TestData() => WithEachSignatureKind(typeof(Nullable<>).GetGenericArguments()[0]);
+
+        // A TypeDelegator reports IsGenericTypeParameter but not IsGenericParameter, so the SignatureHelper writes the
+        // parameter as a class, or with the struct constraint as a value type (ELEMENT_TYPE_CLASS,
+        // ELEMENT_TYPE_VALUETYPE), followed by the module's type specification token for it. Only a TypeDef or TypeRef
+        // token may follow either (docs/design/specs/Ecma-335-Augments.md); the MetadataTokenSignatureTypes rows for
+        // Version and TimeSpan have a type reference token there.
+        [Theory]
+        [MemberData(nameof(GenericTypeParameter_TestData))]
+        [MemberData(nameof(ValueTypeGenericParameter_TestData))]
+        public void GetSignatureMetadataToken_TypeSpecificationAfterClassOrValueType_ThrowsArgumentException(string kind, Type type)
+        {
+            AssemblySaveTools.PopulateAssemblyAndModule(out ModuleBuilder module);
+            SignatureHelper signature = CreateSignature(module, kind, new TypeDelegator(type));
+
+            AssertExtensions.Throws<ArgumentException>("signature", () => module.GetSignatureMetadataToken(signature));
+        }
+
+        // The module writes IsVolatile as a type reference, here as a required and as an optional modifier, each with an
+        // element type of its own (ELEMENT_TYPE_CMOD_REQD, ELEMENT_TYPE_CMOD_OPT). No row has a type specification as a
+        // modifier: ECMA-335 II.23.1.16 has a TypeDef or TypeRef token follow either, and
+        // docs/design/specs/Ecma-335-Augments.md makes a TypeSpec token there invalid metadata.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void GetSignatureMetadataToken_CustomModifierCreatedWithThisModule_ReturnsToken(bool optional)
+        {
+            AssemblySaveTools.PopulateAssemblyAndModule(out ModuleBuilder module);
+            SignatureHelper signature = SignatureHelper.GetMethodSigHelper(module, typeof(void), null);
+            Type[] modifiers = [typeof(IsVolatile)];
+            signature.AddArgument(typeof(int), optional ? null : modifiers, optional ? modifiers : null);
+
+            Assert.Equal(FirstStandaloneSignatureToken, module.GetSignatureMetadataToken(signature));
+        }
+
+        // A SignatureHelper can write these, though ECMA-335 II.23.2 has no such signature: a local signature (0x07) with
+        // no local (count 0x00), a field signature (0x06) with no type, and one whose type is ELEMENT_TYPE_SENTINEL (0x41)
+        // followed by ELEMENT_TYPE_STRING (0x0E). Each fails to decode for a reason other than a type handle; the
+        // PortableSignature rows hold a local signature with one local and the field signature 06 0E.
+        [Theory]
+        [InlineData("NoLocal", new byte[] { 0x07, 0x00 })]
+        [InlineData("NoFieldType", new byte[] { 0x06 })]
+        [InlineData("SentinelAsFieldType", new byte[] { 0x06, 0x41, 0x0E })]
+        public void GetSignatureMetadataToken_InvalidSignature_ThrowsArgumentException(string shape, byte[] expectedSignature)
+        {
+            AssemblySaveTools.PopulateAssemblyAndModule(out ModuleBuilder module);
+            SignatureHelper signature = shape switch
+            {
+                "NoLocal" => SignatureHelper.GetLocalVarSigHelper(module),
+                "NoFieldType" or "SentinelAsFieldType" => SignatureHelper.GetFieldSigHelper(module),
+                _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, null),
+            };
+
+            if (shape == "SentinelAsFieldType")
+            {
+                signature.AddSentinel();
+                signature.AddArgument(typeof(string));
+            }
+
+            Assert.Equal(expectedSignature, signature.GetSignature());
+            ArgumentException exception = AssertExtensions.Throws<ArgumentException>("signature", () => module.GetSignatureMetadataToken(signature));
+            Assert.IsType<BadImageFormatException>(exception.InnerException);
         }
 
         [Fact]
