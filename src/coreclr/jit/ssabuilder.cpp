@@ -955,48 +955,16 @@ void SsaBuilder::AddPhiArgsToSuccessors(BasicBlock* block)
             }
         }
 
-        // If "succ" is the first block of a try block (and "block" is not also in that try block)
-        // then we must look at the vars that have phi defs in the corresponding handler;
-        // the current SSA name for such vars must be included as an argument to that phi.
-        if (m_compiler->bbIsTryBeg(succ))
+        // A catch can resume in the middle of its try, and a filter can transfer control
+        // to an enclosed finally or fault during the second pass. IL permits no other
+        // entry into a try except at its first block. For each try entered by this
+        // edge, the handlers can observe the incoming values before any store.
+        if (succ->hasTryIndex() && !BasicBlock::sameTryRegion(block, succ))
         {
-            assert(succ->hasTryIndex());
             unsigned tryInd = succ->getTryIndex();
-
-            while (tryInd != EHblkDsc::NO_ENCLOSING_INDEX)
+            while ((tryInd != EHblkDsc::NO_ENCLOSING_INDEX) && !m_compiler->bbInTryRegions(tryInd, block))
             {
-                // Check if the predecessor "block" is within the same try block.
-                if (block->hasTryIndex())
-                {
-                    for (unsigned blockTryInd = block->getTryIndex(); blockTryInd != EHblkDsc::NO_ENCLOSING_INDEX;
-                         blockTryInd          = m_compiler->ehGetEnclosingTryIndex(blockTryInd))
-                    {
-                        if (blockTryInd == tryInd)
-                        {
-                            // It is; don't execute the loop below.
-                            tryInd = EHblkDsc::NO_ENCLOSING_INDEX;
-                            break;
-                        }
-                    }
-
-                    // The loop just above found that the predecessor "block" is within the same
-                    // try block as "succ."  So we don't need to process this try, or any
-                    // further outer try blocks here, since they would also contain both "succ"
-                    // and "block".
-                    if (tryInd == EHblkDsc::NO_ENCLOSING_INDEX)
-                    {
-                        break;
-                    }
-                }
-
                 EHblkDsc* succTry = m_compiler->ehGetDsc(tryInd);
-                // This is necessarily true on the first iteration, but not
-                // necessarily on the second and subsequent.
-                if (succTry->ebdTryBeg != succ)
-                {
-                    break;
-                }
-
                 if (succTry->HasFilter())
                 {
                     AddPhiArgsToNewlyEnteredHandler(block, succ, succTry->ebdFilter);
@@ -1035,9 +1003,7 @@ void SsaBuilder::AddPhiArgsToNewlyEnteredHandler(BasicBlock* predEnterBlock,
             break;
         }
 
-        // If the variable is live-out of "blk", and is therefore live on entry to the try-block-start
-        // "succ", then we make sure the current SSA name for the var is one of the args of the phi node.
-        // If not, go on.
+        // Only add the current SSA name if the variable is live out of the predecessor.
         const unsigned   lclNum    = tree->AsLclVar()->GetLclNum();
         const LclVarDsc* lclVarDsc = m_compiler->lvaGetDesc(lclNum);
         if (!lclVarDsc->lvTracked || !VarSetOps::IsMember(m_compiler, predEnterBlock->bbLiveOut, lclVarDsc->lvVarIndex))
@@ -1078,9 +1044,7 @@ void SsaBuilder::AddPhiArgsToNewlyEnteredHandler(BasicBlock* predEnterBlock,
             }
             else
             {
-                // This path has a potential to introduce redundant phi args, due to multiple
-                // preds of the same try-begin block having the same live-out memory def, and/or
-                // due to nested try-begins each having preds with the same live-out memory def.
+                // Multiple entries to a try can have the same live-out memory def.
                 // Avoid doing quadratic processing on handler phis, and instead live with the
                 // occasional redundancy.
                 handlerMemoryPhi = new (m_compiler)
@@ -1439,6 +1403,9 @@ void IncrementalLiveInBuilder::MarkLiveInBackwards(unsigned              lclNum,
                                                    const UseDefLocation& use,
                                                    const UseDefLocation& reachingDef)
 {
+    assert(m_compiler->lvaGetDesc(lclNum)->GetPerSsaData(reachingDef.Tree->GetSsaNum())->GetBlock() ==
+           reachingDef.Block);
+
     if (use.Block == reachingDef.Block)
     {
         // No work to be done
@@ -1628,7 +1595,7 @@ bool IncrementalSsaBuilder::FindReachingDefInBlock(const UseDefLocation& use, Ba
         assert(latestTree != nullptr);
     }
 
-    *def = UseDefLocation(use.Block, latestDefStmt, latestTree);
+    *def = UseDefLocation(block, latestDefStmt, latestTree);
     return true;
 }
 
