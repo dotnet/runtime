@@ -16,6 +16,24 @@ namespace Microsoft.Gen.OptionsValidation.Unit.Test
 {
     public class OptionsRuntimeTests
     {
+        [Fact]
+        public void TestCompareAttributeWithUnknownOtherPropertyFailsLikeReflection()
+        {
+            OptionsWithUnknownCompareProperty options = new() { Password = "abc", PasswordLength = 3, Confirmation = "x" };
+
+            ValidateOptionsResult reflection = new DataAnnotationValidateOptions<OptionsWithUnknownCompareProperty>(string.Empty)
+                .Validate(string.Empty, options);
+            ValidateOptionsResult generated = new OptionsWithUnknownComparePropertyValidator().Validate(string.Empty, options);
+
+            foreach (ValidateOptionsResult result in new[] { reflection, generated })
+            {
+                Assert.True(result.Failed);
+                Assert.Contains("Could not find a property named Password.Length.", result.FailureMessage);
+                Assert.Contains("Could not find a property named Missing.", result.FailureMessage);
+                Assert.Contains("Could not find a property named a\"b.", result.FailureMessage);
+            }
+        }
+
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void TestValidationSuccessResults()
         {
@@ -920,6 +938,25 @@ namespace Microsoft.Gen.OptionsValidation.Unit.Test
 
     [OptionsValidator]
     public partial class OptionsUsingGeneratedAttributesValidator : IValidateOptions<OptionsUsingGeneratedAttributes>
+    {
+    }
+
+    public class OptionsWithUnknownCompareProperty
+    {
+        public string? Password { get; set; }
+
+        [CompareAttribute("Password.Length")]
+        public int PasswordLength { get; set; }
+
+        [CompareAttribute("Missing")]
+        public string? Confirmation { get; set; }
+
+        [CompareAttribute("a\"b")]
+        public string? Quoted { get; set; }
+    }
+
+    [OptionsValidator]
+    public partial class OptionsWithUnknownComparePropertyValidator : IValidateOptions<OptionsWithUnknownCompareProperty>
     {
     }
 
