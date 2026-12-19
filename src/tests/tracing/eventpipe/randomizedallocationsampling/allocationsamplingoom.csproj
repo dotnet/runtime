@@ -2,9 +2,19 @@
   <PropertyGroup>
     <!-- Needed for CLRTestEnvironmentVariable, CLRTestTargetUnsupported, UnloadabilityIncompatible -->
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
-    <!-- CLRTestEnvironmentVariable is not passed to Android and Apple mobile test apps.
-         Wasm doesn't support region GC, and its fully committed segments exceed this test's hard limit during runtime startup.
-         Browser diagnostics doesn't emit randomized allocation-sampling events yet - https://github.com/dotnet/runtime/issues/131321 -->
+    <CLRTestPriority>1</CLRTestPriority>
+    <!-- Mobile and wasm targets can't run this test:
+         - CLRTestEnvironmentVariable is not passed to Android and Apple mobile test apps.
+         - Wasm hard limit: WebAssembly has no reserve-only memory, so the GC uses segments instead of regions, never
+           decommits, and commits each segment in full when it creates it. Under this test's 256 MiB GCHeapHardLimit
+           the initial SOH segment is 256 MiB and the initial LOH and POH segments are at least as large, so committing
+           them during GC initialization exceeds the limit and the runtime fails to start.
+         - Wasm events: the test collects its events with a DiagnosticsClient that connects to its own process by ID
+           through the runtime's default diagnostic listen port, which both wasm targets disable.
+           - Browser's diagnostic server uses a WebSocket transport instead, so self-process EventPipe tests have to be
+             adapted to browser's JS/WebSocket diagnostic clients. Re-enabling them, including the sibling
+             allocationsampling test, is tracked by https://github.com/dotnet/runtime/issues/131321
+           - WASI also disables connect ports and has no AF_UNIX sockets, so it only supports in-process EventPipe. -->
     <CLRTestTargetUnsupported Condition="'$(TargetsMobile)' == 'true'">true</CLRTestTargetUnsupported>
     <!-- CrossGen2 reserves 6 GiB for regions which exceeds the 256 MiB hard limit - https://github.com/dotnet/runtime/issues/127541 -->
     <CrossGenTest>false</CrossGenTest>
