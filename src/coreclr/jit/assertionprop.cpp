@@ -6780,7 +6780,8 @@ GenTree* Compiler::optVNConstantPropOnJTrue(BasicBlock* block, GenTree* test)
         // changing the parameter VN or any of its other users.
         VNFuncApp cmp;
         if (!optRboJumpThreaded || optRboNeedsSsaRebuild || !block->firstStmt()->IsPhiDefnStmt() ||
-            (block->GetUniquePred(this) == nullptr) || !vnStore->IsVNRelop(vnCns, &cmp))
+            (block->GetUniquePred(this) == nullptr) || !m_blockToLoop->IsKnownOutsideLoops(block) ||
+            !vnStore->IsVNRelop(vnCns, &cmp))
         {
             return nullptr;
         }

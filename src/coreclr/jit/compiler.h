@@ -2683,6 +2683,12 @@ class BlockToNaturalLoopMap
 public:
     FlowGraphNaturalLoop* GetLoop(BasicBlock* block);
 
+    // A missing entry or an unrecognized cycle cannot prove a block is acyclic.
+    bool IsKnownOutsideLoops(BasicBlock* block)
+    {
+        return (m_loops->ImproperLoopHeaders() == 0) && IsKnownBlock(block) && (GetLoop(block) == nullptr);
+    }
+
     bool IsInLoop(FlowGraphNaturalLoop* loop, BasicBlock* block);
 
     // Returns true if the block existed when the map was built.
@@ -8586,6 +8592,7 @@ public:
     bool optPhiUsesAllowThreading(JumpThreadInfo& jti);
     bool optJumpThreadCore(JumpThreadInfo& jti);
     bool                  optCanForwardBlockArguments(BasicBlock* block);
+    void                  optFoldRedundantBranch(BasicBlock* block, Statement* stmt);
 
     enum class ReachabilityResult
     {
