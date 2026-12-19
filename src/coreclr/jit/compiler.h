@@ -4066,6 +4066,18 @@ public:
     // Create a copy of `tree`
     GenTree* gtCloneExpr(GenTree* tree);
 
+    // Clone an expression for another use in the current block. The ordinary
+    // clone operation also serves speculative copies and replacements.
+    GenTree* gtCloneExprForUse(GenTree* tree)
+    {
+        GenTree* copy = gtCloneExpr(tree);
+        if (fgSsaValid && !tree->IsInvariant())
+        {
+            optRecordSsaUses(copy, compCurBB);
+        }
+        return copy;
+    }
+
     Statement* gtCloneStmt(Statement* stmt)
     {
         GenTree* exprClone = gtCloneExpr(stmt->GetRootNode());

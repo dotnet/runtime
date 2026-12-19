@@ -4798,10 +4798,6 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
                 DoPhase(this, PHASE_OPTIMIZE_VALNUM_CSES, &Compiler::optOptimizeCSEs);
             }
 
-            // CSE maintains local SSA through the incremental builder. Subsequent
-            // phases may change definitions and uses without updating SSA.
-            fgSsaValid = false;
-
             if (doAssertionProp)
             {
                 // Coalesce groups of constant-indexed bounds checks.
@@ -4812,6 +4808,9 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
                 //
                 DoPhase(this, PHASE_ASSERTION_PROP_MAIN, &Compiler::optAssertionPropMain);
             }
+
+            // Later phases may change definitions and uses without updating local SSA.
+            fgSsaValid = false;
 
             if (doRangeAnalysis)
             {
