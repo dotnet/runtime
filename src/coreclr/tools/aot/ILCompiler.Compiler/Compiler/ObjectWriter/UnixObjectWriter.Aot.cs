@@ -216,7 +216,9 @@ namespace ILCompiler.ObjectWriter
                         lsdaSymbolName = _utf8StringBuilder.Clear().Append("_lsda"u8).Append(FormatUtf8Int(i_str, i)).Append(currentSymbolName).ToUtf8String();
                         if (newLsdaSymbols != null)
                             newLsdaSymbols[i] = lsdaSymbolName;
-                        lsdaSectionWriter.EmitSymbolDefinition(lsdaSymbolName);
+
+                        // Secondary records contain a fixed displacement back to the main LSDA.
+                        lsdaSectionWriter.EmitSymbolDefinition(lsdaSymbolName, objectStart: i == 0 ? null : mainLsdaOffset);
                         EmitLsda(nodeWithCodeInfo, frameInfos, i, _lsdaSectionWriter, ref mainLsdaOffset);
                     }
 

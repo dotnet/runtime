@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <OrderFile>$(MSBuildProjectDirectory)/order-x64.txt</OrderFile>
+    <!-- Exercise prefixed objects outside the contiguous hydration destination. -->
+    <IlcDehydrate>false</IlcDehydrate>
+    <CLRTestPriority>0</CLRTestPriority>
+    <CLRTestTargetUnsupported Condition="'$(TargetOS)' != 'osx' or '$(TargetArchitecture)' != 'x64'">true</CLRTestTargetUnsupported>
+    <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <ReferenceXUnitWrapperGenerator>false</ReferenceXUnitWrapperGenerator>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <LinkerArg Include="-Wl,-order_file,$(OrderFile)" />
+  </ItemGroup>
+
+  <Target Name="CheckMachObject" AfterTargets="IlcCompile">
+    <!-- The linker silently ignores unknown names in an order file. -->
+    <Exec Command="xcrun nm -jU &quot;$(NativeObject)&quot; | LC_ALL=C grep -Fxf - &quot;$(OrderFile)&quot; | diff -u &quot;$(OrderFile)&quot; -" />
+
+    <!-- The linker also accepts branch relocations here, so check the encoding in the object file. -->
+    <Exec Command="xcrun objdump -r --section=__data &quot;$(NativeObject)&quot; &gt; &quot;$(NativeObject).relocs&quot;" />
+    <Exec Command="grep -Eq 'X86_64_RELOC_SIGNED[[:space:]]+___GCStaticEEType_' &quot;$(NativeObject).relocs&quot; &amp;&amp; ! grep -Eq 'X86_64_RELOC_BRANCH[[:space:]]+___GCStaticEEType_' &quot;$(NativeObject).relocs&quot;" />
+
+    <!-- Ordering individual zero-fill cells can move them into __data on ld-classic. -->
+    <Exec Command="xcrun nm -m &quot;$(NativeObject)&quot; &gt; &quot;$(NativeObject).symbols&quot;" />
+    <Exec Command="grep -Eq '\[alt entry\] ___DispatchCell_.*ICollection__get_Count_.*__CheckDispatch$' &quot;$(NativeObject).symbols&quot;" />
+    <Exec Command="grep -Eq '\[alt entry\] ___DispatchCell_.*IBox__Get.*__CheckDispatch$' &quot;$(NativeObject).symbols&quot;" />
+  </Target>
+</Project>
