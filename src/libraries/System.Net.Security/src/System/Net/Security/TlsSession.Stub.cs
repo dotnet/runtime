@@ -32,6 +32,8 @@ namespace System.Net.Security
         public SslProtocols NegotiatedProtocol => throw new PlatformNotSupportedException(SR.SystemNetSecurity_PlatformNotSupported);
         [System.CLSCompliant(false)]
         public TlsCipherSuite NegotiatedCipherSuite => throw new PlatformNotSupportedException(SR.SystemNetSecurity_PlatformNotSupported);
+        [System.CLSCompliant(false)]
+        public TlsSupportedGroup NegotiatedGroup => throw new PlatformNotSupportedException(SR.SystemNetSecurity_PlatformNotSupported);
         public SslApplicationProtocol NegotiatedApplicationProtocol => throw new PlatformNotSupportedException(SR.SystemNetSecurity_PlatformNotSupported);
 
         public X509Certificate2? GetRemoteCertificate() =>

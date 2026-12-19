@@ -67,6 +67,9 @@ namespace System.Net.Security
 
             TlsCipherSuite = cipherSuite;
 
+            // When available, dwKeyType contains the 16-bit IANA TLS named group.
+            TlsSupportedGroup = success && cipherInfo.dwKeyType <= ushort.MaxValue ? (TlsSupportedGroup)cipherInfo.dwKeyType : default;
+
             // In TLS1.3, Schannel may erroneously report empty ALPN after
             // receiving resumption ticket (fake Renegotiation). Avoid updating
             // ApplicationProtocol in this case if we already have some, TLS1.3

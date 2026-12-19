@@ -285,6 +285,17 @@ namespace System.Net.Security
         public TlsCipherSuite NegotiatedCipherSuite =>
             _isHandshakeComplete ? (TlsCipherSuite)_connectionInfo.TlsCipherSuite : default;
 
+        /// <summary>
+        /// Gets the named group negotiated for this session's key exchange.
+        /// </summary>
+        /// <value>
+        /// The IANA-assigned TLS supported group. The value is <c>0</c> before the handshake
+        /// completes or when the negotiated group is unavailable.
+        /// </value>
+        [System.CLSCompliant(false)]
+        public TlsSupportedGroup NegotiatedGroup =>
+            _isHandshakeComplete ? _connectionInfo.TlsSupportedGroup : default;
+
         public SslApplicationProtocol NegotiatedApplicationProtocol
         {
             get
