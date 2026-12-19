@@ -225,6 +225,13 @@ namespace System.Formats.Asn1.Tests.Reader
                 "0000" +
               "0000",
             "FACEF00D000100020303FF")]
+        [InlineData(
+            AsnEncodingRules.BER,
+            "2407" +
+             "2480" +
+               "040141" +
+               "0000",
+            "41")]
         public void TryReadOctetStringBytes_Success(
             AsnEncodingRules ruleSet,
             string inputHex,
@@ -302,6 +309,12 @@ namespace System.Formats.Asn1.Tests.Reader
         [InlineData("NonEmpty Null", AsnEncodingRules.CER, "2480000100")]
         [InlineData("LongLength Null", AsnEncodingRules.BER, "2480008100")]
         [InlineData("Constructed Payload-TooShort", AsnEncodingRules.CER, "24800401000000")]
+        [InlineData("Nested missing EoC", AsnEncodingRules.BER, "2480" + "2480" + "040141" + "0000")]
+        [InlineData("Nested missing EoC", AsnEncodingRules.CER, "2480" + "2480" + "040141" + "0000")]
+        [InlineData("Twice nested missing EoC", AsnEncodingRules.BER, "2480" + "2480" + "2480" + "040141" + "0000" + "0000")]
+        [InlineData("Nested missing EoC after a definite segment", AsnEncodingRules.BER, "2480" + "040141" + "2480" + "040142" + "0000")]
+        [InlineData("Nested missing EoC in definite outer", AsnEncodingRules.BER, "2409" + "2480" + "2480" + "040141" + "0000")]
+        [InlineData("Thrice nested missing EoC in definite outer", AsnEncodingRules.BER, "240B" + "2480" + "2480" + "2480" + "040141" + "0000")]
         public void TryReadOctetStringBytes_Throws(
             string description,
             AsnEncodingRules ruleSet,
@@ -311,6 +324,83 @@ namespace System.Formats.Asn1.Tests.Reader
             byte[] inputData = inputHex.HexToByteArray();
             TryReadOctetStringBytes_Throws_Helper(ruleSet, inputData);
             ReadOctetStringBytes_Throws_Helper(ruleSet, inputData);
+        }
+
+        [Fact]
+        public void TryReadOctetString_TruncatedConstructedAtEndOfSequence_Throws()
+        {
+            // Outer indefinite element missing EoC inside definite outer SEQUENCE.
+            //
+            // 30 09 (SEQUENCE, 9 bytes)
+            //    24 80 (OCTET STRING, constructed, indefinite)
+            //       24 80 (OCTET STRING, constructed, indefinite)
+            //          04 01 41 (OCTET STRING, 41)
+            //       00 00 (end of contents for the nested value)
+            string inputHex = "3009" + "2480" + "2480" + "040141" + "0000";
+
+            AsnReaderWrapper reader = CreateWrapper(inputHex.HexToByteArray(), AsnEncodingRules.BER);
+            AsnReaderWrapper seqReader = reader.ReadSequence();
+
+            Assert.True(seqReader.HasData, "HasData after ReadSequence");
+
+            Assert.Throws<AsnContentException>(
+                ref seqReader,
+                static (ref reader) => reader.TryReadOctetString(new byte[16], out int bytesWritten));
+
+            Assert.True(seqReader.HasData, "HasData after truncated constructed octet string");
+        }
+
+        [Fact]
+        public void TryReadOctetString_DefiniteOuterConsumesOnlyItsOwnTerminators()
+        {
+            // A definite-length constructed OCTET STRING with a properly terminated
+            // indefinite-length value inside, followed by a sibling NULL.  The reader must
+            // consume the inner EndOfContents as part of the value, but must not swallow the
+            // NULL that follows it.
+            string inputHex = "2407" + "2480" + "040141" + "0000" + "0500";
+
+            AsnReaderWrapper reader = CreateWrapper(inputHex.HexToByteArray(), AsnEncodingRules.BER);
+            byte[] output = new byte[16];
+
+            Assert.True(reader.TryReadOctetString(output, out int bytesWritten));
+            Assert.Equal("41", output.AsSpan(0, bytesWritten).ByteArrayToHex());
+
+            Assert.True(reader.HasData, "HasData after the constructed octet string");
+            reader.ReadNull();
+            Assert.False(reader.HasData, "HasData after the trailing NULL");
+
+            reader = CreateWrapper(inputHex.HexToByteArray(), AsnEncodingRules.BER);
+            byte[] value = reader.ReadOctetString();
+            Assert.Equal("41", value.AsSpan().ByteArrayToHex());
+            Assert.True(reader.HasData, "HasData after the constructed octet string (allocating)");
+            reader.ReadNull();
+            Assert.False(reader.HasData, "HasData after the trailing NULL (allocating)");
+        }
+
+        [Fact]
+        public void TryReadOctetString_IndefiniteOuterConsumesOnlyItsOwnTerminators()
+        {
+            // Same boundary check with an indefinite outer value: every level carries its own
+            // EndOfContents, so the value ends after the second terminator and the NULL that
+            // follows it must survive.
+            string inputHex = "2480" + "2480" + "040141" + "0000" + "0000" + "0500";
+
+            AsnReaderWrapper reader = CreateWrapper(inputHex.HexToByteArray(), AsnEncodingRules.BER);
+            byte[] output = new byte[16];
+
+            Assert.True(reader.TryReadOctetString(output, out int bytesWritten));
+            Assert.Equal("41", output.AsSpan(0, bytesWritten).ByteArrayToHex());
+
+            Assert.True(reader.HasData, "HasData after the constructed octet string");
+            reader.ReadNull();
+            Assert.False(reader.HasData, "HasData after the trailing NULL");
+
+            reader = CreateWrapper(inputHex.HexToByteArray(), AsnEncodingRules.BER);
+            byte[] value = reader.ReadOctetString();
+            Assert.Equal("41", value.AsSpan().ByteArrayToHex());
+            Assert.True(reader.HasData, "HasData after the constructed octet string (allocating)");
+            reader.ReadNull();
+            Assert.False(reader.HasData, "HasData after the trailing NULL (allocating)");
         }
 
         [Fact]

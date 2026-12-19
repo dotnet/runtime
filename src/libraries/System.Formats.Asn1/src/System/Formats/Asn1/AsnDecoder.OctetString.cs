@@ -335,14 +335,20 @@ namespace System.Formats.Asn1
             ReadOnlySpan<byte> cur = source;
             Stack<(int Offset, int Length, bool IsIndefinite, int BytesRead)>? readerStack = null;
             int totalLength = 0;
-            Asn1Tag tag = Asn1Tag.ConstructedBitString;
             Span<byte> curDest = destination;
+
+            // Tracks whether the loop ended because this level's own EndOfContents was matched.
+            bool matchedEndOfContents = false;
 
             while (true)
             {
+                // The flag is set only on the path that breaks out with an empty stack,
+                // which returns below, so a new level never starts with it set.
+                Debug.Assert(!matchedEndOfContents);
+
                 while (!cur.IsEmpty)
                 {
-                    tag = ReadTagAndLength(cur, ruleSet, out int? length, out int headerLength);
+                    Asn1Tag tag = ReadTagAndLength(cur, ruleSet, out int? length, out int headerLength);
 
                     if (tag == Asn1Tag.PrimitiveOctetString)
                     {
@@ -395,6 +401,7 @@ namespace System.Formats.Asn1
                         else
                         {
                             // We have matched the EndOfContents that brought us here.
+                            matchedEndOfContents = true;
                             break;
                         }
                     }
@@ -427,7 +434,8 @@ namespace System.Formats.Asn1
                     }
                 }
 
-                if (isIndefinite && tag != Asn1Tag.EndOfContents)
+                // T-REC-X.690-201508 sec 8.1.3.6
+                if (isIndefinite && !matchedEndOfContents)
                 {
                     throw new AsnContentException();
                 }
