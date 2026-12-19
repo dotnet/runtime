@@ -43,7 +43,72 @@ public class BlockArguments
             SwapOnBackedge(values, 2) != 7 || SwapOnBackedge(values, 9) != 11)
             return 5;
 
+        if (ThreadAfterLoop(values, 0) != 32 || ThreadAfterLoop(values, 1) != 30 ||
+            ThreadAfterLoop(values, 2) != 32 || ThreadAfterLoop(System.Array.Empty<int>(), 1) != -1)
+            return 7;
+
+        if (ThreadInLoop(values) != 3 || ThreadInLoop(new[] { 1, 0, 1, 1 }) != -2)
+            return 8;
+
         return 100;
+    }
+
+    // Only the final branch is threaded. The loop's result is live through
+    // both shortcuts, but none of the redirected edges touch the loop.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ThreadAfterLoop(int[] values, int choice)
+    {
+        int sum = 0;
+        for (int i = 0; i < values.Length; i++)
+            sum += values[i];
+
+        int x, y;
+        if (choice == 0)
+        {
+            x = 1;
+            y = 5;
+        }
+        else if (choice == 1)
+        {
+            x = 8;
+            y = 3;
+        }
+        else
+        {
+            x = 4;
+            y = 9;
+        }
+
+        return x < y ? sum + 1 : sum - 1;
+    }
+
+    // Here the merge and the comparison execute on each iteration.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ThreadInLoop(int[] values)
+    {
+        int sum = 0;
+        for (int i = 0; i < values.Length; i++)
+        {
+            int x, y;
+            if (values[i] == 1)
+            {
+                x = 8;
+                y = 3;
+            }
+            else if (values[i] == 7)
+            {
+                x = 1;
+                y = 5;
+            }
+            else
+            {
+                x = 4;
+                y = 9;
+            }
+
+            sum += x < y ? 1 : -1;
+        }
+        return sum;
     }
 
     // The true edge establishes the full range. The other edge only

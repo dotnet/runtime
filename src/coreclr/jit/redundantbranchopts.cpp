@@ -108,6 +108,9 @@ PhaseStatus Compiler::optRedundantBranches()
     OptRedundantBranchesDomTreeVisitor visitor(this);
     visitor.WalkTree(m_domTree);
 
+    // Folding alone does not require an SSA rebuild.
+    optRboNeedsSsaRebuild &= optRboJumpThreaded;
+
     // BBF_STALE_PREDICATE is only meaningful while this phase runs, since it is tied to
     // the dominator info we started with. Clear it so a later run sees a clean slate.
     //
@@ -746,6 +749,24 @@ bool Compiler::optRelopTryInferWithOneEqualOperand(const VNFuncApp&      domApp,
 }
 
 //------------------------------------------------------------------------
+// optFoldRedundantBranch: Fold a branch after replacing its condition.
+//
+void Compiler::optFoldRedundantBranch(BasicBlock* block, Statement* stmt)
+{
+    // Removing an edge inside a loop can turn a loop block into an exit.
+    // Its old live-in set can then keep a dead induction variable alive.
+    // Keep the liveness refresh that comes with rebuilding after threading.
+    if (m_dfsTree->HasCycle() && !m_blockToLoop->IsKnownOutsideLoops(block))
+    {
+        optRboNeedsSsaRebuild = true;
+    }
+
+    fgMorphBlockStmt(block, stmt DEBUGARG(__FUNCTION__), /* allowFGChange */ true,
+                     /* invalidateDFSTreeOnFGChange */ false);
+    Metrics.RedundantBranchesEliminated++;
+}
+
+//------------------------------------------------------------------------
 // optRedundantDominatingBranch: see if we can optimize a branch in a
 //    dominating block.
 //
@@ -1168,9 +1189,7 @@ bool Compiler::optRedundantDominatingBranch(BasicBlock* const block, int* pReach
 
         JITDUMP("\nRedundant dominating branch opt in " FMT_BB ":\n", domBlockProbe->bbNum);
 
-        fgMorphBlockStmt(domBlockProbe, domStmt DEBUGARG(__FUNCTION__), /* allowFGChange */ true,
-                         /* invalidateDFSTreeOnFGChange */ false);
-        Metrics.RedundantBranchesEliminated++;
+        optFoldRedundantBranch(domBlockProbe, domStmt);
 
         if (newRelop != GT_NONE)
         {
@@ -1523,9 +1542,7 @@ bool Compiler::optRedundantBranch(BasicBlock* const block)
 
     JITDUMP("\nRedundant branch opt in " FMT_BB ":\n", block->bbNum);
 
-    fgMorphBlockStmt(block, stmt DEBUGARG(__FUNCTION__), /* allowFGChange */ true,
-                     /* invalidateDFSTreeOnFGChange */ false);
-    Metrics.RedundantBranchesEliminated++;
+    optFoldRedundantBranch(block, stmt);
     return true;
 }
 
@@ -2426,11 +2443,37 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
 //
 bool Compiler::optCanForwardBlockArguments(BasicBlock* block)
 {
-    // Keep the full rebuild for cycles. A changed loop can expose new
-    // invariants, and a VN can depend on the original loop structure.
-    if (!fgSsaValid || m_dfsTree->HasCycle() || bbIsHandlerBeg(block) || bbIsTryBeg(block))
+    if (!fgSsaValid || bbIsHandlerBeg(block) || bbIsTryBeg(block))
     {
         return false;
+    }
+
+    // A shortcut outside loops cannot bypass an iteration or change a loop
+    // entry. Use the original VN loop map for all redirects in this phase.
+    if (m_dfsTree->HasCycle())
+    {
+        if ((m_blockToLoop == nullptr) || (m_blockToLoop->GetLoops() != m_loops) ||
+            !m_blockToLoop->IsKnownOutsideLoops(block))
+        {
+            return false;
+        }
+
+        for (BasicBlock* const pred : block->PredBlocks())
+        {
+            if (!m_blockToLoop->IsKnownOutsideLoops(pred))
+            {
+                return false;
+            }
+        }
+
+        for (BasicBlock* const succ : block->Succs())
+        {
+            if (!m_blockToLoop->IsKnownOutsideLoops(succ))
+            {
+                return false;
+            }
+        }
+        JITDUMP("RBO shortcut outside loops at " FMT_BB "\n", block->bbNum);
     }
 
     // The branch can merge memory states, but must not write memory.
