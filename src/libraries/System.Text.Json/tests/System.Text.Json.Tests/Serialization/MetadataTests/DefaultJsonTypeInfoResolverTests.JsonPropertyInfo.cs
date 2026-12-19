@@ -1770,6 +1770,60 @@ namespace System.Text.Json.Serialization.Tests
         }
 
         [Fact]
+        public static void PropertyConverterDoesNotResolveUnsupportedTypeMetadata()
+        {
+            // Regression test for https://github.com/dotnet/runtime/issues/95893
+            var value = new PocoWithEncodingConverter { Encoding = System.Text.Encoding.UTF8 };
+
+            string json = JsonSerializer.Serialize(value);
+            Assert.Equal("""{"Encoding":"utf-8"}""", json);
+
+            PocoWithEncodingConverter? deserialized = JsonSerializer.Deserialize<PocoWithEncodingConverter>(json);
+            Assert.Equal(System.Text.Encoding.UTF8.WebName, deserialized?.Encoding?.WebName);
+        }
+
+        [Fact]
+        public static void PropertyConverterFactoryDoesNotResolveUnsupportedTypeMetadata()
+        {
+            var value = new PocoWithEncodingConverterFactory { Encoding = System.Text.Encoding.UTF8 };
+
+            string json = JsonSerializer.Serialize(value);
+            Assert.Equal("""{"Encoding":"utf-8"}""", json);
+
+            PocoWithEncodingConverterFactory? deserialized = JsonSerializer.Deserialize<PocoWithEncodingConverterFactory>(json);
+            Assert.Equal(System.Text.Encoding.UTF8.WebName, deserialized?.Encoding?.WebName);
+        }
+
+        public class PocoWithEncodingConverter
+        {
+            [JsonConverter(typeof(EncodingConverter))]
+            public System.Text.Encoding? Encoding { get; set; }
+        }
+
+        public class PocoWithEncodingConverterFactory
+        {
+            [JsonConverter(typeof(EncodingConverterFactory))]
+            public System.Text.Encoding? Encoding { get; set; }
+        }
+
+        public class EncodingConverter : JsonConverter<System.Text.Encoding>
+        {
+            public override System.Text.Encoding? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+                => System.Text.Encoding.GetEncoding(reader.GetString()!);
+
+            public override void Write(Utf8JsonWriter writer, System.Text.Encoding value, JsonSerializerOptions options)
+                => writer.WriteStringValue(value.WebName);
+        }
+
+        public class EncodingConverterFactory : JsonConverterFactory
+        {
+            public override bool CanConvert(Type typeToConvert) => typeToConvert == typeof(System.Text.Encoding);
+
+            public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options)
+                => new EncodingConverter();
+        }
+
+        [Fact]
         public static void JsonCreationHandlingAttributeIsShownInMetadata()
         {
             bool typeResolved = false;
