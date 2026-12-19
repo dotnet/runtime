@@ -71,11 +71,7 @@ void Compiler::fgResetForSsa(bool deepClean)
             edge->ClearArguments();
         }
 
-        // Eliminate phis.
-        for (MemoryKind memoryKind : allMemoryKinds())
-        {
-            blk->bbMemorySsaPhiFunc[memoryKind] = nullptr;
-        }
+        blk->bbMemoryEntryDef = emptyMemoryKindSet;
         if (blk->firstStmt() != nullptr)
         {
             Statement* last = blk->lastStmt();
@@ -498,39 +494,13 @@ void SsaBuilder::InsertPhiFunctions()
                 DBG_SSA_JITDUMP("     Considering " FMT_BB " in dom frontier of " FMT_BB " for Memory phis:\n",
                                 bbInDomFront->bbNum, block->bbNum);
 
-                for (MemoryKind memoryKind : allMemoryKinds())
+                MemoryKindSet defs = block->bbMemoryDef & bbInDomFront->bbMemoryLiveIn;
+                if (m_compiler->byrefStatesMatchGcHeapStates)
                 {
-                    if ((memoryKind == GcHeap) && m_compiler->byrefStatesMatchGcHeapStates)
-                    {
-                        // Share the PhiFunc with ByrefExposed.
-                        assert(memoryKind > ByrefExposed);
-                        bbInDomFront->bbMemorySsaPhiFunc[memoryKind] = bbInDomFront->bbMemorySsaPhiFunc[ByrefExposed];
-                        continue;
-                    }
-
-                    // Check if this memoryKind is defined in this block.
-                    if ((block->bbMemoryDef & memoryKindSet(memoryKind)) == 0)
-                    {
-                        continue;
-                    }
-
-                    // Check if memoryKind is live into block "*iterBlk".
-                    if ((bbInDomFront->bbMemoryLiveIn & memoryKindSet(memoryKind)) == 0)
-                    {
-                        continue;
-                    }
-
-                    // Check if we've already inserted a phi node.
-                    if (bbInDomFront->bbMemorySsaPhiFunc[memoryKind] == nullptr)
-                    {
-                        // We have a variable i that is defined in block j and live at l, and l belongs to dom frontier
-                        // of
-                        // j. So insert a phi node at l.
-                        JITDUMP("Inserting phi definition for %s at start of " FMT_BB ".\n",
-                                memoryKindNames[memoryKind], bbInDomFront->bbNum);
-                        bbInDomFront->bbMemorySsaPhiFunc[memoryKind] = BasicBlock::EmptyMemoryPhiDef;
-                    }
+                    // In shared mode ByrefExposed determines both incoming names.
+                    defs = ((defs & memoryKindSet(ByrefExposed)) != 0) ? fullMemoryKindSet : emptyMemoryKindSet;
                 }
+                bbInDomFront->bbMemoryEntryDef |= defs;
             }
         }
     }
@@ -652,7 +622,7 @@ void SsaBuilder::BlockRenameVariables(BasicBlock* block)
         if ((memoryKind == GcHeap) && m_compiler->byrefStatesMatchGcHeapStates)
         {
             // ByrefExposed and GcHeap share any phi this block may have,
-            assert(block->bbMemorySsaPhiFunc[memoryKind] == block->bbMemorySsaPhiFunc[ByrefExposed]);
+            assert(block->HasMemoryEntryDef(memoryKind) == block->HasMemoryEntryDef(ByrefExposed));
             // so we will have already allocated a defnum for it if needed.
             assert(memoryKind > ByrefExposed);
 
@@ -660,8 +630,8 @@ void SsaBuilder::BlockRenameVariables(BasicBlock* block)
         }
         else
         {
-            // Is there an Phi definition for memoryKind at the start of this block?
-            if (block->bbMemorySsaPhiFunc[memoryKind] != nullptr)
+            // Does this block define a new incoming memory name?
+            if (block->HasMemoryEntryDef(memoryKind))
             {
                 unsigned ssaNum = m_compiler->lvMemoryPerSsaData.AllocSsaNum(m_allocator);
                 m_renameStack.PushMemory(memoryKind, block, ssaNum);
@@ -752,7 +722,7 @@ void SsaBuilder::BlockRenameVariables(BasicBlock* block)
 }
 
 //------------------------------------------------------------------------
-// AddPhiArgsToSuccessors: Supply arguments on regular edges to successors.
+// AddPhiArgsToSuccessors: Supply local arguments on regular edges to successors.
 //
 // Arguments:
 //    block - The block
@@ -793,58 +763,6 @@ void SsaBuilder::AddPhiArgsToSuccessors(BasicBlock* block)
         }
 
         AddBlockArguments(edge);
-
-        for (MemoryKind memoryKind : allMemoryKinds())
-        {
-            BasicBlock::MemoryPhiArg*& succMemoryPhi = succ->bbMemorySsaPhiFunc[memoryKind];
-            if (succMemoryPhi != nullptr)
-            {
-                if ((memoryKind == GcHeap) && m_compiler->byrefStatesMatchGcHeapStates)
-                {
-                    // We've already propagated the "out" number to the phi shared with
-                    // ByrefExposed, but still need to update bbMemorySsaPhiFunc to be in sync
-                    // between GcHeap and ByrefExposed.
-                    assert(memoryKind > ByrefExposed);
-                    assert(block->bbMemorySsaNumOut[memoryKind] == block->bbMemorySsaNumOut[ByrefExposed]);
-                    assert((succ->bbMemorySsaPhiFunc[ByrefExposed] == succMemoryPhi) ||
-                           (succ->bbMemorySsaPhiFunc[ByrefExposed]->m_nextArg ==
-                            (succMemoryPhi == BasicBlock::EmptyMemoryPhiDef ? nullptr : succMemoryPhi)));
-                    succMemoryPhi = succ->bbMemorySsaPhiFunc[ByrefExposed];
-
-                    continue;
-                }
-
-                if (succMemoryPhi == BasicBlock::EmptyMemoryPhiDef)
-                {
-                    succMemoryPhi = new (m_compiler) BasicBlock::MemoryPhiArg(block->bbMemorySsaNumOut[memoryKind]);
-                }
-                else
-                {
-                    BasicBlock::MemoryPhiArg* curArg = succMemoryPhi;
-                    unsigned                  ssaNum = block->bbMemorySsaNumOut[memoryKind];
-                    bool                      found  = false;
-                    // This is a quadratic algorithm.  We might need to consider some switch over
-                    // to a hash table representation for the arguments of a phi node, to make this
-                    // linear.
-                    while (curArg != nullptr)
-                    {
-                        if (curArg->m_ssaNum == ssaNum)
-                        {
-                            found = true;
-                            break;
-                        }
-                        curArg = curArg->m_nextArg;
-                    }
-                    if (!found)
-                    {
-                        succMemoryPhi = new (m_compiler) BasicBlock::MemoryPhiArg(ssaNum, succMemoryPhi);
-                    }
-                }
-                DBG_SSA_JITDUMP("  Added phi arg for %s u:%d from " FMT_BB " in " FMT_BB ".\n",
-                                memoryKindNames[memoryKind], block->bbMemorySsaNumOut[memoryKind], block->bbNum,
-                                succ->bbNum);
-            }
-        }
     }
 }
 

@@ -5052,6 +5052,14 @@ BasicBlock* Compiler::fgSplitEdge(BasicBlock* curr, BasicBlock* succ)
     FlowEdge* const newSuccEdge = fgAddRefPred(succ, newBlock);
     newBlock->SetTargetEdge(newSuccEdge);
     oldEdge->MoveArgumentsTo(newSuccEdge);
+    if (fgSsaValid)
+    {
+        // The new edge now obtains its memory arguments from the empty block.
+        for (MemoryKind kind : allMemoryKinds())
+        {
+            newBlock->bbMemorySsaNumIn[kind] = newBlock->bbMemorySsaNumOut[kind] = curr->bbMemorySsaNumOut[kind];
+        }
+    }
     fgReplaceJumpTarget(curr, succ, newBlock);
 
     // Set weight for newBlock

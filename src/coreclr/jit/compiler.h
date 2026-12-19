@@ -6695,6 +6695,7 @@ public:
     void fgValueNumberBlock(BasicBlock* blk);
 
     // Value number a phi definition
+    void fgGetSsaInputs(BasicBlock* block, ArrayStack<FlowEdge*>& inputs);
     void fgValueNumberPhiDef(GenTreeLclVar* newSsaDef, BasicBlock* block, ArrayStack<FlowEdge*>& inputs, bool isUpdate = false);
 
     // Requires that "entryBlock" is the header block of "loop" and that "loop" is the

@@ -2466,8 +2466,7 @@ bool Compiler::optCanForwardBlockArguments(BasicBlock* block)
 
     for (MemoryKind kind : allMemoryKinds())
     {
-        if ((block->bbMemorySsaPhiFunc[kind] != nullptr) ||
-            (block->bbMemorySsaNumIn[kind] != block->bbMemorySsaNumOut[kind]))
+        if (block->HasMemoryEntryDef(kind) || (block->bbMemorySsaNumIn[kind] != block->bbMemorySsaNumOut[kind]))
         {
             return false;
         }
@@ -2537,7 +2536,7 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
                 continue;
             }
 
-            if (jti.m_block->bbMemorySsaPhiFunc[memoryKind] != nullptr)
+            if (jti.m_block->HasMemoryEntryDef(memoryKind))
             {
                 JITDUMP(FMT_BB " has %s memory phi; will be marking blocks with BBF_NO_CSE_IN\n", jti.m_block->bbNum,
                         memoryKindNames[memoryKind]);

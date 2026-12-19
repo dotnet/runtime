@@ -77,7 +77,7 @@ private:
     // Rename a use of a local variable.
     void RenameLclUse(GenTreeLclVarCommon* lclNode, BasicBlock* block);
 
-    // Supply local and memory SSA arguments to successors.
+    // Supply local SSA arguments to successors.
     void AddPhiArgsToSuccessors(BasicBlock* block);
 
     Compiler*      m_compiler;
