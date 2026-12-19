@@ -4,7 +4,11 @@
 #define GCS EA_GCREF
 #define BRS EA_BYREF
 #define EPS EA_PTRSIZE
+#ifdef TARGET_ARM64
+#define EAU EA_SCALABLE
+#else
 #define EAU EA_UNKNOWN
+#endif
 #define SZU SIZE_UNKNOWN
 #define PS  TARGET_POINTER_SIZE
 #define PST (TARGET_POINTER_SIZE / sizeof(int))
@@ -69,7 +73,11 @@ DEF_TP(SIMD64   ,"simd64" , TYP_SIMD64,  64,64, 64,  16,16, VTR_FLOAT, available
 DEF_TP(SIMD     ,"simd" ,   TYP_SIMD,   SZU,EAU,EAU,  0,16, VTR_FLOAT, availableDoubleRegs, RBM_FLT_CALLEE_SAVED,    RBM_FLT_CALLEE_TRASH,    VTF_S|VTF_VEC)
 #endif // TARGET_XARCH
 #if defined(FEATURE_MASKED_HW_INTRINSICS)
+#ifdef TARGET_ARM64
+DEF_TP(MASK     ,"mask"   , TYP_MASK,   SZU,EAU,EAU,  0, 8, VTR_MASK,  availableMaskRegs,   RBM_MSK_CALLEE_SAVED,    RBM_MSK_CALLEE_TRASH,    VTF_S)
+#else
 DEF_TP(MASK     ,"mask"   , TYP_MASK,     8, 8,  8,   2, 8, VTR_MASK,  availableMaskRegs,   RBM_MSK_CALLEE_SAVED,    RBM_MSK_CALLEE_TRASH,    VTF_S)
+#endif // TARGET_ARm64
 #endif // FEATURE_MASKED_HW_INTRINSICS
 #endif // FEATURE_SIMD
 
