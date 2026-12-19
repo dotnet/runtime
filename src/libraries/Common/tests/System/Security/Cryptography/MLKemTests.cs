@@ -331,7 +331,7 @@ namespace System.Security.Cryptography.Tests
             Assert.Throws<CryptographicException>(() => MLKem.ImportPkcs8PrivateKey(encoded));
         }
 
-        [Fact]
+        [ConditionalFact(typeof(PlatformSupport), nameof(PlatformSupport.IsMLKemDecapsulationKeySupported))]
         public static void ImportPkcs8PrivateKey_ExpandedKey_Array()
         {
             foreach ((MLKemAlgorithm algorithm, byte[] pkcs8, byte[] decapKey) in Pkcs8PrivateKeyExpandedKeyTestData)
@@ -343,7 +343,7 @@ namespace System.Security.Cryptography.Tests
             }
         }
 
-        [Fact]
+        [ConditionalFact(typeof(PlatformSupport), nameof(PlatformSupport.IsMLKemDecapsulationKeySupported))]
         public static void ImportPkcs8PrivateKey_ExpandedKey_Span()
         {
             foreach ((MLKemAlgorithm algorithm, byte[] pkcs8, byte[] decapKey) in Pkcs8PrivateKeyExpandedKeyTestData)
@@ -398,10 +398,14 @@ namespace System.Security.Cryptography.Tests
             {
                 using MLKem kem = MLKem.ImportPkcs8PrivateKey(pkcs8);
                 byte[] seed = kem.ExportPrivateSeed();
-                byte[] decapsulationKey = kem.ExportDecapsulationKey();
                 Assert.Equal(algorithm, kem.Algorithm);
                 AssertExtensions.SequenceEqual(MLKemTestData.IncrementalSeed, seed);
-                AssertExtensions.SequenceEqual(decapKey, decapsulationKey);
+
+                if (PlatformSupport.IsMLKemDecapsulationKeySupported)
+                {
+                    byte[] decapsulationKey = kem.ExportDecapsulationKey();
+                    AssertExtensions.SequenceEqual(decapKey, decapsulationKey);
+                }
             }
         }
 
@@ -412,10 +416,14 @@ namespace System.Security.Cryptography.Tests
             {
                 using MLKem kem = MLKem.ImportPkcs8PrivateKey(pkcs8.AsSpan());
                 byte[] seed = kem.ExportPrivateSeed();
-                byte[] decapsulationKey = kem.ExportDecapsulationKey();
                 Assert.Equal(algorithm, kem.Algorithm);
                 AssertExtensions.SequenceEqual(MLKemTestData.IncrementalSeed, seed);
-                AssertExtensions.SequenceEqual(decapKey, decapsulationKey);
+
+                if (PlatformSupport.IsMLKemDecapsulationKeySupported)
+                {
+                    byte[] decapsulationKey = kem.ExportDecapsulationKey();
+                    AssertExtensions.SequenceEqual(decapKey, decapsulationKey);
+                }
             }
         }
 
@@ -423,24 +431,81 @@ namespace System.Security.Cryptography.Tests
         [MemberData(nameof(MLKemTestData.MLKemAlgorithms), MemberType = typeof(MLKemTestData))]
         public static void ImportPkcs8PrivateKey_Both_Array_MismatchedKeys(MLKemAlgorithm algorithm)
         {
-            using MLKem kem1 = MLKem.GenerateKey(algorithm);
-            using MLKem kem2 = MLKem.GenerateKey(algorithm);
-            byte[] seed = kem1.ExportPrivateSeed();
-            byte[] decapKey = kem2.ExportDecapsulationKey();
+            using MLKem kem = MLKem.GenerateKey(algorithm);
+            byte[] seed = kem.ExportPrivateSeed();
+            byte[] decapKey;
+
+            if (algorithm == MLKemAlgorithm.MLKem512)
+            {
+                decapKey = MLKemTestData.MLKem512DecapsulationKey;
+            }
+            else if (algorithm == MLKemAlgorithm.MLKem768)
+            {
+                decapKey = MLKemTestData.MLKem768DecapsulationKey;
+            }
+            else if (algorithm == MLKemAlgorithm.MLKem1024)
+            {
+                decapKey = MLKemTestData.MLKem1024DecapsulationKey;
+            }
+            else
+            {
+                Assert.Fail($"ML-KEM Algorithm {algorithm} does not have a mapped key.");
+                return;
+            }
+
             byte[] encoded = Pkcs8Encode(algorithm.GetOid(), seed: seed, expandedKey: decapKey);
-            Assert.Throws<CryptographicException>(() => MLKem.ImportPkcs8PrivateKey(encoded));
+
+            if (PlatformSupport.IsMLKemDecapsulationKeySupported)
+            {
+                Assert.Throws<CryptographicException>(() => MLKem.ImportPkcs8PrivateKey(encoded));
+            }
+            else
+            {
+                using MLKem imported = MLKem.ImportPkcs8PrivateKey(encoded);
+                AssertExtensions.SequenceEqual(seed, imported.ExportPrivateSeed());
+            }
+
         }
 
         [Theory]
         [MemberData(nameof(MLKemTestData.MLKemAlgorithms), MemberType = typeof(MLKemTestData))]
         public static void ImportPkcs8PrivateKey_Both_Span_MismatchedKeys(MLKemAlgorithm algorithm)
         {
-            using MLKem kem1 = MLKem.GenerateKey(algorithm);
-            using MLKem kem2 = MLKem.GenerateKey(algorithm);
-            byte[] seed = kem1.ExportPrivateSeed();
-            byte[] decapKey = kem2.ExportDecapsulationKey();
+            using MLKem kem = MLKem.GenerateKey(algorithm);
+            byte[] seed = kem.ExportPrivateSeed();
+
+            byte[] decapKey;
+
+            if (algorithm == MLKemAlgorithm.MLKem512)
+            {
+                decapKey = MLKemTestData.MLKem512DecapsulationKey;
+            }
+            else if (algorithm == MLKemAlgorithm.MLKem768)
+            {
+                decapKey = MLKemTestData.MLKem768DecapsulationKey;
+            }
+            else if (algorithm == MLKemAlgorithm.MLKem1024)
+            {
+                decapKey = MLKemTestData.MLKem1024DecapsulationKey;
+            }
+            else
+            {
+                Assert.Fail($"ML-KEM Algorithm {algorithm} does not have a mapped key.");
+                return;
+            }
+
+
             byte[] encoded = Pkcs8Encode(algorithm.GetOid(), seed: seed, expandedKey: decapKey);
-            Assert.Throws<CryptographicException>(() => MLKem.ImportPkcs8PrivateKey(encoded.AsSpan()));
+
+            if (PlatformSupport.IsMLKemDecapsulationKeySupported)
+            {
+                Assert.Throws<CryptographicException>(() => MLKem.ImportPkcs8PrivateKey(encoded.AsSpan()));
+            }
+            else
+            {
+                using MLKem imported = MLKem.ImportPkcs8PrivateKey(encoded.AsSpan());
+                AssertExtensions.SequenceEqual(seed, imported.ExportPrivateSeed());
+            }
         }
 
         [Theory]
@@ -578,7 +643,7 @@ namespace System.Security.Cryptography.Tests
             }
         }
 
-        [Fact]
+        [ConditionalFact(typeof(PlatformSupport), nameof(PlatformSupport.IsMLKemDecapsulationKeySupported))]
         public static void ImportEncryptedPkcs8PrivateKey_ExpandedKey_CharPassword()
         {
             foreach ((MLKemAlgorithm algorithm, byte[] pkcs8, byte[] decapKey) in Pkcs8EncryptedPrivateKeyExpandedKeyTestData)
@@ -590,7 +655,7 @@ namespace System.Security.Cryptography.Tests
             }
         }
 
-        [Fact]
+        [ConditionalFact(typeof(PlatformSupport), nameof(PlatformSupport.IsMLKemDecapsulationKeySupported))]
         public static void ImportEncryptedPkcs8PrivateKey_ExpandedKey_StringPassword()
         {
             foreach ((MLKemAlgorithm algorithm, byte[] pkcs8, byte[] decapKey) in Pkcs8EncryptedPrivateKeyExpandedKeyTestData)
@@ -602,7 +667,7 @@ namespace System.Security.Cryptography.Tests
             }
         }
 
-        [Fact]
+        [ConditionalFact(typeof(PlatformSupport), nameof(PlatformSupport.IsMLKemDecapsulationKeySupported))]
         public static void ImportEncryptedPkcs8PrivateKey_ExpandedKey_BytePassword()
         {
             foreach ((MLKemAlgorithm algorithm, byte[] pkcs8, byte[] decapKey) in Pkcs8EncryptedPrivateKeyExpandedKeyTestData)
@@ -621,10 +686,14 @@ namespace System.Security.Cryptography.Tests
             {
                 using MLKem kem = MLKem.ImportEncryptedPkcs8PrivateKey(MLKemTestData.EncryptedPrivateKeyPassword.AsSpan(), pkcs8);
                 Assert.Equal(algorithm, kem.Algorithm);
-                byte[] decapsulationKey = kem.ExportDecapsulationKey();
                 byte[] seed = kem.ExportPrivateSeed();
-                AssertExtensions.SequenceEqual(decapKey, decapsulationKey);
                 AssertExtensions.SequenceEqual(MLKemTestData.IncrementalSeed, seed);
+
+                if (PlatformSupport.IsMLKemDecapsulationKeySupported)
+                {
+                    byte[] decapsulationKey = kem.ExportDecapsulationKey();
+                    AssertExtensions.SequenceEqual(decapKey, decapsulationKey);
+                }
             }
         }
 
@@ -635,10 +704,14 @@ namespace System.Security.Cryptography.Tests
             {
                 using MLKem kem = MLKem.ImportEncryptedPkcs8PrivateKey(MLKemTestData.EncryptedPrivateKeyPassword, pkcs8);
                 Assert.Equal(algorithm, kem.Algorithm);
-                byte[] decapsulationKey = kem.ExportDecapsulationKey();
                 byte[] seed = kem.ExportPrivateSeed();
-                AssertExtensions.SequenceEqual(decapKey, decapsulationKey);
                 AssertExtensions.SequenceEqual(MLKemTestData.IncrementalSeed, seed);
+
+                if (PlatformSupport.IsMLKemDecapsulationKeySupported)
+                {
+                    byte[] decapsulationKey = kem.ExportDecapsulationKey();
+                    AssertExtensions.SequenceEqual(decapKey, decapsulationKey);
+                }
             }
         }
 
@@ -649,10 +722,14 @@ namespace System.Security.Cryptography.Tests
             {
                 using MLKem kem = MLKem.ImportEncryptedPkcs8PrivateKey(MLKemTestData.EncryptedPrivateKeyPasswordBytes, pkcs8);
                 Assert.Equal(algorithm, kem.Algorithm);
-                byte[] decapsulationKey = kem.ExportDecapsulationKey();
                 byte[] seed = kem.ExportPrivateSeed();
-                AssertExtensions.SequenceEqual(decapKey, decapsulationKey);
                 AssertExtensions.SequenceEqual(MLKemTestData.IncrementalSeed, seed);
+
+                if (PlatformSupport.IsMLKemDecapsulationKeySupported)
+                {
+                    byte[] decapsulationKey = kem.ExportDecapsulationKey();
+                    AssertExtensions.SequenceEqual(decapKey, decapsulationKey);
+                }
             }
         }
 
@@ -723,7 +800,7 @@ namespace System.Security.Cryptography.Tests
             }
         }
 
-        [Fact]
+        [ConditionalFact(typeof(PlatformSupport), nameof(PlatformSupport.IsMLKemDecapsulationKeySupported))]
         public static void ImportFromPem_PrivateKey_ExpandedKey_Roundtrip()
         {
             foreach ((MLKemAlgorithm algorithm, byte[] pkcs8, byte[] decapKey) in Pkcs8PrivateKeyExpandedKeyTestData)
@@ -876,7 +953,7 @@ namespace System.Security.Cryptography.Tests
             }
         }
 
-        [Fact]
+        [ConditionalFact(typeof(PlatformSupport), nameof(PlatformSupport.IsMLKemDecapsulationKeySupported))]
         public static void ImportFromEncryptedPem_PrivateKey_ExpandedKey_Roundtrip()
         {
             foreach ((MLKemAlgorithm algorithm, byte[] pkcs8, byte[] decapKey) in Pkcs8EncryptedPrivateKeyExpandedKeyTestData)
@@ -1001,7 +1078,11 @@ namespace System.Security.Cryptography.Tests
         {
             get
             {
-                yield return (MLKemAlgorithm.MLKem512, MLKemTestData.IetfMlKem512PrivateKeySeed);
+                if (PlatformSupport.IsMLKem512Supported)
+                {
+                    yield return (MLKemAlgorithm.MLKem512, MLKemTestData.IetfMlKem512PrivateKeySeed);
+                }
+
                 yield return (MLKemAlgorithm.MLKem768, MLKemTestData.IetfMlKem768PrivateKeySeed);
                 yield return (MLKemAlgorithm.MLKem1024, MLKemTestData.IetfMlKem1024PrivateKeySeed);
             }
@@ -1011,7 +1092,11 @@ namespace System.Security.Cryptography.Tests
         {
             get
             {
-                yield return (MLKemAlgorithm.MLKem512, MLKemTestData.IetfMlKem512EncryptedPrivateKeySeed);
+                if (PlatformSupport.IsMLKem512Supported)
+                {
+                    yield return (MLKemAlgorithm.MLKem512, MLKemTestData.IetfMlKem512EncryptedPrivateKeySeed);
+                }
+
                 yield return (MLKemAlgorithm.MLKem768, MLKemTestData.IetfMlKem768EncryptedPrivateKeySeed);
                 yield return (MLKemAlgorithm.MLKem1024, MLKemTestData.IetfMlKem1024EncryptedPrivateKeySeed);
             }
@@ -1071,12 +1156,16 @@ namespace System.Security.Cryptography.Tests
         {
             get
             {
-                yield return
-                (
-                    MLKemAlgorithm.MLKem512,
-                    MLKemTestData.IetfMlKem512PrivateKeyBoth,
-                    MLKemTestData.IetfMlKem512PrivateKeyDecapsulationKey
-                );
+                if (PlatformSupport.IsMLKem512Supported)
+                {
+                    yield return
+                    (
+                        MLKemAlgorithm.MLKem512,
+                        MLKemTestData.IetfMlKem512PrivateKeyBoth,
+                        MLKemTestData.IetfMlKem512PrivateKeyDecapsulationKey
+                    );
+                }
+
                 yield return
                 (
                     MLKemAlgorithm.MLKem768,
@@ -1096,12 +1185,16 @@ namespace System.Security.Cryptography.Tests
         {
             get
             {
-                yield return
-                (
-                    MLKemAlgorithm.MLKem512,
-                    MLKemTestData.IetfMlKem512EncryptedPrivateKeyBoth,
-                    MLKemTestData.IetfMlKem512PrivateKeyDecapsulationKey
-                );
+                if (PlatformSupport.IsMLKem512Supported)
+                {
+                    yield return
+                    (
+                        MLKemAlgorithm.MLKem512,
+                        MLKemTestData.IetfMlKem512EncryptedPrivateKeyBoth,
+                        MLKemTestData.IetfMlKem512PrivateKeyDecapsulationKey
+                    );
+                }
+
                 yield return
                 (
                     MLKemAlgorithm.MLKem768,
@@ -1121,7 +1214,11 @@ namespace System.Security.Cryptography.Tests
         {
             get
             {
-                yield return (MLKemAlgorithm.MLKem512, MLKemTestData.IetfMlKem512Spki);
+                if (PlatformSupport.IsMLKem512Supported)
+                {
+                    yield return (MLKemAlgorithm.MLKem512, MLKemTestData.IetfMlKem512Spki);
+                }
+
                 yield return (MLKemAlgorithm.MLKem768, MLKemTestData.IetfMlKem768Spki);
                 yield return (MLKemAlgorithm.MLKem1024, MLKemTestData.IetfMlKem1024Spki);
             }
