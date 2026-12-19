@@ -705,6 +705,11 @@ public:
     unsigned char lvAllDefsAreNoGc       : 1; // For pinned locals: true if all defs of this local are no-gc
     unsigned char lvStackAllocatedObject : 1; // Local is a stack allocated object (class, box, array, ...)
 
+    // Count inlinee ldarga uses that have not folded into receiver loads.
+    // Once saturated, the count stays saturated because the exact number is unknown.
+    unsigned char             lvPendingLdargaCount : 2;
+    static constexpr unsigned LdargaCountSaturated = 3;
+
     bool IsImplicitByRef()
     {
 #if FEATURE_IMPLICIT_BYREFS
