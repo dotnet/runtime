@@ -19,25 +19,32 @@ namespace System.Text.Json.Serialization.Metadata
         [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
         private static JsonConverterFactory[] GetDefaultFactoryConverters()
         {
-            return
-            [
+            var factories = new List<JsonConverterFactory>
+            {
                 // Check for disallowed types.
                 new UnsupportedTypeConverterFactory(),
                 // Nullable converter should always be next since it forwards to any nullable type.
                 new NullableConverterFactory(),
                 new EnumConverterFactory(),
                 new JsonNodeConverterFactory(),
-                new FSharpTypeConverterFactory(),
-                new MemoryConverterFactory(),
-                // IAsyncEnumerable takes precedence over IEnumerable.
-                new IAsyncEnumerableConverterFactory(),
-                // IEnumerable should always be second to last since they can convert any IEnumerable.
-                new IEnumerableConverterFactory(),
-                // Union converter should be before Object since it converts [JsonUnion] types.
-                new JsonUnionConverterFactory(),
-                // Object should always be last since it converts any type.
-                new ObjectConverterFactory()
-            ];
+            };
+
+            if (AppContextSwitchHelper.IsFSharpTypeSupportEnabled)
+            {
+                factories.Add(new FSharpTypeConverterFactory());
+            }
+
+            factories.Add(new MemoryConverterFactory());
+            // IAsyncEnumerable takes precedence over IEnumerable.
+            factories.Add(new IAsyncEnumerableConverterFactory());
+            // IEnumerable should always be second to last since they can convert any IEnumerable.
+            factories.Add(new IEnumerableConverterFactory());
+            // Union converter should be before Object since it converts [JsonUnion] types.
+            factories.Add(new JsonUnionConverterFactory());
+            // Object should always be last since it converts any type.
+            factories.Add(new ObjectConverterFactory());
+
+            return factories.ToArray();
         }
 
         private static Dictionary<Type, JsonConverter> GetDefaultSimpleConverters()

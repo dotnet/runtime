@@ -62,6 +62,9 @@
     <TestConsoleAppSourceFiles Include="EnumConverterTest.cs" />
     <TestConsoleAppSourceFiles Include="JsonConverterAttributeTest.cs" />
     <TestConsoleAppSourceFiles Include="StackOrQueueNotRootedTest.cs" />
+    <TestConsoleAppSourceFiles Include="FSharpTypesDisabled.cs">
+      <DisabledFeatureSwitches>System.Text.Json.Serialization.FSharpTypes.IsSupported</DisabledFeatureSwitches>
+    </TestConsoleAppSourceFiles>
   </ItemGroup>
 
   <!-- All tests declared above rely on JsonSerializerIsReflectionEnabledByDefault behavior.-->
