@@ -10,8 +10,9 @@ internal static partial class Interop
         private static volatile bool s_loadedLegacy;
         private static readonly object s_legacyLoadLock = new object();
 
+        // SAFETY: Loads the OpenSSL legacy provider.
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial void CryptoNative_RegisterLegacyAlgorithms();
+        private static safe partial void CryptoNative_RegisterLegacyAlgorithms();
 
         internal static void EnsureLegacyAlgorithmsRegistered()
         {

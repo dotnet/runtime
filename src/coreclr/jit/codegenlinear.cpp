@@ -539,9 +539,11 @@ void CodeGen::genCodeForBlock(BasicBlock* block)
 
             if (m_compiler->opts.dspCode && m_compiler->opts.dspInstrs && ilOffset->gtStmtLastILoffs != BAD_IL_OFFSET)
             {
-                while (genCurDispOffset <= ilOffset->gtStmtLastILoffs)
+                while ((genCurDispOffset <= ilOffset->gtStmtLastILoffs) &&
+                       (genCurDispOffset < m_compiler->info.compILCodeSize))
                 {
-                    genCurDispOffset += dumpSingleInstr(m_compiler->info.compCode, genCurDispOffset, ">    ");
+                    genCurDispOffset += dumpSingleInstr(m_compiler->info.compCode, m_compiler->info.compILCodeSize,
+                                                        genCurDispOffset, ">    ");
                 }
             }
 

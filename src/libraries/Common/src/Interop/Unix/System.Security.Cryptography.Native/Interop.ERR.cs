@@ -12,17 +12,20 @@ internal static partial class Interop
 {
     internal static partial class Crypto
     {
+        // SAFETY: Clears the thread's OpenSSL error queue.
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_ErrClearError")]
-        internal static partial ulong ErrClearError();
+        internal static safe partial void ErrClearError();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_ErrGetExceptionError")]
         private static partial ulong ErrGetExceptionError([MarshalAs(UnmanagedType.Bool)] out bool isAllocFailure);
 
+        // SAFETY: Reads the thread's OpenSSL error queue.
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_ErrPeekError")]
-        internal static partial ulong ErrPeekError();
+        internal static safe partial ulong ErrPeekError();
 
+        // SAFETY: Reads the thread's OpenSSL error queue.
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_ErrPeekLastError")]
-        internal static partial ulong ErrPeekLastError();
+        internal static safe partial ulong ErrPeekLastError();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_ErrReasonErrorString")]
         internal static unsafe partial byte* ErrReasonErrorString(ulong error);

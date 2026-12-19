@@ -265,11 +265,15 @@ namespace System.Collections.Immutable.Tests
             }.ToImmutableSortedDictionary().ToBuilder();
 
             ref readonly int safeRef = ref builder.ValueRef("a");
-            ref int unsafeRef = ref Unsafe.AsRef(in safeRef);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref int unsafeRef = ref Unsafe.AsRef(in safeRef);
 
-            Assert.Equal(1, builder.ValueRef("a"));
+                Assert.Equal(1, builder.ValueRef("a"));
 
-            unsafeRef = 5;
+                unsafeRef = 5;
+            }
 
             Assert.Equal(5, builder.ValueRef("a"));
         }

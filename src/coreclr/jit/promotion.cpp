@@ -3358,12 +3358,7 @@ bool Promotion::MapsToParameterRegister(Compiler* comp, unsigned lclNum, unsigne
             continue;
         }
 
-        if (!genIsValidIntReg(seg.GetRegister()) && varTypeUsesFloatReg(accessType))
-        {
-            continue;
-        }
-
-        if (genIsValidFloatReg(seg.GetRegister()) && (offset != seg.Offset))
+        if (!Compiler::gtCanExtractRegisterField(seg.GetRegisterType(), accessType, offset - seg.Offset))
         {
             continue;
         }

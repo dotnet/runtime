@@ -251,7 +251,7 @@
     </PropertyGroup>
     <ItemGroup>
       <_CoreRunWasiRelinkInput Include="@(_CoreRunStagedLinkInput)" />
-      <_CoreRunWasiRelinkInput Include="@(_WasiCallHelperSource);@(_WasiRelinkNativeSource);@(_WasiRelinkObject)" />
+      <_CoreRunWasiRelinkInput Include="@(_WasiRelinkNativeSource);@(_WasiRelinkObject)" />
       <_CoreRunWasiRelinkInput Include="$(_WasiRelinkHostArchive);$(_WasiClang);$(_WasiClangxx);$(_WasiComponentLd);$(MSBuildThisFileFullPath);$(WasiProjectRoot)build\WasiApp.CoreCLR.targets;$(WasiProjectRoot)build\WasiApp.targets;$(WasiProjectRoot)build\WasiApp.InTree.targets;$(WasmCommonTargetsPath)WasmApp.Common.props" />
 
       <_CoreRunWasiRelinkSignature Include="TargetOS=$(TargetOS)" />
@@ -267,7 +267,6 @@
       <_CoreRunWasiRelinkSignature Include="RuntimeNativeDir=$(WasiCoreCLRNativeRuntimeDir)" />
       <_CoreRunWasiRelinkSignature Include="Sysroot=$(_WasiSysroot)" />
       <_CoreRunWasiRelinkSignature Include="Optimization=$(_WasiRelinkOptFlag)" />
-      <_CoreRunWasiRelinkSignature Include="CompileResponseFile=$(_WasiRelinkCompileRsp)" />
       <_CoreRunWasiRelinkSignature Include="LinkResponseFile=$(_WasiRelinkLinkRsp)" />
       <_CoreRunWasiRelinkSignature Include="@(NetCoreAppComponentType->'ComponentType=%(Identity)')" />
       <_CoreRunWasiRelinkSignature Include="@(_WasiRelinkExtraLinkFlag->'ExtraLinkFlags=%(Identity)')" />

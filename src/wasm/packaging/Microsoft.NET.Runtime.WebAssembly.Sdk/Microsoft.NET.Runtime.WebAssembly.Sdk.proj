@@ -19,8 +19,6 @@
                    $(BrowserProjectRoot)build\BrowserWasmApp.Native.targets;
                    $(BrowserProjectRoot)build\BrowserWasmApp.Timezone.targets;
                    $(RepositoryEngineeringDir)wasm\WasmPInvokeModules.props;
-                   $(WasmProjectRoot)build\WasmApp.Common.props;
-                   $(WasmProjectRoot)build\WasmApp.Common.targets;
                    $(BrowserProjectRoot)build\EmSdkRepo.Defaults.props"
           Pack="true"
           PackagePath="Sdk/" />

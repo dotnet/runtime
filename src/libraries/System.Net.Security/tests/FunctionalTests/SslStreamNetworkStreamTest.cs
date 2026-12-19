@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Sockets;
@@ -12,6 +13,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.DotNet.RemoteExecutor;
 using Microsoft.DotNet.XUnitExtensions;
 using Xunit;
 using Xunit.Abstractions;
@@ -164,11 +166,12 @@ namespace System.Net.Security.Tests
                 {
                     TargetHost = Configuration.Security.TlsRenegotiationServer,
                     ClientCertificates = certBundle,
-                    EnabledSslProtocols = SslProtocols.Tls12,
+                    EnabledSslProtocols = TestConfiguration.RenegotiationClientProtocols,
                     AllowTlsResume = false,
                 });
                 Assert.True(ssl.IsAuthenticated);
                 Assert.True(ssl.IsEncrypted);
+                Assert.Equal(SslProtocols.Tls12, ssl.SslProtocol);
 
                 // Issue request that triggers regotiation from server.
                 byte[] message = "GET /EchoClientCertificate.ashx HTTP/1.1\r\nHost: corefx-net-tls.azurewebsites.net\r\n\r\n"u8.ToArray();
@@ -188,6 +191,46 @@ namespace System.Net.Security.Tests
                 Assert.InRange(bytesRead, 1, message.Length);
                 Assert.Contains("HTTP/1.1 200 OK", Encoding.UTF8.GetString(message));
             }
+        }
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [PlatformSpecific(TestPlatforms.OSX)]
+        [InlineData(false, SslProtocols.Tls12)]
+        [InlineData(true, SslProtocols.Tls12)]
+        [InlineData(true, SslProtocols.Tls13)]
+        public async Task NegotiateClientCertificateAsync_MacOS_ThrowsPlatformNotSupported(bool useNetworkFramework, SslProtocols protocol)
+        {
+            await RemoteExecutor.Invoke(static async (useNetworkFrameworkValue, protocolValue) =>
+            {
+                AppContext.SetSwitch("System.Net.Security.UseNetworkFramework", bool.Parse(useNetworkFrameworkValue));
+                SslProtocols protocol = Enum.Parse<SslProtocols>(protocolValue);
+                (SslStream client, SslStream server) = TestHelper.GetConnectedSslStreams();
+                using (client)
+                using (server)
+                using (X509Certificate2 certificate = Configuration.Certificates.GetServerCertificate())
+                using (CancellationTokenSource cts = new(TestConfiguration.PassingTestTimeout))
+                {
+                    await TestConfiguration.WhenAllOrAnyFailedWithTimeout(
+                        client.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                        {
+                            TargetHost = "localhost",
+                            EnabledSslProtocols = protocol,
+                            RemoteCertificateValidationCallback = TestHelper.AllowAnyServerCertificate,
+                        }, cts.Token),
+                        server.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+                        {
+                            ServerCertificate = certificate,
+                        }, cts.Token));
+                    Assert.Equal(protocol, client.SslProtocol);
+                    Assert.Equal(protocol, server.SslProtocol);
+                    await TestHelper.PingPong(client, server, cts.Token);
+                    Assert.Null(server.RemoteCertificate);
+
+                    await Assert.ThrowsAsync<PlatformNotSupportedException>(
+                        () => server.NegotiateClientCertificateAsync(cts.Token));
+                    await TestHelper.PingPong(client, server, cts.Token);
+                }
+            }, useNetworkFramework.ToString(), protocol.ToString()).DisposeAsync();
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.SupportsTls13))]
@@ -1129,6 +1172,112 @@ namespace System.Net.Security.Tests
             };
 
             await SslStream_ClientSendsChain_Core(clientOptions, pkiHolder.IssuerChain);
+        }
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [PlatformSpecific(TestPlatforms.OSX)]
+        [InlineData(SslProtocols.Tls12)]
+        [InlineData(SslProtocols.Tls13)]
+        public async Task NetworkFrameworkClient_CertificateContexts_SendChains(SslProtocols protocol)
+        {
+            using Configuration.Certificates.PkiHolder serverPki = Configuration.Certificates.GenerateCertificates(
+                "server.example", nameof(NetworkFrameworkClient_CertificateContexts_SendChains));
+            using Configuration.Certificates.PkiHolder clientPki = Configuration.Certificates.GenerateCertificates(
+                "client.example", nameof(NetworkFrameworkClient_CertificateContexts_SendChains), serverCertificate: false);
+            X509Certificate2Collection serverCertificates = new(serverPki.IssuerChain) { serverPki.EndEntity };
+            X509Certificate2Collection clientCertificates = new(clientPki.IssuerChain) { clientPki.EndEntity };
+            string serverPkcs12 = Convert.ToBase64String(serverCertificates.Export(X509ContentType.Pkcs12)!);
+            string clientPkcs12 = Convert.ToBase64String(clientCertificates.Export(X509ContentType.Pkcs12)!);
+
+            var psi = new ProcessStartInfo();
+            psi.Environment.Add("DOTNET_SYSTEM_NET_SECURITY_USENETWORKFRAMEWORK", "1");
+            await RemoteExecutor.Invoke(static async (protocolValue, serverPkcs12Value, clientPkcs12Value) =>
+            {
+                SslProtocols expectedProtocol = Enum.Parse<SslProtocols>(protocolValue);
+                // Keep the shared fixed-port revocation responders in the parent process.
+                X509Certificate2Collection serverCertificates = X509CertificateLoader.LoadPkcs12Collection(
+                    Convert.FromBase64String(serverPkcs12Value), null);
+                X509Certificate2Collection clientCertificates = X509CertificateLoader.LoadPkcs12Collection(
+                    Convert.FromBase64String(clientPkcs12Value), null);
+                (SslStream client, SslStream server) = TestHelper.GetConnectedSslStreams();
+                try
+                {
+                    using SslStream clientSsl = client;
+                    using SslStream serverSsl = server;
+                    X509Certificate2 serverCertificate = serverCertificates.Single(certificate => certificate.HasPrivateKey);
+                    X509Certificate2 clientCertificate = clientCertificates.Single(certificate => certificate.HasPrivateKey);
+                    X509Certificate2 serverRoot = serverCertificates.Single(certificate => certificate.Subject == certificate.Issuer);
+                    X509Certificate2 clientRoot = clientCertificates.Single(certificate => certificate.Subject == certificate.Issuer);
+                    X509Certificate2 serverIntermediate = serverCertificates.Single(certificate =>
+                        !certificate.HasPrivateKey && certificate.Subject != certificate.Issuer);
+                    X509Certificate2 clientIntermediate = clientCertificates.Single(certificate =>
+                        !certificate.HasPrivateKey && certificate.Subject != certificate.Issuer);
+                    bool clientValidated = false;
+                    bool serverValidated = false;
+                    var clientOptions = new SslClientAuthenticationOptions
+                    {
+                        TargetHost = "server.example",
+                        EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                        ClientCertificateContext = SslStreamCertificateContext.Create(clientCertificate, clientCertificates, offline: true),
+                        CertificateChainPolicy = new X509ChainPolicy
+                        {
+                            RevocationMode = X509RevocationMode.NoCheck,
+                            TrustMode = X509ChainTrustMode.CustomRootTrust,
+                            CustomTrustStore = { serverRoot },
+                        },
+                        RemoteCertificateValidationCallback = (_, certificate, chain, errors) =>
+                        {
+                            Assert.NotNull(certificate);
+                            Assert.NotNull(chain);
+                            Assert.Contains(serverIntermediate, chain.ChainPolicy.ExtraStore);
+                            Assert.Equal(SslPolicyErrors.None, errors);
+                            clientValidated = true;
+                            return true;
+                        },
+                    };
+                    var serverOptions = new SslServerAuthenticationOptions
+                    {
+                        ServerCertificateContext = SslStreamCertificateContext.Create(serverCertificate, serverCertificates, offline: true),
+                        EnabledSslProtocols = expectedProtocol,
+                        ClientCertificateRequired = true,
+                        CertificateChainPolicy = new X509ChainPolicy
+                        {
+                            RevocationMode = X509RevocationMode.NoCheck,
+                            TrustMode = X509ChainTrustMode.CustomRootTrust,
+                            CustomTrustStore = { clientRoot },
+                        },
+                        RemoteCertificateValidationCallback = (_, certificate, chain, errors) =>
+                        {
+                            Assert.NotNull(certificate);
+                            Assert.NotNull(chain);
+                            Assert.Contains(clientIntermediate, chain.ChainPolicy.ExtraStore);
+                            Assert.Equal(SslPolicyErrors.None, errors);
+                            serverValidated = true;
+                            return true;
+                        },
+                    };
+
+                    await TestConfiguration.WhenAllOrAnyFailedWithTimeout(
+                        client.AuthenticateAsClientAsync(clientOptions),
+                        server.AuthenticateAsServerAsync(serverOptions));
+                    Assert.Equal(expectedProtocol, client.SslProtocol);
+                    Assert.Equal(expectedProtocol, server.SslProtocol);
+                    Assert.True(clientValidated);
+                    Assert.True(serverValidated);
+                    await TestHelper.PingPong(client, server);
+                }
+                finally
+                {
+                    foreach (X509Certificate2 certificate in serverCertificates)
+                    {
+                        certificate.Dispose();
+                    }
+                    foreach (X509Certificate2 certificate in clientCertificates)
+                    {
+                        certificate.Dispose();
+                    }
+                }
+            }, protocol.ToString(), serverPkcs12, clientPkcs12, new RemoteInvokeOptions { StartInfo = psi }).DisposeAsync();
         }
 
         [Fact]

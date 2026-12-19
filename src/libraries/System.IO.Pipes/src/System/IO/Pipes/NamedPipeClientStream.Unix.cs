@@ -42,10 +42,14 @@ namespace System.IO.Pipes
             // socket.Connect so they surface their specific exceptions.
             // TOCTOU note: the file could appear between this check and the next retry
             // iteration, but ConnectInternal's polling loop handles that naturally.
-            if (Interop.Sys.Stat(_normalizedPipePath!, out Interop.Sys.FileStatus _) != 0 &&
-                Interop.Sys.GetLastErrorInfo().Error == Interop.Error.ENOENT)
+            // SAFETY: To be audited
+            unsafe
             {
-                return false;
+                if (Interop.Sys.Stat(_normalizedPipePath!, out Interop.Sys.FileStatus _) != 0 &&
+                    Interop.Sys.GetLastErrorInfo().Error == Interop.Error.ENOENT)
+                {
+                    return false;
+                }
             }
 
             var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
@@ -123,10 +127,16 @@ namespace System.IO.Pipes
             if (!IsCurrentUserOnly)
                 return;
 
-            uint userId = Interop.Sys.GetEUid();
-            if (Interop.Sys.GetPeerID(handle, out uint serverOwner) == -1)
+            uint userId;
+            uint serverOwner;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw CreateExceptionForLastError();
+                userId = Interop.Sys.GetEUid();
+                if (Interop.Sys.GetPeerID(handle, out serverOwner) == -1)
+                {
+                    throw CreateExceptionForLastError();
+                }
             }
 
             if (userId != serverOwner)
