@@ -1354,12 +1354,6 @@ BOOL gc_heap::commit_mark_array_new_seg (gc_heap* hp,
 
 BOOL gc_heap::commit_mark_array_by_range (uint8_t* begin, uint8_t* end, uint32_t* mark_array_addr)
 {
-    assert (begin <= end);
-    if (begin > end)
-    {
-        return FALSE;
-    }
-
     size_t beg_word = mark_word_of (begin);
     size_t end_word = mark_word_of (align_on_mark_word (end));
     uint8_t* commit_start = align_lower_page ((uint8_t*)&mark_array_addr[beg_word]);
