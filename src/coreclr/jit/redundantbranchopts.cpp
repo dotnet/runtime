@@ -130,16 +130,14 @@ PhaseStatus Compiler::optRedundantBranches()
     {
         // Recompute reachability and dominance once, even when the local SSA
         // names survive. Removing dead blocks can drop further incoming edges.
-        BlockArgumentMap* const arguments = m_blockArguments;
         fgDfsBlocksAndRemove();
         m_domTree = FlowGraphDominatorTree::Build(m_dfsTree);
         m_loops           = FlowGraphNaturalLoops::Find(m_dfsTree);
         optLoopsCanonical = false;
 
-        if (!optRboNeedsSsaRebuild && fgReconcileBlockArguments(arguments))
+        if (!optRboNeedsSsaRebuild)
         {
             JITDUMP("RBO preserved SSA and VNs after jump threading\n");
-            m_blockArguments = arguments;
             fgSsaValid       = true;
 #ifdef DEBUG
             fgDebugCheckSsa();
@@ -1669,24 +1667,27 @@ static bool optPhiArgsAgreeForPreds(JumpThreadInfo& jti, GenTreeLclVar* phiDef, 
     unsigned          ssaNum       = SsaConfig::RESERVED_SSA_NUM;
     GenTreePhi* const phi          = phiDef->Data()->AsPhi();
 
-    for (GenTreePhi::Use& use : phi->Uses())
+    for (FlowEdge* const edge : jti.m_block->PredEdges())
     {
-        GenTreePhiArg* const phiArgNode = use.GetNode()->AsPhiArg();
-        BasicBlock* const    predBlock  = phiArgNode->gtPredBB;
-
+        BasicBlock* const predBlock = edge->getSourceBlock();
         if (!BitVecOps::IsMember(&jti.traits, preds, predBlock->bbPostorderNum))
         {
             continue;
         }
 
+        const SsaArgument* const arg = edge->Argument(phi->gtSlot);
+        if (arg == nullptr)
+        {
+            return false;
+        }
         BitVecOps::AddElemD(&jti.traits, coveredPreds, predBlock->bbPostorderNum);
 
         if (!foundSsaNum)
         {
-            ssaNum      = phiArgNode->GetSsaNum();
+            ssaNum      = arg->ssaNum;
             foundSsaNum = true;
         }
-        else if (ssaNum != phiArgNode->GetSsaNum())
+        else if (ssaNum != arg->ssaNum)
         {
             return false;
         }
@@ -2335,37 +2336,24 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
         BasicBlock* const predBlock = edge->getSourceBlock();
         jti.m_numPreds++;
 
-        // A newly threaded edge can lack arguments until SSA is rebuilt.
-        // Leave that predecessor ambiguous rather than guessing its values.
-        const BlockArguments* args = (m_blockArguments == nullptr) ? nullptr : m_blockArguments->LookupPointer(edge);
+        // Edges without a reaching name or VN remain ambiguous until SSA is rebuilt.
         ValueNum newRelopArgs[] = {treeNormVNFuncApp.GetArg(0), treeNormVNFuncApp.GetArg(1)};
-        bool                  updatedArg     = false;
-
-        if ((args != nullptr) && (args->destination == block))
+        bool     updatedArg     = false;
+        for (int i = 0; i < 2; i++)
         {
-            for (int i = 0; i < 2; i++)
+            if (parameters[i] == nullptr)
             {
-                if (parameters[i] == nullptr)
-                {
-                    continue;
-                }
+                continue;
+            }
 
-                const unsigned slot = parameters[i]->Data()->AsPhi()->gtSlot;
-                if (slot >= args->count)
-                {
-                    continue;
-                }
-                GenTreePhiArg* const arg = args->uses[slot].GetNode()->AsPhiArg();
-                assert(arg->GetLclNum() == parameters[i]->GetLclNum());
-
-                // VN works in RPO, so backedge arguments can lack a VN.
-                if ((arg->gtPredBB == predBlock) && (arg->GetVN(VNK_Liberal) != ValueNumStore::NoVN))
-                {
-                    JITDUMP("... JT-PHI " FMT_BB " slot %u supplies V%02u.%u\n", predBlock->bbNum, slot,
-                            arg->GetLclNum(), arg->GetSsaNum());
-                    newRelopArgs[i] = arg->GetVN(VNK_Liberal);
-                    updatedArg      = true;
-                }
+            GenTreePhi* const        phi = parameters[i]->Data()->AsPhi();
+            const SsaArgument* const arg = edge->Argument(phi->gtSlot);
+            if ((arg != nullptr) && (arg->vn.GetLiberal() != ValueNumStore::NoVN))
+            {
+                JITDUMP("... JT-PHI " FMT_BB " slot %u supplies V%02u.%u\n", predBlock->bbNum, phi->gtSlot,
+                        phi->gtLclNum, arg->ssaNum);
+                newRelopArgs[i] = arg->vn.GetLiberal();
+                updatedArg      = true;
             }
         }
 
@@ -2618,24 +2606,8 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
             }
         }
 
-        fgReplaceJumpTarget(predBlock, jti.m_block, newTarget);
-
-        // A coalesced edge already has its own arguments. A retargeted edge
-        // can borrow the outgoing vector until we know which edges survive.
-        // Leave the phi trees untouched during the RBO walk.
-        if (!optRboNeedsSsaRebuild && (m_blockArguments != nullptr))
-        {
-            m_blockArguments->Remove(predEdge);
-            if (predEdge->getDestinationBlock() == newTarget)
-            {
-                FlowEdge* const outgoing = isTruePred ? jti.m_block->GetTrueEdge() : jti.m_block->GetFalseEdge();
-                BlockArguments  args;
-                if (m_blockArguments->Lookup(outgoing, &args))
-                {
-                    m_blockArguments->Set(predEdge, args);
-                }
-            }
-        }
+        FlowEdge* const outgoing = isTruePred ? jti.m_block->GetTrueEdge() : jti.m_block->GetFalseEdge();
+        fgReplaceJumpTarget(predBlock, jti.m_block, newTarget, optRboNeedsSsaRebuild ? nullptr : outgoing);
 
         if (setNoCseIn && !newTarget->HasFlag(BBF_NO_CSE_IN))
         {

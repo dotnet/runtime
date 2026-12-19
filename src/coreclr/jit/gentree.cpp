@@ -324,7 +324,7 @@ void GenTree::InitNodeSize()
     static_assert(sizeof(GenTreeBlk)          <= TREE_NODE_SZ_SMALL);
     static_assert(sizeof(GenTreeRetExpr)      <= TREE_NODE_SZ_LARGE); // *** large node
     static_assert(sizeof(GenTreeILOffset)     <= TREE_NODE_SZ_SMALL);
-    static_assert(sizeof(GenTreePhiArg)       <= TREE_NODE_SZ_SMALL);
+    static_assert(sizeof(GenTreePhi)          <= TREE_NODE_SZ_SMALL);
     static_assert(sizeof(GenTreeAllocObj)     <= TREE_NODE_SZ_LARGE); // *** large node
     // TODO-Throughput: This should not need to be a large node. The object info should be
     // obtained from the child node.
@@ -3218,7 +3218,7 @@ AGAIN:
             goto AGAIN;
 
         case GT_PHI:
-            return GenTreePhi::Equals(op1->AsPhi(), op2->AsPhi());
+            return (op1->AsPhi()->gtBlock == op2->AsPhi()->gtBlock) && (op1->AsPhi()->gtSlot == op2->AsPhi()->gtSlot);
 
         case GT_FIELD_LIST:
             return GenTreeFieldList::Equals(op1->AsFieldList(), op2->AsFieldList());
@@ -3868,10 +3868,7 @@ AGAIN:
 #endif // FEATURE_HW_INTRINSICS
 
         case GT_PHI:
-            for (GenTreePhi::Use& use : tree->AsPhi()->Uses())
-            {
-                hash = genTreeHashAdd(hash, gtHashValue(use.GetNode()));
-            }
+            hash = genTreeHashAdd(hash, tree->AsPhi()->gtSlot);
             break;
 
         case GT_FIELD_LIST:
@@ -6664,12 +6661,6 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
                 costSz = 3;
                 break;
 
-            case GT_PHI_ARG:
-                level  = 0;
-                costEx = 0;
-                costSz = 0;
-                break;
-
             case GT_NOP:
             case GT_GCPOLL:
                 level  = 0;
@@ -7968,14 +7959,6 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
         break;
 
         case GT_PHI:
-            for (GenTreePhi::Use& use : tree->AsPhi()->Uses())
-            {
-                lvl2 = gtSetEvalOrder(use.GetNode());
-                // PHI args should always have cost 0 and level 0
-                assert(lvl2 == 0);
-                assert(use.GetNode()->GetCostEx() == 0);
-                assert(use.GetNode()->GetCostSz() == 0);
-            }
             level  = 1;
             costEx = 0;
             costSz = 0;
@@ -8559,17 +8542,7 @@ bool GenTree::TryGetUse(GenTree* operand, GenTree*** pUse)
 
             // Special nodes
             case GT_PHI:
-            {
-                for (GenTreePhi::Use& phiUse : AsPhi()->Uses())
-                {
-                    if (phiUse.GetNode() == operand)
-                    {
-                        *pUse = &phiUse.NodeRef();
-                        return true;
-                    }
-                }
                 return false;
-            }
 
             case GT_FIELD_LIST:
             {
@@ -12127,15 +12100,10 @@ GenTree* Compiler::gtCloneExpr(GenTree* tree)
 
         case GT_PHI:
         {
-            copy                      = new (this, GT_PHI) GenTreePhi(tree->TypeGet());
-            GenTreePhi::Use** prevUse = &copy->AsPhi()->gtUses;
-            for (GenTreePhi::Use& use : tree->AsPhi()->Uses())
-            {
-                *prevUse = new (this, CMK_ASTNode) GenTreePhi::Use(gtCloneExpr(use.GetNode()), *prevUse);
-                prevUse  = &((*prevUse)->NextRef());
-            }
+            GenTreePhi* const phi = tree->AsPhi();
+            copy = new (this, GT_PHI) GenTreePhi(phi->TypeGet(), phi->gtBlock, phi->gtLclNum, phi->gtSlot);
+            break;
         }
-        break;
 
         case GT_FIELD_LIST:
             copy = new (this, GT_FIELD_LIST) GenTreeFieldList();
@@ -12619,7 +12587,7 @@ GenTreeUseEdgeIterator::GenTreeUseEdgeIterator(GenTree* node)
         case GT_START_NONGC:
         case GT_START_PREEMPTGC:
         case GT_PROF_HOOK:
-        case GT_PHI_ARG:
+        case GT_PHI:
         case GT_JMPTABLE:
         case GT_PHYSREG:
 #ifdef TARGET_WASMARCH
@@ -12727,12 +12695,6 @@ GenTreeUseEdgeIterator::GenTreeUseEdgeIterator(GenTree* node)
             AdvanceFieldList();
             return;
 
-        case GT_PHI:
-            m_statePtr = m_node->AsPhi()->gtUses;
-            m_advance  = &GenTreeUseEdgeIterator::AdvancePhi;
-            AdvancePhi();
-            return;
-
         case GT_CMPXCHG:
             m_edge = &m_node->AsCmpXchg()->Addr();
             assert(*m_edge != nullptr);
@@ -12833,25 +12795,6 @@ void GenTreeUseEdgeIterator::AdvanceFieldList()
         GenTreeFieldList::Use* currentUse = static_cast<GenTreeFieldList::Use*>(m_statePtr);
         m_edge                            = &currentUse->NodeRef();
         m_statePtr                        = currentUse->GetNext();
-    }
-}
-
-//------------------------------------------------------------------------
-// GenTreeUseEdgeIterator::AdvancePhi: produces the next operand of a Phi node and advances the state.
-//
-void GenTreeUseEdgeIterator::AdvancePhi()
-{
-    assert(m_state == 0);
-
-    if (m_statePtr == nullptr)
-    {
-        m_state = -1;
-    }
-    else
-    {
-        GenTreePhi::Use* currentUse = static_cast<GenTreePhi::Use*>(m_statePtr);
-        m_edge                      = &currentUse->NodeRef();
-        m_statePtr                  = currentUse->GetNext();
     }
 }
 
@@ -14806,7 +14749,6 @@ void Compiler::gtDispLeaf(GenTree* tree, IndentStack* indentStack)
 
     switch (tree->gtOper)
     {
-        case GT_PHI_ARG:
         case GT_LCL_VAR:
         case GT_LCL_FLD:
         case GT_LCL_ADDR:
@@ -15471,18 +15413,20 @@ void Compiler::gtDispTree(GenTree*                    tree,
             break;
 
         case GT_PHI:
-            gtDispCommonEndLine(tree);
-
-            if (!topOnly)
+        {
+            GenTreePhi* const phi = tree->AsPhi();
+            printf(" slot %u", phi->gtSlot);
+            for (FlowEdge* const edge : phi->gtBlock->PredEdges())
             {
-                for (GenTreePhi::Use& use : tree->AsPhi()->Uses())
+                const SsaArgument* const arg = edge->Argument(phi->gtSlot);
+                if (arg != nullptr)
                 {
-                    char block[32];
-                    sprintf_s(block, sizeof(block), "pred " FMT_BB, use.GetNode()->AsPhiArg()->gtPredBB->bbNum);
-                    gtDispChild(use.GetNode(), indentStack, (use.GetNext() == nullptr) ? IIArcBottom : IIArc, block);
+                    printf(" " FMT_BB ":V%02u.%u", edge->getSourceBlock()->bbNum, phi->gtLclNum, arg->ssaNum);
                 }
             }
+            gtDispCommonEndLine(tree);
             break;
+        }
 
         case GT_CALL:
         {
@@ -20803,7 +20747,7 @@ ExceptionSetFlags Compiler::gtCollectExceptions(GenTree* tree)
 
 bool GenTree::IsPhiNode()
 {
-    return (OperGet() == GT_PHI_ARG) || (OperGet() == GT_PHI) || IsPhiDefn();
+    return OperIs(GT_PHI) || IsPhiDefn();
 }
 
 bool GenTree::IsPhiDefn()

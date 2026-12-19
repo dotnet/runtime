@@ -880,7 +880,8 @@ public:
 
 private:
     typedef JitHashTable<GenTree*, JitPtrKeyFuncs<GenTree>, Range*>      RangeMap;
-    typedef JitHashTable<GenTree*, JitPtrKeyFuncs<GenTree>, BasicBlock*> SearchPath;
+    // A recursive walk visits both expressions and individual edge arguments.
+    typedef JitHashTable<const void*, JitPtrKeyFuncs<const void>, BasicBlock*> SearchPath;
 
     // Cheaper version of TryGetRange that is based only on incoming assertions.
     static Range GetRangeFromAssertionsWorker(Compiler*                        comp,
@@ -915,13 +916,12 @@ private:
     // Compute the range for the op1 and op2 for the given binary operator.
     Range ComputeRangeForBinOp(BasicBlock* block, GenTreeOp* binop, bool monIncreasing DEBUGARG(int indent));
 
-    // Merge assertions from AssertionProp's flags, for the corresponding "phiArg."
+    // Merge assertions at a local read or on an incoming edge.
     // Requires "pRange" to contain range that is computed partially.
-    void MergeAssertion(BasicBlock* block, GenTree* phiArg, Range* pRange, bool monIncreasing DEBUGARG(int indent));
-
-    // Inspect the "assertions" and extract assertions about the given "phiArg" and
-    // refine the "pRange" value.
-    void MergeEdgeAssertions(GenTreeLclVarCommon* lcl, ASSERT_VALARG_TP assertions, Range* pRange);
+    void MergeAssertion(BasicBlock* block, GenTree* op, Range* pRange, bool monIncreasing DEBUGARG(int indent));
+    void MergeArgumentAssertion(FlowEdge* edge, unsigned lclNum, unsigned ssaNum, Range* range, bool monIncreasing);
+    void MergeLocalAssertions(
+        unsigned lclNum, unsigned ssaNum, ASSERT_VALARG_TP assertions, Range* range, bool monIncreasing);
 
     static Limit TightenLimit(Limit l1, Limit l2, ValueNum preferredBound, bool isLower);
 
@@ -967,6 +967,7 @@ private:
     // Find the def of the "expr" local and recurse on the arguments if any of them involve a
     // calculation that overflows.
     bool DoesVarDefOverflow(BasicBlock* block, GenTreeLclVarCommon* lcl, const Range& range);
+    bool DoesSsaDefOverflow(LclSsaVarDsc* def, const Range& range, const Range& assertionRange);
 
     // Does the current "expr", which is a use, involve a definition that overflows.
     bool ComputeDoesOverflow(BasicBlock* block, GenTree* expr, const Range& range);
@@ -988,6 +989,7 @@ private:
 
     // Given a lclvar use, try to find the lclvar's defining store and its containing block.
     LclSsaVarDsc* GetSsaDefStore(GenTreeLclVarCommon* lclUse);
+    LclSsaVarDsc* GetSsaDefStore(unsigned lclNum, unsigned ssaNum);
 
     // When we have this bound and a constant, we prefer to use this bound (if set)
     ValueNum m_preferredBound;

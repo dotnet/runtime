@@ -368,6 +368,65 @@ FlowEdge** Compiler::fgGetPredInsertPoint(BasicBlock* blockPred, BasicBlock* new
 }
 
 //------------------------------------------------------------------------
+// ResizeArguments: Allocate a row during SSA renaming, or append slots for
+// incremental SSA. Previously assigned slots keep their values.
+//
+void FlowEdge::ResizeArguments(Compiler* comp, unsigned count)
+{
+    assert(count > 0);
+    CompAllocator alloc = comp->getAllocator(CMK_SSA);
+    if (m_arguments == nullptr)
+    {
+        m_arguments = new (alloc) Arguments{};
+    }
+
+    assert(count >= m_arguments->count);
+    if (count > m_arguments->capacity)
+    {
+        const unsigned     capacity = max(count, 2 * m_arguments->capacity);
+        SsaArgument* const values   = alloc.allocate<SsaArgument>(capacity);
+        for (unsigned i = 0; i < m_arguments->count; i++)
+        {
+            new (&values[i], jitstd::placement_t()) SsaArgument(m_arguments->values[i]);
+        }
+        m_arguments->values   = values;
+        m_arguments->capacity = capacity;
+    }
+
+    for (unsigned i = m_arguments->count; i < count; i++)
+    {
+        new (&m_arguments->values[i], jitstd::placement_t()) SsaArgument();
+    }
+    m_arguments->count = count;
+}
+
+//------------------------------------------------------------------------
+// CopyArguments: Forward the reaching names on a newly created shortcut.
+// The caller has proved that the bypassed block defines none of them.
+//
+void FlowEdge::CopyArguments(Compiler* comp, FlowEdge* from)
+{
+    assert(m_destBlock == from->getDestinationBlock());
+    assert(ArgumentCount() == 0);
+    if (from->ArgumentCount() == 0)
+    {
+        return;
+    }
+    ResizeArguments(comp, from->ArgumentCount());
+    for (Statement* const stmt : m_destBlock->Statements())
+    {
+        if (!stmt->IsPhiDefnStmt())
+        {
+            break;
+        }
+        GenTreePhi* const  phi    = stmt->GetRootNode()->AsLclVar()->Data()->AsPhi();
+        const SsaArgument& input  = from->ArgumentSlot(phi->gtSlot);
+        ArgumentSlot(phi->gtSlot) = input;
+        comp->lvaGetDesc(phi->gtLclNum)->GetPerSsaData(input.ssaNum)->AddPhiUse(m_destBlock);
+    }
+}
+
+//------------------------------------------------------------------------
 // fgRedirectEdge: Sets the given edge's target block to 'newTarget',
 // updating pred lists as needed.
 //
@@ -375,8 +434,9 @@ FlowEdge** Compiler::fgGetPredInsertPoint(BasicBlock* blockPred, BasicBlock* new
 //    edge -- The edge to update. Note that this is a reference type
 //    to support automatic updates to BasicBlock members (bbTargetEdge et al).
 //    newTarget -- The new successor of the edge.
+//    forward   -- Optional source of arguments when bypassing a block.
 //
-void Compiler::fgRedirectEdge(FlowEdge*& edge, BasicBlock* newTarget)
+void Compiler::fgRedirectEdge(FlowEdge*& edge, BasicBlock* newTarget, FlowEdge* forward)
 {
     assert(edge != nullptr);
     assert(newTarget != nullptr);
@@ -395,6 +455,18 @@ void Compiler::fgRedirectEdge(FlowEdge*& edge, BasicBlock* newTarget)
 
     if ((predEdge != nullptr) && (predEdge->getSourceBlock() == block))
     {
+        // Coalescing transfers is valid only when both supply the same
+        // names. The forwarding contract excludes definitions in between.
+#ifdef DEBUG
+        if (forward != nullptr)
+        {
+            assert(predEdge->ArgumentCount() == forward->ArgumentCount());
+            for (unsigned i = 0; i < forward->ArgumentCount(); i++)
+            {
+                assert(predEdge->ArgumentSlot(i).ssaNum == forward->ArgumentSlot(i).ssaNum);
+            }
+        }
+#endif
         edge = predEdge;
         edge->incrementDupCount(dupCount);
     }
@@ -403,6 +475,10 @@ void Compiler::fgRedirectEdge(FlowEdge*& edge, BasicBlock* newTarget)
         edge->setNextPredEdge(predEdge);
         *predListPtr = edge;
         edge->setDestinationBlock(newTarget);
+        if (forward != nullptr)
+        {
+            edge->CopyArguments(this, forward);
+        }
     }
 
     newTarget->bbRefs += dupCount;

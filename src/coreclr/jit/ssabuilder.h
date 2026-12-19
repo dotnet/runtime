@@ -48,9 +48,8 @@ public:
     // for introduction of phi-nodes as GT_PHI tree nodes at the beginning of each block.
     // Each GT_LCL_VAR is given its ssa number through its GetSsaNum() field in the node.
     // Each GT_PHI node will be under a STORE_LCL_VAR node as the store's value operand.
-    // The inputs to the PHI are represented as a linked list of GT_PHI_ARG nodes. Each
-    // use or def is denoted by the corresponding local nodes. All defs of a particular
-    // variable are stored in the "per SSA data" on the local descriptor.
+    // Each regular incoming edge supplies an SSA name for each parameter.
+    // The local descriptor records the definitions of each SSA variable.
     void Build();
 
 private:
@@ -62,15 +61,6 @@ private:
 #ifdef DEBUG
     void CheckBlockArguments();
 #endif
-
-    static void AddNewPhiArg(Compiler*        comp,
-                             BasicBlock*      block,
-                             Statement*       stmt,
-                             GenTreePhi*      phi,
-                             unsigned         lclNum,
-                             unsigned         ssaNum,
-                             BasicBlock*      pred,
-                             GenTreePhi::Use* slot = nullptr);
 
     // Requires "postOrder" to hold the blocks of the flowgraph in topologically sorted order. Requires
     // count to be the valid entries in the "postOrder" array. Inserts GT_PHI nodes at the beginning
@@ -87,7 +77,7 @@ private:
     // Rename a use of a local variable.
     void RenameLclUse(GenTreeLclVarCommon* lclNode, BasicBlock* block);
 
-    // Add GT_PHI_ARG nodes to the GT_PHI nodes within block's successors.
+    // Supply local and memory SSA arguments to successors.
     void AddPhiArgsToSuccessors(BasicBlock* block);
 
     Compiler*      m_compiler;

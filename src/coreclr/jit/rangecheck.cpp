@@ -461,16 +461,32 @@ bool RangeCheck::IsMonotonicallyIncreasing(GenTree* expr, bool rejectNegativeCon
     }
     else if (expr->OperIs(GT_PHI))
     {
-        for (GenTreePhi::Use& use : expr->AsPhi()->Uses())
+        GenTreePhi* const phi = expr->AsPhi();
+        if (phi->gtBlock->HasFlag(BBF_REMOVED) || (phi->gtBlock->bbPreds == nullptr))
         {
-            // If the arg is already in the path, skip.
-            if (searchPath->Lookup(use.GetNode()))
+            return false;
+        }
+        for (FlowEdge* const edge : phi->gtBlock->PredEdges())
+        {
+            const SsaArgument* const arg = edge->Argument(phi->gtSlot);
+            if ((arg == nullptr) || IsOverBudget())
             {
+                return false;
+            }
+            m_nVisitBudget--;
+            ValueNum argVN = arg->vn.GetConservative();
+            if (m_compiler->vnStore->IsVNInt32Constant(argVN))
+            {
+                if (rejectNegativeConst && (m_compiler->vnStore->ConstantValue<int>(argVN) < 0))
+                {
+                    return false;
+                }
                 continue;
             }
-            if (!IsMonotonicallyIncreasing(use.GetNode(), rejectNegativeConst))
+
+            LclSsaVarDsc* def = GetSsaDefStore(phi->gtLclNum, arg->ssaNum);
+            if ((def == nullptr) || !IsMonotonicallyIncreasing(def->GetDefNode()->Data(), rejectNegativeConst))
             {
-                JITDUMP("Phi argument not monotonically increasing\n");
                 return false;
             }
         }
@@ -495,14 +511,16 @@ LclSsaVarDsc* RangeCheck::GetSsaDefStore(GenTreeLclVarCommon* lclUse)
         return nullptr;
     }
 
-    unsigned ssaNum = lclUse->GetSsaNum();
+    return GetSsaDefStore(lclUse->GetLclNum(), lclUse->GetSsaNum());
+}
 
+LclSsaVarDsc* RangeCheck::GetSsaDefStore(unsigned lclNum, unsigned ssaNum)
+{
     if (ssaNum == SsaConfig::RESERVED_SSA_NUM)
     {
         return nullptr;
     }
 
-    unsigned      lclNum = lclUse->GetLclNum();
     LclVarDsc*    varDsc = m_compiler->lvaGetDesc(lclNum);
     LclSsaVarDsc* ssaDef = varDsc->GetPerSsaData(ssaNum);
 
@@ -527,26 +545,6 @@ LclSsaVarDsc* RangeCheck::GetSsaDefStore(GenTreeLclVarCommon* lclUse)
     }
 
     return ssaDef;
-}
-
-//------------------------------------------------------------------------
-// MergeEdgeAssertions: Merge assertions on the edge flowing into the block about a variable
-//
-// Arguments:
-//    GenTreeLclVarCommon - the variable to look for assertions for
-//    assertions - the assertions to use
-//    pRange - the range to tighten with assertions
-//
-void RangeCheck::MergeEdgeAssertions(GenTreeLclVarCommon* lcl, ASSERT_VALARG_TP assertions, Range* pRange)
-{
-    if (lcl->GetSsaNum() == SsaConfig::RESERVED_SSA_NUM)
-    {
-        return;
-    }
-
-    LclSsaVarDsc* ssaData     = m_compiler->lvaGetDesc(lcl)->GetPerSsaData(lcl->GetSsaNum());
-    ValueNum      normalLclVN = m_compiler->vnStore->VNConservativeNormalValue(ssaData->m_vnPair);
-    MergeEdgeAssertions(m_compiler, normalLclVN, m_preferredBound, assertions, pRange);
 }
 
 //------------------------------------------------------------------------
@@ -1960,76 +1958,71 @@ public:
     }
 };
 
-// Merge assertions from the pred edges of the block, i.e., check for any assertions about "op's" value numbers for phi
-// arguments. If not a phi argument, check if we have assertions about local variables.
-void RangeCheck::MergeAssertion(BasicBlock* block, GenTree* op, Range* pRange, bool monIncreasing DEBUGARG(int indent))
+// Only facts on this incoming edge apply to the supplied SSA name.
+void RangeCheck::MergeArgumentAssertion(
+    FlowEdge* edge, unsigned lclNum, unsigned ssaNum, Range* range, bool monIncreasing)
 {
-    JITDUMP("Merging assertions from pred edges of " FMT_BB " for op [%06d] " FMT_VN "\n", block->bbNum,
-            Compiler::dspTreeID(op), m_compiler->vnStore->VNConservativeNormalValue(op->gtVNPair));
-    ASSERT_TP assertions = BitVecOps::UninitVal();
-
-    if (m_compiler->GetAssertionCount() < 1)
+    BasicBlock* const pred = edge->getSourceBlock();
+    if ((m_compiler->GetAssertionCount() == 0) ||
+        ((pred->bbPreds == nullptr) && (pred != m_compiler->fgFirstBB) && !m_compiler->bbIsHandlerBeg(pred)))
     {
         return;
     }
+    ASSERT_TP assertions = m_compiler->optGetEdgeAssertions(edge->getDestinationBlock(), pred);
+    MergeLocalAssertions(lclNum, ssaNum, assertions, range, monIncreasing);
+}
 
-    // If we have a phi arg, we can get to the block from it and use its assertion out.
-    if (op->OperIs(GT_PHI_ARG))
+void RangeCheck::MergeAssertion(BasicBlock* block, GenTree* op, Range* pRange, bool monIncreasing DEBUGARG(int indent))
+{
+    if ((m_compiler->GetAssertionCount() == 0) || !op->IsLocal())
     {
-        const BasicBlock* pred = op->AsPhiArg()->gtPredBB;
-
-        // Flow edits (e.g. RBO jump threading) can orphan a block without removing it or
-        // updating phis that name it as gtPredBB. Assertions on an edge out of an unreachable
-        // block don't hold, so don't merge them. Symmetric to the guard in
-        // Compiler::optVisitReachingAssertions (compiler.hpp).
-        if ((pred->bbPreds == nullptr) && (pred != m_compiler->fgFirstBB) && !m_compiler->bbIsHandlerBeg(pred))
-        {
-            return;
-        }
-
-        assertions = m_compiler->optGetEdgeAssertions(block, pred);
-        if (!BitVecOps::MayBeUninit(assertions))
-        {
-            JITDUMP("Merge assertions created by " FMT_BB " for " FMT_BB "\n", pred->bbNum, block->bbNum);
-            Compiler::optDumpAssertionIndices(assertions, "\n");
-        }
+        return;
     }
-    // Get assertions from bbAssertionIn.
-    else if (op->IsLocal())
+    ASSERT_TP assertions = block->bbAssertionIn;
+
+    // bbAssertionIn is a bit conservative and will not include intra-block assertions.
+    // e.g. created by GT_BOUNDS_CHECK nodes prior to the 'op' in the current block.
+    // For that, we walk the trees in the block until we find "op" and collect assertions
+    // along the way. It doesn't seem to be profitable for anything other than bounds checks
+    // (ArrBnds assertions), so we limit the search to only those blocks that may have bounds
+    // checks. It also helps reduce the cost of this search as it's not cheap.
+    //
+    if (block->HasFlag(BBF_MAY_HAVE_BOUNDS_CHECKS))
     {
-        assertions = block->bbAssertionIn;
+        // We're going to be adding to 'assertions', so make a copy first.
+        assertions = BitVecOps::MakeCopy(m_compiler->apTraits, assertions);
 
-        // bbAssertionIn is a bit conservative and will not include intra-block assertions.
-        // e.g. created by GT_BOUNDS_CHECK nodes prior to the 'op' in the current block.
-        // For that, we walk the trees in the block until we find "op" and collect assertions
-        // along the way. It doesn't seem to be profitable for anything other than bounds checks
-        // (ArrBnds assertions), so we limit the search to only those blocks that may have bounds
-        // checks. It also helps reduce the cost of this search as it's not cheap.
-        //
-        if (block->HasFlag(BBF_MAY_HAVE_BOUNDS_CHECKS))
+        // JIT-TP: Limit the search budget to avoid spending too much time here.
+        int budget = 50;
+        for (Statement* stmt : block->Statements())
         {
-            // We're going to be adding to 'assertions', so make a copy first.
-            assertions = BitVecOps::MakeCopy(m_compiler->apTraits, assertions);
-
-            // JIT-TP: Limit the search budget to avoid spending too much time here.
-            int budget = 50;
-            for (Statement* stmt : block->Statements())
+            AssertionsAccumulator visitor(m_compiler, budget, &assertions, op);
+            if (visitor.WalkTree(stmt->GetRootNodePointer(), nullptr) == Compiler::fgWalkResult::WALK_ABORT)
             {
-                AssertionsAccumulator visitor(m_compiler, budget, &assertions, op);
-                if (visitor.WalkTree(stmt->GetRootNodePointer(), nullptr) == Compiler::fgWalkResult::WALK_ABORT)
-                {
-                    break;
-                }
-                budget = visitor.GetBudgetLeft();
+                break;
             }
+            budget = visitor.GetBudgetLeft();
         }
     }
 
+    GenTreeLclVarCommon* const lcl = op->AsLclVarCommon();
+    MergeLocalAssertions(lcl->GetLclNum(), lcl->GetSsaNum(), assertions, pRange, monIncreasing);
+}
+
+void RangeCheck::MergeLocalAssertions(
+    unsigned lclNum, unsigned ssaNum, ASSERT_VALARG_TP assertions, Range* pRange, bool monIncreasing)
+{
+    if (ssaNum == SsaConfig::RESERVED_SSA_NUM)
+    {
+        return;
+    }
     if (!BitVecOps::MayBeUninit(assertions))
     {
         // Perform the merge step to fine tune the range value.
         Range merged = *pRange;
-        MergeEdgeAssertions(op->AsLclVarCommon(), assertions, &merged);
+        LclSsaVarDsc* const def    = m_compiler->lvaGetDesc(lclNum)->GetPerSsaData(ssaNum);
+        ValueNum            vn     = m_compiler->vnStore->VNConservativeNormalValue(def->m_vnPair);
+        MergeEdgeAssertions(m_compiler, vn, m_preferredBound, assertions, &merged);
 
         // A monotonic walk takes the lower limit of a loop from its seeds (see RangeOps::Merge),
         // so it must not use path-specific assertions that raise it.
@@ -2368,7 +2361,12 @@ bool RangeCheck::DoesVarDefOverflow(BasicBlock* block, GenTreeLclVarCommon* lcl,
     Range assertionRange = Range(Limit(Limit::keUnknown));
     MergeAssertion(block, lcl, &assertionRange, false DEBUGARG(0));
 
-    // But only if the range from the assertion is at least as strict as the range
+    return DoesSsaDefOverflow(ssaDef, range, assertionRange);
+}
+
+bool RangeCheck::DoesSsaDefOverflow(LclSsaVarDsc* ssaDef, const Range& range, const Range& assertionRange)
+{
+    // Only skip if the range from the assertion is at least as strict as the range
     // assumed for the local by its user; otherwise we might still have used the def's
     // value to tighten that range. A dependent limit doesn't qualify:
     // Widen resolves it later assuming the defs don't overflow.
@@ -2384,14 +2382,39 @@ bool RangeCheck::DoesVarDefOverflow(BasicBlock* block, GenTreeLclVarCommon* lcl,
 
 bool RangeCheck::DoesPhiOverflow(BasicBlock* block, GenTree* expr, const Range& range)
 {
-    for (GenTreePhi::Use& use : expr->AsPhi()->Uses())
+    GenTreePhi* const phi = expr->AsPhi();
+    if ((phi->gtBlock != block) || (block->bbPreds == nullptr))
     {
-        GenTree* arg = use.GetNode();
-        if (GetSearchPath()->Lookup(arg))
+        return true;
+    }
+    for (FlowEdge* const edge : block->PredEdges())
+    {
+        const SsaArgument* const arg = edge->Argument(phi->gtSlot);
+        if ((arg == nullptr) || IsOverBudget())
+        {
+            return true;
+        }
+        if (GetSearchPath()->Lookup(arg) || m_compiler->vnStore->IsVNConstant(arg->vn.GetConservative()))
         {
             continue;
         }
-        if (ComputeDoesOverflow(block, arg, range))
+        m_nVisitBudget--;
+        LclSsaVarDsc* const def = GetSsaDefStore(phi->gtLclNum, arg->ssaNum);
+        if (def == nullptr)
+        {
+            if ((arg->ssaNum == SsaConfig::FIRST_SSA_NUM) && m_compiler->lvaIsParameter(phi->gtLclNum))
+            {
+                continue;
+            }
+            return true;
+        }
+
+        Range asserted = Limit(Limit::keUnknown);
+        MergeArgumentAssertion(edge, phi->gtLclNum, arg->ssaNum, &asserted, false);
+        GetSearchPath()->Set(arg, block);
+        bool overflows = DoesSsaDefOverflow(def, range, asserted);
+        GetSearchPath()->Remove(arg);
+        if (overflows)
         {
             return true;
         }
@@ -2571,7 +2594,6 @@ Range RangeCheck::ComputeRange(BasicBlock* block, GenTree* expr, bool monIncreas
     else if (expr->IsLocal())
     {
         range = ComputeRangeForLocalDef(expr->AsLclVarCommon(), monIncreasing DEBUGARG(indent + 1));
-        // Phi arguments need edge assertions, not the assertions of a block that jump threading may have bypassed.
         MergeAssertion(block, expr, &range, monIncreasing DEBUGARG(indent + 1));
     }
     // compute the range for binary operation
@@ -2588,21 +2610,66 @@ Range RangeCheck::ComputeRange(BasicBlock* block, GenTree* expr, bool monIncreas
     // If phi, then compute the range for arguments, calling the result "dependent" when looping begins.
     else if (expr->OperIs(GT_PHI))
     {
-        for (GenTreePhi::Use& use : expr->AsPhi()->Uses())
+        GenTreePhi* const phi = expr->AsPhi();
+
+        // Visit later predecessors first. In particular, walking a loop's
+        // backedge before its entry can expose the seed while solving a
+        // cyclic range. Bound the scratch space by the remaining budget.
+        ArrayStack<FlowEdge*> edges(m_alloc);
+        for (FlowEdge* const edge : block->PredEdges())
         {
-            Range argRange = Range(Limit(Limit::keUndef));
-            if (GetSearchPath()->Lookup(use.GetNode()))
+            if (edges.Height() >= m_nVisitBudget)
             {
-                JITDUMP("PhiArg [%06d] is already being computed\n", Compiler::dspTreeID(use.GetNode()));
-                argRange = Range(Limit(Limit::keDependent));
+                edges.Reset();
+                break;
+            }
+            edges.Push(edge);
+        }
+
+        if (edges.Empty() || (phi->gtBlock != block))
+        {
+            range = Limit(Limit::keUnknown);
+            edges.Reset();
+        }
+
+        while (!edges.Empty())
+        {
+            FlowEdge* const          edge = edges.Pop();
+            const SsaArgument* const arg  = edge->Argument(phi->gtSlot);
+            if ((arg == nullptr) || IsOverBudget())
+            {
+                range = Limit(Limit::keUnknown);
+                break;
+            }
+
+            m_nVisitBudget--;
+            Range    argRange = Limit(Limit::keUnknown);
+            int      cns;
+            ValueNum argVN = m_compiler->vnStore->VNConservativeNormalValue(arg->vn);
+            if (GetSearchPath()->Lookup(arg))
+            {
+                argRange = Limit(Limit::keDependent);
+            }
+            else if (m_compiler->vnStore->IsVNIntegralConstant(argVN, &cns))
+            {
+                argRange = Range(Limit(Limit::keConstant, cns));
+            }
+            else if ((m_preferredBound != ValueNumStore::NoVN) && (argVN == m_preferredBound))
+            {
+                argRange = Range(Limit(Limit::keBinOpArray, m_preferredBound, 0));
             }
             else
             {
-                argRange = GetRangeWorker(block, use.GetNode(), monIncreasing DEBUGARG(indent + 1));
+                LclSsaVarDsc* const def = GetSsaDefStore(phi->gtLclNum, arg->ssaNum);
+                if (def != nullptr)
+                {
+                    GetSearchPath()->Set(arg, block);
+                    argRange =
+                        GetRangeWorker(def->GetBlock(), def->GetDefNode()->Data(), monIncreasing DEBUGARG(indent + 1));
+                    GetSearchPath()->Remove(arg);
+                }
             }
-            assert(!argRange.LowerLimit().IsUndef());
-            assert(!argRange.UpperLimit().IsUndef());
-            MergeAssertion(block, use.GetNode(), &argRange, monIncreasing DEBUGARG(indent + 1));
+            MergeArgumentAssertion(edge, phi->gtLclNum, arg->ssaNum, &argRange, monIncreasing);
             JITDUMP("Merging ranges %s %s:", range.ToString(m_compiler), argRange.ToString(m_compiler));
             range = RangeOps::Merge(range, argRange, monIncreasing);
             JITDUMP("%s\n", range.ToString(m_compiler));

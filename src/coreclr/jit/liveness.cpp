@@ -968,7 +968,7 @@ template <typename TOccurrence>
 void Liveness<TLiveness>::MarkUseDef(const TOccurrence& occurrence, GenTreeCall* call)
 {
     GenTree* tree = occurrence.GetNode();
-    assert((tree->OperIsLocal() && !tree->OperIs(GT_PHI_ARG)) || tree->OperIs(GT_LCL_ADDR, GT_STORE_LCL_VARS));
+    assert(tree->OperIsLocal() || tree->OperIs(GT_LCL_ADDR, GT_STORE_LCL_VARS));
 
     const unsigned   lclNum = occurrence.GetLclNum();
     LclVarDsc* const varDsc = m_compiler->lvaGetDesc(lclNum);
@@ -1681,7 +1681,7 @@ void Liveness<TLiveness>::ComputeLife(VARSET_TP&           life,
         {
             partialDef = ComputeLifeCall(life, keepAliveVars, tree->AsCall());
         }
-        else if (tree->OperIsNonPhiLocal())
+        else if (tree->OperIsLocal())
         {
             if ((tree->gtFlags & GTF_VAR_USEASG) != 0)
             {

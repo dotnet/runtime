@@ -25,7 +25,57 @@ public class BlockArguments
                 return 2;
         }
 
+        int[] values = { 7, 11, 13 };
+        if (ReadAtJoin(values, true, 2) != 13 || ReadAtJoin(values, false, 1) != 11 ||
+            ReadAtJoin(values, true, -1) != -1 || ReadAtJoin(values, false, -1) != 7)
+            return 4;
+
+        try
+        {
+            ReadAtJoin(values, false, values.Length);
+            return 6;
+        }
+        catch (System.IndexOutOfRangeException)
+        {
+        }
+
+        if (SwapOnBackedge(values, 0) != 7 || SwapOnBackedge(values, 1) != 11 ||
+            SwapOnBackedge(values, 2) != 7 || SwapOnBackedge(values, 9) != 11)
+            return 5;
+
         return 100;
+    }
+
+    // The true edge establishes the full range. The other edge only
+    // establishes the lower bound. Keep the upper bound check at the join.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ReadAtJoin(int[] values, bool check, int index)
+    {
+        int selected;
+        if (check)
+        {
+            if ((uint)index >= (uint)values.Length)
+                return -1;
+            selected = index;
+        }
+        else
+        {
+            selected = index < 0 ? 0 : index;
+        }
+
+        return values[selected];
+    }
+
+    // Each loop parameter depends on the other's previous value.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SwapOnBackedge(int[] values, int count)
+    {
+        int left = 0;
+        int right = 1;
+        for (int i = 0; i < count; i++)
+            (left, right) = (right, left);
+
+        return values[left];
     }
 
     // Both operands depend on the incoming edge. The first and last paths

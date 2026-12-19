@@ -132,7 +132,7 @@ public:
     Compiler::fgWalkResult PreOrderVisit(GenTree** use, GenTree* user)
     {
         GenTree* node = *use;
-        if (!node->OperIsNonPhiLocal() && !node->OperIs(GT_LCL_ADDR))
+        if (!node->OperIsLocal() && !node->OperIs(GT_LCL_ADDR))
         {
             // Other definitions of locals (e.g. by calls) are not handled.
             node->VisitLogicalLocalDefs(m_compiler, [=](const auto& def) {

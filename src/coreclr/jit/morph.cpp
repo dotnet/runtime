@@ -12919,11 +12919,6 @@ GenTree* Compiler::fgMorphTree(GenTree* tree)
 
         case GT_PHI:
             tree->gtFlags &= ~GTF_ALL_EFFECT;
-            for (GenTreePhi::Use& use : tree->AsPhi()->Uses())
-            {
-                use.SetNode(fgMorphTree(use.GetNode()));
-                tree->gtFlags |= use.GetNode()->gtFlags & GTF_ALL_EFFECT;
-            }
             break;
 
         case GT_FIELD_LIST:
