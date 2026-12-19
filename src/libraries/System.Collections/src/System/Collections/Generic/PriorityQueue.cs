@@ -482,7 +482,6 @@ namespace System.Collections.Generic
                 else
                 {
                     collection.CopyTo(nodes, oldSize);
-                    _size = newSize;
 
                     if (_comparer == null)
                     {
@@ -891,7 +890,8 @@ namespace System.Collections.Generic
         private void MoveUpRangeDefaultComparer((TElement Element, TPriority Priority)[] nodes, int startIndex, int endIndex)
         {
             Debug.Assert(_comparer is null);
-            Debug.Assert(0 <= startIndex && startIndex <= endIndex && endIndex <= _size);
+            Debug.Assert(startIndex == _size);
+            Debug.Assert(0 <= startIndex && startIndex <= endIndex && endIndex <= nodes.Length);
 
             for (int index = startIndex; index < endIndex; index++)
             {
@@ -915,6 +915,7 @@ namespace System.Collections.Generic
                 }
 
                 nodes[nodeIndex] = node;
+                _size = index + 1;
             }
         }
 
@@ -924,7 +925,8 @@ namespace System.Collections.Generic
         private void MoveUpRangeCustomComparer((TElement Element, TPriority Priority)[] nodes, int startIndex, int endIndex)
         {
             Debug.Assert(_comparer is not null);
-            Debug.Assert(0 <= startIndex && startIndex <= endIndex && endIndex <= _size);
+            Debug.Assert(startIndex == _size);
+            Debug.Assert(0 <= startIndex && startIndex <= endIndex && endIndex <= nodes.Length);
 
             IComparer<TPriority> comparer = _comparer;
 
@@ -950,6 +952,7 @@ namespace System.Collections.Generic
                 }
 
                 nodes[nodeIndex] = node;
+                _size = index + 1;
             }
         }
 
