@@ -53,7 +53,37 @@ public class BlockArguments
         if (IncrementalJoin(true, 60, 3, 5) != 565 || IncrementalJoin(false, 60, 3, 5) != 802)
             return 9;
 
+        if (Repeat(7, 5) != 35 || Repeat(0, 7) != 0 ||
+            NestedSum(values, 3) != 102 || NestedSum(values, 0) != 0 ||
+            NestedSum(System.Array.Empty<int>(), 2) != 0)
+            return 10;
+
         return 100;
+    }
+
+    // Counting down materializes a use of count in the preheader and
+    // removes the old counter. The sum still needs its backedge argument.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int Repeat(int count, int value)
+    {
+        int sum = 0;
+        for (int i = 0; i < count; i++)
+            sum += value;
+        return sum;
+    }
+
+    // Strength reduction introduces an address IV in the inner loop.
+    // Keep the outer counter and the sum live across the inner loop.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int NestedSum(int[] data, int count)
+    {
+        int sum = 0;
+        for (int i = 0; i < count; i++)
+        {
+            for (int j = 0; j < data.Length; j++)
+                sum += data[j] + i;
+        }
+        return sum;
     }
 
     // CSE can add a parameter for each quotient at the join. Growing the

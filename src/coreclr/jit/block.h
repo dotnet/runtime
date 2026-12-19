@@ -679,6 +679,22 @@ public:
 
     void InitArgument(Compiler* comp, const GenTreePhi* parameter, unsigned ssaNum);
 
+    // A deleted parameter leaves a hole. Keep all other slot numbers stable
+    // and let a later insertion reuse slots at the end of the row.
+    void RemoveArgument(const GenTreePhi* parameter)
+    {
+        assert(parameter->gtBlock == m_destBlock);
+        if (parameter->gtSlot < ArgumentCount())
+        {
+            m_arguments->values[parameter->gtSlot] = SsaArgument{};
+            while ((m_arguments->count > 0) &&
+                   (m_arguments->values[m_arguments->count - 1].ssaNum == SsaConfig::RESERVED_SSA_NUM))
+            {
+                m_arguments->count--;
+            }
+        }
+    }
+
     void SetArgumentVN(const GenTreePhi* parameter, const ValueNumPair& vn)
     {
         assert(Argument(parameter) != nullptr);

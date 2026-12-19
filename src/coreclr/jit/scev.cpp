@@ -1274,14 +1274,14 @@ Scev* ScalarEvolutionContext::Simplify(Scev* scev, const SimplificationAssumptio
 //
 // Parameters:
 //   scev      - The SCEV
-//   createIR  - Whether to create IR. If so "result" will be assigned.
+//   block     - Destination for the IR, or nullptr for VN only.
 //   result    - [out] The IR node result.
 //   resultVNP - [out] The VNP result. Cannot be nullptr.
 //
 // Returns:
 //   True on success. Add recurrences cannot be materialized.
 //
-bool ScalarEvolutionContext::Materialize(Scev* scev, bool createIR, GenTree** result, ValueNumPair* resultVNP)
+bool ScalarEvolutionContext::Materialize(Scev* scev, BasicBlock* block, GenTree** result, ValueNumPair* resultVNP)
 {
     switch (scev->Oper)
     {
@@ -1314,7 +1314,7 @@ bool ScalarEvolutionContext::Materialize(Scev* scev, bool createIR, GenTree** re
                     m_compiler->vnStore->VNForGenericCon(scev->Type, reinterpret_cast<uint8_t*>(&cns->Value)));
             }
 
-            if (createIR)
+            if (block != nullptr)
             {
                 if (scev->TypeIs(TYP_LONG))
                 {
@@ -1335,9 +1335,15 @@ bool ScalarEvolutionContext::Materialize(Scev* scev, bool createIR, GenTree** re
             LclSsaVarDsc* ssaDsc = dsc->GetPerSsaData(lcl->SsaNum);
             *resultVNP           = m_compiler->vnStore->VNPNormalPair(ssaDsc->m_vnPair);
 
-            if (createIR)
+            if (block != nullptr)
             {
-                *result = m_compiler->gtNewLclvNode(((ScevLocal*)scev)->LclNum, scev->Type);
+                GenTreeLclVar* const use = m_compiler->gtNewLclvNode(lcl->LclNum, scev->Type);
+                if (m_compiler->fgSsaValid)
+                {
+                    use->SetSsaNum(lcl->SsaNum);
+                    ssaDsc->AddUse(block);
+                }
+                *result = use;
             }
 
             break;
@@ -1348,7 +1354,7 @@ bool ScalarEvolutionContext::Materialize(Scev* scev, bool createIR, GenTree** re
             ScevUnop*    ext = (ScevUnop*)scev;
             GenTree*     op  = nullptr;
             ValueNumPair opVN;
-            if (!Materialize(ext->Op1, createIR, &op, &opVN))
+            if (!Materialize(ext->Op1, block, &op, &opVN))
             {
                 return false;
             }
@@ -1356,7 +1362,7 @@ bool ScalarEvolutionContext::Materialize(Scev* scev, bool createIR, GenTree** re
             *resultVNP =
                 m_compiler->vnStore->VNPairForCast(opVN, TYP_LONG, ext->Type, scev->OperIs(ScevOper::ZeroExtend));
 
-            if (createIR)
+            if (block != nullptr)
             {
                 *result = m_compiler->gtNewCastNode(ext->Type, op, scev->OperIs(ScevOper::ZeroExtend), TYP_LONG);
             }
@@ -1372,7 +1378,7 @@ bool ScalarEvolutionContext::Materialize(Scev* scev, bool createIR, GenTree** re
             ValueNumPair op1VN;
             GenTree*     op2 = nullptr;
             ValueNumPair op2VN;
-            if (!Materialize(binop->Op1, createIR, &op1, &op1VN) || !Materialize(binop->Op2, createIR, &op2, &op2VN))
+            if (!Materialize(binop->Op1, block, &op1, &op1VN) || !Materialize(binop->Op2, block, &op2, &op2VN))
             {
                 return false;
             }
@@ -1394,7 +1400,7 @@ bool ScalarEvolutionContext::Materialize(Scev* scev, bool createIR, GenTree** re
             }
 
             *resultVNP = m_compiler->vnStore->VNPairForFunc(binop->Type, VNFunc(oper), op1VN, op2VN);
-            if (createIR)
+            if (block != nullptr)
             {
                 if (oper == GT_MUL)
                 {
@@ -1428,7 +1434,7 @@ bool ScalarEvolutionContext::Materialize(Scev* scev, bool createIR, GenTree** re
             unreached();
     }
 
-    if (createIR)
+    if (block != nullptr)
     {
         (*result)->SetVNs(*resultVNP);
     }
@@ -1440,13 +1446,15 @@ bool ScalarEvolutionContext::Materialize(Scev* scev, bool createIR, GenTree** re
 // Materialize: Materialize a SCEV into IR.
 //
 // Parameters:
-//   scev - The SCEV
+//   scev  - The SCEV
+//   block - Block where the new uses will be inserted.
 //
 // Returns:
 //   The node, or nullptr if the SCEV cannot be materialized to IR.
 //
-GenTree* ScalarEvolutionContext::Materialize(Scev* scev)
+GenTree* ScalarEvolutionContext::Materialize(Scev* scev, BasicBlock* block)
 {
+    assert(block != nullptr);
     ValueNumPair vnp;
     GenTree*     result;
 
@@ -1454,7 +1462,7 @@ GenTree* ScalarEvolutionContext::Materialize(Scev* scev)
     // when a subexpression cannot be materialized). Snapshot the gen tree ID so
     // that we can roll it back and avoid leaking IDs for the orphaned nodes.
     INDEBUG(unsigned prevGenTreeID = m_compiler->compGenTreeID);
-    if (Materialize(scev, true, &result, &vnp))
+    if (Materialize(scev, block, &result, &vnp))
     {
         return result;
     }
@@ -1475,7 +1483,7 @@ GenTree* ScalarEvolutionContext::Materialize(Scev* scev)
 ValueNumPair ScalarEvolutionContext::MaterializeVN(Scev* scev)
 {
     ValueNumPair vnp;
-    return Materialize(scev, false, nullptr, &vnp) ? vnp : ValueNumPair();
+    return Materialize(scev, nullptr, nullptr, &vnp) ? vnp : ValueNumPair();
 }
 
 #ifdef DEBUG
