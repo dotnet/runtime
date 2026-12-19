@@ -11,6 +11,13 @@ using Internal.Runtime;
 
 namespace System.Runtime
 {
+    internal enum AllocationFailure
+    {
+        None,
+        OutOfMemory,
+        DimensionsExceeded,
+    }
+
     // Constants used with RhpGetClasslibFunction, to indicate which classlib function
     // we are interested in.
     // Note: make sure you change the def in ICodeManager.h if you change this!
@@ -35,6 +42,10 @@ namespace System.Runtime
         //
         // internal calls for allocation
         //
+        [RuntimeImport(EntryPoint = "RhpGetAllocationFailure")]
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern AllocationFailure RhpGetAllocationFailure();
+
         [RuntimeImport(EntryPoint = "RhpNewFast")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern unsafe object RhpNewFast(MethodTable* pEEType);  // BEWARE: not for finalizable objects!

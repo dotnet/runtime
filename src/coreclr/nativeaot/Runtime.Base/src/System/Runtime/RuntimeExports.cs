@@ -92,7 +92,11 @@ namespace System.Runtime
             }
 
             if (array == null)
-                throw new OutOfMemoryException();
+            {
+                ExceptionIDs id = InternalCalls.RhpGetAllocationFailure() == AllocationFailure.DimensionsExceeded
+                    ? ExceptionIDs.ArrayDimensionsExceeded : ExceptionIDs.OutOfMemory;
+                throw pEEType->GetClasslibException(id);
+            }
 
             return array;
         }

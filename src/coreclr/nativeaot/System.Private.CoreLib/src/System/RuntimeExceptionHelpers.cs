@@ -74,6 +74,9 @@ namespace System
 
                         return outOfMemoryException;
 
+                    case ExceptionIDs.ArrayDimensionsExceeded:
+                        return new OutOfMemoryException(SR.OutOfMemory_ArrayDimensionsExceeded);
+
                     case ExceptionIDs.ArrayTypeMismatch:
                         return new ArrayTypeMismatchException();
 

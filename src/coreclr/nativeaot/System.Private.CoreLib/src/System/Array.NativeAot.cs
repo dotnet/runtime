@@ -151,12 +151,12 @@ namespace System
                     maxArrayDimensionLengthOverflow = true;
                 totalLength *= (ulong)length;
                 if (totalLength > int.MaxValue)
-                    throw new OutOfMemoryException(); // "Array dimensions exceeded supported range."
+                    throw new OutOfMemoryException(SR.OutOfMemory_ArrayDimensionsExceeded);
             }
 
             // Throw this exception only after everything else was validated for backward compatibility.
             if (maxArrayDimensionLengthOverflow)
-                throw new OutOfMemoryException(); // "Array dimensions exceeded supported range."
+                throw new OutOfMemoryException(SR.OutOfMemory_ArrayDimensionsExceeded);
 
             Debug.Assert(eeType->NumVtableSlots != 0, "Compiler enforces we never have unconstructed MTs for multi-dim arrays since those can be template-constructed anytime");
             Array ret = RuntimeImports.RhNewVariableSizeObject(eeType, (int)totalLength);
