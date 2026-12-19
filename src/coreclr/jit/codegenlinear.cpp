@@ -2551,8 +2551,8 @@ void CodeGen::genCodeForSetcc(GenTreeCC* setcc)
  * disassembler.
  *
  * Possible values for JitEmitUnitTestsSections:
- * Amd64: all, lea, sse2
- * Arm64: all, general, advsimd, sve
+ * Amd64: all, lea, sse2, upperbits
+ * Arm64: all, general, upperbits, advsimd, sve
  * Wasm:  all, simd
  */
 
@@ -2593,6 +2593,10 @@ void CodeGen::genEmitterUnitTests()
     bool unitTestSectionAll = (strstr(unitTestSection, "all") != nullptr);
 
 #if defined(TARGET_AMD64)
+    if (unitTestSectionAll || (strstr(unitTestSection, "upperbits") != nullptr))
+    {
+        genAmd64EmitterUnitTestsUpperBits();
+    }
     if (unitTestSectionAll || (strstr(unitTestSection, "lea") != nullptr))
     {
         genAmd64EmitterUnitTestsLea();
@@ -2626,6 +2630,10 @@ void CodeGen::genEmitterUnitTests()
     if (unitTestSectionAll || (strstr(unitTestSection, "general") != nullptr))
     {
         genArm64EmitterUnitTestsGeneral();
+    }
+    if (unitTestSectionAll || (strstr(unitTestSection, "upperbits") != nullptr))
+    {
+        genArm64EmitterUnitTestsUpperBits();
     }
     if (unitTestSectionAll || (strstr(unitTestSection, "advsimd") != nullptr))
     {

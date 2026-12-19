@@ -6637,6 +6637,10 @@ void Compiler::lvaDumpEntry(unsigned lclNum, FrameLayoutState curState, size_t r
     {
         printf(" EH-live");
     }
+    if (varDsc->lvNormalizeUpper32)
+    {
+        printf(" normalize-upper32");
+    }
     if (varDsc->lvSpillAtSingleDef)
     {
         printf(" spill-single-def");
