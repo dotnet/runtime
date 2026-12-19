@@ -78,6 +78,11 @@ public:
                                         const UseDefLocation& result);
 
 private:
+    static unsigned NewMemoryName(Compiler* comp)
+    {
+        return comp->lvMemoryPerSsaData.AllocSsaNum(comp->getAllocator(CMK_SSA));
+    }
+
     void AddBlockArguments(FlowEdge* edge);
 
 #ifdef DEBUG
@@ -146,6 +151,11 @@ public:
         , m_liveInBuilder(comp)
     {
     }
+
+#ifdef DEBUG
+    static void CheckMemoryInputs(Compiler* comp);
+#endif
+    static void InsertMemoryParameter(Compiler* comp, BasicBlock* target, MemoryKind kind);
 
     void InsertDef(const UseDefLocation& def);
     bool FinalizeDefs();

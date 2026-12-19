@@ -36,7 +36,66 @@ public class MemorySsaTests
             ForwardToReturn(false, 0) != -1 || _intStatic != 33 || ForwardToReturn(false, 1) != 33)
             return 106;
 
+        int separate = 7;
+        if (ForwardToDiamond(true, 1, true, values, ref values[0]) != 44 ||
+            ForwardToDiamond(true, 1, false, values, ref values[0]) != 44 ||
+            ForwardToDiamond(true, 1, false, values, ref separate) != 29 ||
+            ForwardToDiamond(false, 0, true, values, ref values[0]) != 66 ||
+            ForwardToDiamond(false, 0, false, values, ref separate) != 40 ||
+            ForwardToDiamond(false, 1, false, values, ref separate) != -1)
+            return 107;
+
+        if (ForwardToJoin(true, 1) != 23 || ForwardToJoin(false, 0) != 34 || ForwardToJoin(false, 1) != 35)
+            return 108;
+
         return 100;
+    }
+
+    // Only one arm receives the shortcut. Its new memory name meets
+    // the original name from the other arm at the final load.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ForwardToJoin(bool known, int value)
+    {
+        _intStatic = 22;
+        int flag = 0;
+        if (!known)
+        {
+            _intStatic = 33;
+            flag = value;
+        }
+
+        int delta;
+        if (flag == 0)
+            delta = 1;
+        else
+            delta = 2;
+
+        return _intStatic + delta;
+    }
+
+    // The shortcut changes the reaching memory name through both arms
+    // of a diamond. The byref at the join can alias the element we wrote.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ForwardToDiamond(bool known, int value, bool first, int[] values, ref int other)
+    {
+        values[0] = 22;
+        int flag = 0;
+        if (!known)
+        {
+            values[0] = 33;
+            flag = value;
+        }
+
+        if (flag != 0)
+            return -1;
+
+        int selected;
+        if (first)
+            selected = values[0];
+        else
+            selected = other;
+
+        return selected + values[0];
     }
 
     // The direct path gives Target a memory merge before jump threading.

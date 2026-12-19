@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #include "jitpch.h"
+#include "ssabuilder.h"
 
 //------------------------------------------------------------------------
 // optRedundantBranches: try and optimize redundant branches in the method
@@ -143,6 +144,7 @@ PhaseStatus Compiler::optRedundantBranches()
             JITDUMP("RBO preserved SSA and VNs after jump threading\n");
             fgSsaValid       = true;
 #ifdef DEBUG
+            IncrementalSsaBuilder::CheckMemoryInputs(this);
             fgDebugCheckSsa();
 #endif
         }
@@ -2592,15 +2594,13 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
                     continue;
                 }
 
-                // The shortcut supplies the predecessor's outgoing name directly.
-                // An existing merge already covers the path through the bypassed
-                // block, so its result and the VNs of its users remain valid.
-                // Without a merge we can only change a dead incoming name.
+                // The shortcut adds a previously merged input directly to
+                // the destination. Declare its parameter before adding the edge.
                 MemoryKindSet const live = byrefStatesMatchGcHeapStates ? fullMemoryKindSet : memoryKindSet(kind);
                 if (!newTarget->HasMemoryEntryDef(kind) && ((newTarget->bbMemoryLiveIn & live) != 0))
                 {
-                    optRboNeedsSsaRebuild = true;
-                    break;
+                    assert(newTarget->bbMemorySsaNumIn[kind] == jti.m_block->bbMemorySsaNumOut[kind]);
+                    IncrementalSsaBuilder::InsertMemoryParameter(this, newTarget, kind);
                 }
                 JITDUMP("RBO forwarding %s m:%u to " FMT_BB " (%s)\n", memoryKindNames[kind],
                         predBlock->bbMemorySsaNumOut[kind], newTarget->bbNum,

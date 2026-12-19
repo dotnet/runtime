@@ -1092,7 +1092,7 @@ void SsaBuilder::BlockRenameVariables(BasicBlock* block)
             // Does this block define a new incoming memory name?
             if (block->HasMemoryEntryDef(memoryKind))
             {
-                unsigned ssaNum = m_compiler->lvMemoryPerSsaData.AllocSsaNum(m_allocator);
+                unsigned ssaNum = NewMemoryName(m_compiler);
                 m_renameStack.PushMemory(memoryKind, block, ssaNum);
 
                 DBG_SSA_JITDUMP("Ssa # for %s phi on entry to " FMT_BB " is %d.\n", memoryKindNames[memoryKind],
@@ -1170,7 +1170,7 @@ void SsaBuilder::BlockRenameVariables(BasicBlock* block)
         {
             if ((block->bbMemoryDef & memorySet) != 0)
             {
-                unsigned ssaNum = m_compiler->lvMemoryPerSsaData.AllocSsaNum(m_allocator);
+                unsigned ssaNum = NewMemoryName(m_compiler);
                 m_renameStack.PushMemory(memoryKind, block, ssaNum);
 
                 block->bbMemorySsaNumOut[memoryKind] = ssaNum;
@@ -1306,7 +1306,7 @@ void SsaBuilder::RenameVariables()
 
     // In ValueNum we'd assume un-inited memory gets FIRST_SSA_NUM.
     // The memory is a parameter.  Use FIRST_SSA_NUM as first SSA name.
-    unsigned initMemorySsaNum = m_compiler->lvMemoryPerSsaData.AllocSsaNum(m_allocator);
+    unsigned initMemorySsaNum = NewMemoryName(m_compiler);
     assert(initMemorySsaNum == SsaConfig::FIRST_SSA_NUM);
     for (MemoryKind memoryKind : allMemoryKinds())
     {
@@ -1674,6 +1674,114 @@ void IncrementalLiveInBuilder::MarkLiveInBackwards(unsigned lclNum, BasicBlock* 
             if (m_compiler->AddInsertedSsaLiveIn(pred, lclNum))
             {
                 m_queue.Push(pred);
+            }
+        }
+    }
+}
+
+//------------------------------------------------------------------------
+// CheckMemoryInputs: A live memory state without an entry definition
+// must have the same reaching name along every regular incoming edge.
+// Only a block that writes memory can change its name before exit.
+//
+#ifdef DEBUG
+void IncrementalSsaBuilder::CheckMemoryInputs(Compiler* comp)
+{
+    for (BasicBlock* const block : comp->Blocks())
+    {
+        for (MemoryKind kind : allMemoryKinds())
+        {
+            const bool definesMemory = (block->bbMemoryDef & memoryKindSet(kind)) != 0;
+            assert(definesMemory == (block->bbMemorySsaNumIn[kind] != block->bbMemorySsaNumOut[kind]));
+
+            MemoryKindSet const live = comp->byrefStatesMatchGcHeapStates ? fullMemoryKindSet : memoryKindSet(kind);
+            if (!block->HasMemoryEntryDef(kind) && ((block->bbMemoryLiveIn & live) != 0))
+            {
+                for (BasicBlock* const pred : block->PredBlocks())
+                {
+                    assert(block->bbMemorySsaNumIn[kind] == pred->bbMemorySsaNumOut[kind]);
+                }
+            }
+        }
+    }
+}
+#endif
+
+//------------------------------------------------------------------------
+// InsertMemoryParameter: Prepare a live memory input for a new shortcut
+// carrying a different name. The shortcut replaces an existing path with
+// no intervening write. Its state was already included in the old VN, so
+// that VN remains conservative for the merge and all its existing users.
+//
+// Incoming names are implicit on predecessor edges. Propagate the new
+// reaching name until a write, an existing parameter or the end of its
+// live range. Visit siblings first so a diamond that passes the same name
+// through both arms generally needs no second parameter. Once assigned,
+// a name stays valid even if more predecessors change, since any join
+// with an unvisited input still carrying oldName gets its own parameter.
+//
+void IncrementalSsaBuilder::InsertMemoryParameter(Compiler* comp, BasicBlock* target, MemoryKind kind)
+{
+    assert(!target->HasMemoryEntryDef(kind));
+    const MemoryKindSet     kinds   = comp->byrefStatesMatchGcHeapStates ? fullMemoryKindSet : memoryKindSet(kind);
+    const unsigned          oldName = target->bbMemorySsaNumIn[kind];
+    const ValueNumPair      vn      = comp->GetMemoryPerSsaData(oldName)->m_vnPair;
+    ArrayStack<BasicBlock*> work(comp->getAllocator(CMK_SSA));
+    work.Push(target);
+    for (int i = 0; i < work.Height(); i++)
+    {
+        BasicBlock* const block = work.Bottom(i);
+        if (block->HasMemoryEntryDef(kind) || ((block->bbMemoryLiveIn & kinds) == 0) ||
+            (block->bbMemorySsaNumIn[kind] != oldName))
+        {
+            continue;
+        }
+
+        unsigned name = SsaConfig::RESERVED_SSA_NUM;
+        if (block != target)
+        {
+            for (BasicBlock* const pred : block->PredBlocks())
+            {
+                const unsigned incoming = pred->bbMemorySsaNumOut[kind];
+                if ((name != SsaConfig::RESERVED_SSA_NUM) && (name != incoming))
+                {
+                    name = SsaConfig::RESERVED_SSA_NUM;
+                    break;
+                }
+                name = incoming;
+            }
+        }
+
+        if (name == SsaConfig::RESERVED_SSA_NUM)
+        {
+            name                                      = SsaBuilder::NewMemoryName(comp);
+            comp->GetMemoryPerSsaData(name)->m_vnPair = vn;
+            block->bbMemoryEntryDef |= kinds;
+            JITDUMP("Added %s memory parameter m:%u at " FMT_BB " (was m:%u)\n", memoryKindNames[kind], name,
+                    block->bbNum, oldName);
+        }
+
+        assert(name != oldName);
+        const bool passesThrough = block->bbMemorySsaNumOut[kind] == oldName;
+        for (MemoryKind k : allMemoryKinds())
+        {
+            if ((kinds & memoryKindSet(k)) != 0)
+            {
+                assert(block->bbMemorySsaNumIn[k] == oldName);
+                block->bbMemorySsaNumIn[k] = name;
+                if (passesThrough)
+                {
+                    assert(block->bbMemorySsaNumOut[k] == oldName);
+                    block->bbMemorySsaNumOut[k] = name;
+                }
+            }
+        }
+
+        if (passesThrough)
+        {
+            for (BasicBlock* succ : block->Succs())
+            {
+                work.Push(succ);
             }
         }
     }
