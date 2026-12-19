@@ -456,14 +456,15 @@ IMDInternalImport * CordbProcess::LookupMetaDataFromDebuggerForSingleFile(
 
     ULONG32 cchLocalImagePath = MAX_LONGPATH;
     ULONG32 cchLocalImagePathRequired;
-    WStringHolder pwszLocalFilePath;
+    std::unique_ptr<WCHAR[]> pwszLocalFilePath;
     IMDInternalImport * pMDII = NULL;
 
     const HRESULT E_NSF_BUFFER = HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER);
     HRESULT hr = E_NSF_BUFFER;
     for(unsigned i=0; i<2 && hr == E_NSF_BUFFER; i++)
     {
-        if (NULL == (pwszLocalFilePath = new (nothrow) WCHAR[cchLocalImagePath+1]))
+        pwszLocalFilePath.reset(new (nothrow) WCHAR[cchLocalImagePath + 1]);
+        if (pwszLocalFilePath == nullptr)
             ThrowHR(E_OUTOFMEMORY);
 
         cchLocalImagePathRequired = 0;
@@ -473,7 +474,7 @@ IMDInternalImport * CordbProcess::LookupMetaDataFromDebuggerForSingleFile(
                                              dwSize,
                                              cchLocalImagePath,
                                              &cchLocalImagePathRequired,
-                                             pwszLocalFilePath);
+                                             pwszLocalFilePath.get());
 
         pwszLocalFilePath[cchLocalImagePath] = W('\0');
         cchLocalImagePath = cchLocalImagePathRequired;
@@ -481,7 +482,7 @@ IMDInternalImport * CordbProcess::LookupMetaDataFromDebuggerForSingleFile(
 
     if (SUCCEEDED(hr))
     {
-        hr = pModule->InitPublicMetaDataFromFile(pwszLocalFilePath, ofReadOnly, false);
+        hr = pModule->InitPublicMetaDataFromFile(pwszLocalFilePath.get(), ofReadOnly, false);
         if (SUCCEEDED(hr))
         {
             // While we're successfully returning a metadata reader, remember that there's
@@ -2288,14 +2289,14 @@ HRESULT CordbProcess::GetObjectInternal(CORDB_ADDRESS addr, ICorDebugObjectValue
 
                 IfFailThrow(m_pDacPrimitives->GetBasicObjectInfo(addr, &isValidRef, &objData.objSize, &objData.objOffsetToVars, &objData.objTypeData));
                 objData.objRefBad = !isValidRef;
-                NewHolder<CordbObjectValue> pNewObjectValue(new CordbObjectValue(cdbAppDomain, pType, TargetBuffer(addr, objData.objSize), &objData));
+                std::unique_ptr<CordbObjectValue> pNewObjectValue = std::make_unique<CordbObjectValue>(cdbAppDomain, pType, TargetBuffer(addr, objData.objSize), &objData);
                 hr = pNewObjectValue->Init();
 
                 if (SUCCEEDED(hr))
                 {
                     hr = pNewObjectValue->QueryInterface(__uuidof(ICorDebugObjectValue), (void**)pObject);
                     if (SUCCEEDED(hr))
-                        pNewObjectValue.Detach();
+                        pNewObjectValue.release();
                 }
             }
         }
@@ -4519,7 +4520,7 @@ void CordbProcess::DispatchRCEvent()
             // Snag the first event off the queue.
             // Holder will call Delete, which will invoke virtual Dtor that will release ICD objects.
             // Since these are external refs, we want to do it while "outside" the RS.
-            NewHolder<ManagedEvent> pEvent(pShim->DequeueManagedEvent());
+            std::unique_ptr<ManagedEvent> pEvent(pShim->DequeueManagedEvent());
 
             // Normally pEvent shouldn't be NULL, since this method is called when the queue is not empty.
             // But due to a race between CordbProcess::Terminate(), CordbWin32EventThread::ExitProcess() and this method
@@ -5046,21 +5047,21 @@ void CordbProcess::RawDispatchEvent(
                 IfFailThrow(E_UNEXPECTED);
             }
 
-            WStringHolder wszCategory(new WCHAR[cchCategory + 1]);
+            std::unique_ptr<WCHAR[]> wszCategory = std::make_unique<WCHAR[]>(cchCategory + 1);
             ULONG32 cbRead;
             ULONG32 cbExpected = cchCategory * sizeof(WCHAR);
             IfFailThrow(m_pDACDataTarget->ReadVirtual(
                 pEvent->FirstLogMessage.szCategory,
-                reinterpret_cast<BYTE *>((WCHAR *)wszCategory),
+                reinterpret_cast<BYTE *>(wszCategory.get()),
                 cbExpected,
                 &cbRead));
             wszCategory[cchCategory] = W('\0');
 
-            WStringHolder wszContent(new WCHAR[cchContent + 1]);
+            std::unique_ptr<WCHAR[]> wszContent = std::make_unique<WCHAR[]>(cchContent + 1);
             cbExpected = cchContent * sizeof(WCHAR);
             IfFailThrow(m_pDACDataTarget->ReadVirtual(
                 pEvent->FirstLogMessage.szContent,
-                reinterpret_cast<BYTE *>((WCHAR *)wszContent),
+                reinterpret_cast<BYTE *>(wszContent.get()),
                 cbExpected,
                 &cbRead));
             wszContent[cchContent] = W('\0');
@@ -5071,8 +5072,8 @@ void CordbProcess::RawDispatchEvent(
                    pAppDomain,
                    pThread,
                    pEvent->FirstLogMessage.iLevel,
-                   wszCategory,
-                   wszContent);
+                   wszCategory.get(),
+                   wszContent.get());
             }
         }
         break;
@@ -11037,8 +11038,8 @@ HRESULT CordbProcess::Filter(
             // 2. Notifications may come on unmanaged threads if they're coming from MDAs or CLR internal events
             //    fired before the thread is created.
             //
-            NewArrayHolder<BYTE> pManagedEventBuffer(new BYTE[CorDBIPC_BUFFER_SIZE]);
-            DebuggerIPCEvent * pManagedEvent = reinterpret_cast<DebuggerIPCEvent *>(static_cast<BYTE*>(pManagedEventBuffer));
+            std::unique_ptr<BYTE[]> pManagedEventBuffer = std::make_unique<BYTE[]>(CorDBIPC_BUFFER_SIZE);
+            DebuggerIPCEvent * pManagedEvent = reinterpret_cast<DebuggerIPCEvent *>(pManagedEventBuffer.get());
 
             bool fOwner = CopyManagedEventFromTarget(pRecord, pManagedEvent);
             if (fOwner)

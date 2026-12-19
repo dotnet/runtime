@@ -599,7 +599,7 @@ void BulkTypeValue::Clear()
     cTypeParameters = 0;
 #ifdef FEATURE_NATIVEAOT
     ullSingleTypeParameter = 0;
-    rgTypeParameters.Release();
+    rgTypeParameters.reset();
 #else // FEATURE_NATIVEAOT
     sName.Clear();
     rgTypeParameters.Clear();

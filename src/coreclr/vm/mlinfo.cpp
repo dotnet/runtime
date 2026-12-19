@@ -472,7 +472,7 @@ CustomMarshalerInfo *EEMarshalingData::GetCustomMarshalerInfo(Assembly *pAssembl
     CONTRACTL_END;
 
     CustomMarshalerInfo *pCMInfo = NULL;
-    NewHolder<CustomMarshalerInfo> pNewCMInfo;
+    std::unique_ptr<CustomMarshalerInfo> pNewCMInfo;
 
     TypeHandle hndCustomMarshalerType;
 
@@ -504,7 +504,7 @@ CustomMarshalerInfo *EEMarshalingData::GetCustomMarshalerInfo(Assembly *pAssembl
         }
 
         // Create the custom marshaler info in the specified heap.
-        pNewCMInfo = new (m_pHeap) CustomMarshalerInfo(m_pAllocator, hndCustomMarshalerType, hndManagedType, strCookie, cCookieStrBytes);
+        pNewCMInfo.reset(new (m_pHeap) CustomMarshalerInfo(m_pAllocator, hndCustomMarshalerType, hndManagedType, strCookie, cCookieStrBytes));
     }
 
     {
@@ -517,12 +517,12 @@ CustomMarshalerInfo *EEMarshalingData::GetCustomMarshalerInfo(Assembly *pAssembl
         }
 
         // Add the custom marshaler helper to the hash table.
-        m_CMInfoHashTable.InsertValue(&Key, pNewCMInfo);
+        m_CMInfoHashTable.InsertValue(&Key, pNewCMInfo.get());
 
         // Release the lock and return the custom marshaler info.
     }
 
-    return pNewCMInfo.Detach();
+    return pNewCMInfo.release();
 }
 
 #ifdef FEATURE_COMINTEROP
@@ -2354,7 +2354,7 @@ void MarshalInfo::GenerateArgumentIL(PInvokeStubLinker* psl,
 
     CONSISTENCY_CHECK(amostat == HANDLEASNORMAL);
 
-    NewHolder<ILMarshaler> pMarshaler{ CreateILMarshaler(m_type, psl) };
+    std::unique_ptr<ILMarshaler> pMarshaler(CreateILMarshaler(m_type, psl));
     DWORD dwMarshalFlags = CalculateArgumentMarshalFlags(m_byref, m_in, m_out, fMngToNative);
 
     if (!pMarshaler->SupportsArgumentMarshal(dwMarshalFlags, &resID))
@@ -2446,7 +2446,7 @@ void MarshalInfo::GenerateReturnIL(PInvokeStubLinker* psl,
             return;
         }
 
-        NewHolder<ILMarshaler> pMarshaler{ CreateILMarshaler(m_type, psl) };
+        std::unique_ptr<ILMarshaler> pMarshaler(CreateILMarshaler(m_type, psl));
         DWORD dwMarshalFlags = CalculateReturnMarshalFlags(retval, fMngToNative);
 
         if (!pMarshaler->SupportsReturnMarshal(dwMarshalFlags, &resID))
@@ -2501,7 +2501,7 @@ void MarshalInfo::GenerateFieldIL(PInvokeStubLinker* psl,
     }
 
     UINT resID = IDS_EE_BADMARSHAL_RESTRICTION;
-    NewHolder<ILMarshaler> pMarshaler{ CreateILMarshaler(m_type, psl) };
+    std::unique_ptr<ILMarshaler> pMarshaler(CreateILMarshaler(m_type, psl));
 
     if (!pMarshaler->SupportsFieldMarshal(&resID))
     {
@@ -3079,28 +3079,28 @@ DispParamMarshaler *MarshalInfo::GenerateDispParamMarshaler()
 {
     STANDARD_VM_CONTRACT;
 
-    NewHolder<DispParamMarshaler> pDispParamMarshaler;
+    std::unique_ptr<DispParamMarshaler> pDispParamMarshaler;
 
     switch (m_type)
     {
         case MARSHAL_TYPE_OLECOLOR:
-            pDispParamMarshaler = new DispParamOleColorMarshaler();
+            pDispParamMarshaler = std::make_unique<DispParamOleColorMarshaler>();
             break;
 
         case MARSHAL_TYPE_CURRENCY:
-            pDispParamMarshaler = new DispParamCurrencyMarshaler();
+            pDispParamMarshaler = std::make_unique<DispParamCurrencyMarshaler>();
             break;
 
         case MARSHAL_TYPE_GENERIC_4:
             if (m_fErrorNativeType)
-                pDispParamMarshaler = new DispParamErrorMarshaler();
+                pDispParamMarshaler = std::make_unique<DispParamErrorMarshaler>();
             break;
 
         case MARSHAL_TYPE_INTERFACE:
         {
             ItfMarshalInfo itfInfo;
             GetItfMarshalInfo(TypeHandle(m_pMT), m_fDispItf, m_ms, &itfInfo);
-            pDispParamMarshaler = new DispParamInterfaceMarshaler(
+            pDispParamMarshaler = std::make_unique<DispParamInterfaceMarshaler>(
                 itfInfo.dwFlags & ItfMarshalInfo::ITF_MARSHAL_DISP_ITF,
                 itfInfo.thItf.GetMethodTable(),
                 itfInfo.thClass.GetMethodTable(),
@@ -3115,23 +3115,23 @@ DispParamMarshaler *MarshalInfo::GenerateDispParamMarshaler()
 #if defined(FEATURE_IJW)
         case MARSHAL_TYPE_BLITTABLEVALUECLASSWITHCOPYCTOR:
 #endif // defined(FEATURE_IJW)
-            pDispParamMarshaler = new DispParamRecordMarshaler(m_pMT);
+            pDispParamMarshaler = std::make_unique<DispParamRecordMarshaler>(m_pMT);
             break;
 
         case MARSHAL_TYPE_SAFEARRAY:
-            pDispParamMarshaler = new DispParamArrayMarshaler(m_arrayElementType, m_hndArrayElemType.GetMethodTable());
+            pDispParamMarshaler = std::make_unique<DispParamArrayMarshaler>(m_arrayElementType, m_hndArrayElemType.GetMethodTable());
             break;
 
         case MARSHAL_TYPE_DELEGATE:
-            pDispParamMarshaler = new DispParamDelegateMarshaler(m_pMT);
+            pDispParamMarshaler = std::make_unique<DispParamDelegateMarshaler>(m_pMT);
             break;
 
         case MARSHAL_TYPE_REFERENCECUSTOMMARSHALER:
-            pDispParamMarshaler = new DispParamCustomMarshaler(m_pCMInfo, m_CMVt);
+            pDispParamMarshaler = std::make_unique<DispParamCustomMarshaler>(m_pCMInfo, m_CMVt);
             break;
     }
 
-    return pDispParamMarshaler.Detach();
+    return pDispParamMarshaler.release();
 }
 
 DispatchWrapperType MarshalInfo::GetDispWrapperType()

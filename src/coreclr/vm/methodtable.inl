@@ -864,7 +864,8 @@ inline ClassFactoryBase *MethodTable::GetComClassFactory()
 }
 
 //==========================================================================================
-inline BOOL MethodTable::SetComClassFactory(ClassFactoryBase *pFactory)
+template <typename T, std::enable_if_t<std::is_base_of_v<ClassFactoryBase, T>, int>>
+inline ClassFactoryBase* MethodTable::SetComClassFactory(std::unique_ptr<T> pFactory)
 {
     CONTRACTL
     {
@@ -874,7 +875,7 @@ inline BOOL MethodTable::SetComClassFactory(ClassFactoryBase *pFactory)
     }
     CONTRACTL_END;
 
-    return GetClass()->SetComClassFactory(pFactory);
+    return GetClass()->SetComClassFactory(std::move(pFactory));
 }
 #endif // FEATURE_COMINTEROP_UNMANAGED_ACTIVATION
 #endif // FEATURE_COMINTEROP

@@ -4011,10 +4011,10 @@ void ReflectionModule::CaptureModuleMetaDataToMemory()
     IfFailThrow(hr);
 
     // Operate on local data, and then persist it into the module once we know it's valid.
-    NewArrayHolder<uint8_t> pBuffer{ new uint8_t[numBytes + sizeof(DynamicMetadata)] };
+    std::unique_ptr<uint8_t[]> pBuffer = std::make_unique<uint8_t[]>(numBytes + sizeof(DynamicMetadata));
     _ASSERTE(pBuffer != NULL); // allocation would throw first
 
-    DynamicMetadata *pDynamicMetadata = (DynamicMetadata*)(uint8_t*)pBuffer;
+    DynamicMetadata *pDynamicMetadata = (DynamicMetadata*)pBuffer.get();
 
     // ReflectionModule is still in a consistent state, and now we're just operating on local data to
     // assemble the new metadata buffer. If this fails, then worst case is that metadata does not include
@@ -4033,7 +4033,7 @@ void ReflectionModule::CaptureModuleMetaDataToMemory()
 
         delete[] (uint8_t*)m_pDynamicMetadata;
 
-        m_pDynamicMetadata = (TADDR)pBuffer.Detach();
+        m_pDynamicMetadata = (TADDR)pBuffer.release();
         m_dwMetadataGeneration++;
     }
 

@@ -711,14 +711,13 @@ void SimpleComCallWrapper::InitDispatchExInfo()
         return;
 
     // Create the DispatchExInfo object.
-    NewHolder<DispatchExInfo> pDispExInfo{ new DispatchExInfo(this, m_pMT) };
+    std::unique_ptr<DispatchExInfo> pDispExInfo = std::make_unique<DispatchExInfo>(this, m_pMT);
 
     // Synchronize the DispatchExInfo with the actual object.
     pDispExInfo->SynchWithManagedView();
 
     // Swap the lock into the class member in a thread safe manner.
-    if (NULL == InterlockedCompareExchangeT(&pAuxData->m_pDispatchExInfo, static_cast<DispatchExInfo*>(pDispExInfo), NULL))
-        pDispExInfo.Detach();
+    LockFreeMoveToCache(&pAuxData->m_pDispatchExInfo, pDispExInfo);
 
     // Set the vtable entry to ensure that the next QI call will return immediately.
     m_rgpVtable[enum_IDispatchEx] = g_rgStdVtables[enum_IDispatchEx];
@@ -1233,13 +1232,13 @@ void SimpleComCallWrapper::EnumConnectionPoints(IEnumConnectionPoints **ppEnumCP
 
     // Create a new connection point enum.
     ComCallWrapper *pWrap = GetMainWrapper();
-    NewHolder<ConnectionPointEnum> pCPEnum{ new ConnectionPointEnum(pWrap, m_pCPList) };
+    std::unique_ptr<ConnectionPointEnum> pCPEnum = std::make_unique<ConnectionPointEnum>(pWrap, m_pCPList);
 
     // Retrieve the IEnumConnectionPoints interface. This cannot fail.
-    HRESULT hr = SafeQueryInterface((IUnknown*)pCPEnum, IID_IEnumConnectionPoints, (IUnknown**)ppEnumCP);
+    HRESULT hr = SafeQueryInterface((IUnknown*)pCPEnum.get(), IID_IEnumConnectionPoints, (IUnknown**)ppEnumCP);
     _ASSERTE(hr == S_OK);
 
-    pCPEnum.Detach();
+    pCPEnum.release();
 }
 
 //--------------------------------------------------------------------------
@@ -1884,11 +1883,11 @@ ComCallWrapper* ComCallWrapper::CreateWrapper(OBJECTREF* ppObj)
                     ComCallWrapper* pNewCCW = CopyFromTemplate(pTemplate, pWrapperCache, oh);
                     newCCW = {pNewCCW, pWrapperCache};
 
-                    NewHolder<SimpleComCallWrapper> pSimpleWrap{ new SimpleComCallWrapper() };
+                    std::unique_ptr<SimpleComCallWrapper> pSimpleWrap = std::make_unique<SimpleComCallWrapper>();
 
                     pSimpleWrap->InitNew(pServer, pWrapperCache, pNewCCW, pSyncBlock, pTemplate);
 
-                    InitSimpleWrapper(pNewCCW, pSimpleWrap);
+                    InitSimpleWrapper(pNewCCW, pSimpleWrap.get());
 
                     if (pRootWrapper == NULL)
                     {
@@ -1911,7 +1910,7 @@ ComCallWrapper* ComCallWrapper::CreateWrapper(OBJECTREF* ppObj)
 
                     ownedHandle.Detach();
                     newCCW.Detach();
-                    pSimpleWrap.Detach();
+                    pSimpleWrap.release();
 
                     pStartWrapper = pNewCCW;
                 }
@@ -2621,19 +2620,19 @@ ComCallWrapperCache *ComCallWrapperCache::Create(LoaderAllocator *pLoaderAllocat
     }
     CONTRACTL_END;
 
-    NewHolder<ComCallWrapperCache> pWrapperCache{ new ComCallWrapperCache() };
+    std::unique_ptr<ComCallWrapperCache> pWrapperCache = std::make_unique<ComCallWrapperCache>();
 
     LOG((LF_INTEROP, LL_INFO100, "ComCallWrapperCache::Create %8.8x in loader allocator [%d] %8.8x\n",
-        (ComCallWrapperCache *)pWrapperCache, pLoaderAllocator ? pLoaderAllocator->GetCreationNumber() : 0, pLoaderAllocator));
+        pWrapperCache.get(), pLoaderAllocator ? pLoaderAllocator->GetCreationNumber() : 0, pLoaderAllocator));
 
-    NewHolder<CCacheLineAllocator> line{ new CCacheLineAllocator };
+    std::unique_ptr<CCacheLineAllocator> line = std::make_unique<CCacheLineAllocator>();
 
     pWrapperCache->m_pLoaderAllocator = pLoaderAllocator;
-    pWrapperCache->m_pCacheLineAllocator = line.Detach();
+    pWrapperCache->m_pCacheLineAllocator = line.release();
 
     pWrapperCache->AddRef();
 
-    return pWrapperCache.Detach();
+    return pWrapperCache.release();
 }
 
 //-------------------------------------------------------------------
@@ -2787,8 +2786,8 @@ void ComMethodTable::LayOutClassMethodTable()
     if (cbTempVtable.IsOverflow())
         ThrowHR(COR_E_OVERFLOW);
 
-    NewArrayHolder<BYTE> pTempVtable{ new BYTE[cbTempVtable.Value()] };
-    pDispVtable = reinterpret_cast<IDispatchVtable*>(static_cast<BYTE*>(pTempVtable));
+    std::unique_ptr<BYTE[]> pTempVtable = std::make_unique<BYTE[]>(cbTempVtable.Value());
+    pDispVtable = reinterpret_cast<IDispatchVtable*>(pTempVtable.get());
 
     //
     // Set up the IUnknown and IDispatch methods.
@@ -3074,9 +3073,9 @@ BOOL ComMethodTable::LayOutInterfaceMethodTable(MethodTable* pClsMT)
     if (cbTempVtable.IsOverflow())
         ThrowHR(COR_E_OVERFLOW);
 
-    NewArrayHolder<BYTE> pTempVtable{ new BYTE[cbTempVtable.Value()] };
+    std::unique_ptr<BYTE[]> pTempVtable = std::make_unique<BYTE[]>(cbTempVtable.Value());
 
-    pUnkVtable = reinterpret_cast<IUnkVtable*>(static_cast<BYTE*>(pTempVtable));
+    pUnkVtable = reinterpret_cast<IUnkVtable*>(pTempVtable.get());
     pComVtable = ((SLOT*)pUnkVtable) + cbExtraSlots;
 
     // Set all vtable slots to -1 for sparse vtables. That way we catch attempts
@@ -3339,15 +3338,13 @@ DispatchInfo *ComMethodTable::GetDispatchInfo()
     if (!m_pDispatchInfo)
     {
         // Create the DispatchInfo object.
-        NewHolder<DispatchInfo> pDispInfo{ new DispatchInfo(m_pMT) };
+        std::unique_ptr<DispatchInfo> pDispInfo = std::make_unique<DispatchInfo>(m_pMT);
 
         // Synchronize the DispatchInfo with the actual object.
         pDispInfo->SynchWithManagedView();
 
         // Swap the lock into the class member in a thread safe manner.
-        if (NULL == InterlockedCompareExchangeT(&m_pDispatchInfo, static_cast<DispatchInfo*>(pDispInfo), NULL))
-            pDispInfo.Detach();
-
+        LockFreeMoveToCache(&m_pDispatchInfo, pDispInfo);
     }
 
     return m_pDispatchInfo;

@@ -71,14 +71,14 @@ bool MethodDesc::TryGenerateAsyncThunk(DynamicResolver** resolver, COR_ILMETHOD_
         EmitReturnDroppingThunk(pThunkTarget, msig, &sl);
     }
 
-    NewHolder<ILStubResolver> ilResolver{ new ILStubResolver() };
+    std::unique_ptr<ILStubResolver> ilResolver = std::make_unique<ILStubResolver>();
     // Initialize the resolver target details.
     ilResolver->SetStubMethodDesc(this);
     ilResolver->SetStubTargetMethodDesc(pThunkTarget);
 
     // Generate all IL associated data for JIT
     *methodILDecoder = ilResolver->FinalizeILStub(&sl);
-    *resolver = ilResolver.Detach();
+    *resolver = ilResolver.release();
     return true;
 }
 

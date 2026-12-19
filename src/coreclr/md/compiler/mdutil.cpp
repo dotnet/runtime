@@ -50,18 +50,10 @@ LOADEDMODULES::InitializeStatics()
 
         // Initialize the global instance
         {
-            NewHolder<LOADEDMODULES> pLoadedModules(new (nothrow) LOADEDMODULES());
+            std::unique_ptr<LOADEDMODULES> pLoadedModules(new (nothrow) LOADEDMODULES());
             IfNullGo(pLoadedModules);
 
-            {
-                CMDReadWriteLock lockHolder(m_pReadWriteLock COMMA_INDEBUG(NULL));
-                IfFailGo(lockHolder.LockWrite());
-
-                if (VolatileLoad(&s_pLoadedModules) == NULL)
-                {
-                    VolatileStore(&s_pLoadedModules, pLoadedModules.Detach());
-                }
-            }
+            LockFreeMoveToCache(&s_pLoadedModules, pLoadedModules);
         }
     }
 

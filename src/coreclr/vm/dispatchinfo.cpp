@@ -234,7 +234,7 @@ HRESULT DispatchMemberInfo::GetIDsOfParameters(_In_reads_(NumNames) WCHAR **astr
         {
             int NumParams = ParamArray->GetNumComponents();
             int cParams = 0;
-            NewArrayHolder<WStringHolder> astrParamNames(new WStringHolder[NumParams]);
+            std::unique_ptr<std::unique_ptr<WCHAR[]>[]> astrParamNames = std::make_unique<std::unique_ptr<WCHAR[]>[]>(NumParams);
 
             // Go through and retrieve the names of all the components.
             for (cParams = 0; cParams < NumParams; cParams++)
@@ -249,8 +249,8 @@ HRESULT DispatchMemberInfo::GetIDsOfParameters(_In_reads_(NumNames) WCHAR **astr
 
                     if (gc.MemberNameObj != NULL)
                     {
-                        astrParamNames[cParams] = new WCHAR[gc.MemberNameObj->GetStringLength() + 1];
-                        wcscpy_s(astrParamNames[cParams], gc.MemberNameObj->GetStringLength() + 1, gc.MemberNameObj->GetBuffer());
+                        astrParamNames[cParams] = std::make_unique<WCHAR[]>(gc.MemberNameObj->GetStringLength() + 1);
+                        wcscpy_s(astrParamNames[cParams].get(), gc.MemberNameObj->GetStringLength() + 1, gc.MemberNameObj->GetBuffer());
                     }
                 }
                 GCPROTECT_END();
@@ -261,7 +261,7 @@ HRESULT DispatchMemberInfo::GetIDsOfParameters(_In_reads_(NumNames) WCHAR **astr
             {
                 for (cParams = 0; cParams < NumParams; cParams++)
                 {
-                    if (astrParamNames[cParams] && (StrCompFunc(astrNames[cNames], astrParamNames[cParams]) == 0))
+                    if (astrParamNames[cParams] && (StrCompFunc(astrNames[cNames], astrParamNames[cParams].get()) == 0))
                     {
                         aDispIds[cNames] = cParams;
                         NumNamesMapped++;
@@ -478,7 +478,7 @@ LPWSTR DispatchMemberInfo::GetMemberName(OBJECTREF MemberInfoObj, ComMTMemberInf
     }
     CONTRACTL_END;
 
-    WStringHolder strMemberName;
+    std::unique_ptr<WCHAR[]> strMemberName;
     ComMTMethodProps *pMemberProps = NULL;
 
     struct { OBJECTREF MemberInfoObj; STRINGREF strObj; } gc;
@@ -494,9 +494,9 @@ LPWSTR DispatchMemberInfo::GetMemberName(OBJECTREF MemberInfoObj, ComMTMemberInf
         if (pMemberProps)
         {
             int MemberNameLen = (INT)u16_strlen(pMemberProps->pName);
-            strMemberName = new WCHAR[MemberNameLen + 1];
+            strMemberName = std::make_unique<WCHAR[]>(MemberNameLen + 1);
 
-            memcpy(strMemberName, pMemberProps->pName, (MemberNameLen + 1) * sizeof(WCHAR));
+            memcpy(strMemberName.get(), pMemberProps->pName, (MemberNameLen + 1) * sizeof(WCHAR));
         }
         else
         {
@@ -505,14 +505,14 @@ LPWSTR DispatchMemberInfo::GetMemberName(OBJECTREF MemberInfoObj, ComMTMemberInf
             _ASSERTE(gc.strObj != NULL);
 
             int MemberNameLen = gc.strObj->GetStringLength();
-            strMemberName = new WCHAR[gc.strObj->GetStringLength() + 1];
-            memcpy(strMemberName, gc.strObj->GetBuffer(), MemberNameLen * sizeof(WCHAR));
+            strMemberName = std::make_unique<WCHAR[]>(gc.strObj->GetStringLength() + 1);
+            memcpy(strMemberName.get(), gc.strObj->GetBuffer(), MemberNameLen * sizeof(WCHAR));
             strMemberName[MemberNameLen] = 0;
         }
     }
     GCPROTECT_END();
 
-    return strMemberName.Detach();
+    return strMemberName.release();
 }
 
 void DispatchMemberInfo::DetermineMemberType()
@@ -2266,10 +2266,10 @@ BOOL DispatchInfo::SynchWithManagedView()
     CONTRACTL_END;
 
     HRESULT hr = S_OK;
-    WStringHolder strMemberName;
-    NewHolder<ComMTMemberInfoMap> pMemberMap;
+    std::unique_ptr<WCHAR[]> strMemberName;
+    std::unique_ptr<ComMTMemberInfoMap> pMemberMap;
 
-    NewHolder<DispatchMemberInfo> pMemberToAdd;
+    std::unique_ptr<DispatchMemberInfo> pMemberToAdd;
     BOOL bMembersAdded = FALSE;
 
     Thread* pThread = SetupThreadNoThrow();
@@ -2291,7 +2291,7 @@ BOOL DispatchInfo::SynchWithManagedView()
             ppNextMember = (*ppNextMember)->GetNextPtr();
 
         // Retrieve the member info map.
-        pMemberMap = GetMemberInfoMap();
+        pMemberMap.reset(GetMemberInfoMap());
 
         // Make sure we switch to cooperative mode before we start.
         GCX_COOP();
@@ -2361,7 +2361,7 @@ BOOL DispatchInfo::SynchWithManagedView()
                         // Attempt to retrieve the properties of the member.
                         //
 
-                        ComMTMethodProps *pMemberProps = DispatchMemberInfo::GetMemberProps(CurrMemberInfoObj, pMemberMap);
+                        ComMTMethodProps *pMemberProps = DispatchMemberInfo::GetMemberProps(CurrMemberInfoObj, pMemberMap.get());
 
                         //
                         // Determine if we are to add this member or not.
@@ -2377,7 +2377,7 @@ BOOL DispatchInfo::SynchWithManagedView()
                             //
                             // Retrieve the DISPID of the member.
                             //
-                            MemberID = DispatchMemberInfo::GetMemberDispId(CurrMemberInfoObj, pMemberMap);
+                            MemberID = DispatchMemberInfo::GetMemberDispId(CurrMemberInfoObj, pMemberMap.get());
 
                             //
                             // If the member does not have an explicit DISPID or if the specified DISPID
@@ -2391,24 +2391,24 @@ BOOL DispatchInfo::SynchWithManagedView()
                             // Retrieve the name of the member.
                             //
 
-                            strMemberName = DispatchMemberInfo::GetMemberName(CurrMemberInfoObj, pMemberMap);
+                            strMemberName.reset(DispatchMemberInfo::GetMemberName(CurrMemberInfoObj, pMemberMap.get()));
 
                             //
                             // Create a DispatchInfoMemberInfo that will represent the member.
                             //
 
-                            SString sName(strMemberName);
-                            pMemberToAdd = CreateDispatchMemberInfoInstance(MemberID, sName, CurrMemberInfoObj);
+                            SString sName(strMemberName.get());
+                            pMemberToAdd.reset(CreateDispatchMemberInfoInstance(MemberID, sName, CurrMemberInfoObj));
 
                             // Add the member to the map. Note, the hash is unsynchronized, but we already have our lock
                             // so we're okay.
-                            m_DispIDToMemberInfoMap.InsertValue(DispID2HashKey(MemberID), pMemberToAdd);
+                            m_DispIDToMemberInfoMap.InsertValue(DispID2HashKey(MemberID), pMemberToAdd.get());
 
                             //
                             // Add the member to the end of the list.
                             //
 
-                            *ppNextMember = pMemberToAdd.Detach();
+                            *ppNextMember = pMemberToAdd.release();
 
                             // Update ppNextMember to be ready for the next new member.
                             ppNextMember = (*ppNextMember)->GetNextPtr();
@@ -2588,12 +2588,12 @@ ComMTMemberInfoMap *DispatchInfo::GetMemberInfoMap()
     STANDARD_VM_CONTRACT;
 
     // Create the member info map.
-    NewHolder<ComMTMemberInfoMap> pMemberInfoMap(new ComMTMemberInfoMap(m_pMT));
+    std::unique_ptr<ComMTMemberInfoMap> pMemberInfoMap = std::make_unique<ComMTMemberInfoMap>(m_pMT);
 
     // Initialize it.
     pMemberInfoMap->Init(sizeof(void*));
 
-    return pMemberInfoMap.Detach();
+    return pMemberInfoMap.release();
 }
 
 // Helper function to fill in an EXCEPINFO for an InvocationException.

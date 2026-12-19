@@ -5145,7 +5145,7 @@ HRESULT ProfToEEInterfaceImpl::GetClassFromTokenAndTypeArgs(ModuleID moduleID,
     // This array needs to be accessible at least until the call to
     // ClassLoader::LoadGenericInstantiationThrowing
     TypeHandle* genericParameters = new (nothrow) TypeHandle[cTypeArgs];
-    NewArrayHolder< TypeHandle > holder(genericParameters);
+    std::unique_ptr<TypeHandle[]> holder(genericParameters);
 
     if (NULL == genericParameters)
     {
@@ -5394,7 +5394,7 @@ HRESULT ProfToEEInterfaceImpl::GetFunctionFromTokenAndTypeArgs(ModuleID moduleID
     // This array needs to be accessible at least until the call to
     // MethodDesc::FindOrCreateAssociatedMethodDesc
     TypeHandle* genericParameters = new (nothrow) TypeHandle[cTypeArgs];
-    NewArrayHolder< TypeHandle > holder(genericParameters);
+    std::unique_ptr<TypeHandle[]> holder(genericParameters);
 
     if (NULL == genericParameters)
     {
@@ -7518,13 +7518,13 @@ HRESULT ProfToEEInterfaceImpl::EnumerateNonGCObjects(ICorProfilerObjectEnum** pp
 
     *ppEnum = NULL;
 
-    NewHolder<ProfilerObjectEnum> pEnum(new (nothrow) ProfilerObjectEnum());
+    std::unique_ptr<ProfilerObjectEnum> pEnum(new (nothrow) ProfilerObjectEnum());
     if (pEnum == NULL || !pEnum->Init())
     {
         return E_OUTOFMEMORY;
     }
 
-    *ppEnum = (ICorProfilerObjectEnum*)pEnum.Detach();
+    *ppEnum = (ICorProfilerObjectEnum*)pEnum.release();
 
     return hr;
 }
@@ -9446,7 +9446,7 @@ HRESULT ProfToEEInterfaceImpl::EnumJITedFunctions(ICorProfilerFunctionEnum ** pp
 
     *ppEnum = NULL;
 
-    NewHolder<ProfilerFunctionEnum> pJitEnum(new (nothrow) ProfilerFunctionEnum());
+    std::unique_ptr<ProfilerFunctionEnum> pJitEnum(new (nothrow) ProfilerFunctionEnum());
     if (pJitEnum == NULL)
     {
         return E_OUTOFMEMORY;
@@ -9458,7 +9458,7 @@ HRESULT ProfToEEInterfaceImpl::EnumJITedFunctions(ICorProfilerFunctionEnum ** pp
     }
 
     // Ownership transferred to [out] param.  Caller must Release() when done with this.
-    *ppEnum = (ICorProfilerFunctionEnum *)pJitEnum.Detach();
+    *ppEnum = (ICorProfilerFunctionEnum *)pJitEnum.release();
 
     return S_OK;
 }
@@ -9501,7 +9501,7 @@ HRESULT ProfToEEInterfaceImpl::EnumJITedFunctions2(ICorProfilerFunctionEnum ** p
 
     *ppEnum = NULL;
 
-    NewHolder<ProfilerFunctionEnum> pJitEnum(new (nothrow) ProfilerFunctionEnum());
+    std::unique_ptr<ProfilerFunctionEnum> pJitEnum(new (nothrow) ProfilerFunctionEnum());
     if (pJitEnum == NULL)
     {
         return E_OUTOFMEMORY;
@@ -9514,7 +9514,7 @@ HRESULT ProfToEEInterfaceImpl::EnumJITedFunctions2(ICorProfilerFunctionEnum ** p
     }
 
     // Ownership transferred to [out] param.  Caller must Release() when done with this.
-    *ppEnum = (ICorProfilerFunctionEnum *)pJitEnum.Detach();
+    *ppEnum = (ICorProfilerFunctionEnum *)pJitEnum.release();
 
     return S_OK;
 }
@@ -9567,7 +9567,7 @@ HRESULT ProfToEEInterfaceImpl::EnumModules(ICorProfilerModuleEnum ** ppEnum)
         return CORPROF_E_UNSUPPORTED_CALL_SEQUENCE;
     }
 
-    NewHolder<ProfilerModuleEnum> pModuleEnum(new (nothrow) ProfilerModuleEnum);
+    std::unique_ptr<ProfilerModuleEnum> pModuleEnum(new (nothrow) ProfilerModuleEnum);
     if (pModuleEnum == NULL)
     {
         return E_OUTOFMEMORY;
@@ -9580,7 +9580,7 @@ HRESULT ProfToEEInterfaceImpl::EnumModules(ICorProfilerModuleEnum ** ppEnum)
     }
 
     // Ownership transferred to [out] param.  Caller must Release() when done with this.
-    *ppEnum = (ICorProfilerModuleEnum *) pModuleEnum.Detach();
+    *ppEnum = (ICorProfilerModuleEnum *) pModuleEnum.release();
 
     return S_OK;
 }
@@ -9785,12 +9785,12 @@ HRESULT ProfilingGetFunctionEnter3Info(FunctionID functionId,                   
     MethodDesc * pMethodDesc = FunctionIdToMethodDesc(functionId);
     MetaSig metaSig(pMethodDesc);
 
-    NewHolder<ProfileArgIterator> pProfileArgIterator;
+    std::unique_ptr<ProfileArgIterator> pProfileArgIterator;
 
     {
         // Can handle E_OUTOFMEMORY from ProfileArgIterator.
 
-        pProfileArgIterator = new (nothrow) ProfileArgIterator(&metaSig, pELTInfo->platformSpecificHandle);
+        pProfileArgIterator.reset(new (nothrow) ProfileArgIterator(&metaSig, pELTInfo->platformSpecificHandle));
 
         if (pProfileArgIterator == NULL)
         {
@@ -9983,12 +9983,12 @@ HRESULT ProfilingGetFunctionLeave3Info(FunctionID functionId,                   
     MethodDesc * pMethodDesc = FunctionIdToMethodDesc(functionId);
     MetaSig metaSig(pMethodDesc);
 
-    NewHolder<ProfileArgIterator> pProfileArgIterator;
+    std::unique_ptr<ProfileArgIterator> pProfileArgIterator;
 
     {
         // Can handle E_OUTOFMEMORY from ProfileArgIterator.
 
-        pProfileArgIterator = new (nothrow) ProfileArgIterator(&metaSig, pELTInfo->platformSpecificHandle);
+        pProfileArgIterator.reset(new (nothrow) ProfileArgIterator(&metaSig, pELTInfo->platformSpecificHandle));
 
         if (pProfileArgIterator == NULL)
         {
@@ -10144,12 +10144,12 @@ HRESULT ProfilingGetFunctionTailcall3Info(FunctionID functionId,                
     MethodDesc * pMethodDesc = FunctionIdToMethodDesc(functionId);
     MetaSig metaSig(pMethodDesc);
 
-    NewHolder<ProfileArgIterator> pProfileArgIterator;
+    std::unique_ptr<ProfileArgIterator> pProfileArgIterator;
 
     {
         // Can handle E_OUTOFMEMORY from ProfileArgIterator.
 
-        pProfileArgIterator = new (nothrow) ProfileArgIterator(&metaSig, pELTInfo->platformSpecificHandle);
+        pProfileArgIterator.reset(new (nothrow) ProfileArgIterator(&metaSig, pELTInfo->platformSpecificHandle));
 
         if (pProfileArgIterator == NULL)
         {
@@ -10264,7 +10264,7 @@ HRESULT ProfToEEInterfaceImpl::EnumThreads(
 
     *ppEnum = NULL;
 
-    NewHolder<ProfilerThreadEnum> pThreadEnum(new (nothrow) ProfilerThreadEnum);
+    std::unique_ptr<ProfilerThreadEnum> pThreadEnum(new (nothrow) ProfilerThreadEnum);
     if (pThreadEnum == NULL)
     {
         return E_OUTOFMEMORY;
@@ -10277,7 +10277,7 @@ HRESULT ProfToEEInterfaceImpl::EnumThreads(
     }
 
     // Ownership transferred to [out] param.  Caller must Release() when done with this.
-    *ppEnum = (ICorProfilerThreadEnum *) pThreadEnum.Detach();
+    *ppEnum = (ICorProfilerThreadEnum *) pThreadEnum.release();
 
     return S_OK;
 }
@@ -10381,7 +10381,7 @@ HRESULT ProfToEEInterfaceImpl::EnumNgenModuleMethodsInliningThisMethod(
     CDynArray<COR_PRF_METHOD> results;
     const COUNT_T staticBufferSize = 10;
     MethodInModule staticBuffer[staticBufferSize];
-    NewArrayHolder<MethodInModule> dynamicBuffer;
+    std::unique_ptr<MethodInModule[]> dynamicBuffer;
     MethodInModule *methodsBuffer = staticBuffer;
     EX_TRY
     {
@@ -10392,8 +10392,9 @@ HRESULT ProfToEEInterfaceImpl::EnumNgenModuleMethodsInliningThisMethod(
         if (methodsAvailable > staticBufferSize)
         {
             DWORD dynamicBufferSize = methodsAvailable;
-            dynamicBuffer = methodsBuffer = new MethodInModule[dynamicBufferSize];
-            methodsAvailable = inlinersModule->GetReadyToRunInliners(inlineeOwnerModule, inlineeMethodId, dynamicBufferSize, dynamicBuffer, incompleteData);
+            dynamicBuffer = std::make_unique<MethodInModule[]>(dynamicBufferSize);
+            methodsBuffer = dynamicBuffer.get();
+            methodsAvailable = inlinersModule->GetReadyToRunInliners(inlineeOwnerModule, inlineeMethodId, dynamicBufferSize, dynamicBuffer.get(), incompleteData);
             if (methodsAvailable > dynamicBufferSize)
             {
                 _ASSERTE(!"Ngen image inlining info changed, this shouldn't be possible.");
@@ -10788,12 +10789,12 @@ FCIMPL2(void, ProfileEnter, UINT_PTR clientData, void * platformSpecificHandle)
             MethodDesc * pMethodDesc = FunctionIdToMethodDesc(functionId);
             MetaSig metaSig(pMethodDesc);
 
-            NewHolder<ProfileArgIterator> pProfileArgIterator;
+            std::unique_ptr<ProfileArgIterator> pProfileArgIterator;
 
             {
                 // Can handle E_OUTOFMEMORY from ProfileArgIterator.
 
-                pProfileArgIterator = new (nothrow) ProfileArgIterator(&metaSig, platformSpecificHandle);
+                pProfileArgIterator.reset(new (nothrow) ProfileArgIterator(&metaSig, platformSpecificHandle));
 
                 if (pProfileArgIterator == NULL)
                 {

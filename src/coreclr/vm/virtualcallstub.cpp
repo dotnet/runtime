@@ -458,11 +458,11 @@ void VirtualCallStubManager::Init(LoaderAllocator *pLoaderAllocator)
     // Now allocate all BucketTables
     //
 
-    NewHolder<BucketTable> resolvers_holder(new BucketTable(CALL_STUB_MIN_BUCKETS));
-    NewHolder<BucketTable> dispatchers_holder(new BucketTable(CALL_STUB_MIN_BUCKETS*2));
-    NewHolder<BucketTable> lookups_holder(new BucketTable(CALL_STUB_MIN_BUCKETS));
-    NewHolder<BucketTable> vtableCallers_holder(new BucketTable(CALL_STUB_MIN_BUCKETS));
-    NewHolder<BucketTable> cache_entries_holder(new BucketTable(CALL_STUB_MIN_BUCKETS));
+    std::unique_ptr<BucketTable> resolvers_holder = std::make_unique<BucketTable>(CALL_STUB_MIN_BUCKETS);
+    std::unique_ptr<BucketTable> dispatchers_holder = std::make_unique<BucketTable>(CALL_STUB_MIN_BUCKETS*2);
+    std::unique_ptr<BucketTable> lookups_holder = std::make_unique<BucketTable>(CALL_STUB_MIN_BUCKETS);
+    std::unique_ptr<BucketTable> vtableCallers_holder = std::make_unique<BucketTable>(CALL_STUB_MIN_BUCKETS);
+    std::unique_ptr<BucketTable> cache_entries_holder = std::make_unique<BucketTable>(CALL_STUB_MIN_BUCKETS);
 #endif // FEATURE_VIRTUAL_STUB_DISPATCH
 
     //
@@ -603,62 +603,62 @@ void VirtualCallStubManager::Init(LoaderAllocator *pLoaderAllocator)
         pIndCellRangeList = &indcell_rangeList;
     }
 #endif
-    NewHolder<LoaderHeap> indcell_heap_holder(
-                               new LoaderHeap(indcell_heap_reserve_size, indcell_heap_commit_size,
-                                              initReservedMem, indcell_heap_reserve_size,
-                                              pIndCellRangeList, LoaderHeapImplementationKind::Data));
+    std::unique_ptr<LoaderHeap> indcell_heap_holder = std::make_unique<LoaderHeap>(
+                               indcell_heap_reserve_size, indcell_heap_commit_size,
+                               initReservedMem, indcell_heap_reserve_size,
+                               pIndCellRangeList, LoaderHeapImplementationKind::Data);
 
     initReservedMem += indcell_heap_reserve_size;
 
 #ifdef FEATURE_VIRTUAL_STUB_DISPATCH
     // Hot  memory, Writable, No-Execute, infrequent writes
-    NewHolder<LoaderHeap> cache_entry_heap_holder(
-                               new LoaderHeap(cache_entry_heap_reserve_size, cache_entry_heap_commit_size,
-                                              initReservedMem, cache_entry_heap_reserve_size,
-                                              &cache_entry_rangeList, LoaderHeapImplementationKind::Data));
+    std::unique_ptr<LoaderHeap> cache_entry_heap_holder = std::make_unique<LoaderHeap>(
+                               cache_entry_heap_reserve_size, cache_entry_heap_commit_size,
+                               initReservedMem, cache_entry_heap_reserve_size,
+                               &cache_entry_rangeList, LoaderHeapImplementationKind::Data);
 
     initReservedMem += cache_entry_heap_reserve_size;
 
     // Warm memory, Writable, Execute, write exactly once
-    NewHolder<CodeFragmentHeap> lookup_heap_holder(
-                               new CodeFragmentHeap(pLoaderAllocator, STUB_CODE_BLOCK_VSD_LOOKUP_STUB));
+    std::unique_ptr<CodeFragmentHeap> lookup_heap_holder = std::make_unique<CodeFragmentHeap>(
+                               pLoaderAllocator, STUB_CODE_BLOCK_VSD_LOOKUP_STUB);
 
     // Hot  memory, Writable, Execute, write exactly once
-    NewHolder<CodeFragmentHeap> dispatch_heap_holder(
-                               new CodeFragmentHeap(pLoaderAllocator, STUB_CODE_BLOCK_VSD_DISPATCH_STUB));
+    std::unique_ptr<CodeFragmentHeap> dispatch_heap_holder = std::make_unique<CodeFragmentHeap>(
+                               pLoaderAllocator, STUB_CODE_BLOCK_VSD_DISPATCH_STUB);
 
     // Hot  memory, Writable, Execute, write exactly once
-    NewHolder<CodeFragmentHeap> resolve_heap_holder(
-                               new CodeFragmentHeap(pLoaderAllocator, STUB_CODE_BLOCK_VSD_RESOLVE_STUB));
+    std::unique_ptr<CodeFragmentHeap> resolve_heap_holder = std::make_unique<CodeFragmentHeap>(
+                               pLoaderAllocator, STUB_CODE_BLOCK_VSD_RESOLVE_STUB);
 
     // Hot  memory, Writable, Execute, write exactly once
-    NewHolder<CodeFragmentHeap> vtable_heap_holder(
-                               new CodeFragmentHeap(pLoaderAllocator, STUB_CODE_BLOCK_VSD_VTABLE_STUB));
+    std::unique_ptr<CodeFragmentHeap> vtable_heap_holder = std::make_unique<CodeFragmentHeap>(
+                               pLoaderAllocator, STUB_CODE_BLOCK_VSD_VTABLE_STUB);
 #endif // FEATURE_VIRTUAL_STUB_DISPATCH
 
     // Allocate the initial counter block
-    NewHolder<counter_block> m_counters_holder(new counter_block);
+    std::unique_ptr<counter_block> m_counters_holder = std::make_unique<counter_block>();
 
     //
     // On success of every allocation, transfer ownership to the manager.
     //
 
-    indcell_heap     = indcell_heap_holder.Detach();
+    indcell_heap     = indcell_heap_holder.release();
 #ifdef FEATURE_VIRTUAL_STUB_DISPATCH
-    lookup_heap      = lookup_heap_holder.Detach();
-    dispatch_heap    = dispatch_heap_holder.Detach();
-    resolve_heap     = resolve_heap_holder.Detach();
-    vtable_heap      = vtable_heap_holder.Detach();
-    cache_entry_heap = cache_entry_heap_holder.Detach();
+    lookup_heap      = lookup_heap_holder.release();
+    dispatch_heap    = dispatch_heap_holder.release();
+    resolve_heap     = resolve_heap_holder.release();
+    vtable_heap      = vtable_heap_holder.release();
+    cache_entry_heap = cache_entry_heap_holder.release();
 
-    resolvers        = resolvers_holder.Detach();
-    dispatchers      = dispatchers_holder.Detach();
-    lookups          = lookups_holder.Detach();
-    vtableCallers    = vtableCallers_holder.Detach();
-    cache_entries    = cache_entries_holder.Detach();
+    resolvers        = resolvers_holder.release();
+    dispatchers      = dispatchers_holder.release();
+    lookups          = lookups_holder.release();
+    vtableCallers    = vtableCallers_holder.release();
+    cache_entries    = cache_entries_holder.release();
 #endif // FEATURE_VIRTUAL_STUB_DISPATCH
 
-    m_counters       = m_counters_holder.Detach();
+    m_counters       = m_counters_holder.release();
 
     // Create the initial failure counter block
     m_counters->next = NULL;

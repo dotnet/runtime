@@ -26,7 +26,6 @@ SHash<TRAITS>::SHash()
 #endif
 
     static_assert(TRAITS::s_supports_remove || !TRAITS::s_supports_autoremove);
-    static_assert(!TRAITS::s_DestructPerEntryCleanupAction || !TRAITS::s_RemovePerEntryCleanupAction);
 }
 
 template <typename TRAITS>
@@ -34,18 +33,11 @@ SHash<TRAITS>::~SHash()
 {
     LIMITED_METHOD_CONTRACT;
 
-    if (TRAITS::s_DestructPerEntryCleanupAction)
+    if constexpr (TRAITS::s_EntryCleanupMode != SHashEntryCleanupMode::None)
     {
         for (Iterator i = Begin(); i != End(); i++)
         {
-            TRAITS::OnDestructPerEntryCleanupAction(*i);
-        }
-    }
-    else if (TRAITS::s_RemovePerEntryCleanupAction)
-    {
-        for (Iterator i = Begin(); i != End(); i++)
-        {
-            TRAITS::OnRemovePerEntryCleanupAction(*i);
+            TRAITS::OnEntryCleanupAction(*i);
         }
     }
 
@@ -300,11 +292,11 @@ void SHash<TRAITS>::RemoveAll(bool retainCapacity)
     }
     CONTRACTL_END;
 
-    if (TRAITS::s_RemovePerEntryCleanupAction)
+    if constexpr (TRAITS::s_EntryCleanupMode == SHashEntryCleanupMode::OnRemoveAndDestruct)
     {
         for (Iterator i = Begin(); i != End(); i++)
         {
-            TRAITS::OnRemovePerEntryCleanupAction(*i);
+            TRAITS::OnEntryCleanupAction(*i);
         }
     }
 
@@ -774,9 +766,9 @@ void SHash<TRAITS>::AddOrReplace(element_t *table, count_t tableSize, const elem
         }
         else if (TRAITS::Equals(key, TRAITS::GetKey(current)))
         {
-            if (TRAITS::s_RemovePerEntryCleanupAction)
+            if constexpr (TRAITS::s_EntryCleanupMode == SHashEntryCleanupMode::OnRemoveAndDestruct)
             {
-                TRAITS::OnRemovePerEntryCleanupAction(current);
+                TRAITS::OnEntryCleanupAction(current);
             }
 
             table[index] = element;
@@ -846,9 +838,9 @@ void SHash<TRAITS>::RemoveElement(element_t *table, count_t tableSize, element_t
     }
     CONTRACTL_END;
 
-    if (TRAITS::s_RemovePerEntryCleanupAction)
+    if constexpr (TRAITS::s_EntryCleanupMode == SHashEntryCleanupMode::OnRemoveAndDestruct)
     {
-        TRAITS::OnRemovePerEntryCleanupAction(*element);
+        TRAITS::OnEntryCleanupAction(*element);
     }
 
     *element = TRAITS::Deleted();

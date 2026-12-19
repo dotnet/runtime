@@ -536,16 +536,16 @@ CordbGenericValue::CordbGenericValue(CordbAppDomain *              pAppdomain,
     m_size = size;
 
     // now instantiate the value home
-    NewHolder<ValueHome> pHome;
+    std::unique_ptr<ValueHome> pHome;
     if (remoteValue.IsEmpty())
     {
-        pHome = (new RegisterValueHome(pAppdomain->GetProcess(), ppRemoteRegAddr));
+        pHome = std::make_unique<RegisterValueHome>(pAppdomain->GetProcess(), ppRemoteRegAddr);
     }
     else
     {
-        pHome = (new RemoteValueHome(pAppdomain->GetProcess(), remoteValue));
+        pHome = std::make_unique<RemoteValueHome>(pAppdomain->GetProcess(), remoteValue);
     }
-    m_pValueHome = pHome.Detach();
+    m_pValueHome = pHome.release();
 } // CordbGenericValue::CordbGenericValue
 
 //
@@ -757,25 +757,25 @@ CordbReferenceValue::CordbReferenceValue(CordbAppDomain *              pAppdomai
     m_size = sizeof(void *);
 
     // now instantiate the value home
-    NewHolder<ValueHome> pHome;
+    std::unique_ptr<ValueHome> pHome;
 
     if (!vmObjectHandle.IsNull())
     {
-        pHome = (new HandleValueHome(pAppdomain->GetProcess(), vmObjectHandle));
+        pHome = std::make_unique<HandleValueHome>(pAppdomain->GetProcess(), vmObjectHandle);
         m_valueHome.SetObjHandleFlag(false);
     }
 
     else if (remoteValue.IsEmpty())
     {
-        pHome = (new RegisterValueHome(pAppdomain->GetProcess(), ppRemoteRegAddr));
+        pHome = std::make_unique<RegisterValueHome>(pAppdomain->GetProcess(), ppRemoteRegAddr);
         m_valueHome.SetObjHandleFlag(true);
 
     }
     else
     {
-        pHome = (new RefRemoteValueHome(pAppdomain->GetProcess(), remoteValue));
+        pHome = std::make_unique<RefRemoteValueHome>(pAppdomain->GetProcess(), remoteValue);
 }
-    m_valueHome.m_pHome = pHome.Detach();
+    m_valueHome.m_pHome = pHome.release();
 } // CordbReferenceValue::CordbReferenceValue
 
 // CordbReferenceValue constructor that builds an empty reference value
@@ -2940,17 +2940,17 @@ CordbVCObjectValue::CordbVCObjectValue(CordbAppDomain *               pAppdomain
       m_isExternalMemory(false)
 {
     // instantiate the value home
-    NewHolder<ValueHome> pHome;
+    std::unique_ptr<ValueHome> pHome;
 
     if (remoteValue.IsEmpty())
     {
-        pHome = (new RegisterValueHome(pAppdomain->GetProcess(), ppRemoteRegAddr));
+        pHome = std::make_unique<RegisterValueHome>(pAppdomain->GetProcess(), ppRemoteRegAddr);
     }
     else
     {
-        pHome = (new VCRemoteValueHome(pAppdomain->GetProcess(), remoteValue));
+        pHome = std::make_unique<VCRemoteValueHome>(pAppdomain->GetProcess(), remoteValue);
     }
-    m_pValueHome = pHome.Detach();
+    m_pValueHome = pHome.release();
 } // CordbVCObjectValue::CordbVCObjectValue
 
 // destructor

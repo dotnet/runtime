@@ -146,10 +146,10 @@ public:
         int ilEndOffset;
     };
     int size;
-    NewArrayHolder< AStringHolder > localsName;
-    NewArrayHolder<Scope> localsScope;
+    std::unique_ptr<std::unique_ptr<char[]>[]> localsName;
+    std::unique_ptr<Scope[]> localsScope;
     ULONG32 countVars;
-    NewArrayHolder<ICorDebugInfo::NativeVarInfo> vars;
+    std::unique_ptr<ICorDebugInfo::NativeVarInfo[]> vars;
 };
 
 class TypeMember;
@@ -173,7 +173,7 @@ public:
     TypeHandle GetTypeHandle();
     TypeKey* GetTypeKey();
 
-    AStringHolder m_type_name;
+    std::unique_ptr<char[]> m_type_name;
     int m_type_name_offset;
     ULONG m_type_size;
     int m_type_offset;
@@ -190,7 +190,7 @@ public:
     void DumpStrings(char* ptr, int& offset) override;
     void DumpDebugInfo(char* ptr, int& offset) override;
 
-    AStringHolder m_typedef_name;
+    std::unique_ptr<char[]> m_typedef_name;
     int m_typedef_type;
     int m_typedef_type_offset;
     int m_typedef_name_offset;
@@ -205,7 +205,7 @@ public:
     void DumpStrings(char* ptr, int& offset) override;
 
     int m_type_encoding;
-    NewHolder<TypeDefInfo> m_typedef_info;
+    std::unique_ptr<TypeDefInfo> m_typedef_info;
 };
 
 class RefTypeInfo: public TypeInfoBase
@@ -233,7 +233,7 @@ public:
 
     void DumpDebugInfo(char* ptr, int& offset) override;
 
-    NewHolder<TypeInfoBase> m_value_type_storage;
+    std::unique_ptr<TypeInfoBase> m_value_type_storage;
 };
 
 class FunctionMemberPtrArrayHolder;
@@ -243,16 +243,17 @@ class ClassTypeInfo: public TypeInfoBase
 {
 public:
     ClassTypeInfo(TypeHandle typeHandle, int num_members, FunctionMemberPtrArrayHolder &method);
+    ~ClassTypeInfo();
 
     void DumpStrings(char* ptr, int& offset) override;
     void DumpDebugInfo(char* ptr, int& offset) override;
 
     int m_num_members;
-    NewArrayHolder<TypeMember> members;
+    std::unique_ptr<TypeMember[]> members;
     TypeInfoBase* m_parent;
     FunctionMemberPtrArrayHolder &m_method;
-    NewHolder<ArrayTypeInfo> m_array_type;
-    NewHolder<ArrayTypeInfo> m_array_bounds_type;
+    std::unique_ptr<ArrayTypeInfo> m_array_type;
+    std::unique_ptr<ArrayTypeInfo> m_array_bounds_type;
 };
 
 class TypeMember: public DwarfDumpable
@@ -271,7 +272,7 @@ public:
     void DumpDebugInfo(char* ptr, int& offset) override;
     void DumpStaticDebugInfo(char* ptr, int& offset);
 
-    AStringHolder m_member_name;
+    std::unique_ptr<char[]> m_member_name;
     int m_member_name_offset;
     int m_member_offset;
     TADDR m_static_member_address;
@@ -324,7 +325,7 @@ public:
     void DumpStrings(char* ptr, int& offset) override;
     void DumpDebugInfo(char* ptr, int& offset) override;
 
-    AStringHolder m_var_name;
+    std::unique_ptr<char[]> m_var_name;
     int m_var_abbrev;
     int m_var_name_offset;
     int m_il_index;
@@ -340,7 +341,7 @@ struct Elf_Symbol {
     int m_off;
     TADDR m_value;
     int m_section, m_size;
-    AStringHolder m_symbol_name;
+    std::unique_ptr<char[]> m_symbol_name;
     Elf_Symbol() : m_name(nullptr), m_off(0), m_value(0), m_section(0), m_size(0) {}
 };
 
@@ -354,14 +355,15 @@ public:
     static void Initialize();
     static void MethodPrepared(MethodDesc* methodDescPtr, PCODE pCode, const COR_ILMETHOD_DECODER* ilHeader);
     template <typename PARENT_TRAITS>
-    class DeleteValuesOnDestructSHashTraits : public PARENT_TRAITS
+    class DeleteValuesSHashTraits : public PARENT_TRAITS
     {
     public:
-        static inline void OnDestructPerEntryCleanupAction(typename PARENT_TRAITS::element_t e)
+        using unique_ptr_t = std::unique_ptr<std::remove_pointer_t<typename PARENT_TRAITS::element_t::value_t>>;
+        static inline void OnEntryCleanupAction(typename PARENT_TRAITS::element_t e)
         {
             delete e.Value();
         }
-        static const bool s_DestructPerEntryCleanupAction = true;
+        static constexpr SHashEntryCleanupMode s_EntryCleanupMode = SHashEntryCleanupMode::OnRemoveAndDestruct;
     };
 
     template <typename VALUE>
@@ -396,7 +398,7 @@ public:
         static bool IsDeleted(const element_t &e) { return e.Key() == key_t(-1); }
     };
 
-    typedef MapSHash<TypeKey*, TypeInfoBase*, DeleteValuesOnDestructSHashTraits<TypeKeyHashTraits<TypeInfoBase*>>> TK_TypeInfoMap;
+    typedef MapSHash<TypeKey*, TypeInfoBase*, DeleteValuesSHashTraits<TypeKeyHashTraits<TypeInfoBase*>>> TK_TypeInfoMap;
     typedef TK_TypeInfoMap* PTK_TypeInfoMap;
     typedef SetSHash< TADDR,
                       NoRemoveSHashTraits <
@@ -406,9 +408,9 @@ private:
 
     struct MemBuf
     {
-        AStringHolder MemPtr;
+        std::unique_ptr<char[]> MemPtr;
         unsigned MemSize;
-        MemBuf() : MemPtr(0), MemSize(0)
+        MemBuf() : MemPtr(nullptr), MemSize(0)
         {}
         void Resize(unsigned newSize)
         {
@@ -418,9 +420,9 @@ private:
                 MemSize = 0;
                 return;
             }
-            char *tmp = new char [newSize];
-            memmove(tmp, MemPtr, newSize < MemSize ? newSize : MemSize);
-            MemPtr = tmp;
+            std::unique_ptr<char[]> tmp = std::make_unique<char[]>(newSize);
+            memmove(tmp.get(), MemPtr.get(), newSize < MemSize ? newSize : MemSize);
+            MemPtr = std::move(tmp);
             MemSize = newSize;
         }
     };
@@ -437,9 +439,9 @@ private:
                               const COR_ILMETHOD_DECODER* ilHeader);
 
     static bool BuildSymbolTableSection(MemBuf& buf, PCODE addr, TADDR codeSize, int methodCount,
-                                        NewArrayHolder<Elf_Symbol> &symbolNames, int symbolCount,
+                                        std::unique_ptr<Elf_Symbol[]> &symbolNames, int symbolCount,
                                         unsigned int thunkIndexBase);
-    static bool BuildStringTableSection(MemBuf& strTab, NewArrayHolder<Elf_Symbol> &symbolNames, int symbolCount);
+    static bool BuildStringTableSection(MemBuf& strTab, std::unique_ptr<Elf_Symbol[]> &symbolNames, int symbolCount);
     static bool BuildDebugStrings(MemBuf& buf, PTK_TypeInfoMap pTypeMap, FunctionMemberPtrArrayHolder &method,
                                   DebugStringsCU &debugStringsCU);
     static bool BuildDebugAbbrev(MemBuf& buf);
@@ -456,7 +458,7 @@ private:
     static void IssueParamCommand(char*& ptr, uint8_t command, char* param, int param_len);
     static const char* SplitFilename(const char* path);
     static bool CollectCalledMethods(CalledMethod* pCM, TADDR nativeCode, FunctionMemberPtrArrayHolder &method,
-                                     NewArrayHolder<Elf_Symbol> &symbolNames, int &symbolCount);
+                                     std::unique_ptr<Elf_Symbol[]> &symbolNames, int &symbolCount);
 };
 
 class FunctionMember: public TypeMember
@@ -476,7 +478,7 @@ public:
           m_num_locals(num_locals),
           m_num_vars(num_args + num_locals),
           m_entry_offset(0),
-          vars(new VarDebugInfo[m_num_vars]),
+          vars(std::make_unique<VarDebugInfo[]>(m_num_vars)),
           lines(NULL),
           nlines(0),
           m_linkage_name_offset(0),
@@ -516,7 +518,7 @@ public:
     uint8_t m_num_locals;
     uint16_t m_num_vars;
     int m_entry_offset;
-    NewArrayHolder<VarDebugInfo> vars;
+    std::unique_ptr<VarDebugInfo[]> vars;
     SymbolsInfo* lines;
     unsigned nlines;
     int m_linkage_name_offset;

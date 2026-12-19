@@ -602,9 +602,9 @@ HRESULT ShimProcess::ContinueStatusChangedWorker(DWORD dwThreadId, CORDB_CONTINU
 
 void ShimProcess::AddDuplicateCreationEvent(void * pKey)
 {
-    NewHolder<DuplicateCreationEventEntry> pEntry(new DuplicateCreationEventEntry(pKey));
-    m_pDupeEventsHashTable->Add(pEntry);
-    pEntry.Detach();
+    std::unique_ptr<DuplicateCreationEventEntry> pEntry = std::make_unique<DuplicateCreationEventEntry>(pKey);
+    m_pDupeEventsHashTable->Add(pEntry.get());
+    pEntry.release();
 }
 
 
@@ -1456,7 +1456,7 @@ ShimStackWalk * ShimProcess::LookupOrCreateShimStackWalk(ICorDebugThread * pThre
     if (pSW == NULL)
     {
         // create one if it's not found and add it to the hash table
-        NewHolder<ShimStackWalk> pNewSW(new ShimStackWalk(this, pThread));
+        std::unique_ptr<ShimStackWalk> pNewSW = std::make_unique<ShimStackWalk>(this, pThread);
 
         {
             // Do the lookup again under the Shim lock, and only add the new ShimStackWalk if no other thread
@@ -1465,13 +1465,13 @@ ShimStackWalk * ShimProcess::LookupOrCreateShimStackWalk(ICorDebugThread * pThre
             pSW = m_pShimStackWalkHashTable->Lookup(pThread);
             if (pSW == NULL)
             {
-                m_pShimStackWalkHashTable->Add(pNewSW);
+                m_pShimStackWalkHashTable->Add(pNewSW.get());
                 // don't release the memory if all goes well
-                pSW = pNewSW.Detach();
+                pSW = pNewSW.release();
             }
             else
             {
-                // The NewHolder will automatically delete the ShimStackWalk when it goes out of scope.
+                // std::unique_ptr will automatically delete the ShimStackWalk when it goes out of scope.
             }
         }
     }

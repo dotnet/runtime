@@ -521,9 +521,9 @@ void AppDomain::SetNativeDllSearchDirectories(LPCWSTR wszNativeDllSearchDirector
                     qualifiedPath.Append(DIRECTORY_SEPARATOR_CHAR_W);
                 }
 
-                NewHolder<SString> stringHolder{ new SString(qualifiedPath) };
-                IfFailThrow(m_NativeDllSearchDirectories.Append(stringHolder));
-                stringHolder.Detach();
+                std::unique_ptr<SString> stringHolder = std::make_unique<SString>(qualifiedPath);
+                IfFailThrow(m_NativeDllSearchDirectories.Append(stringHolder.get()));
+                stringHolder.release();
             }
         }
     }
@@ -875,15 +875,12 @@ void SystemDomain::LazyInitGlobalStringLiteralMap()
     CONTRACTL_END;
 
     // Allocate the global string literal map.
-    NewHolder<GlobalStringLiteralMap> pGlobalStringLiteralMap{ new GlobalStringLiteralMap() };
+    std::unique_ptr<GlobalStringLiteralMap> pGlobalStringLiteralMap = std::make_unique<GlobalStringLiteralMap>();
 
     // Initialize the global string literal map.
     pGlobalStringLiteralMap->Init();
 
-    if (InterlockedCompareExchangeT<GlobalStringLiteralMap *>(&m_pGlobalStringLiteralMap, pGlobalStringLiteralMap, NULL) == NULL)
-    {
-        pGlobalStringLiteralMap.Detach();
-    }
+    LockFreeMoveToCache(&m_pGlobalStringLiteralMap, pGlobalStringLiteralMap);
 }
 
 void SystemDomain::LazyInitFrozenObjectsHeap()
@@ -896,11 +893,7 @@ void SystemDomain::LazyInitFrozenObjectsHeap()
     }
     CONTRACTL_END;
 
-    NewHolder<FrozenObjectHeapManager> pFoh{ new FrozenObjectHeapManager() };
-    if (InterlockedCompareExchangeT<FrozenObjectHeapManager*>(&m_FrozenObjectHeapManager, pFoh, nullptr) == nullptr)
-    {
-        pFoh.Detach();
-    }
+    LockFreeInitializePointerCache(&m_FrozenObjectHeapManager);
 }
 
 /*static*/ void SystemDomain::EnumAllStaticGCRefs(promote_func* fn, ScanContext* sc)
@@ -1416,11 +1409,11 @@ void AppDomain::Create()
 
     _ASSERTE(m_pTheAppDomain == NULL);
 
-    NewHolder<AppDomain> pDomain{ new AppDomain() };
+    std::unique_ptr<AppDomain> pDomain = std::make_unique<AppDomain>();
     pDomain->Init();
     pDomain->CreateDefaultBinder();
 
-    m_pTheAppDomain = pDomain.Detach();
+    m_pTheAppDomain = pDomain.release();
 
     LOG((LF_CLASSLOADER | LF_CORDB,
          LL_INFO10,
@@ -1781,11 +1774,11 @@ FileLoadLock* FileLoadLock::Create(PEFileListLock* pLock, PEAssembly* pPEAssembl
     }
     CONTRACTL_END;
 
-    NewHolder<FileLoadLock> result{ new FileLoadLock(pLock, pPEAssembly) };
+    std::unique_ptr<FileLoadLock> result(new FileLoadLock(pLock, pPEAssembly));
 
-    pLock->AddElement(result);
+    pLock->AddElement(result.get());
     result->AddRef(); // Add one ref on behalf of the ListLock's reference. The corresponding Release() happens in FileLoadLock::CompleteLoadLevel.
-    return result.Detach();
+    return result.release();
 }
 
 FileLoadLock::~FileLoadLock()
@@ -3406,11 +3399,7 @@ RCWRefCache *AppDomain::GetRCWRefCache()
     CONTRACTL_END;
 
     if (!m_pRCWRefCache) {
-        NewHolder<RCWRefCache> pRCWRefCache{ new RCWRefCache(this) };
-        if (InterlockedCompareExchangeT(&m_pRCWRefCache, (RCWRefCache *)pRCWRefCache, NULL) == NULL)
-        {
-            pRCWRefCache.Detach();
-        }
+        LockFreeInitializePointerCache(&m_pRCWRefCache, this);
     }
     return m_pRCWRefCache;
 }
@@ -3442,11 +3431,7 @@ RCWCache *AppDomain::CreateRCWCache()
 
     if (!m_pRCWCache)
     {
-        NewHolder<RCWCache> pRCWCache{ new RCWCache(this) };
-        if (InterlockedCompareExchangeT(&m_pRCWCache, (RCWCache *)pRCWCache, NULL) == NULL)
-        {
-            pRCWCache.Detach();
-        }
+        return LockFreeInitializePointerCache(&m_pRCWCache, this);
     }
 
     return m_pRCWCache;
@@ -4220,7 +4205,7 @@ PTR_NativeImage AppDomain::GetNativeImage(LPCUTF8 simpleFileName)
     return nullptr;
 }
 
-PTR_NativeImage AppDomain::SetNativeImage(LPCUTF8 simpleFileName, PTR_NativeImage pNativeImage)
+PTR_NativeImage AppDomain::SetNativeImage(LPCUTF8 simpleFileName, std::unique_ptr<NativeImage> pNativeImage)
 {
     CrstHolder ch(&m_nativeImageLoadCrst);
     PTR_NativeImage pExistingImage;
@@ -4228,7 +4213,9 @@ PTR_NativeImage AppDomain::SetNativeImage(LPCUTF8 simpleFileName, PTR_NativeImag
     {
         return pExistingImage;
     }
-    m_nativeImageMap.Add(simpleFileName, pNativeImage);
-    return nullptr;
+    NativeImage* pAddedImage = pNativeImage.get();
+    m_nativeImageMap.Add(simpleFileName, pAddedImage);
+    (void)pNativeImage.release();
+    return pAddedImage;
 }
 #endif//DACCESS_COMPILE

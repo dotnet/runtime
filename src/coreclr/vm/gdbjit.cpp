@@ -64,9 +64,9 @@ GetTypeInfoFromTypeHandle(TypeHandle typeHandle,
         case ELEMENT_TYPE_U:
         case ELEMENT_TYPE_I:
         {
-            NewHolder<PrimitiveTypeInfo> typeInfo(new PrimitiveTypeInfo(typeHandle));
-            pTypeMap->Add(typeInfo->GetTypeKey(), typeInfo);
-            return typeInfo.Detach();
+            std::unique_ptr<PrimitiveTypeInfo> typeInfo = std::make_unique<PrimitiveTypeInfo>(typeHandle);
+            TypeKey* key = typeInfo->GetTypeKey();
+            return pTypeMap->Add(key, std::move(typeInfo));
         }
         case ELEMENT_TYPE_VALUETYPE:
         case ELEMENT_TYPE_CLASS:
@@ -75,23 +75,22 @@ GetTypeInfoFromTypeHandle(TypeHandle typeHandle,
                 pMT->IsString() ? ApproxFieldDescIterator::INSTANCE_FIELDS : ApproxFieldDescIterator::ALL_FIELDS);
             ULONG cFields = fieldDescIterator.Count();
 
-            NewHolder<ClassTypeInfo> typeInfoHolder(new ClassTypeInfo(typeHandle, cFields, method));
-            ClassTypeInfo* typeInfo = typeInfoHolder;
+            std::unique_ptr<ClassTypeInfo> typeInfoHolder = std::make_unique<ClassTypeInfo>(typeHandle, cFields, method);
+            ClassTypeInfo* typeInfo = typeInfoHolder.get();
 
-            NewHolder<RefTypeInfo> refTypeInfoHolder;
             RefTypeInfo* refTypeInfo = nullptr;
             if (!typeHandle.IsValueType())
             {
-                refTypeInfoHolder = new NamedRefTypeInfo(typeHandle, typeInfo);
-                typeInfoHolder.Detach();
+                std::unique_ptr<RefTypeInfo> refTypeInfoHolder = std::make_unique<NamedRefTypeInfo>(typeHandle, typeInfo);
+                typeInfoHolder.release();
 
-                pTypeMap->Add(refTypeInfoHolder->GetTypeKey(), refTypeInfoHolder);
-                refTypeInfo = refTypeInfoHolder.Detach();
+                TypeKey* key = refTypeInfoHolder->GetTypeKey();
+                refTypeInfo = pTypeMap->Add(key, std::move(refTypeInfoHolder));
             }
             else
             {
-                pTypeMap->Add(typeInfo->GetTypeKey(), typeInfo);
-                typeInfoHolder.Detach();
+                TypeKey* key = typeInfoHolder->GetTypeKey();
+                typeInfo = pTypeMap->Add(key, std::move(typeInfoHolder));
             }
 
             //
@@ -104,8 +103,8 @@ GetTypeInfoFromTypeHandle(TypeHandle typeHandle,
                 pField = fieldDescIterator.Next();
 
                 LPCUTF8 szName = pField->GetName();
-                typeInfo->members[i].m_member_name = new char[strlen(szName) + 1];
-                strcpy(typeInfo->members[i].m_member_name, szName);
+                typeInfo->members[i].m_member_name = std::make_unique<char[]>(strlen(szName) + 1);
+                strcpy(typeInfo->members[i].m_member_name.get(), szName);
                 if (!pField->IsStatic())
                 {
                     typeInfo->members[i].m_member_offset = (ULONG)pField->GetOffset();
@@ -134,8 +133,8 @@ GetTypeInfoFromTypeHandle(TypeHandle typeHandle,
                 if (pMT->IsString() && i == 1)
                 {
                     TypeInfoBase* elemTypeInfo = typeInfo->members[1].m_member_type;
-                    typeInfo->m_array_type = new ArrayTypeInfo(typeHandle.MakeSZArray(), 1, elemTypeInfo);
-                    typeInfo->members[1].m_member_type = typeInfo->m_array_type;
+                    typeInfo->m_array_type = std::make_unique<ArrayTypeInfo>(typeHandle.MakeSZArray(), 1, elemTypeInfo);
+                    typeInfo->members[1].m_member_type = typeInfo->m_array_type.get();
                 }
             }
             // Ignore inheritance from System.Object and System.ValueType classes.
@@ -154,48 +153,48 @@ GetTypeInfoFromTypeHandle(TypeHandle typeHandle,
         case ELEMENT_TYPE_BYREF:
         {
             TypeInfoBase* valTypeInfo = GetTypeInfoFromTypeHandle(typeHandle.GetTypeParam(), pTypeMap, method);
-            NewHolder<RefTypeInfo> typeInfo(new RefTypeInfo(typeHandle, valTypeInfo));
+            std::unique_ptr<RefTypeInfo> typeInfo = std::make_unique<RefTypeInfo>(typeHandle, valTypeInfo);
 
             typeInfo->m_type_offset = valTypeInfo->m_type_offset;
 
-            pTypeMap->Add(typeInfo->GetTypeKey(), typeInfo);
-            return typeInfo.Detach();
+            TypeKey* key = typeInfo->GetTypeKey();
+            return pTypeMap->Add(key, std::move(typeInfo));
         }
         case ELEMENT_TYPE_ARRAY:
         case ELEMENT_TYPE_SZARRAY:
         {
-            NewHolder<ClassTypeInfo> infoHolder(new ClassTypeInfo(typeHandle, pMT->GetRank() == 1 ? 2 : 3, method));
-            ClassTypeInfo* info = infoHolder;
-            NewHolder<RefTypeInfo> refTypeInfoHolder(new NamedRefTypeInfo(typeHandle, info));
-            infoHolder.Detach();
+            std::unique_ptr<ClassTypeInfo> infoHolder = std::make_unique<ClassTypeInfo>(typeHandle, pMT->GetRank() == 1 ? 2 : 3, method);
+            ClassTypeInfo* info = infoHolder.get();
+            std::unique_ptr<RefTypeInfo> refTypeInfoHolder = std::make_unique<NamedRefTypeInfo>(typeHandle, info);
+            infoHolder.release();
 
-            pTypeMap->Add(refTypeInfoHolder->GetTypeKey(), refTypeInfoHolder);
-            RefTypeInfo* refTypeInfo = refTypeInfoHolder.Detach();
+            TypeKey* key = refTypeInfoHolder->GetTypeKey();
+            RefTypeInfo* refTypeInfo = pTypeMap->Add(key, std::move(refTypeInfoHolder));
 
             TypeInfoBase* lengthTypeInfo = GetTypeInfoFromTypeHandle(
                 TypeHandle(CoreLibBinder::GetElementType(ELEMENT_TYPE_I4)), pTypeMap, method);
 
             TypeInfoBase* valTypeInfo = GetTypeInfoFromTypeHandle(typeHandle.GetArrayElementTypeHandle(), pTypeMap, method);
-            info->m_array_type = new ArrayTypeInfo(typeHandle, 1, valTypeInfo);
+            info->m_array_type = std::make_unique<ArrayTypeInfo>(typeHandle, 1, valTypeInfo);
 
-            info->members[0].m_member_name = new char[16];
-            strcpy(info->members[0].m_member_name, "m_NumComponents");
+            info->members[0].m_member_name = std::make_unique<char[]>(16);
+            strcpy(info->members[0].m_member_name.get(), "m_NumComponents");
             info->members[0].m_member_offset = ArrayBase::GetOffsetOfNumComponents();
             info->members[0].m_member_type = lengthTypeInfo;
 
-            info->members[1].m_member_name = new char[7];
-            strcpy(info->members[1].m_member_name, "m_Data");
+            info->members[1].m_member_name = std::make_unique<char[]>(7);
+            strcpy(info->members[1].m_member_name.get(), "m_Data");
             info->members[1].m_member_offset = ArrayBase::GetDataPtrOffset(pMT);
-            info->members[1].m_member_type = info->m_array_type;
+            info->members[1].m_member_type = info->m_array_type.get();
 
             if (pMT->GetRank() != 1)
             {
                 TypeHandle dwordArray(CoreLibBinder::GetElementType(ELEMENT_TYPE_I4));
-                info->m_array_bounds_type = new ArrayTypeInfo(dwordArray.MakeSZArray(), pMT->GetRank(), lengthTypeInfo);
-                info->members[2].m_member_name = new char[9];
-                strcpy(info->members[2].m_member_name, "m_Bounds");
+                info->m_array_bounds_type = std::make_unique<ArrayTypeInfo>(dwordArray.MakeSZArray(), pMT->GetRank(), lengthTypeInfo);
+                info->members[2].m_member_name = std::make_unique<char[]>(9);
+                strcpy(info->members[2].m_member_name.get(), "m_Bounds");
                 info->members[2].m_member_offset = ArrayBase::GetBoundsOffset(pMT);
-                info->members[2].m_member_type = info->m_array_bounds_type;
+                info->members[2].m_member_type = info->m_array_bounds_type.get();
             }
 
             return refTypeInfo;
@@ -252,7 +251,7 @@ TypeInfoBase* GetLocalTypeInfo(MethodDesc *methodDescPtr,
     return nullptr;
 }
 
-HRESULT GetArgNameByILIndex(MethodDesc* methodDescPtr, unsigned index, AStringHolder &paramName)
+HRESULT GetArgNameByILIndex(MethodDesc* methodDescPtr, unsigned index, std::unique_ptr<char[]> &paramName)
 {
     IMDInternalImport* mdImport = methodDescPtr->GetMDImport();
     mdParamDef paramToken;
@@ -273,8 +272,8 @@ HRESULT GetArgNameByILIndex(MethodDesc* methodDescPtr, unsigned index, AStringHo
     {
         LPCSTR name;
         status = mdImport->GetParamDefProps(paramToken, &seq, &attr, &name);
-        paramName = new char[strlen(name) + 1];
-        strcpy(paramName, name);
+        paramName = std::make_unique<char[]>(strlen(name) + 1);
+        strcpy(paramName.get(), name);
     }
     return status;
 }
@@ -327,7 +326,7 @@ HRESULT
 GetMethodNativeMap(MethodDesc* methodDesc,
                    TADDR nativeCodeStartAddr,
                    ULONG32* numMap,
-                   NewArrayHolder<DebuggerILToNativeMap> &map,
+                   std::unique_ptr<DebuggerILToNativeMap[]> &map,
                    ULONG32* pcVars,
                    ICorDebugInfo::NativeVarInfo** ppVars)
 {
@@ -338,14 +337,14 @@ GetMethodNativeMap(MethodDesc* methodDesc,
 
     // Bounds info.
     ULONG32 countMapCopy;
-    NewArrayHolder<ICorDebugInfo::OffsetMapping> mapCopy;
+    std::unique_ptr<ICorDebugInfo::OffsetMapping[]> mapCopy;
 
     BOOL success = DebugInfoManager::GetBoundariesAndVars(request,
                                                           DebugInfoStoreNew,
                                                           NULL, // allocator
                                                           BoundsType::Uninstrumented,
                                                           &countMapCopy,
-                                                          &mapCopy,
+                                                          OutPtr(mapCopy),
                                                           pcVars,
                                                           ppVars);
 
@@ -357,7 +356,7 @@ GetMethodNativeMap(MethodDesc* methodDesc,
     // Need to convert map formats.
     *numMap = countMapCopy;
 
-    map = new DebuggerILToNativeMap[countMapCopy];
+    map = std::make_unique<DebuggerILToNativeMap[]>(countMapCopy);
 
     ULONG32 i;
     for (i = 0; i < *numMap; i++)
@@ -393,7 +392,7 @@ HRESULT FunctionMember::GetLocalsDebugInfo(NotifyGdb::PTK_TypeInfoMap pTypeMap,
     int i;
     for (i = 0; i < m_num_args - thisOffs; i++)
     {
-        if (FindNativeInfoInILVariable(i + thisOffs, startNativeOffset, locals.vars, locals.countVars, &nativeVar) == S_OK)
+        if (FindNativeInfoInILVariable(i + thisOffs, startNativeOffset, locals.vars.get(), locals.countVars, &nativeVar) == S_OK)
         {
             vars[i + thisOffs].m_var_type = GetArgTypeInfo(md, pTypeMap, i + 1, method);
             GetArgNameByILIndex(md, i + thisOffs, vars[i + thisOffs].m_var_name);
@@ -405,14 +404,14 @@ HRESULT FunctionMember::GetLocalsDebugInfo(NotifyGdb::PTK_TypeInfoMap pTypeMap,
     //Add info about 'this' as first argument
     if (thisOffs == 1)
     {
-        if (FindNativeInfoInILVariable(0, startNativeOffset, locals.vars, locals.countVars, &nativeVar) == S_OK)
+        if (FindNativeInfoInILVariable(0, startNativeOffset, locals.vars.get(), locals.countVars, &nativeVar) == S_OK)
         {
             TypeHandle th = TypeHandle(md->GetMethodTable());
             if (th.IsValueType())
                 th = th.MakePointer();
             vars[0].m_var_type = GetTypeInfoFromTypeHandle(th, pTypeMap, method);
-            vars[0].m_var_name = new char[strlen("this") + 1];
-            strcpy(vars[0].m_var_name, "this");
+            vars[0].m_var_name = std::make_unique<char[]>(strlen("this") + 1);
+            strcpy(vars[0].m_var_name.get(), "this");
             vars[0].m_il_index = 0;
             vars[0].m_native_offset = nativeVar->loc.vlStk.vlsOffset;
             vars[0].m_var_abbrev = 13;
@@ -422,12 +421,12 @@ HRESULT FunctionMember::GetLocalsDebugInfo(NotifyGdb::PTK_TypeInfoMap pTypeMap,
     for (; i < m_num_vars; i++)
     {
         if (FindNativeInfoInILVariable(
-                i, startNativeOffset, locals.vars, locals.countVars, &nativeVar) == S_OK)
+                i, startNativeOffset, locals.vars.get(), locals.countVars, &nativeVar) == S_OK)
         {
             int ilIndex = i - m_num_args;
             vars[i].m_var_type = GetLocalTypeInfo(md, m_ilHeader, pTypeMap, ilIndex, method);
-            vars[i].m_var_name = new char[strlen(locals.localsName[ilIndex]) + 1];
-            strcpy(vars[i].m_var_name, locals.localsName[ilIndex]);
+            vars[i].m_var_name = std::make_unique<char[]>(strlen(locals.localsName[ilIndex].get()) + 1);
+            strcpy(vars[i].m_var_name.get(), locals.localsName[ilIndex].get());
             vars[i].m_il_index = ilIndex;
             vars[i].m_native_offset = nativeVar->loc.vlStk.vlsOffset;
             vars[i].m_var_abbrev = 5;
@@ -489,17 +488,18 @@ MethodDebugInfo::~MethodDebugInfo()
 HRESULT
 GetDebugInfoFromPDB(MethodDesc* methodDescPtr,
                     TADDR nativeCodeStartAddr,
-                    NewArrayHolder<SymbolsInfo> &symInfo,
+                    std::unique_ptr<SymbolsInfo[]> &symInfo,
                     unsigned int &symInfoLen,
                     LocalsInfo &locals)
 {
-    NewArrayHolder<DebuggerILToNativeMap> map;
+    std::unique_ptr<DebuggerILToNativeMap[]> map;
     ULONG32 numMap;
 
     if (!getInfoForMethodDelegate)
         return E_FAIL;
 
-    if (GetMethodNativeMap(methodDescPtr, nativeCodeStartAddr, &numMap, map, &locals.countVars, &locals.vars) != S_OK)
+    HRESULT hr = GetMethodNativeMap(methodDescPtr, nativeCodeStartAddr, &numMap, map, &locals.countVars, OutPtr(locals.vars));
+    if (hr != S_OK)
         return E_FAIL;
 
     const Module* mod = methodDescPtr->GetMethodTable()->GetModule();
@@ -515,20 +515,20 @@ GetDebugInfoFromPDB(MethodDesc* methodDescPtr,
         return E_FAIL;
 
     symInfoLen = numMap;
-    symInfo = new SymbolsInfo[numMap];
+    symInfo = std::make_unique<SymbolsInfo[]>(numMap);
 
     locals.size = methodDebugInfo.localsSize;
-    locals.localsName = new AStringHolder[locals.size];
-    locals.localsScope = new LocalsInfo::Scope [locals.size];
+    locals.localsName = std::make_unique<std::unique_ptr<char[]>[]>(locals.size);
+    locals.localsScope = std::make_unique<LocalsInfo::Scope[]>(locals.size);
 
     for (int i = 0; i < locals.size; i++)
     {
         const CHAR16_T* localName = (const CHAR16_T*)methodDebugInfo.locals[i].name;
         size_t cchLocalName = u16_strlen(methodDebugInfo.locals[i].name) + 1;
         size_t sizeRequired = minipal_get_length_utf16_to_utf8(localName, cchLocalName, 0);
-        locals.localsName[i] = new char[sizeRequired];
+        locals.localsName[i] = std::make_unique<char[]>(sizeRequired);
 
-        minipal_convert_utf16_to_utf8(localName, cchLocalName, locals.localsName[i], sizeRequired, 0);
+        minipal_convert_utf16_to_utf8(localName, cchLocalName, locals.localsName[i].get(), sizeRequired, 0);
         locals.localsScope[i].ilStartOffset = methodDebugInfo.locals[i].startOffset;
         locals.localsScope[i].ilEndOffset = methodDebugInfo.locals[i].endOffset;
     }
@@ -853,12 +853,12 @@ struct __attribute__((packed)) DebugInfoLexicalBlock
 class FunctionMemberPtrArrayHolder final
 {
 private:
-    NewArrayHolder<NewHolder<FunctionMember>> m_members;
+    std::unique_ptr<std::unique_ptr<FunctionMember>[]> m_members;
     int m_cElements;
 
 public:
     explicit FunctionMemberPtrArrayHolder(int cElements) :
-        m_members(new NewHolder<FunctionMember>[cElements]),
+        m_members(std::make_unique<std::unique_ptr<FunctionMember>[]>(cElements)),
         m_cElements(cElements)
     {
     }
@@ -868,7 +868,7 @@ public:
         return m_cElements;
     }
 
-    NewHolder<FunctionMember>& operator[](int index) const
+    std::unique_ptr<FunctionMember>& operator[](int index) const
     {
         return m_members[index];
     }
@@ -942,10 +942,10 @@ void TypeInfoBase::DumpStrings(char* ptr, int& offset)
 {
     if (ptr != nullptr)
     {
-        strcpy(ptr + offset, m_type_name);
+        strcpy(ptr + offset, m_type_name.get());
         m_type_name_offset = offset;
     }
-    offset += strlen(m_type_name) + 1;
+    offset += strlen(m_type_name.get()) + 1;
 }
 
 void TypeInfoBase::CalculateName()
@@ -962,18 +962,18 @@ void TypeInfoBase::CalculateName()
     const UTF8 *utf8 = sName.GetUTF8();
     if (typeHandle.IsValueType())
     {
-        m_type_name = new char[strlen(utf8) + 1];
-        strcpy(m_type_name, utf8);
+        m_type_name = std::make_unique<char[]>(strlen(utf8) + 1);
+        strcpy(m_type_name.get(), utf8);
     }
     else
     {
-        m_type_name = new char[strlen(utf8) + 1 + 2];
-        strcpy(m_type_name, "__");
-        strcpy(m_type_name + 2, utf8);
+        m_type_name = std::make_unique<char[]>(strlen(utf8) + 1 + 2);
+        strcpy(m_type_name.get(), "__");
+        strcpy(m_type_name.get() + 2, utf8);
     }
 
     // Fix nested names
-    for (char *p = m_type_name; *p; ++p)
+    for (char *p = m_type_name.get(); *p; ++p)
     {
         if (*p == '+')
             *p = '.';
@@ -1000,10 +1000,10 @@ void TypeDefInfo::DumpStrings(char *ptr, int &offset)
 {
     if (ptr != nullptr)
     {
-        strcpy(ptr + offset, m_typedef_name);
+        strcpy(ptr + offset, m_typedef_name.get());
         m_typedef_name_offset = offset;
     }
-    offset += strlen(m_typedef_name) + 1;
+    offset += strlen(m_typedef_name.get()) + 1;
 }
 
 void TypeDefInfo::DumpDebugInfo(char *ptr, int &offset)
@@ -1049,13 +1049,13 @@ static const char *GetCSharpTypeName(TypeInfoBase *typeInfo)
         case ELEMENT_TYPE_U8: return "ulong";
         case ELEMENT_TYPE_R4: return "float";
         case ELEMENT_TYPE_R8: return "double";
-        default: return typeInfo->m_type_name;
+        default: return typeInfo->m_type_name.get();
     }
 }
 
 PrimitiveTypeInfo::PrimitiveTypeInfo(TypeHandle typeHandle)
     : TypeInfoBase(typeHandle),
-      m_typedef_info(new TypeDefInfo(nullptr, 0))
+      m_typedef_info(std::make_unique<TypeDefInfo>(nullptr, 0))
 {
     CorElementType corType = typeHandle.GetSignatureCorElementType();
     m_type_encoding = CorElementTypeToDWEncoding[corType];
@@ -1063,8 +1063,8 @@ PrimitiveTypeInfo::PrimitiveTypeInfo(TypeHandle typeHandle)
 
     if (corType == ELEMENT_TYPE_CHAR)
     {
-        m_type_name = new char[9];
-        strcpy(m_type_name, "WCHAR");
+        m_type_name = std::make_unique<char[]>(9);
+        strcpy(m_type_name.get(), "WCHAR");
     }
     else
     {
@@ -1078,8 +1078,8 @@ void PrimitiveTypeInfo::DumpStrings(char* ptr, int& offset)
     if (!m_typedef_info->m_typedef_name)
     {
         const char *typeName = GetCSharpTypeName(this);
-        m_typedef_info->m_typedef_name = new char[strlen(typeName) + 1];
-        strcpy(m_typedef_info->m_typedef_name, typeName);
+        m_typedef_info->m_typedef_name = std::make_unique<char[]>(strlen(typeName) + 1);
+        strcpy(m_typedef_info->m_typedef_name.get(), typeName);
     }
     m_typedef_info->DumpStrings(ptr, offset);
 }
@@ -1118,7 +1118,7 @@ void PrimitiveTypeInfo::DumpDebugInfo(char *ptr, int &offset)
 ClassTypeInfo::ClassTypeInfo(TypeHandle typeHandle, int num_members, FunctionMemberPtrArrayHolder &method)
         : TypeInfoBase(typeHandle),
           m_num_members(num_members),
-          members(new TypeMember[num_members]),
+          members(std::make_unique<TypeMember[]>(num_members)),
           m_parent(nullptr),
           m_method(method),
           m_array_type(nullptr)
@@ -1143,14 +1143,16 @@ ClassTypeInfo::ClassTypeInfo(TypeHandle typeHandle, int num_members, FunctionMem
     CalculateName();
 }
 
+ClassTypeInfo::~ClassTypeInfo() = default;
+
 void TypeMember::DumpStrings(char* ptr, int& offset)
 {
     if (ptr != nullptr)
     {
-        strcpy(ptr + offset, m_member_name);
+        strcpy(ptr + offset, m_member_name.get());
         m_member_name_offset = offset;
     }
-    offset += strlen(m_member_name) + 1;
+    offset += strlen(m_member_name.get()) + 1;
 }
 
 void TypeMember::DumpDebugInfo(char* ptr, int& offset)
@@ -1427,7 +1429,7 @@ void FunctionMember::DumpTryCatchDebugInfo(char* ptr, int& offset)
 
 void FunctionMember::DumpVarsWithScopes(char *ptr, int &offset)
 {
-    NewArrayHolder<DebugInfoLexicalBlock> scopeStack(new DebugInfoLexicalBlock[m_num_vars]);
+    std::unique_ptr<DebugInfoLexicalBlock[]> scopeStack = std::make_unique<DebugInfoLexicalBlock[]>(m_num_vars);
 
     int scopeStackSize = 0;
     for (int i = 0; i < m_num_vars; ++i)
@@ -1468,7 +1470,7 @@ void FunctionMember::DumpVarsWithScopes(char *ptr, int &offset)
 
         if (ptr != nullptr)
         {
-            memcpy(ptr + offset, scopeStack + (scopeStackSize - 1), sizeof(DebugInfoLexicalBlock));
+            memcpy(ptr + offset, scopeStack.get() + (scopeStackSize - 1), sizeof(DebugInfoLexicalBlock));
         }
         offset += sizeof(DebugInfoLexicalBlock);
 
@@ -1761,10 +1763,10 @@ void VarDebugInfo::DumpStrings(char *ptr, int& offset)
 {
     if (ptr != nullptr)
     {
-        strcpy(ptr + offset, m_var_name);
+        strcpy(ptr + offset, m_var_name.get());
         m_var_name_offset = offset;
     }
-    offset += strlen(m_var_name) + 1;
+    offset += strlen(m_var_name.get()) + 1;
 }
 
 void VarDebugInfo::DumpDebugInfo(char* ptr, int& offset)
@@ -1788,7 +1790,7 @@ void VarDebugInfo::DumpDebugInfo(char* ptr, int& offset)
 }
 
 template <class T>
-static int countFuncs(T &arr, int n)
+static int countFuncs(const T *arr, int n)
 {
     int count = 0;
     for (int i = 0; i < n; i++) {
@@ -1801,7 +1803,7 @@ static int countFuncs(T &arr, int n)
 }
 
 template <class T>
-static int getNextPrologueIndex(int from, T &arr, int n)
+static int getNextPrologueIndex(int from, const T *arr, int n)
 {
     for (int i = from; i < n; ++i) {
         if (arr[i].ilOffset == ICorDebugInfo::PROLOG)
@@ -1812,7 +1814,7 @@ static int getNextPrologueIndex(int from, T &arr, int n)
     return -1;
 }
 
-static WStringHolder g_wszModuleNames;
+static std::unique_ptr<WCHAR[]> g_wszModuleNames;
 static DWORD g_cBytesNeeded;
 
 static inline bool isListedModule(const WCHAR *wszModuleFile)
@@ -1826,16 +1828,16 @@ static inline bool isListedModule(const WCHAR *wszModuleFile)
 
     BOOL isUserDebug = FALSE;
 
-    WStringHolder wszModuleName(new WCHAR[g_cBytesNeeded]);
-    LPWSTR pComma = (LPWSTR)u16_strchr(g_wszModuleNames, W(','));
-    LPWSTR tmp = g_wszModuleNames;
+    std::unique_ptr<WCHAR[]> wszModuleName = std::make_unique<WCHAR[]>(g_cBytesNeeded);
+    LPWSTR pComma = (LPWSTR)u16_strchr(g_wszModuleNames.get(), W(','));
+    LPWSTR tmp = g_wszModuleNames.get();
 
     while (pComma != NULL)
     {
-        u16_strncpy_s(wszModuleName, g_cBytesNeeded, tmp, pComma - tmp);
+        u16_strncpy_s(wszModuleName.get(), g_cBytesNeeded, tmp, pComma - tmp);
         wszModuleName[pComma - tmp] = W('\0');
 
-        if (u16_strcmp(wszModuleName, wszModuleFile) == 0)
+        if (u16_strcmp(wszModuleName.get(), wszModuleFile) == 0)
         {
             isUserDebug = TRUE;
             break;
@@ -1845,9 +1847,9 @@ static inline bool isListedModule(const WCHAR *wszModuleFile)
     }
     if (isUserDebug == FALSE)
     {
-        u16_strncpy_s(wszModuleName, g_cBytesNeeded, tmp, u16_strlen(tmp));
+        u16_strncpy_s(wszModuleName.get(), g_cBytesNeeded, tmp, u16_strlen(tmp));
         wszModuleName[u16_strlen(tmp)] = W('\0');
-        if (u16_strcmp(wszModuleName, wszModuleFile) == 0)
+        if (u16_strcmp(wszModuleName.get(), wszModuleFile) == 0)
         {
             isUserDebug = TRUE;
         }
@@ -1865,7 +1867,7 @@ class Elf_SectionTracker
         unsigned int m_Flag;
 
     private:
-        AStringHolder  m_NamePtr;
+        std::unique_ptr<char[]> m_NamePtr;
         unsigned int          m_NameLen;
 
     private:
@@ -1893,7 +1895,7 @@ class Elf_SectionTracker
         unsigned int GetSize() const    { return m_Len; }
 
     public:
-        const char *GetName() const     { return m_NamePtr; }
+        const char *GetName() const     { return m_NamePtr.get(); }
         unsigned int GetNameLen() const { return m_NameLen; }
 
     public:
@@ -1923,11 +1925,10 @@ Elf_SectionTracker::Elf_SectionTracker(const char *name,
     if (name)
     {
         unsigned int len = strlen(name);
-        char *ptr = new char[len + 1];
+        m_NamePtr = std::make_unique<char[]>(len + 1);
 
-        strncpy(ptr, name, len + 1);
+        strncpy(m_NamePtr.get(), name, len + 1);
 
-        m_NamePtr = ptr;
         m_NameLen = len;
     }
 
@@ -1987,7 +1988,7 @@ const Elf_Shdr *Elf_SectionTracker::Header(void) const
 class Elf_Buffer
 {
     private:
-        AStringHolder  m_Ptr;
+        std::unique_ptr<char[]> m_Ptr;
         unsigned int          m_Len;
         unsigned int          m_Pos;
 
@@ -2006,7 +2007,7 @@ class Elf_Buffer
 
         char *GetPtr(unsigned int off = 0)
         {
-            return m_Ptr + off;
+            return m_Ptr.get() + off;
         }
 
     public:
@@ -2026,7 +2027,7 @@ class Elf_Buffer
 };
 
 Elf_Buffer::Elf_Buffer(unsigned int len)
-    : m_Ptr(new char[len])
+    : m_Ptr(std::make_unique<char[]>(len))
     , m_Len(len)
     , m_Pos(0)
 {
@@ -2044,9 +2045,9 @@ char *Elf_Buffer::Ensure(unsigned int len)
 
     if (bAdjusted)
     {
-        char *ptr = new char [m_Len * 2];
-        memcpy(ptr, m_Ptr, m_Pos);
-        m_Ptr = ptr;
+        std::unique_ptr<char[]> ptr = std::make_unique<char[]>(m_Len * 2);
+        memcpy(ptr.get(), m_Ptr.get(), m_Pos);
+        m_Ptr = std::move(ptr);
     }
 
     return GetPtr(m_Pos);
@@ -2462,18 +2463,17 @@ void NotifyGdb::Initialize()
             return;
         }
 
-        WCHAR *wszModuleNamesBuf = new WCHAR[cCharsNeeded+1];
+        std::unique_ptr<WCHAR[]> wszModuleNamesBuf = std::make_unique<WCHAR[]>(cCharsNeeded + 1);
 
-        cCharsNeeded = minipal_environ_get_variable_u16((const CHAR16_T*)W("CORECLR_GDBJIT"), (CHAR16_T*)wszModuleNamesBuf, cCharsNeeded);
+        cCharsNeeded = minipal_environ_get_variable_u16((const CHAR16_T*)W("CORECLR_GDBJIT"), (CHAR16_T*)wszModuleNamesBuf.get(), cCharsNeeded);
 
         if (cCharsNeeded == 0)
         {
-            delete[] wszModuleNamesBuf;
             g_cBytesNeeded = 0xffffffff;
             return;
         }
 
-        g_wszModuleNames = wszModuleNamesBuf;
+        g_wszModuleNames = std::move(wszModuleNamesBuf);
         g_cBytesNeeded = cCharsNeeded + 1;
     }
 }
@@ -2522,8 +2522,8 @@ void NotifyGdb::OnMethodPrepared(MethodDesc* methodDescPtr, PCODE pCode, const C
     size_t length = minipal_get_length_utf8_to_utf16(szModuleFile, cchModuleFile, 0);
     if (length == 0)
         return;
-    WStringHolder wszModuleFile(new WCHAR[length+1]);
-    length = minipal_convert_utf8_to_utf16(szModuleFile, cchModuleFile, (CHAR16_T*)(WCHAR*)wszModuleFile, length, 0);
+    std::unique_ptr<WCHAR[]> wszModuleFile = std::make_unique<WCHAR[]>(length + 1);
+    length = minipal_convert_utf8_to_utf16(szModuleFile, cchModuleFile, (CHAR16_T*)wszModuleFile.get(), length, 0);
 
     if (length == 0)
         return;
@@ -2542,7 +2542,7 @@ void NotifyGdb::OnMethodPrepared(MethodDesc* methodDescPtr, PCODE pCode, const C
     }
 #endif
 
-    if (isListedModule(wszModuleFile))
+    if (isListedModule(wszModuleFile.get()))
     {
         bool bEmitted = EmitDebugInfo(elfBuilder, methodDescPtr, pCode, codeSize, ilHeader);
         bNotify = bNotify || bEmitted;
@@ -2579,7 +2579,7 @@ void NotifyGdb::OnMethodPrepared(MethodDesc* methodDescPtr, PCODE pCode, const C
 #endif
 
     /* Create GDB JIT structures */
-    NewHolder<jit_code_entry> jit_symbols(new jit_code_entry);
+    std::unique_ptr<jit_code_entry> jit_symbols = std::make_unique<jit_code_entry>();
 
     /* Fill the new entry */
     jit_symbols->next_entry = jit_symbols->prev_entry = 0;
@@ -2591,15 +2591,15 @@ void NotifyGdb::OnMethodPrepared(MethodDesc* methodDescPtr, PCODE pCode, const C
 
         /* Link into list */
         jit_code_entry *head = __jit_debug_descriptor.first_entry;
-        __jit_debug_descriptor.first_entry = jit_symbols;
+        __jit_debug_descriptor.first_entry = jit_symbols.get();
         if (head != 0)
         {
             jit_symbols->next_entry = head;
-            head->prev_entry = jit_symbols;
+            head->prev_entry = jit_symbols.get();
         }
 
         /* Notify the debugger */
-        __jit_debug_descriptor.relevant_entry = jit_symbols.Detach();
+        __jit_debug_descriptor.relevant_entry = jit_symbols.release();
         __jit_debug_descriptor.action_flag = JIT_REGISTER_FN;
         __jit_debug_register_code();
     }
@@ -2616,9 +2616,9 @@ bool NotifyGdb::EmitFrameInfo(Elf_Builder &elfBuilder, PCODE pCode, TADDR codeSi
 #ifdef FEATURE_GDBJIT_SYMTAB
 bool NotifyGdb::EmitSymtab(Elf_Builder &elfBuilder, MethodDesc* methodDescPtr, PCODE pCode, TADDR codeSize)
 {
-    NewArrayHolder<DebuggerILToNativeMap> map;
-    NewArrayHolder<Elf_Symbol> symbols;
-    NewArrayHolder<AStringHolder> symbolNames;
+    std::unique_ptr<DebuggerILToNativeMap[]> map;
+    std::unique_ptr<Elf_Symbol[]> symbols;
+    std::unique_ptr<std::unique_ptr<char[]>[]> symbolNames;
 
     ULONG32 numMap;
     int symbolCount;
@@ -2627,20 +2627,20 @@ bool NotifyGdb::EmitSymtab(Elf_Builder &elfBuilder, MethodDesc* methodDescPtr, P
 
     if (GetMethodNativeMap(methodDescPtr, (TADDR)pCode, &numMap, map, NULL, NULL) == S_OK)
     {
-        int methodCount = countFuncs(map, numMap);
+        int methodCount = countFuncs(map.get(), numMap);
         symbolCount = methodCount + 1;
-        symbols = new Elf_Symbol[symbolCount];
+        symbols = std::make_unique<Elf_Symbol[]>(symbolCount);
 
         if (methodCount > 1)
-            symbolNames = new AStringHolder[methodCount - 1];
+            symbolNames = std::make_unique<std::unique_ptr<char[]>[]>(methodCount - 1);
 
-        int startIndex = getNextPrologueIndex(0, map, numMap);
+        int startIndex = getNextPrologueIndex(0, map.get(), numMap);
 
         int methodNameSize = strlen(methodName) + 10;
 
         for (int i = 1; i < symbolCount; ++i)
         {
-            int endIndex = getNextPrologueIndex(startIndex + 1, map, numMap);
+            int endIndex = getNextPrologueIndex(startIndex + 1, map.get(), numMap);
 
             PCODE methodStart = map[startIndex].nativeStartOffset;
             TADDR methodSize = endIndex == -1 ? codeSize - methodStart : map[endIndex].nativeStartOffset - methodStart;
@@ -2652,9 +2652,9 @@ bool NotifyGdb::EmitSymtab(Elf_Builder &elfBuilder, MethodDesc* methodDescPtr, P
             else
             {
                 int symbolNameIndex = i - 2;
-                symbolNames[symbolNameIndex] = new char[methodNameSize];
-                sprintf_s(symbolNames[symbolNameIndex], methodNameSize, "%s_%d", methodName, symbolNameIndex + 1);
-                symbols[i].m_name = symbolNames[symbolNameIndex];
+                symbolNames[symbolNameIndex] = std::make_unique<char[]>(methodNameSize);
+                sprintf_s(symbolNames[symbolNameIndex].get(), methodNameSize, "%s_%d", methodName, symbolNameIndex + 1);
+                symbols[i].m_name = symbolNames[symbolNameIndex].get();
             }
 
             symbols[i].m_value = pCode + methodStart;
@@ -2666,7 +2666,7 @@ bool NotifyGdb::EmitSymtab(Elf_Builder &elfBuilder, MethodDesc* methodDescPtr, P
     else
     {
         symbolCount = 2;
-        symbols = new Elf_Symbol[symbolCount];
+        symbols = std::make_unique<Elf_Symbol[]>(symbolCount);
 
         symbols[1].m_name = methodName;
         symbols[1].m_value = pCode;
@@ -2688,11 +2688,11 @@ bool NotifyGdb::EmitSymtab(Elf_Builder &elfBuilder, MethodDesc* methodDescPtr, P
     }
 
     Elf_SectionTracker *strtab = elfBuilder.OpenSection(".strtab", SHT_STRTAB, 0);
-    elfBuilder.Append(sectStrTab.MemPtr, sectStrTab.MemSize);
+    elfBuilder.Append(sectStrTab.MemPtr.get(), sectStrTab.MemSize);
     elfBuilder.CloseSection();
 
     Elf_SectionTracker *symtab = elfBuilder.OpenSection(".symtab", SHT_SYMTAB, 0);
-    elfBuilder.Append(sectSymTab.MemPtr, sectSymTab.MemSize);
+    elfBuilder.Append(sectSymTab.MemPtr.get(), sectSymTab.MemSize);
     symtab->Header()->sh_link = strtab->GetIndex();
     symtab->Header()->sh_info = 1; // Index of the first non-local symbol
     symtab->Header()->sh_entsize = sizeof(Elf_Sym);
@@ -2710,13 +2710,13 @@ bool NotifyGdb::EmitDebugInfo(Elf_Builder &elfBuilder, MethodDesc* methodDescPtr
     LPCUTF8 methodName = methodDescPtr->GetName();
 
     int symbolCount = 0;
-    NewArrayHolder<Elf_Symbol> symbolNames;
+    std::unique_ptr<Elf_Symbol[]> symbolNames;
 
     unsigned int symInfoLen = 0;
-    NewArrayHolder<SymbolsInfo> symInfo;
+    std::unique_ptr<SymbolsInfo[]> symInfo;
     LocalsInfo locals;
 
-    NewHolder<TK_TypeInfoMap> pTypeMap(new TK_TypeInfoMap());
+    std::unique_ptr<TK_TypeInfoMap> pTypeMap = std::make_unique<TK_TypeInfoMap>();
 
     /* Get debug info for method from portable PDB */
     HRESULT hr = GetDebugInfoFromPDB(methodDescPtr, (TADDR)pCode, symInfo, symInfoLen, locals);
@@ -2725,7 +2725,7 @@ bool NotifyGdb::EmitDebugInfo(Elf_Builder &elfBuilder, MethodDesc* methodDescPtr
         return false;
     }
 
-    int method_count = countFuncs(symInfo, symInfoLen);
+    int method_count = countFuncs(symInfo.get(), symInfoLen);
     FunctionMemberPtrArrayHolder method(method_count);
 
     CodeHeader* pCH = (CodeHeader*)pCode - 1;
@@ -2752,33 +2752,33 @@ bool NotifyGdb::EmitDebugInfo(Elf_Builder &elfBuilder, MethodDesc* methodDescPtr
         return false;
     }
 
-    int start_index = getNextPrologueIndex(0, symInfo, symInfoLen);
+    int start_index = getNextPrologueIndex(0, symInfo.get(), symInfoLen);
 
     for (int method_index = 0; method_index < method.GetCount(); ++method_index)
     {
-        method[method_index] = new FunctionMember(methodDescPtr, pCode, ilHeader, locals.size, nArgsCount);
+        method[method_index] = std::make_unique<FunctionMember>(methodDescPtr, pCode, ilHeader, locals.size, nArgsCount);
 
-        int end_index = getNextPrologueIndex(start_index + 1, symInfo, symInfoLen);
+        int end_index = getNextPrologueIndex(start_index + 1, symInfo.get(), symInfoLen);
 
         PCODE method_start = symInfo[start_index].nativeOffset;
         TADDR method_size = end_index == -1 ? codeSize - method_start : symInfo[end_index].nativeOffset - method_start;
 
         // method return type
-        method[method_index]->m_member_type = GetArgTypeInfo(methodDescPtr, pTypeMap, 0, method);
+        method[method_index]->m_member_type = GetArgTypeInfo(methodDescPtr, pTypeMap.get(), 0, method);
         method[method_index]->m_sub_low_pc = pCode + method_start;
         method[method_index]->m_sub_high_pc = method_size;
-        method[method_index]->lines = symInfo;
+        method[method_index]->lines = symInfo.get();
         method[method_index]->nlines = symInfoLen;
-        method[method_index]->GetLocalsDebugInfo(pTypeMap, locals, symInfo[firstLineIndex].nativeOffset, method);
+        method[method_index]->GetLocalsDebugInfo(pTypeMap.get(), locals, symInfo[firstLineIndex].nativeOffset, method);
         size_t methodNameSize = strlen(methodName) + 10;
-        method[method_index]->m_member_name = new char[methodNameSize];
+        method[method_index]->m_member_name = std::make_unique<char[]>(methodNameSize);
         if (method_index == 0)
-            sprintf_s(method[method_index]->m_member_name, methodNameSize, "%s", methodName);
+            sprintf_s(method[method_index]->m_member_name.get(), methodNameSize, "%s", methodName);
         else
-            sprintf_s(method[method_index]->m_member_name, methodNameSize, "%s_%i", methodName, method_index);
+            sprintf_s(method[method_index]->m_member_name.get(), methodNameSize, "%s_%i", methodName, method_index);
 
         // method's class
-        GetTypeInfoFromTypeHandle(TypeHandle(method[method_index]->md->GetMethodTable()), pTypeMap, method);
+        GetTypeInfoFromTypeHandle(TypeHandle(method[method_index]->md->GetMethodTable()), pTypeMap.get(), method);
 
         start_index = end_index;
     }
@@ -2795,7 +2795,7 @@ bool NotifyGdb::EmitDebugInfo(Elf_Builder &elfBuilder, MethodDesc* methodDescPtr
     const char *cuPath = "";
 
     /* Build .debug_line section */
-    if (!BuildLineTable(dbgLine, pCode, codeSize, symInfo, symInfoLen, cuPath))
+    if (!BuildLineTable(dbgLine, pCode, codeSize, symInfo.get(), symInfoLen, cuPath))
     {
         return false;
     }
@@ -2803,24 +2803,24 @@ bool NotifyGdb::EmitDebugInfo(Elf_Builder &elfBuilder, MethodDesc* methodDescPtr
     // Split full path to compile unit into file name and directory path
     const char *fileName = SplitFilename(cuPath);
     int dirLen = fileName - cuPath;
-    AStringHolder dirPath;
+    std::unique_ptr<char[]> dirPath;
     if (dirLen != 0)
     {
-        dirPath = new char[dirLen];
-        memcpy(dirPath, cuPath, dirLen - 1);
+        dirPath = std::make_unique<char[]>(dirLen);
+        memcpy(dirPath.get(), cuPath, dirLen - 1);
         dirPath[dirLen - 1] = '\0';
     }
 
-    DebugStringsCU debugStringsCU(fileName, dirPath ? (const char *)dirPath : "");
+    DebugStringsCU debugStringsCU(fileName, dirPath ? dirPath.get() : "");
 
     /* Build .debug_str section */
-    if (!BuildDebugStrings(dbgStr, pTypeMap, method, debugStringsCU))
+    if (!BuildDebugStrings(dbgStr, pTypeMap.get(), method, debugStringsCU))
     {
         return false;
     }
 
     /* Build .debug_info section */
-    if (!BuildDebugInfo(dbgInfo, pTypeMap, method, debugStringsCU))
+    if (!BuildDebugInfo(dbgInfo, pTypeMap.get(), method, debugStringsCU))
     {
         return false;
     }
@@ -2847,7 +2847,7 @@ bool NotifyGdb::EmitDebugInfo(Elf_Builder &elfBuilder, MethodDesc* methodDescPtr
     symbolNames[0].m_name = "";
     for (int i = 0; i < method.GetCount(); ++i)
     {
-        symbolNames[1 + i].m_name = method[i]->m_member_name;
+        symbolNames[1 + i].m_name = method[i]->m_member_name.get();
         symbolNames[1 + i].m_value = method[i]->m_sub_low_pc;
         symbolNames[1 + i].m_section = 1;
         symbolNames[1 + i].m_size = method[i]->m_sub_high_pc;
@@ -2874,35 +2874,35 @@ bool NotifyGdb::EmitDebugInfo(Elf_Builder &elfBuilder, MethodDesc* methodDescPtr
     }
 
     elfBuilder.OpenSection(".debug_str", SHT_PROGBITS, SHF_MERGE | SHF_STRINGS);
-    elfBuilder.Append(dbgStr.MemPtr, dbgStr.MemSize);
+    elfBuilder.Append(dbgStr.MemPtr.get(), dbgStr.MemSize);
     elfBuilder.CloseSection();
 
     elfBuilder.OpenSection(".debug_abbrev", SHT_PROGBITS, 0);
-    elfBuilder.Append(dbgAbbrev.MemPtr, dbgAbbrev.MemSize);
+    elfBuilder.Append(dbgAbbrev.MemPtr.get(), dbgAbbrev.MemSize);
     elfBuilder.CloseSection();
 
     elfBuilder.OpenSection(".debug_info", SHT_PROGBITS, 0);
-    elfBuilder.Append(dbgInfo.MemPtr, dbgInfo.MemSize);
+    elfBuilder.Append(dbgInfo.MemPtr.get(), dbgInfo.MemSize);
     elfBuilder.CloseSection();
 
     elfBuilder.OpenSection(".debug_pubnames", SHT_PROGBITS, 0);
-    elfBuilder.Append(dbgPubname.MemPtr, dbgPubname.MemSize);
+    elfBuilder.Append(dbgPubname.MemPtr.get(), dbgPubname.MemSize);
     elfBuilder.CloseSection();
 
     elfBuilder.OpenSection(".debug_pubtypes", SHT_PROGBITS, 0);
-    elfBuilder.Append(dbgPubType.MemPtr, dbgPubType.MemSize);
+    elfBuilder.Append(dbgPubType.MemPtr.get(), dbgPubType.MemSize);
     elfBuilder.CloseSection();
 
     elfBuilder.OpenSection(".debug_line", SHT_PROGBITS, 0);
-    elfBuilder.Append(dbgLine.MemPtr, dbgLine.MemSize);
+    elfBuilder.Append(dbgLine.MemPtr.get(), dbgLine.MemSize);
     elfBuilder.CloseSection();
 
     Elf_SectionTracker *strtab = elfBuilder.OpenSection(".strtab", SHT_STRTAB, 0);
-    elfBuilder.Append(sectStrTab.MemPtr, sectStrTab.MemSize);
+    elfBuilder.Append(sectStrTab.MemPtr.get(), sectStrTab.MemSize);
     elfBuilder.CloseSection();
 
     Elf_SectionTracker *symtab = elfBuilder.OpenSection(".symtab", SHT_SYMTAB, 0);
-    elfBuilder.Append(sectSymTab.MemPtr, sectSymTab.MemSize);
+    elfBuilder.Append(sectSymTab.MemPtr.get(), sectSymTab.MemSize);
     symtab->Header()->sh_link = strtab->GetIndex();
     symtab->Header()->sh_info = 1; // Index of the first non-local symbol
     symtab->Header()->sh_entsize = sizeof(Elf_Sym);
@@ -2927,11 +2927,11 @@ bool NotifyGdb::BuildLineTable(MemBuf& buf, PCODE startAddr, TADDR codeSize, Sym
     }
 
     buf.MemSize = sizeof(DwarfLineNumHeader) + fileTable.MemSize + lineProg.MemSize;
-    buf.MemPtr = new char[buf.MemSize];
+    buf.MemPtr = std::make_unique<char[]>(buf.MemSize);
 
     /* Fill the line info header */
-    DwarfLineNumHeader* header = reinterpret_cast<DwarfLineNumHeader*>(static_cast<char*>(buf.MemPtr));
-    memcpy(buf.MemPtr, &LineNumHeader, sizeof(DwarfLineNumHeader));
+    DwarfLineNumHeader* header = reinterpret_cast<DwarfLineNumHeader*>(buf.MemPtr.get());
+    memcpy(buf.MemPtr.get(), &LineNumHeader, sizeof(DwarfLineNumHeader));
     header->m_length = buf.MemSize - sizeof(header->m_length);
 
     // Set m_hdr_field to the number of bytes following the m_hdr_field field to the beginning of the first byte of
@@ -2943,9 +2943,9 @@ bool NotifyGdb::BuildLineTable(MemBuf& buf, PCODE startAddr, TADDR codeSize, Sym
                            + fileTable.MemSize;
 
     /* copy file table */
-    memcpy(buf.MemPtr + sizeof(DwarfLineNumHeader), fileTable.MemPtr, fileTable.MemSize);
+    memcpy(buf.MemPtr.get() + sizeof(DwarfLineNumHeader), fileTable.MemPtr.get(), fileTable.MemSize);
     /* copy line program */
-    memcpy(buf.MemPtr + sizeof(DwarfLineNumHeader) + fileTable.MemSize, lineProg.MemPtr, lineProg.MemSize);
+    memcpy(buf.MemPtr.get() + sizeof(DwarfLineNumHeader) + fileTable.MemSize, lineProg.MemPtr.get(), lineProg.MemSize);
 
     return true;
 }
@@ -2955,7 +2955,7 @@ class NotifyGdb::FileTableBuilder
 {
     int m_capacity;
 
-    NewArrayHolder< AStringHolder > m_dirs;
+    std::unique_ptr<std::unique_ptr<char[]>[]> m_dirs;
     int m_dirs_count;
 
     struct FileEntry
@@ -2964,14 +2964,14 @@ class NotifyGdb::FileTableBuilder
         const char* name;
         int dir;
     };
-    NewArrayHolder<FileEntry> m_files;
+    std::unique_ptr<FileEntry[]> m_files;
     int m_files_count;
 
     int FindDir(const char *name) const
     {
         for (int i = 0; i < m_dirs_count; ++i)
         {
-            if (strcmp(m_dirs[i], name) == 0)
+            if (strcmp(m_dirs[i].get(), name) == 0)
                 return i;
         }
         return -1;
@@ -2991,9 +2991,9 @@ public:
 
     FileTableBuilder(int capacity) :
         m_capacity(capacity),
-        m_dirs(new AStringHolder[capacity]),
+        m_dirs(std::make_unique<std::unique_ptr<char[]>[]>(capacity)),
         m_dirs_count(0),
-        m_files(new FileEntry[capacity]),
+        m_files(std::make_unique<FileEntry[]>(capacity)),
         m_files_count(0)
     {
     }
@@ -3020,13 +3020,13 @@ public:
         }
 
         // Construct directory path
-        AStringHolder dirName(new char[dirLen + 1]);
+        std::unique_ptr<char[]> dirName = std::make_unique<char[]>(dirLen + 1);
         int delimiterDelta = dirLen == 1 ? 0 : 1; // Avoid empty dir entry when file is at Unix root /
-        memcpy(dirName, path, dirLen - delimiterDelta);
+        memcpy(dirName.get(), path, dirLen - delimiterDelta);
         dirName[dirLen - delimiterDelta] = '\0';
 
         // Try to find existing directory entry
-        i = FindDir(dirName);
+        i = FindDir(dirName.get());
         if (i != -1)
         {
             m_files[m_files_count].dir = i + 1;
@@ -3037,7 +3037,7 @@ public:
         if (m_dirs_count >= m_capacity)
             return -1;
 
-        m_dirs[m_dirs_count++] = dirName.Detach();
+        m_dirs[m_dirs_count++] = std::move(dirName);
 
         m_files[m_files_count].dir = m_dirs_count;
         return m_files_count++;
@@ -3049,7 +3049,7 @@ public:
 
         // Compute buffer size
         for (int i = 0; i < m_dirs_count; ++i)
-            totalSize += strlen(m_dirs[i]) + 1;
+            totalSize += strlen(m_dirs[i].get()) + 1;
         totalSize += 1;
 
         char cnv_buf[16];
@@ -3062,14 +3062,14 @@ public:
 
         // Fill the buffer
         buf.MemSize = totalSize;
-        buf.MemPtr = new char[buf.MemSize];
+        buf.MemPtr = std::make_unique<char[]>(buf.MemSize);
 
-        char *ptr = buf.MemPtr;
+        char *ptr = buf.MemPtr.get();
 
         for (int i = 0; i < m_dirs_count; ++i)
         {
-            strcpy(ptr, m_dirs[i]);
-            ptr += strlen(m_dirs[i]) + 1;
+            strcpy(ptr, m_dirs[i].get());
+            ptr += strlen(m_dirs[i].get()) + 1;
         }
         // final zero byte for directory table
         *ptr++ = 0;
@@ -3212,8 +3212,8 @@ bool NotifyGdb::BuildLineProg(MemBuf& buf, PCODE startAddr, TADDR codeSize, Symb
                 + nlines * 1                     /* copy commands */
                 + 6                              /* advance PC command */
                 + 3;                             /* end of sequence command */
-    buf.MemPtr = new char[buf.MemSize];
-    char* ptr = buf.MemPtr;
+    buf.MemPtr = std::make_unique<char[]>(buf.MemSize);
+    char* ptr = buf.MemPtr.get();
 
     if (buf.MemPtr == nullptr)
         return false;
@@ -3265,7 +3265,7 @@ bool NotifyGdb::BuildLineProg(MemBuf& buf, PCODE startAddr, TADDR codeSize, Symb
 
     IssueEndOfSequence(ptr);
 
-    buf.MemSize = ptr - buf.MemPtr;
+    buf.MemSize = ptr - buf.MemPtr.get();
     return true;
 }
 
@@ -3296,10 +3296,10 @@ bool NotifyGdb::BuildDebugStrings(MemBuf& buf,
     }
 
     buf.MemSize = totalLength;
-    buf.MemPtr = new char[totalLength];
+    buf.MemPtr = std::make_unique<char[]>(totalLength);
 
     /* copy strings */
-    char* bufPtr = buf.MemPtr;
+    char* bufPtr = buf.MemPtr.get();
     int offset = 0;
 
     debugStringsCU.DumpStrings(bufPtr, offset);
@@ -3325,10 +3325,10 @@ bool NotifyGdb::BuildDebugStrings(MemBuf& buf,
 /* Build the DWARF .debug_abbrev section */
 bool NotifyGdb::BuildDebugAbbrev(MemBuf& buf)
 {
-    buf.MemPtr = new char[AbbrevTableSize];
+    buf.MemPtr = std::make_unique<char[]>(AbbrevTableSize);
     buf.MemSize = AbbrevTableSize;
 
-    memcpy(buf.MemPtr, AbbrevTable, AbbrevTableSize);
+    memcpy(buf.MemPtr.get(), AbbrevTable, AbbrevTableSize);
     return true;
 }
 
@@ -3356,19 +3356,19 @@ bool NotifyGdb::BuildDebugInfo(MemBuf& buf,
 
     //int locSize = GetArgsAndLocalsLen(argsDebug, argsDebugSize, localsDebug, localsDebugSize);
     buf.MemSize = sizeof(DwarfCompUnit) + sizeof(DebugInfoCU) + totalTypeVarSubSize + 2;
-    buf.MemPtr = new char[buf.MemSize];
+    buf.MemPtr = std::make_unique<char[]>(buf.MemSize);
 
     int offset = 0;
     /* Compile uint header */
-    DwarfCompUnit* cu = reinterpret_cast<DwarfCompUnit*>(static_cast<char*>(buf.MemPtr));
+    DwarfCompUnit* cu = reinterpret_cast<DwarfCompUnit*>(buf.MemPtr.get());
     cu->m_length = buf.MemSize - sizeof(uint32_t);
     cu->m_version = 4;
     cu->m_abbrev_offset = 0;
     cu->m_addr_size = ADDRESS_SIZE;
     offset += sizeof(DwarfCompUnit);
     DebugInfoCU* diCU =
-       reinterpret_cast<DebugInfoCU*>(buf.MemPtr + offset);
-    memcpy(buf.MemPtr + offset, &debugInfoCU, sizeof(DebugInfoCU));
+       reinterpret_cast<DebugInfoCU*>(buf.MemPtr.get() + offset);
+    memcpy(buf.MemPtr.get() + offset, &debugInfoCU, sizeof(DebugInfoCU));
     offset += sizeof(DebugInfoCU);
     diCU->m_prod_off = debugStringsCU.GetProducerOffset();
     diCU->m_cu_name  = debugStringsCU.GetModuleNameOffset();
@@ -3378,7 +3378,7 @@ bool NotifyGdb::BuildDebugInfo(MemBuf& buf,
         while (iter != pTypeMap->End())
         {
             TypeInfoBase *typeInfo = iter->Value();
-            typeInfo->DumpDebugInfo(buf.MemPtr, offset);
+            typeInfo->DumpDebugInfo(buf.MemPtr.get(), offset);
             iter++;
         }
     }
@@ -3386,14 +3386,14 @@ bool NotifyGdb::BuildDebugInfo(MemBuf& buf,
     {
         if (!method[i]->IsDumped())
         {
-            method[i]->DumpDebugInfo(buf.MemPtr, offset);
+            method[i]->DumpDebugInfo(buf.MemPtr.get(), offset);
         }
         else
         {
-            method[i]->DumpDebugInfo(buf.MemPtr, method[i]->m_entry_offset);
+            method[i]->DumpDebugInfo(buf.MemPtr.get(), method[i]->m_entry_offset);
         }
     }
-    memset(buf.MemPtr + offset, 0, buf.MemSize - offset);
+    memset(buf.MemPtr.get() + offset, 0, buf.MemSize - offset);
     return true;
 }
 
@@ -3403,16 +3403,16 @@ bool NotifyGdb::BuildDebugPub(MemBuf& buf, const char* name, uint32_t size, uint
     uint32_t length = sizeof(DwarfPubHeader) + sizeof(uint32_t) + strlen(name) + 1 + sizeof(uint32_t);
 
     buf.MemSize = length;
-    buf.MemPtr = new char[buf.MemSize];
+    buf.MemPtr = std::make_unique<char[]>(buf.MemSize);
 
-    DwarfPubHeader* header = reinterpret_cast<DwarfPubHeader*>(static_cast<char*>(buf.MemPtr));
+    DwarfPubHeader* header = reinterpret_cast<DwarfPubHeader*>(buf.MemPtr.get());
     header->m_length = length - sizeof(uint32_t);
     header->m_version = 2;
     header->m_debug_info_off = 0;
     header->m_debug_info_len = size;
-    *reinterpret_cast<uint32_t*>(buf.MemPtr + sizeof(DwarfPubHeader)) = die_offset;
-    strcpy(buf.MemPtr + sizeof(DwarfPubHeader) + sizeof(uint32_t), name);
-    *reinterpret_cast<uint32_t*>(buf.MemPtr + length - sizeof(uint32_t)) = 0;
+    *reinterpret_cast<uint32_t*>(buf.MemPtr.get() + sizeof(DwarfPubHeader)) = die_offset;
+    strcpy(buf.MemPtr.get() + sizeof(DwarfPubHeader) + sizeof(uint32_t), name);
+    *reinterpret_cast<uint32_t*>(buf.MemPtr.get() + length - sizeof(uint32_t)) = 0;
 
     return true;
 }
@@ -3421,7 +3421,7 @@ bool NotifyGdb::BuildDebugPub(MemBuf& buf, const char* name, uint32_t size, uint
 bool NotifyGdb::CollectCalledMethods(CalledMethod* pCalledMethods,
                                      TADDR nativeCode,
                                      FunctionMemberPtrArrayHolder &method,
-                                     NewArrayHolder<Elf_Symbol> &symbolNames,
+                                     std::unique_ptr<Elf_Symbol[]> &symbolNames,
                                      int &symbolCount)
 {
     AddrSet tmpCodeAddrs;
@@ -3444,7 +3444,7 @@ bool NotifyGdb::CollectCalledMethods(CalledMethod* pCalledMethods,
     }
 
     symbolCount = 1 + method.GetCount() + tmpCodeAddrs.GetCount();
-    symbolNames = new Elf_Symbol[symbolCount];
+    symbolNames = std::make_unique<Elf_Symbol[]>(symbolCount);
 
     pList = pCalledMethods;
     int i = 1 + method.GetCount();
@@ -3456,8 +3456,8 @@ bool NotifyGdb::CollectCalledMethods(CalledMethod* pCalledMethods,
             MethodDesc* pMD = pList->GetMethodDesc();
             LPCUTF8 methodName = pMD->GetName();
             int symbolNameLength = strlen(methodName) + sizeof("__thunk_");
-            symbolNames[i].m_symbol_name = new char[symbolNameLength];
-            symbolNames[i].m_name = symbolNames[i].m_symbol_name;
+            symbolNames[i].m_symbol_name = std::make_unique<char[]>(symbolNameLength);
+            symbolNames[i].m_name = symbolNames[i].m_symbol_name.get();
             sprintf_s((char*)symbolNames[i].m_name, symbolNameLength, "__thunk_%s", methodName);
             symbolNames[i].m_value = callAddr;
             ++i;
@@ -3470,7 +3470,7 @@ bool NotifyGdb::CollectCalledMethods(CalledMethod* pCalledMethods,
 }
 
 /* Build ELF .strtab section */
-bool NotifyGdb::BuildStringTableSection(MemBuf& buf, NewArrayHolder<Elf_Symbol> &symbolNames, int symbolCount)
+bool NotifyGdb::BuildStringTableSection(MemBuf& buf, std::unique_ptr<Elf_Symbol[]> &symbolNames, int symbolCount)
 {
     int len = 0;
     for (int i = 0; i < symbolCount; ++i)
@@ -3478,12 +3478,12 @@ bool NotifyGdb::BuildStringTableSection(MemBuf& buf, NewArrayHolder<Elf_Symbol> 
     len++; // end table with zero-length string
 
     buf.MemSize = len;
-    buf.MemPtr = new char[buf.MemSize];
+    buf.MemPtr = std::make_unique<char[]>(buf.MemSize);
 
-    char* ptr = buf.MemPtr;
+    char* ptr = buf.MemPtr.get();
     for (int i = 0; i < symbolCount; ++i)
     {
-        symbolNames[i].m_off = ptr - buf.MemPtr;
+        symbolNames[i].m_off = ptr - buf.MemPtr.get();
         strcpy(ptr, symbolNames[i].m_name);
         ptr += strlen(symbolNames[i].m_name) + 1;
     }
@@ -3494,13 +3494,13 @@ bool NotifyGdb::BuildStringTableSection(MemBuf& buf, NewArrayHolder<Elf_Symbol> 
 
 /* Build ELF .symtab section */
 bool NotifyGdb::BuildSymbolTableSection(MemBuf& buf, PCODE addr, TADDR codeSize, int methodCount,
-                                        NewArrayHolder<Elf_Symbol> &symbolNames, int symbolCount,
+                                        std::unique_ptr<Elf_Symbol[]> &symbolNames, int symbolCount,
                                         unsigned int thunkIndexBase)
 {
     buf.MemSize = symbolCount * sizeof(Elf_Sym);
-    buf.MemPtr = new char[buf.MemSize];
+    buf.MemPtr = std::make_unique<char[]>(buf.MemSize);
 
-    Elf_Sym *sym = reinterpret_cast<Elf_Sym*>(static_cast<char*>(buf.MemPtr));
+    Elf_Sym *sym = reinterpret_cast<Elf_Sym*>(buf.MemPtr.get());
 
     sym[0].st_name = 0;
     sym[0].st_info = 0;

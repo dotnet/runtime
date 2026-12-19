@@ -506,7 +506,7 @@ RegisterValueHome::RegisterValueHome(CordbProcess *                pProcess,
     // in the general case, we should have either a remote address or a register address, but FuncEval makes
     // empty GenericValues for literals, so it's possible that we have neither address
 
-    m_pRemoteRegAddr = ppRemoteRegAddr == NULL ? NULL : ppRemoteRegAddr->Detach();
+    m_pRemoteRegAddr = ppRemoteRegAddr == NULL ? NULL : ppRemoteRegAddr->release();
  } // RegisterValueHome::RegisterValueHome
 
 // clean up resources as necessary
@@ -546,7 +546,7 @@ void RegisterValueHome::CreateInternalValue(CordbType *       pType,
                                             CordbValue *      pExternalMemoryParent)
 {
     TargetBuffer remoteValue(PTR_TO_CORDB_ADDRESS((void *)NULL),0);
-    EnregisteredValueHomeHolder pRemoteReg(NULL);
+    EnregisteredValueHomeHolder pRemoteReg;
 
     _ASSERTE(m_pRemoteRegAddr != NULL);
     // Remote register address is the same as the parent....
@@ -574,7 +574,7 @@ void RegisterValueHome::CreateInternalValue(CordbType *       pType,
      * is a separate, pre-existing limitation and is not handled.)
      * </TODO>
      */
-    pRemoteReg = m_pRemoteRegAddr->Clone();
+    pRemoteReg.reset(m_pRemoteRegAddr->Clone());
 
     EnregisteredValueHomeHolder * pRegHolder = std::addressof(pRemoteReg);
 
@@ -661,9 +661,9 @@ void RegisterValueHome::SetEnregisteredValue(MemoryRange src, bool fIsSigned)
     // thread's cached context. The subclass mutates this buffer to apply the
     // new register value, and SetManagedContext then ships it to the LS and
     // updates the cache.
-    NewArrayHolder<BYTE> ctxBuf(new BYTE[cbCtx]);
-    memcpy(ctxBuf, contextBuffer.pContextBytes, cbCtx);
-    ContextBuffer updatedContext = { ctxBuf, cbCtx };
+    std::unique_ptr<BYTE[]> ctxBuf = std::make_unique<BYTE[]>(cbCtx);
+    memcpy(ctxBuf.get(), contextBuffer.pContextBytes, cbCtx);
+    ContextBuffer updatedContext = { ctxBuf.get(), cbCtx };
 
     m_pRemoteRegAddr->SetEnregisteredValue(src, updatedContext, fIsSigned);
 
@@ -911,17 +911,17 @@ RefValueHome::RefValueHome(CordbProcess *                pProcess,
 {
     if (!remoteValue.IsEmpty())
     {
-        NewHolder<ValueHome> pHome(new RefRemoteValueHome(pProcess, remoteValue));
+        std::unique_ptr<ValueHome> pHome = std::make_unique<RefRemoteValueHome>(pProcess, remoteValue);
         m_fNullObjHandle = true;
     }
     else if (!vmObjHandle.IsNull())
     {
-        NewHolder<ValueHome> pHome(new HandleValueHome(pProcess, vmObjHandle));
+        std::unique_ptr<ValueHome> pHome = std::make_unique<HandleValueHome>(pProcess, vmObjHandle);
         m_fNullObjHandle = false;
     }
     else
     {
-        NewHolder<ValueHome> pHome(new RegisterValueHome(pProcess, ppRemoteRegAddr));
+        std::unique_ptr<ValueHome> pHome = std::make_unique<RegisterValueHome>(pProcess, ppRemoteRegAddr);
         m_fNullObjHandle = true;
     }
 

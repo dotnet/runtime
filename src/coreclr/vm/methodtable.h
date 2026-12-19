@@ -1079,7 +1079,8 @@ public:
     BOOL                    SetComCallWrapperTemplate(ComCallWrapperTemplate *pTemplate);
 #ifdef FEATURE_COMINTEROP_UNMANAGED_ACTIVATION
     ClassFactoryBase       *GetComClassFactory();
-    BOOL                    SetComClassFactory(ClassFactoryBase *pFactory);
+    template <typename T, std::enable_if_t<std::is_base_of_v<ClassFactoryBase, T>, int> = 0>
+    ClassFactoryBase*       SetComClassFactory(std::unique_ptr<T> pFactory);
 #endif // FEATURE_COMINTEROP_UNMANAGED_ACTIVATION
 
 private:

@@ -310,7 +310,7 @@ LONG UnwindInfoTable::FlushPendingEntriesUnderGate()
     CONTRACTL_END;
 
     // Free the old table outside the lock
-    NewArrayHolder<T_RUNTIME_FUNCTION> oldPTable;
+    std::unique_ptr<T_RUNTIME_FUNCTION[]> oldPTable;
 
     CrstHolder publishLock(&m_publishLock);
 
@@ -374,7 +374,7 @@ LONG UnwindInfoTable::FlushPendingEntriesUnderGate()
     STRESS_LOG7(LF_JIT, LL_INFO100, "FlushPendingEntries Handle: %p [%p, %p] Merging 0x%x live + 0x%x pending into 0x%x max, from 0x%x\n",
         hHandle, iRangeStart, iRangeEnd, liveCount, localPendingCount, desiredSpace, cTableMaxCount);
 
-    NewArrayHolder<T_RUNTIME_FUNCTION> newPTable(new T_RUNTIME_FUNCTION[desiredSpace]);
+    std::unique_ptr<T_RUNTIME_FUNCTION[]> newPTable = std::make_unique<T_RUNTIME_FUNCTION[]>(desiredSpace);
 
     // Merge-sort the main table and flush buffer into newPTable.
     ULONG mainIdx = 0;
@@ -415,7 +415,7 @@ LONG UnwindInfoTable::FlushPendingEntriesUnderGate()
     _ASSERTE(toIdx == newCount);
     _ASSERTE(toIdx <= desiredSpace);
 
-    oldPTable = pTable;
+    oldPTable.reset(pTable);
 
     // The OS growable function table API (RtlGrowFunctionTable) only supports
     // appending sorted entries, it cannot shrink, reorder, or remove entries.
@@ -427,7 +427,7 @@ LONG UnwindInfoTable::FlushPendingEntriesUnderGate()
 
     UnRegister();
 
-    pTable = newPTable.Detach();
+    pTable = newPTable.release();
     cTableCurCount = toIdx;
     cTableMaxCount = desiredSpace;
     cDeletedEntries = 0;
@@ -563,15 +563,7 @@ void UnwindInfoTable::FlushPendingEntries(LONG waitForSeq)
     {
         // Create the table and try to atomically install it.
         // OS registration is deferred to the first flush in FlushPendingEntriesUnderGate.
-        NewHolder<UnwindInfoTable> newTable(new UnwindInfoTable(pRS->_range.RangeStart(), pRS->_range.RangeEndOpen()));
-
-        if (InterlockedCompareExchangeT(&pRS->_pUnwindInfoTable, static_cast<UnwindInfoTable*>(newTable), (UnwindInfoTable*)NULL) == NULL)
-        {
-            newTable.Detach();
-        }
-        // else another thread won. NewHolder frees our unregistered table (no OS call).
-
-        unwindInfo = VolatileLoad(&pRS->_pUnwindInfoTable);
+        unwindInfo = LockFreeInitializePointerCache(&pRS->_pUnwindInfoTable, std::make_unique<UnwindInfoTable>(pRS->_range.RangeStart(), pRS->_range.RangeEndOpen()));
     }
 
     unwindInfo->AddToUnwindInfoTable(methodUnwindData, methodUnwindDataCount);
@@ -2536,7 +2528,7 @@ HeapList* LoaderCodeHeap::CreateCodeHeap(CodeHeapRequestInfo *pInfo, LoaderHeap 
          (DWORD) reserveSize, (DWORD) initialRequestSize, pInfo->IsInterpreted() ? "non-" : "", DBG_ADDR(pInfo->GetAllocator()), DBG_ADDR(loAddr), DBG_ADDR(hiAddr)
                                 ));
 
-    NewHolder<LoaderCodeHeap> pCodeHeap(new LoaderCodeHeap(!pInfo->IsInterpreted() /* fMakeExecutable */));
+    std::unique_ptr<LoaderCodeHeap> pCodeHeap(new LoaderCodeHeap(!pInfo->IsInterpreted() /* fMakeExecutable */));
 
     BYTE * pBaseAddr = NULL;
     DWORD dwSizeAcquiredFromInitialBlock = 0;
@@ -2612,7 +2604,7 @@ HeapList* LoaderCodeHeap::CreateCodeHeap(CodeHeapRequestInfo *pInfo, LoaderHeap 
     pCodeHeap->m_LoaderHeap.ReservePages(1);
 #endif
 
-    pHp->pHeap = pCodeHeap;
+    pHp->pHeap = pCodeHeap.get();
 
     size_t heapSize = pCodeHeap->m_LoaderHeap.GetReservedBytesFree();
 
@@ -2644,7 +2636,7 @@ HeapList* LoaderCodeHeap::CreateCodeHeap(CodeHeapRequestInfo *pInfo, LoaderHeap 
          DBG_ADDR(pHp->startAddress), DBG_ADDR(pHp->startAddress+pHp->maxCodeHeapSize)
          ));
 
-    pCodeHeap.Detach();
+    pCodeHeap.release();
     _ASSERTE((pHp != NULL) || pInfo->IsSpecificMemoryRangeRequested());
     return pHp;
 }
@@ -3372,14 +3364,14 @@ EEJitManager::DomainCodeHeapList* EECodeGenManager::CreateCodeHeapList(CodeHeapR
         PRECONDITION(m_CodeHeapLock.OwnedByCurrentThread());
     } CONTRACTL_END;
 
-    NewHolder<DomainCodeHeapList> pNewList(new DomainCodeHeapList(pInfo->GetAllocator()));
+    std::unique_ptr<DomainCodeHeapList> pNewList = std::make_unique<DomainCodeHeapList>(pInfo->GetAllocator());
 
     DomainCodeHeapList** ppList = pInfo->IsDynamicDomain()
         ? m_DynamicDomainCodeHeaps.AppendThrowing()
         : m_DomainCodeHeaps.AppendThrowing();
-    *ppList = pNewList;
+    *ppList = pNewList.get();
 
-    return pNewList.Detach();
+    return pNewList.release();
 }
 
 LoaderHeap *EECodeGenManager::GetJitMetaHeap(MethodDesc *pMD)

@@ -1780,8 +1780,8 @@ class EMPTY_BASES CordbHashTraits : public NonDacAwareSHashTraits<DefaultSHashTr
 {
 public:
     typedef ULONG_PTR key_t;
-    static const bool s_DestructPerEntryCleanupAction = true;
-    static void OnDestructPerEntryCleanupAction(CordbBase *element) { element->InternalRelease(); }
+    static constexpr SHashEntryCleanupMode s_EntryCleanupMode = SHashEntryCleanupMode::OnDestruct;
+    static void OnEntryCleanupAction(CordbBase *element) { element->InternalRelease(); }
     static key_t GetKey(CordbBase *const &element) { return element->m_id; }
     static BOOL Equals(key_t left, key_t right) { return left == right; }
     static count_t Hash(key_t key)
@@ -5790,11 +5790,11 @@ private:
 
 private:
     ULONG32 m_cClauses;
-    NewArrayHolder<CorDebugEHClause> m_pClauses;
+    std::unique_ptr<CorDebugEHClause[]> m_pClauses;
     ULONG32 m_cbLocalIL;
-    NewArrayHolder<BYTE> m_pLocalIL;
+    std::unique_ptr<BYTE[]> m_pLocalIL;
     ULONG32 m_cILMap;
-    NewArrayHolder<COR_IL_MAP> m_pILMap;
+    std::unique_ptr<COR_IL_MAP[]> m_pILMap;
 };
 #endif // FEATURE_CODE_VERSIONING
 
@@ -6216,7 +6216,7 @@ public:
 
 public:
     // RS Cache for LS context.
-    NewArrayHolder<BYTE>  m_pContext;
+    std::unique_ptr<BYTE[]>  m_pContext;
 
     // Set to the CONTEXT pointer in the LS if this LS thread is
     // stopped in managed code. This may be either stopped for execution control
@@ -6386,7 +6386,7 @@ private:
     // unwind the frame and update m_context with the new context
     BOOL UnwindStackFrame();
 
-    ContextBuffer GetContextBuffer() const { return { m_pContextBuffer, GetProcess()->GetTargetContextSize() }; }
+    ContextBuffer GetContextBuffer() const { return { m_pContextBuffer.get(), GetProcess()->GetTargetContextSize() }; }
 
     // the thread on which this CordbStackWalk is created
     CordbThread * m_pCordbThread;
@@ -6394,7 +6394,7 @@ private:
     // This is the same iterator used by the runtime itself.
     IDacDbiInterface::StackWalkHandle m_pSFIHandle;
 
-    NewArrayHolder<BYTE> m_pContextBuffer;
+    std::unique_ptr<BYTE[]> m_pContextBuffer;
 
     //  Used to figure out if we have to refresh any reference objects
     //  on the left side.  We set it to CordbProcess::m_flushCounter on
@@ -6782,7 +6782,7 @@ public:
     virtual const ContextBuffer GetContext() const;
 
 private:
-    NewArrayHolder<BYTE> m_pContextBuffer;
+    std::unique_ptr<BYTE[]> m_pContextBuffer;
 
 };
 
@@ -7072,7 +7072,7 @@ private:
     // the ambient SP value only used on x86 to retrieve sp-relative local variables
     // (most likely in a frameless method)
     TADDR    m_taAmbientESP;
-    NewArrayHolder<BYTE> m_pContextBuffer;
+    std::unique_ptr<BYTE[]> m_pContextBuffer;
 };
 
 
@@ -7331,7 +7331,7 @@ public:
 
     // Builds an generic Instaniation object from the mdClass and generic signature
     // for what we are calling into.
-    static HRESULT BuildInstantiationForCallsite(CordbModule *pModule, NewArrayHolder<CordbType*> &types, Instantiation &inst, Instantiation *currentInstantiation, mdToken targetClass, SigParser funcGenerics);
+    static HRESULT BuildInstantiationForCallsite(CordbModule *pModule, std::unique_ptr<CordbType *[]> &types, Instantiation &inst, Instantiation *currentInstantiation, mdToken targetClass, SigParser funcGenerics);
 
     void AdjustIPAfterException();
 
@@ -7787,7 +7787,7 @@ protected:
 
 }; // class EnregisteredValueHome
 
-typedef NewHolder<EnregisteredValueHome> EnregisteredValueHomeHolder;
+using EnregisteredValueHomeHolder = std::unique_ptr<EnregisteredValueHome>;
 
 // class RegValueHome: encapsulates basic information for a value that resides in a single register
 // and serves as a base class for values residing in a register pair.

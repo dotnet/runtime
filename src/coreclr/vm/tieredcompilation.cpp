@@ -148,13 +148,13 @@ void TieredCompilationManager::HandleCallCountingForFirstCall(MethodDesc* pMetho
             return;
         }
 
-        NewHolder<SArray<MethodDesc *>> methodsPendingCountingHolder(new SArray<MethodDesc *>());
+        std::unique_ptr<SArray<MethodDesc *>> methodsPendingCountingHolder = std::make_unique<SArray<MethodDesc *>>();
         methodsPendingCountingHolder->Preallocate(64);
 
         methodsPendingCountingHolder->Append(pMethodDesc);
         ++m_countOfNewMethodsCalledDuringDelay;
 
-        m_methodsPendingCountingForTier1 = methodsPendingCountingHolder.Detach();
+        m_methodsPendingCountingForTier1 = methodsPendingCountingHolder.release();
         _ASSERTE(!m_tier1CallCountingCandidateMethodRecentlyRecorded);
         _ASSERTE(IsTieringDelayActive());
 

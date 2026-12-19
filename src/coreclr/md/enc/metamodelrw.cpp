@@ -3013,7 +3013,6 @@ CMiniMdRW::SaveFullTablesToStream(
                 }
                 cbTotal += cbTable;
             }
-            // NewArrayHolder hotItemList going out of scope - no delete [] necessary
         }
     }
 
@@ -5205,7 +5204,7 @@ CMiniMdRW::GenericBuildHashTable(
         if (ridEnd > INDEX_ROW_COUNT_THRESHOLD - 1)
         {
             // Create a new hash.
-            NewHolder<CLookUpHash> pHashTable(new (nothrow) CLookUpHash);
+            std::unique_ptr<CLookUpHash> pHashTable(new (nothrow) CLookUpHash);
             IfNullGo(pHashTable);
             IfFailGo(pHashTable->NewInit(
                 g_HashSize[GetMetaDataSizeIndex(&m_OptionValue)]));
@@ -5227,13 +5226,7 @@ CMiniMdRW::GenericBuildHashTable(
 
             }
 
-            if (InterlockedCompareExchangeT<CLookUpHash *>(
-                &m_pLookUpHashes[ixTbl],
-                pHashTable,
-                NULL) == NULL)
-            {   // We won the initializaion race
-                pHashTable.Detach();
-            }
+            LockFreeMoveToCache(&m_pLookUpHashes[ixTbl], pHashTable);
         }
     }
 ErrExit:
@@ -5637,7 +5630,7 @@ CMiniMdRW::CreateMemberRefHash()
         if (ridEnd + 1 > INDEX_ROW_COUNT_THRESHOLD)
         {
             // Create a new hash.
-            NewHolder<CMemberRefHash> pMemberRefHash(new (nothrow) CMemberRefHash());
+            std::unique_ptr<CMemberRefHash> pMemberRefHash(new (nothrow) CMemberRefHash());
             IfNullGo(pMemberRefHash);
             IfFailGo(pMemberRefHash->NewInit(
                 g_HashSize[GetMetaDataSizeIndex(&m_OptionValue)]));
@@ -5659,10 +5652,7 @@ CMiniMdRW::CreateMemberRefHash()
                 pEntry->tok = TokenFromRid(index, mdtMemberRef);
             }
 
-            if (InterlockedCompareExchangeT<CMemberRefHash *>(&m_pMemberRefHash, pMemberRefHash, NULL) == NULL)
-            {   // We won the initialization race
-                pMemberRefHash.Detach();
-            }
+            LockFreeMoveToCache(&m_pMemberRefHash, pMemberRefHash);
         }
     }
 
@@ -5881,7 +5871,7 @@ CMiniMdRW::CreateMemberDefHash()
         if ((ridMethod + ridField + 1) > INDEX_ROW_COUNT_THRESHOLD)
         {
             // Create a new hash.
-            NewHolder<CMemberDefHash> pMemberDefHash(new (nothrow) CMemberDefHash());
+            std::unique_ptr<CMemberDefHash> pMemberDefHash(new (nothrow) CMemberDefHash());
             IfNullGo(pMemberDefHash);
             IfFailGo(pMemberDefHash->NewInit(
                 g_HashSize[GetMetaDataSizeIndex(&m_OptionValue)]));
@@ -5930,10 +5920,7 @@ CMiniMdRW::CreateMemberDefHash()
                 }
             }
 
-            if (InterlockedCompareExchangeT<CMemberDefHash *>(&m_pMemberDefHash, pMemberDefHash, NULL) == NULL)
-            {   // We won the initialization race
-                pMemberDefHash.Detach();
-            }
+            LockFreeMoveToCache(&m_pMemberDefHash, pMemberDefHash);
         }
     }
 ErrExit:
@@ -6293,7 +6280,7 @@ CMiniMdRW::FindParentOfMethodHelper(
             MethodPtrRec * pMethodPtrRec;
 
             // build the MethodMap table
-            NewHolder<TOKENMAP> pMethodMap(new (nothrow) TOKENMAP);
+            std::unique_ptr<TOKENMAP> pMethodMap(new (nothrow) TOKENMAP);
             IfNullGo(pMethodMap);
             ULONG nAllocateSize;
             if (!ClrSafeInt<ULONG>::addition(m_Schema.m_cRecs[TBL_Method], 1, nAllocateSize))
@@ -6315,13 +6302,7 @@ CMiniMdRW::FindParentOfMethodHelper(
                     *(pMethodMap->Get(getMethodOfMethodPtr(pMethodPtrRec))) = indexTd;
                 }
             }
-            if (InterlockedCompareExchangeT<TOKENMAP *>(
-                &m_pMethodMap,
-                pMethodMap,
-                NULL) == NULL)
-            {   // We won the initializaion race
-                pMethodMap.Detach();
-            }
+            LockFreeMoveToCache(&m_pMethodMap, pMethodMap);
         }
         *ptd = *(m_pMethodMap->Get(RidFromToken(md)));
     }
@@ -6356,7 +6337,7 @@ CMiniMdRW::FindParentOfFieldHelper(
             FieldPtrRec *pFieldPtrRec;
 
             // build the FieldMap table
-            NewHolder<TOKENMAP> pFieldMap(new (nothrow) TOKENMAP);
+            std::unique_ptr<TOKENMAP> pFieldMap(new (nothrow) TOKENMAP);
             IfNullGo(pFieldMap);
             ULONG nAllocateSize;
             if (!ClrSafeInt<ULONG>::addition(m_Schema.m_cRecs[TBL_Field], 1, nAllocateSize))
@@ -6378,13 +6359,7 @@ CMiniMdRW::FindParentOfFieldHelper(
                     *(pFieldMap->Get(getFieldOfFieldPtr(pFieldPtrRec))) = indexTd;
                 }
             }
-            if (InterlockedCompareExchangeT<TOKENMAP *>(
-                &m_pFieldMap,
-                pFieldMap,
-                NULL) == NULL)
-            {   // We won the initializaion race
-                pFieldMap.Detach();
-            }
+            LockFreeMoveToCache(&m_pFieldMap, pFieldMap);
         }
         *ptd = *(m_pFieldMap->Get(RidFromToken(fd)));
     }
@@ -6419,7 +6394,7 @@ CMiniMdRW::FindParentOfPropertyHelper(
             PropertyPtrRec  *pPropertyPtrRec;
 
             // build the PropertyMap table
-            NewHolder<TOKENMAP> pPropertyMap(new (nothrow) TOKENMAP);
+            std::unique_ptr<TOKENMAP> pPropertyMap(new (nothrow) TOKENMAP);
             IfNullGo(pPropertyMap);
             ULONG nAllocateSize;
             if (!ClrSafeInt<ULONG>::addition(m_Schema.m_cRecs[TBL_Property], 1, nAllocateSize))
@@ -6442,13 +6417,7 @@ CMiniMdRW::FindParentOfPropertyHelper(
                     *tok = getParentOfPropertyMap(pPropertyMapRec);
                 }
             }
-            if (InterlockedCompareExchangeT<TOKENMAP *>(
-                &m_pPropertyMap,
-                pPropertyMap,
-                NULL) == NULL)
-            {   // We won the initializaion race
-                pPropertyMap.Detach();
-            }
+            LockFreeMoveToCache(&m_pPropertyMap, pPropertyMap);
         }
         *ptd = *(m_pPropertyMap->Get(RidFromToken(pr)));
     }
@@ -6488,7 +6457,7 @@ CMiniMdRW::FindParentOfEventHelper(
             EventPtrRec  *pEventPtrRec;
 
             // build the EventMap table
-            NewHolder<TOKENMAP> pEventMap(new (nothrow) TOKENMAP);
+            std::unique_ptr<TOKENMAP> pEventMap(new (nothrow) TOKENMAP);
             IfNullGo(pEventMap);
             ULONG nAllocateSize;
             if (!ClrSafeInt<ULONG>::addition(m_Schema.m_cRecs[TBL_Event], 1, nAllocateSize))
@@ -6511,13 +6480,7 @@ CMiniMdRW::FindParentOfEventHelper(
                     *tok = getParentOfEventMap(pEventMapRec);
                 }
             }
-            if (InterlockedCompareExchangeT<TOKENMAP *>(
-                &m_pEventMap,
-                pEventMap,
-                NULL) == NULL)
-            {   // We won the initializaion race
-                pEventMap.Detach();
-            }
+            LockFreeMoveToCache(&m_pEventMap, pEventMap);
         }
         *ptd = *(m_pEventMap->Get(RidFromToken(ev)));
     }
@@ -6557,7 +6520,7 @@ CMiniMdRW::FindParentOfParamHelper(
             ParamPtrRec *pParamPtrRec;
 
             // build the ParamMap table
-            NewHolder<TOKENMAP> pParamMap(new (nothrow) TOKENMAP);
+            std::unique_ptr<TOKENMAP> pParamMap(new (nothrow) TOKENMAP);
             IfNullGo(pParamMap);
             uint32_t nAllocateSize;
             if (!ClrSafeInt<uint32_t>::addition(m_Schema.m_cRecs[TBL_Param], 1, nAllocateSize))
@@ -6579,13 +6542,7 @@ CMiniMdRW::FindParentOfParamHelper(
                     *(pParamMap->Get(getParamOfParamPtr(pParamPtrRec))) = indexMd;
                 }
             }
-            if (InterlockedCompareExchangeT<TOKENMAP *>(
-                &m_pParamMap,
-                pParamMap,
-                NULL) == NULL)
-            {   // We won the initializaion race
-                pParamMap.Detach();
-            }
+            LockFreeMoveToCache(&m_pParamMap, pParamMap);
         }
         *pmd = *(m_pParamMap->Get(RidFromToken(pd)));
     }

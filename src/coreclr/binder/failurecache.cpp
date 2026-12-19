@@ -23,13 +23,6 @@ namespace BINDER_SPACE
 
     FailureCache::~FailureCache()
     {
-        // Delete entries and contents array
-        for (Hash::Iterator i = Hash::Begin(), end = Hash::End(); i != end; i++)
-        {
-            const FailureCacheEntry *pFailureCacheEntry = *i;
-            delete pFailureCacheEntry;
-        }
-        RemoveAll();
     }
 
     HRESULT FailureCache::Add(SString &assemblyNameorPath,
@@ -38,8 +31,12 @@ namespace BINDER_SPACE
     {
         HRESULT hr = S_OK;
 
-        NewHolder<FailureCacheEntry> pFailureCacheEntry;
-        SAFE_NEW(pFailureCacheEntry, FailureCacheEntry);
+        std::unique_ptr<FailureCacheEntry> pFailureCacheEntry(new (nothrow) FailureCacheEntry());
+        if (pFailureCacheEntry == nullptr)
+        {
+            hr = E_OUTOFMEMORY;
+            goto Exit;
+        }
 
         // No error occurred; report the original error
         hr = hrBindingResult;
@@ -51,8 +48,7 @@ namespace BINDER_SPACE
             pFailureCacheEntry->SetDiagnosticInfo(diagnosticInfo);
         }
 
-        Hash::Add(pFailureCacheEntry);
-        pFailureCacheEntry.Detach();
+        Hash::Add(std::move(pFailureCacheEntry));
 
     Exit:
         return hr;
@@ -80,10 +76,6 @@ namespace BINDER_SPACE
 
     void FailureCache::Remove(SString &assemblyName)
     {
-        FailureCacheEntry *pFailureCachEntry = Hash::Lookup(assemblyName);
-
-        // Hash::Remove does not clean up entries
         Hash::Remove(assemblyName);
-        SAFE_DELETE(pFailureCachEntry);
     }
 };

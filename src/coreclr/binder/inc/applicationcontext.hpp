@@ -50,7 +50,7 @@ namespace BINDER_SPACE
         }
         static BOOL Equals(const key_t &lhs, const key_t &rhs) { LIMITED_METHOD_CONTRACT; return (SString::_wcsicmp(lhs, rhs) == 0); }
 
-        void OnDestructPerEntryCleanupAction(const SimpleNameToFileNameMapEntry & e)
+        static void OnEntryCleanupAction(const SimpleNameToFileNameMapEntry & e)
         {
             if (e.m_wszSimpleName != nullptr)
             {
@@ -61,7 +61,7 @@ namespace BINDER_SPACE
                 delete [] e.m_wszILFileName;
             }
         }
-        static const bool s_DestructPerEntryCleanupAction = true;
+        static constexpr SHashEntryCleanupMode s_EntryCleanupMode = SHashEntryCleanupMode::OnDestruct;
     };
 
     typedef SHash<SimpleNameToFileNameMapTraits> SimpleNameToFileNameMap;

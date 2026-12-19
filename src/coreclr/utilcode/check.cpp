@@ -84,11 +84,11 @@ void CHECK::Trigger(LPCSTR reason)
     STATIC_CONTRACT_GC_NOTRIGGER;
 
     const char *messageString = NULL;
-    NewHolder<StackSString> pMessage;
+    std::unique_ptr<StackSString> pMessage;
 
     EX_TRY
     {
-        pMessage = new StackSString();
+        pMessage = std::make_unique<StackSString>();
 
         pMessage->AppendASCII(reason);
         pMessage->AppendASCII(": ");

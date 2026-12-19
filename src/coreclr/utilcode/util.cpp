@@ -2124,14 +2124,14 @@ namespace Util
         if (err != ERROR_INSUFFICIENT_BUFFER || dwSize == 0)
             return s_Result.RecordAndReturnError((err == ERROR_SUCCESS) ? E_FAIL : HRESULT_FROM_WIN32(err));
 
-        NewArrayHolder<BYTE> pLabel{ new (nothrow) BYTE[dwSize] };
+        std::unique_ptr<BYTE[]> pLabel(new (nothrow) BYTE[dwSize]);
         if (pLabel == NULL)
             return s_Result.RecordAndReturnError(E_OUTOFMEMORY);
 
-        if(!GetTokenInformation(hToken, (TOKEN_INFORMATION_CLASS)TokenIntegrityLevel, pLabel, dwSize, &dwSize))
+        if(!GetTokenInformation(hToken, (TOKEN_INFORMATION_CLASS)TokenIntegrityLevel, pLabel.get(), dwSize, &dwSize))
             return s_Result.RecordAndReturnError(HRESULT_FROM_GetLastError());
 
-        TOKEN_MANDATORY_LABEL *ptml = (TOKEN_MANDATORY_LABEL *)(void*)pLabel;
+        TOKEN_MANDATORY_LABEL *ptml = (TOKEN_MANDATORY_LABEL *)(void*)pLabel.get();
         PSID psidIntegrityLevelLabel = ptml->Label.Sid;
 
         s_Result.Integrity = *GetSidSubAuthority(psidIntegrityLevelLabel, (*GetSidSubAuthorityCount(psidIntegrityLevelLabel) - 1));

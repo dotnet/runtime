@@ -1536,11 +1536,12 @@ public:
         LIMITED_METHOD_CONTRACT;
         return HasOptionalFields() ? GetOptionalFields()->m_pClassFactory : NULL;
     }
-    inline BOOL SetComClassFactory(ClassFactoryBase *pFactory)
+    template <typename T, std::enable_if_t<std::is_base_of_v<ClassFactoryBase, T>, int> = 0>
+    inline ClassFactoryBase* SetComClassFactory(std::unique_ptr<T> pFactory)
     {
         WRAPPER_NO_CONTRACT;
         _ASSERTE(HasOptionalFields());
-        return (InterlockedCompareExchangeT(&GetOptionalFields()->m_pClassFactory, pFactory, NULL) == NULL);
+        return LockFreeMoveToCache(&GetOptionalFields()->m_pClassFactory, pFactory);
     }
 #endif // FEATURE_COMINTEROP_UNMANAGED_ACTIVATION
 #endif // FEATURE_COMINTEROP

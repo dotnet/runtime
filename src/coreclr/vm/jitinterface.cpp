@@ -12786,14 +12786,16 @@ HRESULT CEECodeGenInfo::getPgoInstrumentationResults(
     if (pDataCur == nullptr)
     {
         // If not found in previous list, gather it here, and add to linked list
-        NewHolder<ComputedPgoData> newPgoData(new ComputedPgoData(pMD));
+        std::unique_ptr<ComputedPgoData> newPgoData = std::make_unique<ComputedPgoData>(pMD);
         newPgoData->m_next = m_foundPgoData;
-        pDataCur = newPgoData.Detach();
+        pDataCur = newPgoData.release();
         m_foundPgoData = pDataCur;
 
         COR_ILMETHOD_DECODER decoder;
-        pDataCur->m_hr = PgoManager::getPgoInstrumentationResults(pMD, getILHeaderForPgo(pMD, &decoder), &pDataCur->m_allocatedData, &pDataCur->m_schema,
+        BYTE* pAllocatedData = nullptr;
+        pDataCur->m_hr = PgoManager::getPgoInstrumentationResults(pMD, getILHeaderForPgo(pMD, &decoder), &pAllocatedData, &pDataCur->m_schema,
             &pDataCur->m_cSchemaElems, &pDataCur->m_pInstrumentationData, &pDataCur->m_pgoSource);
+        pDataCur->m_allocatedData.reset(pAllocatedData);
     }
 
     *pSchema = pDataCur->m_schema;

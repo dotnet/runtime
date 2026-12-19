@@ -71,7 +71,7 @@ public:
 };
 
 // Connection cookie holder used to ensure the cookies are deleted when required.
-using ConnectionCookieHolder = NewHolder<ConnectionCookie>;
+using ConnectionCookieHolder = std::unique_ptr<ConnectionCookie>;
 
 // List of connection cookies.
 typedef SList<ConnectionCookie> CONNECTIONCOOKIELIST;
@@ -147,7 +147,7 @@ private:
     void SetupEventMethods();
     MethodDesc *FindProviderMethodDesc( MethodDesc *pEventMethodDesc, EnumEventMethods MethodType );
     void InvokeProviderMethod( OBJECTREF pProvider, OBJECTREF pSubscriber, MethodDesc *pProvMethodDesc, MethodDesc *pEventMethodDesc );
-    void InsertWithLock(ConnectionCookie* pConCookie);
+    ConnectionCookie* InsertWithLock(ConnectionCookieHolder pConCookie);
     void FindAndRemoveWithLock(ConnectionCookie* pConCookie);
     ConnectionCookie* FindWithLock(DWORD idOfCookie);
 

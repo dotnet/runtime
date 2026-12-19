@@ -347,12 +347,10 @@ void ConnectionPoint::AdviseWorker(IUnknown *pUnk, DWORD *pdwCookie)
         ConnectionCookieHolder pConCookie(ConnectionCookie::CreateConnectionCookie(std::move(phndEventItfObj)));
 
         // Add the connection cookie to the list.
-        InsertWithLock(pConCookie);
+        ConnectionCookie* pCookie = InsertWithLock(std::move(pConCookie));
 
         // Everything went ok so hand back the cookie id.
-        *pdwCookie = pConCookie->m_id;
-
-        pConCookie.Detach();
+        *pdwCookie = pCookie->m_id;
     }
     GCPROTECT_END();
     GCPROTECT_END();
@@ -395,7 +393,7 @@ void ConnectionPoint::UnadviseWorker(DWORD dwCookie)
         }
 
         // Remove the connection cookie from the list.
-        FindAndRemoveWithLock(pConCookie);
+        FindAndRemoveWithLock(pConCookie.get());
     }
     GCPROTECT_END();
     GCPROTECT_END();
@@ -422,7 +420,7 @@ void ConnectionPoint::SetupEventMethods()
         return;
 
     // Allocate the event method tables.
-    NewArrayHolder<EventMethodInfo> EventMethodInfos(new EventMethodInfo[cMaxNumEventMethods]);
+    std::unique_ptr<EventMethodInfo[]> EventMethodInfos = std::make_unique<EventMethodInfo[]>(cMaxNumEventMethods);
 
     // Find all the real event methods needed to be able to advise on the current connection point.
     int NumEventMethods = 0;
@@ -458,7 +456,7 @@ void ConnectionPoint::SetupEventMethods()
 
     // Now that the struct is totally setup, we'll set the members.
     m_NumEventMethods = NumEventMethods;
-    m_apEventMethods = EventMethodInfos.Detach();
+    m_apEventMethods = EventMethodInfos.release();
 }
 
 MethodDesc *ConnectionPoint::FindProviderMethodDesc( MethodDesc *pEventMethodDesc, EnumEventMethods Method )
@@ -576,12 +574,13 @@ void ConnectionPoint::InvokeProviderMethod( OBJECTREF pProvider, OBJECTREF pSubs
     GCPROTECT_END();
 }
 
-void ConnectionPoint::InsertWithLock(ConnectionCookie* pConCookie)
+ConnectionCookie* ConnectionPoint::InsertWithLock(ConnectionCookieHolder pConCookieHolder)
 {
     WRAPPER_NO_CONTRACT;
 
     LockHolder lh(this);
 
+    ConnectionCookie* pConCookie = pConCookieHolder.get();
     bool fDone = false;
 
     //
@@ -708,6 +707,7 @@ void ConnectionPoint::InsertWithLock(ConnectionCookie* pConCookie)
     }
 
     m_pLastInserted = pConCookie;
+    return pConCookieHolder.release();
 }
 
 ConnectionCookie* ConnectionPoint::FindWithLock(DWORD idOfCookie)

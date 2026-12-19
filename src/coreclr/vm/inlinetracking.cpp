@@ -157,7 +157,7 @@ void InlineTrackingMap::AddInlining(MethodDesc *inliner, MethodDesc *inlinee)
 
 NativeImageInliningIterator::NativeImageInliningIterator() :
         m_pModule(NULL),
-        m_dynamicBuffer(NULL),
+        m_dynamicBuffer(nullptr),
         m_dynamicBufferSize(0),
         m_dynamicAvailable(0),
         m_currentPos(-1)
@@ -180,16 +180,16 @@ HRESULT NativeImageInliningIterator::Reset(Module *pInlinerModule, MethodInModul
         BOOL incompleteData;
         Module *inlineeModule = m_inlinee.m_module;
         mdMethodDef mdInlinee = m_inlinee.m_methodDef;
-        COUNT_T methodsAvailable = m_pModule->GetReadyToRunInliners(inlineeModule, mdInlinee, m_dynamicBufferSize, m_dynamicBuffer, &incompleteData);
+        COUNT_T methodsAvailable = m_pModule->GetReadyToRunInliners(inlineeModule, mdInlinee, m_dynamicBufferSize, m_dynamicBuffer.get(), &incompleteData);
 
         // If the existing buffer is not large enough, reallocate.
         if (methodsAvailable > m_dynamicBufferSize)
         {
             COUNT_T newSize = max(methodsAvailable, s_bufferSize);
-            m_dynamicBuffer = new MethodInModule[newSize];
+            m_dynamicBuffer = std::make_unique<MethodInModule[]>(newSize);
             m_dynamicBufferSize = newSize;
 
-            methodsAvailable = m_pModule->GetReadyToRunInliners(inlineeModule, mdInlinee, m_dynamicBufferSize, m_dynamicBuffer, &incompleteData);
+            methodsAvailable = m_pModule->GetReadyToRunInliners(inlineeModule, mdInlinee, m_dynamicBufferSize, m_dynamicBuffer.get(), &incompleteData);
             _ASSERTE(methodsAvailable <= m_dynamicBufferSize);
         }
 

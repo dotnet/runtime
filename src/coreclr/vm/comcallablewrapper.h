@@ -1512,11 +1512,7 @@ public:
         if (m_pAuxData.Load())
             return m_pAuxData;
 
-        NewHolder<SimpleCCWAuxData> pAuxData(new SimpleCCWAuxData());
-        if (InterlockedCompareExchangeT(&m_pAuxData, (SimpleCCWAuxData *)pAuxData, NULL) == NULL)
-            pAuxData.Detach();
-
-        return m_pAuxData;
+        return LockFreeInitializePointerCache(&m_pAuxData, std::make_unique<SimpleCCWAuxData>());
     }
 
 private:

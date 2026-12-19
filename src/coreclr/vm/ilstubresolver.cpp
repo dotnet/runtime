@@ -396,12 +396,12 @@ void ILStubResolver::SetStubTargetMethodSig(
     STANDARD_VM_CONTRACT;
     _ASSERTE(m_pCompileTimeState != NULL);
 
-    NewArrayHolder<BYTE> pNewSig{ new BYTE[cbStubTargetSigLength] };
+    std::unique_ptr<BYTE[]> pNewSig = std::make_unique<BYTE[]>(cbStubTargetSigLength);
 
-    memcpyNoGCRefs((void *)pNewSig, pStubTargetMethodSig, cbStubTargetSigLength);
+    memcpyNoGCRefs(pNewSig.get(), pStubTargetMethodSig, cbStubTargetSigLength);
 
-    m_pCompileTimeState->m_StubTargetMethodSig = SigPointer(pNewSig, cbStubTargetSigLength);
-    pNewSig.Detach();
+    m_pCompileTimeState->m_StubTargetMethodSig = SigPointer(pNewSig.get(), cbStubTargetSigLength);
+    pNewSig.release();
 }
 
 static COR_ILMETHOD_DECODER CreateILHeader(size_t cbCode, UINT maxStack, BYTE* pNewILCodeBuffer, BYTE* pNewLocalSig, DWORD cbLocalSig)
@@ -426,15 +426,15 @@ COR_ILMETHOD_DECODER* ILStubResolver::AllocGeneratedIL(
     _ASSERTE(0 != cbCode);
 
     // Perform a single allocation for all needed memory
-    NewArrayHolder<BYTE> memory;
+    std::unique_ptr<BYTE[]> memory;
 
     S_SIZE_T toAlloc = (S_SIZE_T(sizeof(CompileTimeState)) + S_SIZE_T(cbCode) + S_SIZE_T(cbLocalSig));
     _ASSERTE(!toAlloc.IsOverflow());
 
-    memory = new BYTE[toAlloc.Value()];
+    memory = std::make_unique<BYTE[]>(toAlloc.Value());
 
     // Using placement new
-    CompileTimeState* pNewCompileTimeState = new (memory) CompileTimeState{};
+    CompileTimeState* pNewCompileTimeState = new (memory.get()) CompileTimeState{};
 
     BYTE* pNewILCodeBuffer = ((BYTE*)pNewCompileTimeState) + sizeof(*pNewCompileTimeState);
     BYTE* pNewLocalSig = (0 == cbLocalSig)
@@ -448,7 +448,7 @@ COR_ILMETHOD_DECODER* ILStubResolver::AllocGeneratedIL(
     CONSISTENCY_CHECK(ILNotYetGenerated == (UINT_PTR)pPrevCompileTimeState);
     (void*)pPrevCompileTimeState;
 
-    memory.Detach();
+    memory.release();
     return pILHeader;
 
 } // ILStubResolver::AllocGeneratedIL

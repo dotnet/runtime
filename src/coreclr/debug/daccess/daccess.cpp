@@ -5532,7 +5532,6 @@ ClrDataAccess::GetMethodVarInfo(MethodDesc* methodDesc,
 {
     SUPPORTS_DAC;
     COUNT_T countNativeVarInfo;
-    NewArrayHolder<ICorDebugInfo::NativeVarInfo> nativeVars;
     TADDR nativeCodeStartAddr;
     if (address != (TADDR)NULL)
     {
@@ -5551,12 +5550,13 @@ ClrDataAccess::GetMethodVarInfo(MethodDesc* methodDesc,
     DebugInfoRequest request;
     request.InitFromStartingAddr(methodDesc, nativeCodeStartAddr);
 
+    std::unique_ptr<ICorDebugInfo::NativeVarInfo[]> nativeVars;
     BOOL success = DebugInfoManager::GetBoundariesAndVars(
         request,
         DebugInfoStoreNew, NULL, // allocator
         BoundsType::Instrumented,
         NULL, NULL,
-        &countNativeVarInfo, &nativeVars);
+        &countNativeVarInfo, OutPtr(nativeVars));
 
     if (!success)
     {
@@ -5569,7 +5569,7 @@ ClrDataAccess::GetMethodVarInfo(MethodDesc* methodDesc,
     }
 
     *numVarInfo = countNativeVarInfo;
-    *varInfo = nativeVars.Detach();
+    *varInfo = nativeVars.release();
 
     if (codeOffset)
     {
@@ -5611,13 +5611,13 @@ ClrDataAccess::GetMethodNativeMap(MethodDesc* methodDesc,
 
     // Bounds info.
     ULONG32 countMapCopy;
-    NewArrayHolder<ICorDebugInfo::OffsetMapping> mapCopy;
+    std::unique_ptr<ICorDebugInfo::OffsetMapping[]> mapCopy;
 
     BOOL success = DebugInfoManager::GetBoundariesAndVars(
         request,
         DebugInfoStoreNew, NULL, // allocator
         BoundsType::Instrumented,
-        &countMapCopy, &mapCopy,
+        &countMapCopy, OutPtr(mapCopy),
         NULL, NULL);
 
     if (!success)
@@ -6706,17 +6706,15 @@ STDAPI OutOfProcessExceptionEventGetWatsonBucket(_In_ PDWORD pContext,
     }
 
     CLRDATA_ADDRESS baseAddressOfRuntime = (CLRDATA_ADDRESS)pContext;
-    NewHolder<LiveProcDataTarget> dataTarget;
-
-    dataTarget = new (nothrow) LiveProcDataTarget(hProcess, PId, baseAddressOfRuntime);
-    if (dataTarget == NULL)
+    std::unique_ptr<LiveProcDataTarget> dataTarget(new (nothrow) LiveProcDataTarget(hProcess, PId, baseAddressOfRuntime));
+    if (dataTarget == nullptr)
     {
         return E_OUTOFMEMORY;
     }
 
-    NewHolder<ClrDataAccess> pClrDataAccess;
-
-    HRESULT hr = CLRDataAccessCreateInstance(dataTarget, &pClrDataAccess);
+    ClrDataAccess* pRawClrDataAccess = nullptr;
+    HRESULT hr = CLRDataAccessCreateInstance(dataTarget.get(), &pRawClrDataAccess);
+    std::unique_ptr<ClrDataAccess> pClrDataAccess(pRawClrDataAccess);
     if (hr != S_OK)
     {
         if (hr == S_FALSE)

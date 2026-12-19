@@ -703,7 +703,7 @@ protected:
 
         ComputedPgoData* m_next = nullptr;
         MethodDesc *m_pMD;
-        NewArrayHolder<BYTE> m_allocatedData;
+        std::unique_ptr<BYTE[]> m_allocatedData;
         PgoInstrumentationSchema* m_schema = nullptr;
         UINT32 m_cSchemaElems;
         BYTE *m_pInstrumentationData = nullptr;
