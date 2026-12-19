@@ -84,9 +84,9 @@
 //    +-DebuggerU2MCatchHandlerFrame - marker frame to indicate that native code is going to catch and
 //    |                                swallow a managed exception
 //    |
-#ifdef DEBUGGING_SUPPORTED
+#if defined(DEBUGGING_SUPPORTED) && (!defined(TARGET_WASMARCH) || defined(FEATURE_COOPERATIVE_DEBUGGER))
 //    +-FuncEvalFrame         - frame for debugger function evaluation
-#endif // DEBUGGING_SUPPORTED
+#endif // DEBUGGING_SUPPORTED && (!TARGET_WASMARCH || FEATURE_COOPERATIVE_DEBUGGER)
 //    |
 //    |
 //    +-ExceptionFilterFrame - this frame wraps call to exception filter
@@ -1141,7 +1141,7 @@ struct cdac_data<SoftwareExceptionFrame>
 //
 //-----------------------------------------------------------------------
 
-#ifdef DEBUGGING_SUPPORTED
+#if defined(DEBUGGING_SUPPORTED) && (!defined(TARGET_WASMARCH) || defined(FEATURE_COOPERATIVE_DEBUGGER))
 class DebuggerEval;
 typedef DPTR(class DebuggerEval) PTR_DebuggerEval;
 
@@ -1220,7 +1220,7 @@ struct cdac_data<FuncEvalFrame>
 };
 
 typedef DPTR(FuncEvalFrame) PTR_FuncEvalFrame;
-#endif // DEBUGGING_SUPPORTED
+#endif // DEBUGGING_SUPPORTED && (!TARGET_WASMARCH || FEATURE_COOPERATIVE_DEBUGGER)
 
 class FramedMethodFrame : public TransitionFrame
 {

@@ -112,25 +112,6 @@ extern "C" void RhpInitialInterfaceDispatch()
     PORTABILITY_ASSERT("RhpInitialInterfaceDispatch is not implemented on wasm");
 }
 
-#ifndef FEATURE_COOPERATIVE_DEBUGGER
-unsigned FuncEvalFrame::GetFrameAttribs_Impl(void)
-{
-    PORTABILITY_ASSERT("FuncEvalFrame::GetFrameAttribs_Impl is not implemented on wasm");
-    return 0;
-}
-
-TADDR FuncEvalFrame::GetReturnAddressPtr_Impl()
-{
-    PORTABILITY_ASSERT("FuncEvalFrame::GetReturnAddressPtr_Impl is not implemented on wasm");
-    return 0;
-}
-
-void FuncEvalFrame::UpdateRegDisplay_Impl(const PREGDISPLAY pRD, bool updateFloats)
-{
-    PORTABILITY_ASSERT("FuncEvalFrame::UpdateRegDisplay_Impl is not implemented on wasm");
-}
-#endif // !FEATURE_COOPERATIVE_DEBUGGER
-
 void InlinedCallFrame::UpdateRegDisplay_Impl(const PREGDISPLAY pRD, bool updateFloats)
 {
     CONTRACTL
