@@ -720,43 +720,24 @@ public:
     VOID EmitComputedInstantiatingMethodStub(MethodDesc* pSharedMD, struct ShuffleEntry *pShuffleEntryArray, void* extraArg);
 };
 
+// The frame pushed by PUSH_PROBE_FRAME in OnHijackTripThread
 struct HijackArgs
 {
-    union
-    {
-        DWORD R0;
-        size_t ReturnValue[1]; // this may not be the return value when return is >32bits
-                               // or return value is in VFP reg but it works for us as
-                               // this is only used by functions OnHijackWorker()
-    };
-
-    // saving r1 as well, as it can have partial return value when return is > 32 bits
-    // also keeps the struct size 8-byte aligned.
-    DWORD R1;
-
-    union
-    {
-        DWORD R2;
-        size_t AsyncRet;
-    };
-
-    //
-    // Non-volatile Integer registers
-    //
-    DWORD R4;
-    DWORD R5;
-    DWORD R6;
-    DWORD R7;
-    DWORD R8;
-    DWORD R9;
-    DWORD R10;
-    DWORD R11;
-
+    DWORD R11; // frame pointer
     union
     {
         DWORD Lr;
         size_t ReturnAddress;
     };
+    DWORD FrameThread;
+    DWORD FrameFlags;
+    DWORD R4, R5, R6, R7, R8, R9, R10;
+    DWORD CallerSp;
+    DWORD R0;
+    DWORD R1; // can have partial return value when return is > 32 bits
+    DWORD R2; // async continuation return value
+    DWORD Pad;
+    DWORD64 D[4]; // floating point return value
 };
 
 // ClrFlushInstructionCache is used when we want to call FlushInstructionCache

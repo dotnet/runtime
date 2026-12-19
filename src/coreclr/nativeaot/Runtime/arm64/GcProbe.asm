@@ -7,101 +7,6 @@
 
     EXTERN      RhpGcPoll2
 
-    ;; Build a map of symbols representing offsets into the transition frame (see PInvokeTransitionFrame in
-    ;; rhbinder.h) and keep these two in sync.
-    map 0
-            field OFFSETOF__PInvokeTransitionFrame__m_PreservedRegs
-            field 10 * 8 ; x19..x28
-m_CallersSP field 8      ; SP at routine entry
-            field 8  * 8 ; x0..x7
-            field 8      ; padding for 16-byte alignment of q regs
-            field 8  * 16; q0..q7
-PROBE_FRAME_SIZE    field 0
-
-    ;; See PUSH_COOP_PINVOKE_FRAME, this macro is very similar, but also saves return/argument registers
-    ;; and accepts the register bitmask
-    ;; Call this macro first in the method (no further prolog instructions can be added after this).
-    ;;
-    ;;  $threadReg     : register containing the Thread* (this will be preserved).
-    ;;  $trashReg      : register that can be trashed by this macro
-    ;;  $BITMASK       : value to initialize m_dwFlags field with (register or #constant)
-    MACRO
-        PUSH_PROBE_FRAME $threadReg, $trashReg, $BITMASK
-
-        ; Define the method prolog, allocating enough stack space for the PInvokeTransitionFrame and saving
-        ; incoming register values into it.
-
-        ;; First create PInvokeTransitionFrame
-        PROLOG_SAVE_REG_PAIR   fp, lr, #-(PROBE_FRAME_SIZE)!      ;; Push down stack pointer and store FP and LR
-
-        ;; Slot at [sp, #0x10] is reserved for Thread *
-        ;; Slot at [sp, #0x18] is reserved for bitmask of saved registers
-
-        ;; Save callee saved registers
-        PROLOG_SAVE_REG_PAIR   x19, x20, #0x20
-        PROLOG_SAVE_REG_PAIR   x21, x22, #0x30
-        PROLOG_SAVE_REG_PAIR   x23, x24, #0x40
-        PROLOG_SAVE_REG_PAIR   x25, x26, #0x50
-        PROLOG_SAVE_REG_PAIR   x27, x28, #0x60
-
-        ;; Slot at [sp, #0x70] is reserved for caller sp
-
-        ;; Save the integer return/argument registers
-        PROLOG_NOP stp         x0, x1,   [sp, #0x78]
-        PROLOG_NOP stp         x2, x3,   [sp, #0x88]
-        PROLOG_NOP stp         x4, x5,   [sp, #0x98]
-        PROLOG_NOP stp         x6, x7,   [sp, #0xA8]
-
-        ;; Save the FP argument registers
-        PROLOG_NOP stp         q0, q1,   [sp, #0xC0]
-        PROLOG_NOP stp         q2, q3,   [sp, #0xE0]
-        PROLOG_NOP stp         q4, q5,   [sp, #0x100]
-        PROLOG_NOP stp         q6, q7,   [sp, #0x120]
-
-        ;; Perform the rest of the PInvokeTransitionFrame initialization.
-        ;;   str         $threadReg,[sp, #OFFSETOF__PInvokeTransitionFrame__m_pThread]       ; Thread * (unused by stackwalker)
-        ;;   str         $BITMASK,  [sp, #OFFSETOF__PInvokeTransitionFrame__m_Flags]         ; save the register bitmask passed in by caller
-        ASSERT OFFSETOF__PInvokeTransitionFrame__m_Flags == (OFFSETOF__PInvokeTransitionFrame__m_pThread + 8)
-        stp         $threadReg, $BITMASK, [sp, #OFFSETOF__PInvokeTransitionFrame__m_pThread]
-
-        add         $trashReg, sp,  #PROBE_FRAME_SIZE                                   ; recover value of caller's SP
-        str         $trashReg, [sp, #m_CallersSP]                                       ; save caller's SP
-
-        ;; link the frame into the Thread
-        mov         $trashReg, sp
-        str         $trashReg, [$threadReg, #OFFSETOF__Thread__m_pDeferredTransitionFrame]
-    MEND
-
-;;
-;; Remove the frame from a previous call to PUSH_PROBE_FRAME from the top of the stack and restore preserved
-;; registers and return value to their values from before the probe was called (while also updating any
-;; object refs or byrefs).
-;;
-    MACRO
-        POP_PROBE_FRAME
-
-        ;; Restore the integer return/argument registers
-        PROLOG_NOP ldp          x0, x1,   [sp, #0x78]
-        PROLOG_NOP ldp          x2, x3,   [sp, #0x88]
-        PROLOG_NOP ldp          x4, x5,   [sp, #0x98]
-        PROLOG_NOP ldp          x6, x7,   [sp, #0xA8]
-
-        ; Restore the FP argument registers
-        EPILOG_NOP ldp          q0, q1,   [sp, #0xC0]
-        EPILOG_NOP ldp          q2, q3,   [sp, #0xE0]
-        EPILOG_NOP ldp          q4, q5,   [sp, #0x100]
-        EPILOG_NOP ldp          q6, q7,   [sp, #0x120]
-
-        ;; Restore callee saved registers
-        EPILOG_RESTORE_REG_PAIR x19, x20, #0x20
-        EPILOG_RESTORE_REG_PAIR x21, x22, #0x30
-        EPILOG_RESTORE_REG_PAIR x23, x24, #0x40
-        EPILOG_RESTORE_REG_PAIR x25, x26, #0x50
-        EPILOG_RESTORE_REG_PAIR x27, x28, #0x60
-
-        EPILOG_RESTORE_REG_PAIR fp, lr, #(PROBE_FRAME_SIZE)!
-    MEND
-
 ;;
 ;; The prolog for all GC suspension hijacks (normal and stress). Fixes up the hijacked return address, and
 ;; clears the hijack state.
@@ -179,6 +84,8 @@ WaitForGC
 
     NESTED_ENTRY RhpWaitForGC
         PUSH_PROBE_FRAME x9, x10, x12
+        mov         x10, sp
+        str         x10, [x9, #OFFSETOF__Thread__m_pDeferredTransitionFrame]
 
         ldr         x0, [x9, #OFFSETOF__Thread__m_pDeferredTransitionFrame]
         bl          RhpWaitForGC2

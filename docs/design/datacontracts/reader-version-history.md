@@ -52,6 +52,9 @@ Added support for cached and virtual ReadyToRun argument maps:
 - `MethodTable.InterfaceMap` and the size of `MethodTableAuxiliaryData` describe the loaded
   dispatch metadata needed for lookup. Version `c2` uses the new dispatch-map header and
   optional class alias prefix; version `c1` retains its previous algorithm.
+- Version `c2` reads x64 `HijackArgs` as one field per saved nonvolatile register, as on arm64,
+  instead of an embedded `CalleeSavedRegisters` struct and a Windows-only `Rsp` field. Version
+  `c1` targets retain the previous x64 algorithm.
 
 Updating the reader is recommended because ReadyToRun transitions may no longer have signature
 value-type layouts loaded. Such targets publish `StackWalk` version `c2`, so older readers

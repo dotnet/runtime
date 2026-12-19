@@ -395,3 +395,81 @@ C_FUNC(\Name\()_End):
         EPILOG_STACK_FREE                 __PWTB_StackAlloc
 
 .endm
+
+#define PROBE_FRAME_SIZE 0xA0  // 4 * 8  for fixed part of PInvokeTransitionFrame (fp, ra, m_pThread, m_Flags) +
+                               // 9 * 8  for callee saved registers +
+                               // 1 * 8  for caller SP +
+                               // 3 * 8  for int returns (a0, a1, a2) +
+                               // 1 * 8  for alignment padding +
+                               // 2 * 8  for FP returns
+
+// Frame of the GC suspension hijack targets. NativeAOT links it into the Thread as a PInvokeTransitionFrame
+// described by BITMASK. CoreCLR's HijackArgs mirrors this layout.
+// Call this macro first in the method (no further prolog instructions can be added after this).
+//
+//  threadReg     : register containing the Thread* (this will be preserved).
+//  trashReg      : register that can be trashed by this macro
+//  BITMASK       : value to initialize m_dwFlags field with (register or #constant)
+.macro PUSH_PROBE_FRAME threadReg, trashReg, BITMASK
+
+    // Define the method prolog, allocating enough stack space for the PInvokeTransitionFrame and saving
+    // incoming register values into it.
+
+    // First create PInvokeTransitionFrame
+    PROLOG_SAVE_REG_PAIR_INDEXED   22, 1, PROBE_FRAME_SIZE // Push down stack pointer and store FP and RA
+
+    // Slot at $sp+0x10 is reserved for Thread *
+    // Slot at $sp+0x18 is reserved for bitmask of saved registers
+
+    // Save callee saved registers
+    PROLOG_SAVE_REG_PAIR   23, 24, 0x20
+    PROLOG_SAVE_REG_PAIR   25, 26, 0x30
+    PROLOG_SAVE_REG_PAIR   27, 28, 0x40
+    PROLOG_SAVE_REG_PAIR   29, 30, 0x50
+    PROLOG_SAVE_REG        31,     0x60
+
+    // Slot at $sp+0x68 is reserved for caller sp
+
+    // Save the integer return registers, a2 might contain an objectref (async continuation)
+    st.d  $a0, $sp, 0x70
+    st.d  $a1, $sp, 0x78
+    st.d  $a2, $sp, 0x80
+    // Slot at [sp, #0x88] is alignment padding
+
+    // Save the FP return registers
+    fst.d  $f0, $sp, 0x90
+    fst.d  $f1, $sp, 0x98
+
+    // Perform the rest of the PInvokeTransitionFrame initialization.
+    st.d  \threadReg, $sp, 0x10   // Thread * (unused by stackwalker)
+    st.d  \BITMASK, $sp, 0x18       // save the register bitmask passed in by caller
+
+    addi.d  \trashReg, $sp,  PROBE_FRAME_SIZE                            // recover value of caller's SP
+    st.d  \trashReg, $sp, 0x68                                           // save caller's SP
+.endm
+
+//
+// Remove the frame from a previous call to PUSH_PROBE_FRAME from the top of the stack and restore preserved
+// registers and return value to their values from before the probe was called (while also updating any
+// object refs or byrefs).
+//
+.macro POP_PROBE_FRAME
+
+    // Restore the integer return registers
+    ld.d  $a0, $sp, 0x70
+    ld.d  $a1, $sp, 0x78
+    ld.d  $a2, $sp, 0x80
+
+    // Restore the FP return registers
+    fld.d  $f0, $sp, 0x90
+    fld.d  $f1, $sp, 0x98
+
+    // Restore callee saved registers
+    EPILOG_RESTORE_REG_PAIR 23, 24, 0x20
+    EPILOG_RESTORE_REG_PAIR 25, 26, 0x30
+    EPILOG_RESTORE_REG_PAIR 27, 28, 0x40
+    EPILOG_RESTORE_REG_PAIR 29, 30, 0x50
+    EPILOG_RESTORE_REG      31,     0x60
+
+    EPILOG_RESTORE_REG_PAIR_INDEXED  22, 1, PROBE_FRAME_SIZE
+.endm

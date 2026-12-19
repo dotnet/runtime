@@ -394,3 +394,75 @@ C_FUNC(\Name\()_End):
         POP_CALLEE_SAVED_REGISTERS
 
 .endm
+
+//
+// Frame of the GC suspension hijack targets. NativeAOT links it into the Thread as a PInvokeTransitionFrame
+// described by BITMASK. CoreCLR's HijackArgs mirrors this layout.
+//
+// On entry:
+//  - the return address to resume at is on the top of the stack
+//  - RAX, RDX: managed function return value, may be an object or byref
+//  - RSI, RDI, RCX, RDX, R8, R9: may contain objects or byrefs at the hijack point
+//  - preserved regs: need to stay preserved, may contain objects or byrefs
+//
+// On exit:
+//  - trashReg: address of the frame (the saved return address)
+//
+// INVARIANTS
+// - The macro assumes it is called from a prolog, prior to a frame pointer being setup.
+// - All preserved registers remain unchanged from their values in managed code.
+//
+.macro PUSH_PROBE_FRAME threadReg, trashReg, BITMASK
+    push_register    r9                          // save R9, it might contain an objectref
+    push_register    r8                          // save R8, it might contain an objectref
+    push_register    rdx                         // save RDX, it might contain an objectref
+    push_register    rcx                         // save RCX, it might contain an objectref (async continuation)
+    push_register    rax                         // save RAX, it might contain an objectref
+    lea             \trashReg, [rsp + 0x30]
+    push_register   \trashReg                    // save caller`s RSP
+    push_nonvol_reg r15                          // save preserved registers
+    push_nonvol_reg r14                          //   ..
+    push_nonvol_reg r13                          //   ..
+    push_nonvol_reg r12                          //   ..
+    push_register   rdi                          // save RDI, volatile on Unix, might contain an objectref
+    push_register   rsi                          // save RSI, volatile on Unix, might contain an objectref
+    push_nonvol_reg rbx                          //   ..
+    push_register   \BITMASK                     // save the register bitmask passed in by caller
+    push_register   \threadReg                   // Thread * (unused by stackwalker)
+    push_nonvol_reg rbp                          // save caller`s RBP
+    mov             \trashReg, [rsp + 16*8]      // Find the return address
+    push_register   \trashReg                    // save m_RIP
+    lea             \trashReg, [rsp + 0]         // trashReg == address of frame
+
+    // allocate space for xmm0..xmm7 (FP argument registers)
+    alloc_stack     0x80 + 0
+
+    // save FP argument registers in case they contain live values at the hijack point
+    SAVE_FLOAT_ARGUMENT_REGISTERS 0
+.endm
+
+//
+// Remove the frame from a previous call to PUSH_PROBE_FRAME from the top of the stack and restore preserved
+// registers and return value to their values from before the probe was called (while also updating any
+// object refs or byrefs).
+//
+.macro POP_PROBE_FRAME
+    RESTORE_FLOAT_ARGUMENT_REGISTERS 0
+    free_stack  0x80 + 8               // skip xmm0..xmm7 and discard RIP
+    pop_nonvol_reg rbp
+    pop_register rax                   // discard Thread*
+    pop_register rax                   // discard BITMASK
+    pop_nonvol_reg rbx
+    pop_register rsi
+    pop_register rdi
+    pop_nonvol_reg r12
+    pop_nonvol_reg r13
+    pop_nonvol_reg r14
+    pop_nonvol_reg r15
+    pop_register rax                   // discard caller RSP
+    pop_register rax
+    pop_register rcx
+    pop_register rdx
+    pop_register r8
+    pop_register r9
+.endm

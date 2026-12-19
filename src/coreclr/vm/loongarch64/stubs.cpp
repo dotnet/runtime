@@ -483,6 +483,9 @@ void ResumableFrame::UpdateRegDisplay_Impl(const PREGDISPLAY pRD, bool updateFlo
          reinterpret_cast<void*>(pRD->ControlPC), reinterpret_cast<void*>(pRD->SP)));
 }
 
+// PUSH_PROBE_FRAME pushes a frame of this size
+static_assert(sizeof(HijackArgs) == 0xA0, "Update PUSH_PROBE_FRAME");
+
 void HijackFrame::UpdateRegDisplay_Impl(const PREGDISPLAY pRD, bool updateFloats)
 {
     LIMITED_METHOD_CONTRACT;
