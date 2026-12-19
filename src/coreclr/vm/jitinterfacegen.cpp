@@ -34,7 +34,14 @@ void InitJITAllocationHelpers()
     STANDARD_VM_CONTRACT;
 
     // Allocation helpers, faster but non-logging
-    if (!(TrackAllocationsEnabled() || LoggingOn(LF_GCALLOC, LL_INFO10)))
+#ifdef TARGET_WASMARCH
+    // R2R images bind to the fast helpers based on the same decision, so it must be the only input here.
+    bool useFastAllocationHelpers = WasmAllowFastAllocationHelpers() != 0;
+    _ASSERTE(!useFastAllocationHelpers || !(TrackAllocationsEnabled() || LoggingOn(LF_GCALLOC, LL_INFO10)));
+#else
+    bool useFastAllocationHelpers = !(TrackAllocationsEnabled() || LoggingOn(LF_GCALLOC, LL_INFO10));
+#endif // TARGET_WASMARCH
+    if (useFastAllocationHelpers)
     {
         SetJitHelperFunction(CORINFO_HELP_NEWSFAST, RhpNewFast);
         SetJitHelperFunction(CORINFO_HELP_NEWARR_1_VC, RhpNewArrayFast);
