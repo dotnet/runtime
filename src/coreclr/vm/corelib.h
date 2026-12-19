@@ -202,7 +202,7 @@ DEFINE_CLASS(STUBMETHODINFO,      System,                 RuntimeMethodInfoStub)
 DEFINE_FIELD(STUBMETHODINFO,      HANDLE,                 m_value)
 DEFINE_METHOD(STUBMETHODINFO,     FROMPTR,                FromPtr,                      SM_IntPtr_RetObj)
 #ifdef FOR_ILLINK
-DEFINE_METHOD(STUBMETHODINFO,       CTOR,                   .ctor,                      IM_RetVoid)
+DEFINE_METHOD(STUBMETHODINFO,       CTOR,                   .ctor,                      NoSig)
 #endif // FOR_ILLINK
 
 DEFINE_CLASS(CONSTRUCTOR_INFO,      Reflection,             ConstructorInfo)
@@ -366,7 +366,7 @@ DEFINE_CLASS(STUBFIELDINFO,         System,                 RuntimeFieldInfoStub
 DEFINE_FIELD(STUBFIELDINFO,         HANDLE,                 m_fieldHandle)
 DEFINE_METHOD(STUBFIELDINFO,        FROMPTR,                FromPtr,                    SM_IntPtr_RetObj)
 #ifdef FOR_ILLINK
-DEFINE_METHOD(STUBFIELDINFO,        CTOR,                   .ctor,                      IM_RetVoid)
+DEFINE_METHOD(STUBFIELDINFO,        CTOR,                   .ctor,                      NoSig)
 #endif // FOR_ILLINK
 
 DEFINE_CLASS(FIELD,                 Reflection,             RuntimeFieldInfo)
