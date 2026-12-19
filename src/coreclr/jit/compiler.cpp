@@ -4823,14 +4823,12 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
                 DoPhase(this, PHASE_OPTIMIZE_INDUCTION_VARIABLES, &Compiler::optInductionVariables);
             }
 
-            fgInvalidateDfsTree();
-
             if (doVNBasedDeadStoreRemoval)
             {
-                // Note: this invalidates SSA and value numbers on tree nodes.
-                //
                 DoPhase(this, PHASE_VN_BASED_DEAD_STORE_REMOVAL, &Compiler::optVNBasedDeadStoreRemoval);
             }
+
+            fgInvalidateDfsTree();
 
             if (doRangeCheckCloning)
             {

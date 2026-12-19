@@ -695,6 +695,8 @@ public:
         }
     }
 
+    void ReplaceArgument(Compiler* comp, const GenTreePhi* parameter, unsigned ssaNum);
+
     void SetArgumentVN(const GenTreePhi* parameter, const ValueNumPair& vn)
     {
         assert(Argument(parameter) != nullptr);

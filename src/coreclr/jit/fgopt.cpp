@@ -1228,21 +1228,20 @@ void Compiler::fgUnreachableBlock(BasicBlock* block)
     }
     else
     {
-        // TODO-Cleanup: I'm not sure why this happens -- if the block is unreachable, why does it have phis?
-        // Anyway, remove any phis.
-
-        Statement* firstNonPhi = block->FirstNonPhiDef();
-        if (block->firstStmt() != firstNonPhi)
-        {
-            if (firstNonPhi != nullptr)
-            {
-                firstNonPhi->SetPrevStmt(block->lastStmt());
-            }
-            block->SetFirstStmt(firstNonPhi);
-        }
-
         for (Statement* const stmt : block->Statements())
         {
+            // Reachability can change after renaming. Even while the DFS
+            // tree is invalid, later VN clients still visit SSA descriptors.
+            if ((vnStore != nullptr) && (fgNodeThreading == NodeThreading::AllTrees))
+            {
+                for (GenTree* const tree : stmt->TreeList())
+                {
+                    if (tree->OperIsLocalStore())
+                    {
+                        fgRetireSsaDef(tree->AsLclVarCommon());
+                    }
+                }
+            }
             fgRemoveStmt(block, stmt);
         }
         noway_assert(block->firstStmt() == nullptr);

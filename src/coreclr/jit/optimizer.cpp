@@ -11,6 +11,7 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 */
 
 #include "jitpch.h"
+#include "ssabuilder.h"
 #ifdef _MSC_VER
 #pragma hdrstop
 #endif
@@ -6034,8 +6035,8 @@ void Compiler::optRemoveRedundantZeroInits()
 //------------------------------------------------------------------------
 // optVNBasedDeadStoreRemoval: VN(value)-based dead store removal.
 //
-// The phase iterates over partial stores referenced by the SSA
-// descriptors and deletes those which do not change the local's value.
+// Remove stores that leave a local unchanged. Preserve evaluation of their
+// operands and forward SSA uses to the preceding definition when possible.
 //
 // Return Value:
 //    A suitable phase status.
@@ -6053,6 +6054,7 @@ PhaseStatus Compiler::optVNBasedDeadStoreRemoval()
     }
 #endif
 
+    SsaDefReplacements replacements(this);
     bool madeChanges = false;
 
     for (unsigned lclNum = 0; lclNum < lvaCount; lclNum++)
@@ -6094,6 +6096,7 @@ PhaseStatus Compiler::optVNBasedDeadStoreRemoval()
                     continue;
                 }
 
+                unsigned previous;
                 ValueNum oldStoreValue;
                 if ((store->gtFlags & GTF_VAR_USEASG) == 0)
                 {
@@ -6120,11 +6123,13 @@ PhaseStatus Compiler::optVNBasedDeadStoreRemoval()
                         continue;
                     }
 
+                    previous      = varDsc->GetSsaNumForSsaDef(lastDefDsc);
                     oldStoreValue = lastDefDsc->m_vnPair.GetConservative();
                 }
                 else
                 {
-                    ValueNum oldLclValue = varDsc->GetPerSsaData(defDsc->GetUseDefSsaNum())->m_vnPair.GetConservative();
+                    previous             = defDsc->GetUseDefSsaNum();
+                    ValueNum oldLclValue = varDsc->GetPerSsaData(previous)->m_vnPair.GetConservative();
                     oldStoreValue =
                         vnStore->VNForLoad(VNK_Conservative, oldLclValue, lvaLclValueSize(lclNum), store->TypeGet(),
                                            store->AsLclFld()->GetLclOffs(), store->AsLclFld()->GetValueSize());
@@ -6145,6 +6150,8 @@ PhaseStatus Compiler::optVNBasedDeadStoreRemoval()
                 {
                     JITDUMP("Removed dead store:\n");
                     DISPTREE(store);
+
+                    replacements.Remove(store, previous);
 
                     // TODO-ASG: delete this hack.
                     GenTree* nop  = gtNewNothingNode();
@@ -6169,5 +6176,6 @@ PhaseStatus Compiler::optVNBasedDeadStoreRemoval()
         }
     }
 
+    replacements.Apply();
     return madeChanges ? PhaseStatus::MODIFIED_EVERYTHING : PhaseStatus::MODIFIED_NOTHING;
 }

@@ -6079,7 +6079,19 @@ inline void FlowEdge::InitArgument(Compiler* comp, const GenTreePhi* parameter, 
     }
 
     assert(m_arguments->values[slot].ssaNum == SsaConfig::RESERVED_SSA_NUM);
-    m_arguments->values[slot].ssaNum = ssaNum;
+    ReplaceArgument(comp, parameter, ssaNum);
+}
+
+//------------------------------------------------------------------------
+// ReplaceArgument: Bind an existing slot to an equivalent reaching name.
+// Keep the edge VN, which may deliberately be unknown on a backedge.
+//
+inline void FlowEdge::ReplaceArgument(Compiler* comp, const GenTreePhi* parameter, unsigned ssaNum)
+{
+    assert(parameter->gtBlock == m_destBlock);
+    assert(ssaNum != SsaConfig::RESERVED_SSA_NUM);
+    assert(parameter->gtSlot < ArgumentCount());
+    m_arguments->values[parameter->gtSlot].ssaNum = ssaNum;
     comp->lvaGetDesc(parameter->gtLclNum)->GetPerSsaData(ssaNum)->AddPhiUse(m_destBlock);
 }
 
