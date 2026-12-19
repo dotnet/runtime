@@ -25,7 +25,51 @@ public class MemorySsaTests
                 return 103;
         }
 
+        if (ForwardToRead(true, 1) != 22 || ForwardToRead(false, 0) != 33 || ForwardToRead(false, 1) != -1)
+            return 104;
+
+        if (ForwardToReturn(true, 1) != -1 || _intStatic != 22 ||
+            ForwardToReturn(false, 0) != -1 || _intStatic != 33 || ForwardToReturn(false, 1) != 33)
+            return 105;
+
         return 100;
+    }
+
+    // The shortcut for known reaches a static load. The load must see
+    // the correct value from either incoming path.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ForwardToRead(bool known, int value)
+    {
+        _intStatic = 22;
+        int flag = 0;
+        if (!known)
+        {
+            _intStatic = 33;
+            flag = value;
+        }
+
+        if (flag != 0)
+            return -1;
+
+        return _intStatic;
+    }
+
+    // The shortcut now reaches a return that does not read memory.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ForwardToReturn(bool known, int value)
+    {
+        _intStatic = 22;
+        int flag = 0;
+        if (!known)
+        {
+            _intStatic = 33;
+            flag = value;
+        }
+
+        if (flag == 0)
+            return -1;
+
+        return _intStatic;
     }
 
     // The last two paths share an outgoing memory name. The byref store
