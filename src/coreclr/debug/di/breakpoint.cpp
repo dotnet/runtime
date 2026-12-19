@@ -526,7 +526,7 @@ HRESULT CordbStepper::StepRange(BOOL fStepIn,
     }
     else
     {
-        pEvent->StepData.frameToken = PTR_TO_CORDB_ADDRESS(m_frame->GetFramePointer().GetSPValue());
+        pEvent->StepData.frameToken = m_frame->GetFramePointer();
     }
 
     pEvent->StepData.stepIn = (fStepIn != 0);
@@ -692,7 +692,7 @@ HRESULT CordbStepper::StepOut()
     }
     else
     {
-        pEvent->StepData.frameToken = PTR_TO_CORDB_ADDRESS(m_frame->GetFramePointer().GetSPValue());
+        pEvent->StepData.frameToken = m_frame->GetFramePointer();
     }
 
     pEvent->StepData.totalRangeCount = 0;
