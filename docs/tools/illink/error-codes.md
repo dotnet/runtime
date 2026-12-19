@@ -1887,6 +1887,14 @@ void TestMethod()
   }
   ```
 
+#### `IL2128`: Cannot stub a method with an out parameter
+
+- ILLink ignores the `body="stub"` entry because the target method has an `out` parameter. Remove the entry or target a method without `out` parameters.
+
+#### `IL2129`: Cannot stub a constructor without a parameterless base constructor
+
+- ILLink ignores the `body="stub"` entry because the target class constructor's base type has no parameterless instance constructor for the stub to call. Remove the entry or target a constructor whose base type has a parameterless instance constructor.
+
 ## Single-File Warning Codes
 
 #### `IL3000`: 'member' always returns an empty string for assemblies embedded in a single-file app. If the path to the app directory is needed, consider calling 'System.AppContext.BaseDirectory'
