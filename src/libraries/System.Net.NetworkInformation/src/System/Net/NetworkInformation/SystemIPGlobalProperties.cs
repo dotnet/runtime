@@ -86,7 +86,7 @@ namespace System.Net.NetworkInformation
         }
 
         /// Gets the active TCP connections. Uses the native GetExtendedTcpTable API.
-        private static unsafe void GetAllTcpConnections(List<TcpConnectionInformation>? connections, List<IPEndPoint>? listening)
+        private static void GetAllTcpConnections(List<TcpConnectionInformation>? connections, List<IPEndPoint>? listening)
         {
             uint size = 0;
             uint result;
@@ -95,8 +95,12 @@ namespace System.Net.NetworkInformation
             if (Socket.OSSupportsIPv4)
             {
                 // Get the buffer size needed.
-                result = Interop.IpHlpApi.GetExtendedTcpTable(0, &size, order: true, (uint)AddressFamily.InterNetwork,
-                    connections is null ? Interop.IpHlpApi.TcpTableClass.TcpTableBasicListener : Interop.IpHlpApi.TcpTableClass.TcpTableBasicAll, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.IpHlpApi.GetExtendedTcpTable(0, &size, order: true, (uint)AddressFamily.InterNetwork,
+                        connections is null ? Interop.IpHlpApi.TcpTableClass.TcpTableBasicListener : Interop.IpHlpApi.TcpTableClass.TcpTableBasicAll, 0);
+                }
 
                 while (result == Interop.IpHlpApi.ERROR_INSUFFICIENT_BUFFER)
                 {
@@ -104,25 +108,33 @@ namespace System.Net.NetworkInformation
                     IntPtr buffer = Marshal.AllocHGlobal((int)size);
                     try
                     {
-                        result = Interop.IpHlpApi.GetExtendedTcpTable(buffer, &size, order: true, (uint)AddressFamily.InterNetwork,
-                            connections is null ? Interop.IpHlpApi.TcpTableClass.TcpTableBasicListener : Interop.IpHlpApi.TcpTableClass.TcpTableBasicAll, 0);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = Interop.IpHlpApi.GetExtendedTcpTable(buffer, &size, order: true, (uint)AddressFamily.InterNetwork,
+                                connections is null ? Interop.IpHlpApi.TcpTableClass.TcpTableBasicListener : Interop.IpHlpApi.TcpTableClass.TcpTableBasicAll, 0);
+                        }
 
                         if (result == Interop.IpHlpApi.ERROR_SUCCESS)
                         {
                             var table = (Interop.IpHlpApi.MibTcpTable*)buffer;
-                            if (table->NumEntries > 0)
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                var span = new ReadOnlySpan<Interop.IpHlpApi.MibTcpRow>(&table->FirstEntry, (int)table->NumEntries);
-                                Debug.Assert(sizeof(uint) + sizeof(Interop.IpHlpApi.MibTcpRow) * span.Length <= size);
-                                foreach (ref readonly Interop.IpHlpApi.MibTcpRow entry in span)
+                                if (table->NumEntries > 0)
                                 {
-                                    if (entry.State == TcpState.Listen)
+                                    var span = new ReadOnlySpan<Interop.IpHlpApi.MibTcpRow>(&table->FirstEntry, (int)table->NumEntries);
+                                    Debug.Assert(sizeof(uint) + sizeof(Interop.IpHlpApi.MibTcpRow) * span.Length <= size);
+                                    foreach (ref readonly Interop.IpHlpApi.MibTcpRow entry in span)
                                     {
-                                        listening?.Add(entry.LocalEndPoint);
-                                    }
-                                    else
-                                    {
-                                        connections?.Add(new SystemTcpConnectionInformation(in entry));
+                                        if (entry.State == TcpState.Listen)
+                                        {
+                                            listening?.Add(entry.LocalEndPoint);
+                                        }
+                                        else
+                                        {
+                                            connections?.Add(new SystemTcpConnectionInformation(in entry));
+                                        }
                                     }
                                 }
                             }
@@ -130,7 +142,11 @@ namespace System.Net.NetworkInformation
                     }
                     finally
                     {
-                        Marshal.FreeHGlobal(buffer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(buffer);
+                        }
                     }
                 }
 
@@ -145,8 +161,12 @@ namespace System.Net.NetworkInformation
             {
                 // Get the buffer size needed.
                 size = 0;
-                result = Interop.IpHlpApi.GetExtendedTcpTable(0, &size, order: true, (uint)AddressFamily.InterNetworkV6,
-                    connections is null ? Interop.IpHlpApi.TcpTableClass.TcpTableOwnerPidListener : Interop.IpHlpApi.TcpTableClass.TcpTableOwnerPidAll, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.IpHlpApi.GetExtendedTcpTable(0, &size, order: true, (uint)AddressFamily.InterNetworkV6,
+                        connections is null ? Interop.IpHlpApi.TcpTableClass.TcpTableOwnerPidListener : Interop.IpHlpApi.TcpTableClass.TcpTableOwnerPidAll, 0);
+                }
 
                 while (result == Interop.IpHlpApi.ERROR_INSUFFICIENT_BUFFER)
                 {
@@ -154,25 +174,33 @@ namespace System.Net.NetworkInformation
                     IntPtr buffer = Marshal.AllocHGlobal((int)size);
                     try
                     {
-                        result = Interop.IpHlpApi.GetExtendedTcpTable(buffer, &size, order: true, (uint)AddressFamily.InterNetworkV6,
-                            connections is null ? Interop.IpHlpApi.TcpTableClass.TcpTableOwnerPidListener : Interop.IpHlpApi.TcpTableClass.TcpTableOwnerPidAll, 0);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = Interop.IpHlpApi.GetExtendedTcpTable(buffer, &size, order: true, (uint)AddressFamily.InterNetworkV6,
+                                connections is null ? Interop.IpHlpApi.TcpTableClass.TcpTableOwnerPidListener : Interop.IpHlpApi.TcpTableClass.TcpTableOwnerPidAll, 0);
+                        }
 
                         if (result == Interop.IpHlpApi.ERROR_SUCCESS)
                         {
                             var table = (Interop.IpHlpApi.MibTcp6TableOwnerPid*)buffer;
-                            if (table->NumEntries > 0)
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                var span = new ReadOnlySpan<Interop.IpHlpApi.MibTcp6RowOwnerPid>(&table->FirstEntry, (int)table->NumEntries);
-                                Debug.Assert(sizeof(uint) + sizeof(Interop.IpHlpApi.MibTcp6RowOwnerPid) * span.Length <= size);
-                                foreach (ref readonly Interop.IpHlpApi.MibTcp6RowOwnerPid entry in span)
+                                if (table->NumEntries > 0)
                                 {
-                                    if (entry.State == TcpState.Listen)
+                                    var span = new ReadOnlySpan<Interop.IpHlpApi.MibTcp6RowOwnerPid>(&table->FirstEntry, (int)table->NumEntries);
+                                    Debug.Assert(sizeof(uint) + sizeof(Interop.IpHlpApi.MibTcp6RowOwnerPid) * span.Length <= size);
+                                    foreach (ref readonly Interop.IpHlpApi.MibTcp6RowOwnerPid entry in span)
                                     {
-                                        listening?.Add(entry.LocalEndPoint);
-                                    }
-                                    else
-                                    {
-                                        connections?.Add(new SystemTcpConnectionInformation(in entry));
+                                        if (entry.State == TcpState.Listen)
+                                        {
+                                            listening?.Add(entry.LocalEndPoint);
+                                        }
+                                        else
+                                        {
+                                            connections?.Add(new SystemTcpConnectionInformation(in entry));
+                                        }
                                     }
                                 }
                             }
@@ -180,7 +208,11 @@ namespace System.Net.NetworkInformation
                     }
                     finally
                     {
-                        Marshal.FreeHGlobal(buffer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(buffer);
+                        }
                     }
                 }
 
@@ -193,7 +225,7 @@ namespace System.Net.NetworkInformation
         }
 
         /// Gets the active UDP listeners. Uses the native GetExtendedUdpTable API.
-        public override unsafe IPEndPoint[] GetActiveUdpListeners()
+        public override IPEndPoint[] GetActiveUdpListeners()
         {
             uint size = 0;
             uint result;
@@ -203,8 +235,12 @@ namespace System.Net.NetworkInformation
             if (Socket.OSSupportsIPv4)
             {
                 // Get the buffer size needed.
-                result = Interop.IpHlpApi.GetExtendedUdpTable(0, &size, order: true, (uint)AddressFamily.InterNetwork,
-                    Interop.IpHlpApi.UdpTableClass.UdpTableBasic, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.IpHlpApi.GetExtendedUdpTable(0, &size, order: true, (uint)AddressFamily.InterNetwork,
+                        Interop.IpHlpApi.UdpTableClass.UdpTableBasic, 0);
+                }
 
                 while (result == Interop.IpHlpApi.ERROR_INSUFFICIENT_BUFFER)
                 {
@@ -212,26 +248,38 @@ namespace System.Net.NetworkInformation
                     IntPtr buffer = Marshal.AllocHGlobal((int)size);
                     try
                     {
-                        result = Interop.IpHlpApi.GetExtendedUdpTable(buffer, &size, order: true, (uint)AddressFamily.InterNetwork,
-                            Interop.IpHlpApi.UdpTableClass.UdpTableBasic, 0);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = Interop.IpHlpApi.GetExtendedUdpTable(buffer, &size, order: true, (uint)AddressFamily.InterNetwork,
+                                Interop.IpHlpApi.UdpTableClass.UdpTableBasic, 0);
+                        }
 
                         if (result == Interop.IpHlpApi.ERROR_SUCCESS)
                         {
                             var table = (Interop.IpHlpApi.MibUdpTable*)buffer;
-                            if (table->NumEntries > 0)
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                var span = new ReadOnlySpan<Interop.IpHlpApi.MibUdpRow>(&table->FirstEntry, (int)table->NumEntries);
-                                Debug.Assert(sizeof(uint) + sizeof(Interop.IpHlpApi.MibUdpRow) * span.Length <= size);
-                                foreach (ref readonly Interop.IpHlpApi.MibUdpRow entry in span)
+                                if (table->NumEntries > 0)
                                 {
-                                    udpListeners.Add(entry.LocalEndPoint);
+                                    var span = new ReadOnlySpan<Interop.IpHlpApi.MibUdpRow>(&table->FirstEntry, (int)table->NumEntries);
+                                    Debug.Assert(sizeof(uint) + sizeof(Interop.IpHlpApi.MibUdpRow) * span.Length <= size);
+                                    foreach (ref readonly Interop.IpHlpApi.MibUdpRow entry in span)
+                                    {
+                                        udpListeners.Add(entry.LocalEndPoint);
+                                    }
                                 }
                             }
                         }
                     }
                     finally
                     {
-                        Marshal.FreeHGlobal(buffer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(buffer);
+                        }
                     }
                 }
 
@@ -246,36 +294,52 @@ namespace System.Net.NetworkInformation
             {
                 // Get the buffer size needed.
                 size = 0;
-                result = Interop.IpHlpApi.GetExtendedUdpTable(IntPtr.Zero, &size, order: true,
-                                                                        (uint)AddressFamily.InterNetworkV6,
-                                                                        Interop.IpHlpApi.UdpTableClass.UdpTableOwnerPid, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.IpHlpApi.GetExtendedUdpTable(IntPtr.Zero, &size, order: true,
+                                                                            (uint)AddressFamily.InterNetworkV6,
+                                                                            Interop.IpHlpApi.UdpTableClass.UdpTableOwnerPid, 0);
+                }
                 while (result == Interop.IpHlpApi.ERROR_INSUFFICIENT_BUFFER)
                 {
                     // Allocate the buffer and get the UDP table.
                     IntPtr buffer = Marshal.AllocHGlobal((int)size);
                     try
                     {
-                        result = Interop.IpHlpApi.GetExtendedUdpTable(buffer, &size, order: true,
-                                                                                (uint)AddressFamily.InterNetworkV6,
-                                                                                Interop.IpHlpApi.UdpTableClass.UdpTableOwnerPid, 0);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = Interop.IpHlpApi.GetExtendedUdpTable(buffer, &size, order: true,
+                                                                                    (uint)AddressFamily.InterNetworkV6,
+                                                                                    Interop.IpHlpApi.UdpTableClass.UdpTableOwnerPid, 0);
+                        }
 
                         if (result == Interop.IpHlpApi.ERROR_SUCCESS)
                         {
                             var table = (Interop.IpHlpApi.MibUdp6TableOwnerPid*)buffer;
-                            if (table->NumEntries > 0)
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                var span = new ReadOnlySpan<Interop.IpHlpApi.MibUdp6RowOwnerPid>(&table->FirstEntry, (int)table->NumEntries);
-                                Debug.Assert(sizeof(uint) + sizeof(Interop.IpHlpApi.MibUdp6RowOwnerPid) * span.Length <= size);
-                                foreach (ref readonly Interop.IpHlpApi.MibUdp6RowOwnerPid entry in span)
+                                if (table->NumEntries > 0)
                                 {
-                                    udpListeners.Add(entry.LocalEndPoint);
+                                    var span = new ReadOnlySpan<Interop.IpHlpApi.MibUdp6RowOwnerPid>(&table->FirstEntry, (int)table->NumEntries);
+                                    Debug.Assert(sizeof(uint) + sizeof(Interop.IpHlpApi.MibUdp6RowOwnerPid) * span.Length <= size);
+                                    foreach (ref readonly Interop.IpHlpApi.MibUdp6RowOwnerPid entry in span)
+                                    {
+                                        udpListeners.Add(entry.LocalEndPoint);
+                                    }
                                 }
                             }
                         }
                     }
                     finally
                     {
-                        Marshal.FreeHGlobal(buffer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(buffer);
+                        }
                     }
                 }
                 // If we don't have any ipv6 interfaces detected, just continue.

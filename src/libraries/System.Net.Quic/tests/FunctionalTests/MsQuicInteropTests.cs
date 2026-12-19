@@ -59,10 +59,14 @@ namespace System.Net.Quic.Tests
             // make sure the extension definition is included in compilation
             Assert.Contains(typeof(IEquatable<QUIC_SETTINGS>), typeof(QUIC_SETTINGS).GetInterfaces());
 
-            var settingsSpan = MemoryMarshal.AsBytes(new Span<QUIC_SETTINGS>(ref settings));
+            // SAFETY: To be audited
+            unsafe
+            {
+                var settingsSpan = MemoryMarshal.AsBytes(new Span<QUIC_SETTINGS>(ref settings));
 
-            // Fill the memory with 1s,we will try to zero out each member and compare
-            settingsSpan.Fill(0xFF);
+                // Fill the memory with 1s,we will try to zero out each member and compare
+                settingsSpan.Fill(0xFF);
+            }
 
             foreach (MemberInfo member in GetMembers<QUIC_SETTINGS>())
             {

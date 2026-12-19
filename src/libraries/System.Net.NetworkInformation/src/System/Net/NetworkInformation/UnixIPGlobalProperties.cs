@@ -75,15 +75,28 @@ namespace System.Net.NetworkInformation
             Context* context = (Context*)pContext;
             try
             {
-                IPAddress ipAddress = IPAddressUtil.GetIPAddressFromNativeInfo(ipAddr);
+                IPAddress ipAddress;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ipAddress = IPAddressUtil.GetIPAddressFromNativeInfo(ipAddr);
+                }
                 if (!IPAddressUtil.IsMulticast(ipAddress))
                 {
-                    context->_collection.InternalAdd(new UnixUnicastIPAddressInformation(ipAddress, ipAddr->PrefixLength));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        context->_collection.InternalAdd(new UnixUnicastIPAddressInformation(ipAddress, ipAddr->PrefixLength));
+                    }
                 }
             }
             catch (Exception e)
             {
-                context->AddException(e);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context->AddException(e);
+                }
             }
         }
 
@@ -93,26 +106,43 @@ namespace System.Net.NetworkInformation
             Context* context = (Context*)pContext;
             try
             {
-                IPAddress ipAddress = IPAddressUtil.GetIPAddressFromNativeInfo(ipAddr);
+                IPAddress ipAddress;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ipAddress = IPAddressUtil.GetIPAddressFromNativeInfo(ipAddr);
+                }
                 if (!IPAddressUtil.IsMulticast(ipAddress))
                 {
-                    context->_collection.InternalAdd(new UnixUnicastIPAddressInformation(ipAddress, ipAddr->PrefixLength));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        context->_collection.InternalAdd(new UnixUnicastIPAddressInformation(ipAddress, ipAddr->PrefixLength));
+                    }
                 }
             }
             catch (Exception e)
             {
-                context->AddException(e);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context->AddException(e);
+                }
             }
         }
 
-        public override unsafe UnicastIPAddressInformationCollection GetUnicastAddresses()
+        public override UnicastIPAddressInformationCollection GetUnicastAddresses()
         {
             Context context;
             context._collection = new UnicastIPAddressInformationCollection();
             context._exceptions = null;
 
             // Ignore link-layer addresses that are discovered; don't create a callback.
-            Interop.Sys.EnumerateInterfaceAddresses(&context, &ProcessIpv4Address, &ProcessIpv6Address, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.EnumerateInterfaceAddresses(&context, &ProcessIpv4Address, &ProcessIpv6Address, null);
+            }
 
             if (context._exceptions != null)
                 throw new NetworkInformationException(SR.net_PInvokeError, new AggregateException(context._exceptions));

@@ -5,15 +5,19 @@ using Microsoft.Quic;
 
 namespace System.Net.Quic;
 
-internal sealed unsafe partial class MsQuicApi
+internal sealed partial class MsQuicApi
 {
-    public void SetContext(MsQuicSafeHandle handle, void* context)
+    public unsafe void SetContext(MsQuicSafeHandle handle, void* context)
     {
         bool success = false;
         try
         {
             handle.DangerousAddRef(ref success);
-            ApiTable->SetContext(handle.QuicHandle, context);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ApiTable->SetContext(handle.QuicHandle, context);
+            }
         }
         finally
         {
@@ -24,13 +28,17 @@ internal sealed unsafe partial class MsQuicApi
         }
     }
 
-    public void* GetContext(MsQuicSafeHandle handle)
+    public unsafe void* GetContext(MsQuicSafeHandle handle)
     {
         bool success = false;
         try
         {
             handle.DangerousAddRef(ref success);
-            return ApiTable->GetContext(handle.QuicHandle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ApiTable->GetContext(handle.QuicHandle);
+            }
         }
         finally
         {
@@ -41,13 +49,17 @@ internal sealed unsafe partial class MsQuicApi
         }
     }
 
-    public void SetCallbackHandler(MsQuicSafeHandle handle, void* callback, void* context)
+    public unsafe void SetCallbackHandler(MsQuicSafeHandle handle, void* callback, void* context)
     {
         bool success = false;
         try
         {
             handle.DangerousAddRef(ref success);
-            ApiTable->SetCallbackHandler(handle.QuicHandle, callback, context);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ApiTable->SetCallbackHandler(handle.QuicHandle, callback, context);
+            }
         }
         finally
         {
@@ -58,13 +70,17 @@ internal sealed unsafe partial class MsQuicApi
         }
     }
 
-    public int SetParam(MsQuicSafeHandle handle, uint param, uint bufferLength, void* buffer)
+    public unsafe int SetParam(MsQuicSafeHandle handle, uint param, uint bufferLength, void* buffer)
     {
         bool success = false;
         try
         {
             handle.DangerousAddRef(ref success);
-            return ApiTable->SetParam(handle.QuicHandle, param, bufferLength, buffer);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ApiTable->SetParam(handle.QuicHandle, param, bufferLength, buffer);
+            }
         }
         finally
         {
@@ -75,13 +91,17 @@ internal sealed unsafe partial class MsQuicApi
         }
     }
 
-    public int GetParam(MsQuicSafeHandle handle, uint param, uint* bufferLength, void* buffer)
+    public unsafe int GetParam(MsQuicSafeHandle handle, uint param, uint* bufferLength, void* buffer)
     {
         bool success = false;
         try
         {
             handle.DangerousAddRef(ref success);
-            return ApiTable->GetParam(handle.QuicHandle, param, bufferLength, buffer);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ApiTable->GetParam(handle.QuicHandle, param, bufferLength, buffer);
+            }
         }
         finally
         {
@@ -98,7 +118,11 @@ internal sealed unsafe partial class MsQuicApi
         try
         {
             registration.DangerousAddRef(ref success);
-            ApiTable->RegistrationShutdown(registration.QuicHandle, flags, code);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ApiTable->RegistrationShutdown(registration.QuicHandle, flags, code);
+            }
         }
         finally
         {
@@ -109,13 +133,17 @@ internal sealed unsafe partial class MsQuicApi
         }
     }
 
-    public int ConfigurationOpen(MsQuicSafeHandle registration, QUIC_BUFFER* alpnBuffers, uint alpnBuffersCount, QUIC_SETTINGS* settings, uint settingsSize, void* context, QUIC_HANDLE** configuration)
+    public unsafe int ConfigurationOpen(MsQuicSafeHandle registration, QUIC_BUFFER* alpnBuffers, uint alpnBuffersCount, QUIC_SETTINGS* settings, uint settingsSize, void* context, QUIC_HANDLE** configuration)
     {
         bool success = false;
         try
         {
             registration.DangerousAddRef(ref success);
-            return ApiTable->ConfigurationOpen(registration.QuicHandle, alpnBuffers, alpnBuffersCount, settings, settingsSize, context, configuration);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ApiTable->ConfigurationOpen(registration.QuicHandle, alpnBuffers, alpnBuffersCount, settings, settingsSize, context, configuration);
+            }
         }
         finally
         {
@@ -126,13 +154,17 @@ internal sealed unsafe partial class MsQuicApi
         }
     }
 
-    public int ConfigurationLoadCredential(MsQuicSafeHandle configuration, QUIC_CREDENTIAL_CONFIG* config)
+    public unsafe int ConfigurationLoadCredential(MsQuicSafeHandle configuration, QUIC_CREDENTIAL_CONFIG* config)
     {
         bool success = false;
         try
         {
             configuration.DangerousAddRef(ref success);
-            return ApiTable->ConfigurationLoadCredential(configuration.QuicHandle, config);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ApiTable->ConfigurationLoadCredential(configuration.QuicHandle, config);
+            }
         }
         finally
         {
@@ -143,13 +175,17 @@ internal sealed unsafe partial class MsQuicApi
         }
     }
 
-    public int ListenerOpen(MsQuicSafeHandle registration, delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, QUIC_LISTENER_EVENT*, int> callback, void* context, QUIC_HANDLE** listener)
+    public unsafe int ListenerOpen(MsQuicSafeHandle registration, delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, QUIC_LISTENER_EVENT*, int> callback, void* context, QUIC_HANDLE** listener)
     {
         bool success = false;
         try
         {
             registration.DangerousAddRef(ref success);
-            return ApiTable->ListenerOpen(registration.QuicHandle, callback, context, listener);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ApiTable->ListenerOpen(registration.QuicHandle, callback, context, listener);
+            }
         }
         finally
         {
@@ -160,13 +196,17 @@ internal sealed unsafe partial class MsQuicApi
         }
     }
 
-    public int ListenerStart(MsQuicSafeHandle listener, QUIC_BUFFER* alpnBuffers, uint alpnBuffersCount, QuicAddr* localAddress)
+    public unsafe int ListenerStart(MsQuicSafeHandle listener, QUIC_BUFFER* alpnBuffers, uint alpnBuffersCount, QuicAddr* localAddress)
     {
         bool success = false;
         try
         {
             listener.DangerousAddRef(ref success);
-            return ApiTable->ListenerStart(listener.QuicHandle, alpnBuffers, alpnBuffersCount, localAddress);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ApiTable->ListenerStart(listener.QuicHandle, alpnBuffers, alpnBuffersCount, localAddress);
+            }
         }
         finally
         {
@@ -183,7 +223,11 @@ internal sealed unsafe partial class MsQuicApi
         try
         {
             listener.DangerousAddRef(ref success);
-            ApiTable->ListenerStop(listener.QuicHandle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ApiTable->ListenerStop(listener.QuicHandle);
+            }
         }
         finally
         {
@@ -194,13 +238,17 @@ internal sealed unsafe partial class MsQuicApi
         }
     }
 
-    public int ConnectionOpen(MsQuicSafeHandle registration, delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, QUIC_CONNECTION_EVENT*, int> callback, void* context, QUIC_HANDLE** connection)
+    public unsafe int ConnectionOpen(MsQuicSafeHandle registration, delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, QUIC_CONNECTION_EVENT*, int> callback, void* context, QUIC_HANDLE** connection)
     {
         bool success = false;
         try
         {
             registration.DangerousAddRef(ref success);
-            return ApiTable->ConnectionOpen(registration.QuicHandle, callback, context, connection);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ApiTable->ConnectionOpen(registration.QuicHandle, callback, context, connection);
+            }
         }
         finally
         {
@@ -217,7 +265,11 @@ internal sealed unsafe partial class MsQuicApi
         try
         {
             connection.DangerousAddRef(ref success);
-            ApiTable->ConnectionShutdown(connection.QuicHandle, flags, code);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ApiTable->ConnectionShutdown(connection.QuicHandle, flags, code);
+            }
         }
         finally
         {
@@ -228,7 +280,7 @@ internal sealed unsafe partial class MsQuicApi
         }
     }
 
-    public int ConnectionStart(MsQuicSafeHandle connection, MsQuicSafeHandle configuration, ushort family, sbyte* serverName, ushort serverPort)
+    public unsafe int ConnectionStart(MsQuicSafeHandle connection, MsQuicSafeHandle configuration, ushort family, sbyte* serverName, ushort serverPort)
     {
         bool connectionSuccess = false;
         bool configurationSuccess = false;
@@ -236,7 +288,11 @@ internal sealed unsafe partial class MsQuicApi
         {
             connection.DangerousAddRef(ref connectionSuccess);
             configuration.DangerousAddRef(ref configurationSuccess);
-            return ApiTable->ConnectionStart(connection.QuicHandle, configuration.QuicHandle, family, serverName, serverPort);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ApiTable->ConnectionStart(connection.QuicHandle, configuration.QuicHandle, family, serverName, serverPort);
+            }
         }
         finally
         {
@@ -259,7 +315,11 @@ internal sealed unsafe partial class MsQuicApi
         {
             connection.DangerousAddRef(ref connectionSuccess);
             configuration.DangerousAddRef(ref configurationSuccess);
-            return ApiTable->ConnectionSetConfiguration(connection.QuicHandle, configuration.QuicHandle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ApiTable->ConnectionSetConfiguration(connection.QuicHandle, configuration.QuicHandle);
+            }
         }
         finally
         {
@@ -274,13 +334,17 @@ internal sealed unsafe partial class MsQuicApi
         }
     }
 
-    public int StreamOpen(MsQuicSafeHandle connection, QUIC_STREAM_OPEN_FLAGS flags, delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, QUIC_STREAM_EVENT*, int> callback, void* context, QUIC_HANDLE** stream)
+    public unsafe int StreamOpen(MsQuicSafeHandle connection, QUIC_STREAM_OPEN_FLAGS flags, delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, QUIC_STREAM_EVENT*, int> callback, void* context, QUIC_HANDLE** stream)
     {
         bool success = false;
         try
         {
             connection.DangerousAddRef(ref success);
-            return ApiTable->StreamOpen(connection.QuicHandle, flags, callback, context, stream);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ApiTable->StreamOpen(connection.QuicHandle, flags, callback, context, stream);
+            }
         }
         finally
         {
@@ -297,7 +361,11 @@ internal sealed unsafe partial class MsQuicApi
         try
         {
             stream.DangerousAddRef(ref success);
-            return ApiTable->StreamStart(stream.QuicHandle, flags);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ApiTable->StreamStart(stream.QuicHandle, flags);
+            }
         }
         finally
         {
@@ -314,7 +382,11 @@ internal sealed unsafe partial class MsQuicApi
         try
         {
             stream.DangerousAddRef(ref success);
-            return ApiTable->StreamShutdown(stream.QuicHandle, flags, code);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ApiTable->StreamShutdown(stream.QuicHandle, flags, code);
+            }
         }
         finally
         {
@@ -325,13 +397,17 @@ internal sealed unsafe partial class MsQuicApi
         }
     }
 
-    public int StreamSend(MsQuicSafeHandle stream, QUIC_BUFFER* buffers, uint buffersCount, QUIC_SEND_FLAGS flags, void* context)
+    public unsafe int StreamSend(MsQuicSafeHandle stream, QUIC_BUFFER* buffers, uint buffersCount, QUIC_SEND_FLAGS flags, void* context)
     {
         bool success = false;
         try
         {
             stream.DangerousAddRef(ref success);
-            return ApiTable->StreamSend(stream.QuicHandle, buffers, buffersCount, flags, context);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ApiTable->StreamSend(stream.QuicHandle, buffers, buffersCount, flags, context);
+            }
         }
         finally
         {
@@ -348,7 +424,11 @@ internal sealed unsafe partial class MsQuicApi
         try
         {
             stream.DangerousAddRef(ref success);
-            ApiTable->StreamReceiveComplete(stream.QuicHandle, length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ApiTable->StreamReceiveComplete(stream.QuicHandle, length);
+            }
         }
         finally
         {
@@ -365,7 +445,11 @@ internal sealed unsafe partial class MsQuicApi
         try
         {
             stream.DangerousAddRef(ref success);
-            return ApiTable->StreamReceiveSetEnabled(stream.QuicHandle, enabled);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ApiTable->StreamReceiveSetEnabled(stream.QuicHandle, enabled);
+            }
         }
         finally
         {
@@ -376,13 +460,17 @@ internal sealed unsafe partial class MsQuicApi
         }
     }
 
-    public int DatagramSend(MsQuicSafeHandle connection, QUIC_BUFFER* buffers, uint buffersCount, QUIC_SEND_FLAGS flags, void* context)
+    public unsafe int DatagramSend(MsQuicSafeHandle connection, QUIC_BUFFER* buffers, uint buffersCount, QUIC_SEND_FLAGS flags, void* context)
     {
         bool success = false;
         try
         {
             connection.DangerousAddRef(ref success);
-            return ApiTable->DatagramSend(connection.QuicHandle, buffers, buffersCount, flags, context);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ApiTable->DatagramSend(connection.QuicHandle, buffers, buffersCount, flags, context);
+            }
         }
         finally
         {
@@ -399,7 +487,11 @@ internal sealed unsafe partial class MsQuicApi
         try
         {
             connection.DangerousAddRef(ref success);
-            return ApiTable->ConnectionResumptionTicketValidationComplete(connection.QuicHandle, result);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ApiTable->ConnectionResumptionTicketValidationComplete(connection.QuicHandle, result);
+            }
         }
         finally
         {
@@ -416,7 +508,11 @@ internal sealed unsafe partial class MsQuicApi
         try
         {
             connection.DangerousAddRef(ref success);
-            return ApiTable->ConnectionCertificateValidationComplete(connection.QuicHandle, result, alert);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ApiTable->ConnectionCertificateValidationComplete(connection.QuicHandle, result, alert);
+            }
         }
         finally
         {

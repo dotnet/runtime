@@ -16,40 +16,49 @@ using Microsoft.Win32;
 
 namespace System.Net.Quic;
 
-internal sealed unsafe partial class MsQuicApi
+internal sealed partial class MsQuicApi
 {
     private static readonly Version s_minWindowsVersion = new Version(10, 0, 20145, 1000);
 
     private static readonly Version s_minMsQuicVersion = new Version(2, 2, 2);
 
-    private static readonly delegate* unmanaged[Cdecl]<uint, QUIC_API_TABLE**, int> MsQuicOpenVersion;
-    private static readonly delegate* unmanaged[Cdecl]<QUIC_API_TABLE*, void> MsQuicClose;
+    private static readonly unsafe delegate* unmanaged[Cdecl]<uint, QUIC_API_TABLE**, int> MsQuicOpenVersion;
+    private static readonly unsafe delegate* unmanaged[Cdecl]<QUIC_API_TABLE*, void> MsQuicClose;
 
     public MsQuicSafeHandle Registration { get; }
 
-    public QUIC_API_TABLE* ApiTable { get; }
+    public unsafe QUIC_API_TABLE* ApiTable { get; }
 
     // This is workaround for a bug in ILTrimmer.
     // Without these DynamicDependency attributes, .ctor() will be removed from the safe handles.
     // Remove once fixed: https://github.com/mono/linker/issues/1660
     [DynamicDependency(DynamicallyAccessedMemberTypes.PublicConstructors, typeof(MsQuicSafeHandle))]
     [DynamicDependency(DynamicallyAccessedMemberTypes.PublicConstructors, typeof(MsQuicContextSafeHandle))]
-    private MsQuicApi(QUIC_API_TABLE* apiTable)
+    private unsafe MsQuicApi(QUIC_API_TABLE* apiTable)
     {
         ApiTable = apiTable;
 
         fixed (byte* pAppName = "System.Net.Quic"u8)
         {
-            var cfg = new QUIC_REGISTRATION_CONFIG
+            QUIC_REGISTRATION_CONFIG cfg;
+            // SAFETY: To be audited
+            unsafe
             {
-                AppName = (sbyte*)pAppName,
-                ExecutionProfile = QUIC_EXECUTION_PROFILE.LOW_LATENCY
-            };
+                cfg = new QUIC_REGISTRATION_CONFIG
+                {
+                    AppName = (sbyte*)pAppName,
+                    ExecutionProfile = QUIC_EXECUTION_PROFILE.LOW_LATENCY
+                };
+            }
 
             QUIC_HANDLE* handle;
-            ThrowHelper.ThrowIfMsQuicError(ApiTable->RegistrationOpen(&cfg, &handle), "RegistrationOpen failed");
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowHelper.ThrowIfMsQuicError(ApiTable->RegistrationOpen(&cfg, &handle), "RegistrationOpen failed");
 
-            Registration = new MsQuicSafeHandle(handle, apiTable->RegistrationClose, SafeHandleType.Registration);
+                Registration = new MsQuicSafeHandle(handle, apiTable->RegistrationClose, SafeHandleType.Registration);
+            }
         }
     }
 
@@ -127,18 +136,27 @@ internal sealed unsafe partial class MsQuicApi
             return;
         }
 
-        MsQuicOpenVersion = (delegate* unmanaged[Cdecl]<uint, QUIC_API_TABLE**, int>)NativeLibrary.GetExport(msQuicHandle, nameof(MsQuicOpenVersion));
-        MsQuicClose = (delegate* unmanaged[Cdecl]<QUIC_API_TABLE*, void>)NativeLibrary.GetExport(msQuicHandle, nameof(MsQuicClose));
-
-        if (!TryOpenMsQuic(out QUIC_API_TABLE* apiTable, out int openStatus))
+        // SAFETY: To be audited
+        unsafe
         {
-            // Too low version of the library (likely pre-2.0)
-            NotSupportedReason = $"MsQuicOpenVersion for version {s_minMsQuicVersion.Major} returned {openStatus} status code.";
-            if (NetEventSource.Log.IsEnabled())
+            MsQuicOpenVersion = (delegate* unmanaged[Cdecl]<uint, QUIC_API_TABLE**, int>)NativeLibrary.GetExport(msQuicHandle, nameof(MsQuicOpenVersion));
+            MsQuicClose = (delegate* unmanaged[Cdecl]<QUIC_API_TABLE*, void>)NativeLibrary.GetExport(msQuicHandle, nameof(MsQuicClose));
+        }
+
+        QUIC_API_TABLE* apiTable;
+        // SAFETY: To be audited
+        unsafe
+        {
+            if (!TryOpenMsQuic(out apiTable, out int openStatus))
             {
-                NetEventSource.Info(null, NotSupportedReason);
+                // Too low version of the library (likely pre-2.0)
+                NotSupportedReason = $"MsQuicOpenVersion for version {s_minMsQuicVersion.Major} returned {openStatus} status code.";
+                if (NetEventSource.Log.IsEnabled())
+                {
+                    NetEventSource.Info(null, NotSupportedReason);
+                }
+                return;
             }
-            return;
         }
 
         try
@@ -149,7 +167,11 @@ internal sealed unsafe partial class MsQuicApi
 
             paramSize = 4 * sizeof(uint);
             uint* libVersion = stackalloc uint[4];
-            status = apiTable->GetParam(null, QUIC_PARAM_GLOBAL_LIBRARY_VERSION, &paramSize, libVersion);
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = apiTable->GetParam(null, QUIC_PARAM_GLOBAL_LIBRARY_VERSION, &paramSize, libVersion);
+            }
             if (StatusFailed(status))
             {
                 if (NetEventSource.Log.IsEnabled())
@@ -158,11 +180,19 @@ internal sealed unsafe partial class MsQuicApi
                 }
                 return;
             }
-            Version = new Version((int)libVersion[0], (int)libVersion[1], (int)libVersion[2], (int)libVersion[3]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Version = new Version((int)libVersion[0], (int)libVersion[1], (int)libVersion[2], (int)libVersion[3]);
+            }
 
             paramSize = 64 * sizeof(byte);
             byte* libGitHash = stackalloc byte[64];
-            status = apiTable->GetParam(null, QUIC_PARAM_GLOBAL_LIBRARY_GIT_HASH, &paramSize, libGitHash);
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = apiTable->GetParam(null, QUIC_PARAM_GLOBAL_LIBRARY_GIT_HASH, &paramSize, libGitHash);
+            }
             if (StatusFailed(status))
             {
                 if (NetEventSource.Log.IsEnabled())
@@ -193,7 +223,11 @@ internal sealed unsafe partial class MsQuicApi
             // Assume SChannel is being used on windows and query for the actual provider from the library if querying is supported
             QUIC_TLS_PROVIDER provider = OperatingSystem.IsWindows() ? QUIC_TLS_PROVIDER.SCHANNEL : QUIC_TLS_PROVIDER.OPENSSL;
             paramSize = sizeof(QUIC_TLS_PROVIDER);
-            apiTable->GetParam(null, QUIC_PARAM_GLOBAL_TLS_PROVIDER, &paramSize, &provider);
+            // SAFETY: To be audited
+            unsafe
+            {
+                apiTable->GetParam(null, QUIC_PARAM_GLOBAL_TLS_PROVIDER, &paramSize, &provider);
+            }
             UsesSChannelBackend = provider == QUIC_TLS_PROVIDER.SCHANNEL;
 
             if (UsesSChannelBackend)
@@ -218,7 +252,11 @@ internal sealed unsafe partial class MsQuicApi
         finally
         {
             // Gracefully close the API table to free resources. The API table will be allocated lazily again if needed
-            MsQuicClose(apiTable);
+            // SAFETY: To be audited
+            unsafe
+            {
+                MsQuicClose(apiTable);
+            }
         }
     }
 #pragma warning restore CA1810
@@ -227,20 +265,32 @@ internal sealed unsafe partial class MsQuicApi
     {
         Debug.Assert(IsQuicSupported);
 
-        if (!TryOpenMsQuic(out QUIC_API_TABLE* apiTable, out int openStatus))
+        // SAFETY: To be audited
+        unsafe
         {
-            throw ThrowHelper.GetExceptionForMsQuicStatus(openStatus);
-        }
+            if (!TryOpenMsQuic(out QUIC_API_TABLE* apiTable, out int openStatus))
+            {
+                throw ThrowHelper.GetExceptionForMsQuicStatus(openStatus);
+            }
 
-        return new MsQuicApi(apiTable);
+            return new MsQuicApi(apiTable);
+        }
     }
 
-    private static bool TryOpenMsQuic(out QUIC_API_TABLE* apiTable, out int openStatus)
+    private static unsafe bool TryOpenMsQuic(out QUIC_API_TABLE* apiTable, out int openStatus)
     {
-        Debug.Assert(MsQuicOpenVersion != null);
+        // SAFETY: To be audited
+        unsafe
+        {
+            Debug.Assert(MsQuicOpenVersion != null);
+        }
 
         QUIC_API_TABLE* table = null;
-        openStatus = MsQuicOpenVersion((uint)s_minMsQuicVersion.Major, &table);
+        // SAFETY: To be audited
+        unsafe
+        {
+            openStatus = MsQuicOpenVersion((uint)s_minMsQuicVersion.Major, &table);
+        }
         if (StatusFailed(openStatus))
         {
             apiTable = null;

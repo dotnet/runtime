@@ -15,7 +15,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            Interop.Crypto.Asn1ObjectFree(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.Asn1ObjectFree(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }
@@ -35,7 +39,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            Interop.Crypto.Asn1OctetStringFree(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.Asn1OctetStringFree(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }

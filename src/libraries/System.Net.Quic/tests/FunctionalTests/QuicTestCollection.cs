@@ -19,7 +19,7 @@ using static Microsoft.Quic.MsQuic;
 namespace System.Net.Quic.Tests;
 
 [CollectionDefinition(nameof(QuicTestCollection))]
-public unsafe class QuicTestCollection : ICollectionFixture<QuicTestCollection>, IDisposable
+public class QuicTestCollection : ICollectionFixture<QuicTestCollection>, IDisposable
 {
     public static bool IsSupported => QuicListener.IsSupported && QuicConnection.IsSupported;
 
@@ -51,9 +51,13 @@ public unsafe class QuicTestCollection : ICollectionFixture<QuicTestCollection>,
             QUIC_SETTINGS settings = default(QUIC_SETTINGS);
             settings.IsSet.MaxWorkerQueueDelayUs = 1;
             settings.MaxWorkerQueueDelayUs = 2_500_000u; // 2.5s, 10x the default
-            if (StatusFailed(GetApiTable()->SetParam(null, QUIC_PARAM_GLOBAL_SETTINGS, (uint)sizeof(QUIC_SETTINGS), (byte*)&settings)))
+            // SAFETY: To be audited
+            unsafe
             {
-                Console.WriteLine($"Unable to set MsQuic MaxWorkerQueueDelayUs.");
+                if (StatusFailed(GetApiTable()->SetParam(null, QUIC_PARAM_GLOBAL_SETTINGS, (uint)sizeof(QUIC_SETTINGS), (byte*)&settings)))
+                {
+                    Console.WriteLine($"Unable to set MsQuic MaxWorkerQueueDelayUs.");
+                }
             }
         }
 
@@ -68,7 +72,7 @@ public unsafe class QuicTestCollection : ICollectionFixture<QuicTestCollection>,
         TaskScheduler.UnobservedTaskException += eventHandler;
     }
 
-    public unsafe void Dispose()
+    public void Dispose()
     {
         foreach (X509Certificate2 certificate in ClientCertificateContext.IntermediateCertificates)
         {
@@ -95,7 +99,11 @@ public unsafe class QuicTestCollection : ICollectionFixture<QuicTestCollection>,
         fixed (long* pCounters = counters)
         {
             uint size = (uint)counters.Length * sizeof(long);
-            status = GetApiTable()->GetParam(null, QUIC_PARAM_GLOBAL_PERF_COUNTERS, &size, (byte*)pCounters);
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = GetApiTable()->GetParam(null, QUIC_PARAM_GLOBAL_PERF_COUNTERS, &size, (byte*)pCounters);
+            }
             countersAvailable = (int)size / sizeof(long);
         }
 
@@ -161,7 +169,12 @@ public unsafe class QuicTestCollection : ICollectionFixture<QuicTestCollection>,
         FieldInfo? field = typeof(QuicConnection).GetField("_handle", BindingFlags.NonPublic | BindingFlags.Instance);
         Assert.NotNull(field);
         SafeHandle handle = Assert.IsAssignableFrom<SafeHandle>(field.GetValue(connection));
-        QUIC_API_TABLE* apiTable = GetApiTable();
+        QUIC_API_TABLE* apiTable;
+        // SAFETY: To be audited
+        unsafe
+        {
+            apiTable = GetApiTable();
+        }
         bool addedReference = false;
         try
         {
@@ -172,7 +185,12 @@ public unsafe class QuicTestCollection : ICollectionFixture<QuicTestCollection>,
             QUIC_SETTINGS settings = default;
             settings.IsSet.KeepAliveIntervalMs = 1;
             settings.KeepAliveIntervalMs = 0;
-            int status = apiTable->SetParam(nativeHandle, QUIC_PARAM_CONN_SETTINGS, (uint)sizeof(QUIC_SETTINGS), &settings);
+            int status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = apiTable->SetParam(nativeHandle, QUIC_PARAM_CONN_SETTINGS, (uint)sizeof(QUIC_SETTINGS), &settings);
+            }
             Assert.False(StatusFailed(status), $"Disabling connection keep-alive failed: 0x{status:X8}");
 
             return ReadSettings();
@@ -181,7 +199,12 @@ public unsafe class QuicTestCollection : ICollectionFixture<QuicTestCollection>,
             {
                 QUIC_SETTINGS currentSettings = default;
                 uint length = (uint)sizeof(QUIC_SETTINGS);
-                int status = apiTable->GetParam(nativeHandle, QUIC_PARAM_CONN_SETTINGS, &length, &currentSettings);
+                int status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = apiTable->GetParam(nativeHandle, QUIC_PARAM_CONN_SETTINGS, &length, &currentSettings);
+                }
                 Assert.False(StatusFailed(status), $"Reading connection settings failed: 0x{status:X8}");
                 Assert.True(length >= (uint)Marshal.OffsetOf<QUIC_SETTINGS>(nameof(QUIC_SETTINGS.KeepAliveIntervalMs)) + sizeof(uint));
                 return currentSettings;
@@ -197,10 +220,14 @@ public unsafe class QuicTestCollection : ICollectionFixture<QuicTestCollection>,
         }
     }
 
-    private static QUIC_API_TABLE* GetApiTable()
+    private static unsafe QUIC_API_TABLE* GetApiTable()
     {
         Type msQuicApiType = Type.GetType("System.Net.Quic.MsQuicApi, System.Net.Quic");
         object msQuicApiInstance = msQuicApiType.GetProperty("Api", BindingFlags.NonPublic | BindingFlags.Static).GetGetMethod(true).Invoke(null, Array.Empty<object?>());
-        return (QUIC_API_TABLE*)Pointer.Unbox(msQuicApiType.GetProperty("ApiTable").GetGetMethod().Invoke(msQuicApiInstance, Array.Empty<object?>()));
+        // SAFETY: To be audited
+        unsafe
+        {
+            return (QUIC_API_TABLE*)Pointer.Unbox(msQuicApiType.GetProperty("ApiTable").GetGetMethod().Invoke(msQuicApiInstance, Array.Empty<object?>()));
+        }
     }
 }

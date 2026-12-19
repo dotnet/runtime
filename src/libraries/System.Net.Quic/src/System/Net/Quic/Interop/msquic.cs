@@ -18,9 +18,19 @@ using OperatingSystem = System.OperatingSystem;
 
 namespace Microsoft.Quic
 {
-    internal unsafe partial struct QUIC_BUFFER
+    internal partial struct QUIC_BUFFER
     {
-        public readonly Span<byte> Span => new(Buffer, (int)Length);
+        public readonly Span<byte> Span
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new(Buffer, (int)Length);
+                }
+            }
+        }
     }
 
     internal partial class MsQuic
@@ -113,11 +123,11 @@ namespace Microsoft.Quic
     internal struct QuicAddrFamilyAndLen
     {
         [FieldOffset(0)]
-        public ushort sin_family;
+        public unsafe ushort sin_family;
         [FieldOffset(0)]
-        public byte sin_len;
+        public unsafe byte sin_len;
         [FieldOffset(1)]
-        public byte sin_family_bsd;
+        public unsafe byte sin_family_bsd;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -142,11 +152,11 @@ namespace Microsoft.Quic
     internal struct QuicAddr
     {
         [FieldOffset(0)]
-        public QuicAddrIn Ipv4;
+        public unsafe QuicAddrIn Ipv4;
         [FieldOffset(0)]
-        public QuicAddrIn6 Ipv6;
+        public unsafe QuicAddrIn6 Ipv6;
         [FieldOffset(0)]
-        public QuicAddrFamilyAndLen FamilyLen;
+        public unsafe QuicAddrFamilyAndLen FamilyLen;
 
         public static bool SockaddrHasLength => OperatingSystem.IsFreeBSD() || OperatingSystem.IsApplePlatform();
 
@@ -156,22 +166,38 @@ namespace Microsoft.Quic
             {
                 if (SockaddrHasLength)
                 {
-                    return FamilyLen.sin_family_bsd;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return FamilyLen.sin_family_bsd;
+                    }
                 }
                 else
                 {
-                    return FamilyLen.sin_family;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return FamilyLen.sin_family;
+                    }
                 }
             }
             set
             {
                 if (SockaddrHasLength)
                 {
-                    FamilyLen.sin_family_bsd = (byte)value;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        FamilyLen.sin_family_bsd = (byte)value;
+                    }
                 }
                 else
                 {
-                    FamilyLen.sin_family = (ushort)value;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        FamilyLen.sin_family = (ushort)value;
+                    }
                 }
             }
         }
