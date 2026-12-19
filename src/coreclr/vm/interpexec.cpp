@@ -235,8 +235,10 @@ LONG IgnoreCppExceptionFilter(PEXCEPTION_POINTERS pExceptionInfo, PVOID pv)
         : EXCEPTION_EXECUTE_HANDLER;
 }
 
+// pFaultingFrame: the frame to mark faulting when a managed exception is dispatched from here. Pass it when the
+// frame's ip is the start of the current instruction rather than a return address.
 template<typename Function>
-std::invoke_result_t<Function> CallWithSEHWrapper(Function function)
+std::invoke_result_t<Function> CallWithSEHWrapper(Function function, InterpreterFrame* pFaultingFrame = nullptr)
 {
     struct Local
     {
@@ -258,6 +260,10 @@ std::invoke_result_t<Function> CallWithSEHWrapper(Function function)
         // because it is not possible to handle both SEH and C++ exceptions in the same frame.
         GCX_COOP_NO_DTOR();
         OBJECTREF ohThrowable = GetThread()->LastThrownObject();
+        if (pFaultingFrame != nullptr)
+        {
+            pFaultingFrame->SetIsFaulting(true);
+        }
         DispatchManagedException(ohThrowable);
     }
     PAL_ENDTRY
@@ -904,7 +910,7 @@ NOINLINE static void InterpThrow(InterpMethodContextFrame* pFrame, const int32_t
     COMPlusThrow(exType);
 }
 
-NOINLINE static void InterpHandleThreadTrap()
+NOINLINE static void InterpHandleThreadTrap(InterpreterFrame* pInterpreterFrame)
 {
     CONTRACTL
     {
@@ -921,7 +927,7 @@ NOINLINE static void InterpHandleThreadTrap()
         [&pThread]() {
             pThread->HandleThreadAbort();
             return 0;
-        });
+        }, pInterpreterFrame);
     }
 
     GCX_PREEMP_REGION_BEGIN();
@@ -957,7 +963,7 @@ NOINLINE static void InterpTryActivateDelayedR2RCode(InterpreterFrame* pInterpre
         GCX_PREEMP_REGION_BEGIN();
         nextActivationFlag = CallWithSEHWrapper([pMethod]() {
             return pMethod->methodHnd->TryActivateDelayedR2RCode(CallerGCMode::Coop);
-        });
+        }, pInterpreterFrame);
         GCX_PREEMP_REGION_END();
     }
     // Checked after activation because the debugger can patch entry[0] with INTOP_BREAKPOINT while this
@@ -1436,7 +1442,8 @@ static void ShiftDelegateCallArgs(int8_t* stack, int32_t callArgsOffset, int32_t
 // Resolves the virtual method that a call through pMD dispatches to for the given 'this' object, read
 // from an interpreter stack slot. The resolution takes the receiver by OBJECTREF* and can trigger a GC,
 // so it is given a GC-protected native local rather than the slot's address (see LOCAL_VAR_OBJREF).
-static MethodDesc* ResolveVirtualCallTarget(MethodDesc* pMD, Object* pThisObj, MethodTable* pObjMT)
+static MethodDesc* ResolveVirtualCallTarget(MethodDesc* pMD, Object* pThisObj, MethodTable* pObjMT,
+                                           InterpreterFrame* pFaultingFrame = nullptr)
 {
     CONTRACTL
     {
@@ -1456,17 +1463,18 @@ static MethodDesc* ResolveVirtualCallTarget(MethodDesc* pMD, Object* pThisObj, M
             pTarget = pMD->GetMethodDescOfVirtualizedCode(&thisObj, pObjMT, pMD->GetMethodTable());
             GCX_PREEMP_REGION_END();
             return pTarget;
-        });
+        }, pFaultingFrame);
     GCPROTECT_END();
     return pTarget;
 }
 
 // Resolves the target of an open virtual delegate for the given 'this' object, read from an interpreter
 // stack slot (see ResolveVirtualCallTarget for the protection of the receiver).
-static MethodDesc* ResolveOpenVirtualDelegateTarget(DELEGATEREF delegateObj, Object* pThisObj)
+static MethodDesc* ResolveOpenVirtualDelegateTarget(DELEGATEREF delegateObj, Object* pThisObj,
+                                                    InterpreterFrame* pFaultingFrame = nullptr)
 {
     MethodDesc* pDeclMD = COMDelegate::GetMethodDescForOpenVirtualDelegate(delegateObj);
-    return ResolveVirtualCallTarget(pDeclMD, pThisObj, pThisObj->GetMethodTable());
+    return ResolveVirtualCallTarget(pDeclMD, pThisObj, pThisObj->GetMethodTable(), pFaultingFrame);
 }
 
 static void UpdateFrameForTailCall(InterpMethodContextFrame *pFrame, PTR_InterpByteCodeStart targetIp, int8_t *callArgsAddress)
@@ -2167,7 +2175,7 @@ SWITCH_OPCODE:
                 {
                     pFrame->ip = ip;
                     if (g_TrapReturningThreads)
-                        InterpHandleThreadTrap();
+                        InterpHandleThreadTrap(pInterpreterFrame);
 
                     uint32_t* flag = reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(static_cast<uint32_t>(ip[1])));
                     if (flag != nullptr && VolatileLoad(flag) != 0)
@@ -2179,7 +2187,7 @@ SWITCH_OPCODE:
                 INTOP_CASE(INTOP_SAFEPOINT_AND_SKIP)
                     pFrame->ip = ip;
                     if (g_TrapReturningThreads)
-                        InterpHandleThreadTrap();
+                        InterpHandleThreadTrap(pInterpreterFrame);
                     ip += 2;
                     INTOP_NEXT;
 #endif // FEATURE_READYTORUN_AUXILIARY_MODULES
@@ -2187,7 +2195,7 @@ SWITCH_OPCODE:
                 INTOP_CASE(INTOP_SAFEPOINT)
                     pFrame->ip = ip;
                     if (g_TrapReturningThreads)
-                        InterpHandleThreadTrap();
+                        InterpHandleThreadTrap(pInterpreterFrame);
                     ip++;
                     INTOP_NEXT;
 
@@ -3468,7 +3476,8 @@ SWITCH_OPCODE:
                     {
                         // miss, resolve the virtual method and cache it. The receiver is re-read from its slot:
                         // CreateDispatchTokenForMethod above can trigger a GC.
-                        targetMethod = ResolveVirtualCallTarget(pMD, LOCAL_VAR(callArgsOffset, Object*), pObjMT);
+                        targetMethod = ResolveVirtualCallTarget(pMD, LOCAL_VAR(callArgsOffset, Object*), pObjMT,
+                                                               pInterpreterFrame);
                         g_InterpDispatchCache.Insert(dispatchToken, pObjMT, targetMethod, (uint16_t)dispatchTokenHash);
                     }
 
@@ -3653,7 +3662,7 @@ SWITCH_OPCODE:
                         {
                             Object *pThisObj = LOCAL_VAR(callArgsOffset + INTERP_STACK_SLOT_SIZE, Object*);
                             NULL_CHECK(pThisObj);
-                            targetMethod = ResolveOpenVirtualDelegateTarget(delegateObj, pThisObj);
+                            targetMethod = ResolveOpenVirtualDelegateTarget(delegateObj, pThisObj, pInterpreterFrame);
                         }
                         else
                         {
@@ -4810,7 +4819,8 @@ do                                                                      \
                                 FieldDesc *pFd = CoreLibBinder::GetField(FIELD__EXECUTIONCONTEXT__DEFAULT_FLOW_SUPPRESSED);
                                 pFd->CheckRunClassInitThrowing();
                                 return pFd->GetStaticOBJECTREF();
-                            }
+                            },
+                            pInterpreterFrame
                         );
                     }
                     continuation = (CONTINUATIONREF)LOCAL_VAR_OBJREF(ip[2]);
