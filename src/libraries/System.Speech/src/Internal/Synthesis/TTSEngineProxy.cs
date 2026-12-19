@@ -66,7 +66,11 @@ namespace System.Speech.Internal.Synthesis
             }
             finally
             {
-                gc.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    gc.Free();
+                }
             }
         }
 
@@ -166,7 +170,11 @@ namespace System.Speech.Internal.Synthesis
             }
             finally
             {
-                gc.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    gc.Free();
+                }
             }
         }
 

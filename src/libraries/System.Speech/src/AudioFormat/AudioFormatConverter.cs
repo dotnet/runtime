@@ -14,13 +14,22 @@ namespace System.Speech.Internal
 
         internal static SpeechAudioFormatInfo ToSpeechAudioFormatInfo(IntPtr waveFormatPtr)
         {
-            WaveFormatEx waveFormatEx = Marshal.PtrToStructure<WaveFormatEx>(waveFormatPtr)!;
+            WaveFormatEx waveFormatEx;
+            // SAFETY: To be audited
+            unsafe
+            {
+                waveFormatEx = Marshal.PtrToStructure<WaveFormatEx>(waveFormatPtr)!;
+            }
 
             byte[] extraData = new byte[waveFormatEx.cbSize];
             IntPtr extraDataPtr = new(waveFormatPtr.ToInt64() + Marshal.SizeOf<WaveFormatEx>());
             for (int i = 0; i < waveFormatEx.cbSize; i++)
             {
-                extraData[i] = Marshal.ReadByte(extraDataPtr, i);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    extraData[i] = Marshal.ReadByte(extraDataPtr, i);
+                }
             }
 
             return new SpeechAudioFormatInfo((EncodingFormat)waveFormatEx.wFormatTag, (int)waveFormatEx.nSamplesPerSec, (short)waveFormatEx.wBitsPerSample, (short)waveFormatEx.nChannels, (int)waveFormatEx.nAvgBytesPerSec, (short)waveFormatEx.nBlockAlign, extraData);

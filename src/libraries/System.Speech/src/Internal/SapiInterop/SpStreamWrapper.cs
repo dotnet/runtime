@@ -49,7 +49,11 @@ namespace System.Speech.Internal.SapiInterop
 
             if (pcbRead != IntPtr.Zero)
             {
-                Marshal.WriteIntPtr(pcbRead, new IntPtr(read));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.WriteIntPtr(pcbRead, new IntPtr(read));
+                }
             }
         }
 
@@ -64,7 +68,11 @@ namespace System.Speech.Internal.SapiInterop
 
             if (plibNewPosition != IntPtr.Zero)
             {
-                Marshal.WriteIntPtr(plibNewPosition, new IntPtr(_stream.Position));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.WriteIntPtr(plibNewPosition, new IntPtr(_stream.Position));
+                }
             }
         }
         public void SetSize(long libNewSize)

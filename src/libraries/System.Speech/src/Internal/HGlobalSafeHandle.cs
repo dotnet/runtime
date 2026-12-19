@@ -43,7 +43,11 @@ namespace System.Speech.Internal
                 }
                 else
                 {
-                    SetHandle(Marshal.ReAllocHGlobal(handle, (IntPtr)size));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        SetHandle(Marshal.ReAllocHGlobal(handle, (IntPtr)size));
+                    }
                 }
 
                 GC.AddMemoryPressure(size - _bufferSize);
@@ -82,7 +86,11 @@ namespace System.Speech.Internal
                     _bufferSize = 0;
                 }
 
-                Marshal.FreeHGlobal(handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(handle);
+                }
                 handle = IntPtr.Zero;
                 return true;
             }

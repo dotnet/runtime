@@ -170,24 +170,41 @@ namespace System.Speech.Recognition
                         for (int i = 0; i < countOfElements; i++)
                         {
                             IntPtr elementBuffer = new((long)buffer + elementsOffset + i * sizeofPhraseElement);
-                            SPSERIALIZEDPHRASEELEMENT element = Marshal.PtrToStructure<SPSERIALIZEDPHRASEELEMENT>(elementBuffer)!;
+                            SPSERIALIZEDPHRASEELEMENT element;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                element = Marshal.PtrToStructure<SPSERIALIZEDPHRASEELEMENT>(elementBuffer)!;
+                            }
 
                             string? displayForm = null, lexicalForm = null, pronunciation = null;
                             if (element.pszDisplayTextOffset != 0)
                             {
                                 IntPtr displayFormBuffer = new((long)buffer + (int)element.pszDisplayTextOffset);
-                                displayForm = Marshal.PtrToStringUni(displayFormBuffer);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    displayForm = Marshal.PtrToStringUni(displayFormBuffer);
+                                }
                             }
                             if (element.pszLexicalFormOffset != 0)
                             {
                                 IntPtr lexicalFormBuffer = new((long)buffer + (int)element.pszLexicalFormOffset);
-                                lexicalForm = Marshal.PtrToStringUni(lexicalFormBuffer);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    lexicalForm = Marshal.PtrToStringUni(lexicalFormBuffer);
+                                }
                             }
 
                             if (element.pszPronunciationOffset != 0)
                             {
                                 IntPtr pronunciationBuffer = new((long)buffer + (int)element.pszPronunciationOffset);
-                                pronunciation = Marshal.PtrToStringUni(pronunciationBuffer)!;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    pronunciation = Marshal.PtrToStringUni(pronunciationBuffer)!;
+                                }
                                 if (!_hasIPAPronunciation)
                                 {
                                     pronunciation = _recoResult.ConvertPronunciation(pronunciation, _serializedPhrase.LangID);
@@ -207,7 +224,11 @@ namespace System.Speech.Recognition
                     }
                     finally
                     {
-                        gc.Free();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            gc.Free();
+                        }
                     }
                 }
                 return _words;
@@ -296,15 +317,25 @@ namespace System.Speech.Recognition
                         IntPtr itnBuffer = new((long)buffer + _serializedPhrase.ReplacementsOffset);
                         for (int i = 0; i < _serializedPhrase.cReplacements; i++, itnBuffer = (nint)itnBuffer + Marshal.SizeOf<SPPHRASEREPLACEMENT>())
                         {
-                            SPPHRASEREPLACEMENT replacement = Marshal.PtrToStructure<SPPHRASEREPLACEMENT>(itnBuffer)!;
-                            string text = Marshal.PtrToStringUni(new IntPtr((long)buffer + replacement.pszReplacementText))!;
+                            SPPHRASEREPLACEMENT replacement;
+                            string text;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                replacement = Marshal.PtrToStructure<SPPHRASEREPLACEMENT>(itnBuffer)!;
+                                text = Marshal.PtrToStringUni(new IntPtr((long)buffer + replacement.pszReplacementText))!;
+                            }
                             DisplayAttributes displayAttributes = RecognizedWordUnit.SapiAttributesToDisplayAttributes(replacement.bDisplayAttributes);
                             _replacementText.Add(new ReplacementText(displayAttributes, text, (int)replacement.ulFirstElement, (int)replacement.ulCountOfElements));
                         }
                     }
                     finally
                     {
-                        gc.Free();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            gc.Free();
+                        }
                     }
                 }
                 return _replacementText;
@@ -327,11 +358,20 @@ namespace System.Speech.Recognition
 
             if (isSapi53Header)
             {
-                serializedPhrase = Marshal.PtrToStructure<SPSERIALIZEDPHRASE>(phraseBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    serializedPhrase = Marshal.PtrToStructure<SPSERIALIZEDPHRASE>(phraseBuffer);
+                }
             }
             else
             {
-                SPSERIALIZEDPHRASE_Sapi51? legacyPhrase = Marshal.PtrToStructure<SPSERIALIZEDPHRASE_Sapi51>(phraseBuffer);
+                SPSERIALIZEDPHRASE_Sapi51? legacyPhrase;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    legacyPhrase = Marshal.PtrToStructure<SPSERIALIZEDPHRASE_Sapi51>(phraseBuffer);
+                }
                 System.Diagnostics.Debug.Assert(legacyPhrase != null);
                 serializedPhrase = new SPSERIALIZEDPHRASE(legacyPhrase);
             }
@@ -357,7 +397,11 @@ namespace System.Speech.Recognition
 
             // Save the phrase blob
             _phraseBuffer = new byte[phraseLength];
-            Marshal.Copy(phraseBuffer, _phraseBuffer, 0, phraseLength);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Copy(phraseBuffer, _phraseBuffer, 0, phraseLength);
+            }
 
             // Get the grammar options
             _grammarOptions = recoResult.Grammar != null ? recoResult.Grammar._semanticTag : GrammarOptions.KeyValuePairSrgs;
@@ -431,7 +475,11 @@ namespace System.Speech.Recognition
                 }
                 finally
                 {
-                    gc.Free();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        gc.Free();
+                    }
                 }
             }
         }
@@ -543,7 +591,12 @@ namespace System.Speech.Recognition
         private static void RecursivelyExtractSemanticProperties(List<ResultPropertiesRef> propertyList, int semanticsOffset, IntPtr phraseBuffer, RuleNode ruleTree, IList<RecognizedWordUnit> words, bool isSapi53Header)
         {
             IntPtr propertyBuffer = new((long)phraseBuffer + semanticsOffset);
-            SPSERIALIZEDPHRASEPROPERTY property = Marshal.PtrToStructure<SPSERIALIZEDPHRASEPROPERTY>(propertyBuffer)!;
+            SPSERIALIZEDPHRASEPROPERTY property;
+            // SAFETY: To be audited
+            unsafe
+            {
+                property = Marshal.PtrToStructure<SPSERIALIZEDPHRASEPROPERTY>(propertyBuffer)!;
+            }
 
             string propertyName;
             SemanticValue thisSemanticValue = ExtractSemanticValueInformation(semanticsOffset, property, phraseBuffer, isSapi53Header, out propertyName);
@@ -575,8 +628,13 @@ namespace System.Speech.Recognition
         private void RecursivelyExtractSemanticValue(IntPtr phraseBuffer, int semanticsOffset, SemanticValue semanticValue, IList<RecognizedWordUnit> words, bool isSapi53Header, GrammarOptions semanticTag)
         {
             IntPtr propertyBuffer = new((long)phraseBuffer + semanticsOffset);
-            SPSERIALIZEDPHRASEPROPERTY property =
-                Marshal.PtrToStructure<SPSERIALIZEDPHRASEPROPERTY>(propertyBuffer)!;
+            SPSERIALIZEDPHRASEPROPERTY property;
+            // SAFETY: To be audited
+            unsafe
+            {
+                property =
+                    Marshal.PtrToStructure<SPSERIALIZEDPHRASEPROPERTY>(propertyBuffer)!;
+            }
 
             string propertyName;
             SemanticValue thisSemanticValue = ExtractSemanticValueInformation(semanticsOffset, property, phraseBuffer, isSapi53Header, out propertyName);
@@ -665,7 +723,11 @@ namespace System.Speech.Recognition
             if (property.pszNameOffset > 0)
             {
                 IntPtr nameBuffer = new((long)phraseBuffer + (int)property.pszNameOffset);
-                propertyName = Marshal.PtrToStringUni(nameBuffer)!;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    propertyName = Marshal.PtrToStringUni(nameBuffer)!;
+                }
             }
             else
             {
@@ -676,7 +738,11 @@ namespace System.Speech.Recognition
             if (property.pszValueOffset > 0)
             {
                 IntPtr valueStringBuffer = new((long)phraseBuffer + (int)property.pszValueOffset);
-                propertyValue = Marshal.PtrToStringUni(valueStringBuffer)!;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    propertyValue = Marshal.PtrToStringUni(valueStringBuffer)!;
+                }
                 if (!isSapi53Header && isIdName && ((string)propertyValue).Contains('$'))
                 {
                     // SAPI 5.1 result that contains script fragments rather than output of executing script.
@@ -693,31 +759,59 @@ namespace System.Speech.Recognition
                     switch ((VarEnum)property.vValue)
                     {
                         case VarEnum.VT_I4:
-                            propertyValue = Marshal.ReadInt32(valueBuffer);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                propertyValue = Marshal.ReadInt32(valueBuffer);
+                            }
                             break;
 
                         case VarEnum.VT_UI4:
-                            propertyValue = Marshal.PtrToStructure<uint>(valueBuffer);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                propertyValue = Marshal.PtrToStructure<uint>(valueBuffer);
+                            }
                             break;
 
                         case VarEnum.VT_I8:
-                            propertyValue = Marshal.ReadInt64(valueBuffer);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                propertyValue = Marshal.ReadInt64(valueBuffer);
+                            }
                             break;
 
                         case VarEnum.VT_UI8:
-                            propertyValue = Marshal.PtrToStructure<ulong>(valueBuffer);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                propertyValue = Marshal.PtrToStructure<ulong>(valueBuffer);
+                            }
                             break;
 
                         case VarEnum.VT_R4:
-                            propertyValue = Marshal.PtrToStructure<float>(valueBuffer);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                propertyValue = Marshal.PtrToStructure<float>(valueBuffer);
+                            }
                             break;
 
                         case VarEnum.VT_R8:
-                            propertyValue = Marshal.PtrToStructure<double>(valueBuffer);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                propertyValue = Marshal.PtrToStructure<double>(valueBuffer);
+                            }
                             break;
 
                         case VarEnum.VT_BOOL:
-                            propertyValue = (Marshal.ReadByte(valueBuffer) != 0);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                propertyValue = (Marshal.ReadByte(valueBuffer) != 0);
+                            }
                             break;
 
                         case VarEnum.VT_EMPTY:
@@ -742,7 +836,12 @@ namespace System.Speech.Recognition
             IntPtr nameBuffer = new((long)phraseBuffer + (int)rule.pszNameOffset);
 
             // Add the rule name to the proper element index
-            string name = Marshal.PtrToStringUni(nameBuffer)!;
+            string name;
+            // SAFETY: To be audited
+            unsafe
+            {
+                name = Marshal.PtrToStringUni(nameBuffer)!;
+            }
 
             // find the grammar for this rule. If the grammar does not belong to any existing ruleref then
             // it must be local.
@@ -756,7 +855,12 @@ namespace System.Speech.Recognition
             if (rule.NextSiblingOffset > 0)
             {
                 IntPtr elementBuffer = new((long)phraseBuffer + rule.NextSiblingOffset);
-                SPSERIALIZEDPHRASERULE ruleNext = Marshal.PtrToStructure<SPSERIALIZEDPHRASERULE>(elementBuffer)!;
+                SPSERIALIZEDPHRASERULE ruleNext;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ruleNext = Marshal.PtrToStructure<SPSERIALIZEDPHRASERULE>(elementBuffer)!;
+                }
 
                 node._next = ExtractRules(grammar, ruleNext, phraseBuffer);
             }
@@ -764,7 +868,12 @@ namespace System.Speech.Recognition
             if (rule.FirstChildOffset > 0)
             {
                 IntPtr elementBuffer = new((long)phraseBuffer + rule.FirstChildOffset);
-                SPSERIALIZEDPHRASERULE ruleFirst = Marshal.PtrToStructure<SPSERIALIZEDPHRASERULE>(elementBuffer)!;
+                SPSERIALIZEDPHRASERULE ruleFirst;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ruleFirst = Marshal.PtrToStructure<SPSERIALIZEDPHRASERULE>(elementBuffer)!;
+                }
 
                 node._child = ExtractRules(grammar, ruleFirst, phraseBuffer);
             }
@@ -784,11 +893,19 @@ namespace System.Speech.Recognition
             {
                 IntPtr smlBuffer = gc.AddrOfPinnedObject();
 
-                SPSEMANTICERRORINFO semanticError = Marshal.PtrToStructure<SPSEMANTICERRORINFO>((nint)smlBuffer + (nint)_serializedPhrase.SemanticErrorInfoOffset)!;
+                SPSEMANTICERRORINFO semanticError;
 
-                string? source = Marshal.PtrToStringUni((nint)smlBuffer + (nint)semanticError.pszSourceOffset);
-                string? description = Marshal.PtrToStringUni((nint)smlBuffer + (nint)semanticError.pszDescriptionOffset);
-                string? script = Marshal.PtrToStringUni((nint)smlBuffer + (nint)semanticError.pszScriptLineOffset);
+                string? source;
+                string? description;
+                string? script;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    semanticError = Marshal.PtrToStructure<SPSEMANTICERRORINFO>((nint)smlBuffer + (nint)_serializedPhrase.SemanticErrorInfoOffset)!;
+                    source = Marshal.PtrToStringUni((nint)smlBuffer + (nint)semanticError.pszSourceOffset);
+                    description = Marshal.PtrToStringUni((nint)smlBuffer + (nint)semanticError.pszDescriptionOffset);
+                    script = Marshal.PtrToStringUni((nint)smlBuffer + (nint)semanticError.pszScriptLineOffset);
+                }
 
                 error = string.Format(CultureInfo.InvariantCulture, "Error while evaluating semantic interpretation:\n" +
                                             "  HRESULT:     {0:x}\n" +
@@ -799,7 +916,11 @@ namespace System.Speech.Recognition
             }
             finally
             {
-                gc.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    gc.Free();
+                }
             }
 
             throw new InvalidOperationException(error);

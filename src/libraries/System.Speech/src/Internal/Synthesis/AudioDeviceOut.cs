@@ -39,7 +39,11 @@ namespace System.Speech.Internal.Synthesis
         {
             if (_deviceOpen && _hwo != IntPtr.Zero)
             {
-                Interop.WinMM.waveOutClose(_hwo);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.WinMM.waveOutClose(_hwo);
+                }
                 _deviceOpen = false;
             }
             if (disposing)
@@ -71,11 +75,19 @@ namespace System.Speech.Internal.Synthesis
             Interop.WinMM.MMSYSERR result;
             lock (_noWriteOutLock)
             {
-                result = Interop.WinMM.waveOutOpen(ref _hwo, _curDevice, wfx, _delegate, IntPtr.Zero, Interop.WinMM.CALLBACK_FUNCTION);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.WinMM.waveOutOpen(ref _hwo, _curDevice, wfx, _delegate, IntPtr.Zero, Interop.WinMM.CALLBACK_FUNCTION);
+                }
 
                 if (_fPaused && result == Interop.WinMM.MMSYSERR.NOERROR)
                 {
-                    result = Interop.WinMM.waveOutPause(_hwo);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        result = Interop.WinMM.waveOutPause(_hwo);
+                    }
                 }
                 // set the flags
                 _aborted = false;
@@ -112,11 +124,20 @@ namespace System.Speech.Internal.Synthesis
 
                 if (_queueIn.Count != 0)
                 {
-                    Interop.WinMM.waveOutReset(_hwo);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.WinMM.waveOutReset(_hwo);
+                    }
                 }
 
                 // Close it; no point in returning errors if this fails
-                Interop.WinMM.MMSYSERR result = Interop.WinMM.waveOutClose(_hwo);
+                Interop.WinMM.MMSYSERR result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.WinMM.waveOutClose(_hwo);
+                }
 
                 if (result != Interop.WinMM.MMSYSERR.NOERROR)
                 {
@@ -144,7 +165,12 @@ namespace System.Speech.Internal.Synthesis
 
                 WaveHeader waveHeader = new(buffer);
                 GCHandle waveHdr = waveHeader.WAVEHDR;
-                Interop.WinMM.MMSYSERR result = Interop.WinMM.waveOutPrepareHeader(_hwo, waveHdr.AddrOfPinnedObject(), waveHeader.SizeHDR);
+                Interop.WinMM.MMSYSERR result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.WinMM.waveOutPrepareHeader(_hwo, waveHdr.AddrOfPinnedObject(), waveHeader.SizeHDR);
+                }
 
                 if (result != Interop.WinMM.MMSYSERR.NOERROR)
                 {
@@ -166,7 +192,11 @@ namespace System.Speech.Internal.Synthesis
                         }
 
                         // Start playback of the first buffer
-                        result = Interop.WinMM.waveOutWrite(_hwo, waveHdr.AddrOfPinnedObject(), waveHeader.SizeHDR);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = Interop.WinMM.waveOutWrite(_hwo, waveHdr.AddrOfPinnedObject(), waveHeader.SizeHDR);
+                        }
                         if (result != Interop.WinMM.MMSYSERR.NOERROR)
                         {
                             lock (_queueIn)
@@ -191,7 +221,12 @@ namespace System.Speech.Internal.Synthesis
                 {
                     if (_deviceOpen)
                     {
-                        Interop.WinMM.MMSYSERR result = Interop.WinMM.waveOutPause(_hwo);
+                        Interop.WinMM.MMSYSERR result;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = Interop.WinMM.waveOutPause(_hwo);
+                        }
                         if (result != Interop.WinMM.MMSYSERR.NOERROR)
                         {
                             System.Diagnostics.Debug.Fail(((int)result).ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -213,7 +248,12 @@ namespace System.Speech.Internal.Synthesis
                 {
                     if (_deviceOpen)
                     {
-                        Interop.WinMM.MMSYSERR result = Interop.WinMM.waveOutRestart(_hwo);
+                        Interop.WinMM.MMSYSERR result;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = Interop.WinMM.waveOutRestart(_hwo);
+                        }
                         if (result != Interop.WinMM.MMSYSERR.NOERROR)
                         {
                             System.Diagnostics.Debug.Assert(false);
@@ -234,7 +274,11 @@ namespace System.Speech.Internal.Synthesis
                 _aborted = true;
                 if (_queueIn.Count > 0)
                 {
-                    Interop.WinMM.waveOutReset(_hwo);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.WinMM.waveOutReset(_hwo);
+                    }
                     _evt.WaitOne();
                 }
             }
@@ -311,7 +355,12 @@ namespace System.Speech.Internal.Synthesis
             prodName = string.Empty;
             Interop.WinMM.WAVEOUTCAPS caps = new();
 
-            Interop.WinMM.MMSYSERR result = Interop.WinMM.waveOutGetDevCaps((IntPtr)deviceId, ref caps, Marshal.SizeOf<Interop.WinMM.WAVEOUTCAPS>());
+            Interop.WinMM.MMSYSERR result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.WinMM.waveOutGetDevCaps((IntPtr)deviceId, ref caps, Marshal.SizeOf<Interop.WinMM.WAVEOUTCAPS>());
+            }
             if (result != Interop.WinMM.MMSYSERR.NOERROR)
             {
                 return result;
@@ -389,8 +438,13 @@ namespace System.Speech.Internal.Synthesis
             foreach (InItem item in _queueOut)
             {
                 WaveHeader waveHeader = item._waveHeader!;
-                Interop.WinMM.MMSYSERR result = Interop.WinMM.waveOutUnprepareHeader(
-                            _hwo, waveHeader.WAVEHDR.AddrOfPinnedObject(), waveHeader.SizeHDR);
+                Interop.WinMM.MMSYSERR result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.WinMM.waveOutUnprepareHeader(
+                                _hwo, waveHeader.WAVEHDR.AddrOfPinnedObject(), waveHeader.SizeHDR);
+                }
                 if (result != Interop.WinMM.MMSYSERR.NOERROR)
                 {
                     //System.Diagnostics.Debug.Assert (false);
@@ -414,8 +468,12 @@ namespace System.Speech.Internal.Synthesis
                         if (inItem._waveHeader != null)
                         {
                             WaveHeader waveHeader = inItem._waveHeader;
-                            Interop.WinMM.waveOutUnprepareHeader(
-                                _hwo, waveHeader.WAVEHDR.AddrOfPinnedObject(), waveHeader.SizeHDR);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Interop.WinMM.waveOutUnprepareHeader(
+                                    _hwo, waveHeader.WAVEHDR.AddrOfPinnedObject(), waveHeader.SizeHDR);
+                            }
                             waveHeader.Dispose();
                         }
                         else

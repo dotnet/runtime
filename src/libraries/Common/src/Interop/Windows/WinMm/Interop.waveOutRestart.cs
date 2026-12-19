@@ -15,6 +15,6 @@ internal static partial class Interop
         /// <returns>MMSYSERR</returns>
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.WinMM)]
-        internal static partial MMSYSERR waveOutRestart(IntPtr hwo);
+        internal static unsafe partial MMSYSERR waveOutRestart(IntPtr hwo);
     }
 }

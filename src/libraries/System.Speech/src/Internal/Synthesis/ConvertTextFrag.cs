@@ -132,17 +132,29 @@ namespace System.Speech.Internal.Synthesis
             // free the references to the optional elements
             if (sapiFrag.gcPhoneme.IsAllocated)
             {
-                sapiFrag.gcPhoneme.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    sapiFrag.gcPhoneme.Free();
+                }
             }
 
             if (sapiFrag.gcSayAsCategory.IsAllocated)
             {
-                sapiFrag.gcSayAsCategory.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    sapiFrag.gcSayAsCategory.Free();
+                }
             }
 
             // Free the text associated with this fragment
-            sapiFrag.gcText.Free();
-            fragment.Free();
+            // SAFETY: To be audited
+            unsafe
+            {
+                sapiFrag.gcText.Free();
+                fragment.Free();
+            }
         }
 
         #endregion

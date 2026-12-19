@@ -43,7 +43,11 @@ namespace System.Speech.Internal.Synthesis
         internal virtual void Play(IntPtr pBuff, int cb)
         {
             byte[] buffer = new byte[cb];
-            Marshal.Copy(pBuff, buffer, 0, cb);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Copy(pBuff, buffer, 0, cb);
+            }
             Play(buffer);
         }
 
@@ -54,7 +58,11 @@ namespace System.Speech.Internal.Synthesis
         {
             GCHandle gc = GCHandle.Alloc(buffer);
             Play(gc.AddrOfPinnedObject(), buffer.Length);
-            gc.Free();
+            // SAFETY: To be audited
+            unsafe
+            {
+                gc.Free();
+            }
         }
 
         /// <summary>
@@ -380,19 +388,23 @@ namespace System.Speech.Internal.Synthesis
             GCHandle gc = GCHandle.Alloc(waveHeader, GCHandleType.Pinned);
             IntPtr ptr = gc.AddrOfPinnedObject();
             WAVEFORMATEX wfx = new();
-            wfx.wFormatTag = Marshal.ReadInt16(ptr);
-            wfx.nChannels = Marshal.ReadInt16(ptr, 2);
-            wfx.nSamplesPerSec = Marshal.ReadInt32(ptr, 4);
-            wfx.nAvgBytesPerSec = Marshal.ReadInt32(ptr, 8);
-            wfx.nBlockAlign = Marshal.ReadInt16(ptr, 12);
-            wfx.wBitsPerSample = Marshal.ReadInt16(ptr, 14);
-            wfx.cbSize = Marshal.ReadInt16(ptr, 16);
-
-            if (wfx.cbSize != 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new InvalidOperationException();
+                wfx.wFormatTag = Marshal.ReadInt16(ptr);
+                wfx.nChannels = Marshal.ReadInt16(ptr, 2);
+                wfx.nSamplesPerSec = Marshal.ReadInt32(ptr, 4);
+                wfx.nAvgBytesPerSec = Marshal.ReadInt32(ptr, 8);
+                wfx.nBlockAlign = Marshal.ReadInt16(ptr, 12);
+                wfx.wBitsPerSample = Marshal.ReadInt16(ptr, 14);
+                wfx.cbSize = Marshal.ReadInt16(ptr, 16);
+
+                if (wfx.cbSize != 0)
+                {
+                    throw new InvalidOperationException();
+                }
+                gc.Free();
             }
-            gc.Free();
             return wfx;
         }
 
@@ -402,9 +414,13 @@ namespace System.Speech.Internal.Synthesis
             // as the C# compiler pads the structure to the closest 4 or 8 bytes
             GCHandle gc = GCHandle.Alloc(waveHeader, GCHandleType.Pinned);
             IntPtr ptr = gc.AddrOfPinnedObject();
-            avgBytesPerSec = Marshal.ReadInt32(ptr, 8);
-            nBlockAlign = Marshal.ReadInt16(ptr, 12);
-            gc.Free();
+            // SAFETY: To be audited
+            unsafe
+            {
+                avgBytesPerSec = Marshal.ReadInt32(ptr, 8);
+                nBlockAlign = Marshal.ReadInt16(ptr, 12);
+                gc.Free();
+            }
         }
 
         internal byte[] ToBytes()
@@ -412,7 +428,11 @@ namespace System.Speech.Internal.Synthesis
             System.Diagnostics.Debug.Assert(cbSize == 0);
             GCHandle gc = GCHandle.Alloc(this, GCHandleType.Pinned);
             byte[] ab = ToBytes(gc.AddrOfPinnedObject());
-            gc.Free();
+            // SAFETY: To be audited
+            unsafe
+            {
+                gc.Free();
+            }
             return ab;
         }
 
@@ -421,9 +441,18 @@ namespace System.Speech.Internal.Synthesis
             // Hardcode the value of the size for the structure element
             // as the C# compiler pads the structure to the closest 4 or 8 bytes
 
-            int cbSize = Marshal.ReadInt16(waveHeader, 16);
+            int cbSize;
+            // SAFETY: To be audited
+            unsafe
+            {
+                cbSize = Marshal.ReadInt16(waveHeader, 16);
+            }
             byte[] ab = new byte[18 + cbSize];
-            Marshal.Copy(waveHeader, ab, 0, 18 + cbSize);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Copy(waveHeader, ab, 0, 18 + cbSize);
+            }
             return ab;
         }
 

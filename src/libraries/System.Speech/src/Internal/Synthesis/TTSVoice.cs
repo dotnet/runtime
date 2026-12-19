@@ -105,7 +105,11 @@ namespace System.Speech.Internal.Synthesis
                 {
                     if (targetWaveFormat != null)
                     {
-                        targetFormat.Free();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            targetFormat.Free();
+                        }
                     }
                 }
 
@@ -114,7 +118,11 @@ namespace System.Speech.Internal.Synthesis
                     _waveFormat = WAVEFORMATEX.ToBytes(waveFormat);
 
                     // Free the buffer
-                    Marshal.FreeCoTaskMem(waveFormat);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeCoTaskMem(waveFormat);
+                    }
                 }
                 else
                 {

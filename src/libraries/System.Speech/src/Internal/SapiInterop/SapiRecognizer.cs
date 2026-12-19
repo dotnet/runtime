@@ -106,13 +106,22 @@ namespace System.Speech.Internal.SapiInterop
               try
               {
                   sapiObjectToken.GetId(out sapiTokenId);
-                  string tokenId = Marshal.PtrToStringUni(sapiTokenId)!;
+                  string tokenId;
+                  // SAFETY: To be audited
+                  unsafe
+                  {
+                      tokenId = Marshal.PtrToStringUni(sapiTokenId)!;
+                  }
                   recognizerInfo = RecognizerInfo.Create(ObjectToken.Open(null, tokenId, false)!);
                   if (recognizerInfo == null)
                   {
                       throw new InvalidOperationException(SR.Get(SRID.RecognizerNotFound));
                   }
-                  Marshal.FreeCoTaskMem(sapiTokenId);
+                  // SAFETY: To be audited
+                  unsafe
+                  {
+                      Marshal.FreeCoTaskMem(sapiTokenId);
+                  }
               }
               finally
               {

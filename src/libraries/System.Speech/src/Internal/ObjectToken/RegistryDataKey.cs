@@ -128,12 +128,20 @@ namespace System.Speech.Internal.ObjectTokens
             try
             {
                 sapiToken.GetId(out sapiTokenId);
-                tokenId = Marshal.PtrToStringUni(sapiTokenId);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    tokenId = Marshal.PtrToStringUni(sapiTokenId);
+                }
                 System.Diagnostics.Debug.Assert(tokenId is not null, "sapiToken is missing an ID");
             }
             finally
             {
-                Marshal.FreeCoTaskMem(sapiTokenId);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeCoTaskMem(sapiTokenId);
+                }
             }
 
             return tokenId;

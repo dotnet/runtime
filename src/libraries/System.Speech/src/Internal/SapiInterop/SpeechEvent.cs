@@ -60,13 +60,21 @@ namespace System.Speech.Internal.SapiInterop
             {
                 if (_paramType == SPEVENTLPARAMTYPE.SPET_LPARAM_IS_TOKEN || _paramType == SPEVENTLPARAMTYPE.SPET_LPARAM_IS_OBJECT)
                 {
-                    Marshal.Release((IntPtr)_lParam);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Release((IntPtr)_lParam);
+                    }
                 }
                 else
                 {
                     if (_paramType == SPEVENTLPARAMTYPE.SPET_LPARAM_IS_POINTER || _paramType == SPEVENTLPARAMTYPE.SPET_LPARAM_IS_STRING)
                     {
-                        Marshal.FreeCoTaskMem((IntPtr)_lParam);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeCoTaskMem((IntPtr)_lParam);
+                        }
                     }
                 }
 

@@ -158,17 +158,30 @@ namespace System.Speech.Recognition
                     {
                         IntPtr audioBuffer = gc.AddrOfPinnedObject();
 
-                        SPWAVEFORMATEX audioHeader = Marshal.PtrToStructure<SPWAVEFORMATEX>(audioBuffer)!;
+                        SPWAVEFORMATEX audioHeader;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            audioHeader = Marshal.PtrToStructure<SPWAVEFORMATEX>(audioBuffer)!;
+                        }
 
                         IntPtr rawDataBuffer = new((long)audioBuffer + audioHeader.cbUsed);
                         byte[] rawAudioData = new byte[audioLength - audioHeader.cbUsed];
-                        Marshal.Copy(rawDataBuffer, rawAudioData, 0, audioLength - (int)audioHeader.cbUsed);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.Copy(rawDataBuffer, rawAudioData, 0, audioLength - (int)audioHeader.cbUsed);
+                        }
 
                         byte[] formatSpecificData = new byte[audioHeader.cbSize];
                         if (audioHeader.cbSize > 0)
                         {
                             IntPtr codecDataBuffer = new((long)audioBuffer + 38); // 38 is sizeof(SPWAVEFORMATEX) without padding.
-                            Marshal.Copy(codecDataBuffer, formatSpecificData, 0, audioHeader.cbSize);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.Copy(codecDataBuffer, formatSpecificData, 0, audioHeader.cbSize);
+                            }
                         }
                         audioFormat = new SpeechAudioFormatInfo((EncodingFormat)audioHeader.wFormatTag,
                                                         (int)audioHeader.nSamplesPerSec, (short)audioHeader.wBitsPerSample, (short)audioHeader.nChannels, (int)audioHeader.nAvgBytesPerSec,
@@ -187,7 +200,11 @@ namespace System.Speech.Recognition
                     }
                     finally
                     {
-                        gc.Free();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            gc.Free();
+                        }
                     }
                 }
 
@@ -298,17 +315,31 @@ namespace System.Speech.Recognition
             {
                 IntPtr buffer = gc.AddrOfPinnedObject();
 
-                int headerSize = Marshal.ReadInt32(buffer, 4); // Read header size directly from buffer - 4 is the offset of cbHeaderSize.
+                int headerSize;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    headerSize = Marshal.ReadInt32(buffer, 4); // Read header size directly from buffer - 4 is the offset of cbHeaderSize.
+                }
 
                 if (headerSize == Marshal.SizeOf<SPRESULTHEADER_Sapi51>()) // SAPI 5.1 size
                 {
-                    SPRESULTHEADER_Sapi51 legacyHeader = Marshal.PtrToStructure<SPRESULTHEADER_Sapi51>(buffer)!;
+                    SPRESULTHEADER_Sapi51 legacyHeader;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        legacyHeader = Marshal.PtrToStructure<SPRESULTHEADER_Sapi51>(buffer)!;
+                    }
                     _header = new SPRESULTHEADER(legacyHeader);
                     _isSapi53Header = false;
                 }
                 else
                 {
-                    _header = Marshal.PtrToStructure<SPRESULTHEADER>(buffer)!;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _header = Marshal.PtrToStructure<SPRESULTHEADER>(buffer)!;
+                    }
                     _isSapi53Header = true;
                 }
 
@@ -334,7 +365,11 @@ namespace System.Speech.Recognition
             }
             finally
             {
-                gc.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    gc.Free();
+                }
             }
 
             // save the sapi blobs splitting it in the relevant bits
@@ -364,7 +399,12 @@ namespace System.Speech.Recognition
                     for (int i = 0; i < numberOfAlternates; i++)
                     {
                         IntPtr altBuffer = new((long)buffer + offset);
-                        SPSERIALIZEDPHRASEALT alt = Marshal.PtrToStructure<SPSERIALIZEDPHRASEALT>(altBuffer)!;
+                        SPSERIALIZEDPHRASEALT alt;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            alt = Marshal.PtrToStructure<SPSERIALIZEDPHRASEALT>(altBuffer)!;
+                        }
 
                         offset += sizeOfSpSerializedPhraseAlt; // advance over SPSERIALIZEDPHRASEALT
                         if (isSapi53Header)
@@ -401,7 +441,11 @@ namespace System.Speech.Recognition
                 }
                 finally
                 {
-                    gc.Free();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        gc.Free();
+                    }
                 }
             }
 
@@ -434,7 +478,12 @@ namespace System.Speech.Recognition
                     //InnerList.Capacity = (int)numSapiAlternates;
                     for (uint i = 0; i < maxAlternates; i++)
                     {
-                        ISpPhraseAlt phraseAlt = (ISpPhraseAlt)Marshal.GetObjectForIUnknown(sapiAlternates[i]);
+                        ISpPhraseAlt phraseAlt;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            phraseAlt = (ISpPhraseAlt)Marshal.GetObjectForIUnknown(sapiAlternates[i]);
+                        }
                         try
                         {
                             IntPtr coMemSerializedPhrase;
@@ -458,12 +507,20 @@ namespace System.Speech.Recognition
                             }
                             finally
                             {
-                                Marshal.FreeCoTaskMem(coMemSerializedPhrase);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Marshal.FreeCoTaskMem(coMemSerializedPhrase);
+                                }
                             }
                         }
                         finally
                         {
-                            Marshal.Release(sapiAlternates[i]);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.Release(sapiAlternates[i]);
+                            }
                         }
                     }
                 }
@@ -488,7 +545,11 @@ namespace System.Speech.Recognition
                     }
                     finally
                     {
-                        gc.Free();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            gc.Free();
+                        }
                     }
                     _alternates.Add(alternate);
                 }

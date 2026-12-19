@@ -944,14 +944,18 @@ namespace System.Speech.Internal.SrgsCompiler
                         apArcTable[tag._cfgTag.EndArcIndex].AddEndTag(tag);
 
                         // If we have ms-properties than _nameOffset != otherwise it is w3c tags.
-                        if (semTag._nameOffset > 0)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            tag._cfgTag._nameOffset = _symbols.OffsetFromId(_symbols.Find(_symbols.FromOffset(semTag._nameOffset)));
-                        }
-                        else
-                        {
-                            // The offset of the JScrip expression is stored in the value field.
-                            tag._cfgTag._valueOffset = _symbols.OffsetFromId(_symbols.Find(_symbols.FromOffset(semTag._valueOffset)));
+                            if (semTag._nameOffset > 0)
+                            {
+                                tag._cfgTag._nameOffset = _symbols.OffsetFromId(_symbols.Find(_symbols.FromOffset(semTag._nameOffset)));
+                            }
+                            else
+                            {
+                                // The offset of the JScrip expression is stored in the value field.
+                                tag._cfgTag._valueOffset = _symbols.OffsetFromId(_symbols.Find(_symbols.FromOffset(semTag._valueOffset)));
+                            }
                         }
                         iCurTag++;
                     }

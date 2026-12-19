@@ -33,10 +33,18 @@ namespace System.Speech.Internal
 
             IntPtr buffer = _safeHMem.Buffer(sizeObject);
 
-            Marshal.Copy(ab, 0, buffer, sizeObject);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Copy(ab, 0, buffer, sizeObject);
+            }
             for (int i = 0; i < c; i++)
             {
-                ao[i] = Marshal.PtrToStructure<T>((nint)buffer + (nint)i * sizeOfOne);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ao[i] = Marshal.PtrToStructure<T>((nint)buffer + (nint)i * sizeOfOne);
+                }
             }
         }
 
@@ -50,10 +58,18 @@ namespace System.Speech.Internal
 
             for (int i = 0; i < c; i++)
             {
-                Marshal.StructureToPtr<T>(ao[i], (nint)buffer + (nint)i * sizeOfOne, false);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr<T>(ao[i], (nint)buffer + (nint)i * sizeOfOne, false);
+                }
             }
 
-            Marshal.Copy(buffer, ab, 0, sizeObject);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Copy(buffer, ab, 0, sizeObject);
+            }
             _stream.Write(ab, 0, sizeObject);
         }
 
@@ -67,8 +83,12 @@ namespace System.Speech.Internal
 
                 IntPtr buffer = _safeHMem.Buffer(sizeObject);
 
-                Marshal.Copy(ab, 0, buffer, sizeObject);
-                Marshal.Copy(buffer, ach, 0, c);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(ab, 0, buffer, sizeObject);
+                    Marshal.Copy(buffer, ach, 0, c);
+                }
             }
         }
 
@@ -106,8 +126,12 @@ namespace System.Speech.Internal
                 byte[] ab = new byte[sizeObject];
                 IntPtr buffer = _safeHMem.Buffer(sizeObject);
 
-                Marshal.Copy(ach, 0, buffer, c);
-                Marshal.Copy(buffer, ab, 0, sizeObject);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(ach, 0, buffer, c);
+                    Marshal.Copy(buffer, ab, 0, sizeObject);
+                }
                 _stream.Write(ab, 0, sizeObject);
             }
         }
@@ -120,8 +144,12 @@ namespace System.Speech.Internal
 
             IntPtr buffer = _safeHMem.Buffer(sizeObject);
 
-            Marshal.Copy(ab, 0, buffer, sizeObject);
-            Marshal.PtrToStructure<T>(buffer, o);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Copy(ab, 0, buffer, sizeObject);
+                Marshal.PtrToStructure<T>(buffer, o);
+            }
         }
 
         internal void WriteStream<T>(T o)
@@ -131,8 +159,12 @@ namespace System.Speech.Internal
             byte[] ab = new byte[sizeObject];
             IntPtr buffer = _safeHMem.Buffer(sizeObject);
 
-            Marshal.StructureToPtr<T>(o, buffer, false);
-            Marshal.Copy(buffer, ab, 0, sizeObject);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.StructureToPtr<T>(o, buffer, false);
+                Marshal.Copy(buffer, ab, 0, sizeObject);
+            }
 
             // Read the Header
             _stream.Write(ab, 0, sizeObject);

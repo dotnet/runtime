@@ -61,7 +61,11 @@ namespace System.Speech.Internal.SapiInterop
         {
             guid = _formatType;
             format = Marshal.AllocCoTaskMem(_wfx.Length);
-            Marshal.Copy(_wfx, 0, format, _wfx.Length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Copy(_wfx, 0, format, _wfx.Length);
+            }
         }
 
         #endregion

@@ -496,7 +496,11 @@ namespace System.Speech.Internal.SapiInterop
                         elements[i].pszPronunciation = handle.AddrOfPinnedObject();
                     }
 
-                    Marshal.StructureToPtr<SPPHRASEELEMENT>(elements[i], new IntPtr((long)coMem + size * i), false);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.StructureToPtr<SPPHRASEELEMENT>(elements[i], new IntPtr((long)coMem + size * i), false);
+                    }
                 }
             }
             finally

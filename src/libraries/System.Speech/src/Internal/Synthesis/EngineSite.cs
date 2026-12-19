@@ -292,7 +292,12 @@ namespace System.Speech.Internal.Synthesis
                     break;
                 case TtsEventId.Bookmark:
                     // BookmarkDetected
-                    string? bookmark = Marshal.PtrToStringUni(sapiEvent.Param2);
+                    string? bookmark;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        bookmark = Marshal.PtrToStringUni(sapiEvent.Param2);
+                    }
                     ttsEvent = new TTSEvent((TtsEventId)sapiEvent.EventId, _prompt!, null, null, _audio!.Duration, _audio.Position, bookmark, (uint)sapiEvent.Param1, sapiEvent.Param2);
                     break;
                 default:

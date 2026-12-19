@@ -1617,7 +1617,11 @@ namespace System.Speech.Internal.Synthesis
                     // If the TTS engine was a COM object, release it.
                     if (_iSite != IntPtr.Zero)
                     {
-                        Marshal.Release(_iSite);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.Release(_iSite);
+                        }
                     }
 
                     // Mark this object as disposed

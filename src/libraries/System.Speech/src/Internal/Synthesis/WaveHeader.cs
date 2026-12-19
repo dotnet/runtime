@@ -43,7 +43,11 @@ namespace System.Speech.Internal.Synthesis
                 ReleaseData();
                 if (_gcHandleWaveHdr.IsAllocated)
                 {
-                    _gcHandleWaveHdr.Free();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _gcHandleWaveHdr.Free();
+                    }
                 }
             }
         }
@@ -56,7 +60,11 @@ namespace System.Speech.Internal.Synthesis
         {
             if (_gcHandle.IsAllocated)
             {
-                _gcHandle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _gcHandle.Free();
+                }
             }
         }
 

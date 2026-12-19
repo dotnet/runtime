@@ -1641,7 +1641,11 @@ namespace System.Speech.Recognition
             }
             finally
             {
-                gcHandle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    gcHandle.Free();
+                }
             }
 
             SetSapiGrammarProperties(sapiGrammar, null, grammar.RuleName, enabled, weight, priority);
@@ -1915,9 +1919,17 @@ namespace System.Speech.Recognition
                 {
                     foreach (GCHandle memHandle in memHandles)
                     {
-                        memHandle.Free();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            memHandle.Free();
+                        }
                     }
-                    Marshal.FreeCoTaskMem(data);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeCoTaskMem(data);
+                    }
                 }
             }
             else
@@ -2521,7 +2533,12 @@ namespace System.Speech.Recognition
         private RecognitionResult CreateRecognitionResult(SpeechEvent speechEvent)
         {
             // Get the sapi result
-            ISpRecoResult sapiResult = (ISpRecoResult)Marshal.GetObjectForIUnknown((IntPtr)speechEvent.LParam);
+            ISpRecoResult sapiResult;
+            // SAFETY: To be audited
+            unsafe
+            {
+                sapiResult = (ISpRecoResult)Marshal.GetObjectForIUnknown((IntPtr)speechEvent.LParam);
+            }
             RecognitionResult? recoResult = null;
 
             // Get the serialized unmanaged blob and then delete the sapi result
@@ -2532,13 +2549,21 @@ namespace System.Speech.Recognition
             try
             {
                 // Convert the unmanaged blob to managed and delete the unmanaged memory
-                uint sizeOfSerializedBlob = (uint)Marshal.ReadInt32(coMemSerializeBlob);
-                serializedBlob = new byte[sizeOfSerializedBlob];
-                Marshal.Copy(coMemSerializeBlob, serializedBlob, 0, (int)sizeOfSerializedBlob);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    uint sizeOfSerializedBlob = (uint)Marshal.ReadInt32(coMemSerializeBlob);
+                    serializedBlob = new byte[sizeOfSerializedBlob];
+                    Marshal.Copy(coMemSerializeBlob, serializedBlob, 0, (int)sizeOfSerializedBlob);
+                }
             }
             finally
             {
-                Marshal.FreeCoTaskMem(coMemSerializeBlob);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeCoTaskMem(coMemSerializeBlob);
+                }
             }
             // Now create a RecognitionResult.
             // For normal recognitions and false recognitions this will have all the information in it.
@@ -2602,7 +2627,11 @@ namespace System.Speech.Recognition
             {
                 if (waveFormatPtr != IntPtr.Zero)
                 {
-                    Marshal.FreeCoTaskMem(waveFormatPtr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeCoTaskMem(waveFormatPtr);
+                    }
                 }
             }
             return formatInfo!;

@@ -35,7 +35,7 @@ internal static partial class Interop
         /// <returns>MMSYSERR</returns>
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.WinMM)]
-        internal static partial MMSYSERR waveOutPrepareHeader(IntPtr hwo, IntPtr pwh, int cbwh);
+        internal static unsafe partial MMSYSERR waveOutPrepareHeader(IntPtr hwo, IntPtr pwh, int cbwh);
 
         /// <summary>
         /// This function cleans up the preparation performed by waveOutPrepareHeader.
@@ -49,6 +49,6 @@ internal static partial class Interop
         /// <returns>MMSYSERR</returns>
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.WinMM)]
-        internal static partial MMSYSERR waveOutUnprepareHeader(IntPtr hwo, IntPtr pwh, int cbwh);
+        internal static unsafe partial MMSYSERR waveOutUnprepareHeader(IntPtr hwo, IntPtr pwh, int cbwh);
     }
 }
