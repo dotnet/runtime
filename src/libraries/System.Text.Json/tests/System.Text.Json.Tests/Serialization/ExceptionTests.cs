@@ -330,6 +330,17 @@ namespace System.Text.Json.Serialization.Tests
             }
         }
 
+        [Theory]
+        [InlineData("""{"":{"x":"nan"}}""", "$[''].x")]
+        [InlineData("""{"a":{"":"nan"}}""", "$.a['']")]
+        public static void PathForEmptyPropertyName(string json, string expectedPath)
+        {
+            JsonException e = Assert.Throws<JsonException>(() =>
+                JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, int>>>(json));
+
+            Assert.Equal(expectedPath, e.Path);
+        }
+
         [Fact]
         public static void PathForSpecialCharacterFails()
         {
