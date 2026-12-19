@@ -46,6 +46,9 @@
 
 #include "threadsuspend.h"
 
+#ifdef TARGET_UNIX
+#include <dlfcn.h>
+#endif
 
 #ifdef DEBUGGING_SUPPORTED
 
@@ -333,6 +336,8 @@ VMPTR_TypeHandle WrapTypeHandle(TypeHandle th)
 
 extern void WaitForEndOfShutdown();
 
+// Skip breakpoint notifications while this thread is acquiring or holding the debugger lock.
+static PLATFORM_THREAD_LOCAL volatile unsigned int t_debuggerLockDepth;
 
 // Get the Canary structure which can sniff if the helper thread is safe to run.
 HelperCanary * Debugger::GetCanary()
@@ -354,6 +359,7 @@ void Debugger::ReleaseDebuggerLockAndBlockForShutdownIfNotSpecialThread(Thread *
     if ((t_ThreadType & (ThreadType_Finalizer|ThreadType_DbgHelper|ThreadType_Shutdown|ThreadType_GC)) == 0)
     {
         m_mutex.Leave();
+        --t_debuggerLockDepth;
 
         // Debugger event sending acquires the ThreadStore lock before the debugger lock.
         // Since this thread is about to block forever, release the ThreadStore lock explicitly.
@@ -405,6 +411,7 @@ void Debugger::DoNotCallDirectlyPrivateLock(void)
         _ASSERTE (!"Can not reach here");
     }
 
+    ++t_debuggerLockDepth;
     m_mutex.Enter();
 
     //
@@ -414,6 +421,7 @@ void Debugger::DoNotCallDirectlyPrivateLock(void)
     if (m_fDisabled)
     {
         m_mutex.Leave();
+        --t_debuggerLockDepth;
         GCX_ASSERT_PREEMP();
         minipal_sleep(INFINITE);
         _ASSERTE (!"Can not reach here");
@@ -504,6 +512,7 @@ void Debugger::DoNotCallDirectlyPrivateUnlock(void)
         _ASSERTE( m_mutexCount >= 0);
 #endif
         m_mutex.Leave();
+        --t_debuggerLockDepth;
 
         //
         // If the debugger has been disabled by the runtime, this means that it should block
@@ -13996,6 +14005,218 @@ void Debugger::SendRawLogMessage(
     ipce->FirstLogMessage.cchContent = (ULONG)pMessage->GetCount();
 
     m_pRCThread->SendIPCEvent();
+}
+
+namespace
+{
+    const int MaxUnclaimedBreakpointFrames = 16;
+
+    void AppendHex(SString &str, UINT64 value)
+    {
+        LIMITED_METHOD_CONTRACT;
+
+        char buffer[2 + 16 + 1];
+        char *p = &buffer[ARRAY_SIZE(buffer) - 1];
+        *p = '\0';
+        do
+        {
+            *--p = "0123456789abcdef"[value & 0xF];
+            value >>= 4;
+        } while (value != 0);
+        *--p = 'x';
+        *--p = '0';
+        str.AppendUTF8(p);
+    }
+
+    // Appends "Type.Method+0xoffset [managed]", "module!symbol+0xoffset", "module+0xoffset", or "0xaddress".
+    void AppendCodeLocation(SString &str, PCODE address, Thread *pThread)
+    {
+        CONTRACTL
+        {
+            THROWS;
+            GC_TRIGGERS;
+            MODE_ANY;
+        }
+        CONTRACTL_END;
+
+        // Only a thread the runtime knows about can be running managed code.
+        if ((pThread != NULL) && ExecutionManager::IsManagedCode(address))
+        {
+            EECodeInfo codeInfo(address);
+            MethodDesc *pMD = codeInfo.GetMethodDesc();
+            if (pMD != NULL)
+            {
+                StackSString className;
+                StackSString methodName;
+                pMD->GetMethodInfoNoSig(className, methodName);
+                str.Append(className);
+                str.AppendUTF8(".");
+                str.Append(methodName);
+                str.AppendUTF8("+");
+                AppendHex(str, codeInfo.GetRelOffset());
+                str.AppendUTF8(" [managed]");
+                return;
+            }
+        }
+
+#ifdef TARGET_WINDOWS
+        HMODULE hModule = NULL;
+        WCHAR wszPath[MAX_LONGPATH];
+        if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               reinterpret_cast<LPCWSTR>(address), &hModule) &&
+            (GetModuleFileNameW(hModule, wszPath, ARRAY_SIZE(wszPath)) != 0))
+        {
+            const WCHAR *wszName = u16_strrchr(wszPath, W('\\'));
+            str.Append((wszName != NULL) ? wszName + 1 : wszPath);
+            str.AppendUTF8("+");
+            AppendHex(str, address - reinterpret_cast<PCODE>(hModule));
+            return;
+        }
+#elif defined(TARGET_UNIX)
+        Dl_info info;
+        if ((address != 0) && (dladdr(reinterpret_cast<const void*>(address), &info) != 0) && (info.dli_fname != nullptr))
+        {
+            const char* fileName = strrchr(info.dli_fname, '/');
+            str.AppendUTF8((fileName != nullptr) ? fileName + 1 : info.dli_fname);
+            if ((info.dli_sname != nullptr) && (info.dli_saddr != nullptr))
+            {
+                str.AppendUTF8("!");
+                str.AppendUTF8(info.dli_sname);
+                str.AppendUTF8("+");
+                AppendHex(str, address - reinterpret_cast<PCODE>(info.dli_saddr));
+            }
+            else
+            {
+                str.AppendUTF8("+");
+                AppendHex(str, address - reinterpret_cast<PCODE>(info.dli_fbase));
+            }
+            return;
+        }
+#endif // TARGET_UNIX
+
+        AppendHex(str, address);
+    }
+
+    // Best-effort walk of the faulting thread's stack, starting at the breakpoint.
+    void AppendCallStack(SString &str, const CONTEXT *pContext, Thread *pThread)
+    {
+        CONTRACTL
+        {
+            THROWS;
+            GC_TRIGGERS;
+            MODE_ANY;
+        }
+        CONTRACTL_END;
+
+        // This runs on the faulting thread, so its stack bounds limit what the unwinder may read.
+        TADDR stackLow = reinterpret_cast<TADDR>(Thread::GetStackLowerBound());
+        TADDR stackHigh = reinterpret_cast<TADDR>(Thread::GetStackUpperBound());
+
+        CONTEXT context = *pContext;
+        for (int i = 0; i < MaxUnclaimedBreakpointFrames; i++)
+        {
+            PCODE ip = GetIP(&context);
+            TADDR sp = GetSP(&context);
+            if ((ip == 0) || (sp < stackLow) || (sp >= stackHigh))
+            {
+                break;
+            }
+
+            str.AppendUTF8("    ");
+            AppendCodeLocation(str, ip, pThread);
+            str.AppendUTF8("\n");
+
+#if defined(TARGET_X86) && defined(TARGET_WINDOWS)
+            // Native frames on Windows x86 have no unwind information.
+            break;
+#else
+#ifdef TARGET_UNIX
+            if ((pThread == NULL) || !ExecutionManager::IsManagedCode(ip))
+            {
+                if (!PAL_VirtualUnwind(&context))
+                {
+                    break;
+                }
+            }
+            else
+#endif // TARGET_UNIX
+            {
+                Thread::VirtualUnwindCallFrame(&context);
+            }
+
+            if ((GetIP(&context) == ip) && (GetSP(&context) == sp))
+            {
+                break;
+            }
+#endif
+        }
+    }
+}
+
+//*************************************************************
+//
+// Tells a managed-only debugger that a native breakpoint it does not own was
+// hit. The debugger can't stop at it, so if nothing in the process handles
+// it the process terminates with only an exit code to explain why.
+//
+//*************************************************************
+void Debugger::NotifyUnclaimedNativeBreakpoint(EXCEPTION_RECORD *pExceptionRecord,
+                                               CONTEXT *pContext,
+                                               Thread *pThread)
+{
+    CONTRACTL
+    {
+        NOTHROW;
+        GC_TRIGGERS;
+        MODE_ANY;
+    }
+    CONTRACTL_END;
+
+    if (!CORDebuggerAttached() || (m_pRCThread == NULL) || ThisIsHelperThreadWorker() ||
+        IsAtProcessExit() || (t_debuggerLockDepth != 0))
+    {
+        return;
+    }
+
+    // A native debugger sees the breakpoint first and can stop at it.
+    DebuggerIPCControlBlock *pDCB = m_pRCThread->GetDCB();
+    if ((pDCB == NULL) || pDCB->m_rightSideIsWin32Debugger)
+    {
+        return;
+    }
+
+    EX_TRY
+    {
+        StackSString message;
+        message.AppendUTF8("A native breakpoint (");
+        AppendHex(message, pExceptionRecord->ExceptionCode);
+        message.AppendUTF8(") was hit on thread ");
+        AppendHex(message, GetCurrentThreadId());
+        message.AppendUTF8(" at ");
+        AppendCodeLocation(message, GetIP(pContext), pThread);
+        message.AppendUTF8(".\n"
+                           "The debugger is debugging managed code only and cannot stop at native breakpoints. "
+                           "If the process does not handle this breakpoint, it will terminate. "
+                           "To stop at this breakpoint, enable native code (mixed-mode) debugging.\n"
+                           "Call stack:\n");
+        AppendCallStack(message, pContext, pThread);
+
+        StackSString category(W("NativeBreakpoint"));
+        SendLogMessage(0, &category, &message);
+
+        // The debugger reads the message from this thread's stack when it dispatches the event,
+        // and the process may terminate as soon as the breakpoint continues, so wait until the
+        // debugger has resumed the runtime.
+        while (CORDebuggerAttached() && IsSynchronizing())
+        {
+            minipal_sleep(10);
+        }
+    }
+    EX_CATCH
+    {
+        LOG((LF_CORDB, LL_INFO10, "D::NUNB: Failed to report an unclaimed native breakpoint.\n"));
+    }
+    EX_END_CATCH
 }
 
 // send a custom debugger notification to the RS
