@@ -14,10 +14,17 @@ namespace Mono.Linker.Tests.Cases.Libraries
     [IgnoreTestCase("NativeAOT doesn't implement library trimming the same way", IgnoredBy = Tool.NativeAot)]
     [KeptAttributeAttribute(typeof(IgnoreTestCaseAttribute), By = Tool.Trimmer)]
     [Define("STANDALONE_LIBRARY_TYPEMAP_TEST")]
-    [SetupCompileBefore("optionalstub.dll", new[] { "../Reflection/Dependencies/ValueTypeMapOptionalStub.cs" }, removeFromLinkerInput: true)]
+    [SetupCompileAsLibrary]
+    [SetupLinkerLinkPublicAndFamily]
     [SetupLinkerArgument("-a", "test", "library")]
+    [SetupCompileBefore("optionalstub.dll", new[] { "../Reflection/Dependencies/ValueTypeMapOptionalStub.cs" }, defines: new[] { "OPTIONAL_STUB_ONLY" }, removeFromLinkerInput: true)]
+    [SetupCompileBefore("nonlibrary.dll", new[] { "../Reflection/Dependencies/ValueTypeMapOptionalStub.cs" }, defines: new[] { "STANDALONE_NONLIBRARY_CALLER" })]
+    [SetupLinkerAction("link", "nonlibrary")]
     [SetupLinkerArgument("--ignore-link-attributes", "true")]
     [RemovedAssemblyReference("test", "optionalstub")]
+    [KeptMemberInAssembly("nonlibrary.dll", typeof(NonLibraryHolder), "CreateUnconditional()")]
+    [RemovedMemberInAssembly("nonlibrary.dll", typeof(NonLibraryHolder), "CreatePrunedConditional()")]
+    [RemovedTypeInAssembly("nonlibrary.dll", typeof(UnusedNonLibraryCondition))]
     [Kept]
     public class LibraryModeValueTypeMap
     {
@@ -29,6 +36,7 @@ namespace Mono.Linker.Tests.Cases.Libraries
         [Kept]
         public static void Main()
         {
+            _ = NonLibraryValueMapCaller.GetExternal();
         }
 
         [Kept]

@@ -43,8 +43,7 @@ namespace Mono.Linker
         HashSet<TypeReference> _referencedProxyTypeMaps = null!;
 
         TypeReferenceEqualityComparer _typeReferenceEqualityComparer = null!;
-        bool _isLibraryMode;
-        HashSet<(TypeReference TargetType, TypeReference ValueType, bool IsProxy)> _seenValueTypeMaps = null!;
+        HashSet<(TypeReference TargetType, TypeReference ValueType, bool IsProxy, bool IsLibraryMode)> _seenValueTypeMaps = null!;
         readonly HashSet<TypeDefinition> _seenProcessTypes = [];
         readonly HashSet<TypeDefinition> _seenInstantiatedTypes = [];
         readonly Dictionary<TypeDefinition, List<PendingValueEntry>> _pendingValueEntriesByProcessType = [];
@@ -65,7 +64,6 @@ namespace Mono.Linker
         {
             _context = context;
             _markStep = markStep;
-            _isLibraryMode = entryPointAssembly is null;
             var typeReferenceEqualityComparer = new TypeReferenceEqualityComparer(context);
             _typeReferenceEqualityComparer = typeReferenceEqualityComparer;
             _seenValueTypeMaps = new(new ValueTypeMapKeyComparer(typeReferenceEqualityComparer));
@@ -354,7 +352,9 @@ namespace Mono.Linker
         {
             EnsureInitialized();
 
-            if (!_seenValueTypeMaps.Add((targetType, valueType, isProxy)))
+            bool isLibraryMode = _context.Annotations.IsLibraryRootAssembly(callingMethod.Module.Assembly);
+            if (_seenValueTypeMaps.Contains((targetType, valueType, isProxy, true))
+                || !_seenValueTypeMaps.Add((targetType, valueType, isProxy, isLibraryMode)))
             {
                 return;
             }
@@ -364,8 +364,6 @@ namespace Mono.Linker
             var callOrigin = new MessageOrigin(callingMethod);
             _markStep.MarkType(targetType, callInfo, callOrigin);
             _markStep.MarkType(valueType, callInfo, callOrigin);
-
-            bool isLibraryMode = _isLibraryMode || _context.Annotations.IsLibraryRootAssembly(callingMethod.Module.Assembly);
 
             if (!IsValidHolderTypeReference(targetType, out TypeDefinition? rootHolderDef))
             {
@@ -728,15 +726,16 @@ namespace Mono.Linker
         }
 
         private sealed class ValueTypeMapKeyComparer(TypeReferenceEqualityComparer typeComparer)
-            : IEqualityComparer<(TypeReference TargetType, TypeReference ValueType, bool IsProxy)>
+            : IEqualityComparer<(TypeReference TargetType, TypeReference ValueType, bool IsProxy, bool IsLibraryMode)>
         {
-            public bool Equals((TypeReference TargetType, TypeReference ValueType, bool IsProxy) x, (TypeReference TargetType, TypeReference ValueType, bool IsProxy) y)
+            public bool Equals((TypeReference TargetType, TypeReference ValueType, bool IsProxy, bool IsLibraryMode) x, (TypeReference TargetType, TypeReference ValueType, bool IsProxy, bool IsLibraryMode) y)
                 => x.IsProxy == y.IsProxy
+                && x.IsLibraryMode == y.IsLibraryMode
                 && typeComparer.Equals(x.TargetType, y.TargetType)
                 && typeComparer.Equals(x.ValueType, y.ValueType);
 
-            public int GetHashCode((TypeReference TargetType, TypeReference ValueType, bool IsProxy) obj)
-                => HashCode.Combine(typeComparer.GetHashCode(obj.TargetType), typeComparer.GetHashCode(obj.ValueType), obj.IsProxy);
+            public int GetHashCode((TypeReference TargetType, TypeReference ValueType, bool IsProxy, bool IsLibraryMode) obj)
+                => HashCode.Combine(typeComparer.GetHashCode(obj.TargetType), typeComparer.GetHashCode(obj.ValueType), obj.IsProxy, obj.IsLibraryMode);
         }
 
         private sealed class ValueHolderNode(

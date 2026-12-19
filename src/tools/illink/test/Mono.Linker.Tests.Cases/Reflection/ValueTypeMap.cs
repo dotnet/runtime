@@ -11,7 +11,7 @@ using Mono.Linker.Tests.Cases.Reflection.Dependencies;
 
 namespace Mono.Linker.Tests.Cases.Reflection
 {
-    [SetupCompileBefore("optionalstub.dll", new[] { "Dependencies/ValueTypeMapOptionalStub.cs" }, removeFromLinkerInput: true)]
+    [SetupCompileBefore("optionalstub.dll", new[] { "Dependencies/ValueTypeMapOptionalStub.cs" }, defines: new[] { "OPTIONAL_STUB_ONLY" }, removeFromLinkerInput: true)]
     [SetupLinkAttributesFile("ValueTypeMapLinkAttributes.xml")]
     [SetupLinkerArgument("--ignore-link-attributes", "false")]
     [SetupLinkerArgument("--used-attrs-only", "true")]
