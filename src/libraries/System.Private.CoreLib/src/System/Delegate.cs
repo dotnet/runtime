@@ -41,12 +41,6 @@ namespace System
         public static Delegate CreateDelegate(Type type, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.AllMethods)] Type target, string method, bool ignoreCase) =>
             CreateDelegate(type, target, method, ignoreCase, throwOnBindFailure: true)!;
 
-        internal object GetTargetForSingleCastInstanceDelegate()
-        {
-            Debug.Assert(HasSingleTarget && Target == _target && _target is not null);
-            return _target;
-        }
-
         /// <summary>
         /// Gets an enumerator for the invocation targets of this delegate.
         /// </summary>
