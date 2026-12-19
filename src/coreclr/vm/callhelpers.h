@@ -44,10 +44,74 @@ void CallDefaultConstructor(OBJECTREF ref);
 //
 class UnmanagedCallersOnlyCaller final
 {
-    MethodDesc* _pMD;
 public:
-    explicit UnmanagedCallersOnlyCaller(BinderMethodID id)
+    // Controls whether the reverse P/Invoke into the target is reported to the
+    // debugger as a possible step-in destination (see DebuggerTraceCall).
+    //
+    // InheritDebuggerVisibility (the default) leaves the current visibility unchanged:
+    // the call is visible unless it is nested inside a HiddenFromDebugger callback.
+    //
+    // HiddenFromDebugger is for runtime-internal callbacks. Nested reverse
+    // P/Invokes, including class constructors, are also hidden unless they
+    // explicitly restore visibility.
+    //
+    // VisibleEvenIfNested restores visibility for the duration of the call; nested
+    // callbacks inherit it, including runtime-internal ones, unless they use
+    // HiddenFromDebugger. Use VisibleEvenIfNested for callbacks that dispatch to user
+    // code (for example events, resolvers, or virtual methods such as ToString) and
+    // may be reached from a hidden callback, so that they remain steppable.
+    //
+    // Only InvokeThrowing and InvokeThrowing_Ret apply non-default visibility;
+    // InvokeDirect and InvokeDirect_Ret ignore it (checked builds assert).
+    enum DebuggerVisibility
+    {
+        InheritDebuggerVisibility,
+        HiddenFromDebugger,
+        VisibleEvenIfNested,
+    };
+
+private:
+    MethodDesc* _pMD;
+    DebuggerVisibility _debuggerVisibility;
+
+#ifdef DEBUGGING_SUPPORTED
+    // True while a HiddenFromDebugger invocation is in progress on this thread.
+    static thread_local bool t_fDebuggerTraceCallsHidden;
+
+    // Applies a non-default visibility for the duration of a call. The default
+    // (InheritDebuggerVisibility) leaves the thread-local state untouched.
+    class DebuggerHiddenHolder final
+    {
+        bool _fApplied;
+        bool _fPrevious;
+    public:
+        explicit DebuggerHiddenHolder(DebuggerVisibility visibility)
+            : _fApplied{ visibility != InheritDebuggerVisibility }
+            , _fPrevious{ false }
+        {
+            LIMITED_METHOD_CONTRACT;
+            if (_fApplied)
+            {
+                _fPrevious = t_fDebuggerTraceCallsHidden;
+                t_fDebuggerTraceCallsHidden = visibility == HiddenFromDebugger;
+            }
+        }
+
+        ~DebuggerHiddenHolder()
+        {
+            LIMITED_METHOD_CONTRACT;
+            if (_fApplied)
+            {
+                t_fDebuggerTraceCallsHidden = _fPrevious;
+            }
+        }
+    };
+#endif // DEBUGGING_SUPPORTED
+
+public:
+    explicit UnmanagedCallersOnlyCaller(BinderMethodID id, DebuggerVisibility debuggerVisibility = InheritDebuggerVisibility)
         : _pMD{}
+        , _debuggerVisibility{ debuggerVisibility }
     {
         CONTRACTL
         {
@@ -61,6 +125,18 @@ public:
         _ASSERTE(_pMD != NULL);
         _ASSERTE(_pMD->HasUnmanagedCallersOnlyAttribute());
     }
+
+#ifdef DEBUGGING_SUPPORTED
+    // Returns true while a HiddenFromDebugger invocation is in progress on the current thread.
+    // This covers the callback itself and any managed code it reaches through further
+    // native-to-managed transitions (for example, a class constructor run by the runtime),
+    // except callbacks that explicitly restore visibility.
+    static bool AreDebuggerTraceCallsHidden()
+    {
+        LIMITED_METHOD_CONTRACT;
+        return t_fDebuggerTraceCallsHidden;
+    }
+#endif // DEBUGGING_SUPPORTED
 
     template<typename... Args>
     void InvokeThrowing(Args... args)
@@ -97,6 +173,10 @@ public:
             // Cast the function pointer to the appropriate type.
             // Note that we append the exception handle argument.
             auto fptr = reinterpret_cast<void(*)(Args..., OBJECTREF*)>(methodEntry);
+
+#ifdef DEBUGGING_SUPPORTED
+            DebuggerHiddenHolder debuggerHidden(_debuggerVisibility);
+#endif // DEBUGGING_SUPPORTED
 
             // The last argument is the implied exception handle for any exceptions.
             fptr(args..., &gc.Exception);
@@ -147,6 +227,10 @@ public:
             // Note that we append the exception handle argument.
             auto fptr = reinterpret_cast<Ret(*)(Args..., OBJECTREF*)>(methodEntry);
 
+#ifdef DEBUGGING_SUPPORTED
+            DebuggerHiddenHolder debuggerHidden(_debuggerVisibility);
+#endif // DEBUGGING_SUPPORTED
+
             // The last argument is the implied exception handle for any exceptions.
             ret = fptr(args..., &gc.Exception);
         }
@@ -172,6 +256,8 @@ public:
         CONTRACTL_END;
 
         _ASSERTE(_pMD->GetModule()->IsSystem());
+        // The callee may unwind through this frame, so non-default debugger visibility is not supported here.
+        _ASSERTE(_debuggerVisibility == InheritDebuggerVisibility);
 
         OVERRIDE_TYPE_LOAD_LEVEL_LIMIT(CLASS_LOADED);
 
@@ -202,6 +288,7 @@ public:
         CONTRACTL_END;
 
         _ASSERTE(_pMD->GetModule()->IsSystem());
+        _ASSERTE(_debuggerVisibility == InheritDebuggerVisibility);
 
         OVERRIDE_TYPE_LOAD_LEVEL_LIMIT(CLASS_LOADED);
 
