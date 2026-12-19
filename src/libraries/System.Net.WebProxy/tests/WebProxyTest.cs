@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using Microsoft.DotNet.XUnitExtensions;
 using Xunit;
 
 namespace System.Net.Tests
@@ -271,6 +272,60 @@ namespace System.Net.Tests
         public static void WebProxy_BypassOnLocal_ConfiguredToNotBypassLocal()
         {
             Assert.False(new WebProxy("microsoft", BypassOnLocal: false).IsBypassed(new Uri($"http://{IPAddress.Loopback}")));
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsAndroid))]
+        public static void WebProxy_BypassOnLocal_BypassesNonLoopbackInterfaceAddress()
+        {
+            string hostName = Dns.GetHostName();
+            bool hasTrailingDot = hostName.Equals("localhost.", StringComparison.OrdinalIgnoreCase);
+            if (!hostName.Equals("localhost", StringComparison.OrdinalIgnoreCase) && !hasTrailingDot)
+            {
+                throw new SkipTestException("The machine's host name is neither 'localhost' nor 'localhost.'.");
+            }
+
+            IPAddress address = NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+                .Select(a => a.Address)
+                .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a));
+
+            if (address is null)
+            {
+                throw new SkipTestException("No active non-loopback IPv4 interface is available.");
+            }
+
+            if (hasTrailingDot)
+            {
+                try
+                {
+                    Assert.Contains(address, Dns.GetHostEntry("").AddressList);
+                }
+                catch (SocketException)
+                {
+                    throw new SkipTestException("The machine's host name does not resolve directly.");
+                }
+            }
+
+            Uri destination = new Uri($"http://{address}");
+            var proxy = new WebProxy("http://proxy.example", BypassOnLocal: true);
+            Assert.True(proxy.IsBypassed(destination));
+            Assert.Equal(destination, proxy.GetProxy(destination));
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsAndroid))]
+        public static void WebProxy_BypassOnLocal_PreservesTrailingDotHostNameLookup()
+        {
+            string hostName = Dns.GetHostName();
+            if (!hostName.Equals("localhost.", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new SkipTestException("The machine's host name is not localhost with a trailing dot.");
+            }
+
+            IPAddress address = IPAddress.Parse("192.0.2.1");
+            bool expected = Dns.GetHostEntry(hostName).AddressList.Contains(address);
+            var proxy = new WebProxy("http://proxy.example", BypassOnLocal: true);
+            Assert.Equal(expected, proxy.IsBypassed(new Uri($"http://{address}")));
         }
 
         [Theory]

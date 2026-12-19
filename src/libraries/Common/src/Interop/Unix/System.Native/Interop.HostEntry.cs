@@ -36,6 +36,9 @@ internal static partial class Interop
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetHostEntryForName", StringMarshalling = StringMarshalling.Utf8)]
         internal static unsafe partial int GetHostEntryForName(string address, AddressFamily family, HostEntry* entry);
 
+        [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetHostEntryForLocalMachine", StringMarshalling = StringMarshalling.Utf8)]
+        internal static unsafe partial int GetHostEntryForLocalMachine(string address, AddressFamily family, HostEntry* entry);
+
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_FreeHostEntry")]
         internal static unsafe partial void FreeHostEntry(HostEntry* entry);
     }
