@@ -21,6 +21,7 @@
 #include "sigbuilder.h"
 
 #include "perfmap.h"
+#include "virtualcallstub.h"
 
 #ifndef DACCESS_COMPILE
 extern "C" PCODE g_pMethodWithSlotAndModule;
@@ -664,6 +665,16 @@ PTR_ReadyToRunInfo ReadyToRunInfo::Initialize(Module * pModule, AllocMemTracker 
         return NULL;
     }
 #endif // FEATURE_MULTITHREADING
+
+#if defined(FEATURE_CACHED_INTERFACE_DISPATCH) && !defined(TARGET_WASM)
+    // Code compiled without the dispatch helper calls through dictionary dispatch cells, which the runtime
+    // lays out for the helper.
+    if (UseCachedInterfaceDispatch() && (pHeader->CoreHeader.Flags & READYTORUN_FLAG_INTERFACE_DISPATCH_HELPER) == 0)
+    {
+        DoLog("Ready to Run disabled - image was compiled without cached interface dispatch support");
+        return NULL;
+    }
+#endif // FEATURE_CACHED_INTERFACE_DISPATCH && !TARGET_WASM
 
     // Ignore the content if the image major version is higher or lower than the major version currently supported by the runtime
     if (pHeader->MajorVersion < MINIMUM_READYTORUN_MAJOR_VERSION || pHeader->MajorVersion > READYTORUN_MAJOR_VERSION)

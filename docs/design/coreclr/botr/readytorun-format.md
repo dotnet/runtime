@@ -140,6 +140,7 @@ struct READYTORUN_CORE_HEADER
 | READYTORUN_FLAG_UNRELATED_R2R_CODE         | 0x00000080 | This R2R module has code in it that would not be naturally encoded into this module
 | READYTORUN_FLAG_PLATFORM_NATIVE_IMAGE      | 0x00000100 | The owning composite executable is in the platform native format
 | READYTORUN_FLAG_SINGLE_THREADED            | 0x00002000 | The image targets a single-threaded runtime (built without `FEATURE_MULTITHREADING`) and lays out `[ThreadStatic]` fields as regular statics. The runtime rejects the image if its threading model doesn't match.
+| READYTORUN_FLAG_INTERFACE_DISPATCH_HELPER  | 0x00004000 | Interface calls in this image pass the dispatch cell to `READYTORUN_HELPER_InterfaceDispatch` instead of calling through it. A runtime using cached interface dispatch rejects images without this flag.
 
 ## READYTORUN_SECTION
 

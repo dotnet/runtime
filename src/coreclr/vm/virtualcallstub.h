@@ -162,10 +162,6 @@ extern "C" ResolveCacheElem* __fastcall VSD_PromoteChainEntry(ResolveCacheElem *
 
 typedef VPTR(class VirtualCallStubManager) PTR_VirtualCallStubManager;
 
-#ifdef FEATURE_CACHED_INTERFACE_DISPATCH
-struct CachedIndirectionCellBlockListNode;
-#endif // FEATURE_CACHED_INTERFACE_DISPATCH
-
 // VirtualCallStubManager is the heart of the stub dispatch logic. See the book of the runtime entry
 //
 // file:../../doc/BookOfTheRuntime/ClassLoader/VirtualStubDispatchDesign.doc
@@ -286,6 +282,11 @@ public:
           m_initialReservedMemForHeapsSize(0),
           m_FreeIndCellList(NULL),
           m_RecycledIndCellList(NULL),
+#ifdef FEATURE_CACHED_INTERFACE_DISPATCH
+          m_PendingRecycledIndCellList(NULL),
+          m_PendingRecycledIndCellListTail(NULL),
+          m_cPendingRecycledIndCells(0),
+#endif // FEATURE_CACHED_INTERFACE_DISPATCH
           indcell_heap(NULL),
 #ifdef FEATURE_VIRTUAL_STUB_DISPATCH
           cache_entry_heap(NULL),
@@ -305,9 +306,6 @@ public:
           m_cur_counter_block_for_reclaim(NULL),
           m_cur_counter_block_for_reclaim_index(0),
           m_pNext(NULL)
-#if defined FEATURE_CACHED_INTERFACE_DISPATCH
-          , m_indirectionBlocks (0)
-#endif
     {
         LIMITED_METHOD_CONTRACT;
         ZeroMemory(&stats, sizeof(stats));
@@ -318,6 +316,11 @@ public:
 
     static bool isCachedInterfaceDispatchStub(PCODE addr);
     static bool isCachedInterfaceDispatchStubAVLocation(PCODE addr);
+
+#if defined(FEATURE_CACHED_INTERFACE_DISPATCH) && !defined(DACCESS_COMPILE)
+    // Returns the LoaderAllocator that owns the memory of an interface dispatch cell.
+    static LoaderAllocator* FindLoaderAllocatorForDispatchCell(TADDR pCell);
+#endif
 
     static BOOL isStubStatic(PCODE addr)
     {
@@ -558,6 +561,16 @@ private:
     // (code:LCGMethodResolver::RecycleIndCells).
     BYTE * m_RecycledIndCellList;
 
+#ifdef FEATURE_CACHED_INTERFACE_DISPATCH
+    // Cells recycled since the last flush of the global dispatch cache. The cache is keyed by the cell address,
+    // so the cells can only be reused after a flush drops what it caches for their previous users. The cells
+    // are flushed in batches to keep the cost of the flush low when dynamic methods come and go frequently.
+    static const UINT32 PENDING_RECYCLED_INDCELLS_FLUSH_THRESHOLD = 256;
+    BYTE * m_PendingRecycledIndCellList;
+    BYTE * m_PendingRecycledIndCellListTail;
+    UINT32 m_cPendingRecycledIndCells;
+#endif // FEATURE_CACHED_INTERFACE_DISPATCH
+
 #ifndef DACCESS_COMPILE
     // This methods returns the a free cell from m_FreeIndCellList. It returns NULL if the list is empty.
     BYTE * GetOneFreeIndCell()
@@ -686,10 +699,6 @@ private:
     // Used to keep track of all the VCSManager objects in the system.
     PTR_VirtualCallStubManager m_pNext;            // Linked list pointer
 
-#if defined FEATURE_CACHED_INTERFACE_DISPATCH
-    CachedIndirectionCellBlockListNode *m_indirectionBlocks;
-#endif
-
 public:
 #ifdef FEATURE_VIRTUAL_STUB_DISPATCH
     // Given a stub address, find the VCSManager that owns it.
@@ -711,6 +720,9 @@ public:
 
         InsertIntoIndCellList(&m_RecycledIndCellList, head, tail);
     }
+
+    // Makes a linked list of count indirection cells of a finalized dynamic method available for reuse
+    void RecycleIndCells(BYTE * head, BYTE * tail, UINT32 count);
 #endif // !DACCESS_COMPILE
 
     // These are the counters for keeping statistics
