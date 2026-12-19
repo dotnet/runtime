@@ -873,8 +873,9 @@ namespace System.StubHelpers
                 {
                     method = type.GetMethod(
                         "GetInstance",
-                        Reflection.BindingFlags.Static | Reflection.BindingFlags.Public | Reflection.BindingFlags.NonPublic | Reflection.BindingFlags.DeclaredOnly | Reflection.BindingFlags.ExactBinding,
-                        [typeof(string)]);
+                        genericParameterCount: 0,
+                        bindingAttr: Reflection.BindingFlags.Static | Reflection.BindingFlags.Public | Reflection.BindingFlags.NonPublic | Reflection.BindingFlags.DeclaredOnly | Reflection.BindingFlags.ExactBinding,
+                        types: [typeof(string)]);
 
                     if (method is not null && method.ReturnType == typeof(ICustomMarshaler))
                     {

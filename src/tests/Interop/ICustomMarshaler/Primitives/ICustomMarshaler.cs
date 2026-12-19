@@ -457,6 +457,11 @@ namespace System.Runtime.InteropServices.Tests
 
         public class InheritedGenericCustomMarshaler : GenericCustomMarshalerBase<InheritedGenericCustomMarshaler> { }
 
+        public class GenericMethodFactoryCustomMarshaler : GenericCustomMarshalerBase<GenericMethodFactoryCustomMarshaler>
+        {
+            public static ICustomMarshaler GetInstance<T>(string cookie) => null;
+        }
+
         public class PrivateFactoryCustomMarshalerBase : NoGetInstanceCustomMarshaler
         {
             private static ICustomMarshaler GetInstance(string cookie) => new StringForwardingCustomMarshaler();
@@ -479,6 +484,9 @@ namespace System.Runtime.InteropServices.Tests
         public static extern int InheritedGenericFactoryMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(InheritedGenericCustomMarshaler))] string str);
 
         [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
+        public static extern int GenericMethodFactoryMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(GenericMethodFactoryCustomMarshaler))] string str);
+
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
         public static extern int InheritedPrivateFactoryMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(InheritedPrivateCustomMarshaler))] string str);
 
         [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
@@ -488,6 +496,7 @@ namespace System.Runtime.InteropServices.Tests
         {
             Assert.Equal(123, InheritedFactoryMethod("123"));
             Assert.Equal(234, InheritedGenericFactoryMethod("234"));
+            Assert.Equal(345, GenericMethodFactoryMethod("345"));
             Assert.Equal(345, InheritedPrivateFactoryMethod("345"));
             Assert.Equal(456, HiddenFactoryMethod("456"));
             Assert.Equal(234, DeclaredFactoryMethod("567"));

@@ -12,6 +12,7 @@ namespace Mono.Linker.Tests.Cases.Attributes
             KeepReturnParamMarshal();
             KeepInheritedParamMarshal(null);
             KeepInheritedGenericParamMarshal(null);
+            KeepGenericParameterParamMarshal(null);
             var k = new KeepFieldMarshaler();
         }
 
@@ -55,6 +56,21 @@ namespace Mono.Linker.Tests.Cases.Attributes
         [Kept]
         [DllImport("lib")]
         static extern void KeepInheritedGenericParamMarshal([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(InheritedGenericMarshal))] string s);
+
+        [Kept]
+        class GenericParameterBaseMarshal<T>
+        {
+            [Kept]
+            public static ICustomMarshaler GetInstance(T s) => null;
+        }
+
+        [Kept]
+        [KeptBaseType(typeof(GenericParameterBaseMarshal<string>))]
+        class InheritedGenericParameterMarshal : GenericParameterBaseMarshal<string> { }
+
+        [Kept]
+        [DllImport("lib")]
+        static extern void KeepGenericParameterParamMarshal([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(InheritedGenericParameterMarshal))] string s);
 
         [Kept]
         class RetParamMarshal

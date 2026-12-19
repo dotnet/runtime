@@ -2854,12 +2854,15 @@ namespace Mono.Linker.Steps
             {
                 if (currentType.HasMethods)
                 {
-                    MarkMethodIf(currentType.Methods,
+                    MarkMethodsIf(currentType.Methods,
                         m =>
-                            m.Name == "GetInstance"
-                            && m.IsStatic
-                            && m.GetMetadataParametersCount() == 1
-                            && m.GetParameter((ParameterIndex)0).ParameterType.MetadataType == MetadataType.String,
+                        {
+                            if (m.Name != "GetInstance" || !m.IsStatic || m.GetMetadataParametersCount() != 1)
+                                return false;
+
+                            MetadataType parameterType = m.GetParameter((ParameterIndex)0).ParameterType.MetadataType;
+                            return parameterType == MetadataType.String || parameterType == MetadataType.Var;
+                        },
                         reason,
                         origin);
                 }
