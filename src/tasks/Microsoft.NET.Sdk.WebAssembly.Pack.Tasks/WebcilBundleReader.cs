@@ -107,6 +107,8 @@ internal sealed class WebcilBundleReader
         }
     }
 
+    internal IReadOnlyDictionary<string, Guid> AssemblyMvids => _mvids;
+
     public bool TryGetMvid(string fileName, out Guid mvid) => _mvids.TryGetValue(fileName, out mvid);
 
     public bool ContainsMatchingAssembly(string path)

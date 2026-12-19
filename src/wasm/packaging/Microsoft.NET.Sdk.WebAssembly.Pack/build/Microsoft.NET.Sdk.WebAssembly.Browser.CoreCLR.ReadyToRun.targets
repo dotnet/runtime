@@ -18,4 +18,18 @@ Copyright (c) .NET Foundation. All rights reserved.
     </PropertyGroup>
   </Target>
 
+  <Target Name="_WasmCoreClrAddPgoInstrumentationToReadyToRun"
+          Condition="'$(PublishReadyToRun)' == 'true' and '$(PublishReadyToRunPgoInstrumentation)' == 'true'"
+          DependsOnTargets="_ResolveWasmDiagnostics"
+          BeforeTargets="_PrepareForReadyToRunCompilation">
+    <Error Condition="'$(_WasmPublishEnableDiagnostics)' != 'true'"
+           Text="PublishReadyToRunPgoInstrumentation requires EnableDiagnostics=true or WasmNativeFlavor=Development so collectPgoTrace() can export the collected counts." />
+    <!-- crossgen2 assumes wasm32 is single-threaded, so it cannot reject threaded apps itself. -->
+    <Error Condition="'$(WasmEnableThreads)' == 'true'"
+           Text="PublishReadyToRunPgoInstrumentation supports only single-threaded applications. Set WasmEnableThreads=false or clear PublishReadyToRunPgoInstrumentation." />
+    <PropertyGroup>
+      <_PublishReadyToRunCrossgen2ExtraArgs>$(_PublishReadyToRunCrossgen2ExtraArgs);--pgo-instrumentation</_PublishReadyToRunCrossgen2ExtraArgs>
+    </PropertyGroup>
+  </Target>
+
 </Project>

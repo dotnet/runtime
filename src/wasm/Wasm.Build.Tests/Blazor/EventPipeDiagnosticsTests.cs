@@ -21,7 +21,7 @@ using Xunit.Abstractions;
 
 namespace Wasm.Build.Tests.Blazor;
 
-public class EventPipeDiagnosticsTests : BlazorWasmTestBase
+public partial class EventPipeDiagnosticsTests : BlazorWasmTestBase
 {
     private static readonly string uploadPattern = "^[a-zA-Z0-9_]+\\.nettrace$";
 
@@ -141,22 +141,26 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
     }
 
     [Theory]
-    [InlineData(Configuration.Debug, false)]
-    [InlineData(Configuration.Release, false)]
-    public async Task BlazorEventPipeTestWithInterpPgo(Configuration config, bool aot)
+    [InlineData(Configuration.Debug)]
+    [InlineData(Configuration.Release)]
+    public async Task BlazorEventPipeTestWithInterpPgo(Configuration config)
     {
-        // Interpreter block-count PGO: instrumentation is armed from startup by DOTNET_InterpPGO, the
-        // counters are collected into an EventPipe trace while the app runs, and dotnet-pgo turns that
-        // trace into an .mibc. R2R is forced off until https://github.com/dotnet/runtime/issues/130521.
+        // Disabling ReadyToRun isolates ordinary interpreter fallback from compiled bodies.
+        // The SDK instrumentation property remains reserved for ReadyToRun producer publishes.
         string extraProperties = @"
                 <EnableDiagnostics>true</EnableDiagnostics>
                 <WasmDebugLevel>0</WasmDebugLevel>
+                <WasmEnableThreads>false</WasmEnableThreads>
                 <PublishReadyToRun>false</PublishReadyToRun>
+                <PublishTrimmed>false</PublishTrimmed>
                 <WBTDevServer>true</WBTDevServer>
             ";
-        string extraItems = @"<WasmEnvironmentVariable Include=""DOTNET_InterpPGO"" Value=""1"" />";
+        string extraItems = """
+            <WasmEnvironmentVariable Include="DOTNET_InterpPGO" Value="1" />
+            <WasmEnvironmentVariable Include="DOTNET_InterpPGOMethods" Value="*Counter:IncrementCount" />
+            """;
 
-        ProjectInfo info = CopyTestAsset(config, aot, TestAsset.BlazorBasicTestApp, "blazor_interp_pgo", extraProperties: extraProperties, extraItems: extraItems);
+        ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, "blazor_interp_pgo", extraProperties: extraProperties, extraItems: extraItems);
 
         UpdateCounterPage();
 
@@ -166,6 +170,9 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
         {
             await SetupCounterPage(page, "pgo.nettrace", "collectPgoTrace");
             await ClickAndCollect(page);
+            Assert.Equal("1", await page.EvaluateAsync<string>(
+                "globalThis.getDotnetRuntime(0).getConfig().environmentVariables.DOTNET_InterpPGO ?? ''"));
+            Assert.Equal("Current count: 5", await page.Locator("p[role='status']").InnerHTMLAsync());
         }
 
         await RunForBuildWithDotnetRun(new BlazorRunOptions(
@@ -299,42 +306,6 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
         }
     }
 
-    private void ValidateInterpPgoTrace(ProjectInfo info, Configuration config, string traceFileName, string expectedMethod)
-    {
-        string tracePath = Path.GetFullPath(Path.Combine(info.LogPath, traceFileName));
-        Assert.True(File.Exists(tracePath), $"PGO trace {tracePath} was not created");
-
-        // The untrimmed IL assemblies next to the app (bin/<Config>/<TFM>) share the MVID of the served
-        // webcil, so dotnet-pgo can resolve the block-count events against them.
-        string referenceDir = Path.Combine(_projectDir, "bin", config.ToString(), DefaultTargetFrameworkForBlazor);
-        Assert.True(Directory.Exists(referenceDir), $"Reference assembly directory {referenceDir} was not found");
-
-        // dotnet-pgo is deployed next to the test by the _AddDotnetPgoToTestPayload target.
-        string pgoTool = Path.Combine(AppContext.BaseDirectory, "dotnet-pgo", "dotnet-pgo.dll");
-        Assert.True(File.Exists(pgoTool), $"dotnet-pgo was not found at {pgoTool}");
-
-        string mibcPath = Path.Combine(info.LogPath, "pgo.mibc");
-
-        using (var createCmd = new DotNetCommand(s_buildEnv, _testOutput, useDefaultArgs: false).WithWorkingDirectory(_projectDir))
-        {
-            createCmd.ExecuteWithCapturedOutput(
-                $"exec \"{pgoTool}\" create-mibc --trace \"{tracePath}\" --reference \"{Path.Combine(referenceDir, "*.dll")}\" --output \"{mibcPath}\"")
-                .EnsureSuccessful();
-        }
-        Assert.True(File.Exists(mibcPath), $"dotnet-pgo did not produce {mibcPath}");
-
-        string dumpPath = Path.Combine(info.LogPath, "pgo.dump.txt");
-        using (var dumpCmd = new DotNetCommand(s_buildEnv, _testOutput, useDefaultArgs: false).WithWorkingDirectory(_projectDir))
-        {
-            dumpCmd.ExecuteWithCapturedOutput($"exec \"{pgoTool}\" dump --input \"{mibcPath}\" --output \"{dumpPath}\"").EnsureSuccessful();
-        }
-        string dumpText = File.ReadAllText(dumpPath);
-        Assert.Contains(expectedMethod, dumpText);
-        // The method list alone can be populated by Jit method-start events; require actual block-count
-        // instrumentation so the test fails if no INTOP_PGO_COUNT probe ran or the counters weren't flushed.
-        Assert.Contains("BasicBlockIntCount", dumpText);
-    }
-
     private string ConvertTrace(ProjectInfo info, string fileName)
     {
         var traceFilePath = Path.GetFullPath(Path.Combine(info.LogPath, fileName));
@@ -434,7 +405,7 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
         await page.EvaluateAsync(setupTraceCollection, new { fileName, traceMethod, uploadTrace });
     }
 
-    private async Task ClickAndCollect(IPage page, string? downloadPath = null)
+    private async Task ClickAndCollect(IPage page, string? downloadPath = null, int clickCount = 5)
     {
         // A runtime trap never rejects donePromise: the runtime catches it, reports it as a console
         // error and exits non-zero, leaving the promise unsettled forever.
@@ -465,7 +436,7 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
             _testOutput.WriteLine($"Installed script: {DateTime.Now.ToString("O")}");
 
             // Click the button a few times while tracing is running
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < clickCount; i++)
             {
                 await page.Locator("text=\"Click me\"").ClickAsync();
                 await Task.Delay(10);

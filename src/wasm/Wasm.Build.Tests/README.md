@@ -240,3 +240,33 @@ category conventions above.
   invocations and the Helix work-item timeout. Choose category groups using
   measured durations and timeout headroom, including setup overhead; do not
   fan out every class solely because one group became slow.
+
+## EventPipe diagnostics coverage
+
+`Blazor.EventPipeDiagnosticsTests.BlazorReadyToRunPgoRoundtrip` shares one
+producer/consumer publish pair per composite mode across sparse-edge counts,
+integer value histograms, type and delegate profiles, and profile-guided
+optimizations. Both rows use Release IL for the backedge and inline assertions.
+The default Windows no-workload lane runs both rows in a separate Helix work
+item to keep the main work item within its 90-minute budget.
+The roundtrip matches profiling references by MVID from boot-listed assemblies,
+including the component bundle in the composite row.
+The non-composite row also collects CPU samples in the existing producer and
+consumer browser sessions. The standalone ReadyToRun CPU-sampling test covers
+both Debug and Release publishes. The roundtrip's Crossgen2 invocation stays
+single-threaded (`--parallelism:1`) to limit
+memory consumption on Helix machines without swap.
+
+The trace script and CPU sampling probes are shared in the `BlazorProbes` test
+asset. The PGO roundtrip's profiling library and Counter page live in
+`BlazorBasicTestApp/DiagnosticsScenarios`; ordinary Blazor tests do not compile
+these workloads or enable unsafe code. Scenario changes must preserve
+the exact training counts and exercise the untrained cast and delegate fallbacks
+on the consumer's sixth iteration. The counter reports completion only after
+the fallback checks and the runtime-async task-returning thunk have succeeded.
+
+Interpreter PGO runs via build and `dotnet run` in the workload lane.
+`ReadyToRunTests.PgoRejectsUnsupportedConfiguration` owns the publish-validation
+cases so they run in the split-out ReadyToRun work item. The direct-publish test
+verifies that caller-supplied Crossgen2 arguments survive the instrumentation
+toggle and that an unchanged repeat does not recompile the images.
