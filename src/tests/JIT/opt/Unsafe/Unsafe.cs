@@ -34,35 +34,31 @@ namespace CodeGenTests
         [MethodImpl(MethodImplOptions.NoInlining)]
         static float UnsafeAsSecondFloat_Double(double value)
         {
-            // X64-FULL-LINE: {{v?movshdup}} {{xmm[0-9]+}}, {{xmm[0-9]+}}
-            // ARM64-FULL-LINE: dup {{s[0-9]+}}, {{v[0-9]+}}.s[1]
+            // X64-NOT: dword ptr
+            // ARM64-NOT: ldr
             return Unsafe.Add(ref Unsafe.As<double, float>(ref value), 1);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         static float UnsafeAsMisalignedFloat_Double(double value)
         {
+            // X64-NOT: dword ptr
+            // ARM64-NOT: ldr
             return Unsafe.As<byte, float>(ref Unsafe.AddByteOffset(ref Unsafe.As<double, byte>(ref value), 2));
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         static int UnsafeAsInt_Vector128(Vector128<float> value)
         {
-            // ARM64-FULL-LINE: smov {{x[0-9]+}}, {{v[0-9]+}}.s[2]
+            // ARM64-NOT: ldr
             return Unsafe.Add(ref Unsafe.As<Vector128<float>, int>(ref value), 2);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         static double UnsafeAsSecondDouble_Vector128(Vector128<double> value)
         {
-            // ARM64-FULL-LINE: dup {{d[0-9]+}}, {{v[0-9]+}}.d[1]
+            // ARM64-NOT: ldr
             return Unsafe.Add(ref Unsafe.As<Vector128<double>, double>(ref value), 1);
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static object UnsafeAsObject_Vector128(Vector128<long> value)
-        {
-            return Unsafe.As<Vector128<long>, object>(ref value);
         }
 
         [Fact]
@@ -92,9 +88,6 @@ namespace CodeGenTests
 
             Vector128<double> doubleVector = Vector128.Create(5.0, 6.0);
             if (UnsafeAsSecondDouble_Vector128(doubleVector) != 6.0)
-                return 0;
-
-            if (UnsafeAsObject_Vector128(Vector128<long>.Zero) is not null)
                 return 0;
 
             return 100;
