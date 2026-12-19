@@ -2217,6 +2217,65 @@ bool Compiler::optJumpThreadDom(
 }
 
 //------------------------------------------------------------------------
+// optGetBlockParameter: Resolve a phi VN to a parameter of this block.
+// A copy can have a phi VN defined in a different block.
+//
+GenTreePhi* Compiler::optGetBlockParameter(BasicBlock* block, ValueNum vn)
+{
+    VNPhiDef phi;
+    if (!vnStore->GetPhiDef(vn, &phi))
+    {
+        return nullptr;
+    }
+
+    LclSsaVarDsc* const        def   = lvaGetDesc(phi.LclNum)->GetPerSsaData(phi.SsaDef);
+    GenTreeLclVarCommon* const store = def->GetDefNode();
+    if ((def->GetBlock() != block) || (store == nullptr) || !store->IsPhiDefn())
+    {
+        return nullptr;
+    }
+
+    GenTreePhi* const param = store->Data()->AsPhi();
+    assert((param->gtBlock == block) && (param->gtLclNum == phi.LclNum) && (store->GetSsaNum() == phi.SsaDef));
+    return param;
+}
+
+//------------------------------------------------------------------------
+// optEvaluateRelopOnEdge: Evaluate a binary predicate with the incoming
+// values of its block parameters. Leave all tree and definition VNs intact.
+// Return NoVN if the edge supplies no usable inputs.
+//
+ValueNum Compiler::optEvaluateRelopOnEdge(
+    FlowEdge* edge, var_types type, const VNFuncApp& cmp, GenTreePhi* const parameters[2], ValueNumKind kind)
+{
+    assert(cmp.GetArity() == 2);
+    ValueNum args[]  = {cmp.GetArg(0), cmp.GetArg(1)};
+    bool     updated = false;
+    for (unsigned i = 0; i < 2; i++)
+    {
+        GenTreePhi* const phi = parameters[i];
+        if (phi == nullptr)
+        {
+            continue;
+        }
+
+        assert(phi->gtBlock == edge->getDestinationBlock());
+        SsaArgument* const input = edge->Argument(phi->gtSlot);
+        if ((input == nullptr) || (input->vn.Get(kind) == ValueNumStore::NoVN))
+        {
+            continue;
+        }
+
+        JITDUMP("... " FMT_BB " slot %u supplies V%02u.%u\n", edge->getSourceBlock()->bbNum, phi->gtSlot, phi->gtLclNum,
+                input->ssaNum);
+        args[i] = vnStore->VNNormalValue(input->vn.Get(kind));
+        updated = true;
+    }
+
+    return updated ? vnStore->VNForFunc(type, cmp.GetFunc(), args[0], args[1]) : ValueNumStore::NoVN;
+}
+
+//------------------------------------------------------------------------
 // optJumpThreadPhi: attempt jump threading by disambiguating through phis.
 //
 // Arguments:
@@ -2256,71 +2315,10 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
         return false;
     }
 
-    // Find occurrences of phi def VNs in the relop VN.
-    // We currently just do one level of func destructuring.
-    //
-    GenTreeLclVar* parameters[] = {nullptr, nullptr};
-    bool           foundPhiDef  = false;
-
-    for (int i = 0; i < 2; i++)
+    GenTreePhi* const parameters[] = {optGetBlockParameter(block, treeNormVNFuncApp.GetArg(0)),
+                                      optGetBlockParameter(block, treeNormVNFuncApp.GetArg(1))};
+    if ((parameters[0] == nullptr) && (parameters[1] == nullptr))
     {
-        const ValueNum phiDefVN = treeNormVNFuncApp.GetArg(i);
-        VNPhiDef       phiDef;
-        if (!vnStore->GetPhiDef(phiDefVN, &phiDef))
-        {
-            // This input is not a phi def. If it's a func app it might depend on
-            // transitively on a phi def; consider a general search utility.
-            //
-            continue;
-        }
-
-        // The PhiDef args tell us which local and which SSA def of that local.
-        //
-        const unsigned lclNum    = phiDef.LclNum;
-        const unsigned ssaDefNum = phiDef.SsaDef;
-        JITDUMP("... JT-PHI [interestingVN] in " FMT_BB " relop %s operand VN is PhiDef for V%02u.%u\n", block->bbNum,
-                i == 0 ? "first" : "second", lclNum, ssaDefNum);
-        if (!foundPhiDef)
-        {
-            DISPTREE(tree);
-        }
-
-        // Find the PHI for lclNum local in the current block.
-        //
-        GenTree* phiNode = nullptr;
-        for (Statement* const stmt : block->Statements())
-        {
-            // If the tree is not an SSA def, break out of the loop: we're done.
-            if (!stmt->IsPhiDefnStmt())
-            {
-                break;
-            }
-
-            GenTreeLclVar* const phiDefNode = stmt->GetRootNode()->AsLclVar();
-            assert(phiDefNode->IsPhiDefn());
-
-            if (phiDefNode->GetLclNum() == lclNum)
-            {
-                if (phiDefNode->GetSsaNum() == ssaDefNum)
-                {
-                    parameters[i]             = phiDefNode;
-                    foundPhiDef               = true;
-                    JITDUMP("Found local PHI [%06u] for V%02u\n", dspTreeID(phiDefNode), lclNum);
-                }
-                else
-                {
-                    // Relop input is phi def from some other block.
-                    //
-                    break;
-                }
-            }
-        }
-    }
-
-    if (!foundPhiDef)
-    {
-        // No usable PhiDef VNs in the relop's VN.
-        //
         JITDUMP("No usable PhiDef VNs\n");
         return false;
     }
@@ -2336,28 +2334,9 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
         BasicBlock* const predBlock = edge->getSourceBlock();
         jti.m_numPreds++;
 
-        // Edges without a reaching name or VN remain ambiguous until SSA is rebuilt.
-        ValueNum newRelopArgs[] = {treeNormVNFuncApp.GetArg(0), treeNormVNFuncApp.GetArg(1)};
-        bool     updatedArg     = false;
-        for (int i = 0; i < 2; i++)
-        {
-            if (parameters[i] == nullptr)
-            {
-                continue;
-            }
-
-            GenTreePhi* const        phi = parameters[i]->Data()->AsPhi();
-            const SsaArgument* const arg = edge->Argument(phi->gtSlot);
-            if ((arg != nullptr) && (arg->vn.GetLiberal() != ValueNumStore::NoVN))
-            {
-                JITDUMP("... JT-PHI " FMT_BB " slot %u supplies V%02u.%u\n", predBlock->bbNum, phi->gtSlot,
-                        phi->gtLclNum, arg->ssaNum);
-                newRelopArgs[i] = arg->vn.GetLiberal();
-                updatedArg      = true;
-            }
-        }
-
-        if (!updatedArg)
+        ValueNum const substVN =
+            optEvaluateRelopOnEdge(edge, tree->TypeGet(), treeNormVNFuncApp, parameters, VNK_Liberal);
+        if (substVN == ValueNumStore::NoVN)
         {
             JITDUMP("Could not map phi inputs from pred " FMT_BB "\n", predBlock->bbNum);
             JITDUMP(FMT_BB " is an ambiguous pred\n", predBlock->bbNum);
@@ -2365,16 +2344,6 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
             jti.m_numAmbiguousPreds++;
             continue;
         }
-
-        // We have a refined set of args for the relop VN for this
-        // pred. See if that simplifies the relop.
-        //
-        const ValueNum substVN =
-            vnStore->VNForFunc(tree->TypeGet(), treeNormVNFuncApp.GetFunc(), newRelopArgs[0], newRelopArgs[1]);
-
-        JITDUMP("... substituting (" FMT_VN "," FMT_VN ") for (" FMT_VN "," FMT_VN ") in " FMT_VN " gives " FMT_VN "\n",
-                newRelopArgs[0], newRelopArgs[1], treeNormVNFuncApp.GetArg(0), treeNormVNFuncApp.GetArg(1), treeNormVN,
-                substVN);
 
         // If this VN is constant, we're all set!
         //
@@ -2598,15 +2567,24 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
         {
             for (MemoryKind kind : allMemoryKinds())
             {
-                // A different incoming memory name is immaterial if there is
-                // no use on any path starting at the new target.
+                if (predBlock->bbMemorySsaNumOut[kind] == jti.m_block->bbMemorySsaNumOut[kind])
+                {
+                    continue;
+                }
+
+                // The shortcut supplies the predecessor's outgoing name directly.
+                // An existing merge already covers the path through the bypassed
+                // block, so its result and the VNs of its users remain valid.
+                // Without a merge we can only change a dead incoming name.
                 MemoryKindSet const live = byrefStatesMatchGcHeapStates ? fullMemoryKindSet : memoryKindSet(kind);
-                if (((newTarget->bbMemoryLiveIn & live) != 0) &&
-                    (predBlock->bbMemorySsaNumOut[kind] != jti.m_block->bbMemorySsaNumOut[kind]))
+                if (!newTarget->HasMemoryEntryDef(kind) && ((newTarget->bbMemoryLiveIn & live) != 0))
                 {
                     optRboNeedsSsaRebuild = true;
                     break;
                 }
+                JITDUMP("RBO forwarding %s m:%u to " FMT_BB " (%s)\n", memoryKindNames[kind],
+                        predBlock->bbMemorySsaNumOut[kind], newTarget->bbNum,
+                        newTarget->HasMemoryEntryDef(kind) ? "merge" : "dead");
             }
         }
 

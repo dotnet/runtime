@@ -6775,7 +6775,25 @@ GenTree* Compiler::optVNConstantPropOnJTrue(BasicBlock* block, GenTree* test)
     ValueNum vnCns = vnStore->VNConservativeNormalValue(relop->gtVNPair);
     if (!vnStore->IsVNConstant(vnCns))
     {
-        return nullptr;
+        // After RBO removes a predecessor, a parameter can have just one
+        // remaining input. Evaluate the comparison with that input without
+        // changing the parameter VN or any of its other users.
+        VNFuncApp cmp;
+        if (!optRboJumpThreaded || optRboNeedsSsaRebuild || !block->firstStmt()->IsPhiDefnStmt() ||
+            (block->GetUniquePred(this) == nullptr) || !vnStore->IsVNRelop(vnCns, &cmp))
+        {
+            return nullptr;
+        }
+
+        GenTreePhi* const parameters[] = {optGetBlockParameter(block, cmp.GetArg(0)),
+                                          optGetBlockParameter(block, cmp.GetArg(1))};
+        vnCns = optEvaluateRelopOnEdge(block->bbPreds, relop->TypeGet(), cmp, parameters, VNK_Conservative);
+        if ((vnCns == ValueNumStore::NoVN) || !vnStore->IsVNConstant(vnCns))
+        {
+            return nullptr;
+        }
+
+        JITDUMP("Folded comparison through single-input phi in " FMT_BB "\n", block->bbNum);
     }
 
     GenTree* sideEffects = gtWrapWithSideEffects(gtNewNothingNode(), relop);
