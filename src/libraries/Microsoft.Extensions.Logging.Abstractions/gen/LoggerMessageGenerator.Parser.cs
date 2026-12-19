@@ -615,22 +615,6 @@ namespace Microsoft.Extensions.Logging.Generators
 
                         if (lc != null)
                         {
-                            //once we've collected all methods for the given class, check for overloads
-                            //and provide unique names for logger methods
-                            var methods = new Dictionary<string, int>(lc.Methods.Count);
-                            foreach (LoggerMethod lm in lc.Methods)
-                            {
-                                if (methods.TryGetValue(lm.Name, out int currentCount))
-                                {
-                                    lm.UniqueName = $"{lm.Name}{currentCount}";
-                                    methods[lm.Name] = currentCount + 1;
-                                }
-                                else
-                                {
-                                    lm.UniqueName = lm.Name;
-                                    methods[lm.Name] = 1; //start from 1
-                                }
-                            }
                             results.Add(lc);
                         }
                     }
@@ -1231,6 +1215,21 @@ namespace Microsoft.Extensions.Logging.Generators
                 hash = HashHelpers.Combine(hash, Constraints?.GetHashCode() ?? 0);
                 return hash;
             }
+        }
+
+        internal static string BuildClassKey(LoggerClass logClass)
+        {
+            // Build key with full namespace and parent class chain to handle nested classes
+            var parts = new List<string>();
+            LoggerClass? current = logClass;
+            while (current != null)
+            {
+                parts.Add(current.Name);
+                current = current.ParentClass;
+            }
+
+            parts.Reverse();
+            return logClass.Namespace + "." + string.Join(".", parts);
         }
 
         /// <summary>
