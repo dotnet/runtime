@@ -1710,6 +1710,16 @@ AssertionIndex Compiler::optAddAssertion(const AssertionDsc& newAssertion)
                 mayHaveDuplicates |= optAssertionHasAssertionsForVN(addOpVN, /* addIfNotFound */ canAddNewAssertions);
             }
         }
+        else if (canAddNewAssertions && newAssertion.GetOp1().KindIs(O1K_VN) &&
+                 newAssertion.GetOp2().KindIs(O2K_CONST_INT) && !newAssertion.GetOp2().HasIconFlag())
+        {
+            ValueNum andOpVN;
+            if (vnStore->IsVNBinFuncWithConst<int64_t>(newAssertion.GetOp1().GetVN(), VNF_AND, &andOpVN, nullptr) &&
+                varTypeIsIntegral(vnStore->TypeOfVN(andOpVN)))
+            {
+                optAssertionHasAssertionsForVN(andOpVN, /* addIfNotFound */ true);
+            }
+        }
 
         if (mayHaveDuplicates)
         {
@@ -1930,10 +1940,13 @@ void Compiler::optCreateComplementaryAssertion(AssertionIndex assertionIndex)
 
         if (candidateAssertion.GetOp1().KindIs(O1K_LCLVAR, O1K_VN))
         {
-            // "LCLVAR != CNS" is not a useful assertion (unless CNS is 0/1)
+            // "LCLVAR != CNS" is not a useful assertion unless CNS is 0/1 or LCLVAR is "VN & mask" (KnownBits).
+            const bool isMaskVN =
+                candidateAssertion.GetOp1().KindIs(O1K_VN) &&
+                vnStore->IsVNBinFuncWithConst<int64_t>(candidateAssertion.GetOp1().GetVN(), VNF_AND, nullptr, nullptr);
             if (candidateAssertion.GetOp2().KindIs(O2K_CONST_INT) &&
                 (candidateAssertion.GetOp2().GetIntConstant() != 0) &&
-                (candidateAssertion.GetOp2().GetIntConstant() != 1))
+                (candidateAssertion.GetOp2().GetIntConstant() != 1) && !isMaskVN)
             {
                 return;
             }
@@ -2383,13 +2396,24 @@ AssertionInfo Compiler::optAssertionGenJtrue(GenTree* tree)
     }
     else if (!optLocalAssertionProp)
     {
-        ValueNum op1VN = vnStore->VNConservativeNormalValue(op1->gtVNPair);
-        ValueNum op2VN = vnStore->VNConservativeNormalValue(op2->gtVNPair);
+        if (!op2->OperIsConst() && op1->OperIsConst())
+        {
+            std::swap(op1, op2);
+        }
 
-        if (vnStore->IsVNCheckedBound(op1VN) && vnStore->IsVNInt32Constant(op2VN))
+        ValueNum op1VN = optConservativeNormalVN(op1);
+        ValueNum op2VN = optConservativeNormalVN(op2);
+        ssize_t  cns;
+        if ((op1VN != ValueNumStore::NoVN) && vnStore->IsVNIntegralConstant(op2VN, &cns) &&
+            (genActualType(vnStore->TypeOfVN(op1VN)) == genActualType(vnStore->TypeOfVN(op2VN))) &&
+            (vnStore->IsVNCheckedBound(op1VN) ||
+             vnStore->IsVNBinFuncWithConst<int64_t>(op1VN, VNF_AND, nullptr, nullptr)))
         {
             assert(relop->OperIs(GT_EQ, GT_NE));
-            return optCreateJtrueAssertions(op1, op2, equals);
+            AssertionDsc   dsc = AssertionDsc::CreateConstantBound(this, equals ? VNF_EQ : VNF_NE, op1VN, op2VN);
+            AssertionIndex idx = optAddAssertion(dsc);
+            optCreateComplementaryAssertion(idx);
+            return idx;
         }
     }
 
