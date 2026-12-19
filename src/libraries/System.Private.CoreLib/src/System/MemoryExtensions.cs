@@ -36,6 +36,10 @@ namespace System
             if ((uint)start > (uint)array.Length)
                 ThrowHelper.ThrowArgumentOutOfRangeException();
 
+#if CORECLR
+            if (Array.HasSoaLayout(array))
+                return new Span<T>(array, start, array.Length - start);
+#endif
             return new Span<T>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(array), (nint)(uint)start /* force zero-extension */), array.Length - start);
         }
 
@@ -60,6 +64,10 @@ namespace System
             if ((uint)actualIndex > (uint)array.Length)
                 ThrowHelper.ThrowArgumentOutOfRangeException();
 
+#if CORECLR
+            if (Array.HasSoaLayout(array))
+                return new Span<T>(array, actualIndex, array.Length - actualIndex);
+#endif
             return new Span<T>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(array), (nint)(uint)actualIndex /* force zero-extension */), array.Length - actualIndex);
         }
 
@@ -84,6 +92,10 @@ namespace System
                 ThrowHelper.ThrowArrayTypeMismatchException();
 
             (int start, int length) = range.GetOffsetAndLength(array.Length);
+#if CORECLR
+            if (Array.HasSoaLayout(array))
+                return new Span<T>(array, start, length);
+#endif
             return new Span<T>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(array), (nint)(uint)start /* force zero-extension */), length);
         }
 
@@ -315,6 +327,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe bool Contains<T>(this ReadOnlySpan<T> span, T value) where T : IEquatable<T>?
         {
+            if (span.IsSoa)
+                return IndexOf(span, value) >= 0;
+
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
@@ -798,6 +813,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOfAnyExcept<T>(this ReadOnlySpan<T> span, T value) where T : IEquatable<T>?
         {
+            if (span.IsSoa)
+                return FindSoaValue(span, value, value, value, 1, null, reverse: false, except: true);
+
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
@@ -845,6 +863,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOfAnyExcept<T>(this ReadOnlySpan<T> span, T value, IEqualityComparer<T>? comparer = null)
         {
+            if (span.IsSoa)
+                return FindSoaValue(span, value, value, value, 1, comparer, reverse: false, except: true);
+
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
                 if (RuntimeHelpers.IsBitwiseEquatable<T>())
@@ -925,6 +946,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOfAnyExcept<T>(this ReadOnlySpan<T> span, T value0, T value1) where T : IEquatable<T>?
         {
+            if (span.IsSoa)
+                return FindSoaValue(span, value0, value1, value1, 2, null, reverse: false, except: true);
+
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
@@ -961,6 +985,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOfAnyExcept<T>(this ReadOnlySpan<T> span, T value0, T value1, IEqualityComparer<T>? comparer = null)
         {
+            if (span.IsSoa)
+                return FindSoaValue(span, value0, value1, value1, 2, comparer, reverse: false, except: true);
+
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
                 if (RuntimeHelpers.IsBitwiseEquatable<T>())
@@ -1032,6 +1059,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOfAnyExcept<T>(this ReadOnlySpan<T> span, T value0, T value1, T value2) where T : IEquatable<T>?
         {
+            if (span.IsSoa)
+                return FindSoaValue(span, value0, value1, value2, 3, null, reverse: false, except: true);
+
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
@@ -1071,6 +1101,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOfAnyExcept<T>(this ReadOnlySpan<T> span, T value0, T value1, T value2, IEqualityComparer<T>? comparer = null)
         {
+            if (span.IsSoa)
+                return FindSoaValue(span, value0, value1, value2, 3, comparer, reverse: false, except: true);
+
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
                 if (RuntimeHelpers.IsBitwiseEquatable<T>())
@@ -1172,6 +1205,9 @@ namespace System
         /// </returns>
         public static unsafe int IndexOfAnyExcept<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> values) where T : IEquatable<T>?
         {
+            if (span.IsSoa || values.IsSoa)
+                return FindSoaValue(span, values, null, reverse: false, except: true);
+
             switch (values.Length)
             {
                 case 0:
@@ -1255,6 +1291,9 @@ namespace System
         /// </returns>
         public static int IndexOfAnyExcept<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> values, IEqualityComparer<T>? comparer = null)
         {
+            if (span.IsSoa || values.IsSoa)
+                return FindSoaValue(span, values, comparer, reverse: false, except: true);
+
             switch (values.Length)
             {
                 case 0:
@@ -1297,6 +1336,9 @@ namespace System
             {
                 ThrowHelper.ThrowArgumentNullException(ExceptionArgument.values);
             }
+
+            if (span.IsSoa)
+                return FindSoaValue(span, values, reverse: false, except: true);
 
             return values.IndexOfAnyExcept(span);
         }
@@ -1376,6 +1418,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOfAnyExcept<T>(this ReadOnlySpan<T> span, T value) where T : IEquatable<T>?
         {
+            if (span.IsSoa)
+                return FindSoaValue(span, value, value, value, 1, null, reverse: true, except: true);
+
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
@@ -1423,6 +1468,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOfAnyExcept<T>(this ReadOnlySpan<T> span, T value, IEqualityComparer<T>? comparer = null)
         {
+            if (span.IsSoa)
+                return FindSoaValue(span, value, value, value, 1, comparer, reverse: true, except: true);
+
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
                 if (RuntimeHelpers.IsBitwiseEquatable<T>())
@@ -1503,6 +1551,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOfAnyExcept<T>(this ReadOnlySpan<T> span, T value0, T value1) where T : IEquatable<T>?
         {
+            if (span.IsSoa)
+                return FindSoaValue(span, value0, value1, value1, 2, null, reverse: true, except: true);
+
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
@@ -1539,6 +1590,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOfAnyExcept<T>(this ReadOnlySpan<T> span, T value0, T value1, IEqualityComparer<T>? comparer = null)
         {
+            if (span.IsSoa)
+                return FindSoaValue(span, value0, value1, value1, 2, comparer, reverse: true, except: true);
+
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
                 if (RuntimeHelpers.IsBitwiseEquatable<T>())
@@ -1610,6 +1664,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOfAnyExcept<T>(this ReadOnlySpan<T> span, T value0, T value1, T value2) where T : IEquatable<T>?
         {
+            if (span.IsSoa)
+                return FindSoaValue(span, value0, value1, value2, 3, null, reverse: true, except: true);
+
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
@@ -1649,6 +1706,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOfAnyExcept<T>(this ReadOnlySpan<T> span, T value0, T value1, T value2, IEqualityComparer<T>? comparer = null)
         {
+            if (span.IsSoa)
+                return FindSoaValue(span, value0, value1, value2, 3, comparer, reverse: true, except: true);
+
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
                 if (RuntimeHelpers.IsBitwiseEquatable<T>())
@@ -1751,6 +1811,9 @@ namespace System
         /// </returns>
         public static unsafe int LastIndexOfAnyExcept<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> values) where T : IEquatable<T>?
         {
+            if (span.IsSoa || values.IsSoa)
+                return FindSoaValue(span, values, null, reverse: true, except: true);
+
             switch (values.Length)
             {
                 case 0:
@@ -1835,6 +1898,9 @@ namespace System
         /// </returns>
         public static int LastIndexOfAnyExcept<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> values, IEqualityComparer<T>? comparer = null)
         {
+            if (span.IsSoa || values.IsSoa)
+                return FindSoaValue(span, values, comparer, reverse: true, except: true);
+
             switch (values.Length)
             {
                 case 0:
@@ -1878,6 +1944,9 @@ namespace System
                 ThrowHelper.ThrowArgumentNullException(ExceptionArgument.values);
             }
 
+            if (span.IsSoa)
+                return FindSoaValue(span, values, reverse: true, except: true);
+
             return values.LastIndexOfAnyExcept(span);
         }
 
@@ -1909,6 +1978,9 @@ namespace System
             {
                 return -1;
             }
+
+            if (span.IsSoa)
+                return FindSoaValueInRange(span, lowInclusive, highInclusive, reverse: false, except: false);
 
             if (Vector128.IsHardwareAccelerated)
             {
@@ -1981,6 +2053,9 @@ namespace System
                 return span.IsEmpty ? -1 : 0;
             }
 
+            if (span.IsSoa)
+                return FindSoaValueInRange(span, lowInclusive, highInclusive, reverse: false, except: true);
+
             if (Vector128.IsHardwareAccelerated)
             {
                 if (lowInclusive is byte or sbyte)
@@ -2051,6 +2126,9 @@ namespace System
             {
                 return -1;
             }
+
+            if (span.IsSoa)
+                return FindSoaValueInRange(span, lowInclusive, highInclusive, reverse: true, except: false);
 
             if (Vector128.IsHardwareAccelerated)
             {
@@ -2123,6 +2201,9 @@ namespace System
                 return span.Length - 1;
             }
 
+            if (span.IsSoa)
+                return FindSoaValueInRange(span, lowInclusive, highInclusive, reverse: true, except: true);
+
             if (Vector128.IsHardwareAccelerated)
             {
                 if (lowInclusive is byte or sbyte)
@@ -2165,6 +2246,64 @@ namespace System
             return SpanHelpers.LastIndexOfAnyExceptInRange(ref MemoryMarshal.GetReference(span), lowInclusive, highInclusive, span.Length);
         }
 
+        private static int FindSoaValue<T>(ReadOnlySpan<T> span, T first, T second, T third, int count,
+            IEqualityComparer<T>? comparer, bool reverse, bool except)
+        {
+            comparer ??= EqualityComparer<T>.Default;
+            for (int n = 0; n < span.Length; n++)
+            {
+                int i = reverse ? span.Length - 1 - n : n;
+                T row = span[i];
+                bool match = comparer.Equals(row, first) ||
+                    (count > 1 && comparer.Equals(row, second)) ||
+                    (count > 2 && comparer.Equals(row, third));
+                if (match != except)
+                    return i;
+            }
+
+            return -1;
+        }
+
+        private static int FindSoaValue<T>(ReadOnlySpan<T> span, ReadOnlySpan<T> values,
+            IEqualityComparer<T>? comparer, bool reverse, bool except)
+        {
+            for (int n = 0; n < span.Length; n++)
+            {
+                int i = reverse ? span.Length - 1 - n : n;
+                if (values.Contains(span[i], comparer) != except)
+                    return i;
+            }
+
+            return -1;
+        }
+
+        private static int FindSoaValue<T>(ReadOnlySpan<T> span, SearchValues<T> values, bool reverse, bool except)
+            where T : IEquatable<T>?
+        {
+            for (int n = 0; n < span.Length; n++)
+            {
+                int i = reverse ? span.Length - 1 - n : n;
+                if (values.Contains(span[i]) != except)
+                    return i;
+            }
+
+            return -1;
+        }
+
+        private static int FindSoaValueInRange<T>(ReadOnlySpan<T> span, T low, T high, bool reverse, bool except)
+            where T : IComparable<T>
+        {
+            for (int n = 0; n < span.Length; n++)
+            {
+                int i = reverse ? span.Length - 1 - n : n;
+                T row = span[i];
+                if ((low.CompareTo(row) <= 0 && high.CompareTo(row) >= 0) != except)
+                    return i;
+            }
+
+            return -1;
+        }
+
         /// <summary>Throws an <see cref="ArgumentNullException"/> for <paramref name="lowInclusive"/> or <paramref name="highInclusive"/> being null.</summary>
         [DoesNotReturn]
         private static void ThrowNullLowHighInclusive<T>(T? lowInclusive, T? highInclusive)
@@ -2197,6 +2336,14 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOf<T>(this ReadOnlySpan<T> span, T value) where T : IEquatable<T>?
         {
+            if (span.IsSoa)
+            {
+                for (int i = 0; i < span.Length; i++)
+                    if (EqualityComparer<T>.Default.Equals(span[i], value))
+                        return i;
+                return -1;
+            }
+
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
@@ -2236,6 +2383,11 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOf<T>(this ReadOnlySpan<T> span, T value, IEqualityComparer<T>? comparer = null)
         {
+#if CORECLR
+            if (span._soaArray is T[] rows)
+                return IndexOfSoa(rows, span._soaStart, span.Length, value, comparer);
+#endif
+
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
                 if (RuntimeHelpers.IsBitwiseEquatable<T>())
@@ -2298,6 +2450,30 @@ namespace System
             }
         }
 
+#if CORECLR
+        private static int IndexOfSoa<T>(T[] rows, int start, int length, T value, IEqualityComparer<T>? comparer)
+        {
+            int end = start + length;
+            if (comparer is null || comparer == EqualityComparer<T>.Default)
+            {
+                for (int i = start; i < end; i++)
+                {
+                    if (EqualityComparer<T>.Default.Equals(rows[i], value))
+                        return i - start;
+                }
+            }
+            else
+            {
+                for (int i = start; i < end; i++)
+                {
+                    if (comparer.Equals(rows[i], value))
+                        return i - start;
+                }
+            }
+            return -1;
+        }
+#endif
+
         /// <summary>
         /// Searches for the specified sequence and returns the index of its first occurrence. If not found, returns -1. Values are compared using IEquatable{T}.Equals(T).
         /// </summary>
@@ -2306,6 +2482,15 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOf<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> value) where T : IEquatable<T>?
         {
+            if (span.IsSoa || value.IsSoa)
+            {
+                int last = span.Length - value.Length;
+                for (int i = 0; i <= last; i++)
+                    if (span.Slice(i, value.Length).SequenceEqual(value))
+                        return i;
+                return -1;
+            }
+
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
@@ -2335,6 +2520,15 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOf<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> value, IEqualityComparer<T>? comparer = null)
         {
+            if (span.IsSoa || value.IsSoa)
+            {
+                int last = span.Length - value.Length;
+                for (int i = 0; i <= last; i++)
+                    if (span.Slice(i, value.Length).SequenceEqual(value, comparer))
+                        return i;
+                return -1;
+            }
+
             if (RuntimeHelpers.IsBitwiseEquatable<T>() && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
                 if (sizeof(T) == sizeof(byte))
@@ -2392,6 +2586,14 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOf<T>(this ReadOnlySpan<T> span, T value) where T : IEquatable<T>?
         {
+            if (span.IsSoa)
+            {
+                for (int i = span.Length - 1; i >= 0; i--)
+                    if (EqualityComparer<T>.Default.Equals(span[i], value))
+                        return i;
+                return -1;
+            }
+
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
@@ -2436,6 +2638,14 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOf<T>(this ReadOnlySpan<T> span, T value, IEqualityComparer<T>? comparer = null)
         {
+            if (span.IsSoa)
+            {
+                for (int i = span.Length - 1; i >= 0; i--)
+                    if ((comparer ?? EqualityComparer<T>.Default).Equals(span[i], value))
+                        return i;
+                return -1;
+            }
+
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
                 if (RuntimeHelpers.IsBitwiseEquatable<T>())
@@ -2512,6 +2722,15 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOf<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> value) where T : IEquatable<T>?
         {
+            if (span.IsSoa || value.IsSoa)
+            {
+                int last = span.Length - value.Length;
+                for (int i = last; i >= 0; i--)
+                    if (span.Slice(i, value.Length).SequenceEqual(value))
+                        return i;
+                return -1;
+            }
+
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
@@ -2544,6 +2763,15 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOf<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> value, IEqualityComparer<T>? comparer = null)
         {
+            if (span.IsSoa || value.IsSoa)
+            {
+                int last = span.Length - value.Length;
+                for (int i = last; i >= 0; i--)
+                    if (span.Slice(i, value.Length).SequenceEqual(value, comparer))
+                        return i;
+                return -1;
+            }
+
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
@@ -2655,6 +2883,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOfAny<T>(this ReadOnlySpan<T> span, T value0, T value1) where T : IEquatable<T>?
         {
+            if (span.IsSoa)
+                return FindSoaValue(span, value0, value1, value1, 2, null, reverse: false, except: false);
+
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
@@ -2688,6 +2919,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOfAny<T>(this ReadOnlySpan<T> span, T value0, T value1, IEqualityComparer<T>? comparer = null)
         {
+            if (span.IsSoa)
+                return FindSoaValue(span, value0, value1, value1, 2, comparer, reverse: false, except: false);
+
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
                 if (RuntimeHelpers.IsBitwiseEquatable<T>())
@@ -2755,6 +2989,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOfAny<T>(this ReadOnlySpan<T> span, T value0, T value1, T value2) where T : IEquatable<T>?
         {
+            if (span.IsSoa)
+                return FindSoaValue(span, value0, value1, value2, 3, null, reverse: false, except: false);
+
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
@@ -2791,6 +3028,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOfAny<T>(this ReadOnlySpan<T> span, T value0, T value1, T value2, IEqualityComparer<T>? comparer = null)
         {
+            if (span.IsSoa)
+                return FindSoaValue(span, value0, value1, value2, 3, comparer, reverse: false, except: false);
+
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
                 if (RuntimeHelpers.IsBitwiseEquatable<T>())
@@ -2860,6 +3100,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOfAny<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> values) where T : IEquatable<T>?
         {
+            if (span.IsSoa || values.IsSoa)
+                return FindSoaValue(span, values, null, reverse: false, except: false);
+
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
@@ -2960,6 +3203,9 @@ namespace System
         /// <param name="comparer">The <see cref="IEqualityComparer{T}"/> implementation to use when comparing elements, or <see langword="null"/> to use the default <see cref="IEqualityComparer{T}"/> for the type of an element.</param>
         public static int IndexOfAny<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> values, IEqualityComparer<T>? comparer = null)
         {
+            if (span.IsSoa || values.IsSoa)
+                return FindSoaValue(span, values, comparer, reverse: false, except: false);
+
             switch (values.Length)
             {
                 case 0:
@@ -3002,6 +3248,9 @@ namespace System
             {
                 ThrowHelper.ThrowArgumentNullException(ExceptionArgument.values);
             }
+
+            if (span.IsSoa)
+                return FindSoaValue(span, values, reverse: false, except: false);
 
             return values.IndexOfAny(span);
         }
@@ -3075,6 +3324,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOfAny<T>(this ReadOnlySpan<T> span, T value0, T value1) where T : IEquatable<T>?
         {
+            if (span.IsSoa)
+                return FindSoaValue(span, value0, value1, value1, 2, null, reverse: true, except: false);
+
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
@@ -3108,6 +3360,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOfAny<T>(this ReadOnlySpan<T> span, T value0, T value1, IEqualityComparer<T>? comparer = null)
         {
+            if (span.IsSoa)
+                return FindSoaValue(span, value0, value1, value1, 2, comparer, reverse: true, except: false);
+
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
                 if (RuntimeHelpers.IsBitwiseEquatable<T>())
@@ -3176,6 +3431,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOfAny<T>(this ReadOnlySpan<T> span, T value0, T value1, T value2) where T : IEquatable<T>?
         {
+            if (span.IsSoa)
+                return FindSoaValue(span, value0, value1, value2, 3, null, reverse: true, except: false);
+
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
@@ -3212,6 +3470,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOfAny<T>(this ReadOnlySpan<T> span, T value0, T value1, T value2, IEqualityComparer<T>? comparer = null)
         {
+            if (span.IsSoa)
+                return FindSoaValue(span, value0, value1, value2, 3, comparer, reverse: true, except: false);
+
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
                 if (RuntimeHelpers.IsBitwiseEquatable<T>())
@@ -3282,6 +3543,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOfAny<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> values) where T : IEquatable<T>?
         {
+            if (span.IsSoa || values.IsSoa)
+                return FindSoaValue(span, values, null, reverse: true, except: false);
+
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
@@ -3382,6 +3646,9 @@ namespace System
         /// <param name="comparer">The <see cref="IEqualityComparer{T}"/> implementation to use when comparing elements, or <see langword="null"/> to use the default <see cref="IEqualityComparer{T}"/> for the type of an element.</param>
         public static int LastIndexOfAny<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> values, IEqualityComparer<T>? comparer = null)
         {
+            if (span.IsSoa || values.IsSoa)
+                return FindSoaValue(span, values, comparer, reverse: true, except: false);
+
             switch (values.Length)
             {
                 case 0:
@@ -3424,6 +3691,9 @@ namespace System
                 ThrowHelper.ThrowArgumentNullException(ExceptionArgument.values);
             }
 
+            if (span.IsSoa)
+                return FindSoaValue(span, values, reverse: true, except: false);
+
             return values.LastIndexOfAny(span);
         }
 
@@ -3434,6 +3704,16 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe bool SequenceEqual<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> other) where T : IEquatable<T>?
         {
+            if (span.IsSoa || other.IsSoa)
+            {
+                if (span.Length != other.Length)
+                    return false;
+                for (int i = 0; i < span.Length; i++)
+                    if (!EqualityComparer<T>.Default.Equals(span[i], other[i]))
+                        return false;
+                return true;
+            }
+
             int length = span.Length;
             int otherLength = other.Length;
 
@@ -3469,6 +3749,16 @@ namespace System
         /// <returns>true if the two sequences are equal; otherwise, false.</returns>
         public static unsafe bool SequenceEqual<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> other, IEqualityComparer<T>? comparer = null)
         {
+            if (span.IsSoa || other.IsSoa)
+            {
+                if (span.Length != other.Length)
+                    return false;
+                for (int i = 0; i < span.Length; i++)
+                    if (!(comparer ?? EqualityComparer<T>.Default).Equals(span[i], other[i]))
+                        return false;
+                return true;
+            }
+
             // If the spans differ in length, they're not equal.
             if (span.Length != other.Length)
             {
@@ -3520,6 +3810,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static int SequenceCompareTo<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> other) where T : IComparable<T>?
         {
+            if (span.IsSoa || other.IsSoa)
+                return SequenceCompareTo(span, other, Comparer<T>.Default);
+
             // Can't use IsBitwiseEquatable<T>() below because that only tells us about
             // equality checks, not about CompareTo checks.
 
@@ -3576,6 +3869,9 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe bool StartsWith<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> value) where T : IEquatable<T>?
         {
+            if (span.IsSoa || value.IsSoa)
+                return span.Length >= value.Length && span.Slice(0, value.Length).SequenceEqual(value);
+
             int valueLength = value.Length;
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
             {
@@ -3618,6 +3914,9 @@ namespace System
         [Intrinsic] // Unrolled and vectorized for half-constant input
         public static unsafe bool EndsWith<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> value) where T : IEquatable<T>?
         {
+            if (span.IsSoa || value.IsSoa)
+                return span.Length >= value.Length && span.Slice(span.Length - value.Length, value.Length).SequenceEqual(value);
+
             int spanLength = span.Length;
             int valueLength = value.Length;
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
@@ -3702,10 +4001,20 @@ namespace System
         /// </summary>
         public static void Reverse<T>(this Span<T> span)
         {
-            if (span.Length > 1)
+            if (span.Length <= 1)
             {
-                SpanHelpers.Reverse(ref MemoryMarshal.GetReference(span), (nuint)span.Length);
+                return;
             }
+
+#if CORECLR
+            if (span._soaArray is T[] array)
+            {
+                Array.ReverseSoaPrototype(array, span._soaStart, span.Length);
+                return;
+            }
+#endif
+
+            SpanHelpers.Reverse(ref MemoryMarshal.GetReference(span), (nuint)span.Length);
         }
 
         /// <summary>
@@ -4109,6 +4418,10 @@ namespace System
         /// </summary>
         public static unsafe bool Overlaps<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> other)
         {
+#if CORECLR
+            if (span.IsSoa || other.IsSoa)
+                return Overlaps(span, other, out _);
+#endif
             if (span.IsEmpty || other.IsEmpty)
             {
                 return false;
@@ -4127,6 +4440,21 @@ namespace System
         /// </summary>
         public static unsafe bool Overlaps<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> other, out int elementOffset)
         {
+#if CORECLR
+            if (span.IsSoa || other.IsSoa)
+            {
+                int offset = other._soaStart - span._soaStart;
+                if (!span.IsEmpty && !other.IsEmpty && span.IsSoa && other.IsSoa &&
+                    Unsafe.AreSame(ref span._reference, ref other._reference) && offset < span.Length && offset > -other.Length)
+                {
+                    elementOffset = offset;
+                    return true;
+                }
+
+                elementOffset = 0;
+                return false;
+            }
+#endif
             if (span.IsEmpty || other.IsEmpty)
             {
                 elementOffset = 0;
@@ -4333,6 +4661,12 @@ namespace System
         {
             if (span.Length > 1)
             {
+#if CORECLR
+                if (typeof(TComparer).IsValueType)
+                    UnifiedArraySort<T>.SortWithValueComparer(span, comparer);
+                else
+                    ArraySortHelper<T>.SortWithComparer(span, comparer);
+#else
                 if (typeof(TComparer).IsValueType)
                 {
                     #pragma warning disable CS8631
@@ -4343,6 +4677,7 @@ namespace System
                 {
                     ArraySortHelper<T>.Default.Sort(span, comparer);
                 }
+#endif
             }
         }
 
@@ -4360,7 +4695,11 @@ namespace System
 
             if (span.Length > 1)
             {
+#if CORECLR
+                ArraySortHelper<T>.SortStrided(span, comparison);
+#else
                 ArraySortHelper<T>.Sort(span, comparison);
+#endif
             }
         }
 
@@ -4409,6 +4748,12 @@ namespace System
 
             if (keys.Length > 1)
             {
+#if CORECLR
+                if (typeof(TComparer).IsValueType)
+                    UnifiedArraySort<TKey>.SortPairsWithValueComparer(keys, items, comparer);
+                else
+                    UnifiedArraySort<TKey>.SortPairs(keys, items, ((IComparer<TKey>?)comparer ?? Comparer<TKey>.Default).Compare);
+#else
                 if (typeof(TComparer).IsValueType)
                 {
                     #pragma warning disable CS8631
@@ -4419,6 +4764,7 @@ namespace System
                 {
                     ArraySortHelper<TKey, TValue>.Default.Sort(keys, items, comparer);
                 }
+#endif
             }
         }
 
@@ -4444,7 +4790,11 @@ namespace System
 
             if (keys.Length > 1)
             {
+#if CORECLR
+                UnifiedArraySort<TKey>.SortPairs(keys, items, comparison);
+#else
                 ArraySortHelper<TKey, TValue>.Default.Sort(keys, items, new ComparisonComparer<TKey>(comparison));
+#endif
             }
         }
 
@@ -4458,6 +4808,14 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe void Replace<T>(this Span<T> span, T oldValue, T newValue) where T : IEquatable<T>?
         {
+            if (span.IsSoa)
+            {
+                for (int i = 0; i < span.Length; i++)
+                    if (EqualityComparer<T>.Default.Equals(span[i], oldValue))
+                        span[i] = newValue;
+                return;
+            }
+
             uint length = (uint)span.Length;
 
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
@@ -4524,6 +4882,14 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe void Replace<T>(this Span<T> span, T oldValue, T newValue, IEqualityComparer<T>? comparer = null)
         {
+            if (span.IsSoa)
+            {
+                for (int i = 0; i < span.Length; i++)
+                    if ((comparer ?? EqualityComparer<T>.Default).Equals(span[i], oldValue))
+                        span[i] = newValue;
+                return;
+            }
+
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
                 if (RuntimeHelpers.IsBitwiseEquatable<T>())
@@ -4628,6 +4994,20 @@ namespace System
                 ThrowHelper.ThrowArgumentException_DestinationTooShort();
             }
 
+            if (source.IsSoa || destination.IsSoa)
+            {
+                if (source.Overlaps(destination, out int offset) && offset != 0)
+                    ThrowHelper.ThrowArgumentException(ExceptionResource.InvalidOperation_SpanOverlappedOperation);
+
+                IEqualityComparer<T> equality = EqualityComparer<T>.Default;
+                for (int i = 0; i < source.Length; i++)
+                {
+                    T row = source[i];
+                    destination[i] = equality.Equals(row, oldValue) ? newValue : row;
+                }
+                return;
+            }
+
             ref T src = ref MemoryMarshal.GetReference(source);
             ref T dst = ref MemoryMarshal.GetReference(destination);
 
@@ -4710,6 +5090,20 @@ namespace System
             if (length > (uint)destination.Length)
             {
                 ThrowHelper.ThrowArgumentException_DestinationTooShort();
+            }
+
+            if (source.IsSoa || destination.IsSoa)
+            {
+                if (source.Overlaps(destination, out int offset) && offset != 0)
+                    ThrowHelper.ThrowArgumentException(ExceptionResource.InvalidOperation_SpanOverlappedOperation);
+
+                IEqualityComparer<T> equality = (comparer ?? EqualityComparer<T>.Default);
+                for (int i = 0; i < source.Length; i++)
+                {
+                    T row = source[i];
+                    destination[i] = equality.Equals(row, oldValue) ? newValue : row;
+                }
+                return;
             }
 
             ref T src = ref MemoryMarshal.GetReference(source);
@@ -4922,7 +5316,7 @@ namespace System
         /// <returns>The length of the common prefix shared by the two spans.  If there's no shared prefix, 0 is returned.</returns>
         public static unsafe int CommonPrefixLength<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> other)
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsBitwiseEquatable<T>() && !span.IsSoa && !other.IsSoa)
             {
                 nuint length = Math.Min((nuint)(uint)span.Length, (nuint)(uint)other.Length);
                 nuint size = (uint)sizeof(T);
@@ -5413,6 +5807,15 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int Count<T>(this ReadOnlySpan<T> span, T value) where T : IEquatable<T>?
         {
+            if (span.IsSoa)
+            {
+                int count = 0;
+                for (int i = 0; i < span.Length; i++)
+                    if (EqualityComparer<T>.Default.Equals(span[i], value))
+                        count++;
+                return count;
+            }
+
             if (RuntimeHelpers.IsBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
@@ -5460,6 +5863,15 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int Count<T>(this ReadOnlySpan<T> span, T value, IEqualityComparer<T>? comparer = null)
         {
+            if (span.IsSoa)
+            {
+                int count = 0;
+                for (int i = 0; i < span.Length; i++)
+                    if ((comparer ?? EqualityComparer<T>.Default).Equals(span[i], value))
+                        count++;
+                return count;
+            }
+
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
                 if (RuntimeHelpers.IsBitwiseEquatable<T>())

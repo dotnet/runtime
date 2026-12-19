@@ -3084,8 +3084,11 @@ public:
 
         StubAsyncResume = 18,
 
-        // unused           = 19, // was StubCLRToCOMEvent
-        StubLast = 20
+        StubSoaRowRef = 19,
+        StubSoaMulticast = 20,
+        StubSoaRowRefList = 21,
+        StubSoaOpenDelegate = 22,
+        StubLast = 23
     };
 
     enum Flag : DWORD

@@ -26,6 +26,17 @@ namespace System.Linq
             {
                 if (first.TryGetSpan(out ReadOnlySpan<TSource> firstSpan) && second.TryGetSpan(out ReadOnlySpan<TSource> secondSpan))
                 {
+                    if (!typeof(TSource).IsPrimitive &&
+                        SoaSpanAccess<TSource>.GetRows(ref firstSpan, out int firstStart) is TSource[] firstRows &&
+                        SoaSpanAccess<TSource>.GetRows(ref secondSpan, out int secondStart) is TSource[] secondRows)
+                    {
+                        if (firstSpan.Length != secondSpan.Length)
+                            return false;
+                        return SoaSpanAccess<TSource>.SequenceEqualPrepared(ref firstSpan, firstRows, firstStart,
+                            secondRows, secondStart, firstSpan.Length, comparer) ??
+                            SequenceEqualSoa(firstRows, firstStart, secondRows, secondStart, firstSpan.Length, comparer);
+                    }
+
                     return firstSpan.SequenceEqual(secondSpan, comparer);
                 }
 
@@ -64,6 +75,29 @@ namespace System.Linq
             }
 
             return !e2.MoveNext();
+        }
+
+        private static bool SequenceEqualSoa<TSource>(TSource[] first, int firstStart, TSource[] second, int secondStart,
+                                                       int length, IEqualityComparer<TSource>? comparer)
+        {
+            if (comparer is null || comparer == EqualityComparer<TSource>.Default)
+            {
+                for (int i = 0; i < length; i++)
+                {
+                    if (!EqualityComparer<TSource>.Default.Equals(first[firstStart + i], second[secondStart + i]))
+                        return false;
+                }
+            }
+            else
+            {
+                for (int i = 0; i < length; i++)
+                {
+                    if (!comparer.Equals(first[firstStart + i], second[secondStart + i]))
+                        return false;
+                }
+            }
+
+            return true;
         }
     }
 }

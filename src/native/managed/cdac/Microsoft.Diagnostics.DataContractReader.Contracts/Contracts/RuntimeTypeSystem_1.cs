@@ -1038,6 +1038,9 @@ internal partial struct RuntimeTypeSystem_1 : IRuntimeTypeSystem
         {
             long absNumSeries = -numSeries;
             ulong startOffset = _target.ReadPointer(mtAddress - 2 * pointerSize).Value;
+            // A split array tags the aligned offset and stores its ordinary row stride above it.
+            if ((startOffset & 1) != 0)
+                startOffset &= 0xfffe;
 
             var seriesItems = new (uint Nptrs, uint Skip)[absNumSeries];
             for (long i = 0; i < absNumSeries; i++)

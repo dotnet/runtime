@@ -704,6 +704,10 @@ public:
 
     unsigned char lvAllDefsAreNoGc       : 1; // For pinned locals: true if all defs of this local are no-gc
     unsigned char lvStackAllocatedObject : 1; // Local is a stack allocated object (class, box, array, ...)
+#if FEATURE_IMPLICIT_BYREFS
+    unsigned char lvSoaRowLoad : 1;     // Temporary assembled from the segments of a SoA array row.
+    unsigned char lvSoaUniqueArg : 1;   // Its only read is a whole-value argument passed by implicit reference.
+#endif
 
     bool IsImplicitByRef()
     {
@@ -5856,7 +5860,83 @@ private:
     BasicBlock* impPushCatchArgOnStack(BasicBlock* hndBlk, CORINFO_CLASS_HANDLE clsHnd, bool isSingleBlockFilter);
 
     bool impBlockIsInALoop(BasicBlock* block);
-    void impImportBlockCode(BasicBlock* block);
+    struct SoaRefLocal
+    {
+        CORINFO_CLASS_HANDLE elementClass = nullptr;
+        unsigned flags = 0;
+        unsigned array = BAD_VAR_NUM;
+        unsigned index = BAD_VAR_NUM;
+        unsigned raw = BAD_VAR_NUM;
+        bool hasOtherStore = false;
+        bool hasOrdinaryStore = false;
+        bool hasCapture = false;
+        unsigned storeCount = 0;
+        bool addressTaken = false;
+        BasicBlock* ordinaryReadBlock = nullptr;
+        IL_OFFSET firstOrdinaryRead = BAD_IL_OFFSET;
+        bool readInOtherBlock = false;
+
+        bool IsLogical() const { return array != BAD_VAR_NUM; }
+        bool IsMixed() const { return raw != BAD_VAR_NUM; }
+    };
+
+    SoaRefLocal* impFindSoaRefLocals(bool* hasSoaLdelema);
+    bool impGetSoaRefBridge(const BYTE* call, const BYTE* end, CORINFO_CLASS_HANDLE* element,
+                            CORINFO_CALL_INFO* bridge, bool mixedResult = false, bool mixedArgs = false);
+    bool impGetMixedSoaOrdinaryCall(const BYTE* call, const CORINFO_CALL_INFO& bridge, CORINFO_CALL_INFO* ordinary);
+    void impRequireLogicalSoaRef(unsigned array);
+    GenTreeCall* impBuildSoaRefBridgeCall(const CORINFO_CALL_INFO& bridge, unsigned array, unsigned index,
+                                          GenTree* receiver, GenTree* value, bool isCallvirt,
+                                          const SoaRefOperand* second = nullptr, unsigned raw = BAD_VAR_NUM,
+                                          bool deferDispatch = false, GenTree** logicalPreparation = nullptr);
+    GenTreeCall* impBuildSoaOrdinaryCall(const CORINFO_CALL_INFO& ordinary, GenTree* receiver, unsigned raw,
+                                        GenTree* value, var_types retType);
+    SoaRefOperand impFinishSoaRefCall(const CORINFO_CALL_INFO& bridge, GenTreeCall* call, CORINFO_CLASS_HANDLE element,
+                                     unsigned sourceArray, unsigned sourceRaw, const CORINFO_CALL_INFO* ordinary,
+                                     GenTree* ordinaryReceiver, GenTree* ordinaryValue,
+                                     GenTreeCall* ordinaryEntry = nullptr, GenTree* logicalPreparation = nullptr);
+    bool impConsumeSoaRefCall(const BYTE* call, const BYTE* end);
+    bool impImportSoaSpan(CORINFO_CLASS_HANDLE spanClass, CORINFO_SIG_INFO& signature);
+    bool impConsumeSoaRefIdentity(const BYTE* call, const BYTE* end);
+    void impAccessSoaRefField(const CORINFO_FIELD_INFO& field, GenTree* object, const StackEntry* value);
+    bool impConsumeSharedSoaRefCall(const BYTE* call, const BYTE* end);
+    struct SoaArgumentSlot
+    {
+        unsigned physical;
+        CORINFO_CLASS_HANDLE element;
+        CORINFO_CLASS_HANDLE structClass;
+        var_types ordinaryType;
+    };
+    unsigned impDecodeSoaArguments(CORINFO_SIG_INFO* sig, SoaArgumentSlot* slots);
+    void impPushSoaCallArguments(GenTreeCall* call, const SoaArgumentSlot* slots, unsigned count);
+    bool impDecodeSoaSourceArguments(CORINFO_SIG_INFO* sig, SoaArgumentSlot* slots, unsigned stackSkip,
+                                     bool allowNoRow = false);
+    CORINFO_CLASS_HANDLE impSoaResultElement(const CORINFO_SIG_INFO& sig);
+    void impEmitResolvedSoaList(const CORINFO_SIG_INFO& sig, const SoaArgumentSlot* slots, GenTree* method, unsigned lookupKind);
+    bool impConsumeSoaCalli(mdToken token);
+    bool impConsumeSharedSoaArgumentList(const CORINFO_CALL_INFO& ordinary, CORINFO_RESOLVED_TOKEN* token);
+    bool impConsumeSoaArgumentList(const BYTE* call, const BYTE* end, bool arrayGetter = false,
+                                   CORINFO_RESOLVED_TOKEN* constraint = nullptr);
+    OPCODE impMatchSoaRefAccessor(const BYTE* call, const BYTE* end, CORINFO_CLASS_HANDLE elementClass,
+                                  bool setter, CORINFO_FIELD_INFO* field);
+    unsigned impTrySoaSpanFieldLoad(const CORINFO_RESOLVED_TOKEN& getter, const CORINFO_SIG_INFO& sig,
+                                    const BYTE* next, const BYTE* end);
+    void impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool hasSoaLdelema);
+    unsigned impGetSoaSegments(CORINFO_CLASS_HANDLE elementClass,
+                               unsigned flags,
+                               unsigned* segmentWidths,
+                               unsigned& rowSize,
+                               uint32_t& wideFields);
+    void impTransferSoaSegment(unsigned row, unsigned segment, unsigned prefix, unsigned width,
+                               uint32_t wideFields, bool store);
+    GenTree* impSoaStridedIntrinsic(NamedIntrinsic intrinsic, CORINFO_SIG_INFO* sig);
+    GenTree* impSoaArrayAccess(CORINFO_CLASS_HANDLE elementClass, unsigned flags, bool store);
+    GenTree* impSoaArrayAccess(CORINFO_CLASS_HANDLE elementClass, unsigned flags,
+                              GenTree* array, GenTree* index, GenTree* value, unsigned raw = BAD_VAR_NUM);
+    GenTree* impSoaFieldAddress(unsigned flags, unsigned fieldOffset, unsigned fieldSize);
+    GenTree* impSoaFieldAddress(unsigned flags, unsigned fieldOffset, unsigned fieldSize,
+                               GenTree* array, GenTree* index, unsigned raw = BAD_VAR_NUM);
+    GenTree* impSelectSoaRefAddress(unsigned array, GenTree* logical, unsigned raw, unsigned offset, bool checkNull);
 
     void impReimportMarkBlock(BasicBlock* block);
 
@@ -5871,7 +5951,8 @@ private:
 
     var_types impGetByRefResultType(genTreeOps oper, bool fUnsigned, GenTree** pOp1, GenTree** pOp2);
 
-    void impImportBlock(BasicBlock* block);
+    using SoaSpillMap = JitHashTable<unsigned, JitSmallPrimitiveKeyFuncs<unsigned>, SoaRefOperand*>;
+    void impImportBlock(BasicBlock* block, SoaRefLocal* soaRefs, SoaSpillMap& soaSpills, bool hasSoaLdelema);
 
     // Assumes that "block" is a basic block that completes with a non-empty stack. We will assign the values
     // on the stack to local variables (the "spill temp" variables). The successor blocks will assume that
@@ -8272,6 +8353,8 @@ public:
 #define OMF_HAS_STACK_ARRAY                    0x00100000 // Method contains stack allocated arrays
 #define OMF_HAS_BOUNDS_CHECKS                  0x00200000 // Method contains bounds checks
 #define OMF_HAS_EARLY_QMARKS                   0x00400000 // Method contains early expandable QMARKs
+#define OMF_HAS_SOA_REF_DISPATCH               0x01000000 // Method contains a mixed SoA ref call
+#define OMF_HAS_SOA_STACK_REF                  0x00800000 // Importer has seen a logical SoA stack reference
 
     // clang-format on
 
@@ -10405,6 +10488,11 @@ private:
                    (strcmp(className, "Span`1") == 0 || strcmp(className, "ReadOnlySpan`1") == 0);
         }
         return false;
+    }
+
+    unsigned getSpanFieldOffset(CORINFO_CLASS_HANDLE spanClass, unsigned fieldIndex)
+    {
+        return info.compCompHnd->getFieldOffset(info.compCompHnd->getFieldInClass(spanClass, fieldIndex));
     }
 
 #ifdef FEATURE_SIMD

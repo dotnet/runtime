@@ -14,5 +14,6 @@ LC_OPT(LcJaggedArray)
 LC_OPT(LcTypeTest)
 LC_OPT(LcMethodAddrTest)
 LC_OPT(LcSpan)
+LC_OPT(LcSoaRefDispatch)
 
 #undef LC_OPT

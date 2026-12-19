@@ -46,6 +46,15 @@ class CalledMethod;
 #include "genericdict.h"
 
 void FlushVirtualFunctionPointerCaches();
+MethodDesc* GetSoaRefStubSource(MethodDesc* method);
+MethodDesc* GetSoaRefVersionedTarget(MethodDesc* bridge);
+MethodDesc* GetSoaRefVirtualTarget(MethodDesc* target, MethodDesc* declaration, MethodDesc* bridge);
+MethodDesc* GetSoaRefSharedListTarget(MethodDesc* target);
+bool IsSoaRefArgumentList(MethodDesc* method);
+MethodDesc* GetOrCreateSoaDelegateDispatcher(MethodDesc* declaration, bool openDelegate);
+MethodDesc* GetOrCreateSoaRefBridge(MethodDesc* original, bool dispatchDeclaration = false, bool mixedResult = false,
+                                 bool mixedArgs = false, bool delegateReceiver = false, bool boundStatic = false,
+                                 bool forceList = false);
 
 inline FieldDesc* GetField(CORINFO_FIELD_HANDLE fieldHandle)
 {

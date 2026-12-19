@@ -689,6 +689,9 @@ enum CorInfoCallConv
     CORINFO_CALLCONV_EXPLICITTHIS=0x40,
     CORINFO_CALLCONV_PARAMTYPE  = 0x80,     // Passed last. Same as CORINFO_GENERICS_CTXT_FROM_PARAMTYPEARG
     CORINFO_CALLCONV_ASYNCCALL  = 0x100,    // Is this a call with async calling convention?
+    CORINFO_CALLCONV_SOA_VALUE_FIRST = 0x200, // Source IL has the ordinary argument before the row ref.
+    CORINFO_CALLCONV_SOA_ARG_LIST = 0x400,   // Physical arguments preserve source order and expand every row ref.
+    CORINFO_CALLCONV_SOA_DELEGATE_RECEIVER = 0x800, // Physical static stub has an unused delegate receiver.
 
 };
 
@@ -771,17 +774,18 @@ enum CorInfoFlag
     CORINFO_FLG_SHAREDINST            = 0x00020000, // the code for this method is shared between different generic instantiations (also set on classes/types)
     CORINFO_FLG_DELEGATE_INVOKE       = 0x00040000, // "Delegate
     CORINFO_FLG_PINVOKE               = 0x00080000, // Is a P/Invoke call
-//  CORINFO_FLG_UNUSED                = 0x00100000,
+    CORINFO_FLG_SOA_ROW_REF_VERSIONED = 0x00100000, // Resolve a SoA bridge against the active profiler IL version.
     CORINFO_FLG_NOGCCHECK             = 0x00200000, // This method is FCALL that has no GC check.  Don't put alone in loops
     CORINFO_FLG_INTRINSIC             = 0x00400000, // This method MAY have an intrinsic ID
     CORINFO_FLG_CONSTRUCTOR           = 0x00800000, // This method is an instance or type initializer
     CORINFO_FLG_AGGRESSIVE_OPT        = 0x01000000, // The method may contain hot code and should be aggressively optimized if possible
     CORINFO_FLG_DISABLE_TIER0_FOR_LOOPS = 0x02000000, // Indicates that tier 0 JIT should not be used for a method that contains a loop
-//  CORINFO_FLG_UNUSED                = 0x04000000,
-//  CORINFO_FLG_UNUSED                = 0x08000000,
+    CORINFO_FLG_SOA_ROW_REF_ENTRY      = 0x04000000, // prototype method eligible for a specialized row-ref entry
+    CORINFO_FLG_SOA_ROW_REF_BRIDGE     = 0x08000000, // prototype companion entry compiled from the original IL
     CORINFO_FLG_DONT_INLINE           = 0x10000000, // The method should not be inlined
     CORINFO_FLG_DONT_INLINE_CALLER    = 0x20000000, // The method should not be inlined, nor should its callers. It cannot be tail called.
-//  CORINFO_FLG_UNUSED                = 0x40000000,
+    CORINFO_FLG_SOA_ROW_REF_RECEIVER   = 0x40000000, // specialized SoA bridge has an explicit object receiver
+    CORINFO_FLG_SOA_ROW_REF_DELEGATE   = 0x80000000u,// specialized static bridge requires delegate target resolution
 
     // These are internal flags that can only be on Classes
     CORINFO_FLG_VALUECLASS            = 0x00010000, // is the class a value class
@@ -795,7 +799,9 @@ enum CorInfoFlag
     CORINFO_FLG_DELEGATE              = 0x02000000, // is this a subclass of delegate or multicast delegate ?
     CORINFO_FLG_INDEXABLE_FIELDS      = 0x04000000, // struct fields may be accessed via indexing (used for inline arrays)
     CORINFO_FLG_BYREF_LIKE            = 0x08000000, // it is byref-like value type
-//  CORINFO_FLG_UNUSED                = 0x10000000,
+    CORINFO_FLG_SOA_PROTOTYPE         = 0x10000000, // value class with a prototype SoA layout in SZ arrays
+    CORINFO_FLG_SOA_OFFSET_LOW_MASK   = 0x00000007, // low 3 bits of marked field byte offset / 4
+    CORINFO_FLG_SOA_OFFSET_HIGH_MASK  = 0x00000180, // high 2 bits of marked field byte offset / 4
     CORINFO_FLG_BEFOREFIELDINIT       = 0x20000000, // Additional flexibility for when to run .cctor (see code:#ClassConstructionFlags)
     CORINFO_FLG_GENERIC_TYPE_VARIABLE = 0x40000000, // This is really a handle for a variable type
     CORINFO_FLG_UNSAFE_VALUECLASS     = 0x80000000, // Unsafe (C++'s /GS) value type
@@ -960,6 +966,7 @@ enum CorInfoClassId
     CLASSID_ARGUMENT_HANDLE,
     CLASSID_RUNTIME_TYPE,
     CLASSID_NUMERICS_VECTORT,
+    CLASSID_BYREFERENCE,
 };
 
 enum CorInfoInline
@@ -1057,8 +1064,12 @@ enum CorInfoSigInfoFlags
 {
     CORINFO_SIGFLAG_IS_LOCAL_SIG           = 0x01,
     CORINFO_SIGFLAG_IL_STUB                = 0x02,
-    // unused                              = 0x04,
+    CORINFO_SIGFLAG_SOA_MIXED_ARGS         = 0x04,
     CORINFO_SIGFLAG_FAT_CALL               = 0x08,
+    CORINFO_SIGFLAG_SOA_REF_RESULT         = 0x10,
+    CORINFO_SIGFLAG_SOA_VALUE_ARG          = 0x20,
+    CORINFO_SIGFLAG_SOA_SECOND_REF_ARG     = 0x40,
+    CORINFO_SIGFLAG_SOA_MIXED_RESULT       = 0x80,
 };
 
 struct CORINFO_SIG_INST
@@ -1454,8 +1465,23 @@ enum CORINFO_CALLINFO_FLAGS
     CORINFO_CALLINFO_DISALLOW_STUB  = 0x0008,   // Do not use a stub for this call, even if it is a virtual call.
     CORINFO_CALLINFO_SECURITYCHECKS = 0x0010,   // Perform security checks.
     CORINFO_CALLINFO_LDFTN          = 0x0020,   // Resolving target of LDFTN
-    // UNUSED                       = 0x0040,
+    CORINFO_CALLINFO_SOA_ROW_REF     = 0x0040,   // request the opted-in method's specialized companion entry
+    CORINFO_CALLINFO_SOA_MIXED_RESULT = 0x0080,  // companion entry can return an ordinary managed byref
+    CORINFO_CALLINFO_SOA_MIXED_ARGS   = 0x0100,  // companion entry accepts both row representations
+    CORINFO_CALLINFO_SOA_ARGUMENT_LIST = 0x0200, // request the general companion signature
 };
+
+// Kept in sync with VirtualDispatchHelpers.SoaRowRefUncachedDelegate.
+constexpr unsigned CORINFO_SOA_REF_UNCACHED_DELEGATE = 1;
+constexpr unsigned CORINFO_SOA_REF_SHARED_METHOD = 2;
+constexpr unsigned CORINFO_SOA_REF_SHARED_ORDINARY_METHOD = 3;
+constexpr unsigned CORINFO_SOA_REF_UNCACHED_DELEGATE_PAIR = 4;
+constexpr unsigned CORINFO_SOA_REF_OPEN_VIRTUAL_DECLARATION = 5;
+constexpr unsigned CORINFO_SOA_REF_MANAGED_CALLI = 6;
+constexpr unsigned CORINFO_SOA_REF_OPEN_LIST_DECLARATION = 7;
+constexpr unsigned CORINFO_SOA_REF_VERSIONED_DIRECT = 8;
+constexpr unsigned CORINFO_SOA_REF_VERSIONED_SHARED = 9;
+constexpr unsigned CORINFO_SOA_REF_VERSIONED_VIRTUAL_TAG = 1;
 
 enum CorInfoIsAccessAllowedResult
 {
@@ -1659,6 +1685,7 @@ enum CORINFO_FIELD_FLAGS
     CORINFO_FLG_FIELD_FINAL                     = 0x00000004,
     CORINFO_FLG_FIELD_STATIC_IN_HEAP            = 0x00000008, // See code:#StaticFields. This static field is in the GC heap as a boxed object
     CORINFO_FLG_FIELD_INITCLASS                 = 0x00000020, // initClass has to be called before accessing the field
+    CORINFO_FLG_FIELD_SOA_REF                   = 0x00000040, // managed row reference stored in a GC-aware carrier
 };
 
 struct CORINFO_FIELD_INFO

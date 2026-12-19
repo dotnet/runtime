@@ -444,12 +444,19 @@ COR_IL_MAP* ProfilerFunctionControl::GetInstrumentedMapEntries()
 //
 
 // static
+#ifndef DACCESS_COMPILE
+Volatile<LONG> ReJitManager::s_hasRequestedReJIT;
+#endif
+
 HRESULT ReJitManager::RequestReJIT(
     ULONG               cFunctions,
     ModuleID            rgModuleIDs[],
     mdMethodDef         rgMethodDefs[],
     COR_PRF_REJIT_FLAGS flags)
 {
+    // Publish before an active method body can change. Managed code that inspects
+    // declared IL stops using such shortcuts for the rest of the process.
+    s_hasRequestedReJIT.Store(1);
     return ReJitManager::UpdateActiveILVersions(cFunctions, rgModuleIDs, rgMethodDefs, NULL, FALSE, flags);
 }
 

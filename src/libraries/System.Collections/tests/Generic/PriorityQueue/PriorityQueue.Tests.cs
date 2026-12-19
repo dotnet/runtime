@@ -4,12 +4,157 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.Intrinsics;
 using Xunit;
 
 namespace System.Collections.Tests
 {
     public partial class PriorityQueue_NonGeneric_Tests : TestBase
     {
+        [Fact]
+        public void PriorityQueue_PriorityColumn_MutationsAndChildTies()
+        {
+            const string SwitchName = "System.Collections.ExperimentalPriorityQueueColumns";
+            AppContext.TryGetSwitch(SwitchName, out bool enabled);
+            try
+            {
+                AppContext.SetSwitch(SwitchName, true);
+                VerifyPriorityColumn(static i => i);
+                VerifyPriorityColumn(static i => (long)i << 34);
+                VerifyPriorityColumnTransitions();
+                var floating = new PriorityQueue<double, int>(2048);
+                for (int i = 0; i < 64; i++)
+                    floating.Enqueue(i + 1, i);
+                double nan = BitConverter.Int64BitsToDouble(0x7FF8_0000_0000_0042);
+                floating.Enqueue(nan, 64);
+                floating.Enqueue(-0.0, 65);
+
+                Assert.True(floating.Remove(double.NaN, out double removedNaN, out int nanPriority));
+                Assert.Equal(BitConverter.DoubleToInt64Bits(nan), BitConverter.DoubleToInt64Bits(removedNaN));
+                Assert.Equal(64, nanPriority);
+                Assert.True(floating.Remove(+0.0, out double removedZero, out int zeroPriority));
+                Assert.Equal(long.MinValue, BitConverter.DoubleToInt64Bits(removedZero));
+                Assert.Equal(65, zeroPriority);
+                Assert.False(floating.Remove(-1.0, out _, out _));
+            }
+            finally
+            {
+                AppContext.SetSwitch(SwitchName, enabled);
+            }
+        }
+
+        private readonly record struct ColumnItem(int Id);
+
+        private static void VerifyPriorityColumn<TPriority>(Func<int, TPriority> createPriority)
+        {
+            var items = new[]
+            {
+                (new ColumnItem(0), createPriority(0)),
+                (new ColumnItem(1), createPriority(1)),
+                (new ColumnItem(2), createPriority(1)),
+                (new ColumnItem(3), createPriority(1)),
+                (new ColumnItem(4), createPriority(1)),
+                (new ColumnItem(5), createPriority(6)),
+            };
+            var queue = new PriorityQueue<ColumnItem, TPriority>(items);
+            Assert.Equal(new ColumnItem(0), queue.Dequeue());
+            Assert.Equal(new ColumnItem(1), queue.Peek());
+
+            queue.Clear();
+            queue.EnqueueRange(items);
+            queue.EnsureCapacity(2048);
+            Assert.True(queue.Remove(new ColumnItem(3), out ColumnItem removed, out TPriority priority));
+            Assert.Equal(new ColumnItem(3), removed);
+            Assert.Equal(createPriority(1), priority);
+            queue.TrimExcess();
+            Assert.Equal(queue.Count, queue.Capacity);
+
+            var copy = new (ColumnItem, TPriority)[queue.Count];
+            ((ICollection)queue.UnorderedItems).CopyTo(copy, 0);
+            Assert.Equal(queue.UnorderedItems.ToArray(), copy);
+            Assert.Equal(new ColumnItem(0), queue.Dequeue());
+            Assert.Equal(createPriority(1), queue.UnorderedItems.First().Priority);
+
+            var reversed = Comparer<TPriority>.Create((left, right) => Comparer<TPriority>.Default.Compare(right, left));
+            var custom = new PriorityQueue<ColumnItem, TPriority>(items, reversed);
+            Assert.Equal(new ColumnItem(5), custom.Dequeue());
+        }
+
+        private sealed record ThresholdItem(int Id);
+
+        private static void VerifyPriorityColumnTransitions()
+        {
+            const int Threshold = 2048;
+            bool splitSupported = Vector128.IsHardwareAccelerated;
+            var queue = new PriorityQueue<ThresholdItem, int>(Threshold - 1);
+            Assert.False(UsesPriorityColumn(queue));
+            for (int i = Threshold - 1; i > 0; i--)
+                queue.Enqueue(new ThresholdItem(i), i);
+
+            var orderedNodes = queue.UnorderedItems.ToArray();
+            Assert.False(UsesPriorityColumn(queue));
+            int expanded = queue.EnsureCapacity(Threshold);
+            Assert.True(expanded >= Threshold);
+            Assert.Equal(splitSupported, UsesPriorityColumn(queue));
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+            Assert.Equal(orderedNodes, queue.UnorderedItems.ToArray());
+            Assert.Same(orderedNodes[0].Element, queue.Peek());
+
+            queue.TrimExcess();
+            Assert.Equal(Threshold - 1, queue.Capacity);
+            Assert.False(UsesPriorityColumn(queue));
+            Assert.Equal(orderedNodes, queue.UnorderedItems.ToArray());
+            Assert.Same(orderedNodes[0].Element, queue.Peek());
+
+            queue.Enqueue(new ThresholdItem(0), 0);
+            Assert.Equal(splitSupported, UsesPriorityColumn(queue));
+            queue.TrimExcess();
+            Assert.Equal(Threshold, queue.Capacity);
+            Assert.Equal(splitSupported, UsesPriorityColumn(queue));
+            Assert.Equal(0, queue.Dequeue().Id);
+            queue.TrimExcess(); // A nearly full queue keeps its capacity and layout.
+            Assert.Equal(Threshold, queue.Capacity);
+            Assert.Equal(splitSupported, UsesPriorityColumn(queue));
+            for (int i = 1; i < Threshold; i++)
+                Assert.Equal(i, queue.Dequeue().Id);
+
+            Assert.Equal(Threshold, queue.Capacity);
+            Assert.Equal(splitSupported, UsesPriorityColumn(queue));
+            queue.Clear();
+            Assert.Equal(Threshold, queue.Capacity);
+            queue.TrimExcess();
+            Assert.Equal(0, queue.Capacity);
+            Assert.False(UsesPriorityColumn(queue));
+            queue.EnsureCapacity(Threshold);
+            Assert.Equal(splitSupported, UsesPriorityColumn(queue));
+
+            const int RangeCount = 1300;
+            IEnumerable<(ThresholdItem Element, int Priority)> pairs = Enumerable.Range(0, RangeCount)
+                .Reverse().Select(static i => (new ThresholdItem(i), i));
+            var range = new PriorityQueue<ThresholdItem, int>();
+            range.EnqueueRange(pairs);
+            Assert.Equal(splitSupported, UsesPriorityColumn(range));
+            for (int i = 0; i < RangeCount; i++)
+                Assert.Equal(i, range.Dequeue().Id);
+
+            var samePriority = new PriorityQueue<ThresholdItem, int>();
+            samePriority.EnqueueRange(pairs.Select(static pair => pair.Element), 1);
+            Assert.Equal(splitSupported, UsesPriorityColumn(samePriority));
+            Assert.Equal(Enumerable.Range(0, RangeCount), samePriority.UnorderedItems.Select(static pair => pair.Element.Id).Order());
+
+            Assert.False(UsesPriorityColumn(new PriorityQueue<ThresholdItem, int>(pairs.Take(16))));
+            Assert.Equal(splitSupported, UsesPriorityColumn(new PriorityQueue<ThresholdItem, int>(pairs)));
+            var custom = new PriorityQueue<ThresholdItem, int>(Threshold, Comparer<int>.Create(static (x, y) => y.CompareTo(x)));
+            Assert.False(UsesPriorityColumn(custom));
+        }
+
+        private static bool UsesPriorityColumn(PriorityQueue<ThresholdItem, int> queue)
+        {
+            object storage = typeof(PriorityQueue<ThresholdItem, int>)
+                .GetField("_nodes", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(queue)!;
+            return storage.GetType().GetProperty("Rows")!.GetValue(storage) is null;
+        }
+
         protected PriorityQueue<string, int> CreateSmallPriorityQueue(out HashSet<(string, int)> items)
         {
             items = new HashSet<(string, int)>
