@@ -150,6 +150,7 @@ namespace System.Linq.Tests
             ValidateSigned<Half>();
             ValidateSigned<float>();
             ValidateSigned<double>();
+            ValidateSigned<decimal>();
 
             void ValidateUnsigned<T>() where T : INumber<T>, IMinMaxValue<T>
             {
