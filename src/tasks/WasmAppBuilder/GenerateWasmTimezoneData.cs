@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -51,11 +52,29 @@ public sealed class GenerateWasmTimezoneData : Task
             if (zoneTabIndex < 0 || !HasTzifFile(files, zoneTabIndex))
                 throw new LogAsErrorException($"WasmCustomTimezoneDataDirectory '{directory}' must contain zone.tab and compiled TZif files.");
 
+            var dataIndexByHash = new Dictionary<string, int>(files.Length, StringComparer.Ordinal);
+            var uniqueNames = new List<string>();
+            int[] fileIndices = new int[files.Length];
+            for (int i = 0; i < files.Length; i++)
+            {
+                string hash = Utils.ComputeHashEx(files[i], Utils.HashAlgorithmType.SHA256);
+                if (!dataIndexByHash.TryGetValue(hash, out int dataIndex))
+                {
+                    dataIndex = uniqueNames.Count;
+                    dataIndexByHash.Add(hash, dataIndex);
+                    uniqueNames.Add(names[i]);
+                }
+
+                fileIndices[i] = dataIndex;
+            }
+
             using TempFileName temporaryFile = new();
             using (var writer = new StreamWriter(temporaryFile.Path, false, new UTF8Encoding(false)))
             {
                 writer.WriteLine($"#define TZ_FILES_DIR \"{directory.Replace('\\', '/')}\"");
                 writer.WriteLine($"#define TZ_FILES {string.Join(", ", names.Select(name => $"\"{name}\""))}");
+                writer.WriteLine($"#define TZ_UNIQUE_FILES {string.Join(", ", uniqueNames.Select(name => $"\"{name}\""))}");
+                writer.WriteLine($"#define TZ_FILE_INDICES {string.Join(", ", fileIndices)}");
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(OutputFile))!);

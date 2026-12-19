@@ -13,22 +13,16 @@
 #ifdef TZ_DATA_ENABLED
 #include <pal_datetime_time_zone_data-config.h>
 
+// Older workload tasks generate a config without a separate payload list.
+#ifndef TZ_UNIQUE_FILES
+#define TZ_UNIQUE_FILES TZ_FILES
+#endif
+
 #define STR_IMPL(...) #__VA_ARGS__
 #define STR(...) STR_IMPL(__VA_ARGS__)
 
-// Generate both the index and data in one macro loop, switching
-// between their respective sections:
-//
-// foreach (data_id in TZ_FILES)
-//   switch to the 'data' section
-//     data_id_i:
-//       .incbin TZ_FILES_DIR/data_id
-//   switch to the 'index' section
-//       g_dataIndex[i] = data_id_i
-//
-// Also add the end location of data to the index, so that when
-// searching, the last entry doesn't need to be special-cased.
-//
+// The data index contains one pointer per unique payload, followed by
+// the end pointer so that the last payload's length is computed the same way.
 __asm(
 #ifdef TARGET_64BIT
 #define POINTER_SIZE  "8"
@@ -53,7 +47,7 @@ __asm(
 
     "  .section .data.tzdata,\"\",@\n"
     "data:\n"
-    "  .irp data_id," STR(TZ_FILES) "\n"
+    "  .irp data_id," STR(TZ_UNIQUE_FILES) "\n"
     "  GENERATE_SINGLE_DATA \\data_id\n"
     "  .endr\n"
     "  .section .data.tzdata,\"\",@\n"
@@ -66,6 +60,10 @@ __asm(
 );
 
 static const char *g_nameIndex[] = { TZ_FILES };
+#ifdef TZ_FILE_INDICES
+static const uint32_t g_nameToDataIndex[] = { TZ_FILE_INDICES };
+c_static_assert(ARRAY_SIZE(g_nameToDataIndex) == ARRAY_SIZE(g_nameIndex));
+#endif
 extern const char *g_dataIndex[];
 #endif // TZ_DATA_ENABLED
 
@@ -82,8 +80,13 @@ const char* SystemNative_GetTimeZoneData(const char* name, int* length)
     {
         if (strcmp(name + TZ_PREFIX_LENGTH, g_nameIndex[i]) == 0)
         {
-            *length = (int)(g_dataIndex[i + 1] - g_dataIndex[i]);
-            return g_dataIndex[i];
+#ifdef TZ_FILE_INDICES
+            size_t dataIndex = g_nameToDataIndex[i];
+#else
+            size_t dataIndex = i;
+#endif
+            *length = (int)(g_dataIndex[dataIndex + 1] - g_dataIndex[dataIndex]);
+            return g_dataIndex[dataIndex];
         }
     }
 #endif // TZ_DATA_ENABLED
