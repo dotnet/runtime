@@ -154,8 +154,8 @@ MethodDesc * CoreLibBinder::LookupMethodLocal(BinderMethodID id)
     }
     else
     {
-        // NoSig is only valid for names that are not overloaded.
-        pMD = MemberLoader::FindMethodByName(pMT, d->name, MemberLoader::FM_Unique);
+        pMD = MemberLoader::FindMethodByName(pMT, d->name);
+        _ASSERTE((pMD == NULL || MemberLoader::FindMethodByName(pMT, d->name, MemberLoader::FM_Unique) != NULL) && ("NoSig is only valid for names that are not overloaded."));
     }
 
     _ASSERTE(pMD != NULL && ("EE expects method to exist"));
