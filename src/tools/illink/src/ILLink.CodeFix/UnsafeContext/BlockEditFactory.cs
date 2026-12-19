@@ -65,12 +65,14 @@ namespace ILLink.CodeFix.UnsafeContext
         }
 
         /// <summary>
-        /// Returns the block wrapping the whole body of an accessor in a single-line property, which is laid out on
-        /// multiple lines. Used when no wrapper is valid either, e.g. for the initializer of a <c>fixed</c> statement.
+        /// Returns the block wrapping a whole single-line body in which no other block or wrapper fits, laying the body out
+        /// on multiple lines: an accessor of a single-line property (e.g. around a <c>fixed</c> statement, whose
+        /// initializer takes no wrapper), or a lambda or statement body such as <c>() =&gt; { M(); }</c> or
+        /// <c>if (c) { M(); return; }</c> (an expression statement takes no wrapper either).
         /// </summary>
-        public static ImmutableArray<UnsafeContextEdit> CreateForSingleLineAccessor(StatementList list, TargetSet targets, PlanningContext context)
+        public static ImmutableArray<UnsafeContextEdit> CreateForSingleLineBody(StatementList list, TargetSet targets, PlanningContext context)
         {
-            if (list.Owner is not BlockSyntax { Parent: AccessorDeclarationSyntax } block
+            if (list.Owner is not BlockSyntax block
                 || !block.Statements.All(CanEnclose)
                 || block.ContainsDirectives)
             {
@@ -81,7 +83,10 @@ namespace ILLink.CodeFix.UnsafeContext
             foreach (StatementSyntax statement in block.Statements)
                 coverage += CountRangeLeaves(statement, targets);
 
-            return SingleLineAccessorBlockEdit.TryCreate(block, context.Formatting, coverage, coverage.IsBalanced) is { } edit ? [edit] : [];
+            UnsafeContextEdit? edit = block.Parent is AccessorDeclarationSyntax
+                ? SingleLineAccessorBlockEdit.TryCreate(block, context.Formatting, coverage, coverage.IsBalanced)
+                : SingleLineBlockEdit.TryCreateInline(block, context.Formatting, coverage, coverage.IsBalanced);
+            return edit is not null ? [edit] : [];
         }
 
         /// <summary>

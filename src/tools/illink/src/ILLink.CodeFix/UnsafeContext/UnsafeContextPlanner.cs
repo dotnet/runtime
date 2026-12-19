@@ -200,8 +200,8 @@ namespace ILLink.CodeFix.UnsafeContext
                 ? [RegionCandidate.ForRefinement(region => PlanHeaderAndBodies(scope, statement, targets, set, region))]
                 : ExpressionWrapPlanner.Create(targets, scope, statement, context).Select(RegionCandidate.ForEdit);
 
-            // Expanding a single-line property reformats it, so it is the last resort.
-            ImmutableArray<UnsafeContextEdit> lastResorts = list is not null ? BlockEditFactory.CreateForSingleLineAccessor(list, set, context) : [];
+            // Expanding a single-line body reformats it, so it is the last resort.
+            ImmutableArray<UnsafeContextEdit> lastResorts = list is not null ? BlockEditFactory.CreateForSingleLineBody(list, set, context) : [];
             return new UnsafeContextRegion(targets, [.. Order(blocks, alternatives), .. lastResorts.Select(RegionCandidate.ForEdit)], parent);
         }
 

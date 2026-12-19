@@ -144,6 +144,25 @@ namespace ILLink.CodeFix.UnsafeContext
             return isOwnLine && hasOnlyCode ? new SingleLineBlockEdit(block, coverage, isProportionate) : null;
         }
 
+        /// <summary>
+        /// Creates the edit for a single-line block whose owner can start earlier on its line, like a lambda body
+        /// (<c>() =&gt; { M(); }</c>) or an <c>if</c> body holding more statements (<c>if (c) { M(); return; }</c>).
+        /// The block is laid out on multiple lines at the indentation of the line it's on.
+        /// </summary>
+        public static SingleLineBlockEdit? TryCreateInline(BlockSyntax block, UnsafeContextFormatting formatting, Coverage coverage, bool isProportionate)
+        {
+            if (block.Parent is not (AnonymousFunctionExpressionSyntax or StatementSyntax or ElseClauseSyntax or CatchClauseSyntax or FinallyClauseSyntax)
+                || block.Parent is BlockSyntax)
+            {
+                return null;
+            }
+
+            bool isOneLine = !block.DescendantTokens().TakeWhile(t => t != block.CloseBraceToken).Any(static t => t.EndsLine);
+            bool hasOnlyCode = block.DescendantTrivia(TextSpan.FromBounds(block.OpenBraceToken.Span.End, block.CloseBraceToken.SpanStart))
+                .All(static t => t.IsKind(SyntaxKind.WhitespaceTrivia));
+            return isOneLine && hasOnlyCode ? new SingleLineBlockEdit(block, coverage, isProportionate) : null;
+        }
+
         public override void Apply(EditSession session, SyntaxAnnotation annotation)
         {
             UnsafeContextFormatting formatting = session.Formatting;

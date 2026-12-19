@@ -411,6 +411,93 @@ namespace ILLink.RoslynAnalyzer.Tests
                 """);
         }
         [Fact]
+        public Task SingleLineLambdaBody_IsExpanded()
+        {
+            // ConsolePal.Unix and DispatchProxy tests: an expression statement takes no unsafe(...) wrapper.
+            return VerifyAsync("""
+                using System;
+
+                class C
+                {
+                    static unsafe void Stop() { }
+
+                    static void Run(Action action) { }
+
+                    void M()
+                    {
+                        AppDomain.CurrentDomain.UnhandledException += (_, _) => { {|CS9362:Stop()|}; };
+                        Run(() => { {|CS9362:Stop()|}; });
+                    }
+                }
+                """, """
+                using System;
+
+                class C
+                {
+                    static unsafe void Stop() { }
+
+                    static void Run(Action action) { }
+
+                    void M()
+                    {
+                        AppDomain.CurrentDomain.UnhandledException += (_, _) =>
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Stop();
+                            }
+                        };
+                        Run(() =>
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Stop();
+                            }
+                        });
+                    }
+                }
+                """);
+        }
+
+        [Fact]
+        public Task SingleLineIfBodyWithMoreStatements_IsExpanded()
+        {
+            // ReverseEndiannessUnitTests: a block around the call alone can't be laid out on that line.
+            return VerifyAsync("""
+                class C
+                {
+                    static unsafe void Stop() { }
+
+                    static void M(int x)
+                    {
+                        if (x == 0) { {|CS9362:Stop()|}; return; }
+                        M(x - 1);
+                    }
+                }
+                """, """
+                class C
+                {
+                    static unsafe void Stop() { }
+
+                    static void M(int x)
+                    {
+                        if (x == 0)
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Stop();
+                                return;
+                            }
+                        }
+                        M(x - 1);
+                    }
+                }
+                """);
+        }
+        [Fact]
         public Task HeaderOnlyIf_MergesWithAdjacentStatement()
         {
             // RuntimeHelpers.GetObjectValue: the `if` alone would get a block covering its body anyway.
