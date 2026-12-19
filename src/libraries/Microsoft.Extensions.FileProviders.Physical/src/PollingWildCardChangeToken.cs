@@ -22,6 +22,8 @@ namespace Microsoft.Extensions.FileProviders.Physical
     /// </summary>
     public class PollingWildCardChangeToken : IPollingChangeToken
     {
+        private static readonly char[] s_directorySeparators = ['/', '\\'];
+
         private readonly object _enumerationLock = new();
         private readonly DirectoryInfoBase _directoryInfo;
         private readonly Matcher _matcher;
@@ -43,7 +45,7 @@ namespace Microsoft.Extensions.FileProviders.Physical
             string root,
             string pattern)
             : this(
-                new DirectoryInfoWrapper(new DirectoryInfo(root)),
+                new LinkFilteringDirectoryInfo(new DirectoryInfo(root), GetLinkFollowDepth(pattern)),
                 pattern,
                 Physical.Clock.Instance)
         {
@@ -209,6 +211,32 @@ namespace Microsoft.Extensions.FileProviders.Physical
             sha256.AppendData(_byteBuffer, 0, sizeof(long));
         }
 #endif
+
+        // Count the segments before the first recursive wildcard (** or **.).
+        // Links can be followed for that many steps without risking a cycle.
+        private static int GetLinkFollowDepth(string pattern)
+        {
+            ArgumentNullException.ThrowIfNull(pattern);
+
+            string[] segments = pattern.Split(s_directorySeparators, StringSplitOptions.RemoveEmptyEntries);
+            int depth = 0;
+            foreach (string segment in segments)
+            {
+                if (segment == ".")
+                {
+                    continue;
+                }
+
+                if (segment == "**" || segment.StartsWith("**.", StringComparison.Ordinal))
+                {
+                    break;
+                }
+
+                depth++;
+            }
+
+            return depth;
+        }
 
         IDisposable IChangeToken.RegisterChangeCallback(Action<object?> callback, object? state)
         {
