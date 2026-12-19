@@ -295,7 +295,7 @@ namespace R2RTest
 
         protected void CreateResponseFile(string responseFile, IEnumerable<string> commandLineArguments)
         {
-            using (TextWriter tw = File.CreateText(responseFile))
+            using (StreamWriter tw = File.CreateText(responseFile))
             {
                 foreach (var arg in commandLineArguments)
                 {

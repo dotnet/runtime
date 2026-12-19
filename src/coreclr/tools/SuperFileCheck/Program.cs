@@ -1,13 +1,13 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Text;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Text;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace SuperFileCheck
 {
@@ -15,67 +15,50 @@ namespace SuperFileCheck
 
     internal readonly record struct FileCheckResult(int ExitCode, string StandardOutput, string StandardError);
 
-    internal class SuperFileCheckException : Exception
+    internal sealed class SuperFileCheckException : Exception
     {
         public SuperFileCheckException(string message): base(message) { }
     }
 
-    internal class Program
+    internal sealed class Program
     {
-        const string CommandLineArgumentCSharp = "--csharp";
-        const string CommandLineArgumentCSharpListMethodNames = "--csharp-list-method-names";
-        const string CommandLineCheckPrefixes = "--check-prefixes";
-        const string CommandLineCheckPrefixesEqual = "--check-prefixes=";
-        const string CommandLineInputFile = "--input-file";
-        const string SyntaxDirectiveFullLine = "-FULL-LINE:";
-        const string SyntaxDirectiveFullLineNext = "-FULL-LINE-NEXT:";
+        private const string CommandLineArgumentCSharp = "--csharp";
+        private const string CommandLineArgumentCSharpListMethodNames = "--csharp-list-method-names";
+        private const string CommandLineCheckPrefixes = "--check-prefixes";
+        private const string CommandLineCheckPrefixesEqual = "--check-prefixes=";
+        private const string CommandLineInputFile = "--input-file";
+        private const string SyntaxDirectiveFullLine = "-FULL-LINE:";
+        private const string SyntaxDirectiveFullLineNext = "-FULL-LINE-NEXT:";
 
-        static string FileCheckPath;
+        private static readonly string s_fileCheckPath = FindFileCheckPath();
 
-        static Program()
+        private static string FindFileCheckPath()
         {
             // Determine the location of LLVM FileCheck.
             // We first look through the "runtimes" directory relative to
             // the location of SuperFileCheck to find FileCheck.
             // If it cannot find it, then we assume FileCheck
             // is in the same directory as SuperFileCheck.
-            var superFileCheckPath = typeof(Program).Assembly.Location;
-            if (String.IsNullOrEmpty(superFileCheckPath))
-            {
-                throw new SuperFileCheckException("Invalid SuperFileCheck path.");
-            }
-            var superFileCheckDir = Path.GetDirectoryName(superFileCheckPath);
-            if (superFileCheckDir != null)
-            {
-                var fileCheckPath =
-                    Directory.EnumerateFiles(Path.Combine(superFileCheckDir, "runtimes/"), "FileCheck*", SearchOption.AllDirectories)
-                    .FirstOrDefault();
-                if (fileCheckPath != null)
-                {
-                    FileCheckPath = fileCheckPath;
-                }
-                else
-                {
-                    FileCheckPath = Path.Combine(superFileCheckDir, "FileCheck");
-                }
-            }
-            else
-            {
-                FileCheckPath = "FileCheck";
-            }
+            string directory = AppContext.BaseDirectory;
+            string runtimesDirectory = Path.Combine(directory, "runtimes");
+            string? packagedFileCheck = Directory.Exists(runtimesDirectory)
+                ? Directory.EnumerateFiles(runtimesDirectory, "FileCheck*", SearchOption.AllDirectories).FirstOrDefault()
+                : null;
+
+            return packagedFileCheck ?? Path.Combine(directory, "FileCheck");
         }
 
         /// <summary>
         /// Checks if the given string contains LLVM "<prefix>" directives, such as "<prefix>:", "<prefix>-LABEL:", etc..
         /// </summary>
-        static bool ContainsCheckPrefixes(string str, string[] checkPrefixes)
+        private static bool ContainsCheckPrefixes(string str, string[] checkPrefixes)
         {
             // LABEL, NOT, SAME, etc. are from LLVM FileCheck https://llvm.org/docs/CommandGuide/FileCheck.html
 
             // FULL-LINE and FULL-LINE-NEXT are not part of LLVM FileCheck - they are new syntax directives for SuperFileCheck to be able to
             // match a single full-line, similar to that of LLVM FileCheck's --match-full-lines option.
 
-            var pattern = $"({String.Join('|', checkPrefixes)})+?({{LITERAL}})?(:|-LABEL:|-NEXT:|-NOT:|-SAME:|-EMPTY:|-COUNT:|-DAG:|{SyntaxDirectiveFullLine}|{SyntaxDirectiveFullLineNext})";
+            var pattern = $"({string.Join('|', checkPrefixes)})+?({{LITERAL}})?(:|-LABEL:|-NEXT:|-NOT:|-SAME:|-EMPTY:|-COUNT:|-DAG:|{SyntaxDirectiveFullLine}|{SyntaxDirectiveFullLineNext})";
             var regex = new System.Text.RegularExpressions.Regex(pattern);
             return regex.Count(str) > 0;
         }
@@ -84,9 +67,9 @@ namespace SuperFileCheck
         /// Verifies LLVM "<prefix>" directives, such as "<prefix>:", "<prefix>-LABEL:", etc.. are valid.
         /// Currently only checks to see if the user is using '-NEXT-FULL-LINE:' instead of '-FULL-LINE-NEXT:'.
         /// </summary>
-        static void VerifyCheckPrefixes(string str, string[] checkPrefixes)
+        private static void VerifyCheckPrefixes(string str, string[] checkPrefixes)
         {
-            var invalidFullLinePattern = $"({String.Join('|', checkPrefixes)})+?({{LITERAL}})?(-NEXT-FULL-LINE:)";
+            var invalidFullLinePattern = $"({string.Join('|', checkPrefixes)})+?({{LITERAL}})?(-NEXT-FULL-LINE:)";
             var invalidRegex = new System.Text.RegularExpressions.Regex(invalidFullLinePattern);
             if (invalidRegex.Count(str) > 0)
             {
@@ -98,11 +81,11 @@ namespace SuperFileCheck
         /// Runs LLVM's FileCheck executable.
         /// Will always redirect standard error and output.
         /// </summary>
-        static async Task<FileCheckResult> RunLLVMFileCheckAsync(string[] args)
+        private static async Task<FileCheckResult> RunLLVMFileCheckAsync(string[] args)
         {
             var startInfo = new ProcessStartInfo();
-            startInfo.FileName = FileCheckPath;
-            startInfo.Arguments = String.Join(' ', args);
+            startInfo.FileName = s_fileCheckPath;
+            startInfo.Arguments = string.Join(' ', args);
             startInfo.CreateNoWindow = true;
             startInfo.WindowStyle = ProcessWindowStyle.Hidden;
             startInfo.RedirectStandardOutput = true;
@@ -116,7 +99,7 @@ namespace SuperFileCheck
                 {
                     if (proc == null)
                     {
-                        return new FileCheckResult(1, String.Empty, String.Empty);
+                        return new FileCheckResult(1, string.Empty, string.Empty);
                     }
 
                     var stdOut = new StringBuilder();
@@ -149,7 +132,7 @@ namespace SuperFileCheck
                     proc.BeginOutputReadLine();
                     proc.BeginErrorReadLine();
 
-                    await proc.WaitForExitAsync();
+                    await proc.WaitForExitAsync().ConfigureAwait(false);
                     outputWaitHandle.WaitOne();
                     errorWaitHandle.WaitOne();
 
@@ -159,14 +142,14 @@ namespace SuperFileCheck
             }
             catch (Exception ex)
             {
-                return new FileCheckResult(1, String.Empty, ex.Message);
+                return new FileCheckResult(1, string.Empty, ex.Message);
             }
         }
 
         /// <summary>
         /// Get the method name from the method declaration.
         /// </summary>
-        static string GetMethodName(MethodDeclarationSyntax methodDecl)
+        private static string GetMethodName(MethodDeclarationSyntax methodDecl)
         {
             var methodName = methodDecl.Identifier.ValueText;
 
@@ -183,7 +166,7 @@ namespace SuperFileCheck
         /// Get the enclosing type declaration syntax of the given node.
         /// Errors if it cannot find one.
         /// </summary>
-        static TypeDeclarationSyntax GetEnclosingTypeDeclaration(SyntaxNode node)
+        private static TypeDeclarationSyntax GetEnclosingTypeDeclaration(SyntaxNode node)
         {
             var typeDecl = node.Ancestors().OfType<TypeDeclarationSyntax>().FirstOrDefault();
             if (typeDecl == null)
@@ -196,7 +179,7 @@ namespace SuperFileCheck
         /// <summary>
         /// Get all the acestoral enclosing type declaration syntaxes of the given node.
         /// </summary>
-        static TypeDeclarationSyntax[] GetEnclosingTypeDeclarations(SyntaxNode node)
+        private static TypeDeclarationSyntax[] GetEnclosingTypeDeclarations(SyntaxNode node)
         {
             return node.Ancestors().OfType<TypeDeclarationSyntax>().ToArray();
         }
@@ -204,7 +187,7 @@ namespace SuperFileCheck
         /// <summary>
         /// Try to get an enclosing type name from the given syntax node.
         /// </summary>
-        static string GetTypeName(TypeDeclarationSyntax typeDecl)
+        private static string GetTypeName(TypeDeclarationSyntax typeDecl)
         {
             var typeName = typeDecl.Identifier.ValueText;
 
@@ -220,9 +203,9 @@ namespace SuperFileCheck
         /// <summary>
         /// Get the method's fully qualified enclosing namespace and type name.
         /// </summary>
-        static string GetFullyQualifiedEnclosingTypeName(MethodDeclarationSyntax methodDecl)
+        private static string GetFullyQualifiedEnclosingTypeName(MethodDeclarationSyntax methodDecl)
         {
-            var qualifiedTypeName = String.Empty;
+            var qualifiedTypeName = string.Empty;
 
             var typeDecl = GetEnclosingTypeDeclaration(methodDecl);
             qualifiedTypeName = GetTypeName(typeDecl);
@@ -239,7 +222,7 @@ namespace SuperFileCheck
             {
                 var identifiers =
                     namespaceDecl.Name.DescendantTokens().Where(x => x.IsKind(SyntaxKind.IdentifierToken)).Select(x => x.ValueText);
-                return $"{String.Join(".", identifiers)}.{qualifiedTypeName}";
+                return $"{string.Join(".", identifiers)}.{qualifiedTypeName}";
             }
 
             return qualifiedTypeName;
@@ -248,7 +231,7 @@ namespace SuperFileCheck
         /// <summary>
         /// Get all the descendant single line comment trivia items.
         /// </summary>
-        static IEnumerable<SyntaxTrivia> GetDescendantSingleLineCommentTrivia(SyntaxNode node)
+        private static IEnumerable<SyntaxTrivia> GetDescendantSingleLineCommentTrivia(SyntaxNode node)
         {
             return
                 node
@@ -260,7 +243,7 @@ namespace SuperFileCheck
         /// Gather all syntactical method declarations whose body contains
         /// FileCheck syntax.
         /// </summary>
-        static MethodDeclarationInfo[] FindMethodsByFile(string filePath, string[] checkPrefixes)
+        private static MethodDeclarationInfo[] FindMethodsByFile(string filePath, string[] checkPrefixes)
         {
             var syntaxTree = CSharpSyntaxTree.ParseText(SourceText.From(File.ReadAllText(filePath)));
             var root = syntaxTree.GetRoot();
@@ -313,7 +296,7 @@ namespace SuperFileCheck
         /// <summary>
         /// Helper to expand FileCheck syntax.
         /// </summary>
-        static string? TryTransformDirective(string lineStr, string[] checkPrefixes, string syntaxDirective, string transformSuffix)
+        private static string? TryTransformDirective(string lineStr, string[] checkPrefixes, string syntaxDirective, string transformSuffix)
         {
             var index = lineStr.IndexOf(syntaxDirective);
             if (index == -1)
@@ -324,19 +307,20 @@ namespace SuperFileCheck
             var prefix = lineStr.Substring(0, index);
 
             // Do not transform if the prefix is not part of --check-prefixes.
-            if (!checkPrefixes.Any(x => prefix.EndsWith(x)))
+            if (!checkPrefixes.Any(prefix.EndsWith))
             {
                 return null;
             }
 
-            return lineStr.Substring(0, index) + $"{transformSuffix}: {{{{^ *}}}}" + lineStr.Substring(index + syntaxDirective.Length) + "{{$}}";
+            return string.Concat(lineStr.AsSpan(0, index), $"{transformSuffix}: {{{{^ *}}}}",
+                lineStr.AsSpan(index + syntaxDirective.Length), "{{$}}");
         }
 
         /// <summary>
         /// Will try to transform a line containing custom SuperFileCheck syntax, e.g. "CHECK-FULL-LINE:"
         /// to the appropriate FileCheck syntax.
         /// </summary>
-        static string TransformLine(TextLine line, string[] checkPrefixes)
+        private static string TransformLine(TextLine line, string[] checkPrefixes)
         {
             var text = line.Text;
             if (text == null)
@@ -346,7 +330,7 @@ namespace SuperFileCheck
 
             var lineStr = text.ToString(line.Span);
 
-            var result = TryTransformDirective(lineStr, checkPrefixes, SyntaxDirectiveFullLine, String.Empty);
+            var result = TryTransformDirective(lineStr, checkPrefixes, SyntaxDirectiveFullLine, string.Empty);
             if (result != null)
             {
                 return result;
@@ -361,15 +345,15 @@ namespace SuperFileCheck
         /// Will try to transform a method containing custom SuperFileCheck syntax, e.g. "CHECK-FULL-LINE:"
         /// to the appropriate FileCheck syntax.
         /// </summary>
-        static string TransformMethod(MethodDeclarationSyntax methodDecl, string[] checkPrefixes)
+        private static string TransformMethod(MethodDeclarationSyntax methodDecl, string[] checkPrefixes)
         {
-            return String.Join(Environment.NewLine, methodDecl.GetText().Lines.Select(x => TransformLine(x, checkPrefixes)));
+            return string.Join(Environment.NewLine, methodDecl.GetText().Lines.Select(x => TransformLine(x, checkPrefixes)));
         }
 
         /// <summary>
         /// Gets the starting line number of the method declaration.
         /// </summary>
-        static int GetMethodStartingLineNumber(MethodDeclarationSyntax methodDecl)
+        private static int GetMethodStartingLineNumber(MethodDeclarationSyntax methodDecl)
         {
             var leadingTrivia = methodDecl.GetLeadingTrivia();
             if (leadingTrivia.Count == 0)
@@ -385,7 +369,7 @@ namespace SuperFileCheck
         /// <summary>
         /// Returns only the method declaration text along with any SuperFileCheck transformations.
         /// </summary>
-        static string PreProcessMethod(MethodDeclarationInfo methodDeclInfo, string[] checkPrefixes)
+        private static string PreProcessMethod(MethodDeclarationInfo methodDeclInfo, string[] checkPrefixes)
         {
             var methodDecl = methodDeclInfo.Syntax;
             var methodName = methodDeclInfo.FullyQualifiedName.Replace("*", "{{.*}}"); // Change wild-card to FileCheck wild-card syntax.
@@ -402,7 +386,7 @@ namespace SuperFileCheck
             var tmpSrc = new StringBuilder();
             for (var i = 1; i < lineNumber; i++)
             {
-                tmpSrc.AppendLine(String.Empty);
+                tmpSrc.AppendLine(string.Empty);
             }
             tmpSrc.AppendLine(beginAnchorText);
             tmpSrc.AppendLine(TransformMethod(methodDecl, checkPrefixes));
@@ -415,14 +399,14 @@ namespace SuperFileCheck
         /// Runs SuperFileCheck logic.
         /// </summary>
 
-        static async Task<FileCheckResult> RunSuperFileCheckAsync(MethodDeclarationInfo methodDeclInfo, string[] args, string[] checkPrefixes, string tmpFilePath)
+        private static async Task<FileCheckResult> RunSuperFileCheckAsync(MethodDeclarationInfo methodDeclInfo, string[] args, string[] checkPrefixes, string tmpFilePath)
         {
             File.WriteAllText(tmpFilePath, PreProcessMethod(methodDeclInfo, checkPrefixes));
 
             try
             {
                 args[0] = tmpFilePath;
-                return await RunLLVMFileCheckAsync(args);
+                return await RunLLVMFileCheckAsync(args).ConfigureAwait(false);
             }
             finally
             {
@@ -433,7 +417,7 @@ namespace SuperFileCheck
         /// <summary>
         /// Checks if the argument is --csharp.
         /// </summary>
-        static bool IsArgumentCSharp(string arg)
+        private static bool IsArgumentCSharp(string arg)
         {
             return arg.Equals(CommandLineArgumentCSharp);
         }
@@ -441,7 +425,7 @@ namespace SuperFileCheck
         /// <summary>
         /// Checks if the argument is --csharp-list-method-names.
         /// </summary>
-        static bool IsArgumentCSharpListMethodNames(string arg)
+        private static bool IsArgumentCSharpListMethodNames(string arg)
         {
             return arg.Equals(CommandLineArgumentCSharpListMethodNames);
         }
@@ -449,7 +433,7 @@ namespace SuperFileCheck
         /// <summary>
         /// Checks if the argument contains -h.
         /// </summary>
-        static bool ArgumentsContainHelp(string[] args)
+        private static bool ArgumentsContainHelp(string[] args)
         {
             return args.Any(x => x.Contains("-h"));
         }
@@ -458,26 +442,26 @@ namespace SuperFileCheck
         /// From the given arguments, find the first --check-prefixes argument and parse its value
         /// in the form of an array.
         /// </summary>
-        static string[] ParseCheckPrefixes(string[] args)
+        private static string[] ParseCheckPrefixes(string[] args)
         {
             var checkPrefixesArg = args.FirstOrDefault(x => x.StartsWith(CommandLineCheckPrefixesEqual));
             if (checkPrefixesArg == null)
             {
-                return new string[] { };
+                return [];
             }
 
             return
                 checkPrefixesArg
                 .Replace(CommandLineCheckPrefixesEqual, "")
                 .Split(",")
-                .Where(x => !String.IsNullOrWhiteSpace(x))
+                .Where(x => !string.IsNullOrWhiteSpace(x))
                 .ToArray();
         }
 
         /// <summary>
         /// Will always return one or more prefixes.
         /// </summary>
-        static string[] DetermineCheckPrefixes(string[] args)
+        private static string[] DetermineCheckPrefixes(string[] args)
         {
             var checkPrefixes = ParseCheckPrefixes(args);
             if (checkPrefixes.Length == 0)
@@ -492,7 +476,7 @@ namespace SuperFileCheck
         /// <summary>
         /// Prints error expecting a CSharp file.
         /// </summary>
-        static void PrintErrorExpectedCSharpFile()
+        private static void PrintErrorExpectedCSharpFile()
         {
             Console.ForegroundColor = ConsoleColor.Red;
             Console.Error.WriteLine("Expected C# file.");
@@ -502,7 +486,7 @@ namespace SuperFileCheck
         /// <summary>
         /// Prints error indicating a duplicate method name was found.
         /// </summary>
-        static void PrintErrorDuplicateMethodName(string methodName)
+        private static void PrintErrorDuplicateMethodName(string methodName)
         {
             Console.ForegroundColor = ConsoleColor.Red;
             Console.Error.WriteLine($"Duplicate method name found: {methodName}");
@@ -512,7 +496,7 @@ namespace SuperFileCheck
         /// <summary>
         /// Prints error indicating the method was not marked with attribute 'MethodImpl(MethodImplOptions.NoInlining)'.
         /// </summary>
-        static void PrintErrorMethodNoInlining(string methodName)
+        private static void PrintErrorMethodNoInlining(string methodName)
         {
             Console.ForegroundColor = ConsoleColor.Red;
             Console.Error.WriteLine($"'{methodName}' is not marked with attribute 'MethodImpl(MethodImplOptions.NoInlining)'.");
@@ -523,7 +507,7 @@ namespace SuperFileCheck
         /// Prints error indicating that no methods were found to have any FileCheck syntax
         /// of the given --check-prefixes.
         /// </summary>
-        static void PrintErrorNoMethodsFound(string[] checkPrefixes)
+        private static void PrintErrorNoMethodsFound(string[] checkPrefixes)
         {
             Console.ForegroundColor = ConsoleColor.Red;
             Console.Error.WriteLine("No methods were found. Check if any method bodies are using one or more of the following FileCheck prefixes:");
@@ -537,7 +521,7 @@ namespace SuperFileCheck
         /// <summary>
         /// Prints error indicating that a --input-file was not found.
         /// </summary>
-        static void PrintErrorNoInputFileFound()
+        private static void PrintErrorNoInputFileFound()
         {
             Console.ForegroundColor = ConsoleColor.Red;
             Console.Error.WriteLine($"{CommandLineInputFile} is required.");
@@ -547,7 +531,7 @@ namespace SuperFileCheck
         /// <summary>
         /// Prints command line help.
         /// </summary>
-        static void PrintHelp()
+        private static void PrintHelp()
         {
             Console.Write(Environment.NewLine);
             Console.WriteLine("USAGE: SuperFileCheck [options] <check-file>");
@@ -573,7 +557,7 @@ namespace SuperFileCheck
         /// <summary>
         /// Try to find the first duplicate method name of the given method declarations.
         /// </summary>
-        static string? TryFindDuplicateMethodName(MethodDeclarationInfo[] methodDeclInfos)
+        private static string? TryFindDuplicateMethodName(MethodDeclarationInfo[] methodDeclInfos)
         {
             var set = new HashSet<string>();
 
@@ -586,7 +570,7 @@ namespace SuperFileCheck
         /// <summary>
         /// Is the method marked with MethodImpl(MethodImplOptions.NoInlining)?
         /// </summary>
-        static bool MethodHasNoInlining(MethodDeclarationSyntax methodDecl)
+        private static bool MethodHasNoInlining(MethodDeclarationSyntax methodDecl)
         {
             return methodDecl.AttributeLists.ToString().Contains("MethodImplOptions.NoInlining");
         }
@@ -594,7 +578,7 @@ namespace SuperFileCheck
         /// <summary>
         /// Will print an error if any duplicate method names are found.
         /// </summary>
-        static bool CheckDuplicateMethodNames(MethodDeclarationInfo[] methodDeclInfos)
+        private static bool CheckDuplicateMethodNames(MethodDeclarationInfo[] methodDeclInfos)
         {
             var duplicateMethodName = TryFindDuplicateMethodName(methodDeclInfos);
             if (duplicateMethodName != null)
@@ -610,7 +594,7 @@ namespace SuperFileCheck
         /// Will print an error if the methods containing FileCheck syntax
         /// is not marked with the attribute 'MethodImpl(MethodImplOptions.NoInlining)'.
         /// </summary>
-        static bool CheckMethodsHaveNoInlining(MethodDeclarationInfo[] methodDeclInfos)
+        private static bool CheckMethodsHaveNoInlining(MethodDeclarationInfo[] methodDeclInfos)
         {
             return
                 methodDeclInfos
@@ -630,7 +614,7 @@ namespace SuperFileCheck
         /// The goal of SuperFileCheck is to make writing LLVM FileCheck tests against the
         /// NET Core Runtime easier in C#.
         /// </summary>
-        static async Task<int> Main(string[] args)
+        private static async Task<int> Main(string[] args)
         {
             if (args.Length >= 1)
             {
@@ -657,7 +641,7 @@ namespace SuperFileCheck
                             return 1;
                         }
 
-                        Console.Write(String.Join(' ', methodDeclInfos.Select(x => x.FullyQualifiedName)));
+                        Console.Write(string.Join(' ', methodDeclInfos.Select(x => x.FullyQualifiedName)));
                         return 0;
                     }
                     catch (Exception ex)
@@ -718,7 +702,7 @@ namespace SuperFileCheck
                                 var tmpFileName = $"__tmp{index}_{checkFileNameNoExt}.cs";
                                 var tmpDirName = Path.GetDirectoryName(checkFilePath);
                                 string tmpFilePath;
-                                if (String.IsNullOrWhiteSpace(tmpDirName))
+                                if (string.IsNullOrWhiteSpace(tmpDirName))
                                 {
                                     tmpFilePath = tmpFileName;
                                 }
@@ -729,7 +713,7 @@ namespace SuperFileCheck
                                 tasks[i] = Task.Run(() => RunSuperFileCheckAsync(methodDeclInfos[index], argsToCopy.ToArray(), checkPrefixes, tmpFilePath));
                             }
 
-                            await Task.WhenAll(tasks);
+                            await Task.WhenAll(tasks).ConfigureAwait(false);
 
                             foreach (var x in tasks)
                             {
@@ -761,7 +745,7 @@ namespace SuperFileCheck
                 }
             }
 
-            var result = await RunLLVMFileCheckAsync(args);
+            var result = await RunLLVMFileCheckAsync(args).ConfigureAwait(false);
             Console.Write(result.StandardOutput);
 
             if (ArgumentsContainHelp(args))

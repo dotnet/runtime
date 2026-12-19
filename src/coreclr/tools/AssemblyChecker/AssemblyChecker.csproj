@@ -11,6 +11,5 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <OutputPath>$(RuntimeBinDir)\AssemblyChecker</OutputPath>
-    <RunAnalyzers>false</RunAnalyzers>
   </PropertyGroup>
 </Project>

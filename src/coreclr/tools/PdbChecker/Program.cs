@@ -4,7 +4,7 @@
 using System;
 using System.Collections.Generic;
 using Dia2Lib;
-class Program
+internal static class Program
 {
     public static int Main(string[] args)
     {
