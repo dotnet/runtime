@@ -769,7 +769,7 @@ namespace System.Runtime.CompilerServices
                 m_stateObject = value;
             }
 
-            internal unsafe bool HandleSuspended(ref RuntimeAsyncAwaitState state)
+            internal unsafe bool HandleSuspended(ref RuntimeAsyncAwaitState state, out AsyncDispatcherInfo* refDispatcherInfo, AsyncDispatcherInfo* nextDispatcherInfo)
             {
                 Thread? currentThread = state.CurrentThread;
                 Debug.Assert(currentThread != null);
@@ -792,6 +792,10 @@ namespace System.Runtime.CompilerServices
                 sentinelContinuation.Next = null;
 
                 SetContinuationState(headContinuation);
+
+                // Unlink before registering `this` so another thread cannot resume
+                // the task while this thread still has it in AsyncDispatcherInfo.t_current.
+                refDispatcherInfo = nextDispatcherInfo;
 
                 try
                 {
@@ -912,14 +916,14 @@ namespace System.Runtime.CompilerServices
                 return false;
             }
 
-            internal void InstrumentedHandleSuspended(AsyncInstrumentation.Flags flags, ref RuntimeAsyncAwaitState state)
+            internal unsafe void InstrumentedHandleSuspended(AsyncInstrumentation.Flags flags, ref RuntimeAsyncAwaitState state, out AsyncDispatcherInfo* refDispatcherInfo, AsyncDispatcherInfo* nextDispatcherInfo)
             {
                 if (AsyncInstrumentation.IsEnabled.AsyncDebugger(flags))
                 {
                     Continuation? nextContinuation = state.SentinelContinuation!.Next;
                     AsyncDebugger.HandleSuspended(this, nextContinuation);
 
-                    if (!HandleSuspended(ref state))
+                    if (!HandleSuspended(ref state, out refDispatcherInfo, nextDispatcherInfo))
                     {
                         AsyncDebugger.HandleSuspendedFailed(this, nextContinuation);
                     }
@@ -927,7 +931,7 @@ namespace System.Runtime.CompilerServices
                     return;
                 }
 
-                HandleSuspended(ref state);
+                HandleSuspended(ref state, out refDispatcherInfo, nextDispatcherInfo);
             }
 
 #pragma warning disable CA1822 // Mark members as static
@@ -991,11 +995,10 @@ namespace System.Runtime.CompilerServices
                         if (newContinuation != null)
                         {
                             newContinuation.Next = nextContinuation;
-                            HandleSuspended(ref awaitState);
+                            HandleSuspended(ref awaitState, out refDispatcherInfo, asyncDispatcherInfo.Next);
 
                             contexts.Pop(awaitState.CurrentThread!);
                             awaitState.Pop();
-                            refDispatcherInfo = asyncDispatcherInfo.Next;
                             return;
                         }
                     }
@@ -1042,11 +1045,10 @@ namespace System.Runtime.CompilerServices
                         return;
                     }
 
-                    if (QueueContinuationFollowUpActionIfNecessary(asyncDispatcherInfo.NextContinuation))
+                    if (QueueContinuationFollowUpActionIfNecessary(asyncDispatcherInfo.NextContinuation, ref refDispatcherInfo))
                     {
                         contexts.Pop(awaitState.CurrentThread!);
                         awaitState.Pop();
-                        refDispatcherInfo = asyncDispatcherInfo.Next;
                         return;
                     }
 
@@ -1117,11 +1119,10 @@ namespace System.Runtime.CompilerServices
                             newContinuation.Next = nextContinuation;
 
                             RuntimeAsyncInstrumentationHelpers.AwaitSuspendedRuntimeAsyncContext(ref asyncDispatcherInfo, flags, curContinuation, newContinuation, awaitState.SentinelContinuation!.Next);
-                            InstrumentedHandleSuspended(flags, ref awaitState);
+                            InstrumentedHandleSuspended(flags, ref awaitState, out refDispatcherInfo, asyncDispatcherInfo.Next);
 
                             contexts.Pop(awaitState.CurrentThread!);
                             awaitState.Pop();
-                            refDispatcherInfo = asyncDispatcherInfo.Next;
                             return;
                         }
 
@@ -1176,13 +1177,12 @@ namespace System.Runtime.CompilerServices
                         return;
                     }
 
-                    if (QueueContinuationFollowUpActionIfNecessary(asyncDispatcherInfo.NextContinuation))
+                    if (QueueContinuationFollowUpActionIfNecessary(asyncDispatcherInfo.NextContinuation, ref refDispatcherInfo))
                     {
                         RuntimeAsyncInstrumentationHelpers.QueueSuspendedRuntimeAsyncContext(ref asyncDispatcherInfo, flags, asyncDispatcherInfo.NextContinuation);
 
                         contexts.Pop(awaitState.CurrentThread!);
                         awaitState.Pop();
-                        refDispatcherInfo = asyncDispatcherInfo.Next;
                         return;
                     }
 
@@ -1213,7 +1213,7 @@ namespace System.Runtime.CompilerServices
                 }
             }
 
-            private bool QueueContinuationFollowUpActionIfNecessary(Continuation continuation)
+            private unsafe bool QueueContinuationFollowUpActionIfNecessary(Continuation continuation, ref AsyncDispatcherInfo* refDispatcherInfo)
             {
                 if ((continuation.Flags & ContinuationFlags.ContinueOnThreadPool) != 0)
                 {
@@ -1229,6 +1229,8 @@ namespace System.Runtime.CompilerServices
                     }
 
                     SetContinuationState(continuation);
+                    Debug.Assert(refDispatcherInfo is not null && refDispatcherInfo->CurrentTask == this);
+                    refDispatcherInfo = refDispatcherInfo->Next;
                     ThreadPool.UnsafeQueueUserWorkItemInternal(this, preferLocal: true);
                     return true;
                 }
@@ -1246,6 +1248,8 @@ namespace System.Runtime.CompilerServices
                     }
 
                     SetContinuationState(continuation);
+                    Debug.Assert(refDispatcherInfo is not null && refDispatcherInfo->CurrentTask == this);
+                    refDispatcherInfo = refDispatcherInfo->Next;
 
                     try
                     {
@@ -1266,6 +1270,8 @@ namespace System.Runtime.CompilerServices
                     TaskScheduler sched = (TaskScheduler)continuationContext;
 
                     SetContinuationState(continuation);
+                    Debug.Assert(refDispatcherInfo is not null && refDispatcherInfo->CurrentTask == this);
+                    refDispatcherInfo = refDispatcherInfo->Next;
                     TaskSchedulerAwaitTaskContinuation.RunOrScheduleAction(GetContinuationAction(), sched, capturedContext: null, allowInlining: true);
 
                     return true;
@@ -1281,7 +1287,7 @@ namespace System.Runtime.CompilerServices
             };
         }
 
-        private static void InstrumentedFinalizeRuntimeAsyncTask<T>(RuntimeAsyncTask<T> task, ref RuntimeAsyncAwaitState state, AsyncInstrumentation.Flags flags)
+        private static unsafe void InstrumentedFinalizeRuntimeAsyncTask<T>(RuntimeAsyncTask<T> task, ref RuntimeAsyncAwaitState state, AsyncInstrumentation.Flags flags)
         {
             if (AsyncInstrumentation.IsEnabled.CreateAsyncContext(flags))
             {
@@ -1301,11 +1307,11 @@ namespace System.Runtime.CompilerServices
                 }
             }
 
-            task.InstrumentedHandleSuspended(flags, ref state);
+            task.InstrumentedHandleSuspended(flags, ref state, out _, null);
             return;
         }
 
-        private static void FinalizeRuntimeAsyncTask<T>(ref RuntimeAsyncAwaitState state, RuntimeAsyncTask<T> task)
+        private static unsafe void FinalizeRuntimeAsyncTask<T>(ref RuntimeAsyncAwaitState state, RuntimeAsyncTask<T> task)
         {
             // We restore back to the leaf context to call OnCompleted, so we
             // need to push/pop contexts around that as well.
@@ -1321,7 +1327,7 @@ namespace System.Runtime.CompilerServices
                 }
             }
 
-            task.HandleSuspended(ref state);
+            task.HandleSuspended(ref state, out _, null);
             contexts.Pop(state.CurrentThread!);
         }
 
