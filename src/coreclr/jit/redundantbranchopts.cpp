@@ -2464,9 +2464,10 @@ bool Compiler::optCanForwardBlockArguments(BasicBlock* block)
         return false;
     }
 
+    // The branch can merge memory states, but must not write memory.
     for (MemoryKind kind : allMemoryKinds())
     {
-        if (block->HasMemoryEntryDef(kind) || (block->bbMemorySsaNumIn[kind] != block->bbMemorySsaNumOut[kind]))
+        if (block->bbMemorySsaNumIn[kind] != block->bbMemorySsaNumOut[kind])
         {
             return false;
         }
@@ -2597,7 +2598,11 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
         {
             for (MemoryKind kind : allMemoryKinds())
             {
-                if (predBlock->bbMemorySsaNumOut[kind] != jti.m_block->bbMemorySsaNumOut[kind])
+                // A different incoming memory name is immaterial if there is
+                // no use on any path starting at the new target.
+                MemoryKindSet const live = byrefStatesMatchGcHeapStates ? fullMemoryKindSet : memoryKindSet(kind);
+                if (((newTarget->bbMemoryLiveIn & live) != 0) &&
+                    (predBlock->bbMemorySsaNumOut[kind] != jti.m_block->bbMemorySsaNumOut[kind]))
                 {
                     optRboNeedsSsaRebuild = true;
                     break;
