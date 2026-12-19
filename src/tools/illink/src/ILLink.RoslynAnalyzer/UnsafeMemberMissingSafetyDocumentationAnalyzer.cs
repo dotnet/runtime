@@ -23,6 +23,7 @@ namespace ILLink.RoslynAnalyzer
         public const string PointerSignatureProperty = nameof(PointerSignatureProperty);
         public const string RequiresExplicitSafetyModifierProperty = nameof(RequiresExplicitSafetyModifierProperty);
         public const string ContainsInactiveUnsafeCodeProperty = nameof(ContainsInactiveUnsafeCodeProperty);
+        public const string CallsRequiresUnsafeConstructorProperty = nameof(CallsRequiresUnsafeConstructorProperty);
 
         private static readonly DiagnosticDescriptor s_rule =
             DiagnosticDescriptors.GetDiagnosticDescriptor(
@@ -48,16 +49,18 @@ namespace ILLink.RoslynAnalyzer
         }
 
         private static void AnalyzeSymbol(SymbolAnalysisContext context) =>
-            AnalyzeSymbol(context.Symbol, context.CancellationToken, context.ReportDiagnostic);
+            AnalyzeSymbol(context.Symbol, context.Compilation, context.CancellationToken, context.ReportDiagnostic);
 
         private static void AnalyzeLocalFunction(OperationAnalysisContext context) =>
             AnalyzeSymbol(
                 ((ILocalFunctionOperation)context.Operation).Symbol,
+                context.Compilation,
                 context.CancellationToken,
                 context.ReportDiagnostic);
 
         private static void AnalyzeSymbol(
             ISymbol symbol,
+            Compilation compilation,
             CancellationToken cancellationToken,
             Action<Diagnostic> reportDiagnostic)
         {
@@ -87,6 +90,9 @@ namespace ILLink.RoslynAnalyzer
                 // another configuration, or in another assembly compiling the same file, and can't be checked here.
                 if (UnsafeMigrationSyntaxHelpers.ContainsInactiveUnsafeCode(declaration))
                     properties = properties.Add(ContainsInactiveUnsafeCodeProperty, bool.TrueString);
+                // Only an unsafe constructor's initializer may call a requires-unsafe constructor.
+                if (UnsafeMigrationAnalyzerHelpers.CallsRequiresUnsafeConstructor(declaration, compilation, cancellationToken))
+                    properties = properties.Add(CallsRequiresUnsafeConstructorProperty, bool.TrueString);
 
                 reportDiagnostic(Diagnostic.Create(
                     s_rule,

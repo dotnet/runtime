@@ -65,6 +65,31 @@ namespace ILLink.CodeFix.UnsafeContext
         }
 
         /// <summary>
+        /// Returns the block wrapping a whole single-line body in which no other block or wrapper fits, laying the body out
+        /// on multiple lines: an accessor of a single-line property (e.g. around a <c>fixed</c> statement, whose
+        /// initializer takes no wrapper), or a lambda or statement body such as <c>() =&gt; { M(); }</c> or
+        /// <c>if (c) { M(); return; }</c> (an expression statement takes no wrapper either).
+        /// </summary>
+        public static ImmutableArray<UnsafeContextEdit> CreateForSingleLineBody(StatementList list, TargetSet targets, PlanningContext context)
+        {
+            if (list.Owner is not BlockSyntax block
+                || !block.Statements.All(CanEnclose)
+                || block.ContainsDirectives)
+            {
+                return [];
+            }
+
+            Coverage coverage = default;
+            foreach (StatementSyntax statement in block.Statements)
+                coverage += CountRangeLeaves(statement, targets);
+
+            UnsafeContextEdit? edit = block.Parent is AccessorDeclarationSyntax
+                ? SingleLineAccessorBlockEdit.TryCreate(block, context.Formatting, coverage, coverage.IsBalanced)
+                : SingleLineBlockEdit.TryCreateInline(block, context.Formatting, coverage, coverage.IsBalanced);
+            return edit is not null ? [edit] : [];
+        }
+
+        /// <summary>
         /// Whether a statement may be moved into a new block. Lambdas and local functions would inherit the context,
         /// <c>yield</c> cannot appear in it, and existing contexts are never nested: placeholder wrappers are merged, and
         /// so are placeholder blocks that are the only statement of their block (e.g. the body of a <c>fixed</c>).
