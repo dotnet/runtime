@@ -295,7 +295,7 @@ namespace System
                         {
                             number.Scale = 0;
                         }
-                        if ((number.Kind == NumberBufferKind.Integer) && (state & StateDecimal) == 0)
+                        if (number.Kind == NumberBufferKind.Integer)
                         {
                             number.IsNegative = false;
                         }
