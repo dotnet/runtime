@@ -663,7 +663,7 @@ namespace ILCompiler.DependencyAnalysis
 
             _typeMapValueArrays = new NodeCache<(TypeDesc TargetType, TypeDesc ValueType, bool IsProxy), TypeMapValueArrayNode>(key =>
             {
-                return new TypeMapValueArrayNode(NameMangler, key.TargetType, key.ValueType, key.IsProxy);
+                return new TypeMapValueArrayNode(key.TargetType, key.ValueType, key.IsProxy);
             });
 
             _typeMapValueData = new NodeCache<TypeMapValueDataKey, TypeMapValueDataNode>(key =>

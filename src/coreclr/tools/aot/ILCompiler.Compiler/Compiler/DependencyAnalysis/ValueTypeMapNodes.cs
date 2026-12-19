@@ -602,21 +602,41 @@ namespace ILCompiler.DependencyAnalysis
         protected override string GetName(NodeFactory context) => $"Invalid value proxy type map: ({TargetType}, {ValueType})";
     }
 
-    internal sealed class TypeMapValueArrayNode(NameMangler nameMangler, TypeDesc targetType, TypeDesc valueType, bool isProxy)
-        : ArrayOfEmbeddedDataNode<TypeMapValueDataNode>(CreateMangledName(nameMangler, targetType, valueType, isProxy), new Comparer())
+    internal sealed class TypeMapValueArrayNode(TypeDesc targetType, TypeDesc valueType, bool isProxy)
+        : ArrayOfEmbeddedDataNode<TypeMapValueDataNode>(mangledName: null, new Comparer())
     {
+        public TypeDesc TargetType => targetType;
         public TypeDesc ValueType => valueType;
-
-        private static string CreateMangledName(NameMangler nameMangler, TypeDesc targetType, TypeDesc valueType, bool isProxy)
-        {
-            string targetName = nameMangler.GetMangledTypeName(targetType).ToString();
-            string valueName = nameMangler.GetMangledTypeName(valueType).ToString();
-            return $"__type_map_values_{(isProxy ? "proxy_" : "external_")}{targetName.Length}_{targetName}_{valueName.Length}_{valueName}";
-        }
+        public bool IsProxy => isProxy;
 
         public override int ClassCode => 1295347712;
 
         protected internal override int Phase => (int)ObjectNodePhase.Unordered;
+
+        public override void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
+        {
+            Utf8String targetName = nameMangler.GetMangledTypeName(TargetType);
+            Utf8String valueName = nameMangler.GetMangledTypeName(ValueType);
+            sb.Append(nameMangler.CompilationUnitPrefix)
+              .Append(IsProxy ? "__type_map_values_proxy_"u8 : "__type_map_values_external_"u8)
+              .Append(targetName.Length)
+              .Append('_')
+              .Append(targetName)
+              .Append('_')
+              .Append(valueName.Length)
+              .Append('_')
+              .Append(valueName);
+        }
+
+        public override int CompareToImpl(ISortableNode other, CompilerComparer comparer)
+        {
+            var otherNode = (TypeMapValueArrayNode)other;
+            int cmp = IsProxy.CompareTo(otherNode.IsProxy);
+            if (cmp != 0)
+                return cmp;
+            cmp = comparer.Compare(TargetType, otherNode.TargetType);
+            return cmp != 0 ? cmp : comparer.Compare(ValueType, otherNode.ValueType);
+        }
 
         public override ObjectData GetData(NodeFactory factory, bool relocsOnly)
         {
