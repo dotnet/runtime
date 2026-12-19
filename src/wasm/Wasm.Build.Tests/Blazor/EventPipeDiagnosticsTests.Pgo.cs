@@ -53,12 +53,48 @@ public partial class EventPipeDiagnosticsTests
             extraItems: DiagnosticsProjectReference + """
                 <PublishReadyToRunPgoFiles Include="$(WasmBuildTestReadyToRunProfile)" Condition="'$(WasmBuildTestReadyToRunProfile)' != ''" />
                 <WasmEnvironmentVariable Include="DOTNET_EventPipeThreadSamplingRate" Value="2147483647" />
+                <Compile Remove="FallbackLibrary\**\*.cs" />
+                <ProjectReference Include="FallbackLibrary\FallbackLibrary.csproj" />
+                <PublishReadyToRunExclude Include="FallbackLibrary.dll" Condition="'$(WasmBuildTestConsumePgo)' != 'true' and '$(PublishReadyToRunComposite)' != 'true'" />
                 """);
 
         ReplaceFile(Path.Combine("Pages", "Counter.razor"),
             Path.Combine(_projectDir, "..", "DiagnosticsScenarios", "PgoCounter.razor"));
         ReplaceFile("CounterCpuSampling.cs", Path.Combine(BuildEnvironment.TestAssetsPath, "BlazorProbes", "CounterCpuSampling.cs"));
         AddCpuSamplingScenarios();
+        string fallbackDirectory = Path.Combine(_projectDir, "FallbackLibrary");
+        Directory.CreateDirectory(fallbackDirectory);
+        File.WriteAllText(Path.Combine(fallbackDirectory, "FallbackLibrary.csproj"), $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>{DefaultTargetFrameworkForBlazor}</TargetFramework>
+              </PropertyGroup>
+            </Project>
+            """);
+        File.WriteAllText(Path.Combine(fallbackDirectory, "Fallback.cs"), """
+            // Licensed to the .NET Foundation under one or more agreements.
+            // The .NET Foundation licenses this file to you under the MIT license.
+
+            using System.Runtime.CompilerServices;
+
+            namespace FallbackLibrary;
+
+            public static class WasmPgoScenarios
+            {
+                [MethodImpl(MethodImplOptions.NoInlining)]
+                public static int InterpOnly(int value) => value * 7;
+            }
+            """);
+        File.AppendAllText(Path.Combine(_projectDir, "Pages", "Counter.razor"), """
+
+            @code {
+                protected override void OnInitialized()
+                {
+                    if (FallbackLibrary.WasmPgoScenarios.InterpOnly(6) != 42)
+                        throw new System.Exception("Fallback method returned an unexpected result");
+                }
+            }
+            """);
         string buildArgs = GetPgoBuildArgs(config);
         (_, string buildOutput) = BlazorPublish(info, config, new PublishOptions(
             UseCache: false, AssertAppBundle: false,
@@ -108,16 +144,21 @@ public partial class EventPipeDiagnosticsTests
                 }
             }));
 
-        string mibcPath = CreatePgoProfile(info, config, buildOutput, tracePath, producerMvids);
+        (string mibcPath, string ordinaryMibcPath) = CreatePgoProfile(info, config, buildOutput, tracePath, producerMvids,
+            interpretedFallback: !composite);
         if (cpuSampling)
             AssertReadyToRunCpuSamples(info, "pgo-producer-cpu.nettrace");
 
         // Fingerprinted producer assets must not mask an incremental consumer publish.
         Directory.Delete(GetBlazorBinFrameworkDir(config, forPublish: true), recursive: true);
-        BlazorPublish(info, config, new PublishOptions(
-            UseCache: false, AssertAppBundle: false, Label: "consume-basic-block",
-            ExtraMSBuildArgs: $"{buildArgs} -p:WasmBuildTestConsumePgo=true -p:WasmBuildTestCompilerLog=pgo-consumed.jit.txt -p:WasmBuildTestReadyToRunProfile=\"{mibcPath}\""));
-        SaveCompilerLog(info, "pgo-consumed.jit.txt");
+        if (!composite)
+        {
+            PublishConsumer(ordinaryMibcPath, "ordinary", "pgo-ordinary.jit.txt");
+            Assert.False(FindCompilerMethodListing("pgo-ordinary.jit.txt", "InterpOnly").Success,
+                "The interpreted method was precompiled without its interpreted-rundown profile entry.");
+        }
+
+        PublishConsumer(mibcPath, "basic-block", "pgo-consumed.jit.txt");
         Dictionary<string, Guid> consumerMvids = GetPublishedModuleMvids(config);
         Assert.Equal(
             producerMvids.OrderBy(module => module.Key, StringComparer.Ordinal).ToArray(),
@@ -131,6 +172,7 @@ public partial class EventPipeDiagnosticsTests
         AssertCompilerInlines("pgo-consumed.jit.txt", "DirectCalls", 2, withPgo: 2);
         AssertCompilerInlines("pgo-consumed.jit.txt", "FoldedCalls", 1, withPgo: 1);
         AssertConsumedTypeProfiles("pgo-consumed.jit.txt");
+        Assert.Contains("; ReadyToRun compilation", GetCompilerMethodListing("pgo-consumed.jit.txt", "InterpOnly"));
         await RunForPublishWithWebServer(new BlazorRunOptions(config, CheckCounter: false, TimeoutSeconds: 60,
             Test: async page =>
             {
@@ -151,6 +193,14 @@ public partial class EventPipeDiagnosticsTests
             }));
         if (cpuSampling)
             AssertReadyToRunCpuSamples(info, "pgo-cpu.nettrace");
+
+        void PublishConsumer(string profile, string label, string compilerLog)
+        {
+            BlazorPublish(info, config, new PublishOptions(
+                UseCache: false, AssertAppBundle: false, Label: $"consume-{label}",
+                ExtraMSBuildArgs: $"{buildArgs} -p:WasmBuildTestConsumePgo=true -p:WasmBuildTestCompilerLog={compilerLog} -p:WasmBuildTestReadyToRunProfile=\"{profile}\""));
+            SaveCompilerLog(info, compilerLog);
+        }
     }
 
     private void AssertReadyToRunCpuSamples(ProjectInfo info, string traceFile)
@@ -239,13 +289,19 @@ public partial class EventPipeDiagnosticsTests
 
     private string GetCompilerMethodListing(string fileName, string method)
     {
-        string path = Path.Combine(_projectDir, fileName);
-        Assert.True(File.Exists(path), $"Missing compiler evidence: {path}");
-        Match listing = Regex.Match(File.ReadAllText(path),
-            $@"(?ms)^; Assembly listing for method [^\r\n]*WasmPgoScenarios:{Regex.Escape(method)}\([^\r\n]*\r?\n(?<body>.*?)(?=^; Assembly listing for method |\z)");
-        Assert.True(listing.Success, $"Missing R2R compiler listing for WasmPgoScenarios:{method} in {path}");
+        Match listing = FindCompilerMethodListing(fileName, method);
+        Assert.True(listing.Success, $"Missing R2R compiler listing for WasmPgoScenarios:{method} in {fileName}");
 
         return listing.Groups["body"].Value;
+    }
+
+    private Match FindCompilerMethodListing(string fileName, string method)
+    {
+        string path = Path.Combine(_projectDir, fileName);
+        Assert.True(File.Exists(path), $"Missing compiler evidence: {path}");
+
+        return Regex.Match(File.ReadAllText(path),
+            $@"(?ms)^; Assembly listing for method [^\r\n]*WasmPgoScenarios:{Regex.Escape(method)}\([^\r\n]*\r?\n(?<body>.*?)(?=^; Assembly listing for method |\z)");
     }
 
     private void AssertMeasuredPgoCount(string method, long count)
@@ -345,24 +401,28 @@ public partial class EventPipeDiagnosticsTests
     }
 
     private (string MibcPath, JsonElement[] Methods) CreateMibc(ProjectInfo info, string tracePath, string referenceDir,
-        string name)
+        string name, string extraArgs = "")
     {
         Assert.True(File.Exists(tracePath), $"Missing trace: {tracePath}");
-        // dotnet-pgo is deployed next to the test by the _AddDotnetPgoToTestPayload target.
-        string tool = Path.Combine(AppContext.BaseDirectory, "dotnet-pgo", "dotnet-pgo.dll");
-        Assert.True(File.Exists(tool), $"Missing dotnet-pgo payload: {tool}");
         string mibcPath = Path.Combine(info.LogPath, name + ".mibc");
         string dumpPath = Path.Combine(info.LogPath, name + ".json");
-        foreach (string args in new[] {
-            $"create-mibc --trace \"{tracePath}\" --reference \"{Path.Combine(referenceDir, "*.dll")}\" --output \"{mibcPath}\"",
-            $"dump --input \"{mibcPath}\" --output \"{dumpPath}\"" })
-        {
-            using var command = new DotNetCommand(s_buildEnv, _testOutput, useDefaultArgs: false).WithWorkingDirectory(_projectDir);
-            command.ExecuteWithCapturedOutput($"exec \"{tool}\" {args}").EnsureSuccessful();
-        }
+        RunCreateMibc(tracePath, referenceDir, mibcPath, extraArgs).EnsureSuccessful();
+        RunPgoTool($"dump --input \"{mibcPath}\" --output \"{dumpPath}\"").EnsureSuccessful();
 
         using JsonDocument dump = JsonDocument.Parse(File.ReadAllText(dumpPath));
         return (mibcPath, dump.RootElement.GetProperty("Methods").EnumerateArray().Select(method => method.Clone()).ToArray());
+    }
+
+    private CommandResult RunCreateMibc(string tracePath, string referenceDir, string mibcPath, string extraArgs) =>
+        RunPgoTool($"create-mibc {extraArgs} --trace \"{tracePath}\" --reference \"{Path.Combine(referenceDir, "*.dll")}\" --output \"{mibcPath}\"");
+
+    private CommandResult RunPgoTool(string args)
+    {
+        // dotnet-pgo is deployed next to the test by the _AddDotnetPgoToTestPayload target.
+        string tool = Path.Combine(AppContext.BaseDirectory, "dotnet-pgo", "dotnet-pgo.dll");
+        Assert.True(File.Exists(tool), $"Missing dotnet-pgo payload: {tool}");
+        using var command = new DotNetCommand(s_buildEnv, _testOutput, useDefaultArgs: false).WithWorkingDirectory(_projectDir);
+        return command.ExecuteWithCapturedOutput($"exec \"{tool}\" {args}");
     }
 
     // Histogram tables have a fixed number of slots; unfilled slots are dumped as zero or unknown entries.
@@ -371,8 +431,8 @@ public partial class EventPipeDiagnosticsTests
             .Where(sample => sample is not ("0" or "null") && !sample.StartsWith("UnknownType(", StringComparison.Ordinal))
             .ToArray();
 
-    private string CreatePgoProfile(ProjectInfo info, Configuration config, string buildOutput, string tracePath,
-        IReadOnlyDictionary<string, Guid> publishedMvids)
+    private (string Profile, string OrdinaryProfile) CreatePgoProfile(ProjectInfo info, Configuration config, string buildOutput, string tracePath,
+        IReadOnlyDictionary<string, Guid> publishedMvids, bool interpretedFallback)
     {
         Assert.True(File.Exists(tracePath), $"Missing trace: {tracePath}");
         string referenceDir = CopyPgoReferences(info, config, buildOutput, publishedMvids, "basic-block-references");
@@ -391,11 +451,29 @@ public partial class EventPipeDiagnosticsTests
             Assert.Equal(0, il.Length - 1 + (sbyte)il[^2]);
         }
 
-        (string mibcPath, JsonElement[] allMethods) = CreateMibc(info, tracePath, referenceDir, "basic-block");
+        (string ordinaryMibcPath, JsonElement[] ordinaryMethods) = CreateMibc(info, tracePath, referenceDir, "ordinary");
+        int ordinaryEventCount = GetConvertedEventCount();
+        string cachedMibcPath = Path.Combine(info.LogPath, "cached-rundown.mibc");
+        CommandResult cachedResult = RunCreateMibc(Path.ChangeExtension(tracePath, ".etlx"), referenceDir,
+            cachedMibcPath, "--include-interpreted-rundown").EnsureFailed();
+        Assert.Contains("requires the original .nettrace", cachedResult.Output);
+        Assert.False(File.Exists(cachedMibcPath));
+
+        if (interpretedFallback)
+            Assert.DoesNotContain(ordinaryMethods, method =>
+                method.GetProperty("Method").GetString()!.Contains("FallbackLibrary.WasmPgoScenarios.InterpOnly(", StringComparison.Ordinal));
+        (string mibcPath, JsonElement[] allMethods) = CreateMibc(info, tracePath, referenceDir, "basic-block", "--include-interpreted-rundown");
+        int rundownEventCount = GetConvertedEventCount();
+        Assert.True(rundownEventCount > ordinaryEventCount,
+            $"Expected the opt-in conversion to retain more events: ordinary={ordinaryEventCount}, opt-in={rundownEventCount}.");
         AssertTypeHistograms(allMethods);
         JsonElement[] methods = allMethods
             .Where(method => method.GetProperty("Method").GetString()!.Contains("BlazorBasicTestApp.WasmPgoScenarios.", StringComparison.Ordinal))
             .ToArray();
+        JsonElement ordinaryHelper = Assert.Single(ordinaryMethods, method => IsMethod(method, "Helper") &&
+            method.GetProperty("Method").GetString()!.Contains("BlazorBasicTestApp.WasmPgoScenarios.", StringComparison.Ordinal));
+        Assert.Equal(ordinaryHelper.GetProperty("InstrumentationData").GetRawText(),
+            Assert.Single(methods, method => IsMethod(method, "Helper")).GetProperty("InstrumentationData").GetRawText());
         AssertEdgeCounts(Assert.Single(methods, method => IsMethod(method, "Helper")), 15);
         AssertEdgeCounts(Assert.Single(methods, method => IsMethod(method, "NestedInlinee")), 15);
         AssertEdgeCounts(Assert.Single(methods, method => IsMethod(method, "DirectCalls")), 1, loopIterations: 10);
@@ -418,6 +496,13 @@ public partial class EventPipeDiagnosticsTests
         Assert.Equal(5L, sampleCount.GetProperty("Data").GetInt64());
         Assert.Equal(new[] { "4", "4", "4", "8", "8" }, GetHistogramSamples(samples).Order(StringComparer.Ordinal));
         AssertEdgeCounts(Assert.Single(methods, method => IsMethod(method, "CompareBytes")), 5);
+        JsonElement fallback = Assert.Single(allMethods, method =>
+            method.GetProperty("Method").GetString()!.Contains("FallbackLibrary.WasmPgoScenarios.InterpOnly(", StringComparison.Ordinal));
+        if (interpretedFallback)
+            Assert.False(fallback.TryGetProperty("InstrumentationData", out _), fallback.ToString());
+        else
+            AssertEdgeCounts(fallback, 1);
+        Assert.False(fallback.TryGetProperty("ExclusiveWeight", out _), fallback.ToString());
         Assert.DoesNotContain(methods, method => IsMethod(method, "NeverCalled"));
         JsonElement[] generics = methods.Where(method => IsMethod(method, "GenericEntries")).ToArray();
         Assert.Equal(2, generics.Length);
@@ -428,7 +513,13 @@ public partial class EventPipeDiagnosticsTests
             method.TryGetProperty("InstrumentationData", out _));
         AssertEdgeCounts(deferredFill, 1);
 
-        return mibcPath;
+        return (mibcPath, ordinaryMibcPath);
+
+        int GetConvertedEventCount()
+        {
+            using var log = new TraceLog(Path.ChangeExtension(tracePath, ".etlx"));
+            return log.EventCount;
+        }
 
         static bool IsMethod(JsonElement method, string name)
             => Regex.IsMatch(method.GetProperty("Method").GetString()!, $@"\.{Regex.Escape(name)}(?:<|\()");
@@ -462,7 +553,8 @@ public partial class EventPipeDiagnosticsTests
         }
     }
 
-    private void ValidateInterpPgoTrace(ProjectInfo info, Configuration config, string traceFileName, string expectedMethod)
+    private void ValidateInterpPgoTrace(ProjectInfo info, Configuration config, string traceFileName,
+        string expectedMethod, bool instrumentInterpreter)
     {
         string tracePath = Path.GetFullPath(Path.Combine(info.LogPath, traceFileName));
         Assert.True(File.Exists(tracePath), $"PGO trace {tracePath} was not created");
@@ -472,7 +564,18 @@ public partial class EventPipeDiagnosticsTests
         string referenceDir = Path.Combine(_projectDir, "bin", config.ToString(), DefaultTargetFrameworkForBlazor);
         Assert.True(Directory.Exists(referenceDir), $"Reference assembly directory {referenceDir} was not found");
 
-        JsonElement[] methods = CreateMibc(info, tracePath, referenceDir, "pgo").Methods;
+        string discoveryArgs = instrumentInterpreter ? "" :
+            $"--include-interpreted-rundown --include-methods \"\\.{Regex.Escape(expectedMethod)}\\(\"";
+        JsonElement[] methods = CreateMibc(info, tracePath, referenceDir, "pgo", discoveryArgs).Methods;
+        if (!instrumentInterpreter)
+        {
+            JsonElement presence = Assert.Single(methods);
+            Assert.Contains("." + expectedMethod + "(", presence.GetProperty("Method").GetString(), StringComparison.Ordinal);
+            Assert.False(presence.TryGetProperty("InstrumentationData", out _), presence.ToString());
+            Assert.False(presence.TryGetProperty("ExclusiveWeight", out _), presence.ToString());
+
+            return;
+        }
         JsonElement method = Assert.Single(methods
             .Where(element => element.TryGetProperty("InstrumentationData", out JsonElement instrumentation) &&
                 instrumentation.EnumerateArray().Any(record =>

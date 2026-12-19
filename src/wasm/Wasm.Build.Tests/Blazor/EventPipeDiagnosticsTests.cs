@@ -141,9 +141,10 @@ public partial class EventPipeDiagnosticsTests : BlazorWasmTestBase
     }
 
     [Theory]
-    [InlineData(Configuration.Debug)]
-    [InlineData(Configuration.Release)]
-    public async Task BlazorEventPipeTestWithInterpPgo(Configuration config)
+    [InlineData(Configuration.Debug, true)]
+    [InlineData(Configuration.Release, true)]
+    [InlineData(Configuration.Release, false)]
+    public async Task BlazorEventPipeTestWithInterpPgo(Configuration config, bool instrumentInterpreter)
     {
         // Disabling ReadyToRun isolates ordinary interpreter fallback from compiled bodies.
         // The SDK instrumentation property remains reserved for ReadyToRun producer publishes.
@@ -155,10 +156,10 @@ public partial class EventPipeDiagnosticsTests : BlazorWasmTestBase
                 <PublishTrimmed>false</PublishTrimmed>
                 <WBTDevServer>true</WBTDevServer>
             ";
-        string extraItems = """
+        string extraItems = instrumentInterpreter ? """
             <WasmEnvironmentVariable Include="DOTNET_InterpPGO" Value="1" />
             <WasmEnvironmentVariable Include="DOTNET_InterpPGOMethods" Value="*Counter:IncrementCount" />
-            """;
+            """ : "";
 
         ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, "blazor_interp_pgo", extraProperties: extraProperties, extraItems: extraItems);
 
@@ -169,10 +170,13 @@ public partial class EventPipeDiagnosticsTests : BlazorWasmTestBase
         async Task CollectInterpPgoTest(IPage page)
         {
             await SetupCounterPage(page, "pgo.nettrace", "collectPgoTrace");
+            if (!instrumentInterpreter)
+                await page.Locator("text=\"Click me\"").ClickAsync();
             await ClickAndCollect(page);
-            Assert.Equal("1", await page.EvaluateAsync<string>(
+            Assert.Equal(instrumentInterpreter ? "1" : "", await page.EvaluateAsync<string>(
                 "globalThis.getDotnetRuntime(0).getConfig().environmentVariables.DOTNET_InterpPGO ?? ''"));
-            Assert.Equal("Current count: 5", await page.Locator("p[role='status']").InnerHTMLAsync());
+            Assert.Equal($"Current count: {(instrumentInterpreter ? 5 : 6)}",
+                await page.Locator("p[role='status']").InnerHTMLAsync());
         }
 
         await RunForBuildWithDotnetRun(new BlazorRunOptions(
@@ -187,7 +191,7 @@ public partial class EventPipeDiagnosticsTests : BlazorWasmTestBase
             }
         ));
 
-        ValidateInterpPgoTrace(info, config, "pgo.nettrace", "IncrementCount");
+        ValidateInterpPgoTrace(info, config, "pgo.nettrace", "IncrementCount", instrumentInterpreter);
     }
 
     [Fact]

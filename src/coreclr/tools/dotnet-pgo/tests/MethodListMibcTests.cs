@@ -16,6 +16,7 @@ using Internal.Pgo;
 using Internal.TypeSystem;
 using Internal.TypeSystem.Ecma;
 using Microsoft.Diagnostics.Tools.Pgo;
+using Microsoft.Diagnostics.Tracing.Parsers.Clr;
 
 using Xunit;
 
@@ -28,6 +29,71 @@ namespace DotNetPgo.Tests
             ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")).Split(Path.PathSeparator);
         private static readonly string s_testAssemblyPath = typeof(MethodListMibcTests).Assembly.Location;
         private static readonly string s_testAssemblyName = typeof(MethodListMibcTests).Assembly.GetName().Name;
+
+        [Theory]
+        [InlineData("wasm", 4, 0x123400UL, 32, MethodFlags.Jitted, 0x06000001, true)]
+        [InlineData("wasm", 4, 0x123400UL, 32, MethodFlags.Jitted | MethodFlags.Generic, 0x06000001, true)]
+        [InlineData("x86", 4, 0x123400UL, 32, MethodFlags.Jitted, 0x06000001, false)]
+        [InlineData("wasm", 8, 0x123400UL, 32, MethodFlags.Jitted, 0x06000001, false)]
+        [InlineData("wasm", 4, 0UL, 32, MethodFlags.Jitted, 0x06000001, false)]
+        [InlineData("wasm", 4, 0x123400UL, 0, MethodFlags.Jitted, 0x06000001, false)]
+        [InlineData("wasm", 4, 0x80000001UL, 32, MethodFlags.Jitted, 0x06000001, false)]
+        [InlineData("wasm", 4, 0x123400UL, 32, MethodFlags.None, 0x06000001, false)]
+        [InlineData("wasm", 4, 0x123400UL, 32, MethodFlags.Jitted | MethodFlags.Dynamic, 0x06000001, false)]
+        [InlineData("wasm", 4, 0x123400UL, 32, MethodFlags.Jitted | MethodFlags.JitHelper, 0x06000001, false)]
+        [InlineData("wasm", 4, 0x100000000UL, 32, MethodFlags.Jitted, 0x06000001, false)]
+        [InlineData("wasm", 4, 0x123400UL, 32, MethodFlags.Jitted, 0x0A000001, false)]
+        [InlineData("wasm", 4, 0x123400UL, 32, MethodFlags.Jitted, 0x06000000, false)]
+        [InlineData("wasm", 4, 0x123400UL, 32, MethodFlags.Jitted, 0, false)]
+        public void InterpretedPresenceRequiresWasmCodeRangeAndMetadataIdentity(string architecture, int pointerSize,
+            ulong startAddress, int methodSize, MethodFlags flags, int methodToken, bool expected)
+        {
+            Type program = typeof(PgoFileType).Assembly.GetType("Microsoft.Diagnostics.Tools.Pgo.Program", throwOnError: true);
+            MethodInfo classify = program.GetMethod("IsWasmInterpretedMethodRange", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.Equal(expected, (bool)classify.Invoke(null,
+                [architecture, pointerSize, startAddress, methodSize, flags, methodToken]));
+        }
+
+        [Theory]
+        [InlineData(true, true, false, true, null, null)]
+        [InlineData(true, false, true, true, "no interpreted methods were added", null)]
+        [InlineData(true, false, false, false, null, "No data in trace")]
+        [InlineData(false, false, true, true, null, null)]
+        [InlineData(false, true, false, false, null, "No data in trace")]
+        public void ValidatesInterpretedRundownAvailability(
+            bool includeInterpretedRundown,
+            bool hasMethodLoadRanges,
+            bool hasOtherPgoData,
+            bool expectedValid,
+            string expectedWarningFragment,
+            string expectedErrorFragment)
+        {
+            bool valid = Program.ValidateInterpretedRundownAvailability(
+                includeInterpretedRundown,
+                hasMethodLoadRanges,
+                hasOtherPgoData,
+                out string warning,
+                out string error);
+
+            Assert.Equal(expectedValid, valid);
+            if (expectedWarningFragment is null)
+            {
+                Assert.Null(warning);
+            }
+            else
+            {
+                Assert.Contains(expectedWarningFragment, warning, StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (expectedErrorFragment is null)
+            {
+                Assert.Null(error);
+            }
+            else
+            {
+                Assert.Contains(expectedErrorFragment, error, StringComparison.OrdinalIgnoreCase);
+            }
+        }
 
         [Fact]
         public void MergesObservedInstrumentationAllocationsForOneMethod()

@@ -163,6 +163,53 @@ namespace Microsoft.Diagnostics.Tools.Pgo
         private T Get<T>(Argument<T> argument) => _command.Result.GetValue(argument);
         private bool IsSet<T>(Option<T> option) => _command.Result.GetResult(option) != null;
 
+        private static bool IsWasmInterpretedMethodRange(string architecture, int pointerSize,
+            ulong startAddress, int methodSize, MethodFlags flags, int methodToken)
+        {
+            // ExecutionManager::IsVirtualIP reserves the high and low bits for Wasm R2R code.
+            const ulong WasmVirtualIpMask = 0x80000001;
+            return string.Equals(architecture, "wasm", StringComparison.OrdinalIgnoreCase) &&
+                pointerSize == 4 && startAddress != 0 && startAddress <= uint.MaxValue && methodSize > 0 &&
+                (startAddress & WasmVirtualIpMask) != WasmVirtualIpMask &&
+                (flags & MethodFlags.Jitted) != 0 &&
+                (flags & (MethodFlags.Dynamic | MethodFlags.JitHelper)) == 0 &&
+                (methodToken & unchecked((int)0xFF000000)) == 0x06000000 &&
+                (methodToken & 0x00FFFFFF) != 0;
+        }
+
+        internal static bool ValidateInterpretedRundownAvailability(
+            bool includeInterpretedRundown,
+            bool hasMethodLoadRanges,
+            bool hasOtherPgoData,
+            out string warning,
+            out string error)
+        {
+            warning = null;
+            error = null;
+
+            if (includeInterpretedRundown)
+            {
+                if (hasMethodLoadRanges)
+                {
+                    return true;
+                }
+
+                if (hasOtherPgoData)
+                {
+                    warning = "No method-load/rundown ranges were found in the trace; no interpreted methods were added.";
+                    return true;
+                }
+            }
+
+            if (!hasOtherPgoData)
+            {
+                error = "No data in trace for process\nWas the trace collected with provider at least \"Microsoft-Windows-DotNETRuntime:0x4000080018:5\"?";
+                return false;
+            }
+
+            return true;
+        }
+
         private static bool IsKind(PgoSchemaElem element, PgoInstrumentationKind kind)
             => (element.InstrumentationKind & PgoInstrumentationKind.DescriptorMask) == (kind & PgoInstrumentationKind.DescriptorMask);
 
@@ -1135,20 +1182,29 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 }
             }
 
+            bool includeInterpretedRundown = Get(_command.IncludeInterpretedRundown);
             string etlFileName = Get(_command.TraceFilePath);
+            if (includeInterpretedRundown && !etlFileName.EndsWith(".nettrace", StringComparison.OrdinalIgnoreCase))
+            {
+                PrintError("--include-interpreted-rundown requires the original .nettrace file; converted files may have discarded rundown events.");
+                return -5;
+            }
+
             foreach (string nettraceExtension in new string[] { ".netperf", ".netperf.zip", ".nettrace" })
             {
-                if (etlFileName.EndsWith(nettraceExtension))
+                if (etlFileName.EndsWith(nettraceExtension, StringComparison.OrdinalIgnoreCase))
                 {
                     string etlxFileName = Path.ChangeExtension(etlFileName, ".etlx");
                     PrintMessage($"Creating ETLX file {etlxFileName} from {etlFileName}");
-                    TraceLog.CreateFromEventPipeDataFile(etlFileName, etlxFileName);
+                    TraceLogOptions conversionOptions = includeInterpretedRundown ? new TraceLogOptions { KeepAllEvents = true } : null;
+                    TraceLog.CreateFromEventPipeDataFile(etlFileName, etlxFileName, conversionOptions);
                     etlFileName = etlxFileName;
+                    break;
                 }
             }
 
             string lttngExtension = ".trace.zip";
-            if (etlFileName.EndsWith(lttngExtension))
+            if (etlFileName.EndsWith(lttngExtension, StringComparison.OrdinalIgnoreCase))
             {
                 string etlxFileName = Path.ChangeExtension(etlFileName, ".etlx");
                 PrintMessage($"Creating ETLX file {etlxFileName} from {etlFileName}");
@@ -1244,14 +1300,50 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                     return -5;
                 }
 
-                if (!p.EventsInProcess.ByEventType<MethodJittingStartedTraceData>().Any() &&
-                    !p.EventsInProcess.ByEventType<R2RGetEntryPointTraceData>().Any() &&
-                    !p.EventsInProcess.ByEventType<SampledProfileTraceData>().Any() &&
-                    !p.EventsInProcess.ByEventType<JitInstrumentationDataTraceData>().Any() &&
-                    !p.EventsInProcess.ByEventType<JitInstrumentationDataVerboseTraceData>().Any())
+                TraceEvent processInformation = null;
+                string traceArchitecture = null;
+                bool hasMethodLoadRanges = false;
+                if (includeInterpretedRundown)
                 {
-                    PrintError($"No data in trace for process\nWas the trace collected with provider at least \"Microsoft-Windows-DotNETRuntime:0x4000080018:5\"?");
+                    processInformation = p.EventsInProcess.Filter(t => t.EventName == "ProcessInfo").FirstOrDefault();
+                    traceArchitecture = processInformation?.PayloadByName("ArchInformation")?.ToString();
+                    if (string.IsNullOrEmpty(traceArchitecture) ||
+                        string.Equals(traceArchitecture, "unknown", StringComparison.OrdinalIgnoreCase))
+                    {
+                        PrintWarning("The trace has no architecture metadata. --include-interpreted-rundown asserts that this is a CoreCLR Browser/Wasm trace; interpreter classification is not valid on other platforms.");
+                        traceArchitecture = "wasm";
+                    }
+                    if (traceLog.PointerSize != 4 ||
+                        !string.Equals(traceArchitecture, "wasm", StringComparison.OrdinalIgnoreCase))
+                    {
+                        PrintError("--include-interpreted-rundown requires a 32-bit CoreCLR Browser/Wasm trace.");
+                        return -5;
+                    }
+
+                    hasMethodLoadRanges =
+                        p.EventsInProcess.ByEventType<MethodLoadUnloadTraceData>().Any() ||
+                        p.EventsInProcess.ByEventType<MethodLoadUnloadVerboseTraceData>().Any();
+                }
+                bool hasOtherPgoData =
+                    p.EventsInProcess.ByEventType<MethodJittingStartedTraceData>().Any() ||
+                    p.EventsInProcess.ByEventType<R2RGetEntryPointTraceData>().Any() ||
+                    p.EventsInProcess.ByEventType<SampledProfileTraceData>().Any() ||
+                    p.EventsInProcess.ByEventType<JitInstrumentationDataTraceData>().Any() ||
+                    p.EventsInProcess.ByEventType<JitInstrumentationDataVerboseTraceData>().Any();
+                if (!ValidateInterpretedRundownAvailability(
+                    includeInterpretedRundown,
+                    hasMethodLoadRanges,
+                    hasOtherPgoData,
+                    out string rundownWarning,
+                    out string rundownError))
+                {
+                    PrintError(rundownError);
                     return -5;
+                }
+
+                if (rundownWarning is not null)
+                {
+                    PrintWarning(rundownWarning);
                 }
 
                 PgoTraceProcess pgoProcess = new PgoTraceProcess(p);
@@ -1471,8 +1563,46 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 Regex excludeEventsAfterJittingMethod = !string.IsNullOrEmpty(Get(_command.ExcludeEventsAfterJittingMethod)) ? new Regex(Get(_command.ExcludeEventsAfterJittingMethod)) : null;
                 Regex includeMethods = !string.IsNullOrEmpty(Get(_command.IncludeMethods)) ? new Regex(Get(_command.IncludeMethods)) : null;
                 Regex excludeMethods = !string.IsNullOrEmpty(Get(_command.ExcludeMethods)) ? new Regex(Get(_command.ExcludeMethods)) : null;
+                int unresolvedInterpretedRanges = 0;
                 // Instrumentation data is flushed when the session stops, so its timestamp does not describe execution.
                 HashSet<MethodDesc> methodsWithTimedLoadEvents = new HashSet<MethodDesc>();
+
+                void AddInterpretedMethodPresence(int eventClrInstanceId, long methodId, ulong startAddress,
+                    int methodSize, MethodFlags flags, int methodToken, long eventIndex, double timestamp, string methodName)
+                {
+                    if (eventClrInstanceId != clrInstanceId || timestamp < excludeEventsBefore || timestamp > excludeEventsAfter ||
+                        !IsWasmInterpretedMethodRange(traceArchitecture, traceLog.PointerSize, startAddress, methodSize, flags, methodToken))
+                    {
+                        return;
+                    }
+
+                    MethodDesc method;
+                    try
+                    {
+                        method = idParser.ResolveMethodID(methodId, out _, throwIfNotFound: false);
+                    }
+                    catch (Exception exception) when (exception is InvalidDataException or BadImageFormatException or TypeSystemException)
+                    {
+                        unresolvedInterpretedRanges++;
+                        PrintWarning($"Unable to resolve interpreted method {methodName ?? $"0x{methodId:x}"}: {exception.Message}");
+                        return;
+                    }
+                    if (method is null)
+                    {
+                        unresolvedInterpretedRanges++;
+                        return;
+                    }
+                    if (method.GetTypicalMethodDefinition() is not EcmaMethod definition ||
+                        definition.MetadataReader.GetMethodDefinition(definition.Handle).RelativeVirtualAddress == 0 ||
+                        !PassesMethodFilter(includeMethods, excludeMethods, methodName ?? method.ToString()))
+                    {
+                        return;
+                    }
+
+                    methodsToAttemptToPrepare.TryAdd(eventIndex,
+                        new ProcessedMethodData(timestamp, method, "InterpretedCodePresence"));
+                    PrintDetailedMessage($"InterpretedCodePresence MethodID=0x{methodId:x} {method}");
+                }
 
                 // Find all the R2RLoad events.
                 if (_command.ProcessR2REvents)
@@ -1591,6 +1721,27 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                     {
                         PrintError($"Exclude events before timestamp: \"{excludeEventsBefore}\" can't be later than exclude events after timestamp: \"{excludeEventsAfter}\"");
                         return -1;
+                    }
+                }
+
+                if (includeInterpretedRundown)
+                {
+                    foreach (var e in p.EventsInProcess.ByEventType<MethodLoadUnloadTraceData>())
+                    {
+                        AddInterpretedMethodPresence(e.ClrInstanceID, e.MethodID, e.MethodStartAddress,
+                            e.MethodSize, e.MethodFlags, e.MethodToken, (int)e.EventIndex, e.TimeStampRelativeMSec, null);
+                    }
+                    foreach (var e in p.EventsInProcess.ByEventType<MethodLoadUnloadVerboseTraceData>())
+                    {
+                        int parametersStart = e.MethodSignature.IndexOf('(');
+                        string parameters = parametersStart >= 0 ? e.MethodSignature.Substring(parametersStart) : e.MethodSignature;
+                        AddInterpretedMethodPresence(e.ClrInstanceID, e.MethodID, e.MethodStartAddress,
+                            e.MethodSize, e.MethodFlags, e.MethodToken, (int)e.EventIndex, e.TimeStampRelativeMSec,
+                            e.MethodNamespace + "." + e.MethodName + parameters);
+                    }
+                    if (unresolvedInterpretedRanges != 0)
+                    {
+                        PrintWarning($"Skipped {unresolvedInterpretedRanges} interpreted code-range records without resolvable method identities. Check matching IL references and collect with an up-to-date PGO collector that emits MethodDetails before rundown.");
                     }
                 }
 
@@ -2007,9 +2158,12 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                     var config = new MibcConfig();
 
                     // Look for OS and Arch, e.g. "Windows" and "x64"
-                    TraceEvent processInfo = p.EventsInProcess.Filter(t => t.EventName == "ProcessInfo").FirstOrDefault();
-                    config.Os = processInfo?.PayloadByName("OSInformation")?.ToString();
-                    config.Arch = processInfo?.PayloadByName("ArchInformation")?.ToString();
+                    if (!includeInterpretedRundown)
+                    {
+                        processInformation = p.EventsInProcess.Filter(t => t.EventName == "ProcessInfo").FirstOrDefault();
+                    }
+                    config.Os = processInformation?.PayloadByName("OSInformation")?.ToString();
+                    config.Arch = processInformation?.PayloadByName("ArchInformation")?.ToString();
 
                     // Look for Sku, e.g. "CoreClr"
                     TraceEvent runtimeStart = p.EventsInProcess.Filter(t => t.EventName == "Runtime/Start").FirstOrDefault();
