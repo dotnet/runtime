@@ -139,9 +139,9 @@ class IncrementalSsaBuilder
     bool m_finalizedDefs = false;
 #endif
 
-    unsigned       FindOrCreateReachingDef(const UseDefLocation& use);
-    bool           FindReachingDefInBlock(const UseDefLocation& use, BasicBlock* block, UseDefLocation* def);
-    bool           FindReachingDefInSameStatement(const UseDefLocation& use, UseDefLocation* def);
+    unsigned FindOrCreateReachingDef(const UseDefLocation& use);
+    bool     FindReachingDefInBlock(const UseDefLocation& use, BasicBlock* block, UseDefLocation* def);
+    bool     FindReachingDefInSameStatement(const UseDefLocation& use, UseDefLocation* def);
 public:
     IncrementalSsaBuilder(Compiler* comp, unsigned lclNum)
         : m_compiler(comp)

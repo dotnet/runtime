@@ -141,7 +141,7 @@ PhaseStatus Compiler::optRedundantBranches()
         // Recompute reachability and dominance once, even when the local SSA
         // names survive. Removing dead blocks can drop further incoming edges.
         fgDfsBlocksAndRemove();
-        m_domTree = FlowGraphDominatorTree::Build(m_dfsTree);
+        m_domTree         = FlowGraphDominatorTree::Build(m_dfsTree);
         m_loops           = FlowGraphNaturalLoops::Find(m_dfsTree);
         optLoopsCanonical = false;
 
@@ -1690,9 +1690,9 @@ private:
 //
 static bool optPhiArgsAgreeForPreds(JumpThreadInfo& jti, BlockParameter* phi, BitVec preds)
 {
-    bool              foundSsaNum  = false;
-    BitVec            coveredPreds = BitVecOps::MakeEmpty(&jti.traits);
-    unsigned          ssaNum       = SsaConfig::RESERVED_SSA_NUM;
+    bool     foundSsaNum  = false;
+    BitVec   coveredPreds = BitVecOps::MakeEmpty(&jti.traits);
+    unsigned ssaNum       = SsaConfig::RESERVED_SSA_NUM;
 
     for (FlowEdge* const edge : jti.m_block->PredEdges())
     {
@@ -2241,8 +2241,8 @@ BlockParameter* Compiler::optGetBlockParameter(BasicBlock* block, ValueNum vn)
         return nullptr;
     }
 
-    LclSsaVarDsc* const        def   = lvaGetDesc(phi.LclNum)->GetPerSsaData(phi.SsaDef);
-    BlockParameter* const      param = def->GetParameter();
+    LclSsaVarDsc* const   def   = lvaGetDesc(phi.LclNum)->GetPerSsaData(phi.SsaDef);
+    BlockParameter* const param = def->GetParameter();
     if ((def->GetBlock() != block) || (param == nullptr) || param->HasSplitUses)
     {
         return nullptr;

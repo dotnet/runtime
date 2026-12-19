@@ -6055,7 +6055,7 @@ PhaseStatus Compiler::optVNBasedDeadStoreRemoval()
 #endif
 
     SsaDefReplacements replacements(this);
-    bool madeChanges = false;
+    bool               madeChanges = false;
 
     for (unsigned lclNum = 0; lclNum < lvaCount; lclNum++)
     {

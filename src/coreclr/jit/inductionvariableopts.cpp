@@ -971,7 +971,6 @@ bool Compiler::optWidenPrimaryIV(FlowGraphNaturalLoop* loop, unsigned lclNum, Sc
         }
 
         assert(insertInitAfter != nullptr);
-
     }
 
     Statement* initStmt  = nullptr;

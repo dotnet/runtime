@@ -12433,7 +12433,7 @@ void Compiler::fgValueNumberBlock(BasicBlock* blk)
                 // only once per distinct input, in reverse order of first use.
                 phiArgSsaNums.Reset();
                 SmallHashTable<unsigned, bool, 8> seen(getAllocator(CMK_ValueNumber));
-                ValueNum sameVN = ValueNumStore::NoVN;
+                ValueNum                          sameVN = ValueNumStore::NoVN;
                 for (FlowEdge* const edge : inputs.BottomUpOrder())
                 {
                     unsigned const ssaNum = edge->getSourceBlock()->bbMemorySsaNumOut[memoryKind];
@@ -12677,8 +12677,8 @@ void Compiler::fgValueNumberPhiDef(BlockParameter* parameter, ArrayStack<FlowEdg
     ArrayStack<unsigned> phiArgSsaNums(getAllocator(CMK_ValueNumber));
     BasicBlock* const    blk = parameter->Block;
     LclVarDsc* const     var = lvaGetDesc(parameter->LclNum);
-    ValueNumPair sameVNP;
-    VNSet        loopInvariantCache(getAllocator(CMK_ValueNumber));
+    ValueNumPair         sameVNP;
+    VNSet                loopInvariantCache(getAllocator(CMK_ValueNumber));
 
     if (inputs.Empty())
     {
@@ -13919,7 +13919,6 @@ void Compiler::fgValueNumberTree(GenTree* tree)
             case GT_LABEL: // Control flow
                 tree->gtVNPair = vnStore->VNPForVoid();
                 break;
-
 
             default:
                 unreached();
