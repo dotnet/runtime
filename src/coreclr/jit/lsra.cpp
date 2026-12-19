@@ -156,10 +156,6 @@ void lsraAssignRegToTree(GenTree* tree, regNumber reg, unsigned regIdx)
         tree->AsHWIntrinsic()->SetRegNumByIdx(reg, regIdx);
     }
 #endif // FEATURE_HW_INTRINSICS
-    else if (tree->OperIs(GT_LCL_VAR, GT_STORE_LCL_VAR))
-    {
-        tree->AsLclVar()->SetRegNumByIdx(reg, regIdx);
-    }
     else
     {
         assert(tree->IsMultiRegCall());
@@ -1763,37 +1759,6 @@ void LinearScan::identifyCandidates()
             if (varDsc->lvTracked)
             {
                 localVarIntervals[varDsc->lvVarIndex] = nullptr;
-            }
-            // The current implementation of multi-reg structs that are referenced collectively
-            // (i.e. by referring to the parent lclVar rather than each field separately) relies
-            // on all or none of the fields being candidates.
-            if (varDsc->lvIsStructField)
-            {
-                LclVarDsc* parentVarDsc = m_compiler->lvaGetDesc(varDsc->lvParentLcl);
-                if (parentVarDsc->lvIsMultiRegDest && !parentVarDsc->lvDoNotEnregister)
-                {
-                    JITDUMP("Setting multi-reg-dest struct V%02u as not enregisterable:", varDsc->lvParentLcl);
-                    m_compiler->lvaSetVarDoNotEnregister(varDsc->lvParentLcl DEBUGARG(DoNotEnregisterReason::BlockOp));
-                    for (unsigned int i = 0; i < parentVarDsc->lvFieldCnt; i++)
-                    {
-                        LclVarDsc* fieldVarDsc = m_compiler->lvaGetDesc(parentVarDsc->lvFieldLclStart + i);
-                        JITDUMP(" V%02u", parentVarDsc->lvFieldLclStart + i);
-                        if (fieldVarDsc->lvTracked)
-                        {
-                            fieldVarDsc->lvLRACandidate                = 0;
-                            localVarIntervals[fieldVarDsc->lvVarIndex] = nullptr;
-                            VarSetOps::RemoveElemD(m_compiler, registerCandidateVars, fieldVarDsc->lvVarIndex);
-#if FEATURE_PARTIAL_SIMD_CALLEE_SAVE
-                            VarSetOps::RemoveElemD(m_compiler, largeVectorVars, fieldVarDsc->lvVarIndex);
-#endif
-                            JITDUMP("*");
-                        }
-                        // This is not accurate, but we need a non-zero refCnt for the parent so that it will
-                        // be allocated to the stack.
-                        parentVarDsc->setLvRefCnt(parentVarDsc->lvRefCnt() + fieldVarDsc->lvRefCnt());
-                    }
-                    JITDUMP("\n");
-                }
             }
             continue;
         }
@@ -6931,21 +6896,8 @@ void LinearScan::writeLocalReg(GenTree* node, unsigned varNum, regNumber reg, un
         def.RegNum = static_cast<regNumberSmall>(reg);
         return;
     }
-    GenTreeLclVar* lclNode = node->AsLclVar();
-    assert((lclNode->GetLclNum() == varNum) == !lclNode->IsMultiRegStore());
-    if (lclNode->GetLclNum() == varNum)
-    {
-        lclNode->SetRegNum(reg);
-    }
-    else
-    {
-        assert(m_compiler->lvaEnregMultiRegVars);
-        LclVarDsc* parentVarDsc = m_compiler->lvaGetDesc(lclNode);
-        assert(parentVarDsc->lvPromoted);
-        unsigned regIndex = varNum - parentVarDsc->lvFieldLclStart;
-        assert(regIndex < MAX_MULTIREG_COUNT);
-        lclNode->SetRegNumByIdx(reg, regIndex);
-    }
+    assert(node->AsLclVar()->GetLclNum() == varNum);
+    node->SetRegNum(reg);
 }
 
 //-----------------------------------------------------------------------------
@@ -7136,13 +7088,10 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTree* treeNode, RefPositi
             assert(currentRefPosition->refType == RefTypeExpUse);
         }
     }
-    else if (spillAfter && !RefTypeIsUse(currentRefPosition->refType) && (treeNode != nullptr) &&
-             (!treeNode->IsMultiRegStoreLclVar() || treeNode->gtGetOp1()->IsMultiRegNode()))
+    else if (spillAfter && !RefTypeIsUse(currentRefPosition->refType) && (treeNode != nullptr))
     {
         // In the case of a pure def, don't bother spilling - just assign it to the
         // stack.  However, we need to remember that it was spilled.
-        // We can't do this in the case of a multi-reg node with a non-multireg source as
-        // we need the register to extract into.
 
         assert(interval->isSpilled);
         varDsc->SetRegNum(REG_STK);
@@ -7214,10 +7163,6 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTree* treeNode, RefPositi
             if (treeNode != nullptr)
             {
                 nodeFlags |= GTF_SPILL;
-                if (treeNode->IsMultiRegStoreLclVar())
-                {
-                    treeNode->SetRegSpillFlagByIdx(GTF_SPILL, currentRefPosition->getMultiRegIdx());
-                }
             }
             assert(interval->isSpilled);
             interval->physReg = REG_NA;
@@ -7235,10 +7180,6 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTree* treeNode, RefPositi
             if (!currentRefPosition->lastUse)
             {
                 nodeFlags |= GTF_SPILLED;
-                if (treeNode->IsMultiRegStoreLclVar())
-                {
-                    treeNode->SetRegSpillFlagByIdx(GTF_SPILLED, currentRefPosition->getMultiRegIdx());
-                }
             }
         }
 
@@ -7254,11 +7195,6 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTree* treeNode, RefPositi
             // method?
             nodeFlags |= GTF_SPILL;
             nodeFlags |= GTF_SPILLED;
-
-            if (treeNode->IsMultiRegStoreLclVar())
-            {
-                treeNode->SetRegSpillFlagByIdx(GTF_SPILLED, currentRefPosition->getMultiRegIdx());
-            }
 
             varDsc->lvSpillAtSingleDef = true;
         }
@@ -10662,7 +10598,7 @@ void LinearScan::lsraGetOperandString(GenTree*          tree,
         {
             Compiler* compiler = JitTls::GetCompiler();
 
-            if (!tree->gtHasReg(m_compiler))
+            if (!tree->gtHasReg())
             {
                 _snprintf_s(operandString, operandStringLength, operandStringLength, "STK%s", lastUseChar);
             }
@@ -10675,7 +10611,7 @@ void LinearScan::lsraGetOperandString(GenTree*          tree,
 
                 if (tree->IsMultiRegNode())
                 {
-                    unsigned regCount = tree->GetMultiRegCount(m_compiler);
+                    unsigned regCount = tree->GetMultiRegCount();
                     for (unsigned regIndex = 1; regIndex < regCount; regIndex++)
                     {
                         charCount = _snprintf_s(operandString, operandStringLength, operandStringLength, ",%s%s",
@@ -10706,7 +10642,7 @@ void LinearScan::lsraDispNode(GenTree* tree, LsraTupleDumpMode mode, bool hasDes
         {
             spillChar = 'S';
         }
-        if (!hasDest && tree->gtHasReg(m_compiler))
+        if (!hasDest && tree->gtHasReg())
         {
             // A node can define a register, but not produce a value for a parent to consume,
             // i.e. in the "localDefUse" case.
@@ -10742,7 +10678,7 @@ void LinearScan::lsraDispNode(GenTree* tree, LsraTupleDumpMode mode, bool hasDes
     {
         if (mode == LinearScan::LSRA_DUMP_POST && tree->gtFlags & GTF_SPILLED)
         {
-            assert(tree->gtHasReg(m_compiler));
+            assert(tree->gtHasReg());
         }
         lsraGetOperandString(tree, mode, operandString, operandStringLength);
         printf("%-15s =", operandString);

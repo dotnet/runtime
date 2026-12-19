@@ -770,6 +770,11 @@ var_types Compiler::getReturnTypeForStruct(CORINFO_CLASS_HANDLE     clsHnd,
     {
         howToReturnStruct = SPK_PrimitiveType;
         useType           = WasmClassifier::ToJitType(abiType);
+        if ((useType == TYP_I_IMPL) && (structSize == TARGET_POINTER_SIZE))
+        {
+            // Wasm uses the same ABI representation for integer pointers and managed references.
+            useType = getPrimitiveTypeForStruct(structSize, clsHnd);
+        }
     }
 
     if (wbReturnStruct != nullptr)

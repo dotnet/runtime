@@ -1946,7 +1946,6 @@ private:
         pendingDelayFree         = false;
     }
 
-    bool isCandidateMultiRegStoreLclVar(GenTreeLclVar* lclNode);
     bool checkContainedOrCandidateLclVar(GenTreeLclVar* lclNode);
 
     RefPosition* BuildUse(GenTree* operand, SingleTypeRegSet candidates = RBM_NONE, int multiRegIdx = 0);
@@ -2015,7 +2014,6 @@ private:
     int  BuildModDiv(GenTree* tree);
     int  BuildIntrinsic(GenTree* tree);
     void BuildStoreLocDef(GenTree* storeLoc, LclVarDsc* varDsc, RefPosition* singleUseRef, int index);
-    int  BuildMultiRegStoreLoc(GenTreeLclVar* storeLoc);
     int  BuildStoreLclVars(GenTreeStoreLclVars* store);
     int  BuildStoreLoc(GenTreeLclVarCommon* tree);
     int  BuildIndir(GenTreeIndir* indirTree);
