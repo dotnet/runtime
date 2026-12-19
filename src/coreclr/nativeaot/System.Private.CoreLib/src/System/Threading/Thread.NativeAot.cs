@@ -42,6 +42,7 @@ namespace System.Threading
         private Thread()
         {
             _managedThreadId = System.Threading.ManagedThreadId.GetCurrentThreadId();
+            _priority = ThreadPriority.Normal;
 
             PlatformSpecificInitialize();
             RegisterThreadExitCallback();

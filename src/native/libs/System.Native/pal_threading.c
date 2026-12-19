@@ -279,6 +279,58 @@ CreateThreadExit:
     return result;
 }
 
+c_static_assert(sizeof(pthread_t) <= sizeof(intptr_t));
+
+intptr_t SystemNative_GetCurrentThreadHandle(void)
+{
+    pthread_t self = pthread_self();
+    return (intptr_t)self;
+}
+
+int32_t SystemNative_SetThreadPriority(intptr_t threadHandle, int32_t priority)
+{
+    // priority is a System.Threading.ThreadPriority value, from Lowest (0) to Highest (4).
+    assert(priority >= 0 && priority <= 4);
+
+    pthread_t thread = (pthread_t)threadHandle;
+
+    int policy;
+    struct sched_param schedParam;
+    if (pthread_getschedparam(thread, &policy, &schedParam) != 0)
+    {
+        return false;
+    }
+
+#if defined(__NetBSD__) || defined(TARGET_BROWSER)
+    // SCHED_OTHER priorities are dynamic and can't be assigned on these platforms.
+    if (policy == SCHED_OTHER)
+    {
+        return true;
+    }
+#endif
+
+    int maxPriority = sched_get_priority_max(policy);
+    int minPriority = sched_get_priority_min(policy);
+    if (maxPriority == -1 || minPriority == -1)
+    {
+        return false;
+    }
+
+    // Map the Windows thread priority range, THREAD_PRIORITY_IDLE (-15) to THREAD_PRIORITY_TIME_CRITICAL (15),
+    // linearly onto [minPriority, maxPriority]. ThreadPriority.Lowest to Highest is -2 to 2 in that range.
+    schedParam.sched_priority = minPriority + (priority - 2 + 15) * (maxPriority - minPriority) / 30;
+
+    int status = pthread_setschedparam(thread, policy, &schedParam);
+#if defined(TARGET_SUNOS)
+    // Changing the priority needs privileges on illumos; keep the requested value.
+    if (status == EPERM)
+    {
+        return true;
+    }
+#endif
+    return status == 0;
+}
+
 int32_t SystemNative_SchedGetCpu(void)
 {
 #if HAVE_SCHED_GETCPU

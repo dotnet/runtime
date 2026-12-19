@@ -1181,6 +1181,10 @@ private:
     // m_InternalThread is always valid -- unless the thread has finalized and been
     // resurrected.  (The thread stopped running before it was finalized).
     Thread       *m_InternalThread;
+#if defined(TARGET_UNIX) && defined(FEATURE_MULTITHREADING)
+    // The pthread of a thread started by Thread.Start while it runs. Only used by managed code.
+    void         *m_OSThreadHandle;
+#endif // TARGET_UNIX && FEATURE_MULTITHREADING
     INT32         m_Priority;
 
     // We need to cache the thread id in managed code for perf reasons.

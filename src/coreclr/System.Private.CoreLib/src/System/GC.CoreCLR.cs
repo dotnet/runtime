@@ -327,6 +327,14 @@ namespace System
         {
             Thread currentThread = Thread.CurrentThread;
 
+#if FEATURE_MULTITHREADING
+            // The boost is best effort; if the OS rejects it, the next call tries again.
+            if (currentThread.Priority != ThreadPriority.Highest)
+            {
+                currentThread.TrySetPriority(ThreadPriority.Highest);
+            }
+#endif
+
             uint count = 0;
             while (true)
             {

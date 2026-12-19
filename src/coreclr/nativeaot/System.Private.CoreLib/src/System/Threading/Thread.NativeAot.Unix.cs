@@ -5,18 +5,6 @@ namespace System.Threading
 {
     public sealed partial class Thread
     {
-#pragma warning disable CA1822, IDE0060
-        private ThreadPriority GetPriorityLive()
-        {
-            return ThreadPriority.Normal;
-        }
-
-        private bool SetPriorityLive(ThreadPriority priority)
-        {
-            return true;
-        }
-#pragma warning restore CA1822, IDE0060
-
         public ApartmentState GetApartmentState()
         {
             return ApartmentState.Unknown;

@@ -291,6 +291,8 @@ static const Entry s_sysNative[] =
     DllImportEntry(SystemNative_ReadV)
     DllImportEntry(SystemNative_WriteV)
     DllImportEntry(SystemNative_CreateThread)
+    DllImportEntry(SystemNative_GetCurrentThreadHandle)
+    DllImportEntry(SystemNative_SetThreadPriority)
     DllImportEntry(SystemNative_EnablePosixSignalHandling)
     DllImportEntry(SystemNative_DisablePosixSignalHandling)
     DllImportEntry(SystemNative_HandleNonCanceledPosixSignal)
