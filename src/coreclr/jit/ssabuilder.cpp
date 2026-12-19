@@ -340,10 +340,6 @@ void SsaBuilder::AddBlockArguments(FlowEdge* edge)
         return;
     }
 
-    const unsigned count = first->GetRootNode()->AsLclVar()->Data()->AsPhi()->gtSlot + 1;
-    edge->ResizeArguments(m_compiler, count);
-    JITDUMP("Block arguments " FMT_BB " -> " FMT_BB " (count %u)\n", edge->getSourceBlock()->bbNum, block->bbNum,
-            count);
     for (Statement* const stmt : block->Statements())
     {
         if (!stmt->IsPhiDefnStmt())
@@ -351,11 +347,11 @@ void SsaBuilder::AddBlockArguments(FlowEdge* edge)
             break;
         }
 
-        GenTreePhi* const phi                  = stmt->GetRootNode()->AsLclVar()->Data()->AsPhi();
-        const unsigned    ssaNum               = m_renameStack.Top(phi->gtLclNum);
-        edge->ArgumentSlot(phi->gtSlot).ssaNum = ssaNum;
-        m_compiler->lvaGetDesc(phi->gtLclNum)->GetPerSsaData(ssaNum)->AddPhiUse(block);
+        GenTreePhi* const phi = stmt->GetRootNode()->AsLclVar()->Data()->AsPhi();
+        edge->InitArgument(m_compiler, phi, m_renameStack.Top(phi->gtLclNum));
     }
+    JITDUMP("Block arguments " FMT_BB " -> " FMT_BB " (count %u)\n", edge->getSourceBlock()->bbNum, block->bbNum,
+            edge->ArgumentCount());
 }
 
 /**
@@ -796,7 +792,7 @@ void SsaBuilder::CheckBlockArguments()
                 assert((phi->gtBlock == block) && (phi->gtLclNum == store->GetLclNum()));
                 assert((remaining > 0) && (phi->gtSlot == remaining - 1));
                 remaining--;
-                const SsaArgument* const arg = edge->Argument(phi->gtSlot);
+                const SsaArgument* const arg = edge->Argument(phi);
                 assert(arg != nullptr);
                 BasicBlock* const def = m_compiler->lvaGetDesc(phi->gtLclNum)->GetPerSsaData(arg->ssaNum)->GetBlock();
                 assert((def == nullptr) || m_compiler->m_domTree->Dominates(def, pred));
@@ -1283,10 +1279,7 @@ UseDefLocation IncrementalSsaBuilder::FindOrCreateReachingDef(const UseDefLocati
 
                     UseDefLocation phiArgUse         = UseDefLocation(pred, nullptr, nullptr);
                     UseDefLocation phiArgReachingDef = FindOrCreateReachingDef(phiArgUse);
-                    unsigned const input             = phiArgReachingDef.Tree->GetSsaNum();
-                    predEdge->ResizeArguments(m_compiler, phi->gtSlot + 1);
-                    predEdge->ArgumentSlot(phi->gtSlot).ssaNum = input;
-                    m_compiler->lvaGetDesc(m_lclNum)->GetPerSsaData(input)->AddPhiUse(dom);
+                    predEdge->InitArgument(m_compiler, phi, phiArgReachingDef.Tree->GetSsaNum());
 
                     // The phi arg is modelled at the end of the pred block;
                     // mark liveness for it.

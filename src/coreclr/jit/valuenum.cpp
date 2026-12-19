@@ -12685,8 +12685,8 @@ void Compiler::fgValueNumberPhiDef(GenTreeLclVar*         newSsaDef,
 
     for (int i = inputs.Height() - 1; i >= 0; i--)
     {
-        FlowEdge* const    edge = inputs.Bottom(i);
-        SsaArgument* const arg  = edge->Argument(phiNode->gtSlot);
+        FlowEdge* const          edge = inputs.Bottom(i);
+        const SsaArgument* const arg  = edge->Argument(phiNode);
         assert(arg != nullptr);
         BasicBlock* const pred = edge->getSourceBlock();
         if ((vnState != nullptr) && !vnState->IsReachableThroughPred(blk, pred))
@@ -12734,7 +12734,7 @@ void Compiler::fgValueNumberPhiDef(GenTreeLclVar*         newSsaDef,
             }
         }
 
-        arg->vn = phiArgVNP;
+        edge->SetArgumentVN(phiNode, phiArgVNP);
 
         if (phiArgSsaNums.Height() == 0)
         {

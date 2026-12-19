@@ -50,7 +50,27 @@ public class BlockArguments
         if (ThreadInLoop(values) != 3 || ThreadInLoop(new[] { 1, 0, 1, 1 }) != -2)
             return 8;
 
+        if (IncrementalJoin(true, 60, 3, 5) != 565 || IncrementalJoin(false, 60, 3, 5) != 802)
+            return 9;
+
         return 100;
+    }
+
+    // CSE can add a parameter for each quotient at the join. Growing the
+    // incoming argument rows must preserve the original result parameter.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int Mix(int a, int b, int c) => 3 * a + 5 * b + 7 * c;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int IncrementalJoin(bool first, int a, int b, int c)
+    {
+        int result;
+        if (first)
+            result = Mix(a / b, a / c, 1);
+        else
+            result = Mix(2, a / c, a / b);
+
+        return Mix(result, a / b, a / c);
     }
 
     // Only the final branch is threaded. The loop's result is live through

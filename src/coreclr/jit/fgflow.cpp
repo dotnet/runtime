@@ -400,11 +400,31 @@ void FlowEdge::ResizeArguments(Compiler* comp, unsigned count)
     m_arguments->count = count;
 }
 
+#ifdef DEBUG
+// Coalescing two transfers must preserve the reaching name of every parameter.
+bool FlowEdge::HasSameArgumentNames(const FlowEdge* other) const
+{
+    if ((m_destBlock != other->m_destBlock) || (ArgumentCount() != other->ArgumentCount()))
+    {
+        return false;
+    }
+
+    for (unsigned i = 0; i < ArgumentCount(); i++)
+    {
+        if (m_arguments->values[i].ssaNum != other->m_arguments->values[i].ssaNum)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+#endif
+
 //------------------------------------------------------------------------
 // CopyArguments: Forward the reaching names on a newly created shortcut.
 // The caller has proved that the bypassed block defines none of them.
 //
-void FlowEdge::CopyArguments(Compiler* comp, FlowEdge* from)
+void FlowEdge::CopyArguments(Compiler* comp, const FlowEdge* from)
 {
     assert(m_destBlock == from->getDestinationBlock());
     assert(ArgumentCount() == 0);
@@ -412,17 +432,17 @@ void FlowEdge::CopyArguments(Compiler* comp, FlowEdge* from)
     {
         return;
     }
-    ResizeArguments(comp, from->ArgumentCount());
     for (Statement* const stmt : m_destBlock->Statements())
     {
         if (!stmt->IsPhiDefnStmt())
         {
             break;
         }
-        GenTreePhi* const  phi    = stmt->GetRootNode()->AsLclVar()->Data()->AsPhi();
-        const SsaArgument& input  = from->ArgumentSlot(phi->gtSlot);
-        ArgumentSlot(phi->gtSlot) = input;
-        comp->lvaGetDesc(phi->gtLclNum)->GetPerSsaData(input.ssaNum)->AddPhiUse(m_destBlock);
+        GenTreePhi* const        phi   = stmt->GetRootNode()->AsLclVar()->Data()->AsPhi();
+        const SsaArgument* const input = from->Argument(phi);
+        assert(input != nullptr);
+        InitArgument(comp, phi, input->ssaNum);
+        SetArgumentVN(phi, input->vn);
     }
 }
 
@@ -457,16 +477,7 @@ void Compiler::fgRedirectEdge(FlowEdge*& edge, BasicBlock* newTarget, FlowEdge* 
     {
         // Coalescing transfers is valid only when both supply the same
         // names. The forwarding contract excludes definitions in between.
-#ifdef DEBUG
-        if (forward != nullptr)
-        {
-            assert(predEdge->ArgumentCount() == forward->ArgumentCount());
-            for (unsigned i = 0; i < forward->ArgumentCount(); i++)
-            {
-                assert(predEdge->ArgumentSlot(i).ssaNum == forward->ArgumentSlot(i).ssaNum);
-            }
-        }
-#endif
+        assert((forward == nullptr) || predEdge->HasSameArgumentNames(forward));
         edge = predEdge;
         edge->incrementDupCount(dupCount);
     }

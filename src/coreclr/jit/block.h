@@ -572,6 +572,8 @@ private:
 
     Arguments* m_arguments = nullptr;
 
+    void ResizeArguments(Compiler* comp, unsigned count);
+
     // The next predecessor edge in the list, nullptr for end of list.
     FlowEdge* m_nextPredEdge;
 
@@ -664,32 +666,38 @@ public:
 
     // Optimizations after SSA can introduce predecessors without arguments.
     // Missing slots must make consumers abandon the corresponding proof.
-    SsaArgument* Argument(unsigned slot) const
+    const SsaArgument* Argument(const GenTreePhi* parameter) const
     {
-        if (slot >= ArgumentCount())
+        if ((parameter->gtBlock != m_destBlock) || (parameter->gtSlot >= ArgumentCount()))
         {
             return nullptr;
         }
 
-        SsaArgument* arg = &m_arguments->values[slot];
+        const SsaArgument* arg = &m_arguments->values[parameter->gtSlot];
         return arg->ssaNum == SsaConfig::RESERVED_SSA_NUM ? nullptr : arg;
     }
 
-    void ResizeArguments(Compiler* comp, unsigned count);
-    void CopyArguments(Compiler* comp, FlowEdge* from);
+    void InitArgument(Compiler* comp, const GenTreePhi* parameter, unsigned ssaNum);
+
+    void SetArgumentVN(const GenTreePhi* parameter, const ValueNumPair& vn)
+    {
+        assert(Argument(parameter) != nullptr);
+        m_arguments->values[parameter->gtSlot].vn = vn;
+    }
+
+    void CopyArguments(Compiler* comp, const FlowEdge* from);
 
     void MoveArgumentsTo(FlowEdge* to)
     {
+        assert(to->m_destBlock == m_destBlock);
         assert(to->m_arguments == nullptr);
         to->m_arguments = m_arguments;
         ClearArguments();
     }
 
-    SsaArgument& ArgumentSlot(unsigned slot)
-    {
-        assert(slot < ArgumentCount());
-        return m_arguments->values[slot];
-    }
+#ifdef DEBUG
+    bool HasSameArgumentNames(const FlowEdge* other) const;
+#endif
 
     weight_t getLikelihood() const
     {

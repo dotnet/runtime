@@ -1692,7 +1692,7 @@ static bool optPhiArgsAgreeForPreds(JumpThreadInfo& jti, GenTreeLclVar* phiDef, 
             continue;
         }
 
-        const SsaArgument* const arg = edge->Argument(phi->gtSlot);
+        const SsaArgument* const arg = edge->Argument(phi);
         if (arg == nullptr)
         {
             return false;
@@ -2276,8 +2276,7 @@ ValueNum Compiler::optEvaluateRelopOnEdge(
             continue;
         }
 
-        assert(phi->gtBlock == edge->getDestinationBlock());
-        SsaArgument* const input = edge->Argument(phi->gtSlot);
+        const SsaArgument* const input = edge->Argument(phi);
         if ((input == nullptr) || (input->vn.Get(kind) == ValueNumStore::NoVN))
         {
             continue;
