@@ -132,7 +132,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 Array.Resize(ref _convertedEntries, lbr.Length);
             }
 
-            Span<LbrEntry64> convertedEntries = _convertedEntries[..lbr.Length];
+            Span<LbrEntry64> convertedEntries = _convertedEntries.AsSpan(0, lbr.Length);
             for (int i = 0; i < lbr.Length; i++)
             {
                 ref LbrEntry64 entry = ref convertedEntries[i];

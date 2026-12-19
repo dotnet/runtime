@@ -38,10 +38,10 @@ namespace Microsoft.Diagnostics.Tools.Pgo
         public Dictionary<T, long> NodeResults = new Dictionary<T, long>();
         public Dictionary<(T, T), long> EdgeResults = new Dictionary<(T, T), long>();
 
-        Dictionary<T, long> m_sampleData;
-        T m_startBlock;
-        Func<T, HashSet<T>> m_successorFunction;
-        Func<T, bool, long> m_costFunction;
+        private Dictionary<T, long> m_sampleData;
+        private T m_startBlock;
+        private Func<T, HashSet<T>> m_successorFunction;
+        private Func<T, bool, long> m_costFunction;
 
         public FlowSmoothing(Dictionary<T, long> sampleData, T startBlock, Func<T, HashSet<T>> successorFunction, Func<T, bool, long> costFunction)
         {
@@ -248,9 +248,8 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                         bool foundSuccessor = false;
                         foreach (T succBlock in m_successorFunction(trace.Peek()))
                         {
-                            if (!visited.Contains(succBlock))
+                            if (visited.Add(succBlock))
                             {
-                                visited.Add(succBlock);
                                 trace.Push(succBlock);
                                 foundSuccessor = true;
                                 break;
@@ -292,9 +291,8 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                         bool foundSuccessor = false;
                         foreach (T succBlock in m_successorFunction(trace.Peek()))
                         {
-                            if (!visited.Contains(succBlock))
+                            if (visited.Add(succBlock))
                             {
-                                visited.Add(succBlock);
                                 trace.Push(succBlock);
                                 foundSuccessor = true;
                                 break;

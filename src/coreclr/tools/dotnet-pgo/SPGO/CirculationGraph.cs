@@ -70,7 +70,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 
     public sealed class Edge
     {
-        static int s_idCounter = 0;
+        private static int s_idCounter;
 
         public Node Source;
         public Node Target;
@@ -160,7 +160,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 
     public sealed class Node
     {
-        static int s_idCounter = 0;
+        private static int s_idCounter;
 
         public List<Edge> InEdgeList;
         public List<Edge> OutEdgeList;

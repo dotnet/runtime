@@ -9,7 +9,7 @@ using Microsoft.Diagnostics.Tracing.Parsers.Clr;
 
 namespace Microsoft.Diagnostics.Tools.Pgo
 {
-    struct LoadedModule
+    internal struct LoadedModule
     {
         public LoadedModule(int clrInstanceID, TraceManagedModule managedModule)
         {
@@ -21,7 +21,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
         public readonly TraceManagedModule ManagedModule;
     }
 
-    class PgoTraceProcess
+    internal class PgoTraceProcess
     {
         public PgoTraceProcess(TraceProcess traceProcess)
         {
@@ -72,7 +72,8 @@ namespace Microsoft.Diagnostics.Tools.Pgo
         {
             if (managedModule.ModuleFile != null)
             {
-                if ((String.Compare(managedModule.ModuleFile.Name, simpleName, StringComparison.OrdinalIgnoreCase) == 0) || (String.Compare(managedModule.ModuleFile.Name, (simpleName + ".il"), StringComparison.OrdinalIgnoreCase) == 0))
+                if (string.Equals(managedModule.ModuleFile.Name, simpleName, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(managedModule.ModuleFile.Name, simpleName + ".il", StringComparison.OrdinalIgnoreCase))
                 {
                     return true;
                 }
@@ -90,11 +91,11 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 string ilexestr = ".il.exe";
                 if (!File.Exists(filePath) && filePath.EndsWith(ildllstr))
                 {
-                    filePath = filePath.Substring(0, filePath.Length - ildllstr.Length) + ".dll";
+                    filePath = string.Concat(filePath.AsSpan(0, filePath.Length - ildllstr.Length), ".dll");
                 }
                 else if (!File.Exists(filePath) && filePath.EndsWith(ilexestr))
                 {
-                    filePath = filePath.Substring(0, filePath.Length - ilexestr.Length) + ".exe";
+                    filePath = string.Concat(filePath.AsSpan(0, filePath.Length - ilexestr.Length), ".exe");
                 }
             }
 

@@ -13,12 +13,12 @@ using Internal.TypeSystem;
 
 namespace Microsoft.Diagnostics.Tools.Pgo.TypeRefTypeSystem
 {
-    class TypeRefTypeSystemModule : ModuleDesc, IAssemblyDesc
+    internal class TypeRefTypeSystemModule : ModuleDesc, IAssemblyDesc
     {
-        AssemblyNameInfo _name;
-        List<TypeRefTypeSystemType> _types = new List<TypeRefTypeSystemType>();
-        Dictionary<string, TypeRefTypeSystemType> _nonNamespacedTypes = new Dictionary<string, TypeRefTypeSystemType>();
-        Dictionary<string, Dictionary<string, TypeRefTypeSystemType>> _namespacedTypes = new Dictionary<string, Dictionary<string, TypeRefTypeSystemType>>();
+        private AssemblyNameInfo _name;
+        private List<TypeRefTypeSystemType> _types = new List<TypeRefTypeSystemType>();
+        private Dictionary<string, TypeRefTypeSystemType> _nonNamespacedTypes = new Dictionary<string, TypeRefTypeSystemType>();
+        private Dictionary<string, Dictionary<string, TypeRefTypeSystemType>> _namespacedTypes = new Dictionary<string, Dictionary<string, TypeRefTypeSystemType>>();
 
         public TypeRefTypeSystemModule(TypeSystemContext tsc, AssemblyNameInfo name) : base(tsc, null)
         {
@@ -33,7 +33,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo.TypeRefTypeSystem
                 type = new TypeRefTypeSystemType(nameSpace == null ? null : System.Text.Encoding.UTF8.GetBytes(nameSpace), name == null ? null : System.Text.Encoding.UTF8.GetBytes(name), this);
 
                 Dictionary<string, TypeRefTypeSystemType> nameToTypeDictionary = _nonNamespacedTypes;
-                if (!String.IsNullOrEmpty(nameSpace))
+                if (!string.IsNullOrEmpty(nameSpace))
                 {
                     if (!_namespacedTypes.TryGetValue(nameSpace, out nameToTypeDictionary))
                     {
