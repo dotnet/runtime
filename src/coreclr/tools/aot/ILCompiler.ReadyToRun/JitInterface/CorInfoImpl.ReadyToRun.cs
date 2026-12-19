@@ -1527,13 +1527,47 @@ namespace Internal.JitInterface
             pResult = CreateConstLookupToSymbol(entrypoint);
         }
 
+        private bool CanReferenceTypeProfileTarget(TypeDesc type)
+        {
+            if (!_compilation.CompilationModuleGroup.VersionsWithTypeReference(type))
+            {
+                return false;
+            }
+
+            if (_compilation.RequiresCoreLibOnlyFixups(_methodCodeNode))
+            {
+                var validator = new CoreLibFixupValidator((IEcmaModule)_compilation.TypeSystemContext.SystemModule);
+                return validator.CheckType(type);
+            }
+
+            return true;
+        }
+
         private bool CanReferenceDelegateProfileTarget(MethodDesc method)
         {
-            return method is EcmaMethod && !method.Signature.IsStatic && !method.IsAbstract &&
-                !method.OwningType.IsValueType && !method.OwningType.HasInstantiation &&
-                !method.HasInstantiation && !method.IsPInvoke && !method.IsUnmanagedCallersOnly &&
-                !MethodSignatureIsUnstable(method.Signature, out _) &&
-                !_compilation.NodeFactory.Resolver.GetModuleTokenForMethod(method, allowDynamicallyCreatedReference: false, throwIfNotFound: false).IsNull;
+            if (method is not EcmaMethod || method.Signature.IsStatic || method.IsAbstract ||
+                method.OwningType.IsValueType || method.OwningType.HasInstantiation ||
+                method.HasInstantiation || method.IsPInvoke || method.IsUnmanagedCallersOnly ||
+                MethodSignatureIsUnstable(method.Signature, out _))
+            {
+                return false;
+            }
+
+            ModuleToken token = _compilation.NodeFactory.Resolver.GetModuleTokenForMethod(
+                method, allowDynamicallyCreatedReference: false, throwIfNotFound: false);
+            if (token.IsNull)
+            {
+                return false;
+            }
+
+            if (_compilation.RequiresCoreLibOnlyFixups(_methodCodeNode))
+            {
+                var validator = new CoreLibFixupValidator((IEcmaModule)_compilation.TypeSystemContext.SystemModule);
+                return validator.CheckMethod(new MethodWithToken(
+                    method, token, constrainedType: null, unboxing: false, genericContextObject: null));
+            }
+
+            return true;
         }
 
         private void getFunctionFixedEntryPoint(CORINFO_METHOD_STRUCT_* ftn, bool isUnsafeFunctionPointer, ref CORINFO_CONST_LOOKUP pResult)

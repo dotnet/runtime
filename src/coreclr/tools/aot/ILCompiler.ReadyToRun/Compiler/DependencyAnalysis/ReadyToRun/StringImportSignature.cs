@@ -17,6 +17,9 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public override int ClassCode => 324832559;
 
+        internal override bool ValidateForCoreLib(NodeFactory factory, CoreLibFixupValidator validator) =>
+            _token.Module == factory.ManifestMetadataTable?._mutableModule || validator.CheckModule(_token.Module);
+
         public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
         {
             ObjectDataSignatureBuilder dataBuilder = new ObjectDataSignatureBuilder(factory, relocsOnly);

@@ -1421,6 +1421,10 @@ namespace Internal.JitInterface
             if (!_compilation.CanInline(MethodBeingCompiled, method))
                 return false;
 
+#if READYTORUN
+            if (!_compilation.CanInlineForEagerActivation(_methodCodeNode, method))
+                return false;
+#endif
 
             MethodIL methodIL = method.IsUnboxingThunk() ? null : _compilation.GetMethodIL(method);
             return Get_CORINFO_METHOD_INFO(method, methodIL, info);
@@ -1470,20 +1474,19 @@ namespace Internal.JitInterface
                 }
             }
 
-            if (_compilation.CanInline(callerMethod, calleeMethod))
+            if (!_compilation.CanInline(callerMethod, calleeMethod))
             {
-                // No restrictions on inlining
-                return CorInfoInline.INLINE_PASS;
-            }
-            else
-            {
-                // Call may not be inlined
-                //
-                // Note despite returning INLINE_NEVER here, in compilations where jitting is possible
-                // the jit may still be able to inline this method. So we rely on reportInliningDecision
-                // to not propagate this into metadata to short-circuit future inlining attempts.
                 return CorInfoInline.INLINE_NEVER;
             }
+
+#if READYTORUN
+            if (!_compilation.CanInlineForEagerActivation(_methodCodeNode, calleeMethod))
+            {
+                return CorInfoInline.INLINE_NEVER;
+            }
+#endif
+
+            return CorInfoInline.INLINE_PASS;
         }
 
         private void reportTailCallDecision(CORINFO_METHOD_STRUCT_* callerHnd, CORINFO_METHOD_STRUCT_* calleeHnd, bool fIsTailPrefix, CorInfoTailCall tailCallResult, byte* reason)
@@ -5217,7 +5220,7 @@ namespace Internal.JitInterface
                     ComputeJitPgoInstrumentationSchema(ObjectToHandle, pgoResultsSchemas, out var nativeSchemas, _cachedMemoryStream
 #if READYTORUN
                         // A speculative guard must not cause an otherwise compilable method to fall back.
-                        , _compilation.CompilationModuleGroup.VersionsWithTypeReference
+                        , CanReferenceTypeProfileTarget
                         , _compilation.NodeFactory.Target.IsWasm ? CanReferenceDelegateProfileTarget : null
 #else
                         , _compilation.CanReferenceConstructedMethodTable
