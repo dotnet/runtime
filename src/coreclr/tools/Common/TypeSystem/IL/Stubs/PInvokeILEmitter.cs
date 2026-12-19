@@ -386,6 +386,7 @@ namespace Internal.IL.Stubs
             ILCodeStream marshallingCodestream = pInvokeILCodeStreams.MarshallingCodeStream;
             ILCodeStream unmarshallingCodestream = pInvokeILCodeStreams.UnmarshallingCodestream;
             ILCodeStream cleanupCodestream = pInvokeILCodeStreams.CleanupCodeStream;
+            ILCodeStream returnValueCleanupCodestream = pInvokeILCodeStreams.ReturnValueCleanupCodeStream;
 
             // Marshalling is wrapped in a finally block to guarantee cleanup
             ILExceptionRegionBuilder tryFinally = emitter.NewFinallyRegion();
@@ -423,13 +424,13 @@ namespace Internal.IL.Stubs
             unmarshallingCodestream.Emit(ILOpcode.leave, lReturn);
             unmarshallingCodestream.EndTry(tryFinally);
 
-            cleanupCodestream.Emit(ILOpcode.endfinally);
-            cleanupCodestream.EndHandler(tryFinally);
+            returnValueCleanupCodestream.Emit(ILOpcode.endfinally);
+            returnValueCleanupCodestream.EndHandler(tryFinally);
 
-            cleanupCodestream.EmitLabel(lReturn);
+            returnValueCleanupCodestream.EmitLabel(lReturn);
 
-            _marshallers[0].LoadReturnValue(cleanupCodestream);
-            cleanupCodestream.Emit(ILOpcode.ret);
+            _marshallers[0].LoadReturnValue(returnValueCleanupCodestream);
+            returnValueCleanupCodestream.Emit(ILOpcode.ret);
 
             return new PInvokeILStubMethodIL((ILStubMethodIL)emitter.Link(_targetMethod), IsStubRequired());
         }
