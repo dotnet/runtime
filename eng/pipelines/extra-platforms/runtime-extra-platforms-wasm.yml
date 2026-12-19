@@ -44,6 +44,13 @@ jobs:
         alwaysRun: true
         useHelixMonitor: ${{ parameters.useHelixMonitor }}
 
+  - template: /eng/pipelines/common/templates/wasm-coreclr-library-tests-r2r-smoke.yml
+    parameters:
+      platforms:
+        - browser_wasm_mac
+      alwaysRun: true
+      useHelixMonitor: ${{ parameters.useHelixMonitor }}
+
 - ${{ if and(ne(parameters.isExtraPlatformsBuild, true), ne(parameters.excludeNonLibTests, true)) }}:
   # CoreCLR runtime/crossgen2 packs, shared workload tooling, and the WBT archive.
   - template: /eng/pipelines/common/platform-matrix.yml

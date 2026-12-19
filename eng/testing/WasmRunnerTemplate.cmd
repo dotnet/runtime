@@ -26,6 +26,11 @@ if [%XHARNESS_CLI_PATH%] NEQ [] (
     set HARNESS_RUNNER=dotnet.exe xharness
 )
 
+if /I [%SCENARIO%]==[WasmTestOnSafari] (
+    echo WasmTestOnSafari is only supported on macOS
+    exit /b 1
+)
+
 if [%XHARNESS_COMMAND%] == [] (
     if /I [%SCENARIO%]==[WasmTestOnChrome] (
         set XHARNESS_COMMAND=test-browser
