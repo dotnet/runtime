@@ -204,6 +204,21 @@ Copyright (c) .NET Foundation. All rights reserved.
     <ItemGroup>
       <RuntimeHostConfigurationOption Include="System.Linq.Expressions.Interpreter.IsPrecompiledCallSupported" Value="$(LinqExpressionsInterpreterPrecompiledCallSupport)" Trim="true" />
     </ItemGroup>
+    <!-- Let trimming remove BFloat16, Decimal32/64/128 and their formatting and parsing code, which the System.Text.Json
+         reflection resolver otherwise keeps in every app that uses it -->
+    <PropertyGroup>
+      <JsonSerializerIeee754FloatingPointTypesSupport Condition="'$(JsonSerializerIeee754FloatingPointTypesSupport)' == ''">false</JsonSerializerIeee754FloatingPointTypesSupport>
+    </PropertyGroup>
+    <ItemGroup>
+      <RuntimeHostConfigurationOption Include="System.Text.Json.Serialization.Ieee754FloatingPointTypes.IsSupported" Value="$(JsonSerializerIeee754FloatingPointTypesSupport)" Trim="true" />
+    </ItemGroup>
+    <!-- When the app enables the IEEE 754 types, let trimming remove the System.Text.Json converters for the ones it doesn't use -->
+    <PropertyGroup>
+      <JsonSerializerUseTypeMapForBuiltInConverters Condition="'$(JsonSerializerUseTypeMapForBuiltInConverters)' == ''">true</JsonSerializerUseTypeMapForBuiltInConverters>
+    </PropertyGroup>
+    <ItemGroup>
+      <RuntimeHostConfigurationOption Include="System.Text.Json.Serialization.UseTypeMapForBuiltInConverters" Value="$(JsonSerializerUseTypeMapForBuiltInConverters)" Trim="true" />
+    </ItemGroup>
     <ItemGroup Condition="'$(WasmEnableThreads)' != 'true'">
       <RuntimeHostConfigurationOption Include="System.Runtime.CompilerServices.RuntimeFeature.IsMultithreadingSupported" Value="false" Trim="true" />
     </ItemGroup>

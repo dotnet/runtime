@@ -191,6 +191,12 @@ namespace ILLink.RoslynAnalyzer.Tests
         }
 
         [Fact]
+        public Task TypeMapGroupAssembly()
+        {
+            return RunTest();
+        }
+
+        [Fact]
         public Task TypeBaseTypeUseViaReflection()
         {
             return RunTest();

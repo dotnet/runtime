@@ -14,6 +14,17 @@ namespace System.Text.Json
 {
     internal static partial class JsonHelpers
     {
+#if NET11_0_OR_GREATER
+        /// <summary>
+        /// Returns true for BFloat16, Decimal32, Decimal64 and Decimal128. Compares names rather than using typeof,
+        /// which would keep these types and their formatting and parsing code in trimmed apps that don't use them.
+        /// </summary>
+        public static bool IsIeee754FloatingPointType(Type type) =>
+            type.Assembly == typeof(object).Assembly &&
+            type.Namespace == "System.Numerics" &&
+            type.Name is "BFloat16" or "Decimal32" or "Decimal64" or "Decimal128";
+#endif
+
         /// <summary>
         /// Returns the unescaped span for the given reader.
         /// </summary>

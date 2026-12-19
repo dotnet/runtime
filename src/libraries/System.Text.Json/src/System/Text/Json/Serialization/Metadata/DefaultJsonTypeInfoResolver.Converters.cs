@@ -85,10 +85,18 @@ namespace System.Text.Json.Serialization.Metadata
             Add(JsonMetadataServices.UInt128Converter);
 #endif
 #if NET11_0_OR_GREATER
-            Add(JsonMetadataServices.BFloat16Converter);
-            Add(JsonMetadataServices.Decimal32Converter);
-            Add(JsonMetadataServices.Decimal64Converter);
-            Add(JsonMetadataServices.Decimal128Converter);
+            // With the type map, these converters are found through it instead, so trimming can remove unused ones.
+            if (AppContextSwitchHelper.IsIeee754FloatingPointTypeSupportEnabled
+#if NET12_0_OR_GREATER
+                && !AppContextSwitchHelper.UseTypeMapForBuiltInConverters
+#endif
+                )
+            {
+                Add(JsonMetadataServices.BFloat16Converter);
+                Add(JsonMetadataServices.Decimal32Converter);
+                Add(JsonMetadataServices.Decimal64Converter);
+                Add(JsonMetadataServices.Decimal128Converter);
+            }
 #endif
             Add(JsonMetadataServices.UriConverter);
             Add(JsonMetadataServices.VersionConverter);
@@ -112,6 +120,12 @@ namespace System.Text.Json.Serialization.Metadata
             {
                 return converter;
             }
+#if NET12_0_OR_GREATER
+            else if (AppContextSwitchHelper.UseTypeMapForBuiltInConverters && TryGetBuiltInConverterFromTypeMap(typeToConvert, out converter))
+            {
+                return converter;
+            }
+#endif
             else
             {
                 foreach (JsonConverterFactory factory in s_defaultFactoryConverters)
@@ -137,7 +151,11 @@ namespace System.Text.Json.Serialization.Metadata
                 return false;
             }
 
-            return s_defaultSimpleConverters.TryGetValue(typeToConvert, out converter);
+            return s_defaultSimpleConverters.TryGetValue(typeToConvert, out converter)
+#if NET12_0_OR_GREATER
+                || (AppContextSwitchHelper.UseTypeMapForBuiltInConverters && TryGetBuiltInConverterFromTypeMap(typeToConvert, out converter))
+#endif
+                ;
         }
 
         [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
