@@ -1,13 +1,14 @@
 // Copyright (c) .NET Foundation and contributors. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System;
 using System.Collections.Immutable;
 using ILLink.RoslynAnalyzer;
 using Microsoft.CodeAnalysis;
 
 namespace ILLink.Shared.TypeSystemProxy
 {
-    internal readonly partial struct TypeProxy
+    internal readonly partial struct TypeProxy : IEquatable<TypeProxy>
     {
         public TypeProxy(ITypeSymbol type) => Type = type;
 
@@ -39,5 +40,13 @@ namespace ILLink.Shared.TypeSystemProxy
         public string GetDisplayName() => Type.GetDisplayName();
 
         public override string ToString() => Type.ToString();
+
+        // Value types without these overrides fall back to the reflection-based ValueType.Equals/GetHashCode,
+        // which box and are very slow. Values holding this proxy are hashed and compared on every dataflow iteration.
+        public bool Equals(TypeProxy other) => SymbolEqualityComparer.Default.Equals(Type, other.Type);
+
+        public override bool Equals(object? obj) => obj is TypeProxy other && Equals(other);
+
+        public override int GetHashCode() => SymbolEqualityComparer.Default.GetHashCode(Type);
     }
 }
