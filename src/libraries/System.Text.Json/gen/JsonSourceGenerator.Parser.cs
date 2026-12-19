@@ -414,6 +414,13 @@ namespace System.Text.Json.SourceGeneration
 
                 foreach (KeyValuePair<string, TypedConstant> namedArg in attributeData.NamedArguments)
                 {
+                    if (namedArg.Value.Kind is TypedConstantKind.Error)
+                    {
+                        // The argument doesn't convert to the property type; the compiler already reports
+                        // an error for it and its value is null, so skip it instead of failing to unbox it.
+                        continue;
+                    }
+
                     switch (namedArg.Key)
                     {
                         case nameof(JsonSourceGenerationOptionsAttribute.AllowOutOfOrderMetadataProperties):
@@ -609,6 +616,12 @@ namespace System.Text.Json.SourceGeneration
 
                 foreach (KeyValuePair<string, TypedConstant> namedArg in attributeData.NamedArguments)
                 {
+                    if (namedArg.Value.Kind is TypedConstantKind.Error)
+                    {
+                        // The compiler already reports an error for an argument that doesn't convert.
+                        continue;
+                    }
+
                     switch (namedArg.Key)
                     {
                         case nameof(JsonSerializableAttribute.TypeInfoPropertyName):
