@@ -5802,6 +5802,30 @@ void Compiler::optRemoveRedundantZeroInits()
         bool            removedTrackedDefs = false;
         bool            hasEHSuccs         = block->HasPotentialEHSuccs(this);
 
+        // A removed first store exposes the implicit entry value to subsequent
+        // uses. The scan only visits a straight-line prefix, so extend liveness
+        // back to entry without rerunning the dataflow analysis.
+        auto removeDef = [&](const auto& def) {
+            unsigned const   lclNum = def.GetLclNum();
+            LclVarDsc* const var    = lvaGetDesc(lclNum);
+            if (var->lvTracked)
+            {
+                removedTrackedDefs = true;
+                unsigned* count    = defsInBlock.LookupPointer(lclNum);
+                assert((count != nullptr) && (*count > 0));
+                --*count;
+
+                VarSetOps::AddElemD(this, block->bbVarUse, var->lvVarIndex);
+                VarSetOps::AddElemD(this, block->bbLiveIn, var->lvVarIndex);
+                for (BasicBlock* pred = block->GetUniquePred(this); pred != nullptr; pred = pred->GetUniquePred(this))
+                {
+                    VarSetOps::AddElemD(this, pred->bbLiveOut, var->lvVarIndex);
+                    VarSetOps::AddElemD(this, pred->bbLiveIn, var->lvVarIndex);
+                }
+            }
+            return GenTree::VisitResult::Continue;
+        };
+
         for (Statement* stmt = block->firstStmt(); stmt != nullptr;)
         {
             Statement* next = stmt->GetNextStmt();
@@ -5941,16 +5965,11 @@ void Compiler::optRemoveRedundantZeroInits()
                                     // can be safely removed.
                                     if (tree == stmt->GetRootNode())
                                     {
+                                        // A struct store may define tracked fields even if the parent is untracked.
+                                        tree->VisitLogicalLocalDefs(this, removeDef);
                                         fgRemoveStmt(block, stmt);
                                         removedExplicitZeroInit      = true;
                                         lclDsc->lvSuppressedZeroInit = 1;
-
-                                        if (lclDsc->lvTracked)
-                                        {
-                                            removedTrackedDefs   = true;
-                                            unsigned* pDefsCount = defsInBlock.LookupPointer(lclNum);
-                                            *pDefsCount          = (*pDefsCount) - 1;
-                                        }
                                     }
                                 }
 
