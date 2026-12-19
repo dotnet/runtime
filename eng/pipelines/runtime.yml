@@ -1279,6 +1279,32 @@ extends:
           scenarios:
             - WasmTestOnChrome
 
+      - template: /eng/pipelines/common/templates/wasm-coreclr-library-tests.yml
+        parameters:
+          platforms:
+            - browser_wasm
+          alwaysRun: ${{ variables.isRollingBuild }}
+          runOnlyOnBrowserInfraChanges: true
+          nameSuffix: _Firefox_R2R
+          readyToRun: true
+          timeoutInMinutes: 480
+          useHelixMonitor: ${{ variables.enableHelixJobMonitor }}
+          scenarios:
+            - WasmTestOnFirefox
+
+      - template: /eng/pipelines/common/templates/wasm-coreclr-library-tests.yml
+        parameters:
+          platforms:
+            - browser_wasm_win
+          alwaysRun: ${{ variables.isRollingBuild }}
+          runOnlyOnBrowserInfraChanges: true
+          nameSuffix: _R2R
+          readyToRun: true
+          timeoutInMinutes: 480
+          useHelixMonitor: ${{ variables.enableHelixJobMonitor }}
+          scenarios:
+            - WasmTestOnChrome
+
       # WebAssembly CoreCLR with trimmed ReadyToRun smoke tests
       - template: /eng/pipelines/common/templates/wasm-coreclr-library-tests.yml
         parameters:

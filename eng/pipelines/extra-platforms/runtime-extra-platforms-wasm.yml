@@ -31,6 +31,21 @@ jobs:
         useHelixMonitor: ${{ parameters.useHelixMonitor }}
         scenarios:
           - WasmTestOnChrome
+          - WasmTestOnFirefox
+
+    - template: /eng/pipelines/common/templates/wasm-coreclr-library-tests.yml
+      parameters:
+        platforms:
+          - browser_wasm_win
+        nameSuffix: _R2R
+        readyToRun: true
+        timeoutInMinutes: 480
+        isExtraPlatformsBuild: ${{ parameters.isExtraPlatformsBuild }}
+        isWasmOnlyBuild: ${{ parameters.isWasmOnlyBuild }}
+        alwaysRun: true
+        useHelixMonitor: ${{ parameters.useHelixMonitor }}
+        scenarios:
+          - WasmTestOnChrome
 
     - template: /eng/pipelines/common/templates/wasi-wasm-coreclr-library-tests.yml
       parameters:

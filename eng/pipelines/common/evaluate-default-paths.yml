@@ -8,6 +8,7 @@ parameters:
     _wasm_specific_only: [
         eng/testing/bump-chrome-version.proj
         eng/testing/BrowserVersions.props
+        eng/testing/WasmBatchRunner*
         eng/testing/WasmRunner*
         eng/testing/WasiRunner*
         eng/testing/tests.browser.targets
@@ -28,6 +29,7 @@ parameters:
         src/wasm/browser/*
         src/wasm/wasi/*
         src/wasm/*
+        src/tasks/HelixTestTasks/*
         src/tasks/WasmAppBuilder/*
         src/tasks/WasmBuildTasks/*
         src/tasks/WorkloadBuildTasks/*
@@ -278,6 +280,16 @@ jobs:
       include:
       - ${{ parameters._const_paths._wasm_chrome }}
 
+    # Triggers Firefox and Windows Chrome R2R lanes on PRs.
+    - subset: wasm_browser_infra
+      include:
+      - ${{ parameters._const_paths._wasm_chrome }}
+      - eng/testing/WasmBatchRunner*
+      - eng/testing/WasmRunnerTemplate*
+      - eng/testing/wasm-provisioning.targets
+      - src/libraries/sendtohelix-browser.targets
+      - src/tasks/HelixTestTasks/*
+
     # Anything outside the platform-specific WebAssembly and mobile paths
     - subset: non_wasm_and_mobile
       exclude:
@@ -292,6 +304,7 @@ jobs:
       - src/samples/AppleMobile/*
       - src/tasks/AndroidAppBuilder/*
       - src/tasks/AppleAppBuilder/*
+      - src/tasks/HelixTestTasks/*
       - src/tasks/WasmAppBuilder/*
       - src/tasks/WasmBuildTasks/*
       - src/tasks/WorkloadBuildTasks/*
