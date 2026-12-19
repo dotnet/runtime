@@ -1548,7 +1548,7 @@ namespace System.Numerics.Tests
 
         // A test to make sure these types are blittable directly into GPU buffer memory layouts
         [Fact]
-        public unsafe void Vector4SizeofTest()
+        public void Vector4SizeofTest()
         {
             Assert.Equal(16, sizeof(Vector4));
             Assert.Equal(32, sizeof(Vector4_2x));
@@ -2317,10 +2317,15 @@ namespace System.Numerics.Tests
         [Fact]
         public void CreateScalarUnsafeTest()
         {
-            var vector = Vector4.CreateScalarUnsafe(float.Pi);
-            Assert.Equal(float.Pi, vector.X);
+            Vector4 vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector4.CreateScalarUnsafe(float.Pi);
+                Assert.Equal(float.Pi, vector.X);
 
-            vector = Vector4.CreateScalarUnsafe(float.E);
+                vector = Vector4.CreateScalarUnsafe(float.E);
+            }
             Assert.Equal(float.E, vector.X);
         }
     }

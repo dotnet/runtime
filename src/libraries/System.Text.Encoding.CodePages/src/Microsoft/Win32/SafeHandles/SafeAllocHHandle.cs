@@ -25,7 +25,11 @@ namespace Microsoft.Win32.SafeHandles
         {
             if (handle != IntPtr.Zero)
             {
-                Marshal.FreeHGlobal(handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(handle);
+                }
             }
 
             return true;

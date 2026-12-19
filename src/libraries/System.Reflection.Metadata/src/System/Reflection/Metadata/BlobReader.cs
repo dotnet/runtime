@@ -10,16 +10,16 @@ using System.Runtime.InteropServices;
 namespace System.Reflection.Metadata
 {
     [DebuggerDisplay("{GetDebuggerDisplay(),nq}")]
-    public unsafe struct BlobReader
+    public struct BlobReader
     {
         internal const int InvalidCompressedInteger = int.MaxValue;
 
         private readonly MemoryBlock _block;
 
         // Points right behind the last byte of the block.
-        private readonly byte* _endPointer;
+        private readonly unsafe byte* _endPointer;
 
-        private byte* _currentPointer;
+        private unsafe byte* _currentPointer;
 
         /// <summary>
         /// Creates a reader of the specified memory block.
@@ -29,7 +29,7 @@ namespace System.Reflection.Metadata
         /// <exception cref="ArgumentNullException"><paramref name="buffer"/> is null and <paramref name="length"/> is greater than zero.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
         /// <exception cref="PlatformNotSupportedException">The current platform is not little-endian.</exception>
-        public BlobReader(byte* buffer, int length)
+        public unsafe BlobReader(byte* buffer, int length)
             : this(MemoryBlock.CreateChecked(buffer, length))
         {
 
@@ -37,17 +37,25 @@ namespace System.Reflection.Metadata
 
         internal BlobReader(MemoryBlock block)
         {
-            Debug.Assert(block.Length >= 0 && (block.Pointer != null || block.Length == 0));
-            _block = block;
-            _currentPointer = block.Pointer;
-            _endPointer = block.Pointer + block.Length;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(block.Length >= 0 && (block.Pointer != null || block.Length == 0));
+                _block = block;
+                _currentPointer = block.Pointer;
+                _endPointer = block.Pointer + block.Length;
+            }
         }
 
         internal string GetDebuggerDisplay()
         {
-            if (_block.Pointer == null)
+            // SAFETY: To be audited
+            unsafe
             {
-                return "<null>";
+                if (_block.Pointer == null)
+                {
+                    return "<null>";
+                }
             }
 
             int displayedBytes;
@@ -73,12 +81,32 @@ namespace System.Reflection.Metadata
         /// <summary>
         /// Pointer to the byte at the start of the underlying memory block.
         /// </summary>
-        public byte* StartPointer => _block.Pointer;
+        public unsafe byte* StartPointer
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _block.Pointer;
+                }
+            }
+        }
 
         /// <summary>
         /// Pointer to the byte at the current position of the reader.
         /// </summary>
-        public byte* CurrentPointer => _currentPointer;
+        public unsafe byte* CurrentPointer
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _currentPointer;
+                }
+            }
+        }
 
         /// <summary>
         /// The total length of the underlying memory block.
@@ -93,7 +121,11 @@ namespace System.Reflection.Metadata
         {
             get
             {
-                return (int)(_currentPointer - _block.Pointer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (int)(_currentPointer - _block.Pointer);
+                }
             }
             set
             {
@@ -102,21 +134,39 @@ namespace System.Reflection.Metadata
                     Throw.OutOfBounds();
                 }
 
-                _currentPointer = _block.Pointer + value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _currentPointer = _block.Pointer + value;
+                }
             }
         }
 
         /// <summary>
         /// Bytes remaining from current position to end of underlying memory block.
         /// </summary>
-        public int RemainingBytes => (int)(_endPointer - _currentPointer);
+        public int RemainingBytes
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (int)(_endPointer - _currentPointer);
+                }
+            }
+        }
 
         /// <summary>
         /// Repositions the reader to the start of the underlying memory block.
         /// </summary>
         public void Reset()
         {
-            _currentPointer = _block.Pointer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _currentPointer = _block.Pointer;
+            }
         }
 
         /// <summary>
@@ -145,7 +195,11 @@ namespace System.Reflection.Metadata
                     return false;
                 }
 
-                _currentPointer += bytesToSkip;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _currentPointer += bytesToSkip;
+                }
             }
 
             return true;
@@ -154,7 +208,11 @@ namespace System.Reflection.Metadata
         internal MemoryBlock GetMemoryBlockAt(int offset, int length)
         {
             CheckBounds(offset, length);
-            return new MemoryBlock(_currentPointer + offset, length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new MemoryBlock(_currentPointer + offset, length);
+            }
         }
 
         #endregion
@@ -164,46 +222,64 @@ namespace System.Reflection.Metadata
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void CheckBounds(int offset, int byteCount)
         {
-            if (unchecked((ulong)(uint)offset + (uint)byteCount) > (ulong)(_endPointer - _currentPointer))
+            // SAFETY: To be audited
+            unsafe
             {
-                Throw.OutOfBounds();
+                if (unchecked((ulong)(uint)offset + (uint)byteCount) > (ulong)(_endPointer - _currentPointer))
+                {
+                    Throw.OutOfBounds();
+                }
             }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void CheckBounds(int byteCount)
         {
-            if (unchecked((uint)byteCount) > (_endPointer - _currentPointer))
+            // SAFETY: To be audited
+            unsafe
             {
-                Throw.OutOfBounds();
+                if (unchecked((uint)byteCount) > (_endPointer - _currentPointer))
+                {
+                    Throw.OutOfBounds();
+                }
             }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private byte* GetCurrentPointerAndAdvance(int length)
+        private unsafe byte* GetCurrentPointerAndAdvance(int length)
         {
-            byte* p = _currentPointer;
-
-            if (unchecked((uint)length) > (uint)(_endPointer - p))
+            byte* p;
+            // SAFETY: To be audited
+            unsafe
             {
-                Throw.OutOfBounds();
-            }
+                p = _currentPointer;
 
-            _currentPointer = p + length;
+                if (unchecked((uint)length) > (uint)(_endPointer - p))
+                {
+                    Throw.OutOfBounds();
+                }
+
+                _currentPointer = p + length;
+            }
             return p;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private byte* GetCurrentPointerAndAdvance1()
+        private unsafe byte* GetCurrentPointerAndAdvance1()
         {
-            byte* p = _currentPointer;
-
-            if (p == _endPointer)
+            byte* p;
+            // SAFETY: To be audited
+            unsafe
             {
-                Throw.OutOfBounds();
-            }
+                p = _currentPointer;
 
-            _currentPointer = p + 1;
+                if (p == _endPointer)
+                {
+                    Throw.OutOfBounds();
+                }
+
+                _currentPointer = p + 1;
+            }
             return p;
         }
 
@@ -228,20 +304,32 @@ namespace System.Reflection.Metadata
 
         public sbyte ReadSByte()
         {
-            return *(sbyte*)GetCurrentPointerAndAdvance1();
+            // SAFETY: To be audited
+            unsafe
+            {
+                return *(sbyte*)GetCurrentPointerAndAdvance1();
+            }
         }
 
         public byte ReadByte()
         {
-            return *(byte*)GetCurrentPointerAndAdvance1();
+            // SAFETY: To be audited
+            unsafe
+            {
+                return *(byte*)GetCurrentPointerAndAdvance1();
+            }
         }
 
         public char ReadChar()
         {
             unchecked
             {
-                byte* ptr = GetCurrentPointerAndAdvance(sizeof(char));
-                return (char)(ptr[0] + (ptr[1] << 8));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    byte* ptr = GetCurrentPointerAndAdvance(sizeof(char));
+                    return (char)(ptr[0] + (ptr[1] << 8));
+                }
             }
         }
 
@@ -249,8 +337,12 @@ namespace System.Reflection.Metadata
         {
             unchecked
             {
-                byte* ptr = GetCurrentPointerAndAdvance(sizeof(short));
-                return (short)(ptr[0] + (ptr[1] << 8));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    byte* ptr = GetCurrentPointerAndAdvance(sizeof(short));
+                    return (short)(ptr[0] + (ptr[1] << 8));
+                }
             }
         }
 
@@ -258,8 +350,12 @@ namespace System.Reflection.Metadata
         {
             unchecked
             {
-                byte* ptr = GetCurrentPointerAndAdvance(sizeof(ushort));
-                return (ushort)(ptr[0] + (ptr[1] << 8));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    byte* ptr = GetCurrentPointerAndAdvance(sizeof(ushort));
+                    return (ushort)(ptr[0] + (ptr[1] << 8));
+                }
             }
         }
 
@@ -267,8 +363,12 @@ namespace System.Reflection.Metadata
         {
             unchecked
             {
-                byte* ptr = GetCurrentPointerAndAdvance(sizeof(int));
-                return (int)(ptr[0] + (ptr[1] << 8) + (ptr[2] << 16) + (ptr[3] << 24));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    byte* ptr = GetCurrentPointerAndAdvance(sizeof(int));
+                    return (int)(ptr[0] + (ptr[1] << 8) + (ptr[2] << 16) + (ptr[3] << 24));
+                }
             }
         }
 
@@ -276,8 +376,12 @@ namespace System.Reflection.Metadata
         {
             unchecked
             {
-                byte* ptr = GetCurrentPointerAndAdvance(sizeof(uint));
-                return (uint)(ptr[0] + (ptr[1] << 8) + (ptr[2] << 16) + (ptr[3] << 24));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    byte* ptr = GetCurrentPointerAndAdvance(sizeof(uint));
+                    return (uint)(ptr[0] + (ptr[1] << 8) + (ptr[2] << 16) + (ptr[3] << 24));
+                }
             }
         }
 
@@ -285,9 +389,15 @@ namespace System.Reflection.Metadata
         {
             unchecked
             {
-                byte* ptr = GetCurrentPointerAndAdvance(sizeof(long));
-                uint lo = (uint)(ptr[0] + (ptr[1] << 8) + (ptr[2] << 16) + (ptr[3] << 24));
-                uint hi = (uint)(ptr[4] + (ptr[5] << 8) + (ptr[6] << 16) + (ptr[7] << 24));
+                uint lo;
+                uint hi;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    byte* ptr = GetCurrentPointerAndAdvance(sizeof(long));
+                    lo = (uint)(ptr[0] + (ptr[1] << 8) + (ptr[2] << 16) + (ptr[3] << 24));
+                    hi = (uint)(ptr[4] + (ptr[5] << 8) + (ptr[6] << 16) + (ptr[7] << 24));
+                }
                 return (long)(lo + ((ulong)hi << 32));
             }
         }
@@ -300,32 +410,53 @@ namespace System.Reflection.Metadata
         public float ReadSingle()
         {
             int val = ReadInt32();
-            return *(float*)&val;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return *(float*)&val;
+            }
         }
 
         public double ReadDouble()
         {
             long val = ReadInt64();
-            return *(double*)&val;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return *(double*)&val;
+            }
         }
 
         public Guid ReadGuid()
         {
             const int size = 16;
-            byte* ptr = GetCurrentPointerAndAdvance(size);
+            byte* ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = GetCurrentPointerAndAdvance(size);
+            }
             if (BitConverter.IsLittleEndian)
             {
-                return *(Guid*)ptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return *(Guid*)ptr;
+                }
             }
             else
             {
                 unchecked
                 {
-                    return new Guid(
-                        (int)(ptr[0] | (ptr[1] << 8) | (ptr[2] << 16) | (ptr[3] << 24)),
-                        (short)(ptr[4] | (ptr[5] << 8)),
-                        (short)(ptr[6] | (ptr[7] << 8)),
-                        ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return new Guid(
+                            (int)(ptr[0] | (ptr[1] << 8) | (ptr[2] << 16) | (ptr[3] << 24)),
+                            (short)(ptr[4] | (ptr[5] << 8)),
+                            (short)(ptr[6] | (ptr[7] << 8)),
+                            ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15]);
+                    }
                 }
             }
         }
@@ -341,9 +472,15 @@ namespace System.Reflection.Metadata
         /// <exception cref="BadImageFormatException">The data at the current position was not a valid <see cref="decimal"/> number.</exception>
         public decimal ReadDecimal()
         {
-            byte* ptr = GetCurrentPointerAndAdvance(13);
+            byte* ptr;
 
-            byte scale = (byte)(*ptr & 0x7f);
+            byte scale;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = GetCurrentPointerAndAdvance(13);
+                scale = (byte)(*ptr & 0x7f);
+            }
             if (scale > 28)
             {
                 throw new BadImageFormatException(SR.ValueTooLarge);
@@ -351,12 +488,16 @@ namespace System.Reflection.Metadata
 
             unchecked
             {
-                return new decimal(
-                    (int)(ptr[1] | (ptr[2] << 8) | (ptr[3] << 16) | (ptr[4] << 24)),
-                    (int)(ptr[5] | (ptr[6] << 8) | (ptr[7] << 16) | (ptr[8] << 24)),
-                    (int)(ptr[9] | (ptr[10] << 8) | (ptr[11] << 16) | (ptr[12] << 24)),
-                    isNegative: (*ptr & 0x80) != 0,
-                    scale: scale);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new decimal(
+                        (int)(ptr[1] | (ptr[2] << 8) | (ptr[3] << 16) | (ptr[4] << 24)),
+                        (int)(ptr[5] | (ptr[6] << 8) | (ptr[7] << 16) | (ptr[8] << 24)),
+                        (int)(ptr[9] | (ptr[10] << 8) | (ptr[11] << 16) | (ptr[12] << 24)),
+                        isNegative: (*ptr & 0x80) != 0,
+                        scale: scale);
+                }
             }
         }
 
@@ -395,7 +536,11 @@ namespace System.Reflection.Metadata
         public string ReadUTF8(int byteCount)
         {
             string s = _block.PeekUtf8(this.Offset, byteCount);
-            _currentPointer += byteCount;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _currentPointer += byteCount;
+            }
             return s;
         }
 
@@ -408,7 +553,11 @@ namespace System.Reflection.Metadata
         public string ReadUTF16(int byteCount)
         {
             string s = _block.PeekUtf16(this.Offset, byteCount);
-            _currentPointer += byteCount;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _currentPointer += byteCount;
+            }
             return s;
         }
 
@@ -421,7 +570,11 @@ namespace System.Reflection.Metadata
         public byte[] ReadBytes(int byteCount)
         {
             byte[] bytes = _block.PeekBytes(this.Offset, byteCount);
-            _currentPointer += byteCount;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _currentPointer += byteCount;
+            }
             return bytes;
         }
 
@@ -434,14 +587,22 @@ namespace System.Reflection.Metadata
         /// <exception cref="BadImageFormatException"><paramref name="byteCount"/> bytes not available.</exception>
         public void ReadBytes(int byteCount, byte[] buffer, int bufferOffset)
         {
-            Marshal.Copy((IntPtr)GetCurrentPointerAndAdvance(byteCount), buffer, bufferOffset, byteCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Copy((IntPtr)GetCurrentPointerAndAdvance(byteCount), buffer, bufferOffset, byteCount);
+            }
         }
 
         internal string ReadUtf8NullTerminated()
         {
             int bytesRead;
             string value = _block.PeekUtf8NullTerminated(this.Offset, null, MetadataStringDecoder.DefaultUTF8, out bytesRead, '\0');
-            _currentPointer += bytesRead;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _currentPointer += bytesRead;
+            }
             return value;
         }
 
@@ -449,7 +610,11 @@ namespace System.Reflection.Metadata
         {
             int bytesRead;
             int value = _block.PeekCompressedInteger(this.Offset, out bytesRead);
-            _currentPointer += bytesRead;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _currentPointer += bytesRead;
+            }
             return value;
         }
 
@@ -517,7 +682,11 @@ namespace System.Reflection.Metadata
                 }
             }
 
-            _currentPointer += bytesRead;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _currentPointer += bytesRead;
+            }
             return true;
         }
 

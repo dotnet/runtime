@@ -10,4 +10,8 @@
     <NoWarn>$(NoWarn);xUnit1013</NoWarn>
     <EnableNETAnalyzers>false</EnableNETAnalyzers>
   </PropertyGroup>
+
+  <ItemGroup Condition="'$(TestBuildMode)' == 'nativeaot' and ('$(TargetOS)' == 'browser' or '$(TargetOS)' == 'wasi')">
+    <IlcArg Include="--substitution:$(MSBuildThisFileDirectory)TraceEvent.Wasm.Substitutions.xml" />
+  </ItemGroup>
 </Project>

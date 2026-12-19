@@ -531,6 +531,10 @@ try {
             exports.StackTraceTest.Run();
             exit(0);
             break;
+        case "LocalTimeZoneTest":
+            exports.LocalTimeZoneTest.Run();
+            exit(0);
+            break;
         case "DownloadThenInit":
         case "DownloadThenInitHttpCacheOnly":
             testOutput("create finished");

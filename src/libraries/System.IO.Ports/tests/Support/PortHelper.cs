@@ -14,10 +14,10 @@ namespace Legacy.Support
     public class PortHelper
     {
         [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern int GetLastError();
+        private static extern unsafe int GetLastError();
 
         [DllImport("kernel32.dll", EntryPoint = "QueryDosDeviceW", CharSet = CharSet.Unicode)]
-        private static extern int QueryDosDevice(string lpDeviceName, IntPtr lpTargetPath, int ucchMax);
+        private static extern unsafe int QueryDosDevice(string lpDeviceName, IntPtr lpTargetPath, int ucchMax);
 
         public static string[] GetPorts()
         {
@@ -72,25 +72,37 @@ namespace Legacy.Support
                     // mem points to memory that needs freeing
                     try
                     {
-                        returnSize = QueryDosDevice(null, mem, maxSize);
-                        if (returnSize != 0)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            string allDevices = Marshal.PtrToStringUni(mem, returnSize);
-                            retval = allDevices.Split('\0');
-                            break;    // not really needed, but makes it more clear...
+                            returnSize = QueryDosDevice(null, mem, maxSize);
                         }
-                        else if (GetLastError() == ERROR_INSUFFICIENT_BUFFER)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            maxSize *= 10;
-                        }
-                        else
-                        {
-                            Marshal.ThrowExceptionForHR(GetLastError());
+                            if (returnSize != 0)
+                            {
+                                string allDevices = Marshal.PtrToStringUni(mem, returnSize);
+                                retval = allDevices.Split('\0');
+                                break;    // not really needed, but makes it more clear...
+                            }
+                            else if (GetLastError() == ERROR_INSUFFICIENT_BUFFER)
+                            {
+                                maxSize *= 10;
+                            }
+                            else
+                            {
+                                Marshal.ThrowExceptionForHR(GetLastError());
+                            }
                         }
                     }
                     finally
                     {
-                        Marshal.FreeHGlobal(mem);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(mem);
+                        }
                     }
                 }
                 else
