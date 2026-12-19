@@ -584,11 +584,10 @@ namespace System.Collections.Generic
                 _version++;
                 Heapify();
             }
-            else if (elements is TElement[] array)
+            else if (elements is TElement[] array && array.Length > 0)
             {
-                // Consume array inputs directly while restoring only the new nodes' ancestor paths.
+                // Consume non-empty array inputs directly while restoring only the new nodes' ancestor paths.
                 int oldSize = _size;
-                _ = checked(oldSize + array.Length);
                 (TElement Element, TPriority Priority)[] nodes = _nodes;
                 _version++;
 
