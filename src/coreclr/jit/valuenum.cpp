@@ -7051,8 +7051,9 @@ void Compiler::fgRefineEntryLoad(BasicBlock* block, BasicBlock* pred)
             return;
         }
 
+        // Leave compCurTree unset. Hoisting is over, so map selects need not record loop memory dependencies.
+        assert(compCurTree == nullptr);
         ScopedSetVariable<BasicBlock*> currentBlock(&compCurBB, block);
-        ScopedSetVariable<GenTree*>    currentTree(&compCurTree, tree);
         ScopedSetVariable<ValueNum>    currentHeap(&fgCurMemoryVN[GcHeap], heap);
         ValueNumPair                   original = tree->gtVNPair;
         fgValueNumberFieldLoad(tree, baseAddr, fieldSeq, offset);
