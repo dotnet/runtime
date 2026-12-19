@@ -33,4 +33,30 @@ public unsafe class LocalMorphBackedge
 	
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int GetUpper() => 102;
+
+    private struct State
+    {
+        public int X, Y, Z;
+    }
+
+    [Fact]
+    public static void NestedLoopOverwritesStruct()
+    {
+        Assert.Equal(9, Sum(new State { Y = 2, Z = 3 }, 4));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int Sum(State state, int count)
+    {
+        state.X = 1;
+        int sum = 0;
+        for (int i = 0; i < count; i++)
+        {
+            sum += state.X + state.Y + state.Z;
+            for (int j = 0; j <= i; j++)
+                state = new State { X = j };
+        }
+
+        return sum;
+    }
 }
