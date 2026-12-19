@@ -405,6 +405,26 @@ namespace Microsoft.Extensions.FileProviders.Physical
             Assert.Contains(expectedPath, token.RecordedPaths);
         }
 
+        [Theory]
+        [InlineData("config/**/*.json")]
+        [InlineData("config/")]
+        [InlineData("./config/**/*.json")]
+        [InlineData("*/**/*.json")]
+        [InlineData("config/**.json")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "Directory links are not supported on Browser/WASI/iOS/tvOS")]
+        public void Ctor_FollowsLinksOnlyBeforeRecursiveWildcard(string pattern)
+        {
+            using var root = new TempDirectory();
+            using var outside = new TempDirectory();
+            File.WriteAllText(Path.Combine(outside.Path, "outside.json"), string.Empty);
+            MountHelper.CreateDirectoryLink(Path.Combine(outside.Path, "loop"), outside.Path);
+            MountHelper.CreateDirectoryLink(Path.Combine(root.Path, "config"), outside.Path);
+
+            var token = new TestablePollingWildCardChangeToken(root.Path, pattern);
+
+            Assert.Equal("config/outside.json", Assert.Single(token.RecordedPaths));
+        }
+
         [Fact]
         [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "Directory links are not supported on Browser/WASI/iOS/tvOS")]
         public void Ctor_ParentRecursivePattern_DoesNotReadFilesBehindDirectoryLinks()
