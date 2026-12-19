@@ -171,7 +171,7 @@
         Condition="'$(Configuration)' == 'Debug' or '$(Configuration)' == 'Checked'" />
       <!-- Enable Cached Interface Dispatch layout rules for the StubDispatch import section. This allows testing of this path on platforms that do not require CachedInterface Dispatch -->
       <_CoreLibCrossgen2ExtraArgs Include="--enable-cached-interface-dispatch-support"
-        Condition="'$(Configuration)' == 'Debug' or '$(Configuration)' == 'Checked'" />
+        Condition="'$(Configuration)' == 'Debug' or '$(Configuration)' == 'Checked' or '$(TargetArchitecture)' == 'x64' or '$(TargetArchitecture)' == 'arm64'" />
 
       <_CoreLibCrossgen2ExtraArgs Include="--strip-inlining-info"
         Condition="'$(PublishReadyToRunContainerFormat)' == 'wasm' and '$(PublishReadyToRunStripInliningInfo)' != 'false'" />
