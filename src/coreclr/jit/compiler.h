@@ -295,7 +295,7 @@ public:
     {
         assert((defNode == nullptr) || defNode->OperIsLocalStore());
         m_flags.isParameter = false;
-        m_defNode = defNode;
+        m_defNode           = defNode;
     }
 
     unsigned GetUseDefSsaNum() const
@@ -8608,24 +8608,24 @@ public:
         NeedsPhiUseCheck,
     };
 
-    PhaseStatus           optRedundantBranches();
-    bool                  optRedundantRelop(BasicBlock* const block);
-    bool                  optRedundantDominatingBranch(BasicBlock* const block, int* pReachabilityBudget);
-    bool                  optRedundantBranch(BasicBlock* const block);
-    bool                  optJumpThreadDom(BasicBlock* const block,
-                                           BasicBlock* const domBlock,
-                                           bool              domIsSameRelop,
-                                           ValueNum          domCmpExcVN,
-                                           ValueNum          treeExcVN);
-    BlockParameter*       optGetBlockParameter(BasicBlock* block, ValueNum vn);
-    ValueNum              optEvaluateRelopOnEdge(
-                     FlowEdge* edge, var_types type, const VNFuncApp& cmp, BlockParameter* const parameters[2], ValueNumKind kind);
+    PhaseStatus     optRedundantBranches();
+    bool            optRedundantRelop(BasicBlock* const block);
+    bool            optRedundantDominatingBranch(BasicBlock* const block, int* pReachabilityBudget);
+    bool            optRedundantBranch(BasicBlock* const block);
+    bool            optJumpThreadDom(BasicBlock* const block,
+                                     BasicBlock* const domBlock,
+                                     bool              domIsSameRelop,
+                                     ValueNum          domCmpExcVN,
+                                     ValueNum          treeExcVN);
+    BlockParameter* optGetBlockParameter(BasicBlock* block, ValueNum vn);
+    ValueNum        optEvaluateRelopOnEdge(
+               FlowEdge* edge, var_types type, const VNFuncApp& cmp, BlockParameter* const parameters[2], ValueNumKind kind);
     bool                  optJumpThreadPhi(BasicBlock* const block, GenTree* tree, ValueNum treeNormVN);
     JumpThreadCheckResult optJumpThreadCheck(BasicBlock* const block, BasicBlock* const domBlock);
     bool optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, BlockParameter* phiDef, JumpThreadInfo& jti);
     bool optPhiUsesAllowThreading(JumpThreadInfo& jti);
     bool optJumpThreadCore(JumpThreadInfo& jti);
-    void                  optFoldRedundantBranch(BasicBlock* block, Statement* stmt);
+    void optFoldRedundantBranch(BasicBlock* block, Statement* stmt);
 
     enum class ReachabilityResult
     {
@@ -8641,7 +8641,7 @@ public:
 
     BitVecTraits* optReachableBitVecTraits;
     BitVec        optReachableBitVec;
-    bool          optRboJumpThreaded    = false;
+    bool          optRboJumpThreaded = false;
     void          optRelopImpliesRelop(RelopImplicationInfo* rii);
     bool          optRelopTryInferWithOneEqualOperand(const VNFuncApp&      domApp,
                                                       const VNFuncApp&      treeApp,

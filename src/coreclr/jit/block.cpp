@@ -1471,16 +1471,16 @@ BasicBlock* BasicBlock::New(Compiler* compiler)
         VarSetOps::AssignNoCopy(compiler, block->bbLiveOut, VarSetOps::UninitVal());
     }
 
-    block->bbMemoryUse     = emptyMemoryKindSet;
-    block->bbMemoryDef     = emptyMemoryKindSet;
-    block->bbMemoryLiveIn  = emptyMemoryKindSet;
-    block->bbMemoryLiveOut = emptyMemoryKindSet;
+    block->bbMemoryUse      = emptyMemoryKindSet;
+    block->bbMemoryDef      = emptyMemoryKindSet;
+    block->bbMemoryLiveIn   = emptyMemoryKindSet;
+    block->bbMemoryLiveOut  = emptyMemoryKindSet;
     block->bbMemoryEntryDef = emptyMemoryKindSet;
 
     for (MemoryKind memoryKind : allMemoryKinds())
     {
-        block->bbMemorySsaNumIn[memoryKind]   = 0;
-        block->bbMemorySsaNumOut[memoryKind]  = 0;
+        block->bbMemorySsaNumIn[memoryKind]  = 0;
+        block->bbMemorySsaNumOut[memoryKind] = 0;
     }
 
     block->bbPreorderNum  = 0;

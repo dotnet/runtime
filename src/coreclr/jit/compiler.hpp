@@ -6115,7 +6115,7 @@ Compiler::AssertVisit Compiler::optVisitReachingAssertions(ValueNum vn, TAssertV
         return AssertVisit::Abort;
     }
 
-    LclSsaVarDsc*        ssaDef = lvaGetDesc(phiDef.LclNum)->GetPerSsaData(phiDef.SsaDef);
+    LclSsaVarDsc*         ssaDef = lvaGetDesc(phiDef.LclNum)->GetPerSsaData(phiDef.SsaDef);
     BlockParameter* const phi    = ssaDef->GetParameter();
     if ((phi == nullptr) || phi->HasSplitUses || phi->Block->HasFlag(BBF_REMOVED))
     {
@@ -6123,7 +6123,7 @@ Compiler::AssertVisit Compiler::optVisitReachingAssertions(ValueNum vn, TAssertV
     }
 
     BasicBlock* const block   = phi->Block;
-    bool visited = false;
+    bool              visited = false;
     for (FlowEdge* const edge : block->PredEdges())
     {
         BasicBlock* const pred = edge->getSourceBlock();

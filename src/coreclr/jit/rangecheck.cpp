@@ -2048,7 +2048,7 @@ void RangeCheck::MergeLocalAssertions(
     if (!BitVecOps::MayBeUninit(assertions))
     {
         // Perform the merge step to fine tune the range value.
-        Range merged = *pRange;
+        Range               merged = *pRange;
         LclSsaVarDsc* const def    = m_compiler->lvaGetDesc(lclNum)->GetPerSsaData(ssaNum);
         ValueNum            vn     = m_compiler->vnStore->VNConservativeNormalValue(def->m_vnPair);
         MergeEdgeAssertions(m_compiler, vn, m_preferredBound, assertions, &merged);

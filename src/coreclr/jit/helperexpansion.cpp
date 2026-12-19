@@ -1751,7 +1751,7 @@ bool Compiler::fgVNBasedIntrinsicExpansionForCall_ReadUtf8(BasicBlock** pBlock, 
 
     DebugInfo debugInfo = stmt->GetDebugInfo();
 
-    BasicBlock*    prevBb;
+    BasicBlock*          prevBb;
     GenTreeLclVar* const resultUse    = SplitAtTreeAndReplaceItWithLocal(this, block, stmt, call, &prevBb, &block);
     unsigned const       resultLclNum = resultUse->GetLclNum();
 
