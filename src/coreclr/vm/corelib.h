@@ -250,7 +250,11 @@ DEFINE_FIELD(DELEGATEWRAPPER, VALUE,              Value)
 DEFINE_CLASS(INT128,               System,                 Int128)
 DEFINE_CLASS(UINT128,              System,                 UInt128)
 
+// Only looked up with GetClassIfExist. Not rooted for trimming, so trimmed apps that don't use
+// the IEEE 754 decimal types don't keep them and their formatting and parsing code.
+#ifndef FOR_ILLINK
 DEFINE_CLASS(DECIMAL128,           Numerics,               Decimal128)
+#endif // FOR_ILLINK
 
 DEFINE_CLASS(MATH,                  System,                 Math)
 DEFINE_METHOD(MATH,                 CONVERT_TO_INT32_CHECKED,    ConvertToInt32Checked,    NoSig)

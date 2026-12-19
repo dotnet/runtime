@@ -27,14 +27,27 @@ namespace System.Text.Json.Serialization.Converters
                 type == typeof(IntPtr) ||
                 type == typeof(UIntPtr) ||
                 // Exclude delegates.
-                typeof(Delegate).IsAssignableFrom(type);
+                typeof(Delegate).IsAssignableFrom(type) ||
+                IsDisabledIeee754FloatingPointType(type);
         }
 
         public override JsonConverter CreateConverter(Type type, JsonSerializerOptions options)
         {
             Debug.Assert(CanConvert(type));
-            return CreateUnsupportedConverterForType(type);
+            string? errorMessage = IsDisabledIeee754FloatingPointType(type)
+                ? SR.Format(SR.Ieee754FloatingPointTypeSupportDisabled, type.FullName)
+                : null;
+
+            return CreateUnsupportedConverterForType(type, errorMessage);
         }
+
+        // Compared by name so the check doesn't keep the types when their converters are trimmed.
+        private static bool IsDisabledIeee754FloatingPointType(Type type) =>
+#if NET11_0_OR_GREATER
+            !AppContextSwitchHelper.IsIeee754FloatingPointTypeSupportEnabled && JsonHelpers.IsIeee754FloatingPointType(type);
+#else
+            false;
+#endif
 
         internal static JsonConverter CreateUnsupportedConverterForType(Type type, string? errorMessage = null)
         {
