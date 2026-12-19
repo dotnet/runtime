@@ -40,8 +40,8 @@ IF_DEF(NONE, IS_NONE, NONE) //
 
 IF_DEF(LABEL, IS_NONE, JMP)    // label
 IF_DEF(LARGEJMP, IS_NONE, JMP) // large conditional branch pseudo-op (cond branch + uncond branch)
-IF_DEF(LARGEADR, IS_NONE, JMP) // large address pseudo-op (adrp + add)
-IF_DEF(LARGELDC, IS_NONE, JMP) // large constant pseudo-op (adrp + ldr)
+IF_DEF(LARGEADR, IS_NONE, JMP) // Long address: adrp + add with relocations; adr + movz + movk + add otherwise.
+IF_DEF(LARGELDC, IS_NONE, JMP) // Long address + ldr.
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////////
 

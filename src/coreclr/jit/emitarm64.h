@@ -1462,12 +1462,6 @@ static bool isValidImmCond(ssize_t imm);
 static bool isValidImmCondFlags(ssize_t imm);
 static bool isValidImmCondFlagsImm5(ssize_t imm);
 
-// Computes page "delta" between two addresses
-inline static ssize_t computeRelPageAddr(size_t dstAddr, size_t srcAddr)
-{
-    return (dstAddr >> 12) - (srcAddr >> 12);
-}
-
 /************************************************************************/
 /*                   Output target-independent instructions             */
 /************************************************************************/
@@ -1842,13 +1836,12 @@ void emitIns_R_ARX(
 
 BYTE*    emitOutputLJ(insGroup* ig, BYTE* dst, instrDesc* i);
 unsigned emitOutputCall(insGroup* ig, BYTE* dst, instrDesc* i, code_t code);
+BYTE*    emitOutputLongAddress(BYTE* dst, BYTE* srcAddr, BYTE* dstAddr, regNumber dstReg, bool isReloc);
 BYTE*    emitOutputLoadLabel(BYTE* dst, BYTE* srcAddr, BYTE* dstAddr, instrDescJmp* id);
 BYTE*    emitOutputShortBranch(BYTE* dst, instruction ins, insFormat fmt, ssize_t distVal, instrDescJmp* id);
 BYTE*    emitOutputShortAddress(BYTE* dst, instruction ins, insFormat fmt, ssize_t distVal, regNumber reg);
 BYTE*    emitOutputShortConstant(
        BYTE* dst, instruction ins, insFormat fmt, ssize_t distVal, regNumber reg, emitAttr opSize);
-BYTE* emitOutputVectorConstant(
-    BYTE* dst, ssize_t distVal, regNumber dstReg, regNumber addrReg, emitAttr opSize, emitAttr elemSize);
 
 /*****************************************************************************
  *
