@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Generic;
+using System.IO;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.DotNet.RemoteExecutor;
@@ -154,8 +156,45 @@ namespace System.Diagnostics.Tests
             Assert.True(result.ProcessId > 0);
         }
 
-        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        public void RunAndCaptureText_InfiniteTimeout_WaitsForExitAfterOutputIsClosed()
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task RunAndCaptureCombinedText_PreservesOrder(bool useAsync, bool setEncodings)
+        {
+            using Process template = CreateProcess(static () =>
+            {
+                Console.Out.Write("A");
+                Console.Error.Write("B");
+                Console.Out.Write("C");
+                Console.Error.Write("D");
+                return RemoteExecutor.SuccessExitCode;
+            });
+
+            template.StartInfo.RedirectStandardOutput = true;
+            template.StartInfo.RedirectStandardError = true;
+            if (setEncodings)
+            {
+                template.StartInfo.StandardOutputEncoding = Encoding.UTF8;
+                template.StartInfo.StandardErrorEncoding = Encoding.Unicode; // ignored
+            }
+
+            ProcessTextOutput result = useAsync
+                ? await Process.RunAndCaptureCombinedTextAsync(template.StartInfo)
+                : Process.RunAndCaptureCombinedText(template.StartInfo);
+
+            Assert.Equal(RemoteExecutor.SuccessExitCode, result.ExitStatus.ExitCode);
+            Assert.False(result.ExitStatus.Canceled);
+            Assert.Equal("ABCD", result.StandardOutput);
+            Assert.Same(result.StandardOutput, result.StandardError);
+            Assert.True(result.ProcessId > 0);
+        }
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void RunAndCaptureText_InfiniteTimeout_WaitsForExitAfterOutputIsClosed(bool combined)
         {
             using Process template = CreateProcess(static () =>
             {
@@ -168,10 +207,45 @@ namespace System.Diagnostics.Tests
             template.StartInfo.RedirectStandardOutput = true;
             template.StartInfo.RedirectStandardError = true;
 
-            ProcessTextOutput result = Process.RunAndCaptureText(template.StartInfo, Timeout.InfiniteTimeSpan);
+            ProcessTextOutput result = combined
+                ? Process.RunAndCaptureCombinedText(template.StartInfo, Timeout.InfiniteTimeSpan)
+                : Process.RunAndCaptureText(template.StartInfo, Timeout.InfiniteTimeSpan);
 
             Assert.False(result.ExitStatus.Canceled);
             Assert.Equal(RemoteExecutor.SuccessExitCode, result.ExitStatus.ExitCode);
+        }
+
+        [Theory]
+        [InlineData(false, nameof(ProcessStartInfo.RedirectStandardOutput))]
+        [InlineData(false, nameof(ProcessStartInfo.RedirectStandardError))]
+        [InlineData(false, nameof(ProcessStartInfo.StandardOutputHandle))]
+        [InlineData(false, nameof(ProcessStartInfo.StandardErrorHandle))]
+        [InlineData(false, nameof(ProcessStartInfo.RedirectStandardInput))]
+        [InlineData(true, nameof(ProcessStartInfo.RedirectStandardOutput))]
+        [InlineData(true, nameof(ProcessStartInfo.RedirectStandardError))]
+        [InlineData(true, nameof(ProcessStartInfo.StandardOutputHandle))]
+        [InlineData(true, nameof(ProcessStartInfo.StandardErrorHandle))]
+        [InlineData(true, nameof(ProcessStartInfo.RedirectStandardInput))]
+        public async Task RunAndCaptureCombinedText_InvalidStartInfo_ThrowsInvalidOperationException(bool useAsync, string invalidProperty)
+        {
+            using SafeFileHandle nullHandle = File.OpenNullHandle();
+            ProcessStartInfo startInfo = new("someprocess")
+            {
+                RedirectStandardOutput = invalidProperty != nameof(ProcessStartInfo.RedirectStandardOutput),
+                RedirectStandardError = invalidProperty != nameof(ProcessStartInfo.RedirectStandardError),
+                RedirectStandardInput = invalidProperty == nameof(ProcessStartInfo.RedirectStandardInput),
+                StandardOutputHandle = invalidProperty == nameof(ProcessStartInfo.StandardOutputHandle) ? nullHandle : null,
+                StandardErrorHandle = invalidProperty == nameof(ProcessStartInfo.StandardErrorHandle) ? nullHandle : null,
+            };
+
+            if (useAsync)
+            {
+                await Assert.ThrowsAsync<InvalidOperationException>(() => Process.RunAndCaptureCombinedTextAsync(startInfo));
+            }
+            else
+            {
+                Assert.Throws<InvalidOperationException>(() => Process.RunAndCaptureCombinedText(startInfo));
+            }
         }
 
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
@@ -425,6 +499,8 @@ namespace System.Diagnostics.Tests
         [InlineData(nameof(Process.RunAsync))]
         [InlineData(nameof(Process.RunAndCaptureText))]
         [InlineData(nameof(Process.RunAndCaptureTextAsync))]
+        [InlineData(nameof(Process.RunAndCaptureCombinedText))]
+        [InlineData(nameof(Process.RunAndCaptureCombinedTextAsync))]
         public async Task Run_StartSuspended_ThrowsInvalidOperationException(string methodName)
         {
             ProcessStartInfo startInfo = new("someprocess")
@@ -440,6 +516,8 @@ namespace System.Diagnostics.Tests
                 nameof(Process.RunAsync) => Process.RunAsync(startInfo),
                 nameof(Process.RunAndCaptureText) => Task.FromResult<object>(Process.RunAndCaptureText(startInfo)),
                 nameof(Process.RunAndCaptureTextAsync) => Process.RunAndCaptureTextAsync(startInfo),
+                nameof(Process.RunAndCaptureCombinedText) => Task.FromResult<object>(Process.RunAndCaptureCombinedText(startInfo)),
+                nameof(Process.RunAndCaptureCombinedTextAsync) => Process.RunAndCaptureCombinedTextAsync(startInfo),
                 _ => throw new ArgumentOutOfRangeException(nameof(methodName)),
             });
 
