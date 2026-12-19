@@ -74,7 +74,7 @@ bool ScevLocal::GetConstantValue(Compiler* comp, int64_t* cns)
 {
     LclVarDsc*           dsc     = comp->lvaGetDesc(LclNum);
     LclSsaVarDsc*        ssaDsc  = dsc->GetPerSsaData(SsaNum);
-    GenTreeLclVarCommon* defNode = ssaDsc->GetDefNode();
+    GenTreeLclVarCommon* defNode = ssaDsc->GetDefStore();
     if ((defNode != nullptr) && defNode->Data()->OperIs(GT_CNS_INT, GT_CNS_LNG))
     {
         *cns = defNode->Data()->AsIntConCommon()->IntegralValue();
@@ -549,20 +549,20 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
                 return NewLocal(tree->AsLclVarCommon()->GetLclNum(), tree->AsLclVarCommon()->GetSsaNum());
             }
 
-            if (ssaDsc->GetDefNode() == nullptr)
+            if (ssaDsc->GetDefStore() == nullptr)
             {
-                // GT_CALL retbuf def?
+                // No local store to follow, e.g. a retbuf call or GT_STORE_LCL_VARS.
                 return nullptr;
             }
 
-            if (ssaDsc->GetDefNode()->GetLclNum() != tree->AsLclVarCommon()->GetLclNum())
+            if (ssaDsc->GetDefStore()->GetLclNum() != tree->AsLclVarCommon()->GetLclNum())
             {
                 // Should be a def of the parent
-                assert(dsc->lvIsStructField && (ssaDsc->GetDefNode()->GetLclNum() == dsc->lvParentLcl));
+                assert(dsc->lvIsStructField && (ssaDsc->GetDefStore()->GetLclNum() == dsc->lvParentLcl));
                 return nullptr;
             }
 
-            return Analyze(ssaDsc->GetBlock(), ssaDsc->GetDefNode()->Data(), depth + 1);
+            return Analyze(ssaDsc->GetBlock(), ssaDsc->GetDefStore()->Data(), depth + 1);
         }
         case GT_PHI:
         {
@@ -601,15 +601,15 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
             LclVarDsc*    dsc    = m_compiler->lvaGetDesc(enterSsa->GetLclNum());
             LclSsaVarDsc* ssaDsc = dsc->GetPerSsaData(backedgeSsa->GetSsaNum());
 
-            if (ssaDsc->GetDefNode() == nullptr)
+            if (ssaDsc->GetDefStore() == nullptr)
             {
-                // GT_CALL retbuf def
+                // No local store to follow, e.g. a retbuf call or GT_STORE_LCL_VARS.
                 return nullptr;
             }
 
-            if (ssaDsc->GetDefNode()->GetLclNum() != enterSsa->GetLclNum())
+            if (ssaDsc->GetDefStore()->GetLclNum() != enterSsa->GetLclNum())
             {
-                assert(dsc->lvIsStructField && ssaDsc->GetDefNode()->GetLclNum() == dsc->lvParentLcl);
+                assert(dsc->lvIsStructField && ssaDsc->GetDefStore()->GetLclNum() == dsc->lvParentLcl);
                 return nullptr;
             }
 
@@ -617,7 +617,7 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
 
             // Try simple but most common case first, where we have a direct
             // add recurrence like i = i + 1.
-            Scev* simpleAddRec = CreateSimpleAddRec(phi, enterScev, ssaDsc->GetBlock(), ssaDsc->GetDefNode()->Data());
+            Scev* simpleAddRec = CreateSimpleAddRec(phi, enterScev, ssaDsc->GetBlock(), ssaDsc->GetDefStore()->Data());
             if (simpleAddRec != nullptr)
             {
                 return simpleAddRec;
@@ -668,12 +668,12 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
             Scev* result;
             if (m_usingEphemeralCache)
             {
-                result = Analyze(ssaDsc->GetBlock(), ssaDsc->GetDefNode()->Data(), depth + 1);
+                result = Analyze(ssaDsc->GetBlock(), ssaDsc->GetDefStore()->Data(), depth + 1);
             }
             else
             {
                 m_usingEphemeralCache = true;
-                result                = Analyze(ssaDsc->GetBlock(), ssaDsc->GetDefNode()->Data(), depth + 1);
+                result                = Analyze(ssaDsc->GetBlock(), ssaDsc->GetDefStore()->Data(), depth + 1);
                 m_usingEphemeralCache = false;
                 m_ephemeralCache.RemoveAll();
             }
@@ -800,12 +800,12 @@ Scev* ScalarEvolutionContext::CreateSimpleAddRec(GenTreePhi* headerPhi,
 
         LclVarDsc*    lclDsc = m_compiler->lvaGetDesc(lcl);
         LclSsaVarDsc* ssaDsc = lclDsc->GetPerSsaData(lcl->GetSsaNum());
-        if (ssaDsc->GetDefNode() == nullptr)
+        if (ssaDsc->GetDefStore() == nullptr)
         {
             return nullptr;
         }
 
-        return ssaDsc->GetDefNode()->Data();
+        return ssaDsc->GetDefStore()->Data();
     };
 
     if (getUseValue(op1) == headerPhi)

@@ -229,9 +229,9 @@ class LclSsaVarDsc
     // SsaBuilder and changed to fgFirstBB during value numbering. It would be useful to
     // investigate and perhaps eliminate this rather unexpected behavior.
     BasicBlock* m_block = nullptr;
-    // The store node that generates the definition, or nullptr for definitions
-    // of uninitialized variables.
-    GenTreeLclVarCommon* m_defNode = nullptr;
+    // The store or call that generates the definition. Null for initial
+    // values and for definitions whose node has been removed.
+    GenTree* m_defNode = nullptr;
     // The SSA number associated with the previous definition for partial (GTF_USEASG) defs.
     unsigned m_useDefSsaNum = SsaConfig::RESERVED_SSA_NUM;
     // Number of uses of this SSA def (may be an over-estimate).
@@ -240,23 +240,30 @@ class LclSsaVarDsc
     // True if there may be phi args uses of this def
     // May not be accurate for for promoted fields.
     // (false implies all uses are non-phi).
-    bool m_hasPhiUse = false;
+    bool m_hasPhiUse : 1;
     // True if there may be uses of the def in a different block.
     // May not be accurate for for promoted fields.
-    bool m_hasGlobalUse = false;
+    bool m_hasGlobalUse : 1;
+    // Initial values include incoming parameters and implicit local initialization.
+    // Removing a defining node does not turn its definition into an initial value.
+    bool m_isInitialDef : 1;
 
 public:
     LclSsaVarDsc()
+        : m_hasPhiUse(false)
+        , m_hasGlobalUse(false)
+        , m_isInitialDef(true)
     {
     }
 
     LclSsaVarDsc(BasicBlock* block)
-        : m_block(block)
+        : LclSsaVarDsc()
     {
+        m_block = block;
     }
 
-    LclSsaVarDsc(BasicBlock* block, GenTreeLclVarCommon* defNode)
-        : m_block(block)
+    LclSsaVarDsc(BasicBlock* block, GenTree* defNode)
+        : LclSsaVarDsc(block)
     {
         SetDefNode(defNode);
     }
@@ -271,15 +278,34 @@ public:
         m_block = block;
     }
 
-    GenTreeLclVarCommon* GetDefNode() const
+    bool IsInitialDef() const
+    {
+        return m_isInitialDef;
+    }
+
+    GenTree* GetDefNode() const
     {
         return m_defNode;
     }
 
-    void SetDefNode(GenTreeLclVarCommon* defNode)
+    // Consumers following a local store use this instead of GetDefNode. Calls and
+    // GT_STORE_LCL_VARS can define several locals; VN handles their individual slices.
+    GenTreeLclVarCommon* GetDefStore() const
     {
-        assert((defNode == nullptr) || defNode->OperIsLocalStore());
-        m_defNode = defNode;
+        return ((m_defNode != nullptr) && m_defNode->OperIsLocalStore()) ? m_defNode->AsLclVarCommon() : nullptr;
+    }
+
+    void SetDefNode(GenTree* defNode)
+    {
+        assert((defNode != nullptr) && defNode->OperIsSsaDef());
+        m_defNode      = defNode;
+        m_isInitialDef = false;
+    }
+
+    void ClearDefNode()
+    {
+        assert(!IsInitialDef());
+        m_defNode = nullptr;
     }
 
     unsigned GetUseDefSsaNum() const
@@ -553,6 +579,7 @@ public:
 
     unsigned char lvInSsa       : 1; // The variable is in SSA form (set by SsaBuilder)
     unsigned char lvIsCSE       : 1; // Indicates if this LclVar is a CSE variable.
+    unsigned char lvIsCSEReuse  : 1; // Existing local reused by CSE, retaining normal constant propagation.
     unsigned char lvHasLdAddrOp : 1; // has ldloca or ldarga opcode on this local.
 
     unsigned char lvHasILStoreOp         : 1; // there is at least one STLOC or STARG on this local
@@ -8137,7 +8164,7 @@ protected:
     unsigned optCSECandidateCount = 0; // Count of CSE candidates
     unsigned optCSEstart = BAD_VAR_NUM;          // The first local variable number that is a CSE
     unsigned optCSEattempt = 0;        // The number of CSEs attempted so far.
-    unsigned optCSEcount = 0;          // The total count of CSEs introduced.
+    unsigned optCSEtempCount = 0;      // Number of new locals allocated by this CSE pass.
     unsigned optCSEunmarks = 0;        // Number of CSE trees unmarked
     weight_t optCSEweight;         // The weight of the current block when we are doing PerformCSE
     CSE_HeuristicCommon* optCSEheuristic = nullptr; // CSE Heuristic to use for this method
@@ -8148,14 +8175,15 @@ protected:
     //
     bool lclNumIsTrueCSE(unsigned lclNum) const
     {
-        return ((optCSEcount > 0) && (lclNum >= optCSEstart) && (lclNum < optCSEstart + optCSEcount));
+        return (lclNum >= optCSEstart) && (lclNum < optCSEstart + optCSEtempCount);
     }
 
     //  lclNumIsCSE returns true if the LclVar should be treated like a CSE with regards to constant prop.
     //
     bool lclNumIsCSE(unsigned lclNum) const
     {
-        return lvaGetDesc(lclNum)->lvIsCSE;
+        const LclVarDsc* varDsc = lvaGetDesc(lclNum);
+        return varDsc->lvIsCSE && !varDsc->lvIsCSEReuse;
     }
 
 #ifdef DEBUG

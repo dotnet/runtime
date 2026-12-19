@@ -19,7 +19,6 @@ protected:
     CSE_HeuristicCommon(Compiler*);
 
     Compiler*              m_compiler;
-    unsigned               m_addCSEcount;
     CSEdsc**               sortTab;
     size_t                 sortSiz;
     bool                   madeChanges;
@@ -117,7 +116,7 @@ public:
 
 private:
     void ReplaceCSENode(Statement* stmt, GenTree* exp, GenTree* newNode);
-    void InsertUseIntoSsa(class IncrementalSsaBuilder& ssaBuilder, const struct UseDefLocation& useDefLoc);
+    void AdoptReachingDefVN(GenTreeLclVar* lcl);
 };
 
 #ifdef DEBUG
