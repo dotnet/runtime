@@ -4214,7 +4214,7 @@ bool ObjectAllocator::CheckCanClone(CloneInfo* info)
     {
         BasicBlock* const block = toVisit.Pop();
 
-        if (searchCount > searchLimit)
+        if (++searchCount > searchLimit)
         {
             JITDUMP("Too many blocks between alloc and def block\n");
             return false;
@@ -4605,6 +4605,11 @@ bool ObjectAllocator::CheckCanClone(CloneInfo* info)
 
     jitstd::sort(visited->begin(), visited->end(), bbRpoCmp());
 
+    if (!CheckClonedDefs(info, visited))
+    {
+        return false;
+    }
+
     assert(defBlock->hasProfileWeight());
 
     // Determine the profile scale factor.
@@ -4634,6 +4639,325 @@ bool ObjectAllocator::CheckCanClone(CloneInfo* info)
             BitVecOps::Count(&traits, visitedBlocks));
 
     m_compiler->Metrics.EnumeratorGDVCanCloneToEnsureNoEscape++;
+    return true;
+}
+
+//------------------------------------------------------------------------------
+// CheckClonedDefs: check that the allocated object is the only value of the
+//   enumerator vars that the cloned code can observe.
+//
+// Arguments:
+//   info   -- info about the cloning opportunity
+//   blocks -- blocks to clone
+//
+// Returns:
+//   true if rewriting the enumerator vars in the cloned code to a single new
+//   local that refers to the allocated object preserves behavior.
+//
+// Notes:
+//   The cloned code is entered only from the allocation block. In it (the
+//   allocation block from the allocation onward, plus the blocks to clone),
+//   CloneAndSpecialize rewrites the enumerator vars in the statements with
+//   recorded appearances, save for the initial alloc temp.
+//
+//   We conservatively require that in the cloned code
+//   * each enumerator var appearance is a rewritten use or def, a use of the
+//     initial alloc temp, or a null store that is not rewritten (left by the
+//     inliner to clean up dead temps);
+//   * each enumerator var has at most one def besides null stores, which is
+//     the allocation (for the initial alloc temp) or a copy of an enumerator var;
+//   * each use is preceded by that def on every path from the allocation;
+//   * no use of a var can follow a null store to it, so null stores are never
+//     observed.
+//
+bool ObjectAllocator::CheckClonedDefs(CloneInfo* info, jitstd::vector<BasicBlock*>* blocks)
+{
+    struct Appearance
+    {
+        BasicBlock*          m_block;
+        Statement*           m_stmt;
+        GenTreeLclVarCommon* m_node;
+    };
+
+    class AppearanceVisitor final : public GenTreeVisitor<AppearanceVisitor>
+    {
+        EnumeratorVarMap* const m_vars;
+
+    public:
+        enum
+        {
+            DoPreOrder    = true,
+            DoLclVarsOnly = true,
+        };
+
+        jitstd::vector<Appearance> m_appearances;
+        BasicBlock*                m_block = nullptr;
+        Statement*                 m_stmt  = nullptr;
+
+        AppearanceVisitor(Compiler* compiler, EnumeratorVarMap* vars, CompAllocator alloc)
+            : GenTreeVisitor(compiler)
+            , m_vars(vars)
+            , m_appearances(alloc)
+        {
+        }
+
+        fgWalkResult PreOrderVisit(GenTree** use, GenTree* user)
+        {
+            GenTreeLclVarCommon* const node = (*use)->AsLclVarCommon();
+
+            if (m_vars->Lookup(node->GetLclNum()))
+            {
+                m_appearances.push_back({m_block, m_stmt, node});
+            }
+
+            return fgWalkResult::WALK_CONTINUE;
+        }
+    };
+
+    typedef JitHashTable<Statement*, JitPtrKeyFuncs<Statement>, bool>               StmtSet;
+    typedef JitHashTable<unsigned, JitSmallPrimitiveKeyFuncs<unsigned>, Appearance> DefMap;
+
+    CompAllocator              alloc(m_compiler->getAllocator(CMK_ObjectAllocator));
+    BasicBlock* const          allocBlock = info->m_allocBlock;
+    EnumeratorVarMap* const    vars       = info->m_appearanceMap;
+    StmtSet                    rewrittenStmts(alloc);
+    DefMap                     defs(alloc);
+    jitstd::vector<Appearance> nullStores(alloc);
+    AppearanceVisitor          visitor(m_compiler, vars, alloc);
+
+    // CloneAndSpecialize only rewrites statements with appearances of vars other
+    // than the initial alloc temp.
+    //
+    for (EnumeratorVar* const ev : EnumeratorVarMap::ValueIteration(vars))
+    {
+        if (ev->m_isInitialAllocTemp)
+        {
+            continue;
+        }
+
+        for (EnumeratorVarAppearance* const a : *(ev->m_appearances))
+        {
+            rewrittenStmts.Set(a->m_stmt, true, StmtSet::Overwrite);
+        }
+    }
+
+    auto visitBlock = [&](BasicBlock* block, Statement* firstStmt) {
+        visitor.m_block = block;
+        for (Statement* stmt = firstStmt; stmt != nullptr; stmt = stmt->GetNextStmt())
+        {
+            visitor.m_stmt = stmt;
+            visitor.WalkTree(stmt->GetRootNodePointer(), nullptr);
+        }
+    };
+
+    visitBlock(allocBlock, info->m_allocStmt);
+
+    for (BasicBlock* const block : *blocks)
+    {
+        visitBlock(block, block->firstStmt());
+    }
+
+    // Check each appearance is rewritten (or is a use of the initial alloc temp),
+    // and find the def of each var.
+    //
+    for (const Appearance& a : visitor.m_appearances)
+    {
+        unsigned const lclNum      = a.m_node->GetLclNum();
+        bool const     isInitial   = (*vars)[lclNum]->m_isInitialAllocTemp;
+        bool const     isRewritten = !isInitial && rewrittenStmts.Lookup(a.m_stmt);
+        const char*    failure     = nullptr;
+
+        if (a.m_node->OperIs(GT_LCL_VAR))
+        {
+            if (!isInitial && !isRewritten)
+            {
+                failure = "use is not rewritten";
+            }
+        }
+        else if (!a.m_node->OperIs(GT_STORE_LCL_VAR))
+        {
+            failure = "unexpected appearance";
+        }
+        else if (a.m_node->Data()->IsIntegralConst(0))
+        {
+            // The inliner nulls out dead temps. This is fine if no use follows (checked below),
+            // but a rewritten null store would also null out the other vars.
+            //
+            if (isRewritten)
+            {
+                failure = "null store is rewritten";
+            }
+
+            nullStores.push_back(a);
+        }
+        else
+        {
+            GenTree* data = a.m_node->Data();
+
+            if (data->OperIs(GT_BOX))
+            {
+                data = data->AsBox()->BoxOp();
+            }
+
+            bool const isCopy = isRewritten && data->OperIs(GT_LCL_VAR) && vars->Lookup(data->AsLclVar()->GetLclNum());
+
+            if (isInitial ? (data != info->m_allocTree) : !isCopy)
+            {
+                failure = "def does not copy the allocated object";
+            }
+            else if (defs.Set(lclNum, a, DefMap::SetKind::Overwrite))
+            {
+                failure = "var has multiple defs";
+            }
+        }
+
+        if (failure != nullptr)
+        {
+            JITDUMP("V%02u at [%06u] in " FMT_BB ": %s\n", lclNum, m_compiler->dspTreeID(a.m_node), a.m_block->bbNum,
+                    failure);
+            return false;
+        }
+    }
+
+    // Compute in 'reached' the blocks in the cloned code (including the allocation
+    // block) that can be reached from the end of 'from' without passing through 'avoid'.
+    // An exception in 'avoid' may be thrown before the def there, so 'avoid's EH
+    // successors are still followed.
+    //
+    BitVecTraits            traits(m_compiler->compBasicBlockID, m_compiler);
+    BitVec                  cloneBlocks(BitVecOps::MakeSingleton(&traits, allocBlock->bbID));
+    BitVec                  reached(BitVecOps::MakeEmpty(&traits));
+    ArrayStack<BasicBlock*> toVisit(alloc);
+
+    for (BasicBlock* const block : *blocks)
+    {
+        BitVecOps::AddElemD(&traits, cloneBlocks, block->bbID);
+    }
+
+    auto computeReached = [&](BasicBlock* from, BasicBlock* avoid) {
+        BitVecOps::ClearD(&traits, reached);
+        toVisit.Reset();
+        toVisit.Push(from);
+
+        auto visitSucc = [&](BasicBlock* succ) {
+            if ((succ != avoid) && BitVecOps::IsMember(&traits, cloneBlocks, succ->bbID) &&
+                BitVecOps::TryAddElemD(&traits, reached, succ->bbID))
+            {
+                toVisit.Push(succ);
+            }
+            return BasicBlockVisit::Continue;
+        };
+
+        while (toVisit.Height() > 0)
+        {
+            toVisit.Pop()->VisitAllSuccs(m_compiler, [&](BasicBlock* succ) {
+                if ((succ == avoid) && BitVecOps::IsMember(&traits, cloneBlocks, succ->bbID) &&
+                    BitVecOps::TryAddElemD(&traits, reached, succ->bbID))
+                {
+                    // Mark 'avoid' so its EH successors are only visited once.
+                    // Callers only check 'reached' for blocks other than 'avoid'.
+                    //
+                    avoid->VisitEHSuccs(m_compiler, visitSucc);
+                    return BasicBlockVisit::Continue;
+                }
+                return visitSucc(succ);
+            });
+        }
+    };
+
+    auto isLater = [&](const Appearance& first, const Appearance& second) {
+        return (first.m_stmt != second.m_stmt) &&
+               (m_compiler->gtLatestStatement(first.m_stmt, second.m_stmt) == second.m_stmt);
+    };
+
+    // Check each use is preceded by the def of its var. The cloned code is entered
+    // only from the allocation block, so a def there precedes the uses in other blocks.
+    // Otherwise a use must not be reachable from the allocation without passing
+    // through the def.
+    //
+    for (unsigned const lclNum : EnumeratorVarMap::KeyIteration(vars))
+    {
+        Appearance d;
+        bool const hasDef   = defs.Lookup(lclNum, &d);
+        bool       computed = false;
+
+        for (const Appearance& u : visitor.m_appearances)
+        {
+            if ((u.m_node->GetLclNum() != lclNum) || !u.m_node->OperIs(GT_LCL_VAR))
+            {
+                continue;
+            }
+
+            bool precedes = true;
+
+            if (!hasDef)
+            {
+                precedes = false;
+            }
+            else if (d.m_block == u.m_block)
+            {
+                precedes = isLater(d, u);
+            }
+            else if (u.m_block == allocBlock)
+            {
+                precedes = false;
+            }
+            else if (d.m_block != allocBlock)
+            {
+                if (!computed)
+                {
+                    computeReached(allocBlock, d.m_block);
+                    computed = true;
+                }
+
+                precedes = !BitVecOps::IsMember(&traits, reached, u.m_block->bbID);
+            }
+
+            if (!precedes)
+            {
+                JITDUMP("V%02u use at [%06u] in " FMT_BB " may not see the allocated object\n", lclNum,
+                        m_compiler->dspTreeID(u.m_node), u.m_block->bbNum);
+                return false;
+            }
+        }
+    }
+
+    // Check no use can follow a null store to its var.
+    //
+    for (const Appearance& s : nullStores)
+    {
+        unsigned const lclNum   = s.m_node->GetLclNum();
+        bool           computed = false;
+
+        for (const Appearance& u : visitor.m_appearances)
+        {
+            if ((u.m_node->GetLclNum() != lclNum) || !u.m_node->OperIs(GT_LCL_VAR))
+            {
+                continue;
+            }
+
+            bool follows = (s.m_block == u.m_block) && !isLater(u, s);
+
+            if (!follows)
+            {
+                if (!computed)
+                {
+                    computeReached(s.m_block, nullptr);
+                    computed = true;
+                }
+
+                follows = BitVecOps::IsMember(&traits, reached, u.m_block->bbID);
+            }
+
+            if (follows)
+            {
+                JITDUMP("V%02u use at [%06u] in " FMT_BB " may follow null store [%06u]\n", lclNum,
+                        m_compiler->dspTreeID(u.m_node), u.m_block->bbNum, m_compiler->dspTreeID(s.m_node));
+                return false;
+            }
+        }
+    }
+
     return true;
 }
 
@@ -4955,23 +5279,31 @@ void ObjectAllocator::CloneAndSpecialize(CloneInfo* info)
             {
                 // Original/Slow path -- gdv will always fail
                 //
+                // Only do this for GDV guards; a user-written type test must be left as is,
+                // as the enumerator on the slow path may well have the tested type.
+                //
                 GuardInfo      slowGuardInfo;
                 GenTree* const slowGuardRelop = IsGuard(a->m_block, &slowGuardInfo);
                 assert(slowGuardRelop != nullptr);
-                bool const      keepTrueEdge = slowGuardRelop->OperIs(GT_NE);
-                FlowEdge* const retainedEdge = keepTrueEdge ? a->m_block->GetTrueEdge() : a->m_block->GetFalseEdge();
-                FlowEdge* const removedEdge  = keepTrueEdge ? a->m_block->GetFalseEdge() : a->m_block->GetTrueEdge();
 
-                JITDUMP("Modifying slow path GDV guard " FMT_BB " to always branch to " FMT_BB "\n", a->m_block->bbNum,
-                        retainedEdge->getDestinationBlock()->bbNum);
-                m_compiler->fgRemoveRefPred(removedEdge);
-                a->m_block->SetKindAndTargetEdge(BBJ_ALWAYS, retainedEdge);
-                a->m_block->lastStmt()->SetRootNode(slowGuardRelop);
-                m_compiler->fgRepairProfileCondToUncond(a->m_block, retainedEdge, removedEdge);
+                if ((slowGuardRelop->gtFlags & GTF_RELOP_GDV_GUARD) != 0)
+                {
+                    bool const      keepTrueEdge = slowGuardRelop->OperIs(GT_NE);
+                    FlowEdge* const retainedEdge =
+                        keepTrueEdge ? a->m_block->GetTrueEdge() : a->m_block->GetFalseEdge();
+                    FlowEdge* const removedEdge = keepTrueEdge ? a->m_block->GetFalseEdge() : a->m_block->GetTrueEdge();
+
+                    JITDUMP("Modifying slow path GDV guard " FMT_BB " to always branch to " FMT_BB "\n",
+                            a->m_block->bbNum, retainedEdge->getDestinationBlock()->bbNum);
+                    m_compiler->fgRemoveRefPred(removedEdge);
+                    a->m_block->SetKindAndTargetEdge(BBJ_ALWAYS, retainedEdge);
+                    a->m_block->lastStmt()->SetRootNode(slowGuardRelop);
+                    m_compiler->fgRepairProfileCondToUncond(a->m_block, retainedEdge, removedEdge);
+                }
             }
 
             {
-                // Cloned/Fast path -- gdv will always succeed
+                // Cloned/Fast path -- gdv or user-written type test will always succeed
                 //
                 GuardInfo      fastGuardInfo;
                 GenTree* const fastGuardRelop = IsGuard(newBlock, &fastGuardInfo);

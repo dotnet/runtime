@@ -765,6 +765,7 @@ private:
                 GenTree*             targetMethodTable = m_compiler->gtNewIconEmbClsHndNode(clsHnd);
 
                 compare = m_compiler->gtNewOperNode(GT_NE, TYP_INT, targetMethodTable, methodTable);
+                compare->gtFlags |= GTF_RELOP_GDV_GUARD;
 
                 if (runtimeGvmMethod != nullptr)
                 {
