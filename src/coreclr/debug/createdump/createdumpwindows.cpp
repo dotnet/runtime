@@ -22,6 +22,8 @@ CreateDump(const CreateDumpOptions& options)
 {
     HANDLE hFile = INVALID_HANDLE_VALUE;
     HANDLE hProcess = NULL;
+    MINIDUMP_EXCEPTION_INFORMATION exceptionInfo;
+    PMINIDUMP_EXCEPTION_INFORMATION pExceptionInfo = nullptr;
     bool result = false;
 
     _ASSERTE(options.CreateDump);
@@ -66,11 +68,20 @@ CreateDump(const CreateDumpOptions& options)
         goto exit;
     }
 
+    if (options.CrashThread != 0 && options.ExceptionPointers != 0)
+    {
+        exceptionInfo.ThreadId = (DWORD)options.CrashThread;
+        exceptionInfo.ExceptionPointers = (PEXCEPTION_POINTERS)(uintptr_t)options.ExceptionPointers;
+        exceptionInfo.ClientPointers = TRUE;
+        pExceptionInfo = &exceptionInfo;
+        printf_status("Crashing thread %04x\n", exceptionInfo.ThreadId);
+    }
+
     int retryCount = 10;
     // Retry the write dump on ERROR_PARTIAL_COPY
     for (int i = 0; i <= retryCount; i++)
     {
-        if (MiniDumpWriteDump(hProcess, pid, hFile, GetMiniDumpType(options.DumpType), NULL, NULL, NULL))
+        if (MiniDumpWriteDump(hProcess, pid, hFile, GetMiniDumpType(options.DumpType), pExceptionInfo, NULL, NULL))
         {
             result = true;
             break;
@@ -81,6 +92,21 @@ CreateDump(const CreateDumpOptions& options)
             if (err != ERROR_PARTIAL_COPY || i == retryCount)
             {
                 printf_error("MiniDumpWriteDump - %s\n", GetLastErrorString().c_str());
+                if (pExceptionInfo != nullptr)
+                {
+                    printf_error("Retrying MiniDumpWriteDump without exception info\n");
+                    pExceptionInfo = nullptr;
+                    SetFilePointer(hFile, 0, NULL, FILE_BEGIN);
+                    SetEndOfFile(hFile);
+                    if (MiniDumpWriteDump(hProcess, pid, hFile, GetMiniDumpType(options.DumpType), NULL, NULL, NULL))
+                    {
+                        result = true;
+                    }
+                    else
+                    {
+                        printf_error("MiniDumpWriteDump - %s\n", GetLastErrorString().c_str());
+                    }
+                }
                 break;
             }
             else
