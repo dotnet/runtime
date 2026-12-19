@@ -68,9 +68,9 @@ jobs:
     # runtime-androidemulator can select another API level; everything else uses API 29.
     - ${{ if in(parameters.platform, 'android_x64') }}:
       - ${{ if eq(variables['System.TeamProject'], 'public') }}:
-        - (Android.${{ coalesce(variables['androidEmulatorApiLevel'], '29') }}.Amd64.Open)Ubuntu.2204.Amd64.Android.Multi.Open@${{ coalesce(variables['androidEmulatorImage'], 'mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-26.04-helix-android-29-amd64@sha256:ba402ea53bca65cdeb70417f729d3de7d4e2afe39ae2b32dd380ef5ad1ded7b1') }}
+        - (Android.${{ coalesce(parameters.jobParameters.androidApiLevel, '29') }}.Amd64.Open)Ubuntu.2204.Amd64.Android.Multi.Open@${{ coalesce(parameters.jobParameters.androidEmulatorImage, 'mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-26.04-helix-android-29-amd64@sha256:ba402ea53bca65cdeb70417f729d3de7d4e2afe39ae2b32dd380ef5ad1ded7b1') }}
       - ${{ if eq(variables['System.TeamProject'], 'internal') }}:
-        - (Android.${{ coalesce(variables['androidEmulatorApiLevel'], '29') }}.Amd64)Ubuntu.2204.Amd64.Android.Multi@${{ coalesce(variables['androidEmulatorImage'], 'mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-26.04-helix-android-29-amd64@sha256:ba402ea53bca65cdeb70417f729d3de7d4e2afe39ae2b32dd380ef5ad1ded7b1') }}
+        - (Android.${{ coalesce(parameters.jobParameters.androidApiLevel, '29') }}.Amd64)Ubuntu.2204.Amd64.Android.Multi@${{ coalesce(parameters.jobParameters.androidEmulatorImage, 'mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-26.04-helix-android-29-amd64@sha256:ba402ea53bca65cdeb70417f729d3de7d4e2afe39ae2b32dd380ef5ad1ded7b1') }}
 
     # Browser and WASI wasm
     - ${{ if in(parameters.platform, 'browser_wasm', 'browser_wasm64', 'wasi_wasm') }}:

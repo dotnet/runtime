@@ -20,10 +20,8 @@ variables:
   - template: /eng/pipelines/common/variables.yml
   - name: enableHelixJobMonitor
     value: true
-  # Read by the Android x64 entries of the CoreCLR and libraries helix-queues-setup templates, which
+  # Passed to the Android x64 entries of the CoreCLR and libraries helix-queues-setup templates, which
   # otherwise default to API 29. Each API level has its own image in dotnet-buildtools-prereqs-docker.
-  - name: androidEmulatorApiLevel
-    value: ${{ parameters.androidApiLevel }}
   - name: androidEmulatorImage
     ${{ if eq(parameters.androidApiLevel, '24') }}:
       value: mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-26.04-helix-android-24-amd64@sha256:bde33b65a666a9d4c584f09515b886e09dd6d3dadf050a5a8fd731960a635972
@@ -52,3 +50,5 @@ extends:
           isExtraPlatformsBuild: ${{ variables.isExtraPlatformsBuild }}
           isAndroidEmulatorOnlyBuild: ${{ variables.isAndroidEmulatorOnlyBuild }}
           useHelixMonitor: ${{ variables.enableHelixJobMonitor }}
+          androidApiLevel: ${{ parameters.androidApiLevel }}
+          androidEmulatorImage: ${{ variables.androidEmulatorImage }}
