@@ -1018,6 +1018,14 @@ PhaseStatus Compiler::fgInline()
 
             GenTree* expr = stmt->GetRootNode();
 
+            if (expr->IsNothingNode())
+            {
+                Statement* nextStmt = stmt->GetNextStmt();
+                fgRemoveStmt(block, stmt);
+                stmt = nextStmt;
+                continue;
+            }
+
             // The importer ensures that all inline candidates are
             // statement expressions.  So see if we have a call.
             if (expr->IsCall())
@@ -1050,7 +1058,9 @@ PhaseStatus Compiler::fgInline()
                     // on with the next statement.
                     if (stmt->GetRootNode()->IsNothingNode())
                     {
+                        Statement* nextStmt = stmt->GetNextStmt();
                         fgRemoveStmt(block, stmt);
+                        stmt = nextStmt;
                         continue;
                     }
                 }
@@ -1408,15 +1418,14 @@ void Compiler::fgInvokeInlineeCompiler(GenTreeCall* call, InlineResult* inlineRe
     InlineInfo            inlineInfo{};
     CORINFO_METHOD_HANDLE fncHandle = call->gtCallMethHnd;
 
-    inlineInfo.fncHandle              = fncHandle;
-    inlineInfo.iciCall                = call;
-    inlineInfo.iciStmt                = fgMorphStmt;
-    inlineInfo.iciBlock               = compCurBB;
-    inlineInfo.thisDereferencedFirst  = false;
-    inlineInfo.retExprClassHnd        = nullptr;
-    inlineInfo.retExprClassHndIsExact = false;
-    inlineInfo.inlineResult           = inlineResult;
-    inlineInfo.inlInstParamArgInfo    = nullptr;
+    inlineInfo.fncHandle             = fncHandle;
+    inlineInfo.iciCall               = call;
+    inlineInfo.iciStmt               = fgMorphStmt;
+    inlineInfo.iciBlock              = compCurBB;
+    inlineInfo.thisDereferencedFirst = false;
+    inlineInfo.inlineResult          = inlineResult;
+    inlineInfo.inlInstParamArgInfo   = nullptr;
+    inlineInfo.inlRetBufArgInfo      = nullptr;
 #ifdef FEATURE_SIMD
     inlineInfo.hasSIMDTypeArgLocalOrReturn = false;
 #endif // FEATURE_SIMD
@@ -1565,18 +1574,25 @@ void Compiler::fgInvokeInlineeCompiler(GenTreeCall* call, InlineResult* inlineRe
     }
 #endif // DEBUG
 
-    // If there is non-NULL return, but we haven't set the substExpr,
-    // That means we haven't imported any BB that contains CEE_RET opcode.
-    // (This could happen for example for a BBJ_THROW block fall through a BBJ_RETURN block which
-    // causes the BBJ_RETURN block not to be imported at all.)
-    // Fail the inlining attempt
-    if ((inlineCandidateInfo->methInfo.args.retType != CORINFO_TYPE_VOID) &&
-        (inlineCandidateInfo->retExpr->gtSubstExpr == nullptr))
+    unsigned    returnCount    = 0;
+    BasicBlock* singleReturnBB = nullptr;
+    for (BasicBlock* const block : InlineeCompiler->Blocks())
+    {
+        if (block->KindIs(BBJ_RETURN))
+        {
+            singleReturnBB = block;
+            returnCount++;
+        }
+    }
+
+    // If there is non-NULL return, but no reachable BBJ_RETURN block was imported,
+    // fail the inlining attempt.
+    if ((inlineCandidateInfo->methInfo.args.retType != CORINFO_TYPE_VOID) && (returnCount == 0))
     {
 #ifdef DEBUG
         if (verbose)
         {
-            printf("\nInlining failed because pInlineInfo->retExpr is not set in the inlinee method %s.\n",
+            printf("\nInlining failed because no return block was imported in the inlinee method %s.\n",
                    eeGetMethodFullName(fncHandle));
         }
 #endif // DEBUG
@@ -1601,6 +1617,7 @@ void Compiler::fgInvokeInlineeCompiler(GenTreeCall* call, InlineResult* inlineRe
     }
 #endif // DEBUG
 
+    fgInlineSpliceReturns(&inlineInfo, returnCount, singleReturnBB);
     fgInsertInlineeBlocks(&inlineInfo);
 
 #ifdef DEBUG
@@ -1623,6 +1640,192 @@ void Compiler::fgInvokeInlineeCompiler(GenTreeCall* call, InlineResult* inlineRe
 
     // We inlined...
     inlineResult->NoteSuccess();
+}
+
+//------------------------------------------------------------------------
+// fgInlineSpliceReturns: Replace or remove GT_RETURN statements in the inlinee's
+// BBJ_RETURN blocks before splicing them into the caller.
+//
+// Arguments:
+//    pInlineInfo    - info for the inline
+//    returnCount    - number of BBJ_RETURN blocks in the inlinee
+//    singleReturnBB - last (or sole) BBJ_RETURN block in the inlinee
+//
+// Remarks:
+//    Set inlRetExpr->gtSubstExpr and gtSubstBB to the replacement expression and block.
+//    Use a return spill temp for multiple returns or when GC ref locals must be
+//    nulled on exit.
+//
+void Compiler::fgInlineSpliceReturns(InlineInfo* pInlineInfo, unsigned returnCount, BasicBlock* singleReturnBB)
+{
+    if (returnCount == 0)
+    {
+        return;
+    }
+
+    if ((InlineeCompiler->info.compRetType == TYP_VOID) || (pInlineInfo->inlRetBufArgInfo != nullptr))
+    {
+        for (BasicBlock* const block : InlineeCompiler->Blocks())
+        {
+            if (block->KindIs(BBJ_RETURN))
+            {
+                Statement* retStmt = block->lastStmt();
+                assert((retStmt != nullptr) && retStmt->GetRootNode()->OperIs(GT_RETURN) &&
+                       retStmt->GetRootNode()->TypeIs(TYP_VOID));
+                InlineeCompiler->fgRemoveStmt(block, retStmt);
+            }
+        }
+
+        if (pInlineInfo->inlRetBufArgInfo != nullptr)
+        {
+            GenTreeRetExpr* inlRetExpr = pInlineInfo->inlineCandidateInfo->retExpr;
+            assert((inlRetExpr != nullptr) && inlRetExpr->TypeIs(TYP_VOID));
+            inlRetExpr->gtSubstExpr = gtNewNothingNode();
+            inlRetExpr->gtSubstBB   = nullptr;
+        }
+
+        return;
+    }
+
+    InlineCandidateInfo* inlCandInfo   = pInlineInfo->inlineCandidateInfo;
+    GenTreeRetExpr*      inlRetExpr    = inlCandInfo->retExpr;
+    const var_types      retType       = InlineeCompiler->info.compRetType;
+    const bool           needSpillTemp = (returnCount > 1) || pInlineInfo->HasGcRefLocals();
+
+    assert((InlineeCompiler->info.compRetNativeType != TYP_STRUCT) || !pInlineInfo->iciCall->ShouldHaveRetBufArg());
+
+    if (needSpillTemp)
+    {
+        unsigned spillTemp               = inlCandInfo->preexistingSpillTemp;
+        bool     spillTempFreshlyCreated = false;
+
+        if (spillTemp != BAD_VAR_NUM)
+        {
+            JITDUMP("\nInliner: re-using pre-existing spill temp V%02u\n", spillTemp);
+
+            if ((returnCount > 1) && (lvaTable[spillTemp].lvSingleDef == 1))
+            {
+                if (retType == TYP_REF)
+                {
+                    assert(!lvaTable[spillTemp].lvClassInfoUpdated);
+                }
+
+                JITDUMP("Marked return spill temp V%02u as NOT single def temp\n", spillTemp);
+                lvaTable[spillTemp].lvSingleDef = 0;
+            }
+        }
+        else
+        {
+            spillTemp                  = lvaGrabTemp(false DEBUGARG("Inline return value spill temp"));
+            lvaTable[spillTemp].lvType = retType;
+            if (varTypeIsStruct(retType))
+            {
+                lvaSetStruct(spillTemp, InlineeCompiler->info.compMethodInfo->args.retTypeClass, false);
+            }
+
+            if (returnCount == 1)
+            {
+                lvaTable[spillTemp].lvSingleDef = 1;
+                JITDUMP("Marked return spill temp V%02u as a single def temp\n", spillTemp);
+            }
+
+            if (retType == TYP_REF)
+            {
+                CORINFO_CLASS_HANDLE retClassHnd = inlCandInfo->methInfo.args.retTypeClass;
+                if (retClassHnd != nullptr)
+                {
+                    lvaSetClass(spillTemp, retClassHnd);
+                }
+            }
+
+            spillTempFreshlyCreated = true;
+        }
+
+        CORINFO_CLASS_HANDLE retExprClassHnd        = nullptr;
+        bool                 retExprClassHndIsExact = false;
+        bool                 firstReturn            = true;
+
+        for (BasicBlock* const block : InlineeCompiler->Blocks())
+        {
+            if (!block->KindIs(BBJ_RETURN))
+            {
+                continue;
+            }
+
+            Statement* retStmt = block->lastStmt();
+            assert((retStmt != nullptr) && retStmt->GetRootNode()->OperIs(GT_RETURN));
+            GenTree* op2 = retStmt->GetRootNode()->AsOp()->GetReturnValue();
+            assert(op2 != nullptr);
+
+            if (retType == TYP_REF)
+            {
+                bool                 isExact      = false;
+                bool                 isNonNull    = false;
+                CORINFO_CLASS_HANDLE returnClsHnd = gtGetClassHandle(op2, &isExact, &isNonNull);
+
+                if (firstReturn)
+                {
+                    retExprClassHnd        = returnClsHnd;
+                    retExprClassHndIsExact = isExact;
+                }
+                else if (retExprClassHnd != returnClsHnd)
+                {
+                    retExprClassHnd        = nullptr;
+                    retExprClassHndIsExact = false;
+                }
+                else
+                {
+                    retExprClassHndIsExact &= isExact;
+                }
+            }
+
+            firstReturn = false;
+
+            Statement*       pAfterStmt = retStmt;
+            const DebugInfo& di         = retStmt->GetDebugInfo();
+            GenTree*         store      = gtNewTempStore(spillTemp, op2, CHECK_SPILL_NONE, &pAfterStmt, di, block);
+
+            if (store->IsNothingNode())
+            {
+                InlineeCompiler->fgRemoveStmt(block, retStmt);
+            }
+            else if (pAfterStmt == retStmt)
+            {
+                retStmt->SetRootNode(store);
+            }
+            else
+            {
+                InlineeCompiler->fgRemoveStmt(block, retStmt);
+                Statement* newStmt = gtNewStmt(store, di);
+                InlineeCompiler->fgInsertStmtAfter(block, pAfterStmt, newStmt);
+            }
+        }
+
+        if (retExprClassHnd != nullptr)
+        {
+            LclVarDsc* returnSpillVarDsc = lvaGetDesc(spillTemp);
+            if ((returnSpillVarDsc->lvType == TYP_REF) && (returnSpillVarDsc->lvSingleDef || spillTempFreshlyCreated))
+            {
+                lvaUpdateClass(spillTemp, retExprClassHnd, retExprClassHndIsExact, false);
+            }
+        }
+
+        inlRetExpr->gtSubstExpr = gtNewLclvNode(spillTemp, lvaGetDesc(spillTemp)->lvType);
+        inlRetExpr->gtSubstBB   = nullptr;
+    }
+    else
+    {
+        assert((returnCount == 1) && (singleReturnBB != nullptr));
+        Statement* retStmt = singleReturnBB->lastStmt();
+        assert((retStmt != nullptr) && retStmt->GetRootNode()->OperIs(GT_RETURN));
+        GenTree* op2 = retStmt->GetRootNode()->AsOp()->GetReturnValue();
+        assert(op2 != nullptr);
+
+        InlineeCompiler->fgRemoveStmt(singleReturnBB, retStmt);
+
+        inlRetExpr->gtSubstExpr = op2;
+        inlRetExpr->gtSubstBB   = singleReturnBB;
+    }
 }
 
 //------------------------------------------------------------------------
@@ -2437,6 +2640,10 @@ Statement* Compiler::fgInlinePrependStatements(InlineInfo* inlineInfo)
         {
             argInfo = inlineInfo->inlInstParamArgInfo;
         }
+        else if (arg.GetWellKnownArg() == WellKnownArg::RetBuffer)
+        {
+            argInfo = inlineInfo->inlRetBufArgInfo;
+        }
         else
         {
             continue;
@@ -2875,18 +3082,6 @@ void Compiler::fgInlineAppendStatements(InlineInfo* inlineInfo, BasicBlock* bloc
 
     // There should not be any GC ref locals left to null out.
     assert(gcRefLclCnt == 0);
-}
-
-//------------------------------------------------------------------------
-// fgNeedReturnSpillTemp: Answers does the inlinee need to spill all returns
-//  as a temp.
-//
-// Return Value:
-//    true if the inlinee has to spill return exprs.
-bool Compiler::fgNeedReturnSpillTemp()
-{
-    assert(compIsForInlining());
-    return (lvaInlineeReturnSpillTemp != BAD_VAR_NUM);
 }
 
 //------------------------------------------------------------------------

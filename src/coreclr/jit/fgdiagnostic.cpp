@@ -4011,7 +4011,7 @@ void Compiler::fgDebugCheckLinks()
 }
 
 //------------------------------------------------------------------------------
-// fgDebugCheckTerminator: Verify that node has the expected terminator operator.
+// fgDebugCheckTerminator: Verify node's terminator operator.
 //
 // Arguments:
 //    block      - block containing node
@@ -4019,13 +4019,12 @@ void Compiler::fgDebugCheckLinks()
 //    isLastNode - whether node is the block's last node
 //
 // Remarks:
-//    If isLastNode and block->HasTerminator(), node must be a valid terminator
-//    for block->GetKind(), except for BBJ_RETURN in inlinees, which omit GT_RETURN.
-//    Otherwise, node must not be a block terminator operator.
+//    If isLastNode && block->HasTerminator(), node must be a valid terminator
+//    for block->GetKind(). Otherwise, node must not be a block terminator operator.
 //
 void Compiler::fgDebugCheckTerminator(const BasicBlock* block, const GenTree* node, bool isLastNode)
 {
-    if (isLastNode && block->HasTerminator() && (!compIsForInlining() || !block->KindIs(BBJ_RETURN)))
+    if (isLastNode && block->HasTerminator())
     {
         switch (block->GetKind())
         {
@@ -4075,8 +4074,7 @@ void Compiler::fgDebugCheckStmtsList(BasicBlock* block)
 {
     if ((block->firstStmt() == nullptr) && (compPostImportationCleanupDone || block->HasFlag(BBF_IMPORTED)))
     {
-        // Inlinee BBJ_RETURN blocks have no GT_RETURN because impReturnInstruction does not emit one.
-        assert(!block->HasTerminator() || (compIsForInlining() && block->KindIs(BBJ_RETURN)));
+        assert(!block->HasTerminator());
     }
 
     for (Statement* const stmt : block->Statements())

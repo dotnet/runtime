@@ -288,28 +288,6 @@ PhaseStatus Compiler::fgPostImportationCleanup()
         return PhaseStatus::MODIFIED_NOTHING;
     }
 
-    if (compIsForInlining())
-    {
-        // Update type of return spill temp if we have gathered
-        // better info when importing the inlinee, and the return
-        // spill temp is single def or was freshly created for this inlinee
-        if (fgNeedReturnSpillTemp())
-        {
-            CORINFO_CLASS_HANDLE retExprClassHnd = impInlineInfo->retExprClassHnd;
-            if (retExprClassHnd != nullptr)
-            {
-                LclVarDsc* returnSpillVarDsc = lvaGetDesc(lvaInlineeReturnSpillTemp);
-
-                if (returnSpillVarDsc->lvType == TYP_REF &&
-                    (returnSpillVarDsc->lvSingleDef || lvaInlineeReturnSpillTempFreshlyCreated))
-                {
-                    lvaUpdateClass(lvaInlineeReturnSpillTemp, retExprClassHnd, impInlineInfo->retExprClassHndIsExact,
-                                   false);
-                }
-            }
-        }
-    }
-
     BasicBlock* cur;
     BasicBlock* nxt;
 
