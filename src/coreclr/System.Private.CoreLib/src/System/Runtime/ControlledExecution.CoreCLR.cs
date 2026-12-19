@@ -51,6 +51,23 @@ namespace System.Runtime
                 throw new InvalidOperationException(SR.InvalidOperation_NestedControlledExecutionRun);
             }
 
+#if TARGET_BROWSER && FEATURE_MULTITHREADING
+            // Browser workers do not support the cross-thread activation needed to abort arbitrary code.
+            if (cancellationToken.CanBeCanceled)
+            {
+                throw new PlatformNotSupportedException(SR.PlatformNotSupported_ThreadAbort);
+            }
+
+            t_executing = true;
+            try
+            {
+                action();
+            }
+            finally
+            {
+                t_executing = false;
+            }
+#else
             // Store the current thread so that it may be referenced by the Canceler.Cancel callback if one occurs.
             Canceler canceler = new(Thread.CurrentThread);
 
@@ -116,6 +133,7 @@ namespace System.Runtime
                     ResetAbortThread();
                 }
             }
+#endif
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]

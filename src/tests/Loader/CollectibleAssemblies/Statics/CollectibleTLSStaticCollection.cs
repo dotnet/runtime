@@ -144,10 +144,13 @@ namespace CollectibleThreadStaticShutdownRace
             }
         }
 
+        private static string GetStaticsAssemblyPath() =>
+            Path.Combine(Path.GetDirectoryName(typeof(CollectibleThreadStaticShutdownRace).Assembly.Location)!, "StaticsUnloaded.dll");
+
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported), nameof(PlatformDetection.IsCollectibleAssembliesSupported))]
         public static void ReuseCollectibleThreadStaticIndex()
         {
-            string assemblyPath = Path.Combine(AppContext.BaseDirectory, "StaticsUnloaded.dll");
+            string assemblyPath = GetStaticsAssemblyPath();
             WeakReference context = RunInCollectibleAlc(
                 assemblyPath,
                 nameof(ThreadStaticInFlightDataBeforeUnload),
@@ -204,7 +207,7 @@ namespace CollectibleThreadStaticShutdownRace
 
             try
             {
-                string assemblyPath = Path.Combine(AppContext.BaseDirectory, "StaticsUnloaded.dll");
+                string assemblyPath = GetStaticsAssemblyPath();
                 for (int i = 0; i < 20; i++)
                 {
                     WeakReference context = RunInCollectibleAlc(

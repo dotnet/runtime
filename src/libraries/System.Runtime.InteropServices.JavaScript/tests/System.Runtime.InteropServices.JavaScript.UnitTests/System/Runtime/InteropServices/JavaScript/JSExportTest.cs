@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Generic;
@@ -14,13 +14,6 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 {
     public class JSExportAsyncTest : JSInteropTestBase, IAsyncLifetime
     {
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
-        public void SyncJsImportJsExportThrows()
-        {
-            var ex = Assert.Throws<JSException>(()=>JavaScriptTestHelper.invoke1_Boolean(true, nameof(JavaScriptTestHelper.EchoBoolean)));
-            Assert.Contains("Cannot call synchronous C# method", ex.Message);
-        }
-
         [Theory]
         [MemberData(nameof(MarshalBooleanCases))]
         public async Task JsExportBooleanAsync(bool value)
@@ -50,7 +43,6 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
     }
 
-    [ConditionalClass(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
     public class JSExportTest : JSInteropTestBase, IAsyncLifetime
     {
         [Theory]
@@ -423,6 +415,29 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
                 "object", clazz);
         }
 
+        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsCoreCLRMultithreading))]
+        public async Task JsExportAsyncResumesOnMainThread()
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                Assert.True(await JavaScriptTestHelper.InvokeExportAndAwait_Boolean(nameof(JavaScriptTestHelper.ResumesOnCallerThread)));
+            }
+        }
+
+        [Fact]
+        public async Task JsExportTaskThrowingBeforeTask_RejectsPromise()
+        {
+            var ex = await Assert.ThrowsAsync<ArgumentException>(() => JavaScriptTestHelper.InvokeExportAndAwait_Boolean(nameof(JavaScriptTestHelper.ThrowBeforeTask)));
+            Assert.Equal("ThrowBeforeTask", ex.Message);
+        }
+
+        // the test host configures jsThreadBlockingMode: "ThrowWhenBlockingWait"
+        [ConditionalFact(typeof(JSImportTest), nameof(JSImportTest.IsCoreCLRMultithreading))]
+        public void JsExportBlockingWait_Throws()
+        {
+            Assert.Throws<PlatformNotSupportedException>(() => JavaScriptTestHelper.invoke1_Boolean(true, nameof(JavaScriptTestHelper.BlockingWaitEchoBoolean)));
+        }
+
         [Theory]
         [MemberData(nameof(MarshalInt32Cases))]
         public async Task JsExportTaskOfInt(int value)
@@ -464,7 +479,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(value, rr);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public void JsExportCallback_FunctionIntInt()
         {
             int called = -1;
@@ -480,7 +495,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(42, called);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public void JsExportCallback_FunctionIntIntThrow()
         {
             int called = -1;
@@ -504,7 +519,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal("null", JavaScriptTestHelper.describeExportResult(nameof(JavaScriptTestHelper.ReturnNullFuncOfInt)));
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public async Task JsExportFunctionDateTimeDateTime()
         {
             DateTime input = DateTime.Now;
@@ -605,7 +620,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal("Error: Assert failed: Overflow: value +275760-09-13T00:00:00.000Z is out of 0001-01-01T00:00:00.000Z 9999-12-31T23:59:59.999Z range", ex.Message);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public async Task JsExportFuncOfDateTime_Argument_OverflowNETDateTime()
         {
             DateTime receivedArg = DateTime.MinValue;
@@ -616,7 +631,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(DateTime.MinValue, receivedArg); // delegate invoke failed, no change to arg
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public void JsExportCallback_FunctionLongLong_OverflowInt52_JSSide()
         {
             long called = -1;
@@ -629,7 +644,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal("Error: Assert failed: Value is not an integer: 9007199254740992 (number)", ex.Message);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public void JsExportCallback_FunctionLongLong_OverflowInt52_NETSide()
         {
             long called = -1;

@@ -345,9 +345,14 @@ function resolveExport(exportName) {
     return fn;
 }
 
+export async function invokeExportAndAwait(exportName) {
+    return await resolveExport(exportName)();
+}
+
 // calls a [JSExport] returning a Task. "drop" is the fire-and-forget shape reported in
 // dotnet/runtime#132966, "catch" swallows the rejection without keeping the promise,
-// "await" observes it, "throws" expects the call itself to throw instead of returning a Task.
+// "await" observes it, "throws" expects the call itself to throw instead of returning a Task;
+// with threads the call is posted (like on Mono), so it returns a rejected promise instead, which is observed.
 export async function invokeExportAsyncNTimes(exportName, count, mode) {
     const fn = resolveExport(exportName);
     const observed = [];
@@ -361,7 +366,7 @@ export async function invokeExportAsyncNTimes(exportName, count, mode) {
             continue;
         }
         const thenable = res && typeof res.then === "function";
-        if (mode === "await" && thenable) {
+        if ((mode === "await" || mode === "throws") && thenable) {
             observed.push(res.then(() => { }, () => { }));
         } else if (mode === "catch" && thenable) {
             res.then(() => { }, () => { });
@@ -411,6 +416,44 @@ export async function invokeExportWithPromiseResolvedWith(exportName, kind) {
 
 // counterpart of thenvoid: JS never observes the promise it was handed
 export function dropArg(arg1) {
+}
+
+export function createObject() {
+    return {};
+}
+
+let syncExportLoop = null;
+
+// calls a synchronous [JSExport] on every turn of the event loop until stopped;
+// MessageChannel turns are not clamped like nested setTimeout
+export function startSyncExportLoop(exportName) {
+    const fn = resolveExport(exportName);
+    return new Promise((resolve, reject) => {
+        const channel = new MessageChannel();
+        const state = { stopped: false, calls: 0 };
+        syncExportLoop = state;
+        channel.port1.onmessage = () => {
+            if (state.stopped) {
+                channel.port1.close();
+                resolve(state.calls);
+                return;
+            }
+            try {
+                fn();
+                state.calls++;
+            } catch (ex) {
+                channel.port1.close();
+                reject(ex);
+                return;
+            }
+            channel.port2.postMessage(0);
+        };
+        channel.port2.postMessage(0);
+    });
+}
+
+export function stopSyncExportLoop() {
+    syncExportLoop.stopped = true;
 }
 
 export async function tryGetAssemblyExports(assemblyName) {

@@ -48,14 +48,14 @@ function onEmExit(code: number) {
     if (runtimeState.originalOnExit) {
         runtimeState.originalOnExit(code);
     }
-    exit(code, runtimeState.exitReason);
+    exitCore(code, runtimeState.exitReason, false);
 }
 
 function onEmAbort(reason: any) {
     if (runtimeState.originalOnAbort) {
         runtimeState.originalOnAbort(reason || runtimeState.exitReason);
     }
-    exit(1, reason || runtimeState.exitReason);
+    exitCore(1, reason || runtimeState.exitReason, false);
 }
 
 function createExitStatus(exitCode: number, message: string): any {
@@ -68,8 +68,12 @@ function createExitStatus(exitCode: number, message: string): any {
     return ex;
 }
 
-// WASM-TODO: raise ExceptionHandling.RaiseAppDomainUnhandledExceptionEvent() - also for JS unhandled exceptions ?
 export function exit(exitCode: number, reason: any): void {
+    exitCore(exitCode, reason, reason === undefined || reason === null);
+}
+
+// WASM-TODO: raise ExceptionHandling.RaiseAppDomainUnhandledExceptionEvent() - also for JS unhandled exceptions ?
+function exitCore(exitCode: number, reason: any, orderly: boolean): void {
     // unify shape of the reason object
     const is_object = reason && typeof reason === "object";
     exitCode = (is_object && typeof reason.status === "number")
@@ -143,7 +147,7 @@ export function exit(exitCode: number, reason: any): void {
         runtimeState.exitCode = exitCode; // this also marks the runtime as not running
 
         if (shouldQuitNow) {
-            quitNow(exitCode, reason);
+            quitNow(exitCode, reason, orderly);
         }
     } else if (!alreadySilent) {
         dotnetLogger.debug(`dotnet.js exit() called after previous exit: ${message} ${stack}`);
@@ -151,11 +155,11 @@ export function exit(exitCode: number, reason: any): void {
     throw reason;
 }
 
-export function quitNow(exitCode: number, reason?: any): void {
+export function quitNow(exitCode: number, reason?: any, orderly = false): void {
     if (runtimeState.dotnetReady) {
         Module.runtimeKeepalivePop();
         if (dotnetBrowserUtilsExports && dotnetBrowserUtilsExports.abortPosix) {
-            dotnetBrowserUtilsExports.abortPosix(exitCode, reason, runtimeState.dotnetReady);
+            dotnetBrowserUtilsExports.abortPosix(exitCode, reason, runtimeState.dotnetReady, orderly);
         }
     }
     if (exitCode !== 0 || !ENVIRONMENT_IS_WEB) {

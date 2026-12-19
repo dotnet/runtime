@@ -326,6 +326,15 @@ GARY_DECL(TypeHandle, g_pPredefinedArrayTypes, ELEMENT_TYPE_MAX);
 // thus g_TrapReturningThreads value could be > 3.
 extern "C" volatile int32_t g_TrapReturningThreads;
 
+inline int32_t LoadTrapReturningThreads()
+{
+#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
+    return __atomic_load_n(&g_TrapReturningThreads, __ATOMIC_SEQ_CST);
+#else
+    return g_TrapReturningThreads;
+#endif
+}
+
 #ifdef _DEBUG
 // next two variables are used to enforce an ASSERT in Thread::DbgFindThread
 // that does not allow g_TrapReturningThreads to creep up unchecked.

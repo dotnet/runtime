@@ -4,6 +4,14 @@
 #include <cstdio>
 #include <vector>
 
+#ifdef FEATURE_MULTITHREADING
+#include <cstdlib>
+#include <map>
+#include <mutex>
+#include <pthread.h>
+#include <string>
+#endif
+
 #include <pal.h>
 #include <minipal/utils.h>
 #include <host_runtime_contract.h>
@@ -52,8 +60,53 @@ extern "C"
     const void* CompressionResolveDllImport(const char* name);
 #endif // not GEN_PINVOKE
 
+#ifndef FEATURE_MULTITHREADING
     bool BrowserHost_ExternalAssemblyProbe(const char* pathPtr, /*out*/ void **outDataStartPtr, /*out*/ int64_t* outSize);
+#endif
 }
+
+#ifdef FEATURE_MULTITHREADING
+struct RegisteredAssembly
+{
+    void* data;
+    uint32_t size;
+};
+
+// The binder can probe on any worker, including while the browser main thread is blocked.
+static std::mutex s_loadedAssembliesLock;
+static std::map<std::string, RegisteredAssembly, std::less<>> s_loadedAssemblies;
+
+extern "C" void BrowserHost_RegisterAssembly(const char* path, const char* shortName, void* data, uint32_t size) noexcept
+{
+    std::lock_guard lock(s_loadedAssembliesLock);
+    s_loadedAssemblies.insert_or_assign(path, RegisteredAssembly{ data, size });
+    s_loadedAssemblies.insert_or_assign(shortName, RegisteredAssembly{ data, size });
+}
+
+static bool BrowserHost_ExternalAssemblyProbe(const char* path, void** data, int64_t* size)
+{
+    std::lock_guard lock(s_loadedAssembliesLock);
+    using Iterator = decltype(s_loadedAssemblies)::const_iterator;
+    Iterator assembly = s_loadedAssemblies.find(path);
+    if (assembly == s_loadedAssemblies.end())
+    {
+        const char* lastSlash = strrchr(path, '/');
+        if (lastSlash != nullptr)
+            assembly = s_loadedAssemblies.find(lastSlash + 1);
+    }
+
+    if (assembly == s_loadedAssemblies.end())
+    {
+        *data = nullptr;
+        *size = 0;
+        return false;
+    }
+
+    *data = assembly->second.data;
+    *size = assembly->second.size;
+    return true;
+}
+#endif // FEATURE_MULTITHREADING
 
 // The current CoreCLR instance details.
 static void* CurrentClrInstance;
@@ -155,3 +208,68 @@ extern "C" int BrowserHost_ShutdownDotnet(int exit_code)
 
     return latched_exit_code;
 }
+
+#ifdef FEATURE_MULTITHREADING
+// The UI thread never runs managed code. VM initialization, Main and JSExports run on
+// the main managed thread, driven by its interop mailbox, see interop_mailbox.c.
+extern "C" void SystemInteropJS_SetHostHandler(int32_t (*handler)(int32_t op, int32_t arg0, int32_t arg1));
+extern "C" void SystemInteropJS_RunMainThread(void);
+// Generated reverse thunk for JavaScriptExports.InstallMainSynchronizationContext.
+extern "C" void SystemInteropJS_InstallMainSynchronizationContext(void);
+
+// Keep in sync with host.ts.
+#define BROWSER_HOST_OP_INITIALIZE 64
+#define BROWSER_HOST_OP_EXECUTE_ASSEMBLY 65
+
+// Matches BrowserHostStackSize, which the UI thread used to run Main.
+#define BROWSER_HOST_MAIN_THREAD_STACK_SIZE (2 * 1024 * 1024)
+
+static int32_t BrowserHost_HandleMainThreadRequest(int32_t op, int32_t arg0, int32_t arg1)
+{
+    void** args = reinterpret_cast<void**>(static_cast<intptr_t>(arg1));
+    switch (op)
+    {
+        case BROWSER_HOST_OP_INITIALIZE:
+        {
+            int result = BrowserHost_InitializeDotnet(arg0, static_cast<const char**>(args[0]), static_cast<const char**>(args[1]));
+            if (result == 0)
+            {
+                // Pairs this thread with the UI realm, before any JSExport. Also apps which never run Main use JS interop.
+                // Async Main and JSExport continuations resume on this thread.
+                SystemInteropJS_InstallMainSynchronizationContext();
+            }
+            return result;
+        }
+        case BROWSER_HOST_OP_EXECUTE_ASSEMBLY:
+            return BrowserHost_ExecuteAssembly(static_cast<const char*>(args[0]), arg0, static_cast<const char**>(args[1]));
+        default:
+            std::abort();
+    }
+}
+
+static void* BrowserHost_MainThread(void*)
+{
+    SystemInteropJS_SetHostHandler(&BrowserHost_HandleMainThreadRequest);
+    SystemInteropJS_RunMainThread();
+    return nullptr;
+}
+
+extern "C" void BrowserHost_StartMainThread(void)
+{
+    static std::once_flag started;
+    std::call_once(started, []
+    {
+        pthread_attr_t attr;
+        pthread_attr_init(&attr);
+        pthread_attr_setstacksize(&attr, BROWSER_HOST_MAIN_THREAD_STACK_SIZE);
+        pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+        pthread_t thread;
+        if (pthread_create(&thread, &attr, &BrowserHost_MainThread, nullptr) != 0)
+        {
+            std::fprintf(stderr, "Failed to create the main managed thread\n");
+            std::abort();
+        }
+        pthread_attr_destroy(&attr);
+    });
+}
+#endif // FEATURE_MULTITHREADING

@@ -25,6 +25,12 @@ It is **Emscripten application** statically linked from libraries.
 - `host/libBrowserHost.footer.js` -> compiled -> `libBrowserHost.js` linked -> `dotnet.native.js`
 - `host/browserhost.cpp` compiled -> `libBrowserHost.a` linked -> `dotnet.native.wasm`
 
+With managed threading enabled, the loader registers assembly and symbol buffers in the native
+host. The binder can then probe the shared registry on any pthread without proxying to the browser
+main thread. `coreclr_initialize` and `Main` run on a dedicated main managed thread
+(`BrowserHost_StartMainThread`), driven through the interop mailbox in
+`System.Runtime.InteropServices.JavaScript.Native/interop_mailbox.c`.
+
 NativeAOT applications built with the WebAssembly SDK link the same JavaScript libraries into their own `dotnet.native.js`.
 The native part of the host is `src/coreclr/nativeaot/Bootstrap/browserhost/browserhost.cpp` (`libbrowserhost.o`),
 which implements the `BrowserHost_*` functions for a NativeAOT application instead of CoreCLR.

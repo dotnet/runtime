@@ -23,7 +23,7 @@ namespace System.Runtime.CompilerServices
                 }
                 else
                 {
-                    SystemJS_ResolveMainPromise(0);
+                    SystemJS_ResolveMainPromise(0, useLatchedExitCode: 0);
                 }
             }, TaskScheduler.Default);
         }
@@ -43,7 +43,7 @@ namespace System.Runtime.CompilerServices
                 }
                 else
                 {
-                    SystemJS_ResolveMainPromise(t.Result);
+                    SystemJS_ResolveMainPromise(t.Result, useLatchedExitCode: 0);
                 }
             }, TaskScheduler.Default);
             // dummy exit code, real exit code will be passed via SystemJS_ResolveMainPromise
@@ -74,6 +74,6 @@ namespace System.Runtime.CompilerServices
             [MarshalAs(UnmanagedType.LPWStr)] string pStackTrace, int stackTraceLength);
 
         [LibraryImport(RuntimeHelpers.QCall)]
-        private static partial void SystemJS_ResolveMainPromise(int exitCode);
+        private static partial void SystemJS_ResolveMainPromise(int exitCode, int useLatchedExitCode);
     }
 }

@@ -237,7 +237,7 @@ async function fetchWebcil(assetInternal: AssetEntryInternal, trackForStartup: b
         assetInternal.behavior = "webcil";
         const download = downloadWebcil(assetInternal);
         const module = await (trackForStartup ? trackStartupDownload(download) : download);
-        // Memory exists before Emscripten is ready to allocate the WebCIL payload.
+        // Instantiation allocates the WebCIL payload and can register it in the native assembly registry.
         await nativeModulePromiseController.promise;
         const memory = dotnetNativeBrowserExports.getWasmMemory();
         await dotnetBrowserHostExports.instantiateWebcilModule(module, memory, assetInternal.virtualPath!, assetInternal.tableSize, assetInternal.payloadSize, assetInternal.isBundle);

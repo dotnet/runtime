@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Generic;
@@ -14,6 +14,9 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 {
     public class JSImportTest : JSInteropTestBase, IAsyncLifetime
     {
+        // Mono runs JS interop on a deputy thread; CoreCLR dispatches every call to the UI realm.
+        public static bool IsCoreCLRMultithreading => PlatformDetection.IsMultithreadingSupported;
+
         [Fact]
         public unsafe void StructSize()
         {
@@ -86,6 +89,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             javaScriptTestHelper.Dispose();
         }
 
+        // with threads the finalizer thread can release the proxy before it is reacquired
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsCoreCLR), nameof(PlatformDetection.IsNotMultithreadingSupported))]
         [InlineData(false)]
         [InlineData(true)]
@@ -137,6 +141,107 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             }
         }
 
+        // The finalizer can release the last proxy of a JS object while another thread is
+        // receiving a new proxy for the same object; the new proxy must stay usable.
+        [ConditionalFact(typeof(JSImportTest), nameof(IsCoreCLRMultithreading))]
+        public async Task JSObjectReacquiredWhileFinalizing()
+        {
+            const int Iterations = 5000;
+            int running = 4;
+            var workers = new Task[running];
+            for (int t = 0; t < workers.Length; t++)
+            {
+                workers[t] = Task.Run(() =>
+                {
+                    try
+                    {
+                        for (int i = 0; i < Iterations; i++)
+                        {
+                            Assert.True(HasArray());
+                        }
+                    }
+                    finally
+                    {
+                        Interlocked.Decrement(ref running);
+                    }
+                });
+            }
+            while (Volatile.Read(ref running) > 0)
+            {
+                GC.Collect();
+                await Task.Delay(1);
+            }
+            await Task.WhenAll(workers);
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static bool HasArray()
+            {
+                return JSHost.GlobalThis.HasProperty("Array");
+            }
+        }
+
+        // The main managed thread waits for the finalizer, which releases JSObject proxies, while
+        // the UI spins on sync JSExports to the main thread and other threads call JSImports.
+        // Each round produces a bounded amount of garbage: WaitForPendingFinalizers returns only once
+        // the finalization queue is empty, so producers that never stop can keep it waiting forever.
+        [ConditionalFact(typeof(JSImportTest), nameof(IsCoreCLRMultithreading))]
+        public async Task WaitForPendingFinalizersWhileUISpins()
+        {
+            const int Rounds = 30;
+            const int ObjectsPerWorker = 100;
+            Task<int> uiCalls = JavaScriptTestHelper.StartSyncExportLoop(nameof(JavaScriptTestHelper.SyncNoop));
+            try
+            {
+                for (int r = 0; r < Rounds; r++)
+                {
+                    var workers = new Task[4];
+                    for (int t = 0; t < workers.Length; t++)
+                    {
+                        workers[t] = Task.Run(() =>
+                        {
+                            for (int i = 0; i < ObjectsPerWorker; i++)
+                            {
+                                DropObject();
+                            }
+                        });
+                    }
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    await Task.Yield();
+                    await Task.WhenAll(workers);
+                }
+            }
+            finally
+            {
+                JavaScriptTestHelper.StopSyncExportLoop();
+            }
+            Assert.True(await uiCalls > 0);
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static void DropObject()
+            {
+                JavaScriptTestHelper.CreateObject();
+            }
+        }
+
+        // Like Mono, contention on lock (obj) is not a blocking wait on a JS interop thread.
+        [ConditionalFact(typeof(JSImportTest), nameof(IsCoreCLRMultithreading))]
+        public async Task ContendedMonitorInSyncJSExport()
+        {
+            var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var holder = new Thread(() =>
+            {
+                lock (JavaScriptTestHelper.ContendedLock)
+                {
+                    held.SetResult();
+                    Thread.Sleep(200);
+                }
+            });
+            holder.Start();
+            await held.Task;
+            Assert.True(JavaScriptTestHelper.invoke1_Boolean(true, nameof(JavaScriptTestHelper.LockedEchoBoolean)));
+            await Task.Run(holder.Join);
+        }
         [Fact]
         public unsafe void DotnetInstance()
         {
@@ -313,7 +418,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Null(await JavaScriptTestHelper.ResolveValueAsException(kind));
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public unsafe void OptimizedPaths()
         {
             JavaScriptTestHelper.optimizedReached = 0;
@@ -472,14 +577,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             var ex = Assert.Throws<JSException>(() => doubleThrows(1, 2));
             Assert.Equal("Error: test 1 2", ex.Message);
 
-            if (!PlatformDetection.IsMultithreadingSupported)
-            {
-                Assert.Contains("create_function", ex.StackTrace);
-            }
-            else
-            {
-                Assert.Contains("omitted JavaScript stack trace", ex.StackTrace);
-            }
+            Assert.Contains("create_function", ex.StackTrace);
         }
 
         [Fact]
@@ -1428,7 +1526,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             return task!;
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))] // slow
+        [Fact]
         public async Task JsImportTaskTypes()
         {
             for (int i = 0; i < 100; i++)
@@ -1700,7 +1798,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region Action
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public void JsImportCallback_EchoAction()
         {
             bool called = false;
@@ -1713,22 +1811,6 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.False(called);
             actual();
             Assert.True(called);
-        }
-
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
-        public void JsImportCallback_EchoActionThrows_MT()
-        {
-            bool called = false;
-            Action expected = () =>
-            {
-                called = true;
-            };
-            var actual = JavaScriptTestHelper.echo1_ActionAction(expected);
-            Assert.NotEqual(expected, actual);
-            Assert.False(called);
-            // with deputy thread, call back to C# from synchronous JS function is not allowed
-            Assert.Throws<JSException>(()=>actual());
-            Assert.False(called);
         }
 
         [Fact]
@@ -1768,7 +1850,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             }
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public void JsImportCallback_Action()
         {
             bool called = false;
@@ -1779,7 +1861,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.True(called);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public void JsImportEcho_ActionAction()
         {
             bool called = false;
@@ -1792,7 +1874,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.True(called);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public void JsImportEcho_ActionIntActionInt()
         {
             int calledA = -1;
@@ -1805,7 +1887,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(42, calledA);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public void JsImportCallback_ActionInt()
         {
             int called = -1;
@@ -1816,7 +1898,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(42, called);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public void JsImportCallback_FunctionIntInt()
         {
             int called = -1;
@@ -1829,7 +1911,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(42, res);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public void JsImportBackCallback_FunctionIntInt()
         {
             int called = -1;
@@ -1844,7 +1926,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(84, called);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public void JsImportBackCallback_FunctionIntIntIntInt()
         {
             int calledA = -1;
@@ -1863,7 +1945,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(84, calledB);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public void JsImportCallback_ActionIntInt()
         {
             int calledA = -1;
@@ -1877,7 +1959,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(43, calledB);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public void JsImportCallback_ActionLongLong()
         {
             long calledA = -1;
@@ -1891,7 +1973,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(43, calledB);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public void JsImportCallback_ActionIntLong()
         {
             int calledA = -1;
@@ -1905,7 +1987,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(43, calledB);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public void JsImportCallback_ActionIntLongDouble()
         {
             int calledA = -1;
@@ -1922,7 +2004,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(44.5, calledC);
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [Fact]
         public void JsImportCallback_ActionIntThrow()
         {
             int called = -1;
@@ -2020,22 +2102,12 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             var exThrow0 = Assert.Throws<JSException>(() => JavaScriptTestHelper.throw0());
             Assert.Contains("throw-0-msg", exThrow0.Message);
             Assert.DoesNotContain(" at ", exThrow0.Message);
-            if (!PlatformDetection.IsMultithreadingSupported)
-            {
-                Assert.Contains("throw0fn", exThrow0.StackTrace);
-            }
+            Assert.Contains("throw0fn", exThrow0.StackTrace);
 
             var exThrow1 = Assert.Throws<JSException>(() => throw1(value));
             Assert.Contains("throw1-msg", exThrow1.Message);
             Assert.DoesNotContain(" at ", exThrow1.Message);
-            if (!PlatformDetection.IsMultithreadingSupported)
-            {
-                Assert.Contains("throw1fn", exThrow1.StackTrace);
-            }
-            else
-            {
-                Assert.Contains("omitted JavaScript stack trace", exThrow0.StackTrace);
-            }
+            Assert.Contains("throw1fn", exThrow1.StackTrace);
 
             // anything is a system.object, sometimes it would be JSObject wrapper
             if (typeof(T).IsPrimitive)

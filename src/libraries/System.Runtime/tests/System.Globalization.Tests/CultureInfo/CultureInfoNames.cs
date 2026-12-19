@@ -11,10 +11,10 @@ namespace System.Globalization.Tests
     public class CultureInfoNames
     {
         // Android has its own ICU, which doesn't 100% map to UsingLimitedCultures
-        // Browser uses JS to get the NativeName that is missing in ICU (in the singlethreaded runtime only)
+        // Browser uses JS for display names missing in ICU.
         private static bool SupportFullIcuResources =>
-            !PlatformDetection.IsWasi && !PlatformDetection.IsAndroid && PlatformDetection.IsIcuGlobalization && !PlatformDetection.IsWasmThreadingSupported;
-        
+            !PlatformDetection.IsWasi && !PlatformDetection.IsAndroid && PlatformDetection.IsIcuGlobalization;
+
         public static IEnumerable<object[]> SupportedCultures_TestData()
         {
             // Browser does not support all ICU locales but it uses JS to get the correct native name

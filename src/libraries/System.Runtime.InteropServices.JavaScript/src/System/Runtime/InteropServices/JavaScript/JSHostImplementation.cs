@@ -101,7 +101,8 @@ namespace System.Runtime.InteropServices.JavaScript
                 CancelablePromise.CancelPromise((Task<JSObject>)s!);
             }, jsTask))
             {
-                return await jsTask.ConfigureAwait(false);
+                // stay on the captured context, a thread pool hop would make the import depend on a free pool thread
+                return await jsTask.ConfigureAwait(true);
             }
         }
 
@@ -156,6 +157,11 @@ namespace System.Runtime.InteropServices.JavaScript
             }
             signature.IsAsync = types[0]._signatureType.Kind == MarshalerKind.Task;
             signature.IsDiscardNoWait = types[0]._signatureType.Kind == MarshalerKind.DiscardNoWait;
+#if FEATURE_WASM_MANAGED_THREADS
+            signature.IsNetworking = string.IsNullOrEmpty(moduleName)
+                && functionName is not null
+                && (functionName.StartsWith("INTERNAL.http", StringComparison.Ordinal) || functionName.StartsWith("INTERNAL.ws", StringComparison.Ordinal));
+#endif
 
             signature.Header[0].ImportHandle = signature.ImportHandle;
             signature.Header[0].FunctionNameLength = functionNameBytes;
@@ -202,16 +208,6 @@ namespace System.Runtime.InteropServices.JavaScript
         {
             AssemblyLoadContext.Default.LoadFromStream(new MemoryStream(dllBytes));
         }
-
-#if FEATURE_WASM_MANAGED_THREADS
-        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "external_eventloop")]
-        private static extern ref bool GetThreadExternalEventloop(Thread @this);
-
-        public static void SetHasExternalEventLoop(Thread thread)
-        {
-            GetThreadExternalEventloop(thread) = true;
-        }
-#endif
 
         // The BCL implementations of IndexOf/LastIndexOf/Trim are vectorized & fast,
         //  but they pull in a bunch of code that is otherwise not necessarily

@@ -45,7 +45,7 @@ function libDotnetInteropFactory() {
         SystemInteropJS_InvokeJSImportST__sig: "vip",
         SystemInteropJS_ResolveOrRejectPromise__sig: "vp",
         SystemInteropJS_InvokeJSFunction__sig: "vpp",
-        SystemInteropJS_ReleaseCSOwnedObject__sig: "vp",
+        SystemInteropJS_ReleaseCSOwnedObject__sig: "vpi",
         SystemInteropJS_CancelPromise__sig: "vp",
     };
 
@@ -53,6 +53,9 @@ function libDotnetInteropFactory() {
         const name = String(exportName);
         if (name === "dotnetInitializeModule" || name === "gitHash") continue;
         mergeDotnetInterop[name] = exports[name];
+    }
+    if (PTHREADS) {
+        commonDeps.push("SystemInteropJS_DispatchToUI", "SystemInteropJS_PostToUI", "SystemInteropJS_InitializeMailboxes", "SystemInteropJS_ExitRealm", "emscripten_main_thread_process_queued_calls", "$PThread", "$libBrowserUtilsFn");
     }
 
     autoAddDeps(mergeDotnetInterop, "$DOTNET_INTEROP");

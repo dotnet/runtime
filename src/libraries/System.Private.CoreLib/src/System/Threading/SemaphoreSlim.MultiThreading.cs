@@ -95,7 +95,7 @@ namespace System.Threading
                 return false;
             }
 
-#if FEATURE_WASM_MANAGED_THREADS
+#if FEATURE_WASM_BLOCKING_WAIT_CHECKS
             if (millisecondsTimeout > 0 &&
                 (Thread.ThrowOnBlockingWaitOnJSInteropThread || Thread.WarnOnBlockingWaitOnJSInteropThread))
             {

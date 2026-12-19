@@ -98,7 +98,7 @@ namespace RuntimeEventCounterTests
 
     public partial class TestRuntimeEventCounter
     {
-        [ActiveIssue("System.Threading.Thread.UnsafeStart not supported", TestPlatforms.Browser)]
+        [ActiveIssue("The System.Runtime counters provider is not built for Browser", TestPlatforms.Browser)]
         [SkipOnCoreClr("This test is sensitive to JIT optimizations.", RuntimeTestModes.AnyJitOptimizationStress)]
         [SkipOnCoreClr("Tracing tests routinely time out with JIT stress and GC stress.", RuntimeTestModes.AnyGCStress)]
         [Fact]

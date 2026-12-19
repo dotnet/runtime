@@ -13,6 +13,7 @@ public class Program
     private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(20);
 
     [SkipOnCoreClr("This test is not compatible with GC stress.", RuntimeTestModes.AnyGCStress)]
+    [SkipOnPlatform(TestPlatforms.Browser, "This test requires background GC.")]
     [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
     public static void TestEntryPoint()
     {

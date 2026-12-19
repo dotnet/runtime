@@ -702,6 +702,20 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             return Task.FromResult(42);
         }
 
+        [JSImport("invokeExportAndAwait", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Boolean>>]
+        internal static partial Task<bool> InvokeExportAndAwait_Boolean(string exportName);
+
+        [JSExport]
+        [return: JSMarshalAs<JSType.Promise<JSType.Boolean>>]
+        internal static async Task<bool> ResumesOnCallerThread()
+        {
+            int before = Environment.CurrentManagedThreadId;
+            // completes on a timer thread, so the continuation goes through the captured SynchronizationContext
+            await Task.Delay(10);
+            return Environment.CurrentManagedThreadId == before;
+        }
+
         [JSExport]
         internal static Task ReturnFaultedTask()
         {
@@ -738,6 +752,25 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         internal static Task ThrowBeforeTask()
         {
             throw new ArgumentException("ThrowBeforeTask");
+        }
+
+        // a synchronous JSExport keeps the UI thread spinning until it returns
+        [JSExport]
+        internal static bool BlockingWaitEchoBoolean(bool value)
+        {
+            Task.Delay(100).Wait();
+            return value;
+        }
+
+        internal static readonly object ContendedLock = new object();
+
+        [JSExport]
+        internal static bool LockedEchoBoolean(bool value)
+        {
+            lock (ContendedLock)
+            {
+                return value;
+            }
         }
 
         [JSExport]
@@ -1531,6 +1564,22 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         [JSImport("dropArg", "JavaScriptTestHelper")]
         internal static partial void DropTask([JSMarshalAs<JSType.Promise<JSType.Void>>] Task arg1);
+
+        [JSImport("createObject", "JavaScriptTestHelper")]
+        internal static partial JSObject CreateObject();
+
+        [JSExport]
+        public static void SyncNoop()
+        {
+        }
+
+        // resolves with the number of calls once stopped
+        [JSImport("startSyncExportLoop", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+        internal static partial Task<int> StartSyncExportLoop(string exportName);
+
+        [JSImport("stopSyncExportLoop", "JavaScriptTestHelper")]
+        internal static partial void StopSyncExportLoop();
 
         [JSImport("tryGetAssemblyExports", "JavaScriptTestHelper")]
         internal static partial Task<string> TryGetAssemblyExports(string assemblyName);

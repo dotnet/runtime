@@ -22,6 +22,7 @@ import type { forceDisposeProxies, releaseCSOwnedObject } from "../../../System.
 import type { resolveOrRejectPromise } from "../../../System.Runtime.InteropServices.JavaScript.Native/interop/marshal-to-js";
 import type { cancelPromise } from "../../../System.Runtime.InteropServices.JavaScript.Native/interop/cancelable-promise";
 import type { abortInteropTimers } from "../../../System.Runtime.InteropServices.JavaScript.Native/interop/scheduling";
+import type { startInteropMailbox, startRealmMailbox } from "../../../System.Runtime.InteropServices.JavaScript.Native/interop/mailbox";
 
 import type { installNativeSymbols, symbolicateStackTrace } from "../../../System.Native.Browser/diagnostics/symbolicate";
 import type { SystemJS_ScheduleDiagnosticServer } from "../../../System.Native.Browser/native";
@@ -41,6 +42,8 @@ export type RuntimeExports = {
     invokeJSFunction: typeof invokeJSFunction,
     forceDisposeProxies: typeof forceDisposeProxies,
     abortInteropTimers: typeof abortInteropTimers,
+    startInteropMailbox: typeof startInteropMailbox,
+    startRealmMailbox: typeof startRealmMailbox,
 }
 
 export type RuntimeExportsTable = [
@@ -52,6 +55,8 @@ export type RuntimeExportsTable = [
     typeof invokeJSFunction,
     typeof forceDisposeProxies,
     typeof abortInteropTimers,
+    typeof startInteropMailbox,
+    typeof startRealmMailbox,
 ]
 
 export type LoggerType = {
@@ -135,6 +140,10 @@ export type InteropJavaScriptExports = {
     SystemInteropJS_ReleaseJSOwnedObjectByGCHandle: EmsAmbientSymbolsType["_SystemInteropJS_ReleaseJSOwnedObjectByGCHandle"],
     SystemInteropJS_BindAssemblyExports: EmsAmbientSymbolsType["_SystemInteropJS_BindAssemblyExports"],
     SystemInteropJS_CallJSExport: EmsAmbientSymbolsType["_SystemInteropJS_CallJSExport"],
+    SystemInteropJS_InitializeMailboxes: EmsAmbientSymbolsType["_SystemInteropJS_InitializeMailboxes"],
+    emscripten_main_thread_process_queued_calls: EmsAmbientSymbolsType["_emscripten_main_thread_process_queued_calls"],
+    reservePthreadWorkers: (reserve: number) => void,
+    SystemInteropJS_ExitRealm: EmsAmbientSymbolsType["_SystemInteropJS_ExitRealm"],
 }
 
 export type InteropJavaScriptExportsTable = [
@@ -144,6 +153,10 @@ export type InteropJavaScriptExportsTable = [
     EmsAmbientSymbolsType["_SystemInteropJS_ReleaseJSOwnedObjectByGCHandle"],
     EmsAmbientSymbolsType["_SystemInteropJS_BindAssemblyExports"],
     EmsAmbientSymbolsType["_SystemInteropJS_CallJSExport"],
+    EmsAmbientSymbolsType["_SystemInteropJS_InitializeMailboxes"],
+    EmsAmbientSymbolsType["_emscripten_main_thread_process_queued_calls"],
+    (reserve: number) => void,
+    EmsAmbientSymbolsType["_SystemInteropJS_ExitRealm"],
 ]
 
 export type NativeBrowserExports = {

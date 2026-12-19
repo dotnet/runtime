@@ -23,6 +23,9 @@ function libCoreRunFactory() {
     if (LibraryManager.library.$NODERAWFS) {
         commonDeps.push("$NODERAWFS");
     }
+#if PROXY_TO_PTHREAD
+    commonDeps.push("corerun_set_managed_main_result");
+#endif
     const mergeCoreRun = {
         $CORERUN: {
             selfInitialize: () => {
@@ -39,6 +42,13 @@ function libCoreRunFactory() {
                 }
 
                 ENV["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "true";
+
+#if PROXY_TO_PTHREAD
+                DOTNET.setCorerunMainResult = (code, useLatchedExitCode) => _corerun_set_managed_main_result(code, useLatchedExitCode);
+                if (ENVIRONMENT_IS_PTHREAD) {
+                    return;
+                }
+#endif
 
                 if (ENVIRONMENT_IS_NODE) {
                     // V8 formats every wasm frame as "<url>:wasm-function[<index>]:<offset>".
@@ -270,6 +280,13 @@ function libCoreRunFactory() {
         },
         $CORERUN__postset: "CORERUN.selfInitialize()",
         $CORERUN__deps: commonDeps,
+        corerun_is_proxied_main: () => {
+#if PROXY_TO_PTHREAD
+            return ENVIRONMENT_IS_PTHREAD;
+#else
+            return false;
+#endif
+        },
         BrowserHost_ShutdownDotnet: (exitCode) => _corerun_shutdown(exitCode),
         BrowserHost_GetWebcilBundleAssemblyPaths__deps: ["BrowserHost_ExternalAssemblyProbe"],
         BrowserHost_GetWebcilBundleAssemblyPaths: (directoryPtr) =>

@@ -104,7 +104,11 @@ namespace System.Threading
             }
 
             Lock lck = GetLockObject(obj);
+#if FEATURE_WASM_BLOCKING_WAIT_CHECKS
+            return lck.TryEnterForMonitor(millisecondsTimeout);
+#else
             return lck.TryEnter_Outlined(millisecondsTimeout);
+#endif
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -146,7 +150,11 @@ namespace System.Threading
                 TryAcquireUncommon(obj, false) != HeaderLockResult.Success)
             {
                 Lock lck = GetLockObject(obj);
+#if FEATURE_WASM_BLOCKING_WAIT_CHECKS
+                lck.TryEnterForMonitor(Timeout.Infinite);
+#else
                 lck.Enter();
+#endif
             }
         }
 

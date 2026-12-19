@@ -40,6 +40,8 @@ public class ConvertDllsToWebcil : Task
 
     public int WebcilVersion { get; set; }
 
+    public bool UseSharedMemory { get; set; }
+
     /// <summary>Whether to emit producers and build_id sections in produced webcil modules.</summary>
     public bool EmitMetadataSections { get; set; }
 
@@ -253,6 +255,7 @@ public class ConvertDllsToWebcil : Task
             var logAdapter = new Microsoft.WebAssembly.Build.Tasks.LogAdapter(Log);
             var webcilWriter = Microsoft.WebAssembly.Build.Tasks.WebcilConverter.FromPortableExecutable(inputPath: dllFilePath, outputPath: tmpWebcil, logger: logAdapter, webcilVersion: WebcilVersion, memory64: Memory64);
             webcilWriter.EmitMetadataSections = EmitMetadataSections;
+            webcilWriter.UseSharedMemory = UseSharedMemory;
             webcilWriter.ConvertToWebcil();
 
             if (!Directory.Exists(candidatePath))

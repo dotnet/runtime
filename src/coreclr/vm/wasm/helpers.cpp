@@ -449,8 +449,8 @@ EXTERN_C void JIT_PInvokeEndImpl(TADDR sp, TADDR stack_pointer_global_value, Inl
     Thread* pThread = (Thread*)pFrame->m_pThread;
 
     ASSERT_GC_MODE_SWITCH_PERMITTED();
-    pThread->m_fPreemptiveGCDisabled.StoreWithoutBarrier(1);
-    if (g_TrapReturningThreads)
+    pThread->StorePreemptiveGCDisabled(1);
+    if (LoadTrapReturningThreads())
     {
         JIT_PInvokeEndRarePath();
     }
@@ -480,8 +480,8 @@ extern "C" void JIT_PInvokeEnd(void* sp, InlinedCallFrame* pFrame, PCODE pep)
     Thread* pThread = (Thread*)pFrame->m_pThread;
 
     ASSERT_GC_MODE_SWITCH_PERMITTED();
-    pThread->m_fPreemptiveGCDisabled.StoreWithoutBarrier(1);
-    if (g_TrapReturningThreads)
+    pThread->StorePreemptiveGCDisabled(1);
+    if (LoadTrapReturningThreads())
     {
         JIT_PInvokeEndRarePath();
     }
@@ -504,8 +504,8 @@ EXTERN_C void JIT_PollGCRarePath(uintptr_t callersStackPointer)
 
     Thread* pThread = (Thread*)inlinedCallFrame.m_pThread;
     ASSERT_GC_MODE_SWITCH_PERMITTED();
-    pThread->m_fPreemptiveGCDisabled.StoreWithoutBarrier(1);
-    if (g_TrapReturningThreads)
+    pThread->StorePreemptiveGCDisabled(1);
+    if (LoadTrapReturningThreads())
     {
         JIT_PInvokeEndRarePath();
     }
@@ -524,7 +524,11 @@ EXTERN_C __attribute__((naked)) void F_CALL_CONV RhpGcPoll(uintptr_t callersStac
 #else
         "i32.const 0\n"
 #endif
+#ifdef FEATURE_MULTITHREADING
+        "i32.atomic.load %[g_TrapReturningThreads]\n"
+#else
         "i32.load %[g_TrapReturningThreads]\n"
+#endif
         "if\n"
         "  global.get __stack_pointer\n"
         "  local.set 1\n"                 /* save previous __stack_pointer into the unused pep local */
@@ -1714,6 +1718,11 @@ extern "C" void* GetR2RNativeCodeForUnmanagedCallersOnly(MethodDesc* pMD)
     STANDARD_VM_CONTRACT;
     _ASSERTE(pMD != NULL);
     _ASSERTE(pMD->HasUnmanagedCallersOnlyAttribute());
+
+    // The generated reverse thunks can reach this from a native thread that never ran managed code.
+    Thread* thread = GetThreadNULLOk();
+    if (thread == NULL)
+        CREATETHREAD_IF_NULL_FAILFAST(thread, W("Failed to setup new thread during reverse P/Invoke"));
 
     PCODE entryPoint = pMD->GetPortableEntryPoint();
     if (!PortableEntryPoint::HasNativeEntryPoint(entryPoint) && pMD->GetInterpreterCode() == NULL)

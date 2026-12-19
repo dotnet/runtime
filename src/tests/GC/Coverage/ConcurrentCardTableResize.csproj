@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <CLRTestPriority>1</CLRTestPriority>
+    <CLRTestTargetUnsupported Condition="'$(TargetOS)' != 'browser'">true</CLRTestTargetUnsupported>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="ConcurrentCardTableResize.cs" />
+    <ProjectReference Include="$(TestLibraryProjectPath)" />
+    <CLRTestEnvironmentVariable Include="DOTNET_GCSegmentSize" Value="0x400000" />
+  </ItemGroup>
+</Project>

@@ -2,3 +2,4 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 export { dotnetInitializeModule } from "./interop";
+export { dotnetInitializeRealm } from "./interop/worker-realm";

@@ -11,6 +11,8 @@ namespace System.Runtime.InteropServices.JavaScript
     public partial class JSObject
     {
         internal nint JSHandle;
+        // Number of times JS passed JSHandle to this proxy, modulo 2^32; see releaseCSOwnedObject in gc-handles.ts.
+        internal int Handoffs;
         internal JSProxyContext ProxyContext;
 
         public SynchronizationContext SynchronizationContext
@@ -47,7 +49,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         internal void AssertNotDisposed()
         {
-#if FEATURE_WASM_MANAGED_THREADS
+#if FEATURE_WASM_JS_INTEROP_LOCKS
             lock (ProxyContext)
 #endif
             {

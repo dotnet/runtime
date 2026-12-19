@@ -28,7 +28,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #else
             lock (holder.ProxyContext)
             {
-                if (promise.IsCompleted || holder.IsDisposed || holder.ProxyContext._isDisposed)
+                if (promise.IsCompleted || holder.IsDisposed || holder.ProxyContext._isDisposed || holder.ProxyContext._isRealmUninstalled)
                 {
                     return;
                 }
@@ -38,14 +38,7 @@ namespace System.Runtime.InteropServices.JavaScript
                     return;
                 }
 
-                if (holder.ProxyContext.IsCurrentThread())
-                {
-                    Interop.Runtime.CancelPromise(holder.GCHandle);
-                }
-                else
-                {
-                    Interop.Runtime.CancelPromisePost(holder.ProxyContext.JSNativeTID, holder.GCHandle);
-                }
+                Interop.Runtime.DispatchToRealm(holder.ProxyContext.JSNativeTID, Interop.Runtime.OpCancelPromise, holder.GCHandle, 0);
             }
 #endif
         }

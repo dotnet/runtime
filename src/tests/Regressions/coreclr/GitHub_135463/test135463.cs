@@ -290,6 +290,7 @@ public class Runtime_135463
     }
 
     // ControlledExecution is supported on CoreCLR only
+    [SkipOnPlatform(TestPlatforms.Browser, "This test requires cross-thread activation for cancellation.")]
     [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsCoreCLR), nameof(PlatformDetection.IsMultithreadingSupported))]
     public static void TestEntryPoint()
     {
@@ -311,10 +312,20 @@ public class Runtime_135463
 
     // Jitted code runs these two only with the fix for https://github.com/dotnet/runtime/issues/135637
     [ActiveIssue("https://github.com/dotnet/runtime/issues/135637", typeof(Runtime_135463), nameof(IsJitted))]
+    [SkipOnPlatform(TestPlatforms.Browser, "This test requires cross-thread activation for cancellation.")]
     [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsCoreCLR), nameof(PlatformDetection.IsMultithreadingSupported))]
     public static void TestEnclosingTry()
     {
         RunAndAbort(nameof(LeaveOutOfEnclosingTry), LeaveOutOfEnclosingTry, "inner catch outer catch ");
         RunAndAbort(nameof(CatchInLoop), CatchInLoop, "catch outer catch ");
+    }
+
+    [PlatformSpecific(TestPlatforms.Browser)]
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsCoreCLR), nameof(PlatformDetection.IsMultithreadingSupported))]
+    public static void CancellableRunRequiresThreadActivation()
+    {
+        using var cts = new CancellationTokenSource();
+        Assert.Throws<PlatformNotSupportedException>(() =>
+            ControlledExecution.Run(() => throw new InvalidOperationException(), cts.Token));
     }
 }

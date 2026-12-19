@@ -66,6 +66,8 @@
     <_WasmEmitSymbolMap Condition="'$(CoreRunSkipStaging)' == 'true'">false</_WasmEmitSymbolMap>
     <!-- Give Node.js access to the host file system. -->
     <EmccExtraLDFlags Condition="'$(CoreRunInBrowser)' != 'true'">$(EmccExtraLDFlags) -sNODERAWFS=1 -lnodefs.js</EmccExtraLDFlags>
+    <!-- Keep Node's event loop free to reclaim detached pthreads while tests are running. -->
+    <EmccExtraLDFlags Condition="'$(WasmEnableThreads)' == 'true' and '$(CoreRunInBrowser)' != 'true'">$(EmccExtraLDFlags) -sPROXY_TO_PTHREAD=1</EmccExtraLDFlags>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(TargetOS)' == 'browser'">

@@ -87,7 +87,7 @@ export function getCallerNativeTid(args: JSMarshalerArguments): PThreadPtr {
     return getHandle(<any>args + JSMarshalerArgumentOffsets.CallerNativeTID) as any;
 }
 
-// TODO-MT: unused until threads are enabled; the cross-thread post paths set this.
+// set by a posted JSExport call, see invokeJSExportAsync
 export function setReceiverShouldFree(args: JSMarshalerArguments): void {
     dotnetApi.setHeapB8(<any>args + JSMarshalerArgumentOffsets.ReceiverShouldFree, true);
 }
@@ -326,12 +326,12 @@ export function getArgJsHandle(arg: JSMarshalerArgument): JSHandle {
     return <any>getHandle(<any>arg + JSMarshalerArgumentOffsets.JSHandle);
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+// With threads, tells managed code which JSProxyContext owns the proxies of this realm; see JSMarshalerArgument.ToManagedContext.
 export function setArgProxyContext(arg: JSMarshalerArgument): void {
-    /*TODO-WASM threads only
-    dotnetAssert.check(arg, "Null arg");
-    dotnetApi.setHeapI32(<any>arg + JSMarshalerArgumentOffsets.ContextHandle, <any>jsInteropState.proxyGCHandle);
-    */
+    if (jsInteropState.proxyGCHandle !== undefined) {
+        dotnetAssert.fastCheck(arg, () => "Null arg");
+        dotnetApi.setHeapI32(<any>arg + JSMarshalerArgumentOffsets.ContextHandle, <any>jsInteropState.proxyGCHandle);
+    }
 }
 
 export function setJsHandle(arg: JSMarshalerArgument, jsHandle: JSHandle): void {

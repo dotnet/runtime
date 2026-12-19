@@ -25,6 +25,10 @@ add_library(BrowserHost-Static
 )
 set_target_properties(BrowserHost-Static PROPERTIES OUTPUT_NAME BrowserHost CLEAN_DIRECT_OUTPUT 1)
 
+if (CLR_CMAKE_WASM_ENABLE_THREADS)
+    target_compile_definitions(BrowserHost-Static PRIVATE FEATURE_MULTITHREADING)
+endif()
+
 target_link_libraries(BrowserHost-Static PRIVATE
     hostmisc
 )

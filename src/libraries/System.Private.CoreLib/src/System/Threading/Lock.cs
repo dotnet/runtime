@@ -253,7 +253,7 @@ namespace System.Threading
         {
             Debug.Assert(!IsHeldByCurrentThread);
 
-#if FEATURE_WASM_MANAGED_THREADS
+#if FEATURE_WASM_BLOCKING_WAIT_CHECKS
             if (Thread.ThrowOnBlockingWaitOnJSInteropThread || Thread.WarnOnBlockingWaitOnJSInteropThread)
             {
                 // A timed condition wait must restore ownership even if another thread still holds the lock.
@@ -273,6 +273,32 @@ namespace System.Threading
         /// <code>true</code> if the lock is held by the calling thread, <code>false</code> otherwise.
         /// </summary>
         public bool IsHeldByCurrentThread => IsHeldByCurrentThreadCore;
+
+#if FEATURE_WASM_BLOCKING_WAIT_CHECKS
+        // Like Mono's native Monitor, contention on an object's monitor is not a blocking wait on a JS interop thread:
+        // monitor sections are short, CoreLib takes them internally, and whether they contend depends on timing.
+        internal bool TryEnterForMonitor(int timeoutMs)
+        {
+            bool throwOnBlockingWait = Thread.ThrowOnBlockingWaitOnJSInteropThread;
+            bool warnOnBlockingWait = Thread.WarnOnBlockingWaitOnJSInteropThread;
+            if (!throwOnBlockingWait && !warnOnBlockingWait)
+            {
+                return TryEnter_Outlined(timeoutMs);
+            }
+
+            Thread.ThrowOnBlockingWaitOnJSInteropThread = false;
+            Thread.WarnOnBlockingWaitOnJSInteropThread = false;
+            try
+            {
+                return TryEnter_Outlined(timeoutMs);
+            }
+            finally
+            {
+                Thread.ThrowOnBlockingWaitOnJSInteropThread = throwOnBlockingWait;
+                Thread.WarnOnBlockingWaitOnJSInteropThread = warnOnBlockingWait;
+            }
+        }
+#endif
 
         internal int OwningThreadId => _owningThreadId;
 

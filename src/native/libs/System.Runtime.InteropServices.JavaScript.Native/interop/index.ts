@@ -19,6 +19,7 @@ import { cancelPromise } from "./cancelable-promise";
 import { loadLazyAssembly, loadSatelliteAssemblies } from "./lazy";
 import { jsInteropState } from "./marshal";
 import { initializeScheduling, abortInteropTimers } from "./scheduling";
+import { startInteropMailbox, startRealmMailbox } from "./mailbox";
 import { wsAbort, wsClose, wsCreate, wsGetState, wsOpen, wsReceive, wsSend } from "./web-socket";
 import {
     httpSupportsStreamingRequest, httpSupportsStreamingResponse, httpCreateController, httpGetResponseType,
@@ -91,6 +92,8 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
         invokeJSFunction,
         forceDisposeProxies,
         abortInteropTimers,
+        startInteropMailbox,
+        startRealmMailbox,
     });
     dotnetUpdateInternals(internals, dotnetUpdateInternalsSubscriber);
 
@@ -113,6 +116,8 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
             map.invokeJSFunction,
             map.forceDisposeProxies,
             map.abortInteropTimers,
+            map.startInteropMailbox,
+            map.startRealmMailbox,
         ];
     }
 }

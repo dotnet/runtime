@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Net.Security;
+using System.Runtime.CompilerServices;
 using System.Collections.Generic;
 using System.Runtime.Versioning;
 using System.Security.Authentication;
@@ -350,11 +351,14 @@ namespace System.Net.Http
         protected internal override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
         {
 #if TARGET_BROWSER
-            throw new PlatformNotSupportedException();
-#else
+            // supported only with threads, see BrowserHttpHandler.Send
+            if (!RuntimeFeature.IsMultithreadingSupported)
+            {
+                throw new PlatformNotSupportedException();
+            }
+#endif
             ArgumentNullException.ThrowIfNull(request);
             return Handler.Send(request, cancellationToken);
-#endif
         }
 
         protected internal override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

@@ -16,6 +16,7 @@
           Condition="'$(TargetsCurrent)' == 'true' and ('$(RuntimeIdentifier)' == 'browser-wasm' or '$(RuntimeIdentifier)' == 'wasi-wasm' or '$(_CoreClrBrowserWasm64)' == 'true')" />
 
   <PropertyGroup Condition="'$(TargetsCurrent)' == 'true' and ('$(RuntimeIdentifier)' == 'browser-wasm' or '$(_CoreClrBrowserWasm64)' == 'true')">
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' == 'browser-wasm' and '$(WasmEnableThreads)' == 'true' and '$(PublishAot)' != 'true' and '$(PublishReadyToRun)' == ''">false</PublishReadyToRun>
     <WasmNativeWorkloadAvailable>$(WasmNativeWorkload12)</WasmNativeWorkloadAvailable>
     <WasmNativeWorkloadAvailable Condition="'$(WasmNativeWorkloadAvailable)' == '' or '$(WasmNativeWorkload)' == 'false'">false</WasmNativeWorkloadAvailable>
     <WasmNativeWorkload>$(WasmNativeWorkloadAvailable)</WasmNativeWorkload>
@@ -114,6 +115,7 @@
     <KnownFrameworkReference Update="Microsoft.NETCore.App">
       <TargetingPackVersion Condition="'%(KnownFrameworkReference.TargetFramework)' == '${NetVersion}.0'">$(_RuntimePackInWorkloadVersionCurrent)</TargetingPackVersion>
       <LatestRuntimeFrameworkVersion Condition="'%(KnownFrameworkReference.TargetFramework)' == '${NetVersion}.0'">$(_RuntimePackInWorkloadVersionCurrent)</LatestRuntimeFrameworkVersion>
+      <RuntimePackNamePatterns Condition="'%(KnownFrameworkReference.TargetFramework)' == '${NetVersion}.0' and '$(RuntimeIdentifier)' == 'browser-wasm' and '$(WasmEnableThreads)' == 'true' and '$(PublishAot)' != 'true'">Microsoft.NETCore.App.Runtime.multithread.**RID**</RuntimePackNamePatterns>
     </KnownFrameworkReference>
     <KnownCrossgen2Pack Update="@(KnownCrossgen2Pack)">
       <Crossgen2PackVersion Condition="'%(KnownCrossgen2Pack.TargetFramework)' == '${NetVersion}.0'">$(_RuntimePackInWorkloadVersionCurrent)</Crossgen2PackVersion>

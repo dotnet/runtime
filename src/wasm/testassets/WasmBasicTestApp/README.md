@@ -10,6 +10,9 @@ There is common unit, then switch based on test case for modifying app startup, 
 
 Some test cases passes additional parameters to differentiate behavior, see `src/wasm/Wasm.Build.Tests`.
 
+The `MultiThreadingShutdown` scenario checks worker termination and the `onExit` notification.
+It can request exit directly from JavaScript or run a `void Main` that sets `Environment.ExitCode`.
+
 ### Running out side of WBT
 
 One of the benefits is that you can copy the app out of intree and run the app without running Wasm.Build.Tests with just `dotnet run`.

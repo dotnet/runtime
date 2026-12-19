@@ -1496,6 +1496,11 @@ namespace System.Net.Http.Functional.Tests
                             throw;
                         }
                     }
+                    catch (ObjectDisposedException) when (PlatformDetection.IsBrowser)
+                    {
+                        // With multi-threading, the WebSocket close event can be observed before the write,
+                        // in which case the stream reports it is closed rather than failing the send.
+                    }
                     await tcs.Task;
                 });
             });

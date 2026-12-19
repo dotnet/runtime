@@ -55,6 +55,7 @@ export const envConstants = {
     wasm64,
     gitHash,
     isContinuousIntegrationBuild,
+    wasmEnableThreads: process.env.WasmEnableThreads === "true",
 };
 
 /* eslint-disable quotes */
