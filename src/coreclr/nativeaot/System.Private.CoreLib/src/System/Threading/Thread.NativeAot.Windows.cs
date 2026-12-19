@@ -391,7 +391,6 @@ namespace System.Threading
         {
             if (RuntimeImports.RhCheckAndClearPendingInterrupt())
             {
-                CurrentThread.ClearWaitSleepJoinState();
                 throw new ThreadInterruptedException();
             }
         }

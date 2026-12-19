@@ -49,53 +49,57 @@ namespace System.Threading
             Thread currentThread = Thread.CurrentThread;
             currentThread.SetWaitSleepJoinState();
 
-            long startTime = 0;
-            if (millisecondsTimeout != -1)
-            {
-                startTime = Environment.TickCount64;
-            }
-
             int result;
-
-            Thread.CheckForPendingInterrupt();
-
-            while (true)
+            try
             {
-#if !MONO
-                if (reentrantWait)
+                long startTime = 0;
+                if (millisecondsTimeout != -1)
                 {
-                    Debug.Assert(!waitAll);
-                    result = Thread.ReentrantWaitAny(true, millisecondsTimeout, numHandles, pHandles);
+                    startTime = Environment.TickCount64;
                 }
-                else
-                {
-                    result = (int)Interop.Kernel32.WaitForMultipleObjectsEx((uint)numHandles, (IntPtr)pHandles, waitAll ? Interop.BOOL.TRUE : Interop.BOOL.FALSE, (uint)millisecondsTimeout, Interop.BOOL.TRUE);
-                }
-#else
-                result = (int)Interop.Kernel32.WaitForMultipleObjectsEx((uint)numHandles, (IntPtr)pHandles, waitAll ? Interop.BOOL.TRUE : Interop.BOOL.FALSE, (uint)millisecondsTimeout, Interop.BOOL.TRUE);
-#endif
-
-                if (result != Interop.Kernel32.WAIT_IO_COMPLETION)
-                    break;
 
                 Thread.CheckForPendingInterrupt();
 
-                // Handle APC completion by adjusting timeout and retrying
-                if (millisecondsTimeout != Timeout.Infinite)
+                while (true)
                 {
-                    long currentTime = Environment.TickCount64;
-                    long elapsed = currentTime - startTime;
-                    if (elapsed >= millisecondsTimeout)
+#if !MONO
+                    if (reentrantWait)
                     {
-                        result = Interop.Kernel32.WAIT_TIMEOUT;
-                        break;
+                        Debug.Assert(!waitAll);
+                        result = Thread.ReentrantWaitAny(true, millisecondsTimeout, numHandles, pHandles);
                     }
-                    millisecondsTimeout -= (int)elapsed;
-                    startTime = currentTime;
+                    else
+                    {
+                        result = (int)Interop.Kernel32.WaitForMultipleObjectsEx((uint)numHandles, (IntPtr)pHandles, waitAll ? Interop.BOOL.TRUE : Interop.BOOL.FALSE, (uint)millisecondsTimeout, Interop.BOOL.TRUE);
+                    }
+#else
+                    result = (int)Interop.Kernel32.WaitForMultipleObjectsEx((uint)numHandles, (IntPtr)pHandles, waitAll ? Interop.BOOL.TRUE : Interop.BOOL.FALSE, (uint)millisecondsTimeout, Interop.BOOL.TRUE);
+#endif
+
+                    if (result != Interop.Kernel32.WAIT_IO_COMPLETION)
+                        break;
+
+                    Thread.CheckForPendingInterrupt();
+
+                    // Handle APC completion by adjusting timeout and retrying
+                    if (millisecondsTimeout != Timeout.Infinite)
+                    {
+                        long currentTime = Environment.TickCount64;
+                        long elapsed = currentTime - startTime;
+                        if (elapsed >= millisecondsTimeout)
+                        {
+                            result = Interop.Kernel32.WAIT_TIMEOUT;
+                            break;
+                        }
+                        millisecondsTimeout -= (int)elapsed;
+                        startTime = currentTime;
+                    }
                 }
             }
-
-            currentThread.ClearWaitSleepJoinState();
+            finally
+            {
+                currentThread.ClearWaitSleepJoinState();
+            }
 
             if (result == Interop.Kernel32.WAIT_FAILED)
             {
