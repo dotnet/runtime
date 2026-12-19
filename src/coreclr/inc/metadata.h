@@ -523,14 +523,6 @@ DECLARE_INTERFACE_(IMDInternalImport, IUnknown)
         mdTypeRef classref,                     // given classref
         mdToken  *ptkResolutionScope) PURE;
 
-    // Find the type token given the name.
-    __checkReturn
-    STDMETHOD(FindTypeRefByName)(
-        LPCSTR      szNamespace,            // [IN] Namespace for the TypeRef.
-        LPCSTR      szName,                 // [IN] Name of the TypeRef.
-        mdToken     tkResolutionScope,      // [IN] Resolution Scope fo the TypeRef.
-        mdTypeRef   *ptk) PURE;             // [OUT] TypeRef token returned.
-
     // return the TypeDef properties
     // returned void in v1.0/v1.1
     __checkReturn

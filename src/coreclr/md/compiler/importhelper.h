@@ -121,12 +121,6 @@ public:
         mdInterfaceImpl *ptk,               // [OUT] Put the interface token here.
         RID         rid = 0);               // [IN] Optional rid to be ignored.
 
-    static HRESULT FindPermission(
-        CMiniMdRW   *pMiniMd,               // [IN] the minimd to lookup
-        mdToken     tkParent,               // [IN] Token with the Permission
-        USHORT      usAction,               // [IN] The action of the permission
-        mdPermission *ppm);                 // [OUT] Put permission token here
-
     static HRESULT FindProperty(
         CMiniMdRW   *pMiniMd,               // [IN] the minimd to lookup
         mdToken     tkTypeDef,              // [IN] typedef token
