@@ -222,6 +222,8 @@ namespace System.Threading
                 }
             }
 
+            public bool IsMutex_Unlocked => _type == WaitableObjectType.Mutex;
+
             private bool IsAbandonedMutex
             {
                 get
