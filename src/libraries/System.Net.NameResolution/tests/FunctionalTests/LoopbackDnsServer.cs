@@ -13,6 +13,8 @@ using Microsoft.DotNet.XUnitExtensions;
 
 namespace System.Net.NameResolution.Tests
 {
+    using DnsRecordType = DnsResponseBuilder.DnsRecordType;
+
     /// <summary>
     /// A minimal in-process DNS server for testing. Listens on the provided port
     /// and responds with preconfigured answers based on the query name and type.

@@ -7,35 +7,35 @@ using System.Text;
 
 namespace System.Net.NameResolution.Tests
 {
-    // DNS record types used by the loopback test server. Values are the RFC-assigned TYPE codes.
-    internal enum DnsRecordType : ushort
-    {
-        A = 1,
-        NS = 2,
-        CNAME = 5,
-        SOA = 6,
-        PTR = 12,
-        MX = 15,
-        TXT = 16,
-        AAAA = 28,
-        SRV = 33,
-    }
-
-    [Flags]
-    internal enum DnsHeaderFlags : ushort
-    {
-        None = 0,
-        Truncation = 0x0200,
-        RecursionDesired = 0x0100,
-        RecursionAvailable = 0x0080,
-    }
-
     /// <summary>
     /// Fluent builder for constructing raw DNS response byte arrays in tests.
     /// Self-contained: does not depend on any production DNS message types.
     /// </summary>
     internal sealed class DnsResponseBuilder
     {
+        // DNS record types used by the loopback test server. Values are the RFC-assigned TYPE codes.
+        internal enum DnsRecordType : ushort
+        {
+            A = 1,
+            NS = 2,
+            CNAME = 5,
+            SOA = 6,
+            PTR = 12,
+            MX = 15,
+            TXT = 16,
+            AAAA = 28,
+            SRV = 33,
+        }
+
+        [Flags]
+        internal enum DnsHeaderFlags : ushort
+        {
+            None = 0,
+            Truncation = 0x0200,
+            RecursionDesired = 0x0100,
+            RecursionAvailable = 0x0080,
+        }
+
         private readonly ushort _queryId;
         private readonly byte[] _questionName; // wire-encoded question name (may be empty)
         private readonly DnsRecordType _questionType;
