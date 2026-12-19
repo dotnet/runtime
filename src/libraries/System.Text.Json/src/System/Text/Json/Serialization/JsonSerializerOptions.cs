@@ -122,6 +122,16 @@ namespace System.Text.Json
         /// <paramref name="options"/> is <see langword="null"/>.
         /// </exception>
         public JsonSerializerOptions(JsonSerializerOptions options)
+            : this(options, trackInstance: true)
+        {
+        }
+
+        /// <param name="options">The options instance to copy settings from.</param>
+        /// <param name="trackInstance">
+        /// Whether to track the new instance in <see cref="TrackedOptionsInstances"/>. An internal copy that is only
+        /// reachable through the caches of a tracked instance is cleared through that instance, so it need not be tracked.
+        /// </param>
+        private JsonSerializerOptions(JsonSerializerOptions options, bool trackInstance)
         {
             ArgumentNullException.ThrowIfNull(options);
 
@@ -164,7 +174,10 @@ namespace System.Text.Json
             EffectiveMaxDepth = options.EffectiveMaxDepth;
             ReferenceHandlingStrategy = options.ReferenceHandlingStrategy;
 
-            TrackOptionsInstance(this);
+            if (trackInstance)
+            {
+                TrackOptionsInstance(this);
+            }
         }
 
         /// <summary>
