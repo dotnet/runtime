@@ -54,7 +54,7 @@ namespace System.Text.Json.Serialization.Converters
                 : (rentedBuffer = ArrayPool<byte>.Shared.Rent(bufferLength));
 
             int written = reader.CopyValue(buffer);
-            if (!UInt128.TryParse(buffer.Slice(0, written), CultureInfo.InvariantCulture, out UInt128 result))
+            if (!UInt128.TryParse(buffer.Slice(0, written), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out UInt128 result))
             {
                 ThrowHelper.ThrowFormatException(NumericType.UInt128);
             }
