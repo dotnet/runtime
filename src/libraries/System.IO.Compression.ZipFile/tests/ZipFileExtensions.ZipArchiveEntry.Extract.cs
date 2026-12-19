@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Reflection;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -53,7 +54,8 @@ namespace System.IO.Compression.Tests
         public async Task ExtractToFile_OverwritePreservesOriginalFileOnExtractionFailure(bool async)
         {
             // Create a destination file with known content
-            string destinationFile = GetTestFilePath();
+            using var destinationDirectory = new TempDirectory(GetTestFilePath());
+            string destinationFile = Path.Combine(destinationDirectory.Path, "file.txt");
             byte[] originalContent = "Original file content that should be preserved"u8.ToArray();
             File.WriteAllBytes(destinationFile, originalContent);
 
@@ -106,6 +108,49 @@ namespace System.IO.Compression.Tests
             Assert.True(File.Exists(destinationFile));
             byte[] actualContent = File.ReadAllBytes(destinationFile);
             Assert.Equal(originalContent, actualContent);
+            Assert.Equal(destinationFile, Assert.Single(Directory.GetFiles(destinationDirectory.Path)));
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotNativeAot))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ExtractToFile_TemporaryNameCollisionIsRetried(bool existingDirectory)
+        {
+            using var destinationDirectory = new TempDirectory(GetTestFilePath());
+            string existingPath = Path.Combine(destinationDirectory.Path, "existing");
+            if (existingDirectory)
+            {
+                Directory.CreateDirectory(existingPath);
+                File.WriteAllText(Path.Combine(existingPath, "existing.txt"), "Existing content");
+            }
+            else
+            {
+                File.WriteAllText(existingPath, "Existing content");
+            }
+
+            MethodInfo? method = typeof(ZipFileExtensions).GetMethod("ExtractToFileCreateTemporaryFile", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.NotNull(method);
+            object?[] arguments =
+            {
+                existingPath,
+                new FileStreamOptions { Access = FileAccess.Write, Mode = FileMode.CreateNew },
+                null
+            };
+            using FileStream stream = Assert.IsType<FileStream>(method.Invoke(null, arguments));
+            string tempPath = Assert.IsType<string>(arguments[2]);
+
+            Assert.NotEqual(existingPath, tempPath);
+            Assert.Equal(destinationDirectory.Path, Path.GetDirectoryName(tempPath));
+            Assert.True(File.Exists(tempPath));
+            if (existingDirectory)
+            {
+                Assert.True(Directory.Exists(existingPath));
+                Assert.Equal("Existing content", File.ReadAllText(Path.Combine(existingPath, "existing.txt")));
+            }
+            else
+            {
+                Assert.Equal("Existing content", File.ReadAllText(existingPath));
+            }
         }
     }
 }
