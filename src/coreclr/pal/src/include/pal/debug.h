@@ -46,18 +46,6 @@ Function:
 BOOL
 IsInDebugBreak(void *addr);
 
-#if defined(__APPLE__)
-/*++
-Function:
-    DBG_CheckStackAlignment
-
-    The Apple ABI requires 16-byte alignment on the stack pointer.
-    This function traps/interrupts otherwise.
---*/
-VOID
-DBG_CheckStackAlignment();
-#endif
-
 
 #ifdef __cplusplus
 }

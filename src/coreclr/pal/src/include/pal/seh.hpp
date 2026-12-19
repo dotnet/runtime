@@ -14,42 +14,9 @@ Abstract:
 
 #include "config.h"
 #include "pal/palinternal.h"
-#include "pal/corunix.hpp"
 
 // Uncomment this define to turn off the signal handling thread.
 // #define DO_NOT_USE_SIGNAL_HANDLING_THREAD
-
-/*++
-Function :
-    SEHInitialize
-
-    Initialize all SEH-related stuff (signals, etc)
-
-Parameters:
-    CPalThread * pthrCurrent : reference to the current thread.
-    flags : PAL initialize flags
-
-Return value:
-    TRUE  if SEH support initialization succeeded,
-    FALSE otherwise
-
---*/
-BOOL
-SEHInitialize(CorUnix::CPalThread *pthrCurrent, DWORD flags);
-
-/*++
-Function :
-    SEHCleanup
-
-    Clean up SEH-related stuff(signals, etc)
-
-Parameters:
-    None
-
-    (no return value)
---*/
-VOID
-SEHCleanup();
 
 /*++
 Function:
@@ -79,41 +46,6 @@ Parameters:
 --*/
 VOID
 AllocateExceptionRecords(EXCEPTION_RECORD** exceptionRecord, CONTEXT** contextRecord);
-
-extern "C"
-{
-
-/*++
-Function :
-    SEHEnable
-
-    Enable SEH-related stuff on this thread
-
-Parameters:
-    CPalThread * pthrCurrent : reference to the current thread.
-
-Return value :
-    ERROR_SUCCESS, if enabling succeeded
-    an error code, otherwise
---*/
-CorUnix::PAL_ERROR SEHEnable(CorUnix::CPalThread *pthrCurrent);
-
-/*++
-Function :
-    SEHDisable
-
-    Disable SEH-related stuff on this thread
-
-Parameters:
-    CPalThread * pthrCurrent : reference to the current thread.
-
-Return value :
-    ERROR_SUCCESS, if enabling succeeded
-    an error code, otherwise
---*/
-CorUnix::PAL_ERROR SEHDisable(CorUnix::CPalThread *pthrCurrent);
-
-}
 
 // Offset of the local variable containing pointer to windows style context in the common_signal_handler / PAL_DispatchException function.
 // This offset is relative to the frame pointer.

@@ -130,31 +130,3 @@ After [building an individual test](#building-individual-tests), to run the test
 1) Set the `CORE_ROOT` environment variable to the [Core_Root folder](#generating-core_root).
 
 2) Run the test using the `.sh` generated for the test.
-
-PAL tests
----------
-
-Build CoreCLR with PAL tests on the Unix machine:
-
-```sh
-./build.sh clr.paltests
-```
-
-Run tests:
-
-To run all tests including disabled tests
-```sh
-./src/coreclr/pal/tests/palsuite/runpaltests.sh $(pwd)/artifacts/bin/coreclr/$(uname).x64.Debug/paltests
-# on macOS, replace $(uname) with osx
-```
-To only run enabled tests for the platform the tests were built for:
-```sh
-artifacts/bin/coreclr/$(uname).x64.Debug/paltests/runpaltests.sh $(pwd)/artifacts/bin/coreclr/$(uname).x64.Debug/paltests
-# on macOS, replace $(uname) with osx
-```
-To run only specific tests, edit paltestlist.txt locally to delete the ones you don't want to run.
-
-Test results will go into: `/tmp/PalTestOutput/default/pal_tests.xml`
-
-To disable tests in the CI edit
-`src/coreclr/pal/tests/palsuite/issues.targets`

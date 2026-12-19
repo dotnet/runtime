@@ -13,7 +13,6 @@ Abstract:
 #define _PAL_PROCESS_H_
 
 #include "pal/palinternal.h"
-#include "pal/stackstring.hpp"
 
 #include <signal.h>
 #if defined(TARGET_WASI)
@@ -25,34 +24,20 @@ extern "C"
 {
 #endif // __cplusplus
 
-/* thread ID of thread that has initiated an ExitProcess (or TerminateProcess).
-   this is to make sure only one thread cleans up the PAL, and also to prevent
-   calls to CreateThread from succeeding once shutdown has started
-   [defined in process.c]
-*/
-extern Volatile<LONG> terminator;
-
-// The process ID of this process, so we can avoid excessive calls to getpid().
-extern DWORD gPID;
-
-extern LPWSTR pAppDir;
-
-extern PathCharString *gSharedFilesPath;
-
 /*++
 Function
   PROCAbortInitialize()
 
 Abstract
   Initialize the process abort crash dump program file path and
-  name. Doing all of this ahead of time so nothing is allocated
-  or copied in PROCAbort/signal handler.
+  name for the module at modulePath. Doing all of this ahead of time
+  so nothing is allocated or copied in PROCAbort/signal handler.
 
 Return
   TRUE - succeeds, FALSE - fails
 
 --*/
-BOOL PROCAbortInitialize();
+BOOL PROCAbortInitialize(const char* modulePath, BOOL runningInExe);
 
 /*++
 Function:

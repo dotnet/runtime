@@ -60,7 +60,3 @@ add_library_clr(mdruntimerw-dbi ${MDRUNTIMERW_SOURCES})
 set_target_properties(mdruntimerw-dbi PROPERTIES DBI_COMPONENT TRUE)
 target_compile_definitions(mdruntimerw-dbi PRIVATE FEATURE_METADATA_PUBLIC_INTERFACES)
 target_precompile_headers(mdruntimerw-dbi PRIVATE stdafx.h)
-
-add_library_clr(mdruntimerw_nohost ${MDRUNTIMERW_SOURCES})
-target_compile_definitions(mdruntimerw_nohost PRIVATE FEATURE_METADATA_PERMISSION_SETS FEATURE_METADATA_PUBLIC_INTERFACES FEATURE_METADATA_INTERNAL_FIND_TYPEREF_BY_NAME SELF_NO_HOST)
-target_precompile_headers(mdruntimerw_nohost PRIVATE stdafx.h)

@@ -29,10 +29,6 @@ set(UTILCODE_COMMON_SOURCES
   loaderheap_shared.cpp
   explicitcontrolloaderheap.cpp
   rangelist.cpp
-  outstring.cpp
-  ilformatter.cpp
-  opinfo.cpp
-  corimage.cpp
   format1.cpp
   prettyprintsig.cpp
   sha1.cpp
@@ -49,6 +45,7 @@ set(UTILCODE_COMMON_SOURCES
   pedecoder.cpp
   webcildecoder.cpp
   winfix.cpp
+  nativethread.cpp
   longfilepathwrappers.cpp
   yieldprocessornormalized.cpp
 )

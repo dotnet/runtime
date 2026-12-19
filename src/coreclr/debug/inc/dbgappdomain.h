@@ -85,6 +85,7 @@ struct RemoteHANDLE {
         return m_hLocal;
     }
 
+#ifdef HOST_WINDOWS
     void Close()
     {
         HANDLE hHandle = m_hLocal;
@@ -94,6 +95,8 @@ struct RemoteHANDLE {
         }
     }
 
+#endif // HOST_WINDOWS
+
     // Sets the local value of the handle. DuplicateToLocalProcess can be used later
     // by the remote process to acquire the remote handle.
     BOOL SetLocal(HANDLE hHandle)
@@ -102,6 +105,7 @@ struct RemoteHANDLE {
         return TRUE;
     }
 
+#ifdef HOST_WINDOWS
     // Duplicates the current handle value to remote process. ImportToLocalProcess
     // should be called in the remote process before the handle is used in the remote process.
     // NOTE: right now this is used for duplicating the debugger's process handle into the LS so
@@ -132,6 +136,7 @@ struct RemoteHANDLE {
             CloseHandle(hTmp);
         }
     }
+#endif // HOST_WINDOWS
 
     // Imports the handle to local process. To be used in combination with DuplicateToRemoteProcess.
     HANDLE ImportToLocalProcess()

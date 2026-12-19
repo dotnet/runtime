@@ -157,6 +157,11 @@ bool GenerateDump(LPCWSTR dumpName, INT dumpType, ULONG32 flags, LPSTR errorMess
 // Generates crash dumps if enabled for both Windows and Linux
 void CrashDumpAndTerminateProcess(UINT exitCode);
 
+#ifdef TARGET_UNIX
+// Unwinds one native frame. Returns FALSE if the frame couldn't be unwound.
+BOOL VirtualUnwindNativeFrame(CONTEXT *context);
+#endif // TARGET_UNIX
+
 LONG ThreadBaseExceptionAppDomainFilter(PEXCEPTION_POINTERS pExceptionInfo, PVOID pvParam);
 
 #ifndef DACCESS_COMPILE

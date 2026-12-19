@@ -1931,12 +1931,8 @@ static PCODE PreStubWorker_Preemptive(
     UNINSTALL_UNWIND_AND_CONTINUE_HANDLER;
     UNINSTALL_MANAGED_EXCEPTION_DISPATCHER;
 
-    {
-        HardwareExceptionHolder;
-
-        // Give debugger opportunity to stop here
-        ThePreStubPatch();
-    }
+    // Give debugger opportunity to stop here
+    ThePreStubPatch();
 
     return pbRetVal;
 }
@@ -2052,12 +2048,8 @@ extern "C" PCODE STDCALL PreStubWorker(TransitionBlock* pTransitionBlock, Method
         }
         EX_END_CATCH
 
-        {
-            HardwareExceptionHolder;
-
-            // Give debugger opportunity to stop here
-            ThePreStubPatch();
-        }
+        // Give debugger opportunity to stop here
+        ThePreStubPatch();
 
         pPFrame->Pop(CURRENT_THREAD);
     }

@@ -5,14 +5,16 @@
 #define _WIN_PATH_APIS_WRAPPER_
 class SString;
 
-#ifdef HOST_WINDOWS
-
+// On Unix, the library is loaded with dlopen, the returned HMODULE is the dlopen handle,
+// and dwFlags must be 0.
 HMODULE
 LoadLibraryExWrapper(
     _In_ LPCWSTR lpLibFileName,
     _Reserved_ HANDLE hFile = NULL,
     _In_ DWORD dwFlags = 0
     );
+
+#ifdef HOST_WINDOWS
 
 HANDLE
 CreateFileWrapper(
@@ -39,6 +41,8 @@ SearchPathWrapper(
 
 #endif //HOST_WINDOWS
 
+// On Unix, hModule is NULL for the executable, or an address inside the module, such
+// as its base address.
 DWORD
 GetModuleFileNameWrapper(
     _In_opt_ HMODULE hModule,

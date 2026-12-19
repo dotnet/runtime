@@ -134,11 +134,13 @@ void CordbThread::Neuter()
     CleanupStack();
 
 
+#ifndef TARGET_UNIX
     if (m_hCachedThread != INVALID_HANDLE_VALUE)
     {
         CloseHandle(m_hCachedThread);
         m_hCachedThread = INVALID_HANDLE_VALUE;
     }
+#endif // !TARGET_UNIX
 
     // Free the RS context cache buffer now (Neuter), so the destructor's
     // m_pContext == NULL invariant holds. Free() releases and resets to NULL.
@@ -616,6 +618,7 @@ void CordbThread::RefreshHandle(HANDLE * phThread)
     }
     *phThread = INVALID_HANDLE_VALUE;
 
+#ifndef TARGET_UNIX // there are no thread handles to return on Unix
     IDacDbiInterface * pDAC = GetProcess()->GetDAC();
     HANDLE hThread;
     IfFailThrow(pDAC->GetThreadHandle(m_vmThreadToken, &hThread));
@@ -658,6 +661,7 @@ void CordbThread::RefreshHandle(HANDLE * phThread)
             ThrowLastError();
         }
     }
+#endif // !TARGET_UNIX
 }   // CordbThread::RefreshHandle
 
 

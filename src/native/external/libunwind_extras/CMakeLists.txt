@@ -2,6 +2,11 @@ project(unwind)
 
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
+include_directories(${CLR_SRC_NATIVE_DIR}/external/libunwind/include)
+include_directories(${CLR_SRC_NATIVE_DIR}/external/libunwind/include/tdep)
+include_directories(${CLR_ARTIFACTS_OBJ_DIR}/external/libunwind/include)
+include_directories(${CLR_ARTIFACTS_OBJ_DIR}/external/libunwind/include/tdep)
+
 # The HAVE___THREAD set to 1 causes creation of thread local variable with tls_model("initial-exec")
 # which is incompatible with usage of the unwind code in a shared library.
 add_definitions(-DHAVE___THREAD=0)

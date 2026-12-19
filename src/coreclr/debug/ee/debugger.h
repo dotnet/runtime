@@ -854,7 +854,13 @@ private:
     BYTE                            m_sendBuffer[CorDBIPC_BUFFER_SIZE];
 #endif // FEATURE_DBGIPC_TRANSPORT_VM
 
+#ifdef TARGET_UNIX
+    bool                            m_threadCreated;
+    bool HasHelperThread() const { return m_threadCreated; }
+#else
     HANDLE                          m_thread;
+    bool HasHelperThread() const { return m_thread != NULL; }
+#endif
     Volatile<BOOL>                  m_helperThreadRunning;
     bool                            m_run;
 

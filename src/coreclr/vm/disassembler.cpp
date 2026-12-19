@@ -101,7 +101,7 @@ void Disassembler::StaticInitialize()
         return;
 
     External_InitDisasm =
-        reinterpret_cast<decltype(External_InitDisasm)>(GetProcAddress(libraryHandle, "InitDisasm"));
+        reinterpret_cast<decltype(External_InitDisasm)>(CLRGetProcAddress(libraryHandle, "InitDisasm"));
     if (External_InitDisasm == nullptr)
     {
         DISPLAYERROR("GetProcAddress failed for coredistools function 'InitDisasm': error %u\n", GetLastError());
@@ -109,7 +109,7 @@ void Disassembler::StaticInitialize()
     }
 
     External_DisasmInstruction =
-        reinterpret_cast<decltype(External_DisasmInstruction)>(GetProcAddress(libraryHandle, "DisasmInstruction"));
+        reinterpret_cast<decltype(External_DisasmInstruction)>(CLRGetProcAddress(libraryHandle, "DisasmInstruction"));
     if (External_DisasmInstruction == nullptr)
     {
         DISPLAYERROR("GetProcAddress failed for coredistools function 'DisasmInstruction': error %u\n", GetLastError());
@@ -117,7 +117,7 @@ void Disassembler::StaticInitialize()
     }
 
     External_FinishDisasm =
-        reinterpret_cast<decltype(External_FinishDisasm)>(GetProcAddress(libraryHandle, "FinishDisasm"));
+        reinterpret_cast<decltype(External_FinishDisasm)>(CLRGetProcAddress(libraryHandle, "FinishDisasm"));
     if (External_FinishDisasm == nullptr)
     {
         DISPLAYERROR("GetProcAddress failed for coredistools function 'FinishDisasm': error %u\n", GetLastError());

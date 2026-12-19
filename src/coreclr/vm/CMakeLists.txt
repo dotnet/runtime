@@ -423,7 +423,59 @@ endif()
 if (CLR_CMAKE_TARGET_UNIX AND NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
     list(APPEND VM_SOURCES_WKS
         ${RUNTIME_DIR}/SignalSafeThreadMap.cpp
+        unixnativeunwind.cpp
     )
+
+    # The native unwinder uses libunwind: the OS one or the bundled one.
+    set(LIBUNWIND_INCLUDE_DIRS)
+    if(NOT CLR_CMAKE_USE_SYSTEM_LIBUNWIND)
+        set(LIBUNWIND_INCLUDE_DIRS
+            ${CLR_SRC_NATIVE_DIR}/external/libunwind/include
+            ${CLR_SRC_NATIVE_DIR}/external/libunwind/include/tdep
+            ${CLR_ARTIFACTS_OBJ_DIR}/external/libunwind/include
+            ${CLR_ARTIFACTS_OBJ_DIR}/external/libunwind/include/tdep)
+    elseif(NOT DEFINED ENV{ROOTFS_DIR})
+        # The system libunwind comes from /usr/local, not from the OS's own libunwind.h.
+        set(LIBUNWIND_INCLUDE_DIRS /usr/local/include)
+    elseif(CLR_CMAKE_TARGET_FREEBSD OR CLR_CMAKE_TARGET_OPENBSD)
+        set(LIBUNWIND_INCLUDE_DIRS $ENV{ROOTFS_DIR}/usr/local/include)
+    endif()
+
+    include(CheckCSourceCompiles)
+    include(CheckCXXSourceCompiles)
+    set(CMAKE_REQUIRED_INCLUDES ${LIBUNWIND_INCLUDE_DIRS})
+    check_c_source_compiles("
+    #include <libunwind.h>
+    #include <ucontext.h>
+    int main(int argc, char **argv)
+    {
+        unw_context_t libUnwindContext;
+        ucontext_t uContext;
+        libUnwindContext = uContext;
+        return 0;
+    }" UNWIND_CONTEXT_IS_UCONTEXT_T)
+    check_cxx_source_compiles("
+    #include <libunwind.h>
+    int main(int argc, char **argv)
+    {
+        int flag = (int)UNW_AARCH64_X19;
+        return 0;
+    }" HAVE_UNW_AARCH64_X19)
+    unset(CMAKE_REQUIRED_INCLUDES)
+
+    # Register accessors in runtime/unix/NativeContextRegs.h, used when unw_context_t is ucontext_t.
+    include(CheckStructHasMember)
+    check_struct_has_member("ucontext_t" uc_mcontext.gregs[0] ucontext.h HAVE_GREGSET_T)
+    check_struct_has_member("ucontext_t" uc_mcontext.__gregs[0] ucontext.h HAVE___GREGSET_T)
+
+    set(NATIVEUNWIND_DEFINITIONS
+        UNWIND_CONTEXT_IS_UCONTEXT_T=$<BOOL:${UNWIND_CONTEXT_IS_UCONTEXT_T}>
+        HAVE_GREGSET_T=$<BOOL:${HAVE_GREGSET_T}>
+        HAVE___GREGSET_T=$<BOOL:${HAVE___GREGSET_T}>)
+    if(HAVE_UNW_AARCH64_X19)
+        list(APPEND NATIVEUNWIND_DEFINITIONS HAVE_UNW_AARCH64_X19)
+    endif()
+    # Applied to the source in vm/wks/CMakeLists.txt, where the target is created.
 endif()
 
 # coreclr needs to compile codeman.cpp differently depending on flavor (i.e. dll vs. static lib))

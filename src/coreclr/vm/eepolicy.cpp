@@ -759,8 +759,7 @@ void DECLSPEC_NORETURN EEPolicy::HandleFatalStackOverflow(EXCEPTION_POINTERS *pE
         DisplayStackOverflowException();
 
 #ifdef FEATURE_MULTITHREADING
-        HandleHolder stackDumpThreadHandle{ Thread::CreateUtilityThread(Thread::StackSize_Small, LogStackOverflowStackTraceThread, GetThreadNULLOk(), W(".NET SO Tracer")) };
-        if (stackDumpThreadHandle != NULL)
+        if (Thread::CreateUtilityThread(Thread::StackSize_Small, LogStackOverflowStackTraceThread, GetThreadNULLOk(), W(".NET SO Tracer")))
         {
             // Wait for the stack trace logging completion
             while (g_stackOverflowCallStackLogged != 2)

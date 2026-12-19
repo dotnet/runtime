@@ -12,6 +12,9 @@
 #include <minipal/com/memory.h>
 
 #include <utility>
+#ifndef HOST_WINDOWS
+#include <dlfcn.h>
+#endif
 #include <type_traits>
 #include <memory>
 
@@ -271,6 +274,7 @@ struct ReleaseHolderTraits final
 template<typename _TYPE>
 using ReleaseHolder = LifetimeHolder<ReleaseHolderTraits<_TYPE>>;
 
+#ifdef HOST_WINDOWS
 //-----------------------------------------------------------------------------
 // Wrap win32 functions using HANDLE
 //-----------------------------------------------------------------------------
@@ -287,7 +291,6 @@ struct HandleTraits final
 };
 using HandleHolder = LifetimeHolder<HandleTraits>;
 
-#ifdef HOST_WINDOWS
 struct MapViewTraits final
 {
     using Type = void*;
@@ -312,7 +315,13 @@ struct HModuleTraits final
     {
         STATIC_CONTRACT_WRAPPER;
         if (h != NULL)
+        {
+#ifdef HOST_WINDOWS
             ::FreeLibrary(h);
+#else
+            dlclose(h);
+#endif
+        }
     }
 };
 

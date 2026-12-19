@@ -34,6 +34,11 @@ SET_DEFAULT_DEBUG_CHANNEL(MISC); // some headers have code with asserts, so do t
 // should be placed after the SET_DEFAULT_DEBUG_CHANNEL(MISC)
 #include <safemath.h>
 
+#if defined(HOST_ARM64)
+// Flag to check if atomics feature is available on the machine
+bool g_arm64_atomics_present = false;
+#endif
+
 /*++
 Function :
     UTIL_WCToMB_Alloc

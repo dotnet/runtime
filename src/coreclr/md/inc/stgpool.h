@@ -187,7 +187,7 @@ public:
 
 //*****************************************************************************
 // Return a pointer to a null terminated string given an offset previously
-// handed out by AddString or FindString.
+// handed out by AddString.
 //*****************************************************************************
     __checkReturn
     inline HRESULT GetString(
@@ -223,7 +223,7 @@ public:
 
 //*****************************************************************************
 // Return a pointer to a null terminated string given an offset previously
-// handed out by AddString or FindString. Only valid for use if the Storage pool is actually ReadOnly, and not derived
+// handed out by AddString. Only valid for use if the Storage pool is actually ReadOnly, and not derived
 //*****************************************************************************
     __checkReturn
     inline HRESULT GetStringReadOnly(
@@ -805,23 +805,6 @@ public:
     HRESULT AddStringW(
         LPCWSTR szString,       // The string to add to pool.
         UINT32 *pnOffset);      // Return offset of string here.
-
-//*****************************************************************************
-// Look for the string and return its offset if found.
-//*****************************************************************************
-    __checkReturn
-    HRESULT FindString(                        // S_OK, S_FALSE.
-        LPCSTR        szString,                // The string to find in pool.
-        ULONG        *piOffset)                // Return offset of string here.
-    {
-        WRAPPER_NO_CONTRACT;
-
-        STRINGHASH    *pHash;                    // Hash item for lookup.
-        if ((pHash = m_Hash.Find(szString)) == 0)
-            return (S_FALSE);
-        *piOffset = pHash->iOffset;
-        return (S_OK);
-    }
 
 //*****************************************************************************
 // How many objects are there in the pool?  If the count is 0, you don't need

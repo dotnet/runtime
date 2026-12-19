@@ -48,7 +48,6 @@ target_link_libraries(InProcCrashReportNative PRIVATE
 
 # The installed archive does not carry coreclrpal's CMake usage requirements.
 # Keep these dependencies in sync with src/coreclr/pal/src/CMakeLists.txt.
-# Pass CLR_CMAKE_USE_SYSTEM_LIBUNWIND when the product was built with it.
 
 if(CLR_CMAKE_TARGET_OSX)
     foreach(framework IN ITEMS CoreFoundation CoreServices Security System)
@@ -57,9 +56,6 @@ if(CLR_CMAKE_TARGET_OSX)
     endforeach()
 elseif(CLR_CMAKE_TARGET_LINUX)
     target_link_libraries(InProcCrashReportNative PRIVATE gcc_s pthread rt dl)
-    if(CLR_CMAKE_TARGET_LINUX_MUSL AND CLR_CMAKE_TARGET_ARCH_POWERPC64)
-        target_link_libraries(InProcCrashReportNative PRIVATE ucontext)
-    endif()
 elseif(CLR_CMAKE_TARGET_FREEBSD OR CLR_CMAKE_TARGET_NETBSD OR CLR_CMAKE_TARGET_SUNOS)
     target_link_libraries(InProcCrashReportNative PRIVATE pthread rt)
 elseif(CLR_CMAKE_TARGET_OPENBSD)
@@ -68,19 +64,9 @@ elseif(CLR_CMAKE_TARGET_HAIKU)
     target_link_libraries(InProcCrashReportNative PRIVATE bsd)
 endif()
 
-if(CLR_CMAKE_TARGET_FREEBSD OR CLR_CMAKE_TARGET_OPENBSD OR CLR_CMAKE_TARGET_HAIKU OR
-   (CLR_CMAKE_TARGET_LINUX AND CLR_CMAKE_USE_SYSTEM_LIBUNWIND))
-    find_unwind_libs(CRASH_REPORT_UNWIND_LIBS)
-    target_link_libraries(InProcCrashReportNative PRIVATE ${CRASH_REPORT_UNWIND_LIBS})
-endif()
-
 if(CLR_CMAKE_TARGET_NETBSD)
     find_library(CRASH_REPORT_KVM NAMES kvm REQUIRED)
     target_link_libraries(InProcCrashReportNative PRIVATE "${CRASH_REPORT_KVM}")
-    if(CLR_CMAKE_USE_SYSTEM_LIBUNWIND)
-        find_library(CRASH_REPORT_UNWIND NAMES unwind REQUIRED)
-        target_link_libraries(InProcCrashReportNative PRIVATE "${CRASH_REPORT_UNWIND}")
-    endif()
 endif()
 
 # Keep this PAL private rather than interposing with the hosting CoreCLR's PAL.

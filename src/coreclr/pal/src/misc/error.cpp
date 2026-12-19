@@ -19,10 +19,8 @@ Revision History:
 
 --*/
 
-#include "pal/thread.hpp"
 #include "pal/dbgmsg.h"
-
-using namespace CorUnix;
+#include <errno.h>
 
 SET_DEFAULT_DEBUG_CHANNEL(MISC);
 
@@ -53,7 +51,8 @@ PALAPI
 GetLastError(
          VOID) noexcept
 {
-    return CPalThread::GetLastError();
+    // errno holds the last error
+    return errno;
 }
 
 
@@ -81,6 +80,6 @@ PALAPI
 SetLastError(
          IN DWORD dwErrCode) noexcept
 {
-    CPalThread::SetLastError(dwErrCode);
+    errno = dwErrCode;
 }
 

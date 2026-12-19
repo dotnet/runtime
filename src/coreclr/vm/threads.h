@@ -469,6 +469,15 @@ inline bool ResumeTargetVerifiesGCModeTransitions(PCODE handlerFrameControlPC)
 }
 #endif // TARGET_WASMARCH && !DACCESS_COMPILE && _DEBUG
 
+#ifdef TARGET_UNIX
+class ThreadStartGate;
+
+// Prepares the current thread for the runtime's hardware exception handling. Threads that the
+// runtime creates do this before their start routine runs; threads that attach to the runtime do it
+// when they are set up.
+void InitializeCurrentNativeThread();
+#endif // TARGET_UNIX
+
 // #ThreadClass
 //
 // A code:Thread contains all the per-thread information needed by the runtime.  We can get this
@@ -1133,6 +1142,7 @@ public:
 #ifdef FEATURE_MULTITHREADING
     enum StackSizeBucket
     {
+        StackSize_Default,
         StackSize_Small,
         StackSize_Medium,
         StackSize_Large
@@ -1142,7 +1152,12 @@ public:
     // Creates a raw OS thread; use this only for CLR-internal threads that never execute user code.
     // StackSizeBucket determines how large the stack should be.
     //
-    static HANDLE CreateUtilityThread(StackSizeBucket stackSizeBucket, LPTHREAD_START_ROUTINE start, void *args, LPCWSTR pName, DWORD flags = 0, DWORD* pThreadId = NULL);
+    // If pThreadId is not NULL, it receives the new thread's OS id before the thread runs start.
+    //
+    static bool CreateUtilityThread(StackSizeBucket stackSizeBucket, LPTHREAD_START_ROUTINE start, void *args, LPCWSTR pName, DWORD* pThreadId = NULL);
+
+    // The stack size that CreateUtilityThread uses for the bucket.
+    static SIZE_T GetUtilityThreadStackSize(StackSizeBucket stackSizeBucket);
 #endif // FEATURE_MULTITHREADING
 
     //--------------------------------------------------------------
@@ -1696,6 +1711,9 @@ public:
     DWORD ResumeThread();
 
 #endif  // DISABLE_THREADSUSPEND
+
+    // Sets the OS thread name, if the thread is running.
+    void SetNativeThreadName(LPCWSTR name);
 
 #ifdef FEATURE_MULTITHREADING
     int GetThreadPriority();
@@ -2697,7 +2715,7 @@ private:
     }
 
     // We maintain a correspondence between this object, the ThreadId and ThreadHandle
-    // in Win32, and the exposed Thread object.
+    // in Win32, and the exposed Thread object. On Unix, the handle is the thread's pthread_t.
     HANDLE          m_ThreadHandle;
 
     // <TODO> It would be nice to remove m_ThreadHandleForClose to simplify Thread.Join,
@@ -2711,6 +2729,13 @@ private:
 
 #ifdef FEATURE_MULTITHREADING
     BOOL CreateNewOSThread(SIZE_T stackSize, LPTHREAD_START_ROUTINE start, void *args);
+#ifdef TARGET_UNIX
+    // Holds a thread created by CreateNewOSThread until StartThread.
+    ThreadStartGate* m_pStartGate;
+
+    // The last priority set with SetThreadPriority, which pthreads can't report back in Windows terms.
+    int m_nativeThreadPriority;
+#endif // TARGET_UNIX
 #endif // FEATURE_MULTITHREADING
 
     OBJECTHANDLE    m_ExposedObject;

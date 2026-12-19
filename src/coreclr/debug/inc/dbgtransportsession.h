@@ -654,7 +654,7 @@ private:
     // Thread responsible for initial Connect()/Accept() on a low level transport connection and
     // subsequently for all message reception on that connection. Any error will cause the thread to reset
     // back into the Connect()/Accept() phase (along with the resulting session state change).
-    HANDLE          m_hTransportThread = NULL;
+    bool            m_fTransportThreadCreated = false;
 
     IDebugChannel* m_channel = NULL;
 
