@@ -185,8 +185,6 @@ namespace System.Text.Json.Serialization.Metadata
         private void CacheRuntimeType(Type runtimeType, DerivedJsonTypeInfo? result)
         {
 #if NET
-            // The resolver can belong to a base type that outlives a collectible AssemblyLoadContext,
-            // so it must not hold on to a runtime type defined in one. The result is recomputed instead.
             if (runtimeType.IsCollectible)
             {
                 return;

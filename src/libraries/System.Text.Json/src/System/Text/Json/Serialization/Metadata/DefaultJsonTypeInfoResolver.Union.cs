@@ -396,8 +396,6 @@ namespace System.Text.Json.Serialization.Metadata
                 }
 
 #if NET
-                // The index belongs to the metadata of the union type, which can outlive a collectible AssemblyLoadContext,
-                // so it must not hold on to a runtime type defined in one. The result is recomputed instead.
                 if (!runtimeType.IsCollectible)
 #endif
                 {

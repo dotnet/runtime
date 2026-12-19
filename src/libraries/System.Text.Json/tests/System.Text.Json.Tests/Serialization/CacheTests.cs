@@ -526,8 +526,6 @@ namespace System.Text.Json.Serialization.Tests
         [InlineData(CollectibleTypeScenario.PolymorphicFallBackToBaseType)]
         public static void TypesFromCollectibleAssemblyLoadContext_DoNotPreventUnloading(CollectibleTypeScenario scenario)
         {
-            // The metadata caches are shared by equivalent options instances and can live for as long as the process,
-            // so every scenario runs in a process of its own.
             RemoteExecutor.Invoke(static scenarioName =>
                 {
                     CollectibleTypeScenario scenario = Enum.Parse<CollectibleTypeScenario>(scenarioName);
@@ -580,7 +578,6 @@ namespace System.Text.Json.Serialization.Tests
                 {
                     WeakReference collectibleType = SerializeTypeFromCollectibleLoadContextWithoutUnloading();
 
-                    // The context is unloaded by its finalizer, so more than one collection is needed.
                     for (int i = 0; i < 20 && collectibleType.IsAlive; i++)
                     {
                         GC.Collect();
@@ -655,7 +652,6 @@ namespace System.Text.Json.Serialization.Tests
                 var loadContext = new AssemblyLoadContext(nameof(TypesFromCollectibleAssemblyLoadContext_DoNotPreventUnloading_WhenSerializedAfterUnloadWasRequested), isCollectible: true);
                 Type collectibleType = LoadCollectibleCopy(loadContext, typeof(ClassLoadedIntoCollectibleContext));
 
-                // The context stays loaded for as long as its types are referenced, and code can keep using them.
                 loadContext.Unload();
                 Assert.Equal("""{"Name":null,"Number":0,"Child":null}""", JsonSerializer.Serialize(Activator.CreateInstance(collectibleType), collectibleType));
                 return new WeakReference(loadContext);
@@ -668,7 +664,6 @@ namespace System.Text.Json.Serialization.Tests
             var longLivedOptions = new JsonSerializerOptions { IncludeFields = true };
             WeakReference dynamicType = RoundtripTypeFromCollectibleDynamicAssembly(longLivedOptions);
 
-            // A dynamic assembly is unloaded by the garbage collector alone; there is no AssemblyLoadContext to unload.
             for (int i = 0; i < 10 && dynamicType.IsAlive; i++)
             {
                 GC.Collect();
@@ -712,7 +707,6 @@ namespace System.Text.Json.Serialization.Tests
                         GC.WaitForPendingFinalizers();
                     }
 
-                    // The type is still loaded, but the options instances that serialized it have been released.
                     Assert.All(options, o => Assert.False(o.IsAlive));
                     Assert.Equal("""{"Name":null,"Number":0,"Child":null}""", JsonSerializer.Serialize(value, collectibleType));
                     GC.KeepAlive(loadContext);
@@ -730,7 +724,6 @@ namespace System.Text.Json.Serialization.Tests
                     Type collectibleType = LoadCollectibleCopy(loadContext, typeof(ClassLoadedIntoCollectibleContext));
                     object value = Activator.CreateInstance(collectibleType)!;
 
-                    // More caching contexts than the number of contexts tracked for sharing.
                     WeakReference[] options = SerializeWithNewOptionsInstances(collectibleType, value, count: 200);
                     for (int i = 0; i < 10 && options.Any(o => o.IsAlive); i++)
                     {
@@ -785,8 +778,6 @@ namespace System.Text.Json.Serialization.Tests
             var result = new WeakReference[count];
             for (int i = 0; i < count; i++)
             {
-                // A resolver instance of its own makes every options instance non-equivalent to the others,
-                // so that every one of them gets a caching context of its own.
                 var options = new JsonSerializerOptions { TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
                 Assert.Equal("""{"Name":null,"Number":0,"Child":null}""", JsonSerializer.Serialize(value, type, options));
                 result[i] = new WeakReference(options);
@@ -915,8 +906,6 @@ namespace System.Text.Json.Serialization.Tests
                     throw new ArgumentOutOfRangeException(nameof(scenario));
             }
 
-            // Once unloading has been requested, the runtime keeps the context alive
-            // for as long as anything still references one of its assemblies or types.
             loadContext.Unload();
             return new WeakReference(loadContext);
         }

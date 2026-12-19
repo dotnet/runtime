@@ -15,9 +15,6 @@ namespace System.Text.Json.Serialization.Metadata
         private readonly ReflectionEmitMemberAccessor _sourceAccessor;
         private readonly Cache<(string id, Type declaringType, MemberInfo? member)> _cache;
 #if NET
-        // This accessor is a process-wide singleton, so a strong cache entry for a type or member defined in a collectible
-        // AssemblyLoadContext would keep that context from unloading. The delegates emitted for such types are cached
-        // per owning type in a ConditionalWeakTable instead, and go away together with the type.
         private readonly ConditionalWeakTable<Type, ConcurrentDictionary<(string id, Type declaringType, MemberInfo? member), object?>> _collectibleTypeCache = new();
 #endif
 
@@ -41,7 +38,6 @@ namespace System.Text.Json.Serialization.Metadata
             where TValue : class?
         {
 #if NET
-            // The member is the more specific of the two: its declaring type can depend on the type in the key, but not the reverse.
             Type? collectibleOwner =
                 key.member is { IsCollectible: true } member ? member.DeclaringType ?? key.declaringType :
                 key.declaringType.IsCollectible ? key.declaringType :

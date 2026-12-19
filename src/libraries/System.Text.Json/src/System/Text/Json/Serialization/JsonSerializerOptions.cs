@@ -126,11 +126,6 @@ namespace System.Text.Json
         {
         }
 
-        /// <param name="options">The options instance to copy settings from.</param>
-        /// <param name="trackInstance">
-        /// Whether to track the new instance in <see cref="TrackedOptionsInstances"/>. An internal copy that is only
-        /// reachable through the caches of a tracked instance is cleared through that instance, so it need not be tracked.
-        /// </param>
         private JsonSerializerOptions(JsonSerializerOptions options, bool trackInstance)
         {
             ArgumentNullException.ThrowIfNull(options);
