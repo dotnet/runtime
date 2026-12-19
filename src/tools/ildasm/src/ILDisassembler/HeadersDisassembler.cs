@@ -6,10 +6,10 @@ using System.Globalization;
 using System.Reflection.PortableExecutable;
 using System.Text;
 using Internal.TypeSystem;
-using static ILDisassembler.MetadataHelpers;
+using static Microsoft.DotNet.ILDisassembler.MetadataHelpers;
 using static System.Globalization.CultureInfo;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>/HEADERS: the PE and CLR headers.</summary>
 internal sealed class HeadersDisassembler : IMetadataDisassembler
@@ -449,7 +449,7 @@ internal sealed class HeadersDisassembler : IMetadataDisassembler
                 dasm.PrintLine("//   [index]         ID");
                 for (int i = 0; i + 16 <= g.Length; i += 16)
                 {
-                    dasm.PrintLine($"//   [0x{i / 16:x8}]    {{{new Guid(g.Slice(i, 16)).ToString("D")}}}");
+                    dasm.PrintLine($"//   [0x{i / 16:x8}]    {{{new Guid(g.Slice(i, 16).ToArray()).ToString("D")}}}");
                 }
 
                 dasm.PrintLine("");

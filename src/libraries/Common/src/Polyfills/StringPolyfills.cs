@@ -10,6 +10,9 @@ internal static partial class StringPolyfills
     {
         public static string Concat(ReadOnlySpan<char> str0, ReadOnlySpan<char> str1) =>
             string.Concat(str0.ToString(), str1.ToString());
+
+        public static string Create(IFormatProvider? provider, FormattableString value) =>
+            value.ToString(provider);
     }
 
     extension(string text)

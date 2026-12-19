@@ -12,10 +12,10 @@ using System.Reflection.Metadata.Ecma335;
 using System.Runtime.InteropServices;
 using System.Text;
 using Internal.TypeSystem;
-using static ILDisassembler.MetadataHelpers;
+using static Microsoft.DotNet.ILDisassembler.MetadataHelpers;
 using static System.Globalization.CultureInfo;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
 /// /METADATA[=&lt;specifier&gt;]: the MetaInfo dump. The metadata is read with System.Reflection.Metadata; the raw dumps

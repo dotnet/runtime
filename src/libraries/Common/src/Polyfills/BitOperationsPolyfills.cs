@@ -50,6 +50,17 @@ internal static class BitOperations
     /// <summary>
     /// Returns the number of leading zero bits in the specified value.
     /// </summary>
+    public static uint RoundUpToPowerOf2(uint value)
+    {
+        --value;
+        value |= value >> 1;
+        value |= value >> 2;
+        value |= value >> 4;
+        value |= value >> 8;
+        value |= value >> 16;
+        return value + 1;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int LeadingZeroCount(uint value) =>
         value == 0 ? 32 : 31 - Log2(value);

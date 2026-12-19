@@ -56,7 +56,7 @@ sb.Append("""
     // Generated from src/coreclr/inc/opcode.def and src/coreclr/inc/il_kywd.h by gen/GenerateOpcodeTable.cs.
     // </auto-generated>
 
-    namespace ILDisassembler;
+    namespace Microsoft.DotNet.ILDisassembler;
 
     internal static partial class OpcodeTable
     {

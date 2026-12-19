@@ -5,7 +5,7 @@ using System.Reflection;
 using System.Reflection.Metadata;
 using Xunit;
 
-namespace ILDisassembler.Tests;
+namespace Microsoft.DotNet.ILDisassembler.Tests;
 
 public class TypeReferenceTests
 {

@@ -7,7 +7,7 @@ using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using Xunit;
 
-namespace ILDisassembler.Tests;
+namespace Microsoft.DotNet.ILDisassembler.Tests;
 
 public class OptionsTests
 {
@@ -1774,7 +1774,7 @@ public class OptionsTests
             error : 'native.dll' has no valid CLR header and cannot be disassembled
 
             """, builder.ToArray(), succeeds: false,
-            new Options { InputFileName = "native.dll", MetadataDisassemblers = [new HeadersDisassembler()] });
+            new Options { InputFileName = "native.dll", ShowHeaders = true });
     }
 
     /// <summary>A PE image with a single section of code and no CLR header.</summary>

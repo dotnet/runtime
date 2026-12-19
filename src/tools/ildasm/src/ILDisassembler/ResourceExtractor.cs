@@ -8,7 +8,7 @@ using System.IO;
 using System.Reflection.PortableExecutable;
 using System.Text;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
 /// Saves the resources embedded in the image as files next to the output: the managed resources as the manifest lists

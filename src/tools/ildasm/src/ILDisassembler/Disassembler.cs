@@ -7,7 +7,7 @@ using System.IO;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
 /// Disassembles a PE image, or the metadata and IL of a mixed-mode (C++/CLI) object file, into IL assembler source that
@@ -85,7 +85,7 @@ public sealed class Disassembler : IDisposable
             return new Dasm(null, _options, inputFileName, output, error, objectFile: true).DumpArchive(_archive);
         }
 
-        bool headers = false;
+        bool headers = _options.ShowHeaders;
         foreach (IMetadataDisassembler d in _options.MetadataDisassemblers)
         {
             headers |= d.Phase == DisassemblyPhase.Headers;

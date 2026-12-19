@@ -10,7 +10,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using static System.Globalization.CultureInfo;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>Signature formatting.</summary>
 internal sealed partial class Dasm

@@ -3,7 +3,7 @@
 
 using System.Reflection.Metadata;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
 /// /TYPELIST: the full list of the types, which preserves their order when the output is reassembled.

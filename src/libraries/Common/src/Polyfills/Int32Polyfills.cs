@@ -12,5 +12,8 @@ internal static class Int32Polyfills
     {
         public static bool TryParse(ReadOnlySpan<char> s, NumberStyles style, IFormatProvider? provider, out int result) =>
             int.TryParse(s.ToString(), style, provider, out result);
+
+        public static bool TryParse(ReadOnlySpan<byte> utf8Text, NumberStyles style, IFormatProvider? provider, out int result) =>
+            int.TryParse(Text.Encoding.ASCII.GetString(utf8Text.ToArray()), style, provider, out result);
     }
 }

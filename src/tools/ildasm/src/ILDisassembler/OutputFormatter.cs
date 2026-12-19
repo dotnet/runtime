@@ -3,7 +3,7 @@
 
 using System.Text;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
 /// The delimiters of a comment in the output.

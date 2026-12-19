@@ -5,9 +5,9 @@ using System;
 using System.Collections.Immutable;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
-using static ILDisassembler.MetadataHelpers;
+using static Microsoft.DotNet.ILDisassembler.MetadataHelpers;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 /// <summary>The R2R manifest metadata (/R2RNATIVEMETADATA) and raw access to the image.</summary>
 internal sealed partial class Dasm
 {
