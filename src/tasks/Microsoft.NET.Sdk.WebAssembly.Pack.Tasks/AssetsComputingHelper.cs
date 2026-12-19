@@ -130,6 +130,14 @@ public class AssetsComputingHelper
             if (!string.IsNullOrEmpty(subPath))
                 subPath += "/";
         }
+        else
+        {
+            subPath = candidate.GetMetadata("Culture");
+            if (string.IsNullOrEmpty(subPath))
+                subPath = candidate.GetMetadata("DestinationSubDirectory").Replace("\\", "/").Trim('/');
+            if (!string.IsNullOrEmpty(subPath))
+                subPath += "/";
+        }
 
         string relativePath;
         if (fingerprintAssets)

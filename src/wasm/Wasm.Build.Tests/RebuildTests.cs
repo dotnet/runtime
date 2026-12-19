@@ -8,6 +8,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using Microsoft.NET.Sdk.WebAssembly;
 using Xunit;
 using Xunit.Abstractions;
 using Xunit.Sdk;
@@ -109,6 +110,191 @@ namespace Wasm.Build.Tests
 
             AssertTargetRan(secondBinlog, "GeneratePublishWasmBootJson");
             Assert.Equal(firstLinkedAssemblies, Directory.GetFiles(linkedDir, "*.dll").Order(StringComparer.Ordinal).ToArray());
+        }
+
+        [Theory, TestCategory("no-workload")]
+        [InlineData(Configuration.Release)]
+        public async Task IncrementalPublish_TrimmedClosureChanges(Configuration config)
+        {
+            ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.WasmBasicTestApp, "incremental_pub_closure",
+                extraProperties: """
+                    <PublishTrimmed>true</PublishTrimmed>
+                    <PublishReadyToRun>false</PublishReadyToRun>
+                    <WasmFingerprintAssets>true</WasmFingerprintAssets>
+                    """,
+                extraItems: """
+                    <Compile Remove="**/*.cs" />
+                    <Compile Include="Common/*.cs" />
+                    <ProjectReference Remove="@(ProjectReference)" />
+                    """);
+            // This minimal app has no managed JavaScript exports.
+            UpdateFile(Path.Combine("wwwroot", "main.js"), new Dictionary<string, string>
+            {
+                ["const exports = await getAssemblyExports(config.mainAssemblyName);"] = "const exports = {};"
+            });
+            string programPath = Path.Combine("Common", "Program.cs");
+            string linkedDir = Path.Combine(GetObjDir(config), "linked");
+            string frameworkDir = GetBinFrameworkDir(config, forPublish: true);
+            WasmSdkBasedProjectProvider provider = GetProvider<WasmSdkBasedProjectProvider>();
+            int iteration = 0;
+
+            foreach ((bool useConsole, bool changeSource) in new[] { (false, true), (true, true), (true, false), (false, true) })
+            {
+                if (changeSource)
+                {
+                    UpdateFile(programPath, useConsole
+                        ? s_mainReturns42.Replace("return 42;", """TestOutput.WriteLine("Closure grew"); return 42;""")
+                        : s_mainReturns42);
+                }
+
+                if (useConsole && changeSource)
+                    PublishWithVisualStudioMsBuild(info, config);
+                else
+                    PublishProject(info, config, new PublishOptions(UseCache: false, Label: $"closure_{iteration}"));
+                iteration++;
+
+                Assert.Equal(useConsole, File.Exists(Path.Combine(linkedDir, "System.Console.dll")));
+                // Old fingerprinted boot scripts can remain in the publish directory.
+                BootJsonData boot = provider.GetBootJson(Path.Combine(GetObjDir(config), "publish.dotnet.js"));
+                AssetsData assets = Assert.IsType<AssetsData>(boot.resources);
+                GeneralAsset[] assemblies = [.. assets.coreAssembly, .. assets.assembly];
+                string[] expected = Directory.GetFiles(linkedDir, "*.dll")
+                    .Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal).ToArray()!;
+                string[] actual = assemblies.Select(a => Path.GetFileNameWithoutExtension(a.virtualPath))
+                    .Order(StringComparer.Ordinal).ToArray()!;
+                Assert.Equal(expected, actual);
+                foreach (GeneralAsset assembly in assemblies)
+                    Assert.True(File.Exists(Path.Combine(frameworkDir, assembly.name)), $"Missing published assembly: {assembly.name}");
+
+                RunResult result = await RunForPublishWithWebServer(new BrowserRunOptions(config, TestScenario: "DotnetRun", ExpectedExitCode: 42));
+                if (useConsole)
+                    Assert.Contains("Closure grew", result.TestOutput);
+            }
+        }
+
+        [Theory, TestCategory("no-workload")]
+        [InlineData(Configuration.Release)]
+        public void Publish_RecoveredAssetsPreserveMetadata(Configuration config)
+        {
+            ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.WasmBasicTestApp, "publish_recovered_assets",
+                extraProperties: """
+                    <PublishTrimmed>true</PublishTrimmed>
+                    <PublishReadyToRun>false</PublishReadyToRun>
+                    <WasmEnableWebcil>false</WasmEnableWebcil>
+                    <WasmFingerprintAssets>true</WasmFingerprintAssets>
+                    """,
+                extraItems: """
+                    <FingerprintPatterns Include="SatelliteAssemblies" Pattern="*.resources.dll" Expression="#[_{fingerprint}]!" />
+                    <None Include="plugins/Plugin.dll" CopyToPublishDirectory="PreserveNewest" />
+                    <None Include="libs/decoder.wasm" CopyToPublishDirectory="PreserveNewest" />
+                    """);
+
+            // Simulate an assembly that the current linker output adds to an earlier trimmed closure.
+            string projectPath = Path.Combine(_projectDir, "WasmBasicTestApp.csproj");
+            string projectContents = File.ReadAllText(projectPath);
+            int projectEnd = projectContents.LastIndexOf("</Project>", StringComparison.Ordinal);
+            Assert.True(projectEnd >= 0, "Could not find the end of the test project file.");
+            projectContents = projectContents.Insert(projectEnd, """
+                <Target Name="_AddRecoveredPublishCandidates" BeforeTargets="ProcessPublishFilesForWasm">
+                  <PropertyGroup>
+                    <_TestLinkedDir>$(IntermediateLinkDir)</_TestLinkedDir>
+                    <_TestLinkedDir Condition="'$(_TestLinkedDir)' == ''">$(IntermediateOutputPath)linked/</_TestLinkedDir>
+                  </PropertyGroup>
+                  <Copy SourceFiles="$(MSBuildProjectDirectory)/publish-candidates/TestAssembly.dll" DestinationFolder="$(_TestLinkedDir)" />
+                  <ItemGroup>
+                    <ResolvedFileToPublish Include="$(_TestLinkedDir)TestAssembly.dll">
+                      <RelativePath>TestAssembly.dll</RelativePath>
+                      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+                    </ResolvedFileToPublish>
+                    <ResolvedFileToPublish Include="$(MSBuildProjectDirectory)/publish-candidates/fr/TestAssembly.resources.dll">
+                      <RelativePath>TestAssembly.resources.dll</RelativePath>
+                      <Culture>fr</Culture>
+                      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+                    </ResolvedFileToPublish>
+                    <ResolvedFileToPublish Include="$(MSBuildProjectDirectory)/publish-candidates/de/TestAssembly.resources.dll">
+                      <RelativePath>TestAssembly.resources.dll</RelativePath>
+                      <DestinationSubDirectory>de\</DestinationSubDirectory>
+                      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+                    </ResolvedFileToPublish>
+                    <ResolvedFileToPublish Include="$(MSBuildProjectDirectory)/publish-candidates/ordinary-native.wasm">
+                      <RelativePath>_framework/ordinary-native.wasm</RelativePath>
+                      <AssetType>native</AssetType>
+                      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+                    </ResolvedFileToPublish>
+                  </ItemGroup>
+                </Target>
+                """);
+            File.WriteAllText(projectPath, projectContents);
+
+            string candidatesDir = Path.Combine(_projectDir, "publish-candidates");
+            Directory.CreateDirectory(Path.Combine(candidatesDir, "fr"));
+            Directory.CreateDirectory(Path.Combine(candidatesDir, "de"));
+            Directory.CreateDirectory(Path.Combine(_projectDir, "plugins"));
+            Directory.CreateDirectory(Path.Combine(_projectDir, "libs"));
+            File.WriteAllText(Path.Combine(candidatesDir, "TestAssembly.dll"), "assembly");
+            File.WriteAllText(Path.Combine(candidatesDir, "fr", "TestAssembly.resources.dll"), "fr resources");
+            File.WriteAllText(Path.Combine(candidatesDir, "de", "TestAssembly.resources.dll"), "de resources");
+            File.WriteAllText(Path.Combine(candidatesDir, "ordinary-native.wasm"), "native wasm");
+            File.WriteAllText(Path.Combine(_projectDir, "plugins", "Plugin.dll"), "plugin content");
+            File.WriteAllText(Path.Combine(_projectDir, "libs", "decoder.wasm"), "decoder content");
+
+            // The synthetic DLL-only fixture doesn't match the lane's WebCIL bundle layout.
+            PublishProject(info, config, new PublishOptions(UseCache: false, AssertAppBundle: false, Label: "recovered_assets"));
+
+            string publishDir = Path.Combine(GetBuildPaths(config, forPublish: true).BinDir, "publish");
+            string frameworkDir = GetBinFrameworkDir(config, forPublish: true);
+            List<string> failures = [];
+            if (Directory.GetFiles(frameworkDir, "TestAssembly*.dll").Length != 1)
+                failures.Add("The assembly added by the linker output was not recovered into the framework directory.");
+            if (!File.Exists(Path.Combine(publishDir, "_framework", "ordinary-native.wasm")))
+                failures.Add("The native WebAssembly publish item was removed.");
+            foreach (string content in new[] { Path.Combine("plugins", "Plugin.dll"), Path.Combine("libs", "decoder.wasm") })
+            {
+                if (!File.Exists(Path.Combine(publishDir, content)))
+                    failures.Add($"Ordinary publish content '{content}' was not published at its configured path.");
+                string name = Path.GetFileNameWithoutExtension(content);
+                if (Directory.GetFiles(frameworkDir, $"{name}*").Length != 0)
+                    failures.Add($"Ordinary publish content '{content}' was moved into the framework directory.");
+            }
+
+            string objDir = GetObjDir(config);
+            string manifestPath = Path.Combine(objDir, "staticwebassets.publish.json");
+            using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(manifestPath));
+            foreach (string culture in new[] { "fr", "de" })
+            {
+                string cultureDir = Path.Combine(frameworkDir, culture);
+                string[] satellitePaths = Directory.Exists(cultureDir)
+                    ? Directory.GetFiles(cultureDir, "TestAssembly*.resources.dll")
+                    : [];
+                if (satellitePaths.Length != 1)
+                    failures.Add($"Expected one recovered satellite in '{cultureDir}', found {satellitePaths.Length}.");
+                else if (!Path.GetFileName(satellitePaths[0]).Contains("_", StringComparison.Ordinal))
+                    failures.Add($"The custom fingerprint pattern was not applied to '{satellitePaths[0]}'.");
+
+                // Recovered pass-through files must have a per-project identity, so hosted clients can't collide.
+                string[] identities = manifest.RootElement.GetProperty("Assets").EnumerateArray()
+                    .Where(a => a.GetProperty("RelativePath").GetString()!.StartsWith($"_framework/{culture}/TestAssembly", StringComparison.Ordinal))
+                    .Select(a => a.GetProperty("Identity").GetString()!)
+                    .ToArray();
+                if (identities.Length != 1 || !Path.GetFullPath(identities[0]).StartsWith(Path.GetFullPath(objDir), StringComparison.Ordinal))
+                    failures.Add($"Expected one per-project identity for the '{culture}' satellite, found: {string.Join(", ", identities)}.");
+            }
+
+            Assert.Empty(failures);
+        }
+
+        private void PublishWithVisualStudioMsBuild(ProjectInfo info, Configuration config)
+        {
+            string binlogPath = Path.Combine(_logPath, $"{info.ProjectName}-visual-studio-publish.binlog");
+            using var command = new DotNetCommand(s_buildEnv, _testOutput);
+            command.WithWorkingDirectory(_projectDir)
+                .WithEnvironmentVariable("NUGET_PACKAGES", _nugetPackagesDir)
+                .ExecuteWithCapturedOutput(
+                    "msbuild", "-t:Publish", $"-p:Configuration={config}",
+                    "-p:CompressionEnabled=false", "-p:WasmEnableHotReload=false",
+                    "-p:BuildingInsideVisualStudio=true", "-p:WasmBuildOnlyAfterPublish=true",
+                    "-nr:false", $"-bl:{binlogPath}")
+                .EnsureSuccessful();
         }
 
         [Theory]
