@@ -216,6 +216,12 @@ typedef void (EP_CALLBACK_CALLTYPE *EventPipeCallback)(
 	EventFilterDescriptor *filter_data,
 	void *callback_data);
 
+typedef void (*EventPipeProviderStateFunc)(
+	bool is_enabled,
+	int64_t keywords,
+	EventPipeEventLevel level,
+	void *user_data);
+
 typedef void (EP_CALLBACK_CALLTYPE *EventPipeSessionSynchronousCallback)(
 	EventPipeProvider *provider,
 	uint32_t event_id,
