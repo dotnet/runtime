@@ -72,6 +72,10 @@ void HelperCanary::ClearCache()
 //-----------------------------------------------------------------------------
 bool HelperCanary::AreLocksAvailable()
 {
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
+    // The pump does not suspend a different lock-owning thread.
+    return true;
+#else
     // If we're not on the helper thread, then we're guaranteed safe.
     // We check this to support MaybeHelperThread code.
     if (!ThisIsHelperThreadWorker())
@@ -111,6 +115,7 @@ bool HelperCanary::AreLocksAvailable()
 #endif // _DEBUG
 
     return m_fCachedAnswer;
+#endif // FEATURE_COOPERATIVE_DEBUGGER
 }
 
 //-----------------------------------------------------------------------------

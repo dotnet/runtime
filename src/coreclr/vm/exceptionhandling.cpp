@@ -3329,7 +3329,11 @@ static void NotifyExceptionPassStarted(StackFrameIterator *pThis, Thread *pThrea
             {
                 Frame* pFrame = pThis->m_crawl.GetFrame();
                 if (pFrame != FRAME_TOP &&
-                    ((pFrame->GetFrameIdentifier() == FrameIdentifier::FuncEvalFrame) || IsTopmostDebuggerU2MCatchHandlerFrame(pFrame)))
+                    (IsTopmostDebuggerU2MCatchHandlerFrame(pFrame)
+#if defined(DEBUGGING_SUPPORTED) && (!defined(TARGET_WASMARCH) || defined(FEATURE_COOPERATIVE_DEBUGGER))
+                     || pFrame->GetFrameIdentifier() == FrameIdentifier::FuncEvalFrame
+#endif // DEBUGGING_SUPPORTED && (!TARGET_WASMARCH || FEATURE_COOPERATIVE_DEBUGGER)
+                    ))
                 {
                     EEToDebuggerExceptionInterfaceWrapper::NotifyOfCHFFilter((EXCEPTION_POINTERS *)&pExInfo->m_ptrs, pFrame);
                 }

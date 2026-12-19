@@ -559,6 +559,8 @@ The following Frame types also use this mechanism:
 
 #### FuncEvalFrame
 
+Wasm builds without the cooperative debugger omit this frame.
+
 FuncEvalFrames hold a pointer to a `DebuggerEval`. The DebuggerEval holds a full context which is completely copied over to the working context when updating.
 
 **Return Address**: Returns null when using hijack evaluation (`EvalUsesHijack`). Otherwise, read from `TransitionBlock.ReturnAddress` like other TransitionFrame types.

@@ -1514,7 +1514,6 @@ DebuggerJitInfo *DebuggerMethodInfo::FindOrCreateInitAndAddJitInfo(MethodDesc* f
 
     // Check the lsit to see if we've already populated an entry for this JitInfo.
     // If we didn't have a JitInfo before, lazily create it now.
-    // We don't care if we were prejitted or not.
     //
     // We haven't got the lock yet so we'll repeat this lookup once
     // we've taken the lock.
@@ -1579,6 +1578,13 @@ DebuggerJitInfo *DebuggerMethodInfo::CreateInitAndAddJitInfo(NativeCodeVersion n
         return NULL;
     }
 
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
+    // ReadyToRun entry points lack interpreter debug info.
+    if (!EECodeInfo(PINSTRToPCODE(startAddr)).IsInterpretedCode())
+    {
+        return nullptr;
+    }
+#endif
 
     DebuggerJitInfo *dji = new (interopsafe) DebuggerJitInfo(this, nativeCodeVersion);
     _ASSERTE(dji != NULL); // throws on oom error
@@ -1928,8 +1934,11 @@ void DebuggerMethodInfo::CreateDJIsForNativeBlobs(AppDomain * pAppDomain, Method
     }
     CONTRACTL_END;
 
-    // If we're not stopped, it's possible new native blobs are being created underneath us.
+    // A single-threaded debugger serializes code creation and inspection on the same thread.
+#if !defined(TARGET_BROWSER) || defined(FEATURE_MULTITHREADING)
+    // Otherwise, if we're not stopped, new native blobs may be created underneath us.
     _ASSERTE(g_pDebugger->IsStopped() || pMethodDescFilter != NULL);
+#endif
 
     if (pMethodDescFilter != NULL)
     {

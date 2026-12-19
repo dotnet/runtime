@@ -228,7 +228,6 @@ HRESULT DebuggerRCThread::Init(void)
 
     LOG((LF_CORDB, LL_EVERYTHING, "DebuggerRCThreadInit called\n"));
 
-    DWORD dwStatus;
     if (m_debugger == NULL)
     {
         ThrowHR(E_INVALIDARG);
@@ -242,6 +241,7 @@ HRESULT DebuggerRCThread::Init(void)
 
     g_pRCThread = this;
 
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
     m_favorData.Init(); // throws
 
 
@@ -267,8 +267,14 @@ HRESULT DebuggerRCThread::Init(void)
 
     // Create the helper thread can go event.
     m_helperThreadCanGoEvent.CreateManualEvent(TRUE);
+#endif
 
     m_pDCB = new(nothrow) DebuggerIPCControlBlock;
+
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
+    if (m_pDCB == nullptr)
+        ThrowOutOfMemory();
+#endif
 
     // Don't fail out because the shared memory failed to create
 #if _DEBUG
@@ -290,6 +296,7 @@ HRESULT DebuggerRCThread::Init(void)
     }
 #else //FEATURE_DBGIPC_TRANSPORT_VM
 
+    DWORD dwStatus;
     // Create the events that the thread will need to receive events
     // from the out of process piece on the right side.
     // We will not fail out if CreateEvent fails for RSEA or RSER. Because
@@ -371,8 +378,10 @@ HRESULT DebuggerRCThread::Init(void)
         // before we really need the patch table.
         NeedRuntimeOffsetsReInit(IPC_TARGET_OUTOFPROC);
 
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
         m_pDCB->m_helperThreadStartAddr = (void *) DebuggerRCThread::ThreadProcStatic;
         m_pDCB->m_helperRemoteStartAddr = (void *) DebuggerRCThread::ThreadProcRemote;
+#endif
         m_pDCB->m_leftSideProtocolCurrent = CorDB_LeftSideProtocolCurrent;
         m_pDCB->m_leftSideProtocolMinSupported = CorDB_LeftSideProtocolMinSupported;
 
@@ -1414,10 +1423,11 @@ HRESULT DebuggerRCThread::AsyncStop(void)
 
     m_run = FALSE;
 
-    // We need to get the helper thread out of its wait loop. So ping the thread-control event.
-    // (Don't ping RSEA since that event should be used only for IPC communication).
-    // Don't bother waiting for it to exit.
-    this->m_threadControlEvent->Set();
+    // The cooperative debugger has no helper to wake. RSEA is for IPC only.
+    if (m_threadControlEvent != nullptr)
+    {
+        m_threadControlEvent->Set();
+    }
 
     return hr;
 }

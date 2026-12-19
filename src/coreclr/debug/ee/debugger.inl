@@ -34,10 +34,12 @@ inline DebuggerLazyInit *Debugger::GetLazyData()
     return m_pLazyData;
 }
 
+#if defined(DEBUGGING_SUPPORTED) && (!defined(TARGET_WASMARCH) || defined(FEATURE_COOPERATIVE_DEBUGGER))
 inline DebuggerEval * FuncEvalFrame::GetDebuggerEval()
 {
     LIMITED_METHOD_DAC_CONTRACT;
     return m_pDebuggerEval;
 }
+#endif // DEBUGGING_SUPPORTED && (!TARGET_WASMARCH || FEATURE_COOPERATIVE_DEBUGGER)
 
 #endif  // DEBUGGER_INL_

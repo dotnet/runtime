@@ -1,4 +1,4 @@
-<Project TreatAsLocalProperty="IsBrowserWasmProject;RequiresCrossgen2Pack;InvariantGlobalization;InvariantTimezone;EnableDiagnostics;WasmInitialHeapSize;EmccMaximumHeapSize;EmccStackSize">
+<Project TreatAsLocalProperty="IsBrowserWasmProject;RequiresCrossgen2Pack;InvariantGlobalization;InvariantTimezone;EnableDiagnostics;EnableBrowserDebugger;WasmInitialHeapSize;EmccMaximumHeapSize;EmccStackSize">
   <PropertyGroup>
     <IsBrowserWasmProject>false</IsBrowserWasmProject>
     <RequiresCrossgen2Pack>false</RequiresCrossgen2Pack>
@@ -15,6 +15,7 @@
     <InvariantTimezone>$(BrowserHostInvariantTimezone)</InvariantTimezone>
     <EnableDiagnostics Condition="'$(BrowserHostNativeFlavor)' == 'production'">false</EnableDiagnostics>
     <EnableDiagnostics Condition="'$(BrowserHostNativeFlavor)' == 'diagnostics'">true</EnableDiagnostics>
+    <EnableBrowserDebugger>$(BrowserHostEnableBrowserDebugger)</EnableBrowserDebugger>
     <WasmInitialHeapSize>$(BrowserHostInitialHeapSize)</WasmInitialHeapSize>
     <EmccMaximumHeapSize>$(BrowserHostMaximumHeapSize)</EmccMaximumHeapSize>
     <EmccStackSize>$(BrowserHostStackSize)</EmccStackSize>
