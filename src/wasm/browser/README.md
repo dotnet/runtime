@@ -279,7 +279,13 @@ runtime is available.
 
 `Development` selects the pack's diagnostics assets. Instrumented publishes
 (`WasmPerformanceInstrumentation`) must explicitly opt into diagnostics via
-`WasmNativeFlavor=Development` or `EnableDiagnostics=true`.
+`WasmNativeFlavor=Development`, `EnableDiagnostics=true`, or `MetadataUpdaterSupport=true`.
+
+The .NET 12+ Production prelink does not support Hot Reload. Set
+`MetadataUpdaterSupport=true` to preserve managed Hot Reload support and select the
+Development prelink, including native diagnostics. If you also explicitly disable
+native diagnostics, install `wasm-tools` and set `WasmBuildNative=true` to relink
+with Hot Reload support and without native diagnostics.
 
 ## Upgrading Emscripten
 

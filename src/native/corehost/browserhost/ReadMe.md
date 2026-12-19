@@ -62,3 +62,9 @@ sharing static web asset identities.
 both flavors together with the static component archives and relinking headers.
 Link optimization and assertions follow `HostConfiguration`; memory defaults come from
 `eng/native.wasm.targets`.
+
+The production prelink uses stubs for the two metadata updater QCalls:
+`MetadataUpdater.IsSupported` returns `false` and applying an update to a runtime
+assembly throws `InvalidOperationException`. This preserves the full-framework call
+helper table without keeping the original QCall implementations alive. The diagnostics
+prelink and app-level native relinking retain the original implementation.

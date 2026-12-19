@@ -404,6 +404,7 @@ set(VM_SOURCES_WKS
 
 if (CLR_CMAKE_TARGET_BROWSER)
     list(REMOVE_ITEM VM_SOURCES_WKS eventpipeinternal.cpp)
+    list(APPEND VM_SOURCES_WKS wasm/metadataupdaterstubs.cpp)
 endif()
 
 if (FEATURE_MULTICOREJIT)
