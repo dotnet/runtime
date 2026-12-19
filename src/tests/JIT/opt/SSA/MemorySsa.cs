@@ -54,12 +54,49 @@ public class MemorySsaTests
             ForwardField(true, cell, new Cell()) != 15 || cell.Value != 12)
             return 109;
 
+        if (ForwardFieldAfterLoopRemoval(4, cell) != -4 || cell.Value != 7)
+            return 110;
+
         return 100;
     }
 
     private sealed class Cell
     {
         public int Value;
+    }
+
+    // RBO removes the first loop and threads the repeated parity test in the second.
+    // The field stores still carry the second loop's original VN loop index.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ForwardFieldAfterLoopRemoval(int count, Cell cell)
+    {
+        if (count <= 0)
+            return 0;
+
+        if (count <= 0)
+        {
+            do
+            {
+                cell.Value++;
+            }
+            while (cell.Value < count);
+        }
+
+        int result = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if ((i & 1) == 0)
+                cell.Value = i + 3;
+            else
+                cell.Value = i + 4;
+
+            if ((i & 1) == 0)
+                result += cell.Value;
+            else
+                result -= cell.Value;
+        }
+
+        return result;
     }
 
     // Threading leaves a single reaching store for each load. Reading
