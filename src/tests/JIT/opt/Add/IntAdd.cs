@@ -87,9 +87,47 @@ namespace CodeGenTests
             return x + y;
         }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static int AddOffsetMinusValue(int x, int y)
+        {
+            // X64-NOT: neg
+            // X64: sub
+            return x + (31 - y);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static int OffsetMinusValuePlusAddend(int x, int y)
+        {
+            // X64-NOT: neg
+            // X64: sub
+            return (31 - y) + x;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void GetPreservedCount(int value, out int preserved) => preserved = value;
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static int SharedOffset(int offset, int count, int value)
+        {
+            // X64: call
+            // X64-NOT: sub {{[^,]+}}, dword ptr [{{r[bs]p}}
+            // X64: ret
+            GetPreservedCount(value, out int preserved);
+            offset += 4 - preserved;
+            count -= 4 - preserved;
+            return offset ^ count;
+        }
+
         [Fact]
         public static int TestEntryPoint()
         {
+            if (SharedOffset(17, 32, 1) != (20 ^ 29))
+                return 0;
+
+            if (AddOffsetMinusValue(int.MaxValue, 30) != int.MinValue ||
+                OffsetMinusValuePlusAddend(int.MinValue, 32) != int.MaxValue)
+                return 0;
+
             // Int8
             if (Int8_Add(SByte.MaxValue, 15) != -114)
                 return 0;
