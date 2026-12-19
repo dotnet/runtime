@@ -314,23 +314,31 @@ public sealed partial class QuicConnection : IAsyncDisposable
     /// <summary>
     /// Initializes a new instance of an outbound <see cref="QuicConnection" />.
     /// </summary>
-    private unsafe QuicConnection()
+    private QuicConnection()
     {
         GCHandle context = GCHandle.Alloc(this, GCHandleType.Weak);
         try
         {
             QUIC_HANDLE* handle;
-            ThrowHelper.ThrowIfMsQuicError(MsQuicApi.Api.ConnectionOpen(
-                MsQuicApi.Api.Registration,
-                &NativeCallback,
-                (void*)GCHandle.ToIntPtr(context),
-                &handle),
-                "ConnectionOpen failed");
-            _handle = new MsQuicContextSafeHandle(handle, context, SafeHandleType.Connection);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowHelper.ThrowIfMsQuicError(MsQuicApi.Api.ConnectionOpen(
+                    MsQuicApi.Api.Registration,
+                    &NativeCallback,
+                    (void*)GCHandle.ToIntPtr(context),
+                    &handle),
+                    "ConnectionOpen failed");
+                _handle = new MsQuicContextSafeHandle(handle, context, SafeHandleType.Connection);
+            }
         }
         catch
         {
-            context.Free();
+            // SAFETY: To be audited
+            unsafe
+            {
+                context.Free();
+            }
             throw;
         }
 
@@ -353,21 +361,33 @@ public sealed partial class QuicConnection : IAsyncDisposable
         GCHandle context = GCHandle.Alloc(this, GCHandleType.Weak);
         try
         {
-            _handle = new MsQuicContextSafeHandle(handle, context, SafeHandleType.Connection);
-            delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, QUIC_CONNECTION_EVENT*, int> nativeCallback = &NativeCallback;
-            MsQuicApi.Api.SetCallbackHandler(
-                _handle,
-                nativeCallback,
-                (void*)GCHandle.ToIntPtr(context));
+            // SAFETY: To be audited
+            unsafe
+            {
+                _handle = new MsQuicContextSafeHandle(handle, context, SafeHandleType.Connection);
+                delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, QUIC_CONNECTION_EVENT*, int> nativeCallback = &NativeCallback;
+                MsQuicApi.Api.SetCallbackHandler(
+                    _handle,
+                    nativeCallback,
+                    (void*)GCHandle.ToIntPtr(context));
+            }
         }
         catch
         {
-            context.Free();
+            // SAFETY: To be audited
+            unsafe
+            {
+                context.Free();
+            }
             throw;
         }
 
-        _remoteEndPoint = MsQuicHelpers.QuicAddrToIPEndPoint(info->RemoteAddress);
-        _localEndPoint = MsQuicHelpers.QuicAddrToIPEndPoint(info->LocalAddress);
+        // SAFETY: To be audited
+        unsafe
+        {
+            _remoteEndPoint = MsQuicHelpers.QuicAddrToIPEndPoint(info->RemoteAddress);
+            _localEndPoint = MsQuicHelpers.QuicAddrToIPEndPoint(info->LocalAddress);
+        }
         _decrementStreamCapacity = DecrementStreamCapacity;
         _tlsSecret = MsQuicTlsSecret.Create(_handle);
     }
@@ -426,6 +446,7 @@ public sealed partial class QuicConnection : IAsyncDisposable
             // IDN mapping is handled by MsQuic.
             string? sni = (IPAddress.IsValid(options.ClientAuthenticationOptions.TargetHost) ? null : options.ClientAuthenticationOptions.TargetHost) ?? host;
 
+            // SAFETY: To be audited
             unsafe
             {
                 byte* targetHostPtr = !string.IsNullOrEmpty(sni) ? Utf8StringMarshaller.ConvertToUnmanaged(sni) : null;
@@ -584,7 +605,11 @@ public sealed partial class QuicConnection : IAsyncDisposable
         }
         finally
         {
-            keepObject.Free();
+            // SAFETY: To be audited
+            unsafe
+            {
+                keepObject.Free();
+            }
         }
     }
 
@@ -623,9 +648,13 @@ public sealed partial class QuicConnection : IAsyncDisposable
         return valueTask;
     }
 
-    private unsafe int HandleEventConnected(ref CONNECTED_DATA data)
+    private int HandleEventConnected(ref CONNECTED_DATA data)
     {
-        _negotiatedApplicationProtocol = new SslApplicationProtocol(new Span<byte>(data.NegotiatedAlpn, data.NegotiatedAlpnLength).ToArray());
+        // SAFETY: To be audited
+        unsafe
+        {
+            _negotiatedApplicationProtocol = new SslApplicationProtocol(new Span<byte>(data.NegotiatedAlpn, data.NegotiatedAlpnLength).ToArray());
+        }
 
         QUIC_HANDSHAKE_INFO info = MsQuicHelpers.GetMsQuicParameter<QUIC_HANDSHAKE_INFO>(_handle, QUIC_PARAM_TLS_HANDSHAKE_INFO);
 
@@ -637,10 +666,18 @@ public sealed partial class QuicConnection : IAsyncDisposable
         Debug.Assert(_negotiatedSslProtocol == SslProtocols.Tls13, $"Unexpected TLS version {info.TlsProtocolVersion}");
 
         QuicAddr remoteAddress = MsQuicHelpers.GetMsQuicParameter<QuicAddr>(_handle, QUIC_PARAM_CONN_REMOTE_ADDRESS);
-        _remoteEndPoint = MsQuicHelpers.QuicAddrToIPEndPoint(&remoteAddress);
+        // SAFETY: To be audited
+        unsafe
+        {
+            _remoteEndPoint = MsQuicHelpers.QuicAddrToIPEndPoint(&remoteAddress);
+        }
 
         QuicAddr localAddress = MsQuicHelpers.GetMsQuicParameter<QuicAddr>(_handle, QUIC_PARAM_CONN_LOCAL_ADDRESS);
-        _localEndPoint = MsQuicHelpers.QuicAddrToIPEndPoint(&localAddress);
+        // SAFETY: To be audited
+        unsafe
+        {
+            _localEndPoint = MsQuicHelpers.QuicAddrToIPEndPoint(&localAddress);
+        }
 
         // Final (1-RTT) secrets have been derived, log them if desired to allow decrypting application traffic.
         _tlsSecret?.WriteSecret();
@@ -692,19 +729,32 @@ public sealed partial class QuicConnection : IAsyncDisposable
         _shutdownTcs.TrySetResult(final: true);
         return QUIC_STATUS_SUCCESS;
     }
-    private unsafe int HandleEventLocalAddressChanged(ref LOCAL_ADDRESS_CHANGED_DATA data)
+    private int HandleEventLocalAddressChanged(ref LOCAL_ADDRESS_CHANGED_DATA data)
     {
-        _localEndPoint = MsQuicHelpers.QuicAddrToIPEndPoint(data.Address);
+        // SAFETY: To be audited
+        unsafe
+        {
+            _localEndPoint = MsQuicHelpers.QuicAddrToIPEndPoint(data.Address);
+        }
         return QUIC_STATUS_SUCCESS;
     }
-    private unsafe int HandleEventPeerAddressChanged(ref PEER_ADDRESS_CHANGED_DATA data)
+    private int HandleEventPeerAddressChanged(ref PEER_ADDRESS_CHANGED_DATA data)
     {
-        _remoteEndPoint = MsQuicHelpers.QuicAddrToIPEndPoint(data.Address);
+        // SAFETY: To be audited
+        unsafe
+        {
+            _remoteEndPoint = MsQuicHelpers.QuicAddrToIPEndPoint(data.Address);
+        }
         return QUIC_STATUS_SUCCESS;
     }
-    private unsafe int HandleEventPeerStreamStarted(ref PEER_STREAM_STARTED_DATA data)
+    private int HandleEventPeerStreamStarted(ref PEER_STREAM_STARTED_DATA data)
     {
-        QuicStream stream = new QuicStream(_handle, data.Stream, data.Flags, _defaultStreamErrorCode);
+        QuicStream stream;
+        // SAFETY: To be audited
+        unsafe
+        {
+            stream = new QuicStream(_handle, data.Stream, data.Flags, _defaultStreamErrorCode);
+        }
 
         if (NetEventSource.Log.IsEnabled())
         {
@@ -743,7 +793,7 @@ public sealed partial class QuicConnection : IAsyncDisposable
         OnStreamCapacityIncreased(bidirectionalIncrement, unidirectionalIncrement);
         return QUIC_STATUS_SUCCESS;
     }
-    private unsafe int HandleEventPeerCertificateReceived(ref PEER_CERTIFICATE_RECEIVED_DATA data)
+    private int HandleEventPeerCertificateReceived(ref PEER_CERTIFICATE_RECEIVED_DATA data)
     {
         //
         // The certificate validation is an expensive operation and we don't want to delay MsQuic
@@ -755,7 +805,12 @@ public sealed partial class QuicConnection : IAsyncDisposable
         // Handshake keys should be available by now, log them now if desired.
         _tlsSecret?.WriteSecret();
 
-        var task = _sslConnectionOptions.StartAsyncCertificateValidation((IntPtr)data.Certificate, (IntPtr)data.Chain);
+        Task<bool>? task;
+        // SAFETY: To be audited
+        unsafe
+        {
+            task = _sslConnectionOptions.StartAsyncCertificateValidation((IntPtr)data.Certificate, (IntPtr)data.Chain);
+        }
         if (task.IsCompletedSuccessfully)
         {
             return task.Result ? QUIC_STATUS_SUCCESS : QUIC_STATUS_BAD_CERTIFICATE;
@@ -784,14 +839,23 @@ public sealed partial class QuicConnection : IAsyncDisposable
 #pragma warning restore CS3016
     private static unsafe int NativeCallback(QUIC_HANDLE* connection, void* context, QUIC_CONNECTION_EVENT* connectionEvent)
     {
-        GCHandle stateHandle = GCHandle.FromIntPtr((IntPtr)context);
+        GCHandle stateHandle;
+        // SAFETY: To be audited
+        unsafe
+        {
+            stateHandle = GCHandle.FromIntPtr((IntPtr)context);
+        }
 
         // Check if the instance hasn't been collected.
         if (!stateHandle.IsAllocated || stateHandle.Target is not QuicConnection instance)
         {
             if (NetEventSource.Log.IsEnabled())
             {
-                NetEventSource.Error(null, $"Received event {connectionEvent->Type} for [conn][{(nint)connection:X11}] while connection is already disposed");
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NetEventSource.Error(null, $"Received event {connectionEvent->Type} for [conn][{(nint)connection:X11}] while connection is already disposed");
+                }
             }
             return QUIC_STATUS_INVALID_STATE;
         }
@@ -801,15 +865,27 @@ public sealed partial class QuicConnection : IAsyncDisposable
             // Process the event.
             if (NetEventSource.Log.IsEnabled())
             {
-                NetEventSource.Info(instance, $"{instance} Received event {connectionEvent->Type} {connectionEvent->ToString()}");
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NetEventSource.Info(instance, $"{instance} Received event {connectionEvent->Type} {connectionEvent->ToString()}");
+                }
             }
-            return instance.HandleConnectionEvent(ref *connectionEvent);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return instance.HandleConnectionEvent(ref *connectionEvent);
+            }
         }
         catch (Exception ex)
         {
             if (NetEventSource.Log.IsEnabled())
             {
-                NetEventSource.Error(instance, $"{instance} Exception while processing event {connectionEvent->Type}: {ex}");
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NetEventSource.Error(instance, $"{instance} Exception while processing event {connectionEvent->Type}: {ex}");
+                }
             }
             return QUIC_STATUS_INTERNAL_ERROR;
         }

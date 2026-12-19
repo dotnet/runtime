@@ -218,6 +218,7 @@ namespace System.Net
                 return;
             }
 
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (long* pCounters = s_counters)

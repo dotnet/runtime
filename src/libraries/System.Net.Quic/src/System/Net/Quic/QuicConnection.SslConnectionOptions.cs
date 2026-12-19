@@ -85,11 +85,16 @@ public partial class QuicConnection
                 if (MsQuicApi.UsesSChannelBackend)
                 {
                     // provided data is a pointer to a CERT_CONTEXT
-                    certificate = new X509Certificate2(certificatePtr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        certificate = new X509Certificate2(certificatePtr);
+                    }
                     // TODO: what about chainPtr?
                 }
                 else
                 {
+                    // SAFETY: To be audited
                     unsafe
                     {
                         // On non-SChannel backends we specify USE_PORTABLE_CERTIFICATES and the contents are buffers

@@ -118,23 +118,31 @@ public sealed partial class QuicListener : IAsyncDisposable
     /// Initializes and starts a new instance of a <see cref="QuicListener" />.
     /// </summary>
     /// <param name="options">Options to start the listener.</param>
-    private unsafe QuicListener(QuicListenerOptions options)
+    private QuicListener(QuicListenerOptions options)
     {
         GCHandle context = GCHandle.Alloc(this, GCHandleType.Weak);
         try
         {
             QUIC_HANDLE* handle;
-            ThrowHelper.ThrowIfMsQuicError(MsQuicApi.Api.ListenerOpen(
-                MsQuicApi.Api.Registration,
-                &NativeCallback,
-                (void*)GCHandle.ToIntPtr(context),
-                &handle),
-                "ListenerOpen failed");
-            _handle = new MsQuicContextSafeHandle(handle, context, SafeHandleType.Listener);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ThrowHelper.ThrowIfMsQuicError(MsQuicApi.Api.ListenerOpen(
+                    MsQuicApi.Api.Registration,
+                    &NativeCallback,
+                    (void*)GCHandle.ToIntPtr(context),
+                    &handle),
+                    "ListenerOpen failed");
+                _handle = new MsQuicContextSafeHandle(handle, context, SafeHandleType.Listener);
+            }
         }
         catch
         {
-            context.Free();
+            // SAFETY: To be audited
+            unsafe
+            {
+                context.Free();
+            }
             throw;
         }
 
@@ -154,16 +162,20 @@ public sealed partial class QuicListener : IAsyncDisposable
             // Using the Unspecified family makes MsQuic handle connections from all IP addresses.
             address.Family = QUIC_ADDRESS_FAMILY_UNSPEC;
         }
-        ThrowHelper.ThrowIfMsQuicError(MsQuicApi.Api.ListenerStart(
-            _handle,
-            alpnBuffers.Buffers,
-            (uint)alpnBuffers.Count,
-            &address),
-            "ListenerStart failed");
+        // SAFETY: To be audited
+        unsafe
+        {
+            ThrowHelper.ThrowIfMsQuicError(MsQuicApi.Api.ListenerStart(
+                _handle,
+                alpnBuffers.Buffers,
+                (uint)alpnBuffers.Count,
+                &address),
+                "ListenerStart failed");
 
-        // Get the actual listening endpoint.
-        address = GetMsQuicParameter<QuicAddr>(_handle, QUIC_PARAM_LISTENER_LOCAL_ADDRESS);
-        LocalEndPoint = MsQuicHelpers.QuicAddrToIPEndPoint(&address, options.ListenEndPoint.AddressFamily);
+            // Get the actual listening endpoint.
+            address = GetMsQuicParameter<QuicAddr>(_handle, QUIC_PARAM_LISTENER_LOCAL_ADDRESS);
+            LocalEndPoint = MsQuicHelpers.QuicAddrToIPEndPoint(&address, options.ListenEndPoint.AddressFamily);
+        }
     }
 
     /// <summary>
@@ -199,7 +211,11 @@ public sealed partial class QuicListener : IAsyncDisposable
         }
         finally
         {
-            keepObject.Free();
+            // SAFETY: To be audited
+            unsafe
+            {
+                keepObject.Free();
+            }
         }
     }
 
@@ -322,28 +338,38 @@ public sealed partial class QuicListener : IAsyncDisposable
         }
     }
 
-    private unsafe int HandleEventNewConnection(ref NEW_CONNECTION_DATA data)
+    private int HandleEventNewConnection(ref NEW_CONNECTION_DATA data)
     {
         // Check if there's capacity to have another connection waiting to be accepted.
         if (Interlocked.Decrement(ref _pendingConnectionsCapacity) < 0)
         {
             if (NetEventSource.Log.IsEnabled())
             {
-                NetEventSource.Info(this, $"{this} Refusing connection from {MsQuicHelpers.QuicAddrToIPEndPoint(data.Info->RemoteAddress)} due to backlog limit");
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NetEventSource.Info(this, $"{this} Refusing connection from {MsQuicHelpers.QuicAddrToIPEndPoint(data.Info->RemoteAddress)} due to backlog limit");
+                }
             }
 
             Interlocked.Increment(ref _pendingConnectionsCapacity);
             return QUIC_STATUS_CONNECTION_REFUSED;
         }
 
-        QuicConnection connection = new QuicConnection(data.Connection, data.Info);
+        QuicConnection connection;
 
-        if (NetEventSource.Log.IsEnabled())
+        SslClientHelloInfo clientHello;
+        // SAFETY: To be audited
+        unsafe
         {
-            NetEventSource.Info(this, $"{this} New inbound connection {connection}.");
-        }
+            connection = new QuicConnection(data.Connection, data.Info);
 
-        SslClientHelloInfo clientHello = new SslClientHelloInfo(data.Info->ServerNameLength > 0 ? Encoding.UTF8.GetString((byte*)data.Info->ServerName, data.Info->ServerNameLength) : "", SslProtocols.Tls13);
+            if (NetEventSource.Log.IsEnabled())
+            {
+                NetEventSource.Info(this, $"{this} New inbound connection {connection}.");
+            }
+            clientHello = new SslClientHelloInfo(data.Info->ServerNameLength > 0 ? Encoding.UTF8.GetString((byte*)data.Info->ServerName, data.Info->ServerNameLength) : "", SslProtocols.Tls13);
+        }
 
         // Kicks off the rest of the handshake in the background, the process itself will enqueue the result in the accept queue.
         StartConnectionHandshake(connection, clientHello);
@@ -370,14 +396,23 @@ public sealed partial class QuicListener : IAsyncDisposable
 #pragma warning restore CS3016
     private static unsafe int NativeCallback(QUIC_HANDLE* listener, void* context, QUIC_LISTENER_EVENT* listenerEvent)
     {
-        GCHandle stateHandle = GCHandle.FromIntPtr((IntPtr)context);
+        GCHandle stateHandle;
+        // SAFETY: To be audited
+        unsafe
+        {
+            stateHandle = GCHandle.FromIntPtr((IntPtr)context);
+        }
 
         // Check if the instance hasn't been collected.
         if (!stateHandle.IsAllocated || stateHandle.Target is not QuicListener instance)
         {
             if (NetEventSource.Log.IsEnabled())
             {
-                NetEventSource.Error(null, $"Received event {listenerEvent->Type} for [list][{(nint)listener:X11}] while listener is already disposed");
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NetEventSource.Error(null, $"Received event {listenerEvent->Type} for [list][{(nint)listener:X11}] while listener is already disposed");
+                }
             }
             return QUIC_STATUS_INVALID_STATE;
         }
@@ -387,15 +422,27 @@ public sealed partial class QuicListener : IAsyncDisposable
             // Process the event.
             if (NetEventSource.Log.IsEnabled())
             {
-                NetEventSource.Info(instance, $"{instance} Received event {listenerEvent->Type} {listenerEvent->ToString()}");
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NetEventSource.Info(instance, $"{instance} Received event {listenerEvent->Type} {listenerEvent->ToString()}");
+                }
             }
-            return instance.HandleListenerEvent(ref *listenerEvent);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return instance.HandleListenerEvent(ref *listenerEvent);
+            }
         }
         catch (Exception ex)
         {
             if (NetEventSource.Log.IsEnabled())
             {
-                NetEventSource.Error(instance, $"{instance} Exception while processing event {listenerEvent->Type}: {ex}");
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NetEventSource.Error(instance, $"{instance} Exception while processing event {listenerEvent->Type}: {ex}");
+                }
             }
             return QUIC_STATUS_INTERNAL_ERROR;
         }

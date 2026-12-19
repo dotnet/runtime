@@ -10,6 +10,6 @@ internal static partial class Interop
     {
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_MapTcpState")]
         [SuppressGCTransition]
-        internal static partial TcpState MapTcpState(int nativeState);
+        internal static unsafe partial TcpState MapTcpState(int nativeState);
     }
 }

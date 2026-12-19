@@ -22,9 +22,13 @@ namespace System.Net.NetworkInformation
         public BsdIpInterfaceStatistics(string name)
         {
             Interop.Sys.NativeIPInterfaceStatistics nativeStats;
-            if (Interop.Sys.GetNativeIPInterfaceStatistics(name, out nativeStats) == -1)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new NetworkInformationException(SR.net_PInvokeError);
+                if (Interop.Sys.GetNativeIPInterfaceStatistics(name, out nativeStats) == -1)
+                {
+                    throw new NetworkInformationException(SR.net_PInvokeError);
+                }
             }
 
             _outputQueueLength = (long)nativeStats.SendQueueLength;

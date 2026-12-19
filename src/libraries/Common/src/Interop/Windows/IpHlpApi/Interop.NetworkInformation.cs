@@ -52,14 +52,18 @@ internal static partial class Interop
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct IpSocketAddress
+        internal struct IpSocketAddress
         {
             internal IntPtr address;
             internal int addressLength;
 
             internal IPAddress MarshalIPAddress()
             {
-                return IPEndPointExtensions.GetIPAddress(new Span<byte>((void*)address, addressLength));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return IPEndPointExtensions.GetIPAddress(new Span<byte>((void*)address, addressLength));
+                }
             }
         }
 
@@ -69,11 +73,11 @@ internal static partial class Interop
         // IP_ADAPTER_WINS_SERVER_ADDRESS
         // IP_ADAPTER_GATEWAY_ADDRESS
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct IpAdapterAddress
+        internal struct IpAdapterAddress
         {
             internal uint length;
             internal AdapterAddressFlags flags;
-            internal IpAdapterAddress* next;
+            internal unsafe IpAdapterAddress* next;
             internal IpSocketAddress address;
 
             internal static InternalIPAddressCollection MarshalIpAddressCollection(IntPtr ptr)
@@ -83,8 +87,12 @@ internal static partial class Interop
                 IpAdapterAddress* pIpAdapterAddress = (IpAdapterAddress*)ptr;
                 while (pIpAdapterAddress != null)
                 {
-                    addressList.InternalAdd(pIpAdapterAddress->address.MarshalIPAddress());
-                    pIpAdapterAddress = pIpAdapterAddress->next;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        addressList.InternalAdd(pIpAdapterAddress->address.MarshalIPAddress());
+                        pIpAdapterAddress = pIpAdapterAddress->next;
+                    }
                 }
 
                 return addressList;
@@ -97,9 +105,13 @@ internal static partial class Interop
                 IpAdapterAddress* pIpAdapterAddress = (IpAdapterAddress*)ptr;
                 while (pIpAdapterAddress != null)
                 {
-                    addressList.InternalAdd(new SystemIPAddressInformation(
-                        pIpAdapterAddress->address.MarshalIPAddress(), pIpAdapterAddress->flags));
-                    pIpAdapterAddress = pIpAdapterAddress->next;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        addressList.InternalAdd(new SystemIPAddressInformation(
+                            pIpAdapterAddress->address.MarshalIPAddress(), pIpAdapterAddress->flags));
+                        pIpAdapterAddress = pIpAdapterAddress->next;
+                    }
                 }
 
                 return addressList;
@@ -107,11 +119,11 @@ internal static partial class Interop
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct IpAdapterUnicastAddress
+        internal struct IpAdapterUnicastAddress
         {
             internal uint length;
             internal AdapterAddressFlags flags;
-            internal IpAdapterUnicastAddress* next;
+            internal unsafe IpAdapterUnicastAddress* next;
             internal IpSocketAddress address;
             internal PrefixOrigin prefixOrigin;
             internal SuffixOrigin suffixOrigin;
@@ -123,16 +135,26 @@ internal static partial class Interop
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct IpAdapterAddresses
+        internal struct IpAdapterAddresses
         {
             internal const int MAX_ADAPTER_ADDRESS_LENGTH = 8;
 
             internal uint length;
             internal uint index;
-            internal IpAdapterAddresses* next;
+            internal unsafe IpAdapterAddresses* next;
 
             private IntPtr _adapterName; // ANSI string
-            internal string AdapterName => Marshal.PtrToStringAnsi(_adapterName)!;
+            internal string AdapterName
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Marshal.PtrToStringAnsi(_adapterName)!;
+                    }
+                }
+            }
 
             internal IntPtr firstUnicastAddress;
             internal IntPtr firstAnycastAddress;
@@ -140,13 +162,43 @@ internal static partial class Interop
             internal IntPtr firstDnsServerAddress;
 
             private IntPtr _dnsSuffix;
-            internal string DnsSuffix => Marshal.PtrToStringUni(_dnsSuffix)!;
+            internal string DnsSuffix
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Marshal.PtrToStringUni(_dnsSuffix)!;
+                    }
+                }
+            }
 
             private IntPtr _description;
-            internal string Description => Marshal.PtrToStringUni(_description)!;
+            internal string Description
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Marshal.PtrToStringUni(_description)!;
+                    }
+                }
+            }
 
             private IntPtr _friendlyName;
-            internal string FriendlyName => Marshal.PtrToStringUni(_friendlyName)!;
+            internal string FriendlyName
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Marshal.PtrToStringUni(_friendlyName)!;
+                    }
+                }
+            }
 
             private AddrBuffer _address;
             private uint _addressLength;
@@ -233,9 +285,9 @@ internal static partial class Interop
         ///   both as dotted decimal strings.
         /// </summary>
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct IpAddrString
+        internal struct IpAddrString
         {
-            internal IpAddrString* Next;      /* struct _IpAddressList* */
+            internal unsafe IpAddrString* Next;      /* struct _IpAddressList* */
             internal InlineArray16<byte> IpAddress;
             internal InlineArray16<byte> IpMask;
             internal uint Context;
@@ -537,7 +589,7 @@ internal static partial class Interop
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.IpHlpApi)]
-        internal static partial uint GetIfEntry2(ref MibIfRow2 pIfRow);
+        internal static unsafe partial uint GetIfEntry2(ref MibIfRow2 pIfRow);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.IpHlpApi)]
@@ -557,7 +609,7 @@ internal static partial class Interop
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.IpHlpApi)]
-        internal static partial uint GetIcmpStatisticsEx(out MibIcmpInfoEx statistics, AddressFamily family);
+        internal static unsafe partial uint GetIcmpStatisticsEx(out MibIcmpInfoEx statistics, AddressFamily family);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.IpHlpApi)]
@@ -575,11 +627,11 @@ internal static partial class Interop
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.IpHlpApi)]
-        internal static partial void FreeMibTable(IntPtr handle);
+        internal static unsafe partial void FreeMibTable(IntPtr handle);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.IpHlpApi)]
-        internal static partial uint CancelMibChangeNotify2(IntPtr notificationHandle);
+        internal static unsafe partial uint CancelMibChangeNotify2(IntPtr notificationHandle);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.IpHlpApi)]

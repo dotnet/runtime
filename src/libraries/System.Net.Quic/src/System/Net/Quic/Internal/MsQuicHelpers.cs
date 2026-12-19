@@ -38,36 +38,53 @@ internal static class MsQuicHelpers
     internal static unsafe IPEndPoint QuicAddrToIPEndPoint(QuicAddr* quicAddress, AddressFamily? addressFamilyOverride = null)
     {
         // MsQuic always uses storage size as if IPv6 was used
-        Span<byte> addressBytes = new Span<byte>(quicAddress, SocketAddressPal.IPv6AddressSize);
-        if (addressFamilyOverride != null)
+        // SAFETY: To be audited
+        unsafe
         {
-            SocketAddressPal.SetAddressFamily(addressBytes, (AddressFamily)addressFamilyOverride!);
+            Span<byte> addressBytes = new Span<byte>(quicAddress, SocketAddressPal.IPv6AddressSize);
+            if (addressFamilyOverride != null)
+            {
+                SocketAddressPal.SetAddressFamily(addressBytes, (AddressFamily)addressFamilyOverride!);
+            }
+            return IPEndPointExtensions.CreateIPEndPoint(addressBytes);
         }
-        return IPEndPointExtensions.CreateIPEndPoint(addressBytes);
     }
 
     internal static QuicAddr ToQuicAddr(this IPEndPoint ipEndPoint)
     {
         QuicAddr result = default;
-        Span<byte> rawAddress = MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref result, 1));
-        ipEndPoint.Serialize(rawAddress);
+        // SAFETY: To be audited
+        unsafe
+        {
+            Span<byte> rawAddress = MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref result, 1));
+            ipEndPoint.Serialize(rawAddress);
+        }
         return result;
     }
 
-    internal static unsafe T GetMsQuicParameter<T>(MsQuicSafeHandle handle, uint parameter)
+    internal static T GetMsQuicParameter<T>(MsQuicSafeHandle handle, uint parameter)
         where T : unmanaged
     {
         T value;
-        GetMsQuicParameter(handle, parameter, (uint)sizeof(T), (byte*)&value);
+        // SAFETY: To be audited
+        unsafe
+        {
+            GetMsQuicParameter(handle, parameter, (uint)sizeof(T), (byte*)&value);
+        }
         return value;
     }
     internal static unsafe void GetMsQuicParameter(MsQuicSafeHandle handle, uint parameter, uint length, byte* value)
     {
-        int status = MsQuicApi.Api.GetParam(
-            handle,
-            parameter,
-            &length,
-            value);
+        int status;
+        // SAFETY: To be audited
+        unsafe
+        {
+            status = MsQuicApi.Api.GetParam(
+                handle,
+                parameter,
+                &length,
+                value);
+        }
 
         if (StatusFailed(status))
         {
@@ -75,18 +92,27 @@ internal static class MsQuicHelpers
         }
     }
 
-    internal static unsafe void SetMsQuicParameter<T>(MsQuicSafeHandle handle, uint parameter, T value)
+    internal static void SetMsQuicParameter<T>(MsQuicSafeHandle handle, uint parameter, T value)
         where T : unmanaged
     {
-        SetMsQuicParameter(handle, parameter, (uint)sizeof(T), (byte*)&value);
+        // SAFETY: To be audited
+        unsafe
+        {
+            SetMsQuicParameter(handle, parameter, (uint)sizeof(T), (byte*)&value);
+        }
     }
     internal static unsafe void SetMsQuicParameter(MsQuicSafeHandle handle, uint parameter, uint length, byte* value)
     {
-        int status = MsQuicApi.Api.SetParam(
-            handle,
-            parameter,
-            length,
-            value);
+        int status;
+        // SAFETY: To be audited
+        unsafe
+        {
+            status = MsQuicApi.Api.SetParam(
+                handle,
+                parameter,
+                length,
+                value);
+        }
 
         if (StatusFailed(status))
         {

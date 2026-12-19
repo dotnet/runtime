@@ -38,7 +38,17 @@ internal sealed class ValueTaskSource : IValueTaskSource
     /// <summary>
     /// Returns <c>true</c> if this task source was completed, i.e. <see cref="TrySetResult"/> or <see cref="TrySetException(Exception)"/> was called.
     /// </summary>
-    public bool IsCompleted => (State)Volatile.Read(ref Unsafe.As<State, byte>(ref _state)) == State.Completed;
+    public bool IsCompleted
+    {
+        get
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (State)Volatile.Read(ref Unsafe.As<State, byte>(ref _state)) == State.Completed;
+            }
+        }
+    }
     /// <summary>
     /// Returns <c>true</c> if this task source was completed successfully, i.e. <see cref="TrySetResult"/> was called and set the result.
     /// </summary>
@@ -134,7 +144,11 @@ internal sealed class ValueTaskSource : IValueTaskSource
                     // Un-root the kept alive object in all cases.
                     if (_keepAlive.IsAllocated)
                     {
-                        _keepAlive.Free();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            _keepAlive.Free();
+                        }
                     }
                 }
             }

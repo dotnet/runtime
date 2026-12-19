@@ -193,27 +193,35 @@ public sealed partial class QuicStream
     /// <param name="connectionHandle"><see cref="QuicConnection"/> safe handle, used to increment/decrement reference count with each associated stream.</param>
     /// <param name="type">The type of the stream to open.</param>
     /// <param name="defaultErrorCode">Error code used when the stream needs to abort read or write side of the stream internally.</param>
-    internal unsafe QuicStream(MsQuicContextSafeHandle connectionHandle, QuicStreamType type, long defaultErrorCode)
+    internal QuicStream(MsQuicContextSafeHandle connectionHandle, QuicStreamType type, long defaultErrorCode)
     {
         GCHandle context = GCHandle.Alloc(this, GCHandleType.Weak);
         try
         {
             QUIC_HANDLE* handle;
-            ThrowHelper.ThrowIfMsQuicError(MsQuicApi.Api.StreamOpen(
-                connectionHandle,
-                type == QuicStreamType.Unidirectional ? QUIC_STREAM_OPEN_FLAGS.UNIDIRECTIONAL : QUIC_STREAM_OPEN_FLAGS.NONE,
-                &NativeCallback,
-                (void*)GCHandle.ToIntPtr(context),
-                &handle),
-                "StreamOpen failed");
-            _handle = new MsQuicContextSafeHandle(handle, context, SafeHandleType.Stream, connectionHandle)
+            // SAFETY: To be audited
+            unsafe
             {
-                Disposable = _sendBuffers
-            };
+                ThrowHelper.ThrowIfMsQuicError(MsQuicApi.Api.StreamOpen(
+                    connectionHandle,
+                    type == QuicStreamType.Unidirectional ? QUIC_STREAM_OPEN_FLAGS.UNIDIRECTIONAL : QUIC_STREAM_OPEN_FLAGS.NONE,
+                    &NativeCallback,
+                    (void*)GCHandle.ToIntPtr(context),
+                    &handle),
+                    "StreamOpen failed");
+                _handle = new MsQuicContextSafeHandle(handle, context, SafeHandleType.Stream, connectionHandle)
+                {
+                    Disposable = _sendBuffers
+                };
+            }
         }
         catch
         {
-            context.Free();
+            // SAFETY: To be audited
+            unsafe
+            {
+                context.Free();
+            }
             throw;
         }
 
@@ -240,19 +248,27 @@ public sealed partial class QuicStream
         GCHandle context = GCHandle.Alloc(this, GCHandleType.Weak);
         try
         {
-            _handle = new MsQuicContextSafeHandle(handle, context, SafeHandleType.Stream, connectionHandle)
+            // SAFETY: To be audited
+            unsafe
             {
-                Disposable = _sendBuffers
-            };
-            delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, QUIC_STREAM_EVENT*, int> nativeCallback = &NativeCallback;
-            MsQuicApi.Api.SetCallbackHandler(
-                _handle,
-                nativeCallback,
-                (void*)GCHandle.ToIntPtr(context));
+                _handle = new MsQuicContextSafeHandle(handle, context, SafeHandleType.Stream, connectionHandle)
+                {
+                    Disposable = _sendBuffers
+                };
+                delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, QUIC_STREAM_EVENT*, int> nativeCallback = &NativeCallback;
+                MsQuicApi.Api.SetCallbackHandler(
+                    _handle,
+                    nativeCallback,
+                    (void*)GCHandle.ToIntPtr(context));
+            }
         }
         catch
         {
-            context.Free();
+            // SAFETY: To be audited
+            unsafe
+            {
+                context.Free();
+            }
             throw;
         }
 
@@ -285,6 +301,7 @@ public sealed partial class QuicStream
         // Always call StreamStart to get consistent behavior (events, stream count, frames send to peer) regardless of cancellation.
         _startedTcs.TryInitialize(out ValueTask valueTask, this, cancellationToken);
         _decrementStreamCapacity = decrementStreamCapacity;
+        // SAFETY: To be audited
         unsafe
         {
             int status = MsQuicApi.Api.StreamStart(
@@ -362,6 +379,7 @@ public sealed partial class QuicStream
 
         if (totalCopied > 0 && Interlocked.CompareExchange(ref _receivedNeedsEnable, 0, 1) == 1)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 ThrowHelper.ThrowIfMsQuicError(MsQuicApi.Api.StreamReceiveSetEnabled(
@@ -445,6 +463,7 @@ public sealed partial class QuicStream
         // We own the lock, abort might happen, but exception will get stored instead.
         if (Interlocked.CompareExchange(ref _sendLocked, 1, 0) == 0)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 _sendBuffers.Initialize(buffer);
@@ -514,6 +533,7 @@ public sealed partial class QuicStream
         {
             NetEventSource.Info(this, $"{this} Aborting {abortDirection} with {errorCode}");
         }
+        // SAFETY: To be audited
         unsafe
         {
             ThrowHelper.ThrowIfMsQuicError(MsQuicApi.Api.StreamShutdown(
@@ -560,6 +580,7 @@ public sealed partial class QuicStream
         {
             NetEventSource.Info(this, $"{this} Completing writes.");
         }
+        // SAFETY: To be audited
         unsafe
         {
             ThrowHelper.ThrowIfMsQuicError(MsQuicApi.Api.StreamShutdown(
@@ -596,12 +617,17 @@ public sealed partial class QuicStream
         _decrementStreamCapacity = null;
         return QUIC_STATUS_SUCCESS;
     }
-    private unsafe int HandleEventReceive(ref RECEIVE_DATA data)
+    private int HandleEventReceive(ref RECEIVE_DATA data)
     {
-        ulong totalCopied = (ulong)_receiveBuffers.CopyFrom(
-            new ReadOnlySpan<QUIC_BUFFER>(data.Buffers, (int)data.BufferCount),
-            (int)data.TotalBufferLength,
-            data.Flags.HasFlag(QUIC_RECEIVE_FLAGS.FIN));
+        ulong totalCopied;
+        // SAFETY: To be audited
+        unsafe
+        {
+            totalCopied = (ulong)_receiveBuffers.CopyFrom(
+                new ReadOnlySpan<QUIC_BUFFER>(data.Buffers, (int)data.BufferCount),
+                (int)data.TotalBufferLength,
+                data.Flags.HasFlag(QUIC_RECEIVE_FLAGS.FIN));
+        }
 
         if (totalCopied < data.TotalBufferLength)
         {
@@ -713,14 +739,23 @@ public sealed partial class QuicStream
 #pragma warning restore CS3016
     private static unsafe int NativeCallback(QUIC_HANDLE* stream, void* context, QUIC_STREAM_EVENT* streamEvent)
     {
-        GCHandle stateHandle = GCHandle.FromIntPtr((IntPtr)context);
+        GCHandle stateHandle;
+        // SAFETY: To be audited
+        unsafe
+        {
+            stateHandle = GCHandle.FromIntPtr((IntPtr)context);
+        }
 
         // Check if the instance hasn't been collected.
         if (!stateHandle.IsAllocated || stateHandle.Target is not QuicStream instance)
         {
             if (NetEventSource.Log.IsEnabled())
             {
-                NetEventSource.Error(null, $"Received event {streamEvent->Type} for [strm][{(nint)stream:X11}] while stream is already disposed");
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NetEventSource.Error(null, $"Received event {streamEvent->Type} for [strm][{(nint)stream:X11}] while stream is already disposed");
+                }
             }
             return QUIC_STATUS_INVALID_STATE;
         }
@@ -730,15 +765,27 @@ public sealed partial class QuicStream
             // Process the event.
             if (NetEventSource.Log.IsEnabled())
             {
-                NetEventSource.Info(instance, $"{instance} Received event {streamEvent->Type} {streamEvent->ToString()}");
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NetEventSource.Info(instance, $"{instance} Received event {streamEvent->Type} {streamEvent->ToString()}");
+                }
             }
-            return instance.HandleStreamEvent(ref *streamEvent);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return instance.HandleStreamEvent(ref *streamEvent);
+            }
         }
         catch (Exception ex)
         {
             if (NetEventSource.Log.IsEnabled())
             {
-                NetEventSource.Error(instance, $"{instance} Exception while processing event {streamEvent->Type}: {ex}");
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NetEventSource.Error(instance, $"{instance} Exception while processing event {streamEvent->Type}: {ex}");
+                }
             }
             return QUIC_STATUS_INTERNAL_ERROR;
         }

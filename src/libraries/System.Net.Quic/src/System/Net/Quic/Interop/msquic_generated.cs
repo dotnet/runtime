@@ -214,7 +214,7 @@ namespace Microsoft.Quic
         RIO = 0x0002,
     }
 
-    internal unsafe partial struct QUIC_EXECUTION_CONFIG
+    internal partial struct QUIC_EXECUTION_CONFIG
     {
         internal QUIC_EXECUTION_CONFIG_FLAGS Flags;
 
@@ -228,21 +228,21 @@ namespace Microsoft.Quic
         internal fixed ushort ProcessorList[1];
     }
 
-    internal unsafe partial struct QUIC_REGISTRATION_CONFIG
+    internal partial struct QUIC_REGISTRATION_CONFIG
     {
         [NativeTypeName("const char *")]
-        internal sbyte* AppName;
+        internal unsafe sbyte* AppName;
 
         internal QUIC_EXECUTION_PROFILE ExecutionProfile;
     }
 
-    internal unsafe partial struct QUIC_CERTIFICATE_HASH
+    internal partial struct QUIC_CERTIFICATE_HASH
     {
         [NativeTypeName("uint8_t [20]")]
         internal fixed byte ShaHash[20];
     }
 
-    internal unsafe partial struct QUIC_CERTIFICATE_HASH_STORE
+    internal partial struct QUIC_CERTIFICATE_HASH_STORE
     {
         internal QUIC_CERTIFICATE_HASH_STORE_FLAGS Flags;
 
@@ -253,40 +253,40 @@ namespace Microsoft.Quic
         internal fixed sbyte StoreName[128];
     }
 
-    internal unsafe partial struct QUIC_CERTIFICATE_FILE
+    internal partial struct QUIC_CERTIFICATE_FILE
     {
         [NativeTypeName("const char *")]
-        internal sbyte* PrivateKeyFile;
+        internal unsafe sbyte* PrivateKeyFile;
 
         [NativeTypeName("const char *")]
-        internal sbyte* CertificateFile;
+        internal unsafe sbyte* CertificateFile;
     }
 
-    internal unsafe partial struct QUIC_CERTIFICATE_FILE_PROTECTED
+    internal partial struct QUIC_CERTIFICATE_FILE_PROTECTED
     {
         [NativeTypeName("const char *")]
-        internal sbyte* PrivateKeyFile;
+        internal unsafe sbyte* PrivateKeyFile;
 
         [NativeTypeName("const char *")]
-        internal sbyte* CertificateFile;
+        internal unsafe sbyte* CertificateFile;
 
         [NativeTypeName("const char *")]
-        internal sbyte* PrivateKeyPassword;
+        internal unsafe sbyte* PrivateKeyPassword;
     }
 
-    internal unsafe partial struct QUIC_CERTIFICATE_PKCS12
+    internal partial struct QUIC_CERTIFICATE_PKCS12
     {
         [NativeTypeName("const uint8_t *")]
-        internal byte* Asn1Blob;
+        internal unsafe byte* Asn1Blob;
 
         [NativeTypeName("uint32_t")]
         internal uint Asn1BlobLength;
 
         [NativeTypeName("const char *")]
-        internal sbyte* PrivateKeyPassword;
+        internal unsafe sbyte* PrivateKeyPassword;
     }
 
-    internal unsafe partial struct QUIC_CREDENTIAL_CONFIG
+    internal partial struct QUIC_CREDENTIAL_CONFIG
     {
         internal QUIC_CREDENTIAL_TYPE Type;
 
@@ -296,91 +296,115 @@ namespace Microsoft.Quic
         internal _Anonymous_e__Union Anonymous;
 
         [NativeTypeName("const char *")]
-        internal sbyte* Principal;
+        internal unsafe sbyte* Principal;
 
-        internal void* Reserved;
+        internal unsafe void* Reserved;
 
         [NativeTypeName("QUIC_CREDENTIAL_LOAD_COMPLETE_HANDLER")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, int, void> AsyncHandler;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, int, void> AsyncHandler;
 
         internal QUIC_ALLOWED_CIPHER_SUITE_FLAGS AllowedCipherSuites;
 
         [NativeTypeName("const char *")]
-        internal sbyte* CaCertificateFile;
+        internal unsafe sbyte* CaCertificateFile;
 
-        internal ref QUIC_CERTIFICATE_HASH* CertificateHash
+        internal unsafe ref QUIC_CERTIFICATE_HASH* CertificateHash
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref this, 1)).Anonymous.CertificateHash;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref this, 1)).Anonymous.CertificateHash;
+                }
             }
         }
 
-        internal ref QUIC_CERTIFICATE_HASH_STORE* CertificateHashStore
+        internal unsafe ref QUIC_CERTIFICATE_HASH_STORE* CertificateHashStore
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref this, 1)).Anonymous.CertificateHashStore;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref this, 1)).Anonymous.CertificateHashStore;
+                }
             }
         }
 
-        internal ref void* CertificateContext
+        internal unsafe ref void* CertificateContext
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref this, 1)).Anonymous.CertificateContext;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref this, 1)).Anonymous.CertificateContext;
+                }
             }
         }
 
-        internal ref QUIC_CERTIFICATE_FILE* CertificateFile
+        internal unsafe ref QUIC_CERTIFICATE_FILE* CertificateFile
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref this, 1)).Anonymous.CertificateFile;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref this, 1)).Anonymous.CertificateFile;
+                }
             }
         }
 
-        internal ref QUIC_CERTIFICATE_FILE_PROTECTED* CertificateFileProtected
+        internal unsafe ref QUIC_CERTIFICATE_FILE_PROTECTED* CertificateFileProtected
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref this, 1)).Anonymous.CertificateFileProtected;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref this, 1)).Anonymous.CertificateFileProtected;
+                }
             }
         }
 
-        internal ref QUIC_CERTIFICATE_PKCS12* CertificatePkcs12
+        internal unsafe ref QUIC_CERTIFICATE_PKCS12* CertificatePkcs12
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref this, 1)).Anonymous.CertificatePkcs12;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref this, 1)).Anonymous.CertificatePkcs12;
+                }
             }
         }
 
         [StructLayout(LayoutKind.Explicit)]
-        internal unsafe partial struct _Anonymous_e__Union
+        internal partial struct _Anonymous_e__Union
         {
             [FieldOffset(0)]
-            internal QUIC_CERTIFICATE_HASH* CertificateHash;
+            internal unsafe QUIC_CERTIFICATE_HASH* CertificateHash;
 
             [FieldOffset(0)]
-            internal QUIC_CERTIFICATE_HASH_STORE* CertificateHashStore;
+            internal unsafe QUIC_CERTIFICATE_HASH_STORE* CertificateHashStore;
 
             [FieldOffset(0)]
             [NativeTypeName("QUIC_CERTIFICATE *")]
-            internal void* CertificateContext;
+            internal unsafe void* CertificateContext;
 
             [FieldOffset(0)]
-            internal QUIC_CERTIFICATE_FILE* CertificateFile;
+            internal unsafe QUIC_CERTIFICATE_FILE* CertificateFile;
 
             [FieldOffset(0)]
-            internal QUIC_CERTIFICATE_FILE_PROTECTED* CertificateFileProtected;
+            internal unsafe QUIC_CERTIFICATE_FILE_PROTECTED* CertificateFileProtected;
 
             [FieldOffset(0)]
-            internal QUIC_CERTIFICATE_PKCS12* CertificatePkcs12;
+            internal unsafe QUIC_CERTIFICATE_PKCS12* CertificatePkcs12;
         }
     }
 
-    internal unsafe partial struct QUIC_TICKET_KEY_CONFIG
+    internal partial struct QUIC_TICKET_KEY_CONFIG
     {
         [NativeTypeName("uint8_t [16]")]
         internal fixed byte Id[16];
@@ -392,25 +416,25 @@ namespace Microsoft.Quic
         internal byte MaterialLength;
     }
 
-    internal unsafe partial struct QUIC_BUFFER
+    internal partial struct QUIC_BUFFER
     {
         [NativeTypeName("uint32_t")]
         internal uint Length;
 
         [NativeTypeName("uint8_t *")]
-        internal byte* Buffer;
+        internal unsafe byte* Buffer;
     }
 
-    internal unsafe partial struct QUIC_NEW_CONNECTION_INFO
+    internal partial struct QUIC_NEW_CONNECTION_INFO
     {
         [NativeTypeName("uint32_t")]
         internal uint QuicVersion;
 
         [NativeTypeName("const QUIC_ADDR *")]
-        internal QuicAddr* LocalAddress;
+        internal unsafe QuicAddr* LocalAddress;
 
         [NativeTypeName("const QUIC_ADDR *")]
-        internal QuicAddr* RemoteAddress;
+        internal unsafe QuicAddr* RemoteAddress;
 
         [NativeTypeName("uint32_t")]
         internal uint CryptoBufferLength;
@@ -425,16 +449,16 @@ namespace Microsoft.Quic
         internal byte NegotiatedAlpnLength;
 
         [NativeTypeName("const uint8_t *")]
-        internal byte* CryptoBuffer;
+        internal unsafe byte* CryptoBuffer;
 
         [NativeTypeName("const uint8_t *")]
-        internal byte* ClientAlpnList;
+        internal unsafe byte* ClientAlpnList;
 
         [NativeTypeName("const uint8_t *")]
-        internal byte* NegotiatedAlpn;
+        internal unsafe byte* NegotiatedAlpn;
 
         [NativeTypeName("const char *")]
-        internal sbyte* ServerName;
+        internal unsafe sbyte* ServerName;
     }
 
     internal enum QUIC_TLS_PROTOCOL_VERSION
@@ -933,16 +957,16 @@ namespace Microsoft.Quic
         MAX,
     }
 
-    internal unsafe partial struct QUIC_VERSION_SETTINGS
+    internal partial struct QUIC_VERSION_SETTINGS
     {
         [NativeTypeName("const uint32_t *")]
-        internal uint* AcceptableVersions;
+        internal unsafe uint* AcceptableVersions;
 
         [NativeTypeName("const uint32_t *")]
-        internal uint* OfferedVersions;
+        internal unsafe uint* OfferedVersions;
 
         [NativeTypeName("const uint32_t *")]
-        internal uint* FullyDeployedVersions;
+        internal unsafe uint* FullyDeployedVersions;
 
         [NativeTypeName("uint32_t")]
         internal uint AcceptableVersionsLength;
@@ -972,7 +996,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.IsSetFlags, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.IsSetFlags, 1));
+                }
             }
         }
 
@@ -980,7 +1008,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.IsSet, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.IsSet, 1));
+                }
             }
         }
 
@@ -989,11 +1021,11 @@ namespace Microsoft.Quic
         {
             [FieldOffset(0)]
             [NativeTypeName("uint64_t")]
-            internal ulong IsSetFlags;
+            internal unsafe ulong IsSetFlags;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _IsSet_e__Struct IsSet;
+            internal unsafe _IsSet_e__Struct IsSet;
 
             internal partial struct _IsSet_e__Struct
             {
@@ -1260,7 +1292,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous1.IsSetFlags, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous1.IsSetFlags, 1));
+                }
             }
         }
 
@@ -1268,7 +1304,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous1.IsSet, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous1.IsSet, 1));
+                }
             }
         }
 
@@ -1276,7 +1316,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous2.Flags, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous2.Flags, 1));
+                }
             }
         }
 
@@ -1284,12 +1328,20 @@ namespace Microsoft.Quic
         {
             get
             {
-                return Anonymous2.Anonymous.HyStartEnabled;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Anonymous2.Anonymous.HyStartEnabled;
+                }
             }
 
             set
             {
-                Anonymous2.Anonymous.HyStartEnabled = value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Anonymous2.Anonymous.HyStartEnabled = value;
+                }
             }
         }
 
@@ -1297,12 +1349,20 @@ namespace Microsoft.Quic
         {
             get
             {
-                return Anonymous2.Anonymous.EncryptionOffloadAllowed;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Anonymous2.Anonymous.EncryptionOffloadAllowed;
+                }
             }
 
             set
             {
-                Anonymous2.Anonymous.EncryptionOffloadAllowed = value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Anonymous2.Anonymous.EncryptionOffloadAllowed = value;
+                }
             }
         }
 
@@ -1310,12 +1370,20 @@ namespace Microsoft.Quic
         {
             get
             {
-                return Anonymous2.Anonymous.ReliableResetEnabled;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Anonymous2.Anonymous.ReliableResetEnabled;
+                }
             }
 
             set
             {
-                Anonymous2.Anonymous.ReliableResetEnabled = value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Anonymous2.Anonymous.ReliableResetEnabled = value;
+                }
             }
         }
 
@@ -1323,12 +1391,20 @@ namespace Microsoft.Quic
         {
             get
             {
-                return Anonymous2.Anonymous.OneWayDelayEnabled;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Anonymous2.Anonymous.OneWayDelayEnabled;
+                }
             }
 
             set
             {
-                Anonymous2.Anonymous.OneWayDelayEnabled = value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Anonymous2.Anonymous.OneWayDelayEnabled = value;
+                }
             }
         }
 
@@ -1336,12 +1412,20 @@ namespace Microsoft.Quic
         {
             get
             {
-                return Anonymous2.Anonymous.ReservedFlags;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Anonymous2.Anonymous.ReservedFlags;
+                }
             }
 
             set
             {
-                Anonymous2.Anonymous.ReservedFlags = value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Anonymous2.Anonymous.ReservedFlags = value;
+                }
             }
         }
 
@@ -1350,11 +1434,11 @@ namespace Microsoft.Quic
         {
             [FieldOffset(0)]
             [NativeTypeName("uint64_t")]
-            internal ulong IsSetFlags;
+            internal unsafe ulong IsSetFlags;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _IsSet_e__Struct IsSet;
+            internal unsafe _IsSet_e__Struct IsSet;
 
             internal partial struct _IsSet_e__Struct
             {
@@ -1955,11 +2039,11 @@ namespace Microsoft.Quic
         {
             [FieldOffset(0)]
             [NativeTypeName("uint64_t")]
-            internal ulong Flags;
+            internal unsafe ulong Flags;
 
             [FieldOffset(0)]
             [NativeTypeName("QUIC_SETTINGS::(anonymous struct)")]
-            internal _Anonymous_e__Struct Anonymous;
+            internal unsafe _Anonymous_e__Struct Anonymous;
 
             internal partial struct _Anonymous_e__Struct
             {
@@ -2038,7 +2122,7 @@ namespace Microsoft.Quic
         }
     }
 
-    internal unsafe partial struct QUIC_TLS_SECRETS
+    internal partial struct QUIC_TLS_SECRETS
     {
         [NativeTypeName("uint8_t")]
         internal byte SecretLength;
@@ -2181,7 +2265,7 @@ namespace Microsoft.Quic
         internal ulong StreamBlockedByAppUs;
     }
 
-    internal unsafe partial struct QUIC_SCHANNEL_CREDENTIAL_ATTRIBUTE_W
+    internal partial struct QUIC_SCHANNEL_CREDENTIAL_ATTRIBUTE_W
     {
         [NativeTypeName("unsigned long")]
         internal uint Attribute;
@@ -2189,18 +2273,18 @@ namespace Microsoft.Quic
         [NativeTypeName("unsigned long")]
         internal uint BufferLength;
 
-        internal void* Buffer;
+        internal unsafe void* Buffer;
     }
 
-    internal unsafe partial struct QUIC_SCHANNEL_CONTEXT_ATTRIBUTE_W
+    internal partial struct QUIC_SCHANNEL_CONTEXT_ATTRIBUTE_W
     {
         [NativeTypeName("unsigned long")]
         internal uint Attribute;
 
-        internal void* Buffer;
+        internal unsafe void* Buffer;
     }
 
-    internal unsafe partial struct QUIC_SCHANNEL_CONTEXT_ATTRIBUTE_EX_W
+    internal partial struct QUIC_SCHANNEL_CONTEXT_ATTRIBUTE_EX_W
     {
         [NativeTypeName("unsigned long")]
         internal uint Attribute;
@@ -2208,7 +2292,7 @@ namespace Microsoft.Quic
         [NativeTypeName("unsigned long")]
         internal uint BufferLength;
 
-        internal void* Buffer;
+        internal unsafe void* Buffer;
     }
 
     internal enum QUIC_LISTENER_EVENT_TYPE
@@ -2228,7 +2312,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.NEW_CONNECTION, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.NEW_CONNECTION, 1));
+                }
             }
         }
 
@@ -2236,7 +2324,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.STOP_COMPLETE, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.STOP_COMPLETE, 1));
+                }
             }
         }
 
@@ -2245,19 +2337,19 @@ namespace Microsoft.Quic
         {
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _NEW_CONNECTION_e__Struct NEW_CONNECTION;
+            internal unsafe _NEW_CONNECTION_e__Struct NEW_CONNECTION;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _STOP_COMPLETE_e__Struct STOP_COMPLETE;
+            internal unsafe _STOP_COMPLETE_e__Struct STOP_COMPLETE;
 
-            internal unsafe partial struct _NEW_CONNECTION_e__Struct
+            internal partial struct _NEW_CONNECTION_e__Struct
             {
                 [NativeTypeName("const QUIC_NEW_CONNECTION_INFO *")]
-                internal QUIC_NEW_CONNECTION_INFO* Info;
+                internal unsafe QUIC_NEW_CONNECTION_INFO* Info;
 
                 [NativeTypeName("HQUIC")]
-                internal QUIC_HANDLE* Connection;
+                internal unsafe QUIC_HANDLE* Connection;
             }
 
             internal partial struct _STOP_COMPLETE_e__Struct
@@ -2328,7 +2420,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.CONNECTED, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.CONNECTED, 1));
+                }
             }
         }
 
@@ -2336,7 +2432,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.SHUTDOWN_INITIATED_BY_TRANSPORT, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.SHUTDOWN_INITIATED_BY_TRANSPORT, 1));
+                }
             }
         }
 
@@ -2344,7 +2444,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.SHUTDOWN_INITIATED_BY_PEER, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.SHUTDOWN_INITIATED_BY_PEER, 1));
+                }
             }
         }
 
@@ -2352,7 +2456,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.SHUTDOWN_COMPLETE, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.SHUTDOWN_COMPLETE, 1));
+                }
             }
         }
 
@@ -2360,7 +2468,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.LOCAL_ADDRESS_CHANGED, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.LOCAL_ADDRESS_CHANGED, 1));
+                }
             }
         }
 
@@ -2368,7 +2480,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.PEER_ADDRESS_CHANGED, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.PEER_ADDRESS_CHANGED, 1));
+                }
             }
         }
 
@@ -2376,7 +2492,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.PEER_STREAM_STARTED, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.PEER_STREAM_STARTED, 1));
+                }
             }
         }
 
@@ -2384,7 +2504,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.STREAMS_AVAILABLE, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.STREAMS_AVAILABLE, 1));
+                }
             }
         }
 
@@ -2392,7 +2516,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.PEER_NEEDS_STREAMS, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.PEER_NEEDS_STREAMS, 1));
+                }
             }
         }
 
@@ -2400,7 +2528,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.IDEAL_PROCESSOR_CHANGED, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.IDEAL_PROCESSOR_CHANGED, 1));
+                }
             }
         }
 
@@ -2408,7 +2540,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.DATAGRAM_STATE_CHANGED, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.DATAGRAM_STATE_CHANGED, 1));
+                }
             }
         }
 
@@ -2416,7 +2552,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.DATAGRAM_RECEIVED, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.DATAGRAM_RECEIVED, 1));
+                }
             }
         }
 
@@ -2424,7 +2564,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.DATAGRAM_SEND_STATE_CHANGED, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.DATAGRAM_SEND_STATE_CHANGED, 1));
+                }
             }
         }
 
@@ -2432,7 +2576,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.RESUMED, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.RESUMED, 1));
+                }
             }
         }
 
@@ -2440,7 +2588,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.RESUMPTION_TICKET_RECEIVED, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.RESUMPTION_TICKET_RECEIVED, 1));
+                }
             }
         }
 
@@ -2448,7 +2600,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.PEER_CERTIFICATE_RECEIVED, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.PEER_CERTIFICATE_RECEIVED, 1));
+                }
             }
         }
 
@@ -2456,7 +2612,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.RELIABLE_RESET_NEGOTIATED, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.RELIABLE_RESET_NEGOTIATED, 1));
+                }
             }
         }
 
@@ -2464,7 +2624,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.ONE_WAY_DELAY_NEGOTIATED, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.ONE_WAY_DELAY_NEGOTIATED, 1));
+                }
             }
         }
 
@@ -2473,77 +2637,77 @@ namespace Microsoft.Quic
         {
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _CONNECTED_e__Struct CONNECTED;
+            internal unsafe _CONNECTED_e__Struct CONNECTED;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _SHUTDOWN_INITIATED_BY_TRANSPORT_e__Struct SHUTDOWN_INITIATED_BY_TRANSPORT;
+            internal unsafe _SHUTDOWN_INITIATED_BY_TRANSPORT_e__Struct SHUTDOWN_INITIATED_BY_TRANSPORT;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _SHUTDOWN_INITIATED_BY_PEER_e__Struct SHUTDOWN_INITIATED_BY_PEER;
+            internal unsafe _SHUTDOWN_INITIATED_BY_PEER_e__Struct SHUTDOWN_INITIATED_BY_PEER;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _SHUTDOWN_COMPLETE_e__Struct SHUTDOWN_COMPLETE;
+            internal unsafe _SHUTDOWN_COMPLETE_e__Struct SHUTDOWN_COMPLETE;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _LOCAL_ADDRESS_CHANGED_e__Struct LOCAL_ADDRESS_CHANGED;
+            internal unsafe _LOCAL_ADDRESS_CHANGED_e__Struct LOCAL_ADDRESS_CHANGED;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _PEER_ADDRESS_CHANGED_e__Struct PEER_ADDRESS_CHANGED;
+            internal unsafe _PEER_ADDRESS_CHANGED_e__Struct PEER_ADDRESS_CHANGED;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _PEER_STREAM_STARTED_e__Struct PEER_STREAM_STARTED;
+            internal unsafe _PEER_STREAM_STARTED_e__Struct PEER_STREAM_STARTED;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _STREAMS_AVAILABLE_e__Struct STREAMS_AVAILABLE;
+            internal unsafe _STREAMS_AVAILABLE_e__Struct STREAMS_AVAILABLE;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _PEER_NEEDS_STREAMS_e__Struct PEER_NEEDS_STREAMS;
+            internal unsafe _PEER_NEEDS_STREAMS_e__Struct PEER_NEEDS_STREAMS;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _IDEAL_PROCESSOR_CHANGED_e__Struct IDEAL_PROCESSOR_CHANGED;
+            internal unsafe _IDEAL_PROCESSOR_CHANGED_e__Struct IDEAL_PROCESSOR_CHANGED;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _DATAGRAM_STATE_CHANGED_e__Struct DATAGRAM_STATE_CHANGED;
+            internal unsafe _DATAGRAM_STATE_CHANGED_e__Struct DATAGRAM_STATE_CHANGED;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _DATAGRAM_RECEIVED_e__Struct DATAGRAM_RECEIVED;
+            internal unsafe _DATAGRAM_RECEIVED_e__Struct DATAGRAM_RECEIVED;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _DATAGRAM_SEND_STATE_CHANGED_e__Struct DATAGRAM_SEND_STATE_CHANGED;
+            internal unsafe _DATAGRAM_SEND_STATE_CHANGED_e__Struct DATAGRAM_SEND_STATE_CHANGED;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _RESUMED_e__Struct RESUMED;
+            internal unsafe _RESUMED_e__Struct RESUMED;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _RESUMPTION_TICKET_RECEIVED_e__Struct RESUMPTION_TICKET_RECEIVED;
+            internal unsafe _RESUMPTION_TICKET_RECEIVED_e__Struct RESUMPTION_TICKET_RECEIVED;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _PEER_CERTIFICATE_RECEIVED_e__Struct PEER_CERTIFICATE_RECEIVED;
+            internal unsafe _PEER_CERTIFICATE_RECEIVED_e__Struct PEER_CERTIFICATE_RECEIVED;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _RELIABLE_RESET_NEGOTIATED_e__Struct RELIABLE_RESET_NEGOTIATED;
+            internal unsafe _RELIABLE_RESET_NEGOTIATED_e__Struct RELIABLE_RESET_NEGOTIATED;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _ONE_WAY_DELAY_NEGOTIATED_e__Struct ONE_WAY_DELAY_NEGOTIATED;
+            internal unsafe _ONE_WAY_DELAY_NEGOTIATED_e__Struct ONE_WAY_DELAY_NEGOTIATED;
 
-            internal unsafe partial struct _CONNECTED_e__Struct
+            internal partial struct _CONNECTED_e__Struct
             {
                 [NativeTypeName("BOOLEAN")]
                 internal byte SessionResumed;
@@ -2552,7 +2716,7 @@ namespace Microsoft.Quic
                 internal byte NegotiatedAlpnLength;
 
                 [NativeTypeName("const uint8_t *")]
-                internal byte* NegotiatedAlpn;
+                internal unsafe byte* NegotiatedAlpn;
             }
 
             internal partial struct _SHUTDOWN_INITIATED_BY_TRANSPORT_e__Struct
@@ -2617,22 +2781,22 @@ namespace Microsoft.Quic
                 }
             }
 
-            internal unsafe partial struct _LOCAL_ADDRESS_CHANGED_e__Struct
+            internal partial struct _LOCAL_ADDRESS_CHANGED_e__Struct
             {
                 [NativeTypeName("const QUIC_ADDR *")]
-                internal QuicAddr* Address;
+                internal unsafe QuicAddr* Address;
             }
 
-            internal unsafe partial struct _PEER_ADDRESS_CHANGED_e__Struct
+            internal partial struct _PEER_ADDRESS_CHANGED_e__Struct
             {
                 [NativeTypeName("const QUIC_ADDR *")]
-                internal QuicAddr* Address;
+                internal unsafe QuicAddr* Address;
             }
 
-            internal unsafe partial struct _PEER_STREAM_STARTED_e__Struct
+            internal partial struct _PEER_STREAM_STARTED_e__Struct
             {
                 [NativeTypeName("HQUIC")]
-                internal QUIC_HANDLE* Stream;
+                internal unsafe QUIC_HANDLE* Stream;
 
                 internal QUIC_STREAM_OPEN_FLAGS Flags;
             }
@@ -2670,43 +2834,43 @@ namespace Microsoft.Quic
                 internal ushort MaxSendLength;
             }
 
-            internal unsafe partial struct _DATAGRAM_RECEIVED_e__Struct
+            internal partial struct _DATAGRAM_RECEIVED_e__Struct
             {
                 [NativeTypeName("const QUIC_BUFFER *")]
-                internal QUIC_BUFFER* Buffer;
+                internal unsafe QUIC_BUFFER* Buffer;
 
                 internal QUIC_RECEIVE_FLAGS Flags;
             }
 
-            internal unsafe partial struct _DATAGRAM_SEND_STATE_CHANGED_e__Struct
+            internal partial struct _DATAGRAM_SEND_STATE_CHANGED_e__Struct
             {
-                internal void* ClientContext;
+                internal unsafe void* ClientContext;
 
                 internal QUIC_DATAGRAM_SEND_STATE State;
             }
 
-            internal unsafe partial struct _RESUMED_e__Struct
+            internal partial struct _RESUMED_e__Struct
             {
                 [NativeTypeName("uint16_t")]
                 internal ushort ResumptionStateLength;
 
                 [NativeTypeName("const uint8_t *")]
-                internal byte* ResumptionState;
+                internal unsafe byte* ResumptionState;
             }
 
-            internal unsafe partial struct _RESUMPTION_TICKET_RECEIVED_e__Struct
+            internal partial struct _RESUMPTION_TICKET_RECEIVED_e__Struct
             {
                 [NativeTypeName("uint32_t")]
                 internal uint ResumptionTicketLength;
 
                 [NativeTypeName("const uint8_t *")]
-                internal byte* ResumptionTicket;
+                internal unsafe byte* ResumptionTicket;
             }
 
-            internal unsafe partial struct _PEER_CERTIFICATE_RECEIVED_e__Struct
+            internal partial struct _PEER_CERTIFICATE_RECEIVED_e__Struct
             {
                 [NativeTypeName("QUIC_CERTIFICATE *")]
-                internal void* Certificate;
+                internal unsafe void* Certificate;
 
                 [NativeTypeName("uint32_t")]
                 internal uint DeferredErrorFlags;
@@ -2715,7 +2879,7 @@ namespace Microsoft.Quic
                 internal int DeferredStatus;
 
                 [NativeTypeName("QUIC_CERTIFICATE_CHAIN *")]
-                internal void* Chain;
+                internal unsafe void* Chain;
             }
 
             internal partial struct _RELIABLE_RESET_NEGOTIATED_e__Struct
@@ -2760,7 +2924,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.START_COMPLETE, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.START_COMPLETE, 1));
+                }
             }
         }
 
@@ -2768,7 +2936,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.RECEIVE, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.RECEIVE, 1));
+                }
             }
         }
 
@@ -2776,7 +2948,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.SEND_COMPLETE, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.SEND_COMPLETE, 1));
+                }
             }
         }
 
@@ -2784,7 +2960,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.PEER_SEND_ABORTED, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.PEER_SEND_ABORTED, 1));
+                }
             }
         }
 
@@ -2792,7 +2972,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.PEER_RECEIVE_ABORTED, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.PEER_RECEIVE_ABORTED, 1));
+                }
             }
         }
 
@@ -2800,7 +2984,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.SEND_SHUTDOWN_COMPLETE, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.SEND_SHUTDOWN_COMPLETE, 1));
+                }
             }
         }
 
@@ -2808,7 +2996,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.SHUTDOWN_COMPLETE, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.SHUTDOWN_COMPLETE, 1));
+                }
             }
         }
 
@@ -2816,7 +3008,11 @@ namespace Microsoft.Quic
         {
             get
             {
-                return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.IDEAL_SEND_BUFFER_SIZE, 1));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(MemoryMarshal.CreateSpan(ref Anonymous.IDEAL_SEND_BUFFER_SIZE, 1));
+                }
             }
         }
 
@@ -2825,35 +3021,35 @@ namespace Microsoft.Quic
         {
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _START_COMPLETE_e__Struct START_COMPLETE;
+            internal unsafe _START_COMPLETE_e__Struct START_COMPLETE;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _RECEIVE_e__Struct RECEIVE;
+            internal unsafe _RECEIVE_e__Struct RECEIVE;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _SEND_COMPLETE_e__Struct SEND_COMPLETE;
+            internal unsafe _SEND_COMPLETE_e__Struct SEND_COMPLETE;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _PEER_SEND_ABORTED_e__Struct PEER_SEND_ABORTED;
+            internal unsafe _PEER_SEND_ABORTED_e__Struct PEER_SEND_ABORTED;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _PEER_RECEIVE_ABORTED_e__Struct PEER_RECEIVE_ABORTED;
+            internal unsafe _PEER_RECEIVE_ABORTED_e__Struct PEER_RECEIVE_ABORTED;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _SEND_SHUTDOWN_COMPLETE_e__Struct SEND_SHUTDOWN_COMPLETE;
+            internal unsafe _SEND_SHUTDOWN_COMPLETE_e__Struct SEND_SHUTDOWN_COMPLETE;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _SHUTDOWN_COMPLETE_e__Struct SHUTDOWN_COMPLETE;
+            internal unsafe _SHUTDOWN_COMPLETE_e__Struct SHUTDOWN_COMPLETE;
 
             [FieldOffset(0)]
             [NativeTypeName("struct (anonymous struct)")]
-            internal _IDEAL_SEND_BUFFER_SIZE_e__Struct IDEAL_SEND_BUFFER_SIZE;
+            internal unsafe _IDEAL_SEND_BUFFER_SIZE_e__Struct IDEAL_SEND_BUFFER_SIZE;
 
             internal partial struct _START_COMPLETE_e__Struct
             {
@@ -2894,7 +3090,7 @@ namespace Microsoft.Quic
                 }
             }
 
-            internal unsafe partial struct _RECEIVE_e__Struct
+            internal partial struct _RECEIVE_e__Struct
             {
                 [NativeTypeName("uint64_t")]
                 internal ulong AbsoluteOffset;
@@ -2903,7 +3099,7 @@ namespace Microsoft.Quic
                 internal ulong TotalBufferLength;
 
                 [NativeTypeName("const QUIC_BUFFER *")]
-                internal QUIC_BUFFER* Buffers;
+                internal unsafe QUIC_BUFFER* Buffers;
 
                 [NativeTypeName("uint32_t")]
                 internal uint BufferCount;
@@ -2911,12 +3107,12 @@ namespace Microsoft.Quic
                 internal QUIC_RECEIVE_FLAGS Flags;
             }
 
-            internal unsafe partial struct _SEND_COMPLETE_e__Struct
+            internal partial struct _SEND_COMPLETE_e__Struct
             {
                 [NativeTypeName("BOOLEAN")]
                 internal byte Canceled;
 
-                internal void* ClientContext;
+                internal unsafe void* ClientContext;
             }
 
             internal partial struct _PEER_SEND_ABORTED_e__Struct
@@ -3015,110 +3211,110 @@ namespace Microsoft.Quic
         }
     }
 
-    internal unsafe partial struct QUIC_API_TABLE
+    internal partial struct QUIC_API_TABLE
     {
         [NativeTypeName("QUIC_SET_CONTEXT_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, void> SetContext;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, void> SetContext;
 
         [NativeTypeName("QUIC_GET_CONTEXT_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*> GetContext;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*> GetContext;
 
         [NativeTypeName("QUIC_SET_CALLBACK_HANDLER_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, void*, void> SetCallbackHandler;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, void*, void> SetCallbackHandler;
 
         [NativeTypeName("QUIC_SET_PARAM_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, uint, uint, void*, int> SetParam;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, uint, uint, void*, int> SetParam;
 
         [NativeTypeName("QUIC_GET_PARAM_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, uint, uint*, void*, int> GetParam;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, uint, uint*, void*, int> GetParam;
 
         [NativeTypeName("QUIC_REGISTRATION_OPEN_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_REGISTRATION_CONFIG*, QUIC_HANDLE**, int> RegistrationOpen;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_REGISTRATION_CONFIG*, QUIC_HANDLE**, int> RegistrationOpen;
 
         [NativeTypeName("QUIC_REGISTRATION_CLOSE_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void> RegistrationClose;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void> RegistrationClose;
 
         [NativeTypeName("QUIC_REGISTRATION_SHUTDOWN_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_CONNECTION_SHUTDOWN_FLAGS, ulong, void> RegistrationShutdown;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_CONNECTION_SHUTDOWN_FLAGS, ulong, void> RegistrationShutdown;
 
         [NativeTypeName("QUIC_CONFIGURATION_OPEN_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_BUFFER*, uint, QUIC_SETTINGS*, uint, void*, QUIC_HANDLE**, int> ConfigurationOpen;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_BUFFER*, uint, QUIC_SETTINGS*, uint, void*, QUIC_HANDLE**, int> ConfigurationOpen;
 
         [NativeTypeName("QUIC_CONFIGURATION_CLOSE_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void> ConfigurationClose;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void> ConfigurationClose;
 
         [NativeTypeName("QUIC_CONFIGURATION_LOAD_CREDENTIAL_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_CREDENTIAL_CONFIG*, int> ConfigurationLoadCredential;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_CREDENTIAL_CONFIG*, int> ConfigurationLoadCredential;
 
         [NativeTypeName("QUIC_LISTENER_OPEN_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, QUIC_LISTENER_EVENT*, int>, void*, QUIC_HANDLE**, int> ListenerOpen;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, QUIC_LISTENER_EVENT*, int>, void*, QUIC_HANDLE**, int> ListenerOpen;
 
         [NativeTypeName("QUIC_LISTENER_CLOSE_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void> ListenerClose;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void> ListenerClose;
 
         [NativeTypeName("QUIC_LISTENER_START_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_BUFFER*, uint, QuicAddr*, int> ListenerStart;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_BUFFER*, uint, QuicAddr*, int> ListenerStart;
 
         [NativeTypeName("QUIC_LISTENER_STOP_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void> ListenerStop;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void> ListenerStop;
 
         [NativeTypeName("QUIC_CONNECTION_OPEN_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, QUIC_CONNECTION_EVENT*, int>, void*, QUIC_HANDLE**, int> ConnectionOpen;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, QUIC_CONNECTION_EVENT*, int>, void*, QUIC_HANDLE**, int> ConnectionOpen;
 
         [NativeTypeName("QUIC_CONNECTION_CLOSE_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void> ConnectionClose;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void> ConnectionClose;
 
         [NativeTypeName("QUIC_CONNECTION_SHUTDOWN_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_CONNECTION_SHUTDOWN_FLAGS, ulong, void> ConnectionShutdown;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_CONNECTION_SHUTDOWN_FLAGS, ulong, void> ConnectionShutdown;
 
         [NativeTypeName("QUIC_CONNECTION_START_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_HANDLE*, ushort, sbyte*, ushort, int> ConnectionStart;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_HANDLE*, ushort, sbyte*, ushort, int> ConnectionStart;
 
         [NativeTypeName("QUIC_CONNECTION_SET_CONFIGURATION_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_HANDLE*, int> ConnectionSetConfiguration;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_HANDLE*, int> ConnectionSetConfiguration;
 
         [NativeTypeName("QUIC_CONNECTION_SEND_RESUMPTION_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_SEND_RESUMPTION_FLAGS, ushort, byte*, int> ConnectionSendResumptionTicket;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_SEND_RESUMPTION_FLAGS, ushort, byte*, int> ConnectionSendResumptionTicket;
 
         [NativeTypeName("QUIC_STREAM_OPEN_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_STREAM_OPEN_FLAGS, delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, QUIC_STREAM_EVENT*, int>, void*, QUIC_HANDLE**, int> StreamOpen;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_STREAM_OPEN_FLAGS, delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void*, QUIC_STREAM_EVENT*, int>, void*, QUIC_HANDLE**, int> StreamOpen;
 
         [NativeTypeName("QUIC_STREAM_CLOSE_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void> StreamClose;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void> StreamClose;
 
         [NativeTypeName("QUIC_STREAM_START_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_STREAM_START_FLAGS, int> StreamStart;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_STREAM_START_FLAGS, int> StreamStart;
 
         [NativeTypeName("QUIC_STREAM_SHUTDOWN_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_STREAM_SHUTDOWN_FLAGS, ulong, int> StreamShutdown;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_STREAM_SHUTDOWN_FLAGS, ulong, int> StreamShutdown;
 
         [NativeTypeName("QUIC_STREAM_SEND_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_BUFFER*, uint, QUIC_SEND_FLAGS, void*, int> StreamSend;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_BUFFER*, uint, QUIC_SEND_FLAGS, void*, int> StreamSend;
 
         [NativeTypeName("QUIC_STREAM_RECEIVE_COMPLETE_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, ulong, void> StreamReceiveComplete;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, ulong, void> StreamReceiveComplete;
 
         [NativeTypeName("QUIC_STREAM_RECEIVE_SET_ENABLED_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, byte, int> StreamReceiveSetEnabled;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, byte, int> StreamReceiveSetEnabled;
 
         [NativeTypeName("QUIC_DATAGRAM_SEND_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_BUFFER*, uint, QUIC_SEND_FLAGS, void*, int> DatagramSend;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, QUIC_BUFFER*, uint, QUIC_SEND_FLAGS, void*, int> DatagramSend;
 
         [NativeTypeName("QUIC_CONNECTION_COMP_RESUMPTION_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, byte, int> ConnectionResumptionTicketValidationComplete;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, byte, int> ConnectionResumptionTicketValidationComplete;
 
         [NativeTypeName("QUIC_CONNECTION_COMP_CERT_FN")]
-        internal delegate* unmanaged[Cdecl]<QUIC_HANDLE*, byte, QUIC_TLS_ALERT_CODES, int> ConnectionCertificateValidationComplete;
+        internal unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, byte, QUIC_TLS_ALERT_CODES, int> ConnectionCertificateValidationComplete;
     }
 
-    internal static unsafe partial class MsQuic
+    internal static partial class MsQuic
     {
         [DllImport("msquic", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: NativeTypeName("HRESULT")]
-        internal static extern int MsQuicOpenVersion([NativeTypeName("uint32_t")] uint Version, [NativeTypeName("const void **")] void** QuicApi);
+        internal static unsafe extern int MsQuicOpenVersion([NativeTypeName("uint32_t")] uint Version, [NativeTypeName("const void **")] void** QuicApi);
 
         [DllImport("msquic", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        internal static extern void MsQuicClose([NativeTypeName("const void *")] void* QuicApi);
+        internal static unsafe extern void MsQuicClose([NativeTypeName("const void *")] void* QuicApi);
 
         [NativeTypeName("#define QUIC_MAX_ALPN_LENGTH 255")]
         internal const uint QUIC_MAX_ALPN_LENGTH = 255;

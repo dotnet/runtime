@@ -14,7 +14,7 @@ internal sealed class MsQuicTlsSecret : IDisposable
 {
     private unsafe QUIC_TLS_SECRETS* _tlsSecrets;
 
-    public static unsafe MsQuicTlsSecret? Create(MsQuicContextSafeHandle handle)
+    public static MsQuicTlsSecret? Create(MsQuicContextSafeHandle handle)
     {
         if (!SslKeyLogger.IsEnabled)
         {
@@ -25,8 +25,13 @@ internal sealed class MsQuicTlsSecret : IDisposable
         try
         {
             tlsSecrets = (QUIC_TLS_SECRETS*)NativeMemory.AllocZeroed((nuint)sizeof(QUIC_TLS_SECRETS));
-            MsQuicHelpers.SetMsQuicParameter(handle, QUIC_PARAM_CONN_TLS_SECRETS, (uint)sizeof(QUIC_TLS_SECRETS), (byte*)tlsSecrets);
-            MsQuicTlsSecret instance = new MsQuicTlsSecret(tlsSecrets);
+            MsQuicTlsSecret instance;
+            // SAFETY: To be audited
+            unsafe
+            {
+                MsQuicHelpers.SetMsQuicParameter(handle, QUIC_PARAM_CONN_TLS_SECRETS, (uint)sizeof(QUIC_TLS_SECRETS), (byte*)tlsSecrets);
+                instance = new MsQuicTlsSecret(tlsSecrets);
+            }
             handle.Disposable = instance;
             return instance;
         }
@@ -46,91 +51,108 @@ internal sealed class MsQuicTlsSecret : IDisposable
 
     private unsafe MsQuicTlsSecret(QUIC_TLS_SECRETS* tlsSecrets)
     {
-        _tlsSecrets = tlsSecrets;
-    }
-
-    public unsafe void WriteSecret()
-    {
-        ReadOnlySpan<byte> clientRandom = _tlsSecrets->IsSet.ClientRandom != 0
-            ? new ReadOnlySpan<byte>(_tlsSecrets->ClientRandom, 32)
-            : ReadOnlySpan<byte>.Empty;
-
-        Span<byte> clientHandshakeTrafficSecret = _tlsSecrets->IsSet.ClientHandshakeTrafficSecret != 0
-            ? new Span<byte>(_tlsSecrets->ClientHandshakeTrafficSecret, _tlsSecrets->SecretLength)
-            : Span<byte>.Empty;
-
-        Span<byte> serverHandshakeTrafficSecret = _tlsSecrets->IsSet.ServerHandshakeTrafficSecret != 0
-            ? new Span<byte>(_tlsSecrets->ServerHandshakeTrafficSecret, _tlsSecrets->SecretLength)
-            : Span<byte>.Empty;
-
-        Span<byte> clientTrafficSecret0 = _tlsSecrets->IsSet.ClientTrafficSecret0 != 0
-            ? new Span<byte>(_tlsSecrets->ClientTrafficSecret0, _tlsSecrets->SecretLength)
-            : Span<byte>.Empty;
-
-        Span<byte> serverTrafficSecret0 = _tlsSecrets->IsSet.ServerTrafficSecret0 != 0
-            ? new Span<byte>(_tlsSecrets->ServerTrafficSecret0, _tlsSecrets->SecretLength)
-            : Span<byte>.Empty;
-
-        Span<byte> clientEarlyTrafficSecret = _tlsSecrets->IsSet.ClientEarlyTrafficSecret != 0
-            ? new Span<byte>(_tlsSecrets->ClientEarlyTrafficSecret, _tlsSecrets->SecretLength)
-            : Span<byte>.Empty;
-
-        SslKeyLogger.WriteSecrets(
-            clientRandom,
-            clientHandshakeTrafficSecret,
-            serverHandshakeTrafficSecret,
-            clientTrafficSecret0,
-            serverTrafficSecret0,
-            clientEarlyTrafficSecret);
-
-        // clear secrets already logged, so they are not logged again on next call,
-        // keep ClientRandom as it is used for all secrets (and is not a secret itself)
-        if (!clientHandshakeTrafficSecret.IsEmpty)
+        // SAFETY: To be audited
+        unsafe
         {
-            clientHandshakeTrafficSecret.Clear();
-            _tlsSecrets->IsSet.ClientHandshakeTrafficSecret = 0;
-        }
-
-        if (!serverHandshakeTrafficSecret.IsEmpty)
-        {
-            serverHandshakeTrafficSecret.Clear();
-            _tlsSecrets->IsSet.ServerHandshakeTrafficSecret = 0;
-        }
-
-        if (!clientTrafficSecret0.IsEmpty)
-        {
-            clientTrafficSecret0.Clear();
-            _tlsSecrets->IsSet.ClientTrafficSecret0 = 0;
-        }
-
-        if (!serverTrafficSecret0.IsEmpty)
-        {
-            serverTrafficSecret0.Clear();
-            _tlsSecrets->IsSet.ServerTrafficSecret0 = 0;
-        }
-
-        if (!clientEarlyTrafficSecret.IsEmpty)
-        {
-            clientEarlyTrafficSecret.Clear();
-            _tlsSecrets->IsSet.ClientEarlyTrafficSecret = 0;
+            _tlsSecrets = tlsSecrets;
         }
     }
 
-    public unsafe void Dispose()
+    public void WriteSecret()
     {
-        if (_tlsSecrets is null)
+        // SAFETY: To be audited
+        unsafe
         {
-            return;
+            ReadOnlySpan<byte> clientRandom = _tlsSecrets->IsSet.ClientRandom != 0
+                ? new ReadOnlySpan<byte>(_tlsSecrets->ClientRandom, 32)
+                : ReadOnlySpan<byte>.Empty;
+
+            Span<byte> clientHandshakeTrafficSecret = _tlsSecrets->IsSet.ClientHandshakeTrafficSecret != 0
+                ? new Span<byte>(_tlsSecrets->ClientHandshakeTrafficSecret, _tlsSecrets->SecretLength)
+                : Span<byte>.Empty;
+
+            Span<byte> serverHandshakeTrafficSecret = _tlsSecrets->IsSet.ServerHandshakeTrafficSecret != 0
+                ? new Span<byte>(_tlsSecrets->ServerHandshakeTrafficSecret, _tlsSecrets->SecretLength)
+                : Span<byte>.Empty;
+
+            Span<byte> clientTrafficSecret0 = _tlsSecrets->IsSet.ClientTrafficSecret0 != 0
+                ? new Span<byte>(_tlsSecrets->ClientTrafficSecret0, _tlsSecrets->SecretLength)
+                : Span<byte>.Empty;
+
+            Span<byte> serverTrafficSecret0 = _tlsSecrets->IsSet.ServerTrafficSecret0 != 0
+                ? new Span<byte>(_tlsSecrets->ServerTrafficSecret0, _tlsSecrets->SecretLength)
+                : Span<byte>.Empty;
+
+            Span<byte> clientEarlyTrafficSecret = _tlsSecrets->IsSet.ClientEarlyTrafficSecret != 0
+                ? new Span<byte>(_tlsSecrets->ClientEarlyTrafficSecret, _tlsSecrets->SecretLength)
+                : Span<byte>.Empty;
+
+            SslKeyLogger.WriteSecrets(
+                clientRandom,
+                clientHandshakeTrafficSecret,
+                serverHandshakeTrafficSecret,
+                clientTrafficSecret0,
+                serverTrafficSecret0,
+                clientEarlyTrafficSecret);
+
+            // clear secrets already logged, so they are not logged again on next call,
+            // keep ClientRandom as it is used for all secrets (and is not a secret itself)
+            if (!clientHandshakeTrafficSecret.IsEmpty)
+            {
+                clientHandshakeTrafficSecret.Clear();
+                _tlsSecrets->IsSet.ClientHandshakeTrafficSecret = 0;
+            }
+
+            if (!serverHandshakeTrafficSecret.IsEmpty)
+            {
+                serverHandshakeTrafficSecret.Clear();
+                _tlsSecrets->IsSet.ServerHandshakeTrafficSecret = 0;
+            }
+
+            if (!clientTrafficSecret0.IsEmpty)
+            {
+                clientTrafficSecret0.Clear();
+                _tlsSecrets->IsSet.ClientTrafficSecret0 = 0;
+            }
+
+            if (!serverTrafficSecret0.IsEmpty)
+            {
+                serverTrafficSecret0.Clear();
+                _tlsSecrets->IsSet.ServerTrafficSecret0 = 0;
+            }
+
+            if (!clientEarlyTrafficSecret.IsEmpty)
+            {
+                clientEarlyTrafficSecret.Clear();
+                _tlsSecrets->IsSet.ClientEarlyTrafficSecret = 0;
+            }
         }
-        lock (this)
+    }
+
+    public void Dispose()
+    {
+        // SAFETY: To be audited
+        unsafe
         {
             if (_tlsSecrets is null)
             {
                 return;
             }
+        }
+        lock (this)
+        {
 
-            QUIC_TLS_SECRETS* tlsSecrets = _tlsSecrets;
-            _tlsSecrets = null;
+            QUIC_TLS_SECRETS* tlsSecrets;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (_tlsSecrets is null)
+                {
+                    return;
+                }
+                tlsSecrets = _tlsSecrets;
+                _tlsSecrets = null;
+            }
             NativeMemory.Free(tlsSecrets);
         }
     }

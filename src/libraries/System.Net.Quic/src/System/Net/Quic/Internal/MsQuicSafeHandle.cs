@@ -8,7 +8,7 @@ using Microsoft.Quic;
 
 namespace System.Net.Quic;
 
-internal unsafe class MsQuicSafeHandle : SafeHandle
+internal class MsQuicSafeHandle : SafeHandle
 {
     // The index must correspond to SafeHandleType enum value and the value must correspond to MsQuic logging abbreviation string.
     // This is used for our logging that uses the same format of object identification as MsQuic to easily correlate log events.
@@ -21,18 +21,22 @@ internal unsafe class MsQuicSafeHandle : SafeHandle
         "strm"
     };
 
-    private readonly delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void> _releaseAction;
+    private readonly unsafe delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void> _releaseAction;
     private string? _traceId;
     private readonly SafeHandleType _type;
 
     public override bool IsInvalid => handle == IntPtr.Zero;
 
-    public QUIC_HANDLE* QuicHandle => (QUIC_HANDLE*)DangerousGetHandle();
+    public unsafe QUIC_HANDLE* QuicHandle => (QUIC_HANDLE*)DangerousGetHandle();
 
-    public MsQuicSafeHandle(QUIC_HANDLE* handle, delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void> releaseAction, SafeHandleType safeHandleType)
+    public unsafe MsQuicSafeHandle(QUIC_HANDLE* handle, delegate* unmanaged[Cdecl]<QUIC_HANDLE*, void> releaseAction, SafeHandleType safeHandleType)
         : base((IntPtr)handle, ownsHandle: true)
     {
-        _releaseAction = releaseAction;
+        // SAFETY: To be audited
+        unsafe
+        {
+            _releaseAction = releaseAction;
+        }
         _type = safeHandleType;
 
         if (NetEventSource.Log.IsEnabled())
@@ -41,7 +45,7 @@ internal unsafe class MsQuicSafeHandle : SafeHandle
         }
     }
 
-    public MsQuicSafeHandle(QUIC_HANDLE* handle, SafeHandleType safeHandleType)
+    public unsafe MsQuicSafeHandle(QUIC_HANDLE* handle, SafeHandleType safeHandleType)
         : this(
             handle,
             safeHandleType switch
@@ -58,9 +62,13 @@ internal unsafe class MsQuicSafeHandle : SafeHandle
 
     protected override bool ReleaseHandle()
     {
-        QUIC_HANDLE* quicHandle = QuicHandle;
-        SetHandle(IntPtr.Zero);
-        _releaseAction(quicHandle);
+        // SAFETY: To be audited
+        unsafe
+        {
+            QUIC_HANDLE* quicHandle = QuicHandle;
+            SetHandle(IntPtr.Zero);
+            _releaseAction(quicHandle);
+        }
 
         if (NetEventSource.Log.IsEnabled())
         {
@@ -130,7 +138,11 @@ internal sealed class MsQuicContextSafeHandle : MsQuicSafeHandle
         base.ReleaseHandle();
         if (_context.IsAllocated)
         {
-            _context.Free();
+            // SAFETY: To be audited
+            unsafe
+            {
+                _context.Free();
+            }
         }
         if (_parent is not null)
         {

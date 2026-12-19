@@ -13,26 +13,45 @@ namespace System.Net.Quic;
 /// It also allows reuse with repeated Reset/Initialize calls, e.g. new, Initialize, (use), Reset, Initialize, (use), Reset, Initialize, (use), Dispose.
 /// Dispose must always be called to release the unmanaged memory allocated by this class.
 /// </summary>
-internal sealed unsafe class MsQuicBuffers : IDisposable
+internal sealed class MsQuicBuffers : IDisposable
 {
     // Native memory block which holds the pinned memory pointers from _handles and can be passed to MsQuic as QUIC_BUFFER*.
-    private QUIC_BUFFER* _buffers;
+    private unsafe QUIC_BUFFER* _buffers;
     // Number of QUIC_BUFFER instance currently allocated in _buffers, so that we can reuse the memory instead of reallocating.
     private int _count;
 
     public MsQuicBuffers()
     {
-        _buffers = null;
+        // SAFETY: To be audited
+        unsafe
+        {
+            _buffers = null;
+        }
         _count = 0;
     }
 
-    public QUIC_BUFFER* Buffers => _buffers;
+    public unsafe QUIC_BUFFER* Buffers
+    {
+        get
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return _buffers;
+            }
+        }
+    }
     public int Count => _count;
 
     private void FreeNativeMemory()
     {
-        QUIC_BUFFER* buffers = _buffers;
-        _buffers = null;
+        QUIC_BUFFER* buffers;
+        // SAFETY: To be audited
+        unsafe
+        {
+            buffers = _buffers;
+            _buffers = null;
+        }
         _count = 0;
         NativeMemory.Free(buffers);
     }
@@ -42,7 +61,11 @@ internal sealed unsafe class MsQuicBuffers : IDisposable
         if (count > _count)
         {
             FreeNativeMemory();
-            _buffers = (QUIC_BUFFER*)NativeMemory.AllocZeroed((nuint)count, (nuint)sizeof(QUIC_BUFFER));
+            // SAFETY: To be audited
+            unsafe
+            {
+                _buffers = (QUIC_BUFFER*)NativeMemory.AllocZeroed((nuint)count, (nuint)sizeof(QUIC_BUFFER));
+            }
             _count = count;
         }
     }
@@ -50,12 +73,16 @@ internal sealed unsafe class MsQuicBuffers : IDisposable
     private void SetBuffer(int index, ReadOnlyMemory<byte> buffer)
     {
         Debug.Assert(index < _count);
-        Debug.Assert(_buffers[index].Buffer is null);
-        Debug.Assert(_buffers[index].Length == 0);
+        // SAFETY: To be audited
+        unsafe
+        {
+            Debug.Assert(_buffers[index].Buffer is null);
+            Debug.Assert(_buffers[index].Length == 0);
 
-        _buffers[index].Buffer = (byte*)NativeMemory.Alloc((nuint)buffer.Length, (nuint)sizeof(byte));
-        _buffers[index].Length = (uint)buffer.Length;
-        buffer.Span.CopyTo(_buffers[index].Span);
+            _buffers[index].Buffer = (byte*)NativeMemory.Alloc((nuint)buffer.Length, (nuint)sizeof(byte));
+            _buffers[index].Length = (uint)buffer.Length;
+            buffer.Span.CopyTo(_buffers[index].Span);
+        }
     }
 
     /// <summary>
@@ -92,13 +119,18 @@ internal sealed unsafe class MsQuicBuffers : IDisposable
     {
         for (int i = 0; i < _count; ++i)
         {
-            if (_buffers[i].Buffer is null)
+            byte* buffer;
+            // SAFETY: To be audited
+            unsafe
             {
-                break;
+                if (_buffers[i].Buffer is null)
+                {
+                    break;
+                }
+                buffer = _buffers[i].Buffer;
+                _buffers[i].Buffer = null;
+                _buffers[i].Length = 0;
             }
-            byte* buffer = _buffers[i].Buffer;
-            _buffers[i].Buffer = null;
-            _buffers[i].Length = 0;
             NativeMemory.Free(buffer);
         }
     }

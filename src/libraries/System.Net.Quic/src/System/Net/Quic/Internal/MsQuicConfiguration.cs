@@ -210,22 +210,27 @@ internal static partial class MsQuicConfiguration
         return CreateInternal(settings, flags, certificate, intermediates, alpnProtocols, allowedCipherSuites);
     }
 
-    private static unsafe MsQuicConfigurationSafeHandle CreateInternal(QUIC_SETTINGS settings, QUIC_CREDENTIAL_FLAGS flags, X509Certificate? certificate, ReadOnlyCollection<X509Certificate2>? intermediates, List<SslApplicationProtocol> alpnProtocols, QUIC_ALLOWED_CIPHER_SUITE_FLAGS allowedCipherSuites)
+    private static MsQuicConfigurationSafeHandle CreateInternal(QUIC_SETTINGS settings, QUIC_CREDENTIAL_FLAGS flags, X509Certificate? certificate, ReadOnlyCollection<X509Certificate2>? intermediates, List<SslApplicationProtocol> alpnProtocols, QUIC_ALLOWED_CIPHER_SUITE_FLAGS allowedCipherSuites)
     {
         QUIC_HANDLE* handle;
 
         using MsQuicBuffers msquicBuffers = new MsQuicBuffers();
         msquicBuffers.Initialize(alpnProtocols, alpnProtocol => alpnProtocol.Protocol);
-        ThrowHelper.ThrowIfMsQuicError(MsQuicApi.Api.ConfigurationOpen(
-            MsQuicApi.Api.Registration,
-            msquicBuffers.Buffers,
-            (uint)msquicBuffers.Count,
-            &settings,
-            (uint)sizeof(QUIC_SETTINGS),
-            (void*)IntPtr.Zero,
-            &handle),
-            "ConfigurationOpen failed");
-        MsQuicConfigurationSafeHandle configurationHandle = new MsQuicConfigurationSafeHandle(handle);
+        MsQuicConfigurationSafeHandle configurationHandle;
+        // SAFETY: To be audited
+        unsafe
+        {
+            ThrowHelper.ThrowIfMsQuicError(MsQuicApi.Api.ConfigurationOpen(
+                MsQuicApi.Api.Registration,
+                msquicBuffers.Buffers,
+                (uint)msquicBuffers.Count,
+                &settings,
+                (uint)sizeof(QUIC_SETTINGS),
+                (void*)IntPtr.Zero,
+                &handle),
+                "ConfigurationOpen failed");
+            configurationHandle = new MsQuicConfigurationSafeHandle(handle);
+        }
 
         SslStreamCertificateContext? context = null;
 
@@ -240,7 +245,11 @@ internal static partial class MsQuicConfiguration
             {
                 // Build the local chain after the configuration cache check. Avoid OCSP fetches
                 // because we have no way to pass the staple to the MsQuic API anyway.
-                context = CreateCertificateContext(null, cert, additionalCertificates: null, offline: false, trust: null, noOcspFetch: true);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context = CreateCertificateContext(null, cert, additionalCertificates: null, offline: false, trust: null, noOcspFetch: true);
+                }
                 intermediates = context.IntermediateCertificates;
             }
 
@@ -254,13 +263,21 @@ internal static partial class MsQuicConfiguration
             if (certificate is null)
             {
                 config.Type = QUIC_CREDENTIAL_TYPE.NONE;
-                status = MsQuicApi.Api.ConfigurationLoadCredential(configurationHandle, &config);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = MsQuicApi.Api.ConfigurationLoadCredential(configurationHandle, &config);
+                }
             }
             else if (MsQuicApi.UsesSChannelBackend)
             {
                 config.Type = QUIC_CREDENTIAL_TYPE.CERTIFICATE_CONTEXT;
-                config.CertificateContext = (void*)certificateCopy!.Handle;
-                status = MsQuicApi.Api.ConfigurationLoadCredential(configurationHandle, &config);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    config.CertificateContext = (void*)certificateCopy!.Handle;
+                    status = MsQuicApi.Api.ConfigurationLoadCredential(configurationHandle, &config);
+                }
             }
             else
             {
@@ -285,14 +302,18 @@ internal static partial class MsQuicConfiguration
 
                 fixed (byte* ptr = certificateData)
                 {
-                    QUIC_CERTIFICATE_PKCS12 pkcs12Certificate = new QUIC_CERTIFICATE_PKCS12
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        Asn1Blob = ptr,
-                        Asn1BlobLength = (uint)certificateData.Length,
-                        PrivateKeyPassword = (sbyte*)IntPtr.Zero
-                    };
-                    config.CertificatePkcs12 = &pkcs12Certificate;
-                    status = MsQuicApi.Api.ConfigurationLoadCredential(configurationHandle, &config);
+                        QUIC_CERTIFICATE_PKCS12 pkcs12Certificate = new QUIC_CERTIFICATE_PKCS12
+                        {
+                            Asn1Blob = ptr,
+                            Asn1BlobLength = (uint)certificateData.Length,
+                            PrivateKeyPassword = (sbyte*)IntPtr.Zero
+                        };
+                        config.CertificatePkcs12 = &pkcs12Certificate;
+                        status = MsQuicApi.Api.ConfigurationLoadCredential(configurationHandle, &config);
+                    }
                 }
             }
 
@@ -309,10 +330,14 @@ internal static partial class MsQuicConfiguration
             if ((status == MsQuic.QUIC_STATUS_CERT_NO_CERT || (Interop.SECURITY_STATUS)status == Interop.SECURITY_STATUS.UnknownCredentials) &&
                 certificateCopy is not null && certificateCopy.HasPrivateKey)
             {
-                using Microsoft.Win32.SafeHandles.SafeCertContextHandle safeCertContextHandle = Interop.Crypt32.CertDuplicateCertificateContext(certificateCopy.Handle);
-                if (safeCertContextHandle.HasEphemeralPrivateKey)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new AuthenticationException(SR.net_auth_ephemeral);
+                    using Microsoft.Win32.SafeHandles.SafeCertContextHandle safeCertContextHandle = Interop.Crypt32.CertDuplicateCertificateContext(certificateCopy.Handle);
+                    if (safeCertContextHandle.HasEphemeralPrivateKey)
+                    {
+                        throw new AuthenticationException(SR.net_auth_ephemeral);
+                    }
                 }
             }
 #endif
@@ -328,7 +353,11 @@ internal static partial class MsQuicConfiguration
         {
             if (context is not null)
             {
-                ReleaseResources(context);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ReleaseResources(context);
+                }
             }
         }
 
@@ -336,10 +365,10 @@ internal static partial class MsQuicConfiguration
     }
 
     [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = nameof(SslStreamCertificateContext.Create))]
-    private static extern SslStreamCertificateContext CreateCertificateContext(SslStreamCertificateContext? context, X509Certificate2 target, X509Certificate2Collection? additionalCertificates, bool offline, SslCertificateTrust? trust, bool noOcspFetch);
+    private static extern unsafe SslStreamCertificateContext CreateCertificateContext(SslStreamCertificateContext? context, X509Certificate2 target, X509Certificate2Collection? additionalCertificates, bool offline, SslCertificateTrust? trust, bool noOcspFetch);
 
     [UnsafeAccessor(UnsafeAccessorKind.Method)]
-    private static extern void ReleaseResources(SslStreamCertificateContext context);
+    private static extern unsafe void ReleaseResources(SslStreamCertificateContext context);
 
     private static QUIC_ALLOWED_CIPHER_SUITE_FLAGS CipherSuitePolicyToFlags(CipherSuitesPolicy cipherSuitesPolicy)
     {
