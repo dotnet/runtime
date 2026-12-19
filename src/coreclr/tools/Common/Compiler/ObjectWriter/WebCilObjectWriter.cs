@@ -1162,7 +1162,7 @@ namespace ILCompiler.ObjectWriter
                 new WasmImport("webcil", WasmWellKnownGlobalSymbolNode.ImageBaseName, import: new WasmGlobalImportType(PointerType, WasmMutabilityType.Const), index: ImageBaseGlobalIndex),
                 new WasmImport("webcil", WasmWellKnownGlobalSymbolNode.TableBaseName, import: new WasmGlobalImportType(PointerType, WasmMutabilityType.Const), index: TableBaseGlobalIndex),
                 new WasmImport("webcil", WasmWellKnownGlobalSymbolNode.AsyncContinuationName, import: new WasmGlobalImportType(PointerType, WasmMutabilityType.Mut), index: AsyncContinuationGlobalIndex),
-                new WasmImport("webcil", IndirectFunctionTableName, import: new WasmTableImportType(Is64Bit), index: 0),
+                new WasmImport("webcil", IndirectFunctionTableName, import: new WasmTableImportType(Is64Bit ? WasmLimitType.HasMin64 : WasmLimitType.HasMin), index: 0),
                 new WasmImport("webcil", RtlRestoreContextTagName.ToString(), import: new WasmTagImportType(rtlRestoreContextTagTypeIndex), index: RtlRestoreContextTagIndex),
             ];
         }

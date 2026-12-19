@@ -11,17 +11,20 @@ internal static partial class Interop
 {
     internal static partial class Crypto
     {
+        // SAFETY: No-op.
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_ErrClearError")]
-        internal static partial ulong ErrClearError();
+        internal static safe partial void ErrClearError();
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_ErrGetErrorAlloc")]
         private static partial ulong ErrGetErrorAlloc([MarshalAs(UnmanagedType.Bool)] out bool isAllocFailure);
 
+        // SAFETY: Returns a constant.
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_ErrPeekError")]
-        internal static partial ulong ErrPeekError();
+        internal static safe partial ulong ErrPeekError();
 
+        // SAFETY: Returns a constant.
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_ErrPeekLastError")]
-        internal static partial ulong ErrPeekLastError();
+        internal static safe partial ulong ErrPeekLastError();
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_ErrReasonErrorString")]
         internal static partial IntPtr ErrReasonErrorString(ulong error);

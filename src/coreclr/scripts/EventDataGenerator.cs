@@ -24,10 +24,11 @@ var exclusionsOption = new Option<FileInfo>("--exclusion-list") { Description = 
 var inclusionsOption = new Option<FileInfo?>("--inclusion-list") { Description = "Optional list restricting the generated events." };
 var outputOption = new Option<DirectoryInfo>("--output") { Description = "Directory to generate into.", Required = true };
 var dryRunOption = new Option<bool>("--dry-run") { Description = "Print the paths of the files that would be generated." };
+var stubEventPipeOption = new Option<bool>("--stub-eventpipe") { Description = "Generate only no-op CoreCLR EventPipe sources." };
 
 var rootCommand = new RootCommand("Generates native eventing sources from ClrEtwAll.man.")
 {
-    flavorOption, providerOption, manifestOption, exclusionsOption, inclusionsOption, outputOption, dryRunOption
+    flavorOption, providerOption, manifestOption, exclusionsOption, inclusionsOption, outputOption, dryRunOption, stubEventPipeOption
 };
 
 rootCommand.Validators.Add(result =>
@@ -35,6 +36,10 @@ rootCommand.Validators.Add(result =>
     if (result.GetValue(flavorOption) == "nativeaot" && result.GetValue(providerOption) == "lttng")
     {
         result.AddError("NativeAOT does not support the LTTng provider.");
+    }
+    if (result.GetValue(flavorOption) == "nativeaot" && result.GetValue(stubEventPipeOption))
+    {
+        result.AddError("--stub-eventpipe is only supported for CoreCLR.");
     }
 });
 
@@ -47,7 +52,8 @@ rootCommand.SetAction(result =>
         result.GetValue(exclusionsOption)!.FullName,
         result.GetValue(inclusionsOption)?.FullName,
         result.GetValue(outputOption)!.FullName,
-        result.GetValue(dryRunOption));
+        result.GetValue(dryRunOption),
+        result.GetValue(stubEventPipeOption));
     generator.Run();
     return 0;
 });
@@ -285,12 +291,13 @@ sealed class EventDataGenerator
     private readonly string _exclusionPath;
     private readonly string _outputDir;
     private readonly bool _dryRun;
+    private readonly bool _stubEventPipe;
     private readonly XDocument _manifest;
     private readonly Dictionary<string, HashSet<string>> _inclusionList;
     private readonly EventExclusions _exclusions;
     private readonly List<string> _outputs = [];
 
-    public EventDataGenerator(bool nativeAot, string provider, string manifestPath, string exclusionPath, string? inclusionPath, string outputDir, bool dryRun)
+    public EventDataGenerator(bool nativeAot, string provider, string manifestPath, string exclusionPath, string? inclusionPath, string outputDir, bool dryRun, bool stubEventPipe)
     {
         _nativeAot = nativeAot;
         _provider = provider;
@@ -298,6 +305,7 @@ sealed class EventDataGenerator
         _exclusionPath = exclusionPath;
         _outputDir = outputDir;
         _dryRun = dryRun;
+        _stubEventPipe = stubEventPipe;
         _manifest = XDocument.Load(manifestPath);
         _inclusionList = ParseInclusionList(inclusionPath);
         _exclusions = ParseExclusionList(exclusionPath);
@@ -314,16 +322,20 @@ sealed class EventDataGenerator
     {
         CheckConsistency();
 
-        GenerateEtmDummyHeader();
-        GeneratePlatformIndependentFiles();
+        if (!_stubEventPipe)
+        {
+            GenerateEtmDummyHeader();
+            GeneratePlatformIndependentFiles();
+        }
+
         GenerateEventPipeFiles();
 
-        if (IsWindows)
+        if (!_stubEventPipe && IsWindows)
         {
             GenerateEtwFiles();
         }
 
-        if (_provider == "lttng")
+        if (!_stubEventPipe && _provider == "lttng")
         {
             GenerateLttngFiles();
         }
@@ -1172,7 +1184,8 @@ sealed class EventDataGenerator
         List<XElement> providers = Providers.Where(p => IncludeProvider(Attr(p, "name"))).ToList();
 
         var helper = new StringBuilder(Prologs.EventPipe);
-        helper.Append(_nativeAot ? Templates.NativeAotEventPipeHelperPrefix : Templates.CoreClrEventPipeHelperPrefix);
+        helper.Append(_stubEventPipe ? "#include \"common.h\"\n\n"
+            : _nativeAot ? Templates.NativeAotEventPipeHelperPrefix : Templates.CoreClrEventPipeHelperPrefix);
         foreach (XElement providerNode in providers)
         {
             helper.Append($"{externC}void Init{ProviderPrettyName(Attr(providerNode, "name"))}(void);\n\n");
@@ -1251,7 +1264,7 @@ sealed class EventDataGenerator
         var sb = new StringBuilder();
 
         // The events live in a static table that the provider prepares when a session first enables it.
-        if (includedEvents.Count > 0)
+        if (!_stubEventPipe && includedEvents.Count > 0)
         {
             sb.Append($"static EventPipeEvent EventPipeEvents{prettyName}[{includedEvents.Count}];\n");
         }
@@ -1271,7 +1284,7 @@ sealed class EventDataGenerator
                 sb.Append($$"""
                     EventPipeEvent *EventPipeGetEvent{{eventName}}(void)
                     {
-                        return {{eventExpr}};
+                        return {{(_stubEventPipe ? "nullptr" : eventExpr)}};
                     }
 
 
@@ -1281,7 +1294,7 @@ sealed class EventDataGenerator
             sb.Append($$"""
                 {{EventPipeTypes["BOOL"]}} EventPipeEventEnabled{{eventName}}(void)
                 {
-                    return {{isEnabledFunc}}({{eventExpr}});
+                    return {{(_stubEventPipe ? "false" : $"{isEnabledFunc}({eventExpr})")}};
                 }
 
 
@@ -1289,6 +1302,12 @@ sealed class EventDataGenerator
 
             Template? template = GetTemplate(allTemplates, eventNode);
             sb.Append(GenerateEventPipeWriteSignature(eventName, template));
+            if (_stubEventPipe)
+            {
+                sb.Append("\n{\n    return ERROR_SUCCESS;\n}\n\n");
+                continue;
+            }
+
             sb.Append($$"""
 
                 {
@@ -1338,6 +1357,12 @@ sealed class EventDataGenerator
             {
 
             """);
+
+        if (_stubEventPipe)
+        {
+            sb.Append('}');
+            return sb.ToString();
+        }
 
         string tableExpr = "nullptr";
         if (includedEvents.Count > 0)
@@ -1654,7 +1679,7 @@ sealed class EventDataGenerator
                 sb.Append($$"""
                         size_t {{p}}_path_size = 0;
                         LttngStringBuffer {{p}}_PS;
-                        size_t {{p}}_full_name_path_size = (lttng_strlen16({{p}}) + 1)*sizeof(WCHAR);
+                        size_t {{p}}_full_name_path_size = minipal_get_length_utf16_to_utf8((const CHAR16_T*){{p}}, lttng_strlen16({{p}}) + 1, 0);
                         CHAR* {{p}}_full_name = {{p}}_PS.Open({{p}}_full_name_path_size );
                         if ({{p}}_full_name == NULL )    { return ERROR_WRITE_FAULT; }
 
@@ -1677,7 +1702,7 @@ sealed class EventDataGenerator
                     // Convert the UTF-16 string to UTF-8.
                     sb.Append($$"""
                             {{p}}_path_size = minipal_convert_utf16_to_utf8((const CHAR16_T*){{p}}, lttng_strlen16({{p}}) + 1, {{p}}_full_name, {{p}}_full_name_path_size, 0);
-                            _ASSERTE({{p}}_path_size < {{p}}_full_name_path_size );
+                            _ASSERTE({{p}}_path_size == {{p}}_full_name_path_size );
                             if( {{p}}_path_size == 0 ){ return ERROR_INVALID_PARAMETER; }
 
                         """);
@@ -1980,7 +2005,7 @@ static class Prologs
         /******************************************************************
 
         DO NOT MODIFY. AUTOGENERATED FILE.
-        This file is generated using the logic from <root>/src/scripts/genEventing.py
+        This file is generated using the logic from <root>/src/coreclr/scripts/EventDataGenerator.cs
 
         ******************************************************************/
 
@@ -1993,7 +2018,7 @@ static class Prologs
         /******************************************************************
 
         DO NOT MODIFY. AUTOGENERATED FILE.
-        This file is generated using the logic from <root>/src/scripts/genEventPipe.py
+        This file is generated using the logic from <root>/src/coreclr/scripts/EventDataGenerator.cs
 
         ******************************************************************/
 
@@ -2008,7 +2033,7 @@ static class Prologs
         /******************************************************************
 
         DO NOT MODIFY. AUTOGENERATED FILE.
-        This file is generated using the logic from <root>/src/scripts/genLttngProvider.py
+        This file is generated using the logic from <root>/src/coreclr/scripts/EventDataGenerator.cs
 
         ******************************************************************/
 
@@ -2022,7 +2047,7 @@ static class Prologs
         /******************************************************************
 
         DO NOT MODIFY. AUTOGENERATED FILE.
-        This file is generated using the logic from <root>/src/scripts/genEtwProvider.py
+        This file is generated using the logic from <root>/src/coreclr/scripts/EventDataGenerator.cs
 
         ******************************************************************/
 

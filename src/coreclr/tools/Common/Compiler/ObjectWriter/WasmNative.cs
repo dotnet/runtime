@@ -123,18 +123,19 @@ namespace ILCompiler.ObjectWriter
 
     public class WasmTableImportType : WasmImportType
     {
-        private readonly bool _is64Bit;
+        private readonly WasmLimitType _limitType;
 
-        public WasmTableImportType(bool is64Bit = false) : base(WasmExternalKind.Table)
+        public WasmTableImportType(WasmLimitType limitType = WasmLimitType.HasMin) : base (WasmExternalKind.Table)
         {
-            _is64Bit = is64Bit;
+            Debug.Assert(limitType is WasmLimitType.HasMin or WasmLimitType.HasMin64);
+            _limitType = limitType;
         }
 
         public override int Encode(Span<byte> buffer)
         {
             int pos = 0;
             buffer[pos++] = (byte)0x70; // element type: funcref
-            buffer[pos++] = (byte)(_is64Bit ? WasmLimitType.HasMin64 : WasmLimitType.HasMin);
+            buffer[pos++] = (byte)_limitType; // table limits: flags (min-only, with 64-bit indices for a table64)
             pos += DwarfHelper.WriteULEB128(buffer.Slice(pos), 1); // Requires 1 table entry
             return pos;
         }
@@ -148,7 +149,8 @@ namespace ILCompiler.ObjectWriter
     {
         HasMin = 0x00,
         HasMinAndMax = 0x01,
-        HasMin64 = 0x04
+        HasMin64 = 0x04,
+        HasMinAndMax64 = 0x05,
     }
 
     public class WasmMemoryImportType : WasmImportType
@@ -159,7 +161,7 @@ namespace ILCompiler.ObjectWriter
 
         public WasmMemoryImportType(WasmLimitType limitType, uint min, uint? max = null) : base(WasmExternalKind.Memory)
         {
-            if (limitType == WasmLimitType.HasMinAndMax && !max.HasValue)
+            if (limitType is (WasmLimitType.HasMinAndMax or WasmLimitType.HasMinAndMax64) && !max.HasValue)
             {
                 throw new ArgumentException("Max must be provided when LimitType is HasMinAndMax");
             }
@@ -174,7 +176,7 @@ namespace ILCompiler.ObjectWriter
             int pos = 0;
             buffer[pos++] = (byte)_limitType;
             pos += DwarfHelper.WriteULEB128(buffer.Slice(pos), _min);
-            if (_limitType == WasmLimitType.HasMinAndMax)
+            if (_limitType is WasmLimitType.HasMinAndMax or WasmLimitType.HasMinAndMax64)
             {
                 pos += DwarfHelper.WriteULEB128(buffer.Slice(pos), _max!.Value);
             }
@@ -184,7 +186,7 @@ namespace ILCompiler.ObjectWriter
         public override int EncodeSize()
         {
             uint size = 1 + DwarfHelper.SizeOfULEB128(_min);
-            if (_limitType == WasmLimitType.HasMinAndMax)
+            if (_limitType is WasmLimitType.HasMinAndMax or WasmLimitType.HasMinAndMax64)
             {
                 size += DwarfHelper.SizeOfULEB128(_max!.Value);
             }
