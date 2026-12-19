@@ -194,6 +194,59 @@ namespace System.Collections.Tests
         }
 
         [Fact]
+        public void PriorityQueue_Generic_EnqueueRange_NonArrayCollectionWithCustomComparer()
+        {
+            IComparer<int> comparer = Comparer<int>.Create(static (x, y) => y.CompareTo(x));
+            PriorityQueue<int, int> queue = new(comparer);
+
+            for (int i = 100; i >= 1; i--)
+            {
+                queue.Enqueue(i, i);
+            }
+
+            List<(int Element, int Priority)> batch = Enumerable.Range(101, 100)
+                .Select(i => (i, i))
+                .ToList();
+
+            queue.EnqueueRange(batch);
+
+            Assert.Equal(200, queue.Count);
+            for (int expected = 200; expected >= 1; expected--)
+            {
+                Assert.Equal(expected, queue.Dequeue());
+            }
+
+            Assert.Empty(queue.UnorderedItems);
+        }
+
+        [Fact]
+        public void PriorityQueue_Generic_EnqueueRange_EqualPriorityArrayWithCustomComparer()
+        {
+            IComparer<int> comparer = Comparer<int>.Create(static (x, y) => y.CompareTo(x));
+            PriorityQueue<int, int> queue = new(comparer);
+
+            for (int i = 100; i >= 1; i--)
+            {
+                queue.Enqueue(i, i);
+            }
+
+            int[] batch = Enumerable.Range(101, 100).ToArray();
+            queue.EnqueueRange(batch, priority: 200);
+
+            Assert.Equal(200, queue.Count);
+            HashSet<int> dequeuedBatch = Enumerable.Range(0, 100).Select(_ => queue.Dequeue()).ToHashSet();
+            Assert.Equal(batch.Length, dequeuedBatch.Count);
+            Assert.All(batch, item => Assert.Contains(item, dequeuedBatch));
+
+            for (int expected = 100; expected >= 1; expected--)
+            {
+                Assert.Equal(expected, queue.Dequeue());
+            }
+
+            Assert.Empty(queue.UnorderedItems);
+        }
+
+        [Fact]
         public void PriorityQueue_Generic_EnqueueRange_LargeBatchIntoNonEmptyQueue()
         {
             PriorityQueue<int, int> queue = new();
