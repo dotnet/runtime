@@ -303,6 +303,12 @@
   <data name="TargetOSOption" xml:space="preserve">
     <value>Target OS for cross compilation</value>
   </data>
+  <data name="GenerateWasmDataObjectOption" xml:space="preserve">
+    <value>Wrap one binary input in a relocatable WebAssembly object defining the specified data symbol.</value>
+  </data>
+  <data name="GenerateWasmDataObjectInvalidArguments" xml:space="preserve">
+    <value>Generating a WebAssembly data object requires a WebAssembly target, one binary input, a symbol name, and an output path. It cannot be combined with portable call-helper generation.</value>
+  </data>
   <data name="GeneratePortableCallHelpersOption" xml:space="preserve">
     <value>Generate the portable entry point call helpers as a WASM object into the given directory instead of compiling</value>
   </data>
