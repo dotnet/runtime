@@ -655,6 +655,9 @@ void Compiler::optSinkWidenedIV(unsigned lclNum, unsigned newLclNum, FlowGraphNa
             return BasicBlockVisit::Continue;
         }
 
+        // This new definition of the original local can reach uses beyond
+        // the loop. We do not rename those uses or insert new merges here.
+        fgSsaValid           = false;
         GenTree*   narrowing = gtNewCastNode(TYP_INT, gtNewLclvNode(newLclNum, TYP_LONG), false, TYP_INT);
         GenTree*   store     = gtNewStoreLclVarNode(lclNum, narrowing);
         Statement* newStmt   = fgNewStmtFromTree(store);
@@ -1011,7 +1014,13 @@ bool Compiler::optWidenPrimaryIV(FlowGraphNaturalLoop* loop, unsigned lclNum, Sc
     }
     else
     {
-        initVal = gtNewCastNode(TYP_LONG, gtNewLclvNode(lclNum, TYP_INT), true, TYP_LONG);
+        GenTreeLclVar* const start = gtNewLclvNode(lclNum, TYP_INT);
+        if (fgSsaValid)
+        {
+            start->SetSsaNum(startLocal->SsaNum);
+            startSsaDsc->AddUse(initBlock);
+        }
+        initVal = gtNewCastNode(TYP_LONG, start, true, TYP_LONG);
     }
 
     GenTree* widenStore = gtNewTempStore(newLclNum, initVal);
@@ -1236,7 +1245,7 @@ bool Compiler::optMakeExitTestDownwardsCounted(ScalarEvolutionContext& scevConte
     // wraparound we have the right behavior).
     Scev* tripCount = scevContext.Simplify(
         scevContext.NewBinop(ScevOper::Add, backedgeCount, scevContext.NewConstant(backedgeCount->Type, 1)));
-    GenTree* tripCountNode = scevContext.Materialize(tripCount);
+    GenTree* tripCountNode = scevContext.Materialize(tripCount, preheader);
     if (tripCountNode == nullptr)
     {
         JITDUMP("  Could not materialize trip count into IR\n");
@@ -2494,7 +2503,7 @@ bool StrengthReductionContext::TryReplaceUsesWithNewPrimaryIV(ArrayStack<CursorI
     }
 
     BasicBlock* preheader = m_loop->EntryEdge(0)->getSourceBlock();
-    GenTree*    initValue = m_scevContext.Materialize(iv->Start);
+    GenTree*    initValue = m_scevContext.Materialize(iv->Start, preheader);
     if (initValue == nullptr)
     {
         JITDUMP("    Skipping: init value could not be materialized\n");
@@ -2503,7 +2512,7 @@ bool StrengthReductionContext::TryReplaceUsesWithNewPrimaryIV(ArrayStack<CursorI
 
     JITDUMP("    Strength reducing\n");
 
-    GenTree* stepValue = m_scevContext.Materialize(iv->Step);
+    GenTree* stepValue = m_scevContext.Materialize(iv->Step, insertionPoint);
     assert(stepValue != nullptr);
 
     unsigned   newPrimaryIV = m_compiler->lvaGrabTemp(false DEBUGARG("Strength reduced derived IV"));
@@ -2818,6 +2827,15 @@ bool Compiler::optRemoveUnusedIVs(FlowGraphNaturalLoop* loop, PerLoopInfo* loopI
         };
 
         loopInfo->VisitStatementsWithOccurrences(loop, lclNum, remove);
+        if (fgSsaValid)
+        {
+            // The occurrence map excludes phis. Drop the dead parameters too,
+            // including any inner joins that consume the deleted updates.
+            loop->VisitLoopBlocks([=](BasicBlock* block) {
+                fgRemoveBlockParameter(block, lclNum);
+                return BasicBlockVisit::Continue;
+            });
+        }
         numRemoved++;
         loopInfo->Invalidate(loop);
     }
@@ -2904,7 +2922,9 @@ PhaseStatus Compiler::optInductionVariables()
 
     if (m_loops == nullptr)
     {
-        m_loops = FlowGraphNaturalLoops::Find(m_dfsTree);
+        // Earlier CFG edits may have invalidated canonical form.
+        m_loops           = FlowGraphNaturalLoops::Find(m_dfsTree);
+        optLoopsCanonical = false;
     }
 
     PerLoopInfo loopInfo(m_loops);
@@ -2956,8 +2976,6 @@ PhaseStatus Compiler::optInductionVariables()
             changed = true;
         }
     }
-
-    fgInvalidateDfsTree();
 
     return changed ? PhaseStatus::MODIFIED_EVERYTHING : PhaseStatus::MODIFIED_NOTHING;
 }

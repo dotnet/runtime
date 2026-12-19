@@ -6649,6 +6649,8 @@ public:
     // Performs SSA conversion.
     PhaseStatus fgSsaBuild();
 
+    void fgRemoveBlockParameter(BasicBlock* block, unsigned lclNum);
+
     // Reset any data structures to the state expected by "fgSsaBuild", so it can be run again.
     void fgResetForSsa(bool deepClean);
 

@@ -4809,9 +4809,6 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
                 DoPhase(this, PHASE_ASSERTION_PROP_MAIN, &Compiler::optAssertionPropMain);
             }
 
-            // Later phases may change definitions and uses without updating local SSA.
-            fgSsaValid = false;
-
             if (doRangeAnalysis)
             {
                 // Bounds check elimination via range analysis

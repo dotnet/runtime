@@ -236,7 +236,7 @@ class ScalarEvolutionContext
     bool   MayOverflowBeforeExit(ScevAddRec* lhs, Scev* rhs, VNFunc exitOp);
     bool   AddRecMayOverflow(ScevAddRec* addRec, bool signedBound, const SimplificationAssumptions& assumptions);
 
-    bool Materialize(Scev* scev, bool createIR, GenTree** result, ValueNumPair* resultVN);
+    bool Materialize(Scev* scev, BasicBlock* block, GenTree** result, ValueNumPair* resultVN);
 
 public:
     ScalarEvolutionContext(Compiler* comp);
@@ -257,6 +257,6 @@ public:
     Scev*                 ComputeExitNotTakenCount(BasicBlock* exiting);
     RelopEvaluationResult EvaluateRelop(ValueNum relop);
 
-    GenTree*     Materialize(Scev* scev);
+    GenTree*     Materialize(Scev* scev, BasicBlock* block);
     ValueNumPair MaterializeVN(Scev* scev);
 };

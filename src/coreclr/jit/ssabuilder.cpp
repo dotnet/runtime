@@ -153,6 +153,25 @@ static Statement* GetPhiNode(BasicBlock* block, unsigned lclNum)
 }
 
 //------------------------------------------------------------------------
+// fgRemoveBlockParameter: Remove a dead local parameter, if present, and
+// its incoming arguments. The caller must also remove all remaining uses.
+//
+void Compiler::fgRemoveBlockParameter(BasicBlock* block, unsigned lclNum)
+{
+    assert(fgSsaValid);
+    Statement* const stmt = GetPhiNode(block, lclNum);
+    if (stmt != nullptr)
+    {
+        GenTreePhi* const phi = stmt->GetRootNode()->AsLclVar()->Data()->AsPhi();
+        for (FlowEdge* const edge : block->PredEdges())
+        {
+            edge->RemoveArgument(phi);
+        }
+        fgRemoveStmt(block, stmt);
+    }
+}
+
+//------------------------------------------------------------------------
 // bbIsFinallyEntry: Is this the entry to a finally handler?
 //
 // Normal callfinally inputs may refine a finally entry definition when the
