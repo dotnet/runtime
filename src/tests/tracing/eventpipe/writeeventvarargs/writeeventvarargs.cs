@@ -38,8 +38,7 @@ namespace Tracing.Tests.WriteEventVarargs
 
     public class WriteEventVarargs
     {
-        [ActiveIssue("WASM doesn't support diagnostics tracing", TestPlatforms.Browser)]
-        [ActiveIssue("Can't find file dotnet-diagnostic-{pid}-*-socket", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime), nameof(PlatformDetection.IsRiscv64Process))]
+        [ActiveIssue("This test requires diagnostic IPC.", TestPlatforms.Browser | TestPlatforms.Wasi)]
         [Fact]
         public static int TestEntryPoint()
         {

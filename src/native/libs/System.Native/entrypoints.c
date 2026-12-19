@@ -8,7 +8,6 @@
 #include "pal_console.h"
 #include "pal_datetime.h"
 #include "pal_dynamicload.h"
-#include "pal_environment.h"
 #include "pal_errno.h"
 #include "pal_getosinfo.h"
 #include "pal_interfaceaddresses.h"
@@ -110,13 +109,11 @@ static const Entry s_sysNative[] =
     DllImportEntry(SystemNative_PosixFAdvise)
     DllImportEntry(SystemNative_FAllocate)
     DllImportEntry(SystemNative_Read)
-    DllImportEntry(SystemNative_ReadFromNonblocking)
     DllImportEntry(SystemNative_ReadLink)
     DllImportEntry(SystemNative_Rename)
     DllImportEntry(SystemNative_RmDir)
     DllImportEntry(SystemNative_Sync)
     DllImportEntry(SystemNative_Write)
-    DllImportEntry(SystemNative_WriteToNonblocking)
     DllImportEntry(SystemNative_CopyFile)
     DllImportEntry(SystemNative_INotifyInit)
     DllImportEntry(SystemNative_INotifyAddWatch)
@@ -143,10 +140,10 @@ static const Entry s_sysNative[] =
     DllImportEntry(SystemNative_GetSpaceInfoForMountPoint)
     DllImportEntry(SystemNative_GetFileSystemTypeNameForMountPoint)
     DllImportEntry(SystemNative_GetAllMountPoints)
-#if !defined(TARGET_WASM) && !defined(TARGET_WASI)
+#if !defined(TARGET_WASMARCH) && !defined(TARGET_WASI)
     DllImportEntry(SystemNative_ReadEvents)
     DllImportEntry(SystemNative_CreateNetworkChangeListenerSocket)
-#endif // !defined(TARGET_WASM) && !defined(TARGET_WASI)
+#endif // !defined(TARGET_WASMARCH) && !defined(TARGET_WASI)
     DllImportEntry(SystemNative_GetHostEntryForName)
     DllImportEntry(SystemNative_FreeHostEntry)
     DllImportEntry(SystemNative_GetNameInfo)
@@ -234,6 +231,7 @@ static const Entry s_sysNative[] =
     DllImportEntry(SystemNative_SchedSetAffinity)
     DllImportEntry(SystemNative_SchedGetAffinity)
     DllImportEntry(SystemNative_GetProcessPath)
+    DllImportEntry(SystemNative_GetCommandLine)
     DllImportEntry(SystemNative_GetNonCryptographicallySecureRandomBytes)
     DllImportEntry(SystemNative_GetCryptographicallySecureRandomBytes)
     DllImportEntry(SystemNative_GetUnixRelease)
@@ -300,9 +298,6 @@ static const Entry s_sysNative[] =
     DllImportEntry(SystemNative_GetPlatformSignalNumber)
     DllImportEntry(SystemNative_GetPlatformSIGSTOP)
     DllImportEntry(SystemNative_GetGroups)
-    DllImportEntry(SystemNative_GetEnv)
-    DllImportEntry(SystemNative_GetEnviron)
-    DllImportEntry(SystemNative_FreeEnviron)
     DllImportEntry(SystemNative_GetGroupName)
     DllImportEntry(SystemNative_GetCurrentThreadId)
     DllImportEntry(SystemNative_LowLevelCrossProcessMutex_Size)

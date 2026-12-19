@@ -14,21 +14,15 @@ public partial class Test_VariantTest
 {
     [Fact]
     [PlatformSpecific(TestPlatforms.Windows)]
-    [ActiveIssue("https://github.com/dotnet/runtimelab/issues/155", typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsNativeAot))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/129581", TestRuntimes.Mono)]
     [Xunit.SkipOnCoreClrAttribute("Depends on marshalled calli", RuntimeTestModes.InterpreterActive)]
     public static int TestEntryPoint()
     {
-        bool testComMarshal=true;
+        // A registered ComWrappers instance doesn't enable automatic VARIANT marshalling
+        // when built-in COM interop is disabled.
         ComWrappers.RegisterForMarshalling(new ComWrappersImpl());
         try
         {
-            TestByValue(testComMarshal);
-            TestByRef(testComMarshal);
-            TestOut();
-            TestFieldByValue(testComMarshal);
-            TestFieldByRef(testComMarshal);
-            TestBSTRWithTrailingByte();
+            TestBuiltInComDisabled();
         }
         catch (Exception e)
         {

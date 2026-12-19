@@ -6,7 +6,7 @@
 // Utility class for reading and verifying Webcil files.
 // Webcil is an alternative container format for ECMA-335 assemblies
 // that replaces PE headers with a minimal Webcil header and section table.
-// See docs/design/mono/webcil.md for the format specification.
+// See docs/design/features/webcil.md for the format specification.
 // --------------------------------------------------------------------------------
 
 #ifndef WEBCILDECODER_H_
@@ -28,7 +28,7 @@
 #include "readytorun.h"
 
 // --------------------------------------------------------------------------------
-// Webcil format structures (from docs/design/mono/webcil.md)
+// Webcil format structures (from docs/design/features/webcil.md)
 // --------------------------------------------------------------------------------
 
 #define WEBCIL_MAGIC_W 'W'

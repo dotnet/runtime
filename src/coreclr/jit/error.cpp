@@ -37,14 +37,18 @@ void DECLSPEC_NORETURN fatal(int errCode)
     {
         if (JitConfig.DebugBreakOnVerificationFailure())
         {
-            DebugBreak();
+            minipal_debugbreak();
         }
     }
 #endif // DEBUG
 
+#ifdef HOST_UNIX
+    throw JitFatalException{errCode};
+#else
     ULONG_PTR exceptArg = errCode;
     RaiseException(FATAL_JIT_EXCEPTION, EXCEPTION_NONCONTINUABLE, 1, &exceptArg);
     UNREACHABLE();
+#endif
 }
 
 /*****************************************************************************/
@@ -108,7 +112,7 @@ void DECLSPEC_NORETURN noWayAssertBody()
     // This kind of noway is hit for unreached().
     if (JitConfig.JitEnableNoWayAssert())
     {
-        DebugBreak();
+        minipal_debugbreak();
     }
 #endif // !DEBUG
 
@@ -194,6 +198,7 @@ void notYetImplemented(const char* msg, const char* filename, unsigned line)
 }
 
 /*****************************************************************************/
+#ifndef HOST_UNIX
 LONG __JITfilter(PEXCEPTION_POINTERS pExceptionPointers, LPVOID lpvParam)
 {
     DWORD exceptCode = pExceptionPointers->ExceptionRecord->ExceptionCode;
@@ -217,6 +222,7 @@ LONG __JITfilter(PEXCEPTION_POINTERS pExceptionPointers, LPVOID lpvParam)
 
     return EXCEPTION_CONTINUE_SEARCH;
 }
+#endif // !HOST_UNIX
 
 /*****************************************************************************/
 #ifdef DEBUG
@@ -292,7 +298,7 @@ extern "C" void assertAbort(const char* why, const char* file, unsigned line)
 
     if (env->compHnd->doAssert(file, line, msg))
     {
-        DebugBreak();
+        minipal_debugbreak();
     }
 
     Compiler* comp = JitTls::GetCompiler();

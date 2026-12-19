@@ -221,12 +221,6 @@ namespace System.Security.Cryptography.Xml.Tests
         // Example 4 from C14N spec - Character Modifications and Character References:
         // http://www.w3.org/TR/xml-c14n#Example-Chars
         //
-        // Aleksey:
-        // This test does not include "normId" element
-        // because it has an invalid ID attribute "id" which
-        // should be normalized by XML parser. Currently Mono
-        // does not support this (see comment after this example
-        // in the spec).
         const string C14NSpecExample4Input =
                 "<!DOCTYPE doc [<!ATTLIST normId id ID #IMPLIED>]>\n" +
                 "<doc>\n" +
@@ -235,7 +229,7 @@ namespace System.Security.Cryptography.Xml.Tests
                 "   <compute><![CDATA[value>\"0\" && value<\"10\" ?\"valid\":\"error\"]]></compute>\n" +
                 "   <compute expr=\'value>\"0\" &amp;&amp; value&lt;\"10\" ?\"valid\":\"error\"\'>valid</compute>\n" +
                 "   <norm attr=\' &apos;   &#x20;&#13;&#xa;&#9;   &apos; \'/>\n" +
-                // "   <normId id=\' &apos;   &#x20;&#13;&#xa;&#9;   &apos; \'/>\n" +
+                "   <normId id=\' &apos;   &#x20;&#13;&#xa;&#9;   &apos; \'/>\n" +
                 "</doc>\n";
         const string C14NSpecExample4Output =
                 "<doc>\n" +
@@ -245,7 +239,7 @@ namespace System.Security.Cryptography.Xml.Tests
                 "   <compute>value&gt;\"0\" &amp;&amp; value&lt;\"10\" ?\"valid\":\"error\"</compute>\n" +
                 "   <compute expr=\"value>&quot;0&quot; &amp;&amp; value&lt;&quot;10&quot; ?&quot;valid&quot;:&quot;error&quot;\">valid</compute>\n" +
                 "   <norm attr=\" \'    &#xD;&#xA;&#x9;   \' \"></norm>\n" +
-                // "   <normId id=\"\' &#xD;&#xA;&#x9; \'\"></normId>\n" +
+                "   <normId id=\"\' &#xD;&#xA;&#x9; \'\"></normId>\n" +
                 "</doc>";
 
         //

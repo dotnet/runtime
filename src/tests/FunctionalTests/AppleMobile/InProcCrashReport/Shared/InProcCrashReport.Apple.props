@@ -1,7 +1,6 @@
 <Project>
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <UseMonoRuntime>false</UseMonoRuntime>
     <UseNativeAOTRuntime>false</UseNativeAOTRuntime>
     <TestRuntime>true</TestRuntime>
     <TargetFramework>$(NetCoreAppCurrent)</TargetFramework>

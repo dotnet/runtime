@@ -1402,7 +1402,7 @@ inline GenTreeUnOp* Compiler::gtNewOperNode(genTreeOps oper, var_types type, Gen
     assert((GenTree::OperKind(oper) & (GTK_UNOP | GTK_BINOP)) != 0);
     assert((GenTree::OperKind(oper) & GTK_EXOP) == 0); // Can't use this to construct any types that extend unary/binary
                                                        // operator.
-    assert(op1 != nullptr || oper == GT_RETFILT || (oper == GT_RETURN && type == TYP_VOID));
+    assert(op1 != nullptr || (oper == GT_RETURN && type == TYP_VOID));
 
     GenTreeUnOp* node = new (this, oper) GenTreeOp(oper, type, op1, nullptr);
 
@@ -1536,7 +1536,7 @@ inline GenTreeCall* Compiler::gtNewHelperCallNode(
 {
     GenTreeCall* const result = gtNewCallNode(CT_HELPER, eeFindHelper(helper), type);
 
-    if (!s_helperCallProperties.NoThrow((CorInfoHelpFunc)helper, IsNativeAot()))
+    if (!s_helperCallProperties.NoThrow((CorInfoHelpFunc)helper))
     {
         result->gtFlags |= GTF_EXCEPT;
 
@@ -1599,7 +1599,7 @@ inline GenTreeCall* Compiler::gtNewVirtualFunctionLookupHelperCallNode(
 {
     GenTreeCall* const result = gtNewCallNode(CT_HELPER, eeFindHelper(helper), type);
 
-    if (!s_helperCallProperties.NoThrow((CorInfoHelpFunc)helper, IsNativeAot()))
+    if (!s_helperCallProperties.NoThrow((CorInfoHelpFunc)helper))
     {
         result->gtFlags |= GTF_EXCEPT;
 
@@ -2000,13 +2000,6 @@ inline void GenTree::SetOper(genTreeOps oper, ValueNumberUpdate vnUpdate)
             AsIntCon()->SetFieldSeq(nullptr);
             INDEBUG(AsIntCon()->SetTargetHandle(0));
             break;
-#if defined(TARGET_ARM)
-        case GT_MUL_LONG:
-            // We sometimes bash GT_MUL to GT_MUL_LONG, which converts it from GenTreeOp to GenTreeMultiRegOp.
-            AsMultiRegOp()->gtOtherReg = REG_NA;
-            AsMultiRegOp()->ClearOtherRegFlags();
-            break;
-#endif
         case GT_LCL_FLD:
         case GT_STORE_LCL_FLD:
             AsLclFld()->SetLclOffs(0);
@@ -2992,7 +2985,7 @@ inline unsigned Compiler::compMapILargNum(unsigned ILargNum)
 {
     assert(ILargNum < info.compILargsCount);
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     if ((ILargNum >= lvaWasmSpArg) && (lvaWasmSpArg != BAD_VAR_NUM) && lvaGetDesc(lvaWasmSpArg)->lvIsParam)
     {
         ILargNum++;
@@ -4240,11 +4233,11 @@ bool Compiler::fgVarNeedsExplicitZeroInit(unsigned varNum, bool bbInALoop, bool 
         // Below conditions guarantee block initialization, which will initialize
         // all struct fields. If the logic for block initialization in CodeGen::genCheckUseBlockInit()
         // changes, these conditions need to be updated.
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         // On WASM the prolog always uses a single memory.fill to zero any
         // locals that need initialization, regardless of size.
         return false;
-#else // !TARGET_WASM
+#else // !TARGET_WASMARCH
         unsigned stackHomeSize = lvaLclStackHomeSize(varNum);
 #ifdef TARGET_64BIT
 #if defined(TARGET_AMD64)
@@ -4260,7 +4253,7 @@ bool Compiler::fgVarNeedsExplicitZeroInit(unsigned varNum, bool bbInALoop, bool 
         {
             return false;
         }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
     }
 
     return !info.compInitMem || (varDsc->lvIsTemp && !varDsc->HasGCPtr());
@@ -4432,7 +4425,7 @@ GenTree::VisitResult GenTree::VisitOperandUses(TVisitor visitor)
             return visitor(&cond->gtOp2);
         }
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         case GT_WASM_SELECT:
         {
             GenTreeConditional* const select = this->AsConditional();
@@ -4453,6 +4446,11 @@ GenTree::VisitResult GenTree::VisitOperandUses(TVisitor visitor)
 template <typename TDerived>
 struct LocalDefProvider
 {
+    GenTreeFlags& FlagsRef() const
+    {
+        return static_cast<const TDerived*>(this)->GetDefNode()->gtFlags;
+    }
+
     bool HasMultiDefIndex() const
     {
         return static_cast<const TDerived*>(this)->GetMultiDefIndex() != BAD_VAR_NUM;
@@ -4583,6 +4581,78 @@ struct PromotedStoreLclVarDef : LocalDefProvider<PromotedStoreLclVarDef>
     ValueSize GetStoreSize(Compiler* compiler) const
     {
         return compiler->lvaLclValueSize(m_def->GetLclNum());
+    }
+};
+
+struct StoreLclVarsDef
+{
+    GenTreeStoreLclVars* m_store;
+    unsigned             m_index;
+
+    StoreLclVarsDef(GenTreeStoreLclVars* store, unsigned index)
+        : m_store(store)
+        , m_index(index)
+    {
+    }
+
+    GenTree* GetDefNode() const
+    {
+        return m_store;
+    }
+
+    GenTreeStoreLclVars::Destination& GetDestination() const
+    {
+        return m_store->GetDestination(m_index);
+    }
+
+    GenTreeFlags& FlagsRef() const
+    {
+        return GetDestination().Flags;
+    }
+
+    unsigned GetLclNum() const
+    {
+        return GetDestination().LclNum;
+    }
+
+    bool HasMultiDefIndex() const
+    {
+        return true;
+    }
+
+    unsigned GetSsaNum(Compiler* compiler) const
+    {
+        return GetDestination().SsaNum;
+    }
+
+    void SetSsaNum(Compiler* compiler, unsigned num) const
+    {
+        GetDestination().SsaNum = num;
+    }
+
+    bool IsEntire(Compiler* compiler) const
+    {
+        return true;
+    }
+
+    ssize_t GetOffset(Compiler* compiler) const
+    {
+        return 0;
+    }
+
+    ValueSize GetSize(Compiler* compiler) const
+    {
+        return compiler->lvaLclValueSize(GetLclNum());
+    }
+
+    ssize_t GetValueOffset(Compiler* compiler) const
+    {
+        return m_store->GetDestination(m_index).Offset;
+    }
+
+    ValueSize GetStoreSize(Compiler* compiler) const
+    {
+        return ValueSize(m_store->Data()->GetLayout(compiler)->GetSize());
     }
 };
 
@@ -4902,6 +4972,37 @@ GenTree::VisitResult GenTree::VisitLocalDef(
 template <typename TVisitor>
 GenTree::VisitResult GenTree::VisitLogicalLocalDefs(Compiler* comp, TVisitor visitor)
 {
+    if ((gtFlags & GTF_ASG) == 0)
+    {
+        return VisitResult::Continue;
+    }
+
+    return VisitLogicalLocalDefsInternal(comp, visitor);
+}
+
+//------------------------------------------------------------------------
+// VisitLogicalLocalDefsInternal: Visit logical locals being defined by this
+// node, without checking for GTF_ASG.
+//
+// Arguments:
+//   comp    - the compiler instance
+//   visitor - generic functor accepting a local definition provider
+//
+// Return Value:
+//   VisitResult::Abort if the functor aborted; otherwise VisitResult::Continue.
+//
+template <typename TVisitor>
+GenTree::VisitResult GenTree::VisitLogicalLocalDefsInternal(Compiler* comp, TVisitor visitor)
+{
+    if (OperIs(GT_STORE_LCL_VARS))
+    {
+        GenTreeStoreLclVars* store = AsStoreLclVars();
+        for (unsigned i = 0; i < store->gtCount; i++)
+        {
+            RETURN_IF_ABORT(visitor(StoreLclVarsDef(store, i)));
+        }
+        return VisitResult::Continue;
+    }
     if (OperIs(GT_STORE_LCL_VAR))
     {
         return VisitLocalDef(comp, AsLclVarCommon(), visitor);
@@ -4999,6 +5100,36 @@ inline bool GenTree::HasAnyLocalDefs(Compiler* comp)
 }
 
 //------------------------------------------------------------------------
+// StoreLclVarsOccurrence::GetAccessType:
+//   Get the type of the destination local defined by this occurrence.
+//
+// Arguments:
+//   compiler - The compiler instance.
+//
+// Return Value:
+//   The destination local's type.
+//
+inline var_types StoreLclVarsOccurrence::GetAccessType(Compiler* compiler) const
+{
+    return compiler->lvaGetDesc(GetLclNum())->TypeGet();
+}
+
+//------------------------------------------------------------------------
+// StoreLclVarsOccurrence::GetAccessSize:
+//   Get the size of the destination local defined by this occurrence.
+//
+// Arguments:
+//   compiler - The compiler instance.
+//
+// Return Value:
+//   The destination size in bytes.
+//
+inline unsigned StoreLclVarsOccurrence::GetAccessSize(Compiler* compiler) const
+{
+    return compiler->lvaLclValueSize(GetLclNum()).GetExact();
+}
+
+//------------------------------------------------------------------------
 // VisitLogicalLocalOccurrencesViaLocalsTreeList:
 //   Visit occurrences in locals-list order without expanding promoted parents.
 //
@@ -5018,7 +5149,18 @@ GenTree::VisitResult Statement::VisitLogicalLocalOccurrencesViaLocalsTreeList(TV
 
     for (GenTree* node : LocalsTreeList())
     {
-        if (visitor(LocalOccurrence(node->AsLclVarCommon())) == GenTree::VisitResult::Abort)
+        if (node->OperIs(GT_STORE_LCL_VARS))
+        {
+            GenTreeStoreLclVars* store = node->AsStoreLclVars();
+            for (unsigned i = 0; i < store->gtCount; i++)
+            {
+                if (visitor(StoreLclVarsOccurrence(store, i)) == GenTree::VisitResult::Abort)
+                {
+                    return GenTree::VisitResult::Abort;
+                }
+            }
+        }
+        else if (visitor(LocalOccurrence(node->AsLclVarCommon())) == GenTree::VisitResult::Abort)
         {
             return GenTree::VisitResult::Abort;
         }

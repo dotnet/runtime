@@ -19,9 +19,10 @@ internal static partial class Interop
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_LowLevelCrossProcessMutex_Destroy", SetLastError = true)]
         internal static partial int LowLevelCrossProcessMutex_Destroy(void* mutex);
 
+        // SAFETY: Returns a constant.
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_LowLevelCrossProcessMutex_Size")]
         [SuppressGCTransition]
-        internal static partial int LowLevelCrossProcessMutex_Size();
+        internal static safe partial int LowLevelCrossProcessMutex_Size();
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_LowLevelCrossProcessMutex_GetOwnerProcessAndThreadId", SetLastError = true)]
         [SuppressGCTransition]

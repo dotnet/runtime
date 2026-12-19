@@ -107,6 +107,7 @@ namespace System.Text.Json
 
             // Unfortunately, there is no public API for FindFirstCharacterToEncode(Span<char>) yet,
             // so we have to use the unsafe FindFirstCharacterToEncode(char*, int) instead.
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (char* ptr = value)

@@ -3,6 +3,7 @@
 
 using System.Collections.Generic;
 using System.Runtime;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace System
@@ -16,9 +17,12 @@ namespace System
             internal static volatile delegate*<object, void> s_unhandledException;
         }
 
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern unsafe uint GetKnobValues(out byte** keyArray, out byte** valueArray);
+
         private static unsafe Dictionary<string, object?> InitializeDataStore()
         {
-            uint count = RuntimeImports.RhGetKnobValues(out byte** keys, out byte** values);
+            uint count = GetKnobValues(out byte** keys, out byte** values);
 
             var dataStore = new Dictionary<string, object?>((int)count);
             for (int i = 0; i < count; i++)
