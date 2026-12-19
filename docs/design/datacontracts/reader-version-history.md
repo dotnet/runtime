@@ -38,8 +38,10 @@ Added support for cached and virtual ReadyToRun argument maps:
 - `StackWalk` version `c2` decodes `THIS_REF` and `THIS_BYREF`, which encode the
   call-site receiver kind without a separate bit. `VASIG_COOKIE` moves from 5 to 7;
   version `c1` targets retain the old value.
-- Supported ReadyToRun images have major version 35 or newer, so all instance import maps
-  use contextual receiver tokens. Declaration lookup checks method-instantiation and explicit-context
+- ReadyToRun images with major version 35 or newer use contextual receiver tokens in all
+  instance import maps. `StackWalk` version `c2` targets use this format; version `c1` targets
+  retain the legacy token assignments and signature-based lookup. This compatibility is needed
+  for .NET 11 Wasm images. Declaration lookup checks method-instantiation and explicit-context
   eligibility from metadata, without decoding maps or maintaining per-map format flags.
 - Prestub, call-counting, and stub-dispatch frames can reuse same-slot declaration maps,
   including overriding declarations, class MethodImpl aliases, and interface implementations
@@ -56,4 +58,5 @@ Added support for cached and virtual ReadyToRun argument maps:
 Updating the reader is recommended because ReadyToRun transitions may no longer have signature
 value-type layouts loaded. Such targets publish `StackWalk` version `c2`, so older readers
 cannot silently use the signature-only algorithm when signature layouts have not been loaded.
-Version 3 readers continue to support `c1` targets, where the cached-map field may be absent.
+Version 3 readers continue to support `c1` targets for .NET 11 Wasm images, where the cached-map
+field may be absent.

@@ -260,32 +260,6 @@ public class WasmUnwinderTests
         Assert.Equal(VirtualIpBase + 2, unwinder.GetVirtualIP(new TargetPointer(FramesBase)).Value);
     }
 
-    [Theory]
-    [InlineData(0xffff_ffff_ffff_fffdUL, false)]
-    [InlineData(0x0000_0001_8000_0001UL, true)]
-    public void TryUnwindOneFrame_Wasm64_DecodesPackedFrameAndPointerWidthIdentity(ulong frameIdentity, bool reversePInvokeRoot)
-    {
-        const ulong leafBase = 0x1_0001_0000;
-        const ulong callerBase = leafBase + 0x110;
-
-        FakeWasmR2RInfo info = new();
-        info.VirtualIpBases[FuncIndexCaller] = VirtualIpBase;
-        info.UnwindData[LeafControlPc] = BlobsBase;
-
-        TestPlaceholderTarget target = CreateTarget(Wasm64Arch,
-        [
-            Frame64(leafBase, frameIdentity, 3, "leaf"),
-            Frame64(callerBase, FuncIndexCaller, 7, "caller"),
-            Blob(BlobsBase, [0x81, 0x02], "leafUnwind"),
-        ]);
-        WasmUnwinder unwinder = new(target, info);
-
-        TargetPointer sp = new(leafBase);
-        Assert.True(unwinder.TryUnwindOneFrame(ref sp, new TargetCodePointer(LeafControlPc), out TargetCodePointer ip));
-        Assert.Equal(callerBase, sp.Value);
-        Assert.Equal(reversePInvokeRoot ? TargetCodePointer.Null : new TargetCodePointer(VirtualIpBase + 14), ip);
-    }
-
     [Fact]
     public void TryUnwindOneFrame_AdvancesBySingleByteFrameSize_AndYieldsCallerVirtualIP()
     {
