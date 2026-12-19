@@ -446,7 +446,7 @@ namespace System.Collections.Generic
             }
             else if (collection is not null && count > 0)
             {
-                // Restore the heap only along the new nodes' ancestor paths for ordinary batch sizes.
+                // Avoid rebuilding the existing heap for ordinary batch sizes.
                 int oldSize = _size;
                 int newSize = checked(oldSize + count);
                 (TElement Element, TPriority Priority)[] nodes = _nodes;
@@ -469,30 +469,51 @@ namespace System.Collections.Generic
                 }
                 else if (items is (TElement Element, TPriority Priority)[] array)
                 {
-                    // Consume array inputs directly without first copying them to the heap's tail.
+                    // Insert directly from the array and select the comparer path only once.
                     _version++;
 
                     if (_comparer == null)
                     {
-                        MoveUpRangeDefaultComparer(nodes, array, oldSize);
+                        for (int i = 0; i < count; i++)
+                        {
+                            int nodeIndex = oldSize + i;
+                            _size = nodeIndex + 1;
+                            MoveUpDefaultComparer(array[i], nodeIndex);
+                        }
                     }
                     else
                     {
-                        MoveUpRangeCustomComparer(nodes, array, oldSize);
+                        for (int i = 0; i < count; i++)
+                        {
+                            int nodeIndex = oldSize + i;
+                            _size = nodeIndex + 1;
+                            MoveUpCustomComparer(array[i], nodeIndex);
+                        }
                     }
                 }
                 else
                 {
+                    // Copy collection contents once, then sift up only the newly appended nodes.
                     collection.CopyTo(nodes, oldSize);
                     _version++;
 
                     if (_comparer == null)
                     {
-                        MoveUpRangeDefaultComparer(nodes, oldSize, newSize);
+                        for (int i = oldSize; i < newSize; i++)
+                        {
+                            (TElement Element, TPriority Priority) node = nodes[i];
+                            _size = i + 1;
+                            MoveUpDefaultComparer(node, i);
+                        }
                     }
                     else
                     {
-                        MoveUpRangeCustomComparer(nodes, oldSize, newSize);
+                        for (int i = oldSize; i < newSize; i++)
+                        {
+                            (TElement Element, TPriority Priority) node = nodes[i];
+                            _size = i + 1;
+                            MoveUpCustomComparer(node, i);
+                        }
                     }
                 }
             }
@@ -559,8 +580,7 @@ namespace System.Collections.Generic
             }
             else if (collection is not null && count > 0 && (long)count >= (long)_size * MinBatchToQueueRatioForHeapify)
             {
-                // Heapify revisits the existing nodes, so require a substantially larger
-                // batch before paying the cost of rebuilding the entire heap.
+                // For sufficiently large batches, rebuilding is cheaper than sifting each new node up.
                 int oldSize = _size;
                 (TElement Element, TPriority Priority)[] nodes = _nodes;
                 int i = oldSize;
@@ -588,35 +608,53 @@ namespace System.Collections.Generic
             }
             else if (elements is TElement[] array && array.Length > 0)
             {
-                // Consume non-empty array inputs directly while restoring only the new nodes' ancestor paths.
+                // Insert directly from the array and select the comparer path only once.
                 int oldSize = _size;
-                (TElement Element, TPriority Priority)[] nodes = _nodes;
                 _version++;
 
                 if (_comparer == null)
                 {
-                    MoveUpRangeDefaultComparer(nodes, array, priority, oldSize);
+                    for (int i = 0; i < array.Length; i++)
+                    {
+                        int nodeIndex = oldSize + i;
+                        _size = nodeIndex + 1;
+                        MoveUpDefaultComparer((array[i], priority), nodeIndex);
+                    }
                 }
                 else
                 {
-                    MoveUpRangeCustomComparer(nodes, array, priority, oldSize);
+                    for (int i = 0; i < array.Length; i++)
+                    {
+                        int nodeIndex = oldSize + i;
+                        _size = nodeIndex + 1;
+                        MoveUpCustomComparer((array[i], priority), nodeIndex);
+                    }
                 }
             }
             else if (collection is not null && count > 0)
             {
                 // Avoid repeated Enqueue calls and capacity checks for other known-size collections.
                 int oldSize = _size;
-                (TElement Element, TPriority Priority)[] nodes = _nodes;
                 _version++;
 
                 if (_comparer == null)
                 {
-                    MoveUpRangeDefaultComparer(nodes, collection, priority, oldSize);
+                    foreach (TElement element in collection)
+                    {
+                        int nodeIndex = _size++;
+                        MoveUpDefaultComparer((element, priority), nodeIndex);
+                    }
                 }
                 else
                 {
-                    MoveUpRangeCustomComparer(nodes, collection, priority, oldSize);
+                    foreach (TElement element in collection)
+                    {
+                        int nodeIndex = _size++;
+                        MoveUpCustomComparer((element, priority), nodeIndex);
+                    }
                 }
+
+                Debug.Assert(_size == oldSize + count);
             }
             else
             {
@@ -627,7 +665,7 @@ namespace System.Collections.Generic
             }
         }
 
-        /// <summary>
+                /// <summary>
         /// Removes the first occurrence that equals the specified parameter.
         /// </summary>
         /// <param name="element">The element to try to remove.</param>
@@ -901,316 +939,6 @@ namespace System.Collections.Generic
             }
 
             nodes[nodeIndex] = node;
-        }
-
-        /// <summary>
-        /// Moves a range of appended nodes up to restore heap order.
-        /// </summary>
-        private void MoveUpRangeDefaultComparer((TElement Element, TPriority Priority)[] nodes, int startIndex, int endIndex)
-        {
-            Debug.Assert(_comparer is null);
-            Debug.Assert(startIndex == _size);
-            Debug.Assert(0 <= startIndex && startIndex <= endIndex && endIndex <= nodes.Length);
-
-            for (int index = startIndex; index < endIndex; index++)
-            {
-                (TElement Element, TPriority Priority) node = nodes[index];
-                int nodeIndex = index;
-
-                while (nodeIndex > 0)
-                {
-                    int parentIndex = GetParentIndex(nodeIndex);
-                    (TElement Element, TPriority Priority) parent = nodes[parentIndex];
-
-                    if (Comparer<TPriority>.Default.Compare(node.Priority, parent.Priority) < 0)
-                    {
-                        nodes[nodeIndex] = parent;
-                        nodeIndex = parentIndex;
-                    }
-                    else
-                    {
-                        break;
-                    }
-                }
-
-                nodes[nodeIndex] = node;
-                _size = index + 1;
-            }
-        }
-
-        /// <summary>
-        /// Moves a range of appended nodes up to restore heap order.
-        /// </summary>
-        private void MoveUpRangeCustomComparer((TElement Element, TPriority Priority)[] nodes, int startIndex, int endIndex)
-        {
-            Debug.Assert(_comparer is not null);
-            Debug.Assert(startIndex == _size);
-            Debug.Assert(0 <= startIndex && startIndex <= endIndex && endIndex <= nodes.Length);
-
-            IComparer<TPriority> comparer = _comparer;
-
-            for (int index = startIndex; index < endIndex; index++)
-            {
-                (TElement Element, TPriority Priority) node = nodes[index];
-                int nodeIndex = index;
-
-                while (nodeIndex > 0)
-                {
-                    int parentIndex = GetParentIndex(nodeIndex);
-                    (TElement Element, TPriority Priority) parent = nodes[parentIndex];
-
-                    if (comparer.Compare(node.Priority, parent.Priority) < 0)
-                    {
-                        nodes[nodeIndex] = parent;
-                        nodeIndex = parentIndex;
-                    }
-                    else
-                    {
-                        break;
-                    }
-                }
-
-                nodes[nodeIndex] = node;
-                _size = index + 1;
-            }
-        }
-
-        /// <summary>
-        /// Inserts an array of nodes by sifting each new node up into the existing heap.
-        /// </summary>
-        private void MoveUpRangeDefaultComparer(
-            (TElement Element, TPriority Priority)[] nodes,
-            (TElement Element, TPriority Priority)[] items,
-            int startIndex)
-        {
-            Debug.Assert(_comparer is null);
-            Debug.Assert(startIndex == _size);
-            Debug.Assert(items.Length <= nodes.Length - startIndex);
-
-            for (int i = 0; i < items.Length; i++)
-            {
-                (TElement Element, TPriority Priority) node = items[i];
-                int nodeIndex = startIndex + i;
-
-                while (nodeIndex > 0)
-                {
-                    int parentIndex = GetParentIndex(nodeIndex);
-                    (TElement Element, TPriority Priority) parent = nodes[parentIndex];
-
-                    if (Comparer<TPriority>.Default.Compare(node.Priority, parent.Priority) < 0)
-                    {
-                        nodes[nodeIndex] = parent;
-                        nodeIndex = parentIndex;
-                    }
-                    else
-                    {
-                        break;
-                    }
-                }
-
-                nodes[nodeIndex] = node;
-                _size = startIndex + i + 1;
-            }
-        }
-
-        /// <summary>
-        /// Inserts an array of nodes by sifting each new node up into the existing heap.
-        /// </summary>
-        private void MoveUpRangeCustomComparer(
-            (TElement Element, TPriority Priority)[] nodes,
-            (TElement Element, TPriority Priority)[] items,
-            int startIndex)
-        {
-            Debug.Assert(_comparer is not null);
-            Debug.Assert(startIndex == _size);
-            Debug.Assert(items.Length <= nodes.Length - startIndex);
-
-            IComparer<TPriority> comparer = _comparer;
-
-            for (int i = 0; i < items.Length; i++)
-            {
-                (TElement Element, TPriority Priority) node = items[i];
-                int nodeIndex = startIndex + i;
-
-                while (nodeIndex > 0)
-                {
-                    int parentIndex = GetParentIndex(nodeIndex);
-                    (TElement Element, TPriority Priority) parent = nodes[parentIndex];
-
-                    if (comparer.Compare(node.Priority, parent.Priority) < 0)
-                    {
-                        nodes[nodeIndex] = parent;
-                        nodeIndex = parentIndex;
-                    }
-                    else
-                    {
-                        break;
-                    }
-                }
-
-                nodes[nodeIndex] = node;
-                _size = startIndex + i + 1;
-            }
-        }
-
-        /// <summary>
-        /// Inserts an array of elements with a common priority by sifting each new node up.
-        /// </summary>
-        private void MoveUpRangeDefaultComparer(
-            (TElement Element, TPriority Priority)[] nodes,
-            TElement[] elements,
-            TPriority priority,
-            int startIndex)
-        {
-            Debug.Assert(_comparer is null);
-            Debug.Assert(startIndex == _size);
-            Debug.Assert(elements.Length <= nodes.Length - startIndex);
-
-            for (int i = 0; i < elements.Length; i++)
-            {
-                (TElement Element, TPriority Priority) node = (elements[i], priority);
-                int nodeIndex = startIndex + i;
-
-                while (nodeIndex > 0)
-                {
-                    int parentIndex = GetParentIndex(nodeIndex);
-                    (TElement Element, TPriority Priority) parent = nodes[parentIndex];
-
-                    if (Comparer<TPriority>.Default.Compare(node.Priority, parent.Priority) < 0)
-                    {
-                        nodes[nodeIndex] = parent;
-                        nodeIndex = parentIndex;
-                    }
-                    else
-                    {
-                        break;
-                    }
-                }
-
-                nodes[nodeIndex] = node;
-                _size = startIndex + i + 1;
-            }
-        }
-
-        /// <summary>
-        /// Inserts an array of elements with a common priority by sifting each new node up.
-        /// </summary>
-        private void MoveUpRangeCustomComparer(
-            (TElement Element, TPriority Priority)[] nodes,
-            TElement[] elements,
-            TPriority priority,
-            int startIndex)
-        {
-            Debug.Assert(_comparer is not null);
-            Debug.Assert(startIndex == _size);
-            Debug.Assert(elements.Length <= nodes.Length - startIndex);
-
-            IComparer<TPriority> comparer = _comparer;
-
-            for (int i = 0; i < elements.Length; i++)
-            {
-                (TElement Element, TPriority Priority) node = (elements[i], priority);
-                int nodeIndex = startIndex + i;
-
-                while (nodeIndex > 0)
-                {
-                    int parentIndex = GetParentIndex(nodeIndex);
-                    (TElement Element, TPriority Priority) parent = nodes[parentIndex];
-
-                    if (comparer.Compare(node.Priority, parent.Priority) < 0)
-                    {
-                        nodes[nodeIndex] = parent;
-                        nodeIndex = parentIndex;
-                    }
-                    else
-                    {
-                        break;
-                    }
-                }
-
-                nodes[nodeIndex] = node;
-                _size = startIndex + i + 1;
-            }
-        }
-
-        /// <summary>
-        /// Inserts a collection of elements with a common priority by sifting each new node up.
-        /// </summary>
-        private void MoveUpRangeDefaultComparer(
-            (TElement Element, TPriority Priority)[] nodes,
-            ICollection<TElement> elements,
-            TPriority priority,
-            int startIndex)
-        {
-            Debug.Assert(_comparer is null);
-            Debug.Assert(startIndex == _size);
-
-            int index = startIndex;
-            foreach (TElement element in elements)
-            {
-                (TElement Element, TPriority Priority) node = (element, priority);
-                int nodeIndex = index;
-
-                while (nodeIndex > 0)
-                {
-                    int parentIndex = GetParentIndex(nodeIndex);
-                    (TElement Element, TPriority Priority) parent = nodes[parentIndex];
-
-                    if (Comparer<TPriority>.Default.Compare(node.Priority, parent.Priority) < 0)
-                    {
-                        nodes[nodeIndex] = parent;
-                        nodeIndex = parentIndex;
-                    }
-                    else
-                    {
-                        break;
-                    }
-                }
-
-                nodes[nodeIndex] = node;
-                _size = ++index;
-            }
-        }
-
-        /// <summary>
-        /// Inserts a collection of elements with a common priority by sifting each new node up.
-        /// </summary>
-        private void MoveUpRangeCustomComparer(
-            (TElement Element, TPriority Priority)[] nodes,
-            ICollection<TElement> elements,
-            TPriority priority,
-            int startIndex)
-        {
-            Debug.Assert(_comparer is not null);
-            Debug.Assert(startIndex == _size);
-
-            IComparer<TPriority> comparer = _comparer;
-            int index = startIndex;
-
-            foreach (TElement element in elements)
-            {
-                (TElement Element, TPriority Priority) node = (element, priority);
-                int nodeIndex = index;
-
-                while (nodeIndex > 0)
-                {
-                    int parentIndex = GetParentIndex(nodeIndex);
-                    (TElement Element, TPriority Priority) parent = nodes[parentIndex];
-
-                    if (comparer.Compare(node.Priority, parent.Priority) < 0)
-                    {
-                        nodes[nodeIndex] = parent;
-                        nodeIndex = parentIndex;
-                    }
-                    else
-                    {
-                        break;
-                    }
-                }
-
-                nodes[nodeIndex] = node;
-                _size = ++index;
-            }
         }
 
         /// <summary>
