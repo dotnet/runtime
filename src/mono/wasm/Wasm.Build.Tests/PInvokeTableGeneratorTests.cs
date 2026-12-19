@@ -522,5 +522,73 @@ namespace Wasm.Build.Tests
             Assert.Contains("ManagedSum16 returned 136", result.TestOutput);
             Assert.Contains("ManagedVoid12 stored 78", result.TestOutput);
         }
+
+        [Theory]
+        [BuildAndRun(aot: true, config: Configuration.Release)]
+        [TestCategory("native"), TestCategory("mono")]
+        public async Task UnmanagedCallersOnlyMissingFromAotProfile(Configuration config, bool aot)
+        {
+            // The native-to-managed wrapper is AOT compiled with its caller, but the callback itself is
+            // interpreted, so the wrapper has to be initialized before native code calls it.
+            var extraProperties = "<AllowUnsafeBlocks>true</AllowUnsafeBlocks><WasmAotProfilePath>$(MSBuildProjectDirectory)/aot.profile</WasmAotProfilePath>";
+            var extraItems = @"<NativeFileReference Include=""callback.c"" />";
+            ProjectInfo info = CopyTestAsset(config, aot, TestAsset.WasmBasicTestApp, "uco_aotprofile", extraItems: extraItems, extraProperties: extraProperties);
+            ReplaceFile(Path.Combine("Common", "Program.cs"), Path.Combine(BuildEnvironment.TestAssetsPath, "EntryPoints", "PInvoke", "UnmanagedCallbackAotProfile.cs"));
+            File.Copy(Path.Combine(BuildEnvironment.TestAssetsPath, "native-libs", "callback.c"), Path.Combine(_projectDir, "callback.c"));
+            WriteAotProfile(Path.Combine(_projectDir, "aot.profile"), assemblyName: info.ProjectName, className: "UnmanagedCallbackAotProfile.Test", methodName: "InvokeCallback", signature: "int(int)", parameterCount: 1);
+            ReplaceMainJsWithMinimalRunMain();
+
+            PublishProject(info, config, new PublishOptions(AOT: aot), isNativeBuild: true);
+            RunResult result = await RunForPublishWithWebServer(new BrowserRunOptions(
+                config,
+                TestScenario: "DotnetRun",
+                ExpectedExitCode: 42
+            ));
+            Assert.Contains("Callback(41)", result.TestOutput);
+        }
+
+        // Writes an AOT profile with a single method. The format is described in src/mono/mono/profiler/aot.h.
+        private static void WriteAotProfile(string path, string assemblyName, string className, string methodName, string signature, int parameterCount)
+        {
+            const byte EndRecord = 0, ImageRecord = 1, TypeRecord = 2, MethodRecord = 4;
+            const byte MonoTypeClass = 0x12;
+            const int NoGenericInstance = -1;
+
+            using BinaryWriter writer = new(File.Create(path));
+            writer.Write("AOTPROFILE"u8);
+            writer.Write(0x00010000);
+
+            WriteRecordHeader(ImageRecord, id: 1);
+            WriteString(assemblyName);
+            WriteString(Guid.Empty.ToString());
+
+            WriteRecordHeader(TypeRecord, id: 2);
+            writer.Write(MonoTypeClass);
+            writer.Write(1);
+            writer.Write(NoGenericInstance);
+            WriteString(className);
+
+            WriteRecordHeader(MethodRecord, id: 3);
+            writer.Write(2);
+            writer.Write(NoGenericInstance);
+            writer.Write(parameterCount);
+            WriteString(methodName);
+            WriteString(signature);
+
+            WriteRecordHeader(EndRecord, id: 0);
+
+            void WriteRecordHeader(byte type, int id)
+            {
+                writer.Write(type);
+                writer.Write(id);
+            }
+
+            void WriteString(string value)
+            {
+                byte[] bytes = Encoding.UTF8.GetBytes(value);
+                writer.Write(bytes.Length);
+                writer.Write(bytes);
+            }
+        }
     }
 }

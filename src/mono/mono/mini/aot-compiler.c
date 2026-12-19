@@ -7690,8 +7690,15 @@ emit_method_info (MonoAotCompile *acfg, MonoCompile *cfg)
 		char *symbol = g_strdup_printf ("info_%s", cfg->llvm_method_name);
 		cfg->llvm_info_var = mono_llvm_emit_aot_data_aligned (symbol, buf, GPTRDIFF_TO_INT (p - buf), 1);
 		g_free (symbol);
-		/* aot-runtime.c will use this to check whenever this is an llvm method */
-		cfg->method_info_offset = 0;
+		/*
+		 * aot-runtime.c will use this to check whenever this is an llvm method.
+		 * NATIVE_TO_MANAGED wrappers don't initialize themselves, see the needs_init handling in mini-llvm.c,
+		 * so load_method () needs the info to initialize them.
+		 */
+		if (acfg->aot_opts.llvm_only && method->wrapper_type == MONO_WRAPPER_NATIVE_TO_MANAGED)
+			cfg->method_info_offset = add_to_blob (acfg, buf, GPTRDIFF_TO_UINT32 (p - buf));
+		else
+			cfg->method_info_offset = 0;
 	} else {
 		cfg->method_info_offset = add_to_blob (acfg, buf, GPTRDIFF_TO_UINT32 (p - buf));
 	}
