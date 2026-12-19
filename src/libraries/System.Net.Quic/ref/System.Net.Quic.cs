@@ -18,6 +18,7 @@ namespace System.Net.Quic
         public QuicClientConnectionOptions() { }
         public System.Net.Security.SslClientAuthenticationOptions ClientAuthenticationOptions { get { throw null; } set { } }
         public System.Net.IPEndPoint? LocalEndPoint { get { throw null; } set { } }
+        public System.Action<System.Net.IPEndPoint>? LocalEndPointBoundCallback { get { throw null; } set { } }
         public System.Net.EndPoint RemoteEndPoint { get { throw null; } set { } }
     }
     public sealed partial class QuicConnection : System.IAsyncDisposable

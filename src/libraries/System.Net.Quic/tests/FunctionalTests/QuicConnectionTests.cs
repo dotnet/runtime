@@ -64,6 +64,61 @@ namespace System.Net.Quic.Tests
             Assert.Equal(SslProtocols.Tls13, clientConnection.SslProtocol); // only TLS 1.3 is defined for QUIC at the moment
         }
 
+        [Fact]
+        public async Task ConnectAsync_LocalEndPointBoundCallback_ReportsSourceBeforeHandshake()
+        {
+            // A UDP peer that never responds keeps the handshake pending until cancellation.
+            using UdpClient peer = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+            using CancellationTokenSource cts = new CancellationTokenSource(PassingTestTimeout);
+            TaskCompletionSource<IPEndPoint> bound = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
+            QuicClientConnectionOptions options = CreateQuicClientOptions(peer.Client.LocalEndPoint!);
+            options.LocalEndPoint = new IPEndPoint(IPAddress.Loopback, 0);
+            options.LocalEndPointBoundCallback = bound.SetResult;
+
+            Task<QuicConnection> connectTask = QuicConnection.ConnectAsync(options, cts.Token).AsTask();
+            try
+            {
+                UdpReceiveResult packet = await peer.ReceiveAsync(cts.Token);
+                Assert.Same(bound.Task, await Task.WhenAny(bound.Task, connectTask));
+                Assert.Equal(packet.RemoteEndPoint, await bound.Task);
+                Assert.False(connectTask.IsCompleted);
+            }
+            finally
+            {
+                cts.Cancel();
+            }
+
+            OperationCanceledException ex = await Assert.ThrowsAsync<OperationCanceledException>(() => connectTask);
+            Assert.Equal(cts.Token, ex.CancellationToken);
+        }
+
+        [Fact]
+        public async Task ConnectAsync_LocalEndPointBoundCallback_ReportsImplicitBindingOnce()
+        {
+            await using QuicListener listener = await CreateQuicListener();
+            QuicClientConnectionOptions options = CreateQuicClientOptions(listener.LocalEndPoint);
+            List<IPEndPoint> endpoints = new List<IPEndPoint>();
+            options.LocalEndPointBoundCallback = endpoints.Add;
+
+            await using QuicConnection client = await QuicConnection.ConnectAsync(options);
+            await using QuicConnection server = await listener.AcceptConnectionAsync();
+
+            Assert.Equal(client.LocalEndPoint, Assert.Single(endpoints));
+            Assert.Equal(client.LocalEndPoint, server.RemoteEndPoint);
+        }
+
+        [Fact]
+        public async Task ConnectAsync_LocalEndPointBoundCallbackThrows_FailsWithCallbackError()
+        {
+            using UdpClient peer = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+            QuicClientConnectionOptions options = CreateQuicClientOptions(peer.Client.LocalEndPoint!);
+            InvalidOperationException error = new InvalidOperationException();
+            options.LocalEndPointBoundCallback = _ => throw error;
+
+            QuicException ex = await AssertThrowsQuicExceptionAsync(QuicError.CallbackError, () => QuicConnection.ConnectAsync(options).AsTask());
+            Assert.Same(error, ex.InnerException);
+        }
+
         private static async Task<QuicStream> OpenAndUseStreamAsync(QuicConnection c)
         {
             QuicStream s = await c.OpenOutboundStreamAsync(QuicStreamType.Bidirectional);
