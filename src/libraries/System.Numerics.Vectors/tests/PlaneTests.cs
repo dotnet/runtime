@@ -362,7 +362,7 @@ namespace System.Numerics.Tests
 
         // A test to make sure the fields are laid out how we expect
         [Fact]
-        public unsafe void PlaneFieldOffsetTest()
+        public void PlaneFieldOffsetTest()
         {
             Plane plane = new Plane();
 
