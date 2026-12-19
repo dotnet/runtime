@@ -2280,7 +2280,7 @@ void CodeGen::genCodeForBinary(GenTreeOp* tree)
         {
             cast  = op2->gtGetOp1()->AsCast();
             shift = static_cast<unsigned>(op2->gtGetOp2()->AsIntCon()->IconValue());
-            assert(cast->isContained() && (shift <= 4));
+            assert(cast->isContained() && emitter::isValidExtendShift(shift));
         }
         else
         {
@@ -4191,7 +4191,7 @@ void CodeGen::genCodeForCompare(GenTreeOp* tree)
                     {
                         cast  = op2->gtGetOp1()->AsCast();
                         shift = static_cast<unsigned>(op2->gtGetOp2()->AsIntCon()->IconValue());
-                        assert(cast->isContained() && (shift <= 4));
+                        assert(cast->isContained() && emitter::isValidExtendShift(shift));
                     }
                     else
                     {

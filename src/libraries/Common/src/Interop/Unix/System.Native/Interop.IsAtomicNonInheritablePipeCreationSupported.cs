@@ -8,9 +8,10 @@ internal static partial class Interop
 {
     internal static partial class Sys
     {
+        // SAFETY: Returns a constant.
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_IsAtomicNonInheritablePipeCreationSupported", SetLastError = false)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool IsAtomicNonInheritablePipeCreationSupportedImpl();
+        private static safe partial bool IsAtomicNonInheritablePipeCreationSupportedImpl();
 
         private static NullableBool s_atomicNonInheritablePipeCreationSupported;
 

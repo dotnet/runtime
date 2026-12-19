@@ -619,7 +619,7 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void Write_Errors()
+        public void Write_Errors()
         {
             var builder = new BlobBuilder(16);
             Assert.Throws<ArgumentNullException>(() => builder.WriteUTF16((char[])null));
@@ -629,7 +629,14 @@ namespace System.Reflection.Metadata.Tests
             Assert.Throws<ArgumentNullException>(() => builder.TryWriteBytes((Stream)null, 0));
             Assert.Throws<ArgumentNullException>(() => builder.WriteBytes(null));
             Assert.Throws<ArgumentNullException>(() => builder.WriteBytes(null, 0, 0));
-            Assert.Throws<ArgumentNullException>(() => builder.WriteBytes((byte*)null, 0));
+            Assert.Throws<ArgumentNullException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    builder.WriteBytes((byte*)null, 0);
+                }
+            });
             Assert.Throws<ArgumentNullException>(() => builder.WriteBytes(default(ImmutableArray<byte>)));
             Assert.Throws<ArgumentNullException>(() => builder.WriteBytes(default(ImmutableArray<byte>), 0, 0));
 

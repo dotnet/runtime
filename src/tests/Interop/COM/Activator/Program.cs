@@ -103,12 +103,11 @@ namespace Activator
             }
         }
 
-        static void InvalidInterfaceRequest()
+        static void InvalidInterfaceRequest(bool builtInComDisabled)
         {
             Console.WriteLine($"Running {nameof(InvalidInterfaceRequest)}...");
 
-            Assert.Throws<NotSupportedException>(
-                () =>
+            Action action = () =>
                 {
                     var notIClassFactory = new Guid("ED53F949-63E4-43B5-A13D-5655478AADD5");
                     var cxt = new ComActivationContext()
@@ -116,7 +115,16 @@ namespace Activator
                         InterfaceId = notIClassFactory
                     };
                     GetClassFactoryForType(cxt);
-                });
+                };
+
+            if (builtInComDisabled)
+            {
+                Assert.Throws<PlatformNotSupportedException>(action);
+            }
+            else
+            {
+                Assert.Throws<NotSupportedException>(action);
+            }
         }
 
         static void NonrootedAssemblyPath(bool builtInComDisabled)
@@ -139,7 +147,7 @@ namespace Activator
             }
             else
             {
-                Assert.Throws<NotSupportedException>(action);
+                Assert.Throws<PlatformNotSupportedException>(action);
             }
         }
 
@@ -167,7 +175,7 @@ namespace Activator
             }
             else
             {
-                Assert.Throws<NotSupportedException>(action);
+                Assert.Throws<PlatformNotSupportedException>(action);
             }
         }
 
@@ -205,7 +213,7 @@ namespace Activator
 
                 if (builtInComDisabled)
                 {
-                    Assert.Throws<NotSupportedException>(
+                    Assert.Throws<PlatformNotSupportedException>(
                         () => GetClassFactoryForType(cxt, loadContextKind));
                     return;
                 }
@@ -391,7 +399,7 @@ namespace Activator
                 }
                 Console.WriteLine($"Built-in COM Disabled?: {builtInComDisabled}");
 
-                InvalidInterfaceRequest();
+                InvalidInterfaceRequest(builtInComDisabled);
                 ClassNotRegistered(builtInComDisabled);
                 NonrootedAssemblyPath(builtInComDisabled);
                 ValidateAssemblyLoadContext(builtInComDisabled, LoadContextKind.Isolated);

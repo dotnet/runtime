@@ -4015,7 +4015,8 @@ void LinearScan::BuildStoreLocDef(GenTree* storeLoc, LclVarDsc* varDsc, RefPosit
 int LinearScan::BuildStoreLclVars(GenTreeStoreLclVars* store)
 {
     GenTree* source = store->Data();
-    assert(store->gtCount == (source->IsMultiRegNode() ? source->GetMultiRegCount(m_compiler) : 1));
+    assert(source->IsMultiRegNode());
+    assert(store->gtCount == source->GetMultiRegCount(m_compiler));
     for (unsigned i = 0; i < store->gtCount; i++)
     {
         GenTreeStoreLclVars::Destination& def        = store->GetDestination(i);

@@ -152,10 +152,20 @@ namespace System.Text
 
             // A1-FE are DBCS code points
             for (int i = 0xA1; i <= 0xFE; i++)
-                chars[i] = LEAD_BYTE_CHAR;
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    chars[i] = LEAD_BYTE_CHAR;
+                }
+            }
 
             // And 8E is lead byte for Katakana (already set)
-            chars[0x8e] = LEAD_BYTE_CHAR;
+            // SAFETY: To be audited
+            unsafe
+            {
+                chars[0x8e] = LEAD_BYTE_CHAR;
+            }
         }
     }
 }
