@@ -4791,16 +4791,16 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
                 fgInvalidateDfsTree();
             }
 
-            // Later phases do not maintain SSA.
-            //
-            fgSsaValid = false;
-
             if (doCse)
             {
                 // Remove common sub-expressions
                 //
                 DoPhase(this, PHASE_OPTIMIZE_VALNUM_CSES, &Compiler::optOptimizeCSEs);
             }
+
+            // CSE maintains local SSA through the incremental builder. Subsequent
+            // phases may change definitions and uses without updating SSA.
+            fgSsaValid = false;
 
             if (doAssertionProp)
             {
