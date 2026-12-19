@@ -625,7 +625,7 @@ namespace R2RDump
                     var bytes = new byte[16];
                     for (int i = 0; i < 16; i++)
                         bytes[i] = ReadByte();
-                    return $"v128.const 0x{BitConverter.ToString(bytes).Replace("-", "")}";
+                    return $"v128.const 0x{Convert.ToHexString(bytes)}";
                 }
 
                 // i8x16.shuffle - 16 bytes of lane indices
