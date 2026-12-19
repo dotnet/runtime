@@ -536,9 +536,25 @@ namespace System.IO.Compression
 
         internal void RemoveEntry(ZipArchiveEntry entry)
         {
+            bool hasDuplicateNames = _entries.Count != _entriesDictionary.Count;
             _entries.Remove(entry);
 
-            _entriesDictionary.Remove(entry.FullName);
+            if (_entriesDictionary[entry.FullName] == entry)
+            {
+                _entriesDictionary.Remove(entry.FullName);
+                if (hasDuplicateNames)
+                {
+                    foreach (ZipArchiveEntry remaining in _entries)
+                    {
+                        if (remaining.FullName == entry.FullName)
+                        {
+                            _entriesDictionary.Add(remaining.FullName, remaining);
+                            break;
+                        }
+                    }
+                }
+            }
+
             // Keep track of the offset of the earliest deleted entry in the archive
             if (entry.OriginallyInArchive && entry.OffsetOfLocalHeader < _firstDeletedEntryOffset)
             {
