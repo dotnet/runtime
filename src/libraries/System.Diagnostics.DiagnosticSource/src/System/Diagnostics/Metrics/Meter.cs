@@ -93,8 +93,11 @@ namespace System.Diagnostics.Metrics
                 s_allMeters.Add(this);
             }
 
-            // Ensure the metrics EventSource has been created in case we need to log this meter
-            GC.KeepAlive(MetricsEventSource.Log);
+            if (EventSourceBridge.IsSupported)
+            {
+                // Register the bridge so EventSource listeners can enable it.
+                GC.KeepAlive(MetricsEventSource.Log);
+            }
         }
 
         /// <summary>

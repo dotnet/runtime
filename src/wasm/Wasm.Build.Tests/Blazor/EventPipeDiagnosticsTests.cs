@@ -36,6 +36,38 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
     }
 
     [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [TestCategory("no-workload")]
+    public async Task ManagedDiagnosticsInTrimmedPublish(bool eventSourceSupport, bool metricsSupport)
+    {
+        const Configuration Config = Configuration.Release;
+        string extraProperties = $"""
+            <EnableDiagnostics>false</EnableDiagnostics>
+            <EventSourceSupport>{(eventSourceSupport ? "true" : "false")}</EventSourceSupport>
+            <MetricsSupport>{(metricsSupport ? "true" : "false")}</MetricsSupport>
+            <PublishTrimmed>true</PublishTrimmed>
+            <PublishReadyToRun>false</PublishReadyToRun>
+            <WasmBuildNative>false</WasmBuildNative>
+            """;
+        ProjectInfo info = CopyTestAsset(Config, aot: false, TestAsset.BlazorBasicTestApp,
+            $"blazor_trim_diagnostics_{eventSourceSupport}_{metricsSupport}", extraProperties: extraProperties);
+        File.Copy(Path.Combine(BuildEnvironment.TestAssetsPath, "BlazorProbes", "ManagedListenerProbe.cs"),
+            Path.Combine(_projectDir, "ManagedListenerProbe.cs"));
+        UpdateFile("Program.cs", new Dictionary<string, string>
+        {
+            ["var builder"] = "ManagedListenerProbe.Run();\nManagedListenerProbe.RunMetrics();\n\nvar builder"
+        });
+
+        BlazorPublish(info, Config, new PublishOptions(UseCache: false, AssertAppBundle: false));
+
+        RunResult result = await RunForPublishWithWebServer(new BlazorRunOptions(Config));
+        Assert.Contains(result.ConsoleOutput, message => message.Contains($"Managed listener received event: {eventSourceSupport}", StringComparison.Ordinal));
+        Assert.Contains(result.ConsoleOutput, message => message.Contains($"Managed listener received measurement: {(metricsSupport ? 7 : 0)}", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData(Configuration.Debug, false)]
     [InlineData(Configuration.Release, false)]
     public Task BlazorEventPipeTestWithCpuSamples(Configuration config, bool aot)
