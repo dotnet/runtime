@@ -27,6 +27,70 @@ namespace System.Net.Quic.Tests
 
         public QuicConnectionTests(ITestOutputHelper output) : base(output) { }
 
+        [Fact]
+        public async Task TlsExporter_NotRequested_ReturnsEmptyMemory()
+        {
+            (QuicConnection client, QuicConnection server) = await CreateConnectedQuicConnection();
+            await using (client)
+            await using (server)
+            {
+                Assert.True(client.ExportedKeyingMaterial.IsEmpty);
+                Assert.True(server.ExportedKeyingMaterial.IsEmpty);
+            }
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("label\0suffix")]
+        [InlineData("non-ascii-\u00e9")]
+        public void TlsExporter_InvalidLabel_Throws(string label)
+        {
+            Assert.Throws<ArgumentException>("label", () => new QuicTlsExporterOptions(label, 32));
+        }
+
+        [Fact]
+        public void TlsExporter_InvalidLengths_Throw()
+        {
+            Assert.Throws<ArgumentNullException>("label", () => new QuicTlsExporterOptions(null, 32));
+            Assert.Throws<ArgumentOutOfRangeException>("label", () => new QuicTlsExporterOptions(new string('a', 250), 32));
+            Assert.Throws<ArgumentOutOfRangeException>("outputLength", () => new QuicTlsExporterOptions("label", 0));
+            Assert.Throws<ArgumentOutOfRangeException>("outputLength", () => new QuicTlsExporterOptions("label", 8161));
+            Assert.Throws<ArgumentOutOfRangeException>("context", () => new QuicTlsExporterOptions("label", 32, new byte[65536]));
+        }
+
+        [Theory]
+        [InlineData("EXPORTER-test", "", "", true)]
+        [InlineData("EXPORTER-test", "0100FF", "0100FF", true)]
+        [InlineData("EXPORTER-other", "0100FF", "0100FF", false)]
+        [InlineData("EXPORTER-test", "0100FF", "0100FE", false)]
+        public async Task TlsExporter_UsesLabelAndContext(string serverLabel, string clientContext, string serverContext, bool expectMatch)
+        {
+            byte[] context = Convert.FromHexString(clientContext);
+            var clientOptions = CreateQuicClientOptions(new IPEndPoint(IPAddress.Loopback, 0));
+            clientOptions.TlsExporterOptions = new QuicTlsExporterOptions("EXPORTER-test", 32, context);
+            Array.Clear(context);
+            if (QuicTestCollection.MsQuicVersion is not ({ Major: 2, Minor: 6, Build: >= 1 } or { Major: 2, Minor: 7 }))
+            {
+                Assert.Throws<PlatformNotSupportedException>(() => QuicConnection.ConnectAsync(clientOptions));
+                return;
+            }
+
+            var listenerOptions = CreateQuicListenerOptions(changeServerOptions: options =>
+                options.TlsExporterOptions = new QuicTlsExporterOptions(serverLabel, 32, Convert.FromHexString(serverContext)));
+            (QuicConnection client, QuicConnection server) = await CreateConnectedQuicConnection(clientOptions, listenerOptions);
+            ReadOnlyMemory<byte> material;
+            await using (client)
+            await using (server)
+            {
+                material = client.ExportedKeyingMaterial;
+                Assert.Equal(32, material.Length);
+                Assert.Equal(32, server.ExportedKeyingMaterial.Length);
+                Assert.False(material.Span.SequenceEqual(new byte[32]));
+                Assert.Equal(expectMatch, material.Span.SequenceEqual(server.ExportedKeyingMaterial.Span));
+            }
+            Assert.True(material.Span.SequenceEqual(new byte[32]));
+        }
+
         [ConditionalTheory]
         [MemberData(nameof(LocalAddresses))]
         public async Task TestConnect(IPAddress address)
