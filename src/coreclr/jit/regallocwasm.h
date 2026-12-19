@@ -186,9 +186,6 @@ class WasmRegAlloc : public RegAllocInterface
     struct ColorState
     {
         ColorState(Compiler* comp, unsigned indexBase)
-            : m_colorAssignments(nullptr)
-            , m_typeAssignments(nullptr)
-            , m_colorToParamIdxMapping{}
         {
             if (comp->lvaTrackedCount == 0)
             {
@@ -245,11 +242,11 @@ class WasmRegAlloc : public RegAllocInterface
             SetColorParamIdx(type, colorIndex, trackedI);
         }
 
-        Color*         m_colorAssignments;
-        WasmValueType* m_typeAssignments;
-        unsigned*      m_colorToParamIdxMapping[static_cast<size_t>(WasmValueType::Count)];
+        Color*         m_colorAssignments = nullptr;
+        WasmValueType* m_typeAssignments  = nullptr;
+        unsigned*      m_colorToParamIdxMapping[static_cast<size_t>(WasmValueType::Count)]{};
         ColorBank      m_colors[static_cast<size_t>(WasmValueType::Count)]{};
-        unsigned       m_colorToParamMappingSize;
+        unsigned       m_colorToParamMappingSize = 0;
     };
 
     // We allocate per funclet. This struct holds the per-funclet state.
@@ -258,15 +255,10 @@ class WasmRegAlloc : public RegAllocInterface
     struct PerFuncletData
     {
         PerFuncletData(Compiler* comp, bool willEnregister)
-            : m_spReg(REG_NA)
-            , m_fpReg(REG_NA)
-            , m_lastVirtualRegRefsCount(0)
-            , m_virtualRegRefs(nullptr)
-            , m_physicalRegAssignments(comp->lvaTrackedCount, REG_STK, comp->getAllocator(CMK_LSRA))
+            : m_physicalRegAssignments(comp->lvaTrackedCount, REG_STK, comp->getAllocator(CMK_LSRA))
             , m_needingReg(VarSetOps::MakeEmpty(comp))
             , m_allocatedRegs(VarSetOps::MakeEmpty(comp))
             , m_willEnregister(willEnregister)
-            , indexBase(0)
         {
             if (willEnregister)
             {
@@ -282,24 +274,24 @@ class WasmRegAlloc : public RegAllocInterface
         // In funclets FP will refer to the fixed portion of the parent frame. It will likely be in a different Wasm
         // local than the FP in the main function body.
         //
-        regNumber m_spReg;
-        regNumber m_fpReg;
+        regNumber m_spReg = REG_NA;
+        regNumber m_fpReg = REG_NA;
 
         // Chunked list of virtual reg references in this funclet.
         //
-        unsigned              m_lastVirtualRegRefsCount;
-        VirtualRegReferences* m_virtualRegRefs;
+        unsigned              m_lastVirtualRegRefsCount = 0;
+        VirtualRegReferences* m_virtualRegRefs          = nullptr;
 
         // Map from local tracked index to phys reg for that local, in this funclet.
         //
         jitstd::vector<regNumber> m_physicalRegAssignments;
 
-        InterferenceGraph* m_interferenceGraph;
-        VARSET_TP          m_needingReg;
-        VARSET_TP          candidateSet;
-        VARSET_TP          m_allocatedRegs;
-        bool               m_willEnregister;
-        unsigned           indexBase;
+        InterferenceGraph* m_interferenceGraph = nullptr;
+        VARSET_TP          m_needingReg        = VarSetOps::UninitVal();
+        VARSET_TP          m_candidateSet      = VarSetOps::UninitVal();
+        VARSET_TP          m_allocatedRegs     = VarSetOps::UninitVal();
+        bool               m_willEnregister    = false;
+        unsigned           m_indexBase         = 0;
     };
 
     jitstd::vector<PerFuncletData*> m_perFuncletData;

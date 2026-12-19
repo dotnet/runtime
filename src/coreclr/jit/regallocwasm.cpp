@@ -1,12 +1,12 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#include "algorithm.h"
 #include "jitpch.h"
 #ifdef _MSC_VER
 #pragma hdrstop
 #endif
 
+#include "algorithm.h" // for jitstd::sort()
 #include "regallocwasm.h"
 
 #include "lower.h" // for LowerRange()
@@ -1060,7 +1060,7 @@ void WasmRegAlloc::BuildInterference()
     {
         m_currentFunclet                  = funcInfo->GetFuncletIdx(m_compiler);
         PerFuncletData* const funcletData = m_perFuncletData[m_currentFunclet];
-        funcletData->candidateSet         = candidateSet;
+        funcletData->m_candidateSet       = candidateSet;
         BuildFuncInterference(funcInfo, funcletData);
     }
 
@@ -1232,7 +1232,7 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
 
     for (BasicBlock* const block : funcInfo->Blocks(m_compiler))
     {
-        VARSET_TP curLive = VarSetOps::Intersection(m_compiler, block->bbLiveOut, funcletData->candidateSet);
+        VARSET_TP curLive = VarSetOps::Intersection(m_compiler, block->bbLiveOut, funcletData->m_candidateSet);
 
         JITDUMP("BB%02u ", block->bbNum);
         JITDUMP("liveOut=");
@@ -1323,7 +1323,7 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
         JITDUMP("End BB%02u ", block->bbNum);
         JITDUMP("liveIn=");
         JITDUMPEXEC(dumpConvertedVarSet(m_compiler, VarSetOps::Intersection(m_compiler, block->bbLiveIn,
-                                                                            funcletData->candidateSet)));
+                                                                            funcletData->m_candidateSet)));
         JITDUMP("\n");
     }
 
@@ -1501,24 +1501,44 @@ void WasmRegAlloc::AssignABIRegisters(PhysicalRegBank* physRegMap,
         perFuncletData->m_fpReg = (spVirtReg == fpVirtReg) ? perFuncletData->m_spReg : allocABIReg(fpVirtReg, nullptr);
     }
 
-    // Allocate non-FP/SP param registers
-    // TODO: iterate over only parameters
-    for (unsigned lclNum = 0; lclNum < m_compiler->lvaCount; lclNum++)
+    if (funcInfo->funKind == FuncKind::FUNC_ROOT)
     {
-        LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNum);
-        if (varDsc->lvIsRegCandidate())
+        // In the root funclet (main method body),
+        // allocate non-FP/SP param and param-reg mapping registers. Funclets
+        // don't have their own parameters besides FP, SP, and potentially an exception object.
+        for (unsigned lclNum = 0; lclNum < m_compiler->info.compArgsCount; lclNum++)
         {
-            regNumber virtReg = varDsc->GetRegNum();
-            assert(genIsValidReg(virtReg));
-            if (virtReg == spVirtReg || virtReg == fpVirtReg)
+            if (lclNum == m_compiler->lvaWasmSpArg)
             {
+                // SP is already handled separately above, skip it here.
                 continue;
             }
 
-            if (isABIReg(virtReg, varDsc))
+            LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNum);
+            if (varDsc->lvIsRegCandidate() && varDsc->lvIsRegArg)
             {
-                regNumber reg = allocABIReg(virtReg, varDsc);
+                const ABIPassingInformation& abiInfo = m_compiler->lvaGetParameterABIInfo(lclNum);
+                assert(abiInfo.HasExactlyOneRegisterSegment());
+
+                regNumber virtReg = abiInfo.Segment(0).GetRegister();
+                regNumber reg     = allocABIReg(virtReg, varDsc);
                 assert(genIsValidReg(reg));
+            }
+        }
+
+        if (m_compiler->m_paramRegLocalMappings != nullptr)
+        {
+            for (ParameterRegisterLocalMapping& mapping : m_compiler->m_paramRegLocalMappings->BottomUpOrder())
+            {
+                LclVarDsc* varDsc = m_compiler->lvaGetDesc(mapping.LclNum);
+                if (varDsc->lvIsRegCandidate())
+                {
+                    // Offset should always be 0 on Wasm since promoted fields are not
+                    // split across multiple args
+                    assert(mapping.Offset == 0);
+                    regNumber reg = allocABIReg(mapping.RegisterSegment->GetRegister(), varDsc);
+                    assert(genIsValidReg(reg));
+                }
             }
         }
     }
@@ -1526,6 +1546,11 @@ void WasmRegAlloc::AssignABIRegisters(PhysicalRegBank* physRegMap,
 
 void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* perFuncletData, ColorState& colorState)
 {
+    if (!perFuncletData->m_willEnregister)
+    {
+        return;
+    }
+
     // Mapping from WasmValueType to the set of locals which have assigned colors
     // for the given WasmValueType.
     VARSET_TP assignedColorMap[(size_t)WasmValueType::Count];
@@ -2140,7 +2165,7 @@ void WasmRegAlloc::CoalesceAndResolveReferences()
         regNumber const       spVirtReg = data->m_spReg;
         regNumber const       fpVirtReg = data->m_fpReg;
         unsigned              indexBase = ComputeIndexBase(funcInfo, spVirtReg, fpVirtReg);
-        data->indexBase                 = indexBase;
+        data->m_indexBase               = indexBase;
 
         ColorState colorState(m_compiler, indexBase);
 
