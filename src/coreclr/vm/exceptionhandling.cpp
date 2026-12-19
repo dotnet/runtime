@@ -542,29 +542,50 @@ ProcessCLRException(IN     PEXCEPTION_RECORD   pExceptionRecord,
 #endif
     else
     {
-        void *sp = (void*)GetSP(pContextRecord);
-#ifdef FEATURE_HIJACK
-        Frame* pFrame = pThread->GetFrame();
-        if ((pFrame < sp) && (pFrame->GetFrameIdentifier() == FrameIdentifier::RedirectedThreadFrame))
-        {
-            // The exception came from a thread interrupted in managed code, so this context
-            // points to the interrupted instruction, not a return address.
-            _ASSERTE(GetSP(static_cast<RedirectedThreadFrame*>(pFrame)->GetContext()) == GetSP(pContextRecord));
-            _ASSERTE(GetIP(static_cast<RedirectedThreadFrame*>(pFrame)->GetContext()) == GetIP(pContextRecord));
-            pContextRecord->ContextFlags |= CONTEXT_EXCEPTION_ACTIVE;
-        }
-#endif
-        PopExplicitFrames(pThread, sp, NULL /* targetCallerSp */, false /* popGCFrames */);
-        ExInfo::PopExInfos(pThread, sp);
-
-#if defined(HOST_WINDOWS) && defined(HOST_AMD64)
+#ifdef HOST_AMD64
         TADDR ssp = GetSSP(pContextRecord);
 #else
         TADDR ssp = 0;
 #endif
+        void *sp = (void*)GetSP(pContextRecord);
+        Frame* pFrame = pThread->GetFrame();
+        if (pFrame < sp)
+        {
+#ifndef TARGET_X86
+            // The OS unwinder may have read the nonvolatile registers while the thread was preemptive,
+            // so take them from the explicit Frame, whose slots the GC updates. On x86 the Frames adjust
+            // SP and IP for callee-popped arguments and stub calls, so this does not apply there.
+            _ASSERTE(pFrame->NeedsUpdateRegDisplay());
+            REGDISPLAY rd;
+            FillRegDisplay(&rd, pContextRecord);
+            pFrame->UpdateRegDisplay(&rd);
+
+            _ASSERTE(GetSP(pContextRecord) == GetSP(rd.pCurrentContext));
+            _ASSERTE(GetIP(pContextRecord) == GetIP(rd.pCurrentContext));
+
+#define CALLEE_SAVED_REGISTER(reg) pContextRecord->reg = rd.pCurrentContext->reg;
+            ENUM_CALLEE_SAVED_REGISTERS();
+#undef CALLEE_SAVED_REGISTER
+#endif
+
+#ifdef FEATURE_HIJACK
+            if (pFrame->GetFrameIdentifier() == FrameIdentifier::RedirectedThreadFrame)
+            {
+                // The exception came from a thread interrupted in managed code, so this context
+                // points to the interrupted instruction, not a return address.
+                _ASSERTE(GetSP(static_cast<RedirectedThreadFrame*>(pFrame)->GetContext()) == GetSP(pContextRecord));
+                _ASSERTE(GetIP(static_cast<RedirectedThreadFrame*>(pFrame)->GetContext()) == GetIP(pContextRecord));
+                pContextRecord->ContextFlags |= CONTEXT_EXCEPTION_ACTIVE;
+            }
+#endif
+        }
 
         SoftwareExceptionFrame exceptionFrame;
         exceptionFrame.SetContext(pContextRecord);
+
+        PopExplicitFrames(pThread, sp, NULL /* targetCallerSp */, false /* popGCFrames */);
+        ExInfo::PopExInfos(pThread, sp);
+
         exceptionFrame.InitAndLink(pThread);
 
         OBJECTREF oref = ExInfo::CreateThrowable(pExceptionRecord, FALSE);
