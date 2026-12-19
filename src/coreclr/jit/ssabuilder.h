@@ -72,6 +72,9 @@ public:
     // The local descriptor records the definitions of each SSA variable.
     void Build();
 
+    static bool RepairClonedBlock(
+        Compiler* comp, BasicBlock* prefix, BasicBlock* fast, BasicBlock* slow, BasicBlock* join);
+
 private:
     // Insert a new GT_PHI statement.
     static Statement* InsertPhi(Compiler* comp, BasicBlock* block, unsigned lclNum);

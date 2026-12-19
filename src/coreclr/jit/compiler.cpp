@@ -4828,14 +4828,14 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
                 DoPhase(this, PHASE_VN_BASED_DEAD_STORE_REMOVAL, &Compiler::optVNBasedDeadStoreRemoval);
             }
 
-            fgInvalidateDfsTree();
-
             if (doRangeCheckCloning)
             {
                 // Clone blocks with subsequent bounds checks
                 //
                 DoPhase(this, PHASE_RANGE_CHECK_CLONING, &Compiler::optRangeCheckCloning);
             }
+
+            fgInvalidateDfsTree();
 
             if (doVNBasedIntrinExpansion)
             {
