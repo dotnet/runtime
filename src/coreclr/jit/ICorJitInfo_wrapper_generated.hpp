@@ -1589,10 +1589,11 @@ CORINFO_CLASS_HANDLE WrapICorJitInfo::getContinuationType(
 }
 
 CORINFO_METHOD_HANDLE WrapICorJitInfo::getAsyncResumptionStub(
+          unsigned contextOffset,
           void** entryPoint)
 {
     API_ENTER(getAsyncResumptionStub);
-    CORINFO_METHOD_HANDLE temp = wrapHnd->getAsyncResumptionStub(entryPoint);
+    CORINFO_METHOD_HANDLE temp = wrapHnd->getAsyncResumptionStub(contextOffset, entryPoint);
     API_LEAVE(getAsyncResumptionStub);
     return temp;
 }

@@ -6501,7 +6501,7 @@ void InterpCompiler::EmitSuspend(CorInfoType callRetType, ContinuationContextHan
     // Step 6: Build InterpAsyncSuspendData structure
     if (m_asyncResumeFuncPtr == NULL)
     {
-        m_compHnd->getAsyncResumptionStub(&m_asyncResumeFuncPtr);
+        m_compHnd->getAsyncResumptionStub(0, &m_asyncResumeFuncPtr);
         assert(m_asyncResumeFuncPtr != NULL);
     }
 

@@ -541,12 +541,12 @@ namespace Internal.JitInterface
             AddPrecodeFixup(_compilation.SymbolNodeFactory.ResumptionStubEntryPoint(compiledStubNode));
         }
 
-        private CORINFO_METHOD_STRUCT_* getAsyncResumptionStub(ref void* entryPoint)
+        private CORINFO_METHOD_STRUCT_* getAsyncResumptionStub(uint contextOffset, ref void* entryPoint)
         {
             // Like the runtime, which registers R2R resumption stubs on the module's IL stub MethodTable,
             // own the stub by a non-generic module-level type rather than the target's (possibly shared) type.
             EcmaModule module = ((EcmaMethod)MethodBeingCompiled.GetPrimaryMethodDesc().GetTypicalMethodDefinition()).Module;
-            MethodDesc asyncResumptionStub = _compilation.TypeSystemContext.GetAsyncResumptionStub(MethodBeingCompiled, module.GetGlobalModuleType());
+            MethodDesc asyncResumptionStub = _compilation.TypeSystemContext.GetAsyncResumptionStub(MethodBeingCompiled, module.GetGlobalModuleType(), contextOffset);
             AddResumptionStubFixup(_compilation.NodeFactory.CompiledMethodNode(asyncResumptionStub));
 
             entryPoint = (void*)ObjectToHandle(_compilation.NodeFactory.CompiledMethodNode(asyncResumptionStub));

@@ -963,7 +963,7 @@ public:
     void setPatchpointInfo(PatchpointInfo* patchpointInfo) CORINFO_OVERRIDE;
     PatchpointInfo* getOSRInfo(unsigned* ilOffset) CORINFO_OVERRIDE;
 
-    CORINFO_VIRTUAL CORINFO_METHOD_HANDLE getAsyncResumptionStub(void** entryPoint) CORINFO_OVERRIDE_FINAL;
+    CORINFO_VIRTUAL CORINFO_METHOD_HANDLE getAsyncResumptionStub(unsigned contextOffset, void** entryPoint) CORINFO_OVERRIDE_FINAL;
 
 protected :
 
@@ -1025,7 +1025,7 @@ public:
 
     LPVOID GetCookieForInterpreterCalliSig(CORINFO_SIG_INFO* szMetaSig) CORINFO_OVERRIDE;
 
-    CORINFO_VIRTUAL CORINFO_METHOD_HANDLE getAsyncResumptionStub(void** entryPoint) CORINFO_OVERRIDE_FINAL;
+    CORINFO_VIRTUAL CORINFO_METHOD_HANDLE getAsyncResumptionStub(unsigned contextOffset, void** entryPoint) CORINFO_OVERRIDE_FINAL;
 };
 #endif // FEATURE_INTERPRETER
 

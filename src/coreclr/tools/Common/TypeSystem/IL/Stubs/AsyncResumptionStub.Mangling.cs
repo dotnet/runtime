@@ -3,6 +3,7 @@
 
 using System;
 using Internal.IL.Stubs;
+using Internal.Text;
 using Internal.TypeSystem;
 
 namespace ILCompiler
@@ -11,6 +12,8 @@ namespace ILCompiler
     {
         MethodDesc IPrefixMangledMethod.BaseMethod => _targetMethod;
 
-        ReadOnlySpan<byte> IPrefixMangledMethod.Prefix => "Resume"u8;
+        ReadOnlySpan<byte> IPrefixMangledMethod.Prefix => ContextOffset == 0
+            ? "Resume"u8
+            : new Utf8StringBuilder().Append("Resume"u8).Append(checked((int)ContextOffset)).AsSpan();
     }
 }

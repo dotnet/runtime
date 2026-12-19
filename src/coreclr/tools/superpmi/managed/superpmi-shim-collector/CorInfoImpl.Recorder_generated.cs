@@ -363,7 +363,7 @@ internal unsafe partial class CorInfoImpl
         public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_METHOD_STRUCT_*, void> MethodCompileComplete;
         public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, CORINFO_SIG_INFO*, CORINFO_GET_TAILCALL_HELPERS_FLAGS, CORINFO_TAILCALL_HELPERS*, byte, void> getTailCallHelpers;
         public delegate* unmanaged<IntPtr, IntPtr*, nuint, bool*, nuint, CORINFO_CLASS_STRUCT_*, void> getContinuationType;
-        public delegate* unmanaged<IntPtr, IntPtr*, void**, CORINFO_METHOD_STRUCT_*, void> getAsyncResumptionStub;
+        public delegate* unmanaged<IntPtr, IntPtr*, uint, void**, CORINFO_METHOD_STRUCT_*, void> getAsyncResumptionStub;
         public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_RESOLVED_TOKEN*, byte, byte, void> convertPInvokeCalliToCall;
         public delegate* unmanaged<IntPtr, IntPtr*, InstructionSet, byte, byte, byte, void> notifyInstructionSetUsage;
         public delegate* unmanaged<IntPtr, IntPtr*, AllocMemArgs*, void> allocMem;
@@ -2779,13 +2779,13 @@ internal unsafe partial class CorInfoImpl
     }
 
     [UnmanagedCallersOnly]
-    private static void _getAsyncResumptionStub(IntPtr thisHandle, IntPtr* ppException, void** entryPoint, CORINFO_METHOD_STRUCT_* result)
+    private static void _getAsyncResumptionStub(IntPtr thisHandle, IntPtr* ppException, uint contextOffset, void** entryPoint, CORINFO_METHOD_STRUCT_* result)
     {
         var _this = GetThis(thisHandle);
         try
         {
             _this.AddCall("getAsyncResumptionStub");
-            _this.getAsyncResumptionStub(ref *entryPoint, result);
+            _this.getAsyncResumptionStub(contextOffset, ref *entryPoint, result);
         }
         catch (Exception ex)
         {

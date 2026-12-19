@@ -270,24 +270,26 @@ namespace ILCompiler
         }
         private ReturnDroppingHashtable _returnDroppingHashtable = new ReturnDroppingHashtable();
 
-        public AsyncResumptionStub GetAsyncResumptionStub(MethodDesc targetMethod, TypeDesc owningType)
+        public AsyncResumptionStub GetAsyncResumptionStub(MethodDesc targetMethod, TypeDesc owningType, uint contextOffset = 0)
         {
-            return _asyncResumptionStubHashtable.GetOrCreateValue(new AsyncResumptionStubKey(targetMethod, owningType));
+            return _asyncResumptionStubHashtable.GetOrCreateValue(new AsyncResumptionStubKey(targetMethod, owningType, contextOffset));
         }
 
         private readonly struct AsyncResumptionStubKey : System.IEquatable<AsyncResumptionStubKey>
         {
             public readonly MethodDesc TargetMethod;
             public readonly TypeDesc OwningType;
+            public readonly uint ContextOffset;
 
-            public AsyncResumptionStubKey(MethodDesc targetMethod, TypeDesc owningType)
+            public AsyncResumptionStubKey(MethodDesc targetMethod, TypeDesc owningType, uint contextOffset)
             {
                 TargetMethod = targetMethod;
                 OwningType = owningType;
+                ContextOffset = contextOffset;
             }
 
             public bool Equals(AsyncResumptionStubKey other)
-                => TargetMethod == other.TargetMethod;
+                => TargetMethod == other.TargetMethod && ContextOffset == other.ContextOffset;
 
             public override bool Equals(object obj)
                 => obj is AsyncResumptionStubKey other && Equals(other);
@@ -301,11 +303,11 @@ namespace ILCompiler
             protected override int GetKeyHashCode(AsyncResumptionStubKey key) => key.GetHashCode();
             protected override int GetValueHashCode(AsyncResumptionStub value) => value.TargetMethod.GetHashCode();
             protected override bool CompareKeyToValue(AsyncResumptionStubKey key, AsyncResumptionStub value)
-                => key.TargetMethod == value.TargetMethod;
+                => key.TargetMethod == value.TargetMethod && key.ContextOffset == value.ContextOffset;
             protected override bool CompareValueToValue(AsyncResumptionStub value1, AsyncResumptionStub value2)
-                => value1.TargetMethod == value2.TargetMethod;
+                => value1.TargetMethod == value2.TargetMethod && value1.ContextOffset == value2.ContextOffset;
             protected override AsyncResumptionStub CreateValueFromKey(AsyncResumptionStubKey key)
-                => new AsyncResumptionStub(key.TargetMethod, key.OwningType);
+                => new AsyncResumptionStub(key.TargetMethod, key.OwningType, key.ContextOffset);
         }
         private AsyncResumptionStubHashtable _asyncResumptionStubHashtable = new AsyncResumptionStubHashtable();
 

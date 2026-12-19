@@ -166,7 +166,7 @@ struct JitInfoRecorder
     void (* MethodCompileComplete)(void* thisHandle, CorInfoExceptionClass** ppException, CORINFO_METHOD_HANDLE methHnd);
     void (* getTailCallHelpers)(void* thisHandle, CorInfoExceptionClass** ppException, CORINFO_RESOLVED_TOKEN* callToken, CORINFO_SIG_INFO* sig, CORINFO_GET_TAILCALL_HELPERS_FLAGS flags, CORINFO_TAILCALL_HELPERS* pResult, bool result);
     void (* getContinuationType)(void* thisHandle, CorInfoExceptionClass** ppException, size_t dataSize, bool* objRefs, size_t objRefsSize, CORINFO_CLASS_HANDLE result);
-    void (* getAsyncResumptionStub)(void* thisHandle, CorInfoExceptionClass** ppException, void** entryPoint, CORINFO_METHOD_HANDLE result);
+    void (* getAsyncResumptionStub)(void* thisHandle, CorInfoExceptionClass** ppException, unsigned contextOffset, void** entryPoint, CORINFO_METHOD_HANDLE result);
     void (* convertPInvokeCalliToCall)(void* thisHandle, CorInfoExceptionClass** ppException, CORINFO_RESOLVED_TOKEN* pResolvedToken, bool mustConvert, bool result);
     void (* notifyInstructionSetUsage)(void* thisHandle, CorInfoExceptionClass** ppException, CORINFO_InstructionSet instructionSet, bool supportEnabled, bool preserveNegativeDependency, bool result);
     void (* allocMem)(void* thisHandle, CorInfoExceptionClass** ppException, AllocMemArgs* pArgs);

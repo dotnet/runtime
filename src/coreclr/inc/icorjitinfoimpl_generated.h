@@ -678,6 +678,7 @@ CORINFO_CLASS_HANDLE getContinuationType(
           size_t objRefsSize) CORINFO_OVERRIDE;
 
 CORINFO_METHOD_HANDLE getAsyncResumptionStub(
+          unsigned contextOffset,
           void** entryPoint) CORINFO_OVERRIDE;
 
 bool convertPInvokeCalliToCall(

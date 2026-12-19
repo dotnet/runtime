@@ -3535,7 +3535,8 @@ public:
             CORINFO_TAILCALL_HELPERS* pResult
             ) CORINFO_PURE;
 
-    CORINFO_VIRTUAL CORINFO_METHOD_HANDLE getAsyncResumptionStub(void** entryPoint) CORINFO_PURE;
+    // contextOffset is relative to Continuation.Next; zero means no generic context is supplied.
+    CORINFO_VIRTUAL CORINFO_METHOD_HANDLE getAsyncResumptionStub(unsigned contextOffset, void** entryPoint) CORINFO_PURE;
 
     CORINFO_VIRTUAL CORINFO_CLASS_HANDLE getContinuationType(
         size_t dataSize,
