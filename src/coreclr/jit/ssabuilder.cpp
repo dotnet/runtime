@@ -1269,6 +1269,9 @@ UseDefLocation IncrementalSsaBuilder::FindOrCreateReachingDef(const UseDefLocati
                 bool marked = m_compiler->AddInsertedSsaLiveIn(dom, m_lclNum);
                 assert(marked);
 
+                // Collect inputs in predecessor order as we bind them. Incremental
+                // VN needs neither a second walk nor the full VN pass's ordering.
+                ArrayStack<FlowEdge*> inputs(m_compiler->getAllocator(CMK_ValueNumber));
                 for (FlowEdge* const predEdge : dom->PredEdges())
                 {
                     BasicBlock* pred = predEdge->getSourceBlock();
@@ -1280,13 +1283,13 @@ UseDefLocation IncrementalSsaBuilder::FindOrCreateReachingDef(const UseDefLocati
                     UseDefLocation phiArgUse         = UseDefLocation(pred, nullptr, nullptr);
                     UseDefLocation phiArgReachingDef = FindOrCreateReachingDef(phiArgUse);
                     predEdge->InitArgument(m_compiler, phi, phiArgReachingDef.Tree->GetSsaNum());
+                    inputs.Push(predEdge);
 
                     // The phi arg is modelled at the end of the pred block;
                     // mark liveness for it.
                     m_liveInBuilder.MarkLiveInBackwards(m_lclNum, phiArgUse, phiArgReachingDef);
                 }
 
-                ArrayStack<FlowEdge*> inputs(m_compiler->getAllocator(CMK_ValueNumber));
                 m_compiler->fgValueNumberPhiDef(phiDef->GetRootNode()->AsLclVar(), dom, inputs);
 
                 JITDUMP("  New phi def:\n");

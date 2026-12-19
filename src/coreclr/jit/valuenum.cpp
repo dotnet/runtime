@@ -12635,9 +12635,8 @@ bool Compiler::fgValueNumberFinallyEntryMatches(BasicBlock* blk, const HandlerEn
 }
 
 //------------------------------------------------------------------------
-// fgGetSsaInputs: Collect reachable incoming edges once per block visit.
-// Local and memory merges share this order. Incremental SSA already uses
-// predecessor list order. Initial renaming visits the dominator tree.
+// fgGetSsaInputs: Collect reachable incoming edges for the full VN pass.
+// Local and memory merges share the order of the initial SSA renaming walk.
 //
 void Compiler::fgGetSsaInputs(BasicBlock* blk, ArrayStack<FlowEdge*>& inputs)
 {
@@ -12650,7 +12649,7 @@ void Compiler::fgGetSsaInputs(BasicBlock* blk, ArrayStack<FlowEdge*>& inputs)
         }
     }
     // VN walks can short-circuit, so order affects budgets and EE queries.
-    if (fgSsaValid && (inputs.Height() > 1))
+    if (inputs.Height() > 1)
     {
         jitstd::sort(inputs.Data(), inputs.Data() + inputs.Height(), [this](FlowEdge* a, FlowEdge* b) {
             return m_domTree->GetPreorderNum(a->getSourceBlock()) < m_domTree->GetPreorderNum(b->getSourceBlock());
@@ -12664,7 +12663,7 @@ void Compiler::fgGetSsaInputs(BasicBlock* blk, ArrayStack<FlowEdge*>& inputs)
 // Arguments:
 //   newSsaDef - lcl var node representing a phi definition
 //   blk - block with the phi
-//   inputs - scratch order shared by all parameters of this block
+//   inputs - shared scratch space in full VN, prefilled by incremental SSA
 //   isUpdate - true if the phi has already been numbered and this is a renumbering
 //
 void Compiler::fgValueNumberPhiDef(GenTreeLclVar*         newSsaDef,
