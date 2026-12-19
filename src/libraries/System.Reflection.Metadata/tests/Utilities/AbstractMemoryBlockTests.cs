@@ -13,7 +13,7 @@ namespace System.Reflection.Internal.Tests
     public class AbstractMemoryBlockTests
     {
         [Fact]
-        public unsafe void ByteArray()
+        public void ByteArray()
         {
             var array = ImmutableArray.Create(new byte[] { 1, 2, 3, 4 });
             using (var provider = new ByteArrayMemoryProvider(array))
@@ -21,7 +21,11 @@ namespace System.Reflection.Internal.Tests
                 using (var block = provider.GetMemoryBlock())
                 {
                     Assert.Equal(4, block.Size);
-                    AssertEx.Equal(provider.Pointer, block.Pointer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        AssertEx.Equal(provider.Pointer, block.Pointer);
+                    }
                     AssertEx.Equal(new byte[] { }, block.GetContentUnchecked(0, 0));
                     AssertEx.Equal(new byte[] { 3, 4 }, block.GetContentUnchecked(2, 2));
                     AssertEx.Equal(new byte[] { 1, 2, 3 }, block.GetContentUnchecked(0, 3));
@@ -29,7 +33,11 @@ namespace System.Reflection.Internal.Tests
 
                 using (var block = provider.GetMemoryBlock(1, 2))
                 {
-                    AssertEx.Equal(provider.Pointer + 1, block.Pointer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        AssertEx.Equal(provider.Pointer + 1, block.Pointer);
+                    }
                     Assert.Equal(2, block.Size);
                     AssertEx.Equal(new byte[] { 2, 3 }, block.GetContentUnchecked(0, 2));
                     AssertEx.Equal(new byte[] { 3 }, block.GetContentUnchecked(1, 1));
@@ -39,29 +47,33 @@ namespace System.Reflection.Internal.Tests
         }
 
         [Fact]
-        public unsafe void External()
+        public void External()
         {
             var array = new byte[] { 1, 2, 3, 4 };
             fixed (byte* arrayPtr = array)
             {
-                using (var provider = new ExternalMemoryBlockProvider(arrayPtr, array.Length))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    using (var block = provider.GetMemoryBlock())
+                    using (var provider = new ExternalMemoryBlockProvider(arrayPtr, array.Length))
                     {
-                        Assert.Equal(4, block.Size);
-                        AssertEx.Equal(provider.Pointer, block.Pointer);
-                        AssertEx.Equal(new byte[] { }, block.GetContentUnchecked(0, 0));
-                        AssertEx.Equal(new byte[] { 3, 4 }, block.GetContentUnchecked(2, 2));
-                        AssertEx.Equal(new byte[] { 1, 2, 3 }, block.GetContentUnchecked(0, 3));
-                    }
+                        using (var block = provider.GetMemoryBlock())
+                        {
+                            Assert.Equal(4, block.Size);
+                            AssertEx.Equal(provider.Pointer, block.Pointer);
+                            AssertEx.Equal(new byte[] { }, block.GetContentUnchecked(0, 0));
+                            AssertEx.Equal(new byte[] { 3, 4 }, block.GetContentUnchecked(2, 2));
+                            AssertEx.Equal(new byte[] { 1, 2, 3 }, block.GetContentUnchecked(0, 3));
+                        }
 
-                    using (var block = provider.GetMemoryBlock(1, 2))
-                    {
-                        AssertEx.Equal(provider.Pointer + 1, block.Pointer);
-                        Assert.Equal(2, block.Size);
-                        AssertEx.Equal(new byte[] { 2, 3 }, block.GetContentUnchecked(0, 2));
-                        AssertEx.Equal(new byte[] { 3 }, block.GetContentUnchecked(1, 1));
-                        AssertEx.Equal(new byte[] { }, block.GetContentUnchecked(2, 0));
+                        using (var block = provider.GetMemoryBlock(1, 2))
+                        {
+                            AssertEx.Equal(provider.Pointer + 1, block.Pointer);
+                            Assert.Equal(2, block.Size);
+                            AssertEx.Equal(new byte[] { 2, 3 }, block.GetContentUnchecked(0, 2));
+                            AssertEx.Equal(new byte[] { 3 }, block.GetContentUnchecked(1, 1));
+                            AssertEx.Equal(new byte[] { }, block.GetContentUnchecked(2, 0));
+                        }
                     }
                 }
             }
@@ -191,7 +203,7 @@ namespace System.Reflection.Internal.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
-        public unsafe void DisposeThreadSafety()
+        public void DisposeThreadSafety()
         {
             var nativeBlocks = new NativeHeapMemoryBlock[20];
             var memoryMappedBlocks = new MemoryMappedFileBlock[20];

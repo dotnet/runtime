@@ -22,12 +22,26 @@ namespace System.Reflection.Internal
         /// </summary>
         public abstract int Size { get; }
 
-        public unsafe BlobReader GetReader() => new BlobReader(Pointer, Size);
+        public BlobReader GetReader()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new BlobReader(Pointer, Size);
+            }
+        }
 
         /// <summary>
         /// Creates a new stream wrapping the block's memory.
         /// </summary>
-        public unsafe Stream GetStream() => new UnmanagedMemoryStream(Pointer, Size);
+        public Stream GetStream()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new UnmanagedMemoryStream(Pointer, Size);
+            }
+        }
 
         /// <summary>
         /// Returns the content of the entire memory block.
@@ -38,9 +52,14 @@ namespace System.Reflection.Internal
         /// Only creates a copy of the data if they are not represented by a managed byte array,
         /// or if the specified range doesn't span the entire block.
         /// </remarks>
-        public virtual unsafe ImmutableArray<byte> GetContentUnchecked(int start, int length)
+        public virtual ImmutableArray<byte> GetContentUnchecked(int start, int length)
         {
-            var result = new ReadOnlySpan<byte>(Pointer + start, length).ToImmutableArray();
+            ImmutableArray<byte> result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = new ReadOnlySpan<byte>(Pointer + start, length).ToImmutableArray();
+            }
             GC.KeepAlive(this);
             return result;
         }
