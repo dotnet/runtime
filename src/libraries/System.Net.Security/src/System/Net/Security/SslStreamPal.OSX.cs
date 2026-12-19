@@ -563,6 +563,13 @@ namespace System.Net.Security
             return nwContext.WriteAsync(buffer, cancellationToken);
         }
 
+        internal static Task AsyncShutdownAsync(SafeDeleteContext securityContext)
+        {
+            Debug.Assert(securityContext is SafeDeleteNwContext, "SafeDeleteNwContext expected for async shutdown");
+            SafeDeleteNwContext nwContext = (SafeDeleteNwContext)securityContext;
+            return nwContext.ShutdownAsync();
+        }
+
         internal static ValueTask<int> AsyncReadAsync(SafeDeleteContext securityContext, Memory<byte> buffer, CancellationToken cancellationToken)
         {
             Debug.Assert(securityContext is SafeDeleteNwContext, "SafeDeleteNwContext expected for async read");

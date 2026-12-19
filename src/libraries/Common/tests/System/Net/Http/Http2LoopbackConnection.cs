@@ -316,6 +316,13 @@ namespace System.Net.Test.Common
         {
             if (_transparentPingResponse && !pingFrame.AckFlag)
             {
+                Stream connectionStream = _connectionStream;
+                if (_expectClientDisconnect && (connectionStream is null || !connectionStream.CanWrite))
+                {
+                    _transparentPingResponse = false;
+                    return true;
+                }
+
                 try
                 {
                     await SendPingAckAsync(pingFrame.Data);
@@ -323,6 +330,10 @@ namespace System.Net.Test.Common
                 catch (IOException ex) when (_expectClientDisconnect && ex.InnerException is SocketException se && se.SocketErrorCode == SocketError.Shutdown)
                 {
                     // couldn't send PING ACK, because client is already disconnected
+                    _transparentPingResponse = false;
+                }
+                catch (InvalidOperationException) when (_expectClientDisconnect && (connectionStream is null || !connectionStream.CanWrite))
+                {
                     _transparentPingResponse = false;
                 }
                 return true;
@@ -953,8 +964,22 @@ namespace System.Net.Test.Common
             }
 
             // Might have been already shutdown manually via WaitForConnectionShutdownAsync which nulls the _connectionStream.
-            if (_connectionStream != null)
+            Stream connectionStream = _connectionStream;
+            if (connectionStream is not null)
             {
+                if (!connectionStream.CanWrite)
+                {
+                    if (DeferClose)
+                    {
+                        _closeDeferred = true;
+                    }
+                    else
+                    {
+                        Close();
+                    }
+                    return;
+                }
+
                 if (DeferClose)
                 {
                     _closeDeferred = true;
@@ -974,10 +999,21 @@ namespace System.Net.Test.Common
                     {
                         // The client may already have closed the connection.
                     }
+                    catch (InvalidOperationException) when (!connectionStream.CanWrite)
+                    {
+                        // The client may have closed while the GOAWAY was being sent.
+                    }
                     return;
                 }
 
-                await ShutdownIgnoringErrorsAsync(_lastStreamId);
+                try
+                {
+                    await ShutdownIgnoringErrorsAsync(_lastStreamId);
+                }
+                catch (InvalidOperationException) when (!connectionStream.CanWrite)
+                {
+                    Close();
+                }
             }
         }
 

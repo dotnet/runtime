@@ -605,49 +605,62 @@ namespace System.Net.Http
                 // by the previous request handling.  (Note we do not support HTTP pipelining.)
                 Debug.Assert(_readBuffer.ActiveLength == 0);
 
-                // When the connection was taken out of the pool, a pre-emptive read was performed
-                // into the read buffer. We need to consume that read prior to issuing another read.
-                if (ReadAheadTaskHasStarted)
+                try
                 {
-                    // If the read-ahead task completed synchronously, it would have claimed ownership of its completion,
-                    // meaning that PrepareForReuse would have failed, and we wouldn't have called SendAsync.
-                    // The task therefore shouldn't be 'default', as it's representing an async operation that had to yield at some point.
-                    Debug.Assert(_readAheadTask != default);
-                    Debug.Assert(_readAheadTaskStatus is ReadAheadTask_CompletionReserved or ReadAheadTask_Completed);
-
-                    // Handle the pre-emptive read.  For the async==false case, hopefully the read has
-                    // already completed and this will be a nop, but if it hasn't, the caller will be forced to block
-                    // waiting for the async operation to complete.  We will only hit this case for proxied HTTPS
-                    // requests that use a pooled connection, as in that case we don't have a Socket we
-                    // can poll and are forced to issue an async read.
-                    ValueTask<int> vt = _readAheadTask;
-                    _readAheadTask = default;
-
-                    int bytesRead;
-                    if (vt.IsCompleted)
+                    // When the connection was taken out of the pool, a pre-emptive read was performed
+                    // into the read buffer. We need to consume that read prior to issuing another read.
+                    if (ReadAheadTaskHasStarted)
                     {
-                        bytesRead = vt.Result;
+                        // If the read-ahead task completed synchronously, it would have claimed ownership of its completion,
+                        // meaning that PrepareForReuse would have failed, and we wouldn't have called SendAsync.
+                        // The task therefore shouldn't be 'default', as it's representing an async operation that had to yield at some point.
+                        Debug.Assert(_readAheadTask != default);
+                        Debug.Assert(_readAheadTaskStatus is ReadAheadTask_CompletionReserved or ReadAheadTask_Completed);
+
+                        // Handle the pre-emptive read.  For the async==false case, hopefully the read has
+                        // already completed and this will be a nop, but if it hasn't, the caller will be forced to block
+                        // waiting for the async operation to complete.  We will only hit this case for proxied HTTPS
+                        // requests that use a pooled connection, as in that case we don't have a Socket we
+                        // can poll and are forced to issue an async read.
+                        ValueTask<int> vt = _readAheadTask;
+                        _readAheadTask = default;
+
+                        int bytesRead;
+                        if (vt.IsCompleted)
+                        {
+                            bytesRead = vt.Result;
+                        }
+                        else
+                        {
+                            if (NetEventSource.Log.IsEnabled() && !async)
+                            {
+                                Trace($"Pre-emptive read completed asynchronously for a synchronous request.");
+                            }
+
+                            bytesRead = await vt.ConfigureAwait(false);
+                        }
+
+                        _readBuffer.Commit(bytesRead);
+
+                        if (NetEventSource.Log.IsEnabled()) Trace($"Received {bytesRead} bytes.");
+
+                        _readAheadTaskStatus = ReadAheadTask_NotStarted;
                     }
                     else
                     {
-                        if (NetEventSource.Log.IsEnabled() && !async)
-                        {
-                            Trace($"Pre-emptive read completed asynchronously for a synchronous request.");
-                        }
-
-                        bytesRead = await vt.ConfigureAwait(false);
+                        // No read-ahead, so issue a read ourselves. We will check below for EOF.
+                        await InitialFillAsync(async).ConfigureAwait(false);
+                    }
+                }
+                catch (EndOfStreamException error) when (_readBuffer.ActiveLength == 0)
+                {
+                    // A stale TLS connection that produces no response bytes can be retried just like a zero-byte read.
+                    if (request.Content is null || allowExpect100ToContinue is not null)
+                    {
+                        _canRetry = true;
                     }
 
-                    _readBuffer.Commit(bytesRead);
-
-                    if (NetEventSource.Log.IsEnabled()) Trace($"Received {bytesRead} bytes.");
-
-                    _readAheadTaskStatus = ReadAheadTask_NotStarted;
-                }
-                else
-                {
-                    // No read-ahead, so issue a read ourselves. We will check below for EOF.
-                    await InitialFillAsync(async).ConfigureAwait(false);
+                    throw new HttpIOException(HttpRequestError.ResponseEnded, SR.net_http_invalid_response_premature_eof, error);
                 }
 
                 if (_readBuffer.ActiveLength == 0)
