@@ -70,7 +70,26 @@ public class BlockArguments
         {
         }
 
+        if (PartialThread(true, 5) != 17 || PartialThread(false, 0) != 17 ||
+            PartialThread(false, 5) != 10 || PartialThread(false, -3) != -6)
+            return 13;
+
         return 100;
+    }
+
+    // The known predecessor bypasses the test and returns a constant.
+    // The other path still needs the definition at the original join.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int PartialThread(bool known, int value)
+    {
+        int x = 0;
+        if (!known)
+            x = value;
+
+        if (x == 0)
+            return 17;
+
+        return 2 * x;
     }
 
     // Folding the inner branch removes both uses. The interface check

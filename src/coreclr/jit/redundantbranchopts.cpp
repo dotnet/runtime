@@ -1825,9 +1825,8 @@ bool Compiler::optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, BlockParame
 //   after threading each of those uses would see a unique reaching SSA def.
 //
 // Notes:
-//   These checks limit phi-based threading to simple cases. A global use
-//   still requires a rebuild even when all incoming names agree, since a
-//   replacement can change the VNs of its enclosing expressions.
+//   These checks limit phi-based threading to simple cases. Forwarding
+//   SSA arguments is checked separately for the redirected paths.
 //
 bool Compiler::optPhiUsesAllowThreading(JumpThreadInfo& jti)
 {
@@ -1938,8 +1937,8 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
     // Since flow is going to bypass block, make sure there
     // is nothing in block that can cause a side effect.
     //
-    // Block parameters do not execute. Threading rebuilds SSA and VNs
-    // if the bypassed definitions can escape the block.
+    // Block parameters do not execute. Check whether their definitions
+    // reach the redirected paths once the predecessors are classified.
     //
     // For PHI-based RBO we additionally limit threading to cases where
     // PHIs are only used locally, or where all uses are found in the block
@@ -2436,11 +2435,12 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
 //------------------------------------------------------------------------
 // optCanForwardBlockArguments: Does bypassing this block preserve the SSA
 // names visible to its successors? The threading checks already exclude
-// stores and other side effects. A parameter used outside the block would
-// require substitution and possibly new VNs for its enclosing expressions.
+// stores and other side effects. An escaping parameter only needs a new
+// definition if it is live on a path that will bypass this block.
 //
-bool Compiler::optCanForwardBlockArguments(BasicBlock* block)
+bool Compiler::optCanForwardBlockArguments(const JumpThreadInfo& jti)
 {
+    BasicBlock* const block = jti.m_block;
     if (!fgSsaValid || bbIsHandlerBeg(block) || bbIsTryBeg(block))
     {
         return false;
@@ -2488,7 +2488,16 @@ bool Compiler::optCanForwardBlockArguments(BasicBlock* block)
     for (BlockParameter* const param : block->bbParams)
     {
         LclVarDsc* const var = lvaGetDesc(param->LclNum);
-        if (var->lvIsStructField || var->GetPerSsaData(param->SsaNum)->HasGlobalUse())
+        if (var->lvIsStructField)
+        {
+            return false;
+        }
+
+        // A use on an unthreaded path still sees the original parameter.
+        // Live-ins include parameters, so this also covers edge arguments.
+        if (var->GetPerSsaData(param->SsaNum)->HasGlobalUse() &&
+            (((jti.m_numTruePreds != 0) && optLocalIsLiveIntoBlock(param->LclNum, jti.m_trueTarget)) ||
+             ((jti.m_numFalsePreds != 0) && optLocalIsLiveIntoBlock(param->LclNum, jti.m_falseTarget))))
         {
             return false;
         }
@@ -2552,7 +2561,7 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
     }
 
     optRboJumpThreaded = true;
-    if (!optRboNeedsSsaRebuild && ((JitConfig.JitRboSsaRepair() == 0) || !optCanForwardBlockArguments(jti.m_block)))
+    if (!optRboNeedsSsaRebuild && ((JitConfig.JitRboSsaRepair() == 0) || !optCanForwardBlockArguments(jti)))
     {
         optRboNeedsSsaRebuild = true;
     }
