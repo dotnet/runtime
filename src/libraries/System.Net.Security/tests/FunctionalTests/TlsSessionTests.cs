@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -24,6 +25,269 @@ namespace System.Net.Security.Tests
     public class TlsSessionTests
     {
         private const int CipherBufSize = 32 * 1024;
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.SupportsTls13), nameof(PlatformDetection.IsNotNativeAot))]
+        [PlatformSpecific(TestPlatforms.Linux)]
+        [InlineData(false, 0)] // KeyUpdate before Certificate.
+        [InlineData(true, 0)]
+        [InlineData(false, 1)] // Application data before Certificate.
+        [InlineData(true, 1)]
+        [InlineData(false, 2)] // Shutdown before Finished.
+        [InlineData(true, 2)]
+        [InlineData(false, 3)] // Application data after Finished.
+        [InlineData(true, 3)]
+        [InlineData(false, 4)] // Shutdown after Finished.
+        [InlineData(true, 4)]
+        [InlineData(true, 5)] // Plaintext from a partial read before requesting PHA.
+        public async Task RequestClientCertificate_Tls13_InterleavedRecords(bool socketBound, int scenario)
+        {
+            using CancellationTokenSource cts = new(TestConfiguration.PassingTestTimeout);
+            using X509Certificate2 serverCert = TestCertificates.GetServerCertificate();
+            using X509Certificate2 clientCert = TestCertificates.GetClientCertificate();
+            using Socket listener = new(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            listener.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+            listener.Listen(1);
+            using Socket clientSocket = new(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            Task connect = clientSocket.ConnectAsync(listener.LocalEndPoint!);
+            using Socket serverSocket = await listener.AcceptAsync(cts.Token);
+            await connect;
+            using NetworkStream clientTransport = new(clientSocket, ownsSocket: false);
+            using NetworkStream serverTransport = new(serverSocket, ownsSocket: false);
+            using ManualChunkingStream chunking = new(clientTransport, false);
+            using DelegateDelegatingStream clientTransportWrapper = new(chunking);
+            using SslStream client = new(clientTransportWrapper);
+            int validationCalls = 0;
+            using TlsContext context = TlsContext.CreateServer(new SslServerAuthenticationOptions
+            {
+                ServerCertificate = serverCert,
+                EnabledSslProtocols = SslProtocols.Tls13,
+                RemoteCertificateValidationCallback = (_, certificate, _, _) =>
+                {
+                    if (certificate is not null)
+                    {
+                        Assert.Equal(clientCert.Thumbprint, certificate.GetCertHashString());
+                    }
+                    validationCalls++;
+                    return true;
+                }
+            });
+            if (socketBound)
+            {
+                serverSocket.Blocking = false;
+            }
+            using TlsSocketSession? socketSession = socketBound ? NewSocketSession(context, serverSocket.SafeHandle) : null;
+            using TlsBufferSession? bufferSession = socketBound ? null : NewBufferSession(context);
+            TlsSession session = (TlsSession?)socketSession ?? bufferSession!;
+            Task clientAuth = client.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+            {
+                TargetHost = Guid.NewGuid().ToString("N"),
+                EnabledSslProtocols = SslProtocols.Tls13,
+                LocalCertificateSelectionCallback = (_, _, _, _, _) => clientCert,
+                RemoteCertificateValidationCallback = TestHelper.AllowAnyServerCertificate
+            }, cts.Token);
+            await Task.WhenAll(clientAuth, socketBound
+                ? Task.Run(() => DriveSocketHandshakeToCompletionAsync(socketSession!))
+                : DriveHandshakeAsync(bufferSession!, serverTransport)).WaitAsync(cts.Token);
+            Assert.Null(session.GetRemoteCertificate());
+            validationCalls = 0;
+
+            if (scenario == 5)
+            {
+                await client.WriteAsync(TestHelper.s_ping, cts.Token);
+                Assert.True(serverSocket.Poll(TimeSpan.FromSeconds(30), SelectMode.SelectRead));
+                byte[] first = new byte[1];
+                Assert.Equal(TlsOperationStatus.Complete, socketSession!.Read(first, out int read));
+                Assert.Equal(1, read);
+                Assert.Equal(TestHelper.s_ping[0], first[0]);
+                Assert.Throws<InvalidOperationException>(() => socketSession.RequestClientCertificate());
+                Assert.True(session.IsHandshakeComplete);
+                byte[] rest = new byte[TestHelper.s_ping.Length - 1];
+                Assert.Equal(TlsOperationStatus.Complete, socketSession.Read(rest, out read));
+                Assert.Equal(rest.Length, read);
+                Assert.Equal(TestHelper.s_ping.AsSpan(1).ToArray(), rest);
+            }
+
+            byte[] output = new byte[CipherBufSize];
+            if (socketBound)
+            {
+                StageClientCertRequestOverSocket(socketSession!);
+                Assert.Equal(TlsOperationStatus.NeedMoreData, socketSession!.Handshake());
+            }
+            else
+            {
+                Assert.Equal(TlsOperationStatus.Complete, bufferSession!.RequestClientCertificate(output, out int written));
+                Assert.True(written > 0);
+                await serverTransport.WriteAsync(output.AsMemory(0, written), cts.Token);
+            }
+
+            if (scenario <= 2)
+            {
+                if (scenario == 0)
+                {
+                    await clientTransport.WriteAsync(TestHelper.CreateKeyUpdate(client), cts.Token);
+                }
+                else if (scenario == 1)
+                {
+                    await client.WriteAsync(new byte[] { 42 }, cts.Token);
+                }
+                else
+                {
+                    await client.ShutdownAsync().WaitAsync(cts.Token);
+                }
+
+                byte[] record = socketBound ? Array.Empty<byte>() : await ReadTlsRecordAsync(serverTransport, cts.Token);
+                if (socketBound)
+                {
+                    Assert.True(serverSocket.Poll(TimeSpan.FromSeconds(30), SelectMode.SelectRead));
+                }
+                if (scenario != 0)
+                {
+                    Assert.Throws<AuthenticationException>(() =>
+                    {
+                        if (socketBound)
+                        {
+                            socketSession!.Handshake();
+                        }
+                        else
+                        {
+                            bufferSession!.Handshake(record, output, out _, out _);
+                        }
+                    });
+                    Assert.False(session.IsHandshakeComplete);
+                    Assert.Equal(0, validationCalls);
+                    return;
+                }
+                int produced = 0;
+                TlsOperationStatus status = socketBound
+                    ? socketSession!.Handshake()
+                    : bufferSession!.Handshake(record, output, out _, out produced);
+                if (produced > 0)
+                {
+                    await serverTransport.WriteAsync(output.AsMemory(0, produced), cts.Token);
+                }
+                Assert.Equal(TlsOperationStatus.NeedMoreData, status);
+                Assert.False(session.IsHandshakeComplete);
+                Assert.Equal(0, validationCalls);
+                Assert.Null(session.GetRemoteCertificate());
+            }
+
+            bool trailingRecord = scenario is 3 or 4;
+            TaskCompletionSource flightBuffered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            clientTransportWrapper.ReadAsyncMemoryFunc = (memory, token) =>
+            {
+                if (chunking.PendingWriteLength > 0)
+                {
+                    flightBuffered.TrySetResult();
+                }
+                return chunking.ReadAsync(memory, token);
+            };
+            chunking.SetWriteChunking(trailingRecord);
+            Task<int> clientRead = client.ReadAsync(new byte[TestHelper.s_ping.Length], cts.Token).AsTask();
+            byte[]? flight = null;
+            if (trailingRecord)
+            {
+                await flightBuffered.Task.WaitAsync(cts.Token);
+                if (scenario == 3)
+                {
+                    await client.WriteAsync(new byte[] { 65 }, cts.Token);
+                }
+                else
+                {
+                    await client.ShutdownAsync().WaitAsync(cts.Token);
+                }
+                int flightLength = chunking.PendingWriteLength;
+                await chunking.CommitWriteAsync(flightLength);
+                chunking.SetWriteChunking(false);
+                if (!socketBound)
+                {
+                    flight = new byte[flightLength];
+                    await serverTransport.ReadExactlyAsync(flight, cts.Token);
+                }
+            }
+
+            int consumed = 0;
+            if (socketBound)
+            {
+                await DriveSocketHandshakeToCompletionAsync(socketSession!).WaitAsync(cts.Token);
+            }
+            else if (flight is null)
+            {
+                await DriveHandshakeAsync(bufferSession!, serverTransport).WaitAsync(cts.Token);
+            }
+            else
+            {
+                while (true)
+                {
+                    TlsOperationStatus status = bufferSession!.Handshake(flight.AsSpan(consumed), output, out int taken, out int written);
+                    consumed += taken;
+                    if (written > 0)
+                    {
+                        await serverTransport.WriteAsync(output.AsMemory(0, written), cts.Token);
+                    }
+                    if (status == TlsOperationStatus.NeedsCertificateValidation)
+                    {
+                        Assert.Equal(0, validationCalls);
+                        session.AcceptWithDefaultValidation();
+                        break;
+                    }
+                    Assert.Equal(TlsOperationStatus.Complete, status);
+                    Assert.True(taken > 0);
+                }
+                Assert.InRange(consumed, 1, flight.Length - 1);
+            }
+            Assert.True(session.IsHandshakeComplete);
+            Assert.Equal(1, validationCalls);
+            Assert.Equal(clientCert.Thumbprint, session.GetRemoteCertificate()!.Thumbprint);
+
+            if (trailingRecord)
+            {
+                byte[] plaintext = new byte[CipherBufSize];
+                TlsOperationStatus status = socketBound
+                    ? socketSession!.Read(plaintext, out int read)
+                    : bufferSession!.Read(flight!.AsSpan(consumed), plaintext, out _, out read);
+                Assert.Equal(scenario == 3 ? TlsOperationStatus.Complete : TlsOperationStatus.Closed, status);
+                Assert.Equal(scenario == 3 ? 1 : 0, read);
+                if (scenario == 3)
+                {
+                    Assert.Equal(65, plaintext[0]);
+                    await client.WriteAsync(new byte[] { 66 }, cts.Token);
+                    if (socketBound)
+                    {
+                        Assert.True(serverSocket.Poll(TimeSpan.FromSeconds(30), SelectMode.SelectRead));
+                        status = socketSession!.Read(plaintext, out read);
+                    }
+                    else
+                    {
+                        byte[] record = await ReadTlsRecordAsync(serverTransport, cts.Token);
+                        status = bufferSession!.Read(record, plaintext, out int taken, out read);
+                        Assert.Equal(record.Length, taken);
+                    }
+                    Assert.Equal(TlsOperationStatus.Complete, status);
+                    Assert.Equal(1, read);
+                    Assert.Equal(66, plaintext[0]);
+                }
+            }
+
+            if (socketBound)
+            {
+                await WriteAllOverSocketAsync(socketSession!, TestHelper.s_ping).WaitAsync(cts.Token);
+            }
+            else
+            {
+                await WritePlaintextAsync(bufferSession!, serverTransport, TestHelper.s_ping).WaitAsync(cts.Token);
+            }
+            Assert.Equal(TestHelper.s_ping.Length, await clientRead.WaitAsync(cts.Token));
+        }
+
+        private static async Task<byte[]> ReadTlsRecordAsync(Stream transport, CancellationToken cancellationToken)
+        {
+            byte[] header = new byte[5];
+            await transport.ReadExactlyAsync(header, cancellationToken);
+            byte[] record = new byte[5 + BinaryPrimitives.ReadUInt16BigEndian(header.AsSpan(3))];
+            header.CopyTo(record, 0);
+            await transport.ReadExactlyAsync(record.AsMemory(5), cancellationToken);
+            return record;
+        }
 
         private static TlsBufferSession NewBufferSession(TlsContext ctx)
         {
@@ -3853,8 +4117,10 @@ namespace System.Net.Security.Tests
                 TlsOperationStatus s = session.Handshake();
                 switch (s)
                 {
-                    case TlsOperationStatus.Complete:
+                    case TlsOperationStatus.Complete when session.IsHandshakeComplete:
                         return;
+                    case TlsOperationStatus.Complete:
+                        continue;
                     case TlsOperationStatus.NeedsCertificateValidation:
                         onSuspend?.Invoke();
                         session.AcceptWithDefaultValidation();
@@ -3881,8 +4147,10 @@ namespace System.Net.Security.Tests
                 TlsOperationStatus s = session.Handshake();
                 switch (s)
                 {
-                    case TlsOperationStatus.Complete:
+                    case TlsOperationStatus.Complete when session.IsHandshakeComplete:
                         return;
+                    case TlsOperationStatus.Complete:
+                        continue;
                     case TlsOperationStatus.NeedsCertificateValidation:
                         if (!resolved)
                         {

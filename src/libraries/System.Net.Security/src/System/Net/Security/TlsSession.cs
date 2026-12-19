@@ -73,6 +73,7 @@ namespace System.Net.Security
         private byte[]? _decryptScratch;
 
         private bool _isHandshakeComplete;
+        private bool _isRenegotiating;
         private bool _suppressInternalCertificateValidation;
         private bool _externalValidationPending;
         private bool _externalValidationResolved;
@@ -865,6 +866,8 @@ namespace System.Net.Security
             bytesConsumed = 0;
             bytesWritten = 0;
 
+            int inputLength = input.Length;
+
             if (_externalValidationFault is not null)
             {
                 // Mid-handshake external-validation reject: on OpenSSL 1.1.x and SecureTransport
@@ -942,6 +945,13 @@ namespace System.Net.Security
                 if (input.Length < frameHeader.Length)
                 {
                     return TlsOperationStatus.NeedMoreData;
+                }
+
+                if (_isRenegotiating && !OperatingSystem.IsWindows())
+                {
+                    // Leave records after Finished with the caller, rather than letting
+                    // OpenSSL peek ahead into application data or shutdown before validation.
+                    input = input.Slice(0, frameHeader.Length);
                 }
             }
 
@@ -1196,7 +1206,7 @@ namespace System.Net.Security
                 // re-enters us with the remainder instead of blocking on a network
                 // read the peer will never satisfy (e.g. server seeing CKE+CCS+
                 // Finished in one TCP read during a TLS 1.2 handshake).
-                if (bytesConsumed > 0 && bytesConsumed < input.Length)
+                if (bytesConsumed > 0 && bytesConsumed < inputLength)
                 {
                     return TlsOperationStatus.Complete;
                 }
@@ -1556,6 +1566,7 @@ namespace System.Net.Security
                 // flags must be reset here for it to re-enter the PAL and re-surface
                 // NeedsCertificateValidation.
                 _isHandshakeComplete = false;
+                _isRenegotiating = true;
                 _externalValidationResolved = false;
                 _postHandshakeAuthActive = true;
             }
@@ -1863,6 +1874,7 @@ namespace System.Net.Security
         private void OnHandshakeCompleted()
         {
             _isHandshakeComplete = true;
+            _isRenegotiating = false;
             SslStreamPal.QueryContextConnectionInfo(_securityContext!, ref _connectionInfo);
             SslStreamPal.QueryContextStreamSizes(_securityContext!, out StreamSizes streamSizes);
             _headerSize = streamSizes.Header;
