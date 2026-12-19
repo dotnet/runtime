@@ -89,6 +89,26 @@ public abstract class QuicConnectionOptions
     public int MaxInboundUnidirectionalStreams { get; set; }
 
     /// <summary>
+    /// Gets or sets the requested starting path MTU in bytes, including the IP and UDP headers.
+    /// The default value of zero uses the underlying implementation's default.
+    /// </summary>
+    /// <remarks>
+    /// A nonzero value must be between 1228 and 65535, inclusive, and cannot exceed a nonzero <see cref="MaximumMtu"/>.
+    /// The effective MTU depends on the address family and the limits of the underlying implementation.
+    /// </remarks>
+    public int MinimumMtu { get; set; }
+
+    /// <summary>
+    /// Gets or sets the requested upper bound for path MTU discovery in bytes, including the IP and UDP headers.
+    /// The default value of zero uses the underlying implementation's default.
+    /// </summary>
+    /// <remarks>
+    /// A nonzero value must be between 1228 and 65535, inclusive, and cannot be less than <see cref="MinimumMtu"/>.
+    /// The effective MTU depends on the address family and the limits of the underlying implementation.
+    /// </remarks>
+    public int MaximumMtu { get; set; }
+
+    /// <summary>
     /// Idle timeout for connections, after which the connection will be closed.
     /// Default <see cref="TimeSpan.Zero"/> means underlying implementation default idle timeout.
     /// </summary>
@@ -155,6 +175,8 @@ public abstract class QuicConnectionOptions
     {
         ValidateInRange(argumentName, MaxInboundBidirectionalStreams, ushort.MaxValue);
         ValidateInRange(argumentName, MaxInboundUnidirectionalStreams, ushort.MaxValue);
+        ValidateMtu(argumentName, MaximumMtu, ushort.MaxValue);
+        ValidateMtu(argumentName, MinimumMtu, MaximumMtu == 0 ? ushort.MaxValue : MaximumMtu);
         ValidateTimeSpan(argumentName, IdleTimeout);
         ValidateTimeSpan(argumentName, KeepAliveInterval);
         ValidateErrorCode(argumentName, DefaultCloseErrorCode);
@@ -162,6 +184,16 @@ public abstract class QuicConnectionOptions
         ValidateTimeSpan(argumentName, HandshakeTimeout);
 
         _initialReceiveWindowSizes?.Validate(argumentName);
+
+        static void ValidateMtu(string argumentName, int value, int maximum, [CallerArgumentExpression(nameof(value))] string? propertyName = null)
+        {
+            // RFC 9000 section 14 requires room for a 1200-byte UDP payload, even with the smallest IPv4 header.
+            const int MinimumIpMtu = 1200 + 8 + 20;
+            if (value != 0 && (value < MinimumIpMtu || value > maximum))
+            {
+                throw new ArgumentOutOfRangeException(argumentName, value, SR.Format(SR.net_quic_mtu_range, propertyName, MinimumIpMtu, maximum));
+            }
+        }
     }
 }
 
