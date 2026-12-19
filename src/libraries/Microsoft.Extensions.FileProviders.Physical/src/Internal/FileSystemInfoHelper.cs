@@ -70,5 +70,20 @@ namespace Microsoft.Extensions.FileProviders.Physical
 
             return null;
         }
+
+        public static bool IsLink(DirectoryInfo directory)
+        {
+            if ((directory.Attributes & FileAttributes.ReparsePoint) == 0)
+            {
+                return false;
+            }
+
+#if NET
+            // Not every reparse point is a link. For example, OneDrive directories can be reparse points too.
+            return directory.LinkTarget is not null;
+#else
+            return true;
+#endif
+        }
     }
 }
