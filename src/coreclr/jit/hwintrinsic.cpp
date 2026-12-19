@@ -2027,12 +2027,25 @@ bool Compiler::CheckHWIntrinsicImmRange(NamedIntrinsic intrinsic,
 #ifdef TARGET_ARM64
             switch (intrinsic)
             {
-                case NI_AdvSimd_ShiftLeftLogical:
-                case NI_AdvSimd_ShiftLeftLogicalScalar:
                 case NI_AdvSimd_ShiftRightLogical:
                 case NI_AdvSimd_ShiftRightLogicalScalar:
                 case NI_AdvSimd_ShiftRightArithmetic:
                 case NI_AdvSimd_ShiftRightArithmeticScalar:
+                    if (ival > immUpperBound)
+                    {
+                        // Larger right shifts have the same result as shifting by the element width.
+                        immOp->AsIntCon()->SetIconValue(immUpperBound);
+                        return true;
+                    }
+                    FALLTHROUGH;
+
+                case NI_AdvSimd_ShiftLeftLogical:
+                case NI_AdvSimd_ShiftLeftLogicalScalar:
+                    if (ival > immUpperBound)
+                    {
+                        // Left shifts by the element width require the register fallback.
+                        immOp->AsIntCon()->SetIconValue(immUpperBound + 1);
+                    }
                     *useFallback = true;
                     break;
 
