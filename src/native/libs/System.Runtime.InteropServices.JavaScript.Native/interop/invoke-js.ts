@@ -12,7 +12,7 @@ import { getSig, getSignatureArgumentCount, getSignatureFunctionName, getSignatu
 import { assertJsInterop, assertRuntimeRunning, endMeasure, fixupPointer, startMeasure } from "./utils";
 import { bindArgMarshalToJs } from "./marshal-to-js";
 import { boundJsFunctionSymbol, getJSObjectFromJSHandle, importedJsFunctionSymbol, jsImportWrapperByFnHandle } from "./gc-handles";
-import { bindArgMarshalToCs, marshalExceptionToCs } from "./marshal-to-cs";
+import { bindArgMarshalToCs, marshalThrownToCs } from "./marshal-to-cs";
 import { wrapAsCancelablePromise } from "./cancelable-promise";
 
 export const importedModulesPromises: Map<string, Promise<any>> = new Map();
@@ -147,7 +147,7 @@ function bind_fn_0V(closure: BindingClosureJS) {
             // call user function
             fn();
         } catch (ex) {
-            marshalExceptionToCs(<any>args, ex);
+            marshalThrownToCs(<any>args, ex);
         } finally {
             endMeasure(mark, MeasuredBlock.callCsFunction, fqn);
         }
@@ -166,7 +166,7 @@ function bind_fn_1V(closure: BindingClosureJS) {
             // call user function
             fn(arg1);
         } catch (ex) {
-            marshalExceptionToCs(<any>args, ex);
+            marshalThrownToCs(<any>args, ex);
         } finally {
             endMeasure(mark, MeasuredBlock.callCsFunction, fqn);
         }
@@ -187,7 +187,7 @@ function bind_fn_1R(closure: BindingClosureJS) {
             const jsResult = fn(arg1);
             resConverter(args, jsResult);
         } catch (ex) {
-            marshalExceptionToCs(<any>args, ex);
+            marshalThrownToCs(<any>args, ex);
         } finally {
             endMeasure(mark, MeasuredBlock.callCsFunction, fqn);
         }
@@ -210,7 +210,7 @@ function bind_fn_2R(closure: BindingClosureJS) {
             const jsResult = fn(arg1, arg2);
             resConverter(args, jsResult);
         } catch (ex) {
-            marshalExceptionToCs(<any>args, ex);
+            marshalThrownToCs(<any>args, ex);
         } finally {
             endMeasure(mark, MeasuredBlock.callCsFunction, fqn);
         }
@@ -257,7 +257,7 @@ function bindFn(closure: BindingClosureJS) {
             // TODO-MT: once threads are enabled, an async import posted to another thread leaves the
             // caller awaiting the pre-created Task and it never reads this slot, so the failure has
             // to be delivered through the Task instead.
-            marshalExceptionToCs(<any>args, ex);
+            marshalThrownToCs(<any>args, ex);
         } finally {
             if (receiverShouldFree) {
                 Module._free(args as any);

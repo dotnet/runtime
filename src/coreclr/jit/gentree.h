@@ -500,8 +500,6 @@ enum GenTreeFlags : unsigned
     GTF_ADDRMODE_NO_CSE         = 0x80000000, // GT_ADD/GT_MUL/GT_LSH/GT_CAST -- Do not CSE this node only, forms complex
                                               //                                 addressing mode
 
-    GTF_MUL_64RSLT              = 0x40000000, // GT_MUL     -- produce 64-bit result
-
     GTF_RELOP_NAN_UN            = 0x80000000, // GT_<relop> -- Is branch taken if ops are NaN?
     GTF_RELOP_JMP_USED          = 0x40000000, // GT_<relop> -- result of compare used for jump or ?:
                                               //               with explicit "loop test" in the header block.
@@ -2279,21 +2277,6 @@ public:
         gtFlags &= ~GTF_OVERFLOW;
     }
 
-    bool Is64RsltMul() const
-    {
-        return (gtFlags & GTF_MUL_64RSLT) != 0;
-    }
-
-    void Set64RsltMul()
-    {
-        gtFlags |= GTF_MUL_64RSLT;
-    }
-
-    void Clear64RsltMul()
-    {
-        gtFlags &= ~GTF_MUL_64RSLT;
-    }
-
     bool IsPartOfAddressMode()
     {
         return OperIs(GT_ADD, GT_MUL, GT_LSH, GT_CAST) && ((gtFlags & GTF_ADDRMODE_NO_CSE) != 0);
@@ -3271,10 +3254,6 @@ struct GenTreeOp : public GenTreeUnOp
 
 #if !defined(TARGET_64BIT) || defined(TARGET_ARM64)
     bool IsValidLongMul();
-#endif
-
-#if !defined(TARGET_64BIT) && defined(DEBUG)
-    void DebugCheckLongMul();
 #endif
 
 #if DEBUGGABLE_GENTREE
@@ -10173,6 +10152,9 @@ inline GenTree* GenTree::gtGetOp1() const
         case GT_ADD:
         case GT_SUB:
         case GT_MUL:
+#if !defined(TARGET_64BIT) || defined(TARGET_ARM64)
+        case GT_MUL_LONG:
+#endif
         case GT_DIV:
         case GT_MOD:
         case GT_UDIV:

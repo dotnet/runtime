@@ -97,8 +97,9 @@ namespace System.Reflection
             return entryAssembly;
         }
 
+        // SAFETY: Reads a global counter.
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetAssemblyCount")]
         [SuppressGCTransition]
-        internal static partial uint GetAssemblyCount();
+        internal static safe partial uint GetAssemblyCount();
     }
 }

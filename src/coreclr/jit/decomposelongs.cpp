@@ -270,8 +270,8 @@ GenTree* DecomposeLongs::DecomposeNode(GenTree* tree)
             nextNode = DecomposeArith(use);
             break;
 
-        case GT_MUL:
-            nextNode = DecomposeMul(use);
+        case GT_MUL_LONG:
+            nextNode = DecomposeMulLong(use);
             break;
 
         case GT_UMOD:
@@ -932,20 +932,7 @@ GenTree* DecomposeLongs::DecomposeCast(LIR::Use& use)
         }
         else
         {
-            if (!use.IsDummyUse() && use.User()->OperIs(GT_MUL))
-            {
-                //
-                // This int->long cast is used by a GT_MUL that will be transformed by DecomposeMul into a
-                // GT_MUL_LONG and as a result the high operand produced by the cast will become dead.
-                // Skip cast decomposition so DecomposeMul doesn't need to bother with dead code removal,
-                // especially in the case of sign extending casts that also introduce new lclvars.
-                //
-
-                assert(use.User()->Is64RsltMul());
-
-                skipDecomposition = true;
-            }
-            else if (varTypeIsUnsigned(srcType))
+            if (varTypeIsUnsigned(srcType))
             {
                 const bool signExtend = !cast->IsUnsigned();
                 loResult              = EnsureIntSized(cast->gtGetOp1(), signExtend);
@@ -1888,58 +1875,23 @@ GenTree* DecomposeLongs::DecomposeSelect(LIR::Use& use)
 }
 
 //------------------------------------------------------------------------
-// DecomposeMul: Decompose GT_MUL. The only GT_MULs that make it to decompose are
-// those with the GTF_MUL_64RSLT flag set. These muls result in a mul instruction that
-// returns its result in two registers like GT_CALLs do. Additionally, these muls are
-// guaranteed to be in the form long = (long)int * (long)int. Therefore, to decompose
-// these nodes, we convert them into GT_MUL_LONGs, undo the cast from int to long by
-// stripping out the lo ops, and force them into the form var = mul, as we do for
-// GT_CALLs. In codegen, we then produce a mul instruction that produces the result
-// in edx:eax on x86 or in any two chosen by RA registers on arm32, and store those
-// registers on the stack in genStoreLongLclVar.
-//
-// All other GT_MULs have been converted to helper calls in morph.cpp
+// DecomposeMulLong: Store a GT_MUL_LONG multi-reg TYP_LONG result to a local
+//    via StoreNodeToVar(use).
 //
 // Arguments:
-//    use - the LIR::Use object for the def that needs to be decomposed.
+//    use - The use of the GT_MUL_LONG node.
 //
-// Return Value:
-//    The next node to process.
+// Remarks:
+//    Morph converts other TYP_LONG GT_MUL nodes to helper calls.
 //
-GenTree* DecomposeLongs::DecomposeMul(LIR::Use& use)
+GenTree* DecomposeLongs::DecomposeMulLong(LIR::Use& use)
 {
     assert(use.IsInitialized());
 
     GenTree* tree = use.Def();
 
-    assert(tree->OperIs(GT_MUL));
-    assert(tree->Is64RsltMul());
-
-    GenTree* op1 = tree->gtGetOp1();
-    GenTree* op2 = tree->gtGetOp2();
-
-    assert(op1->TypeIs(TYP_LONG) && op2->TypeIs(TYP_LONG));
-
-    // We expect the first operand to be an int->long cast.
-    // DecomposeCast specifically ignores such casts when they are used by GT_MULs.
-    assert(op1->OperIs(GT_CAST));
-
-    // The second operand can be a cast or a constant.
-    if (!op2->OperIs(GT_CAST))
-    {
-        assert(op2->OperIs(GT_LONG));
-        assert(op2->gtGetOp1()->IsIntegralConst());
-        assert(op2->gtGetOp2()->IsIntegralConst());
-
-        Range().Remove(op2->gtGetOp2());
-    }
-
-    Range().Remove(op1);
-    Range().Remove(op2);
-
-    tree->AsOp()->gtOp1 = op1->gtGetOp1();
-    tree->AsOp()->gtOp2 = op2->gtGetOp1();
-    tree->SetOper(GT_MUL_LONG);
+    assert(tree->OperIs(GT_MUL_LONG));
+    assert(genActualTypeIsInt(tree->gtGetOp1()) && genActualTypeIsInt(tree->gtGetOp2()));
 
     return StoreNodeToVar(use);
 }

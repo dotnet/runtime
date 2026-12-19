@@ -4,8 +4,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
+using Microsoft.NET.Sdk.WebAssembly;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -71,17 +75,177 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         return data;
     }
 
-    [Theory, TestCategory("no-workload")]
-    [InlineData(Configuration.Debug)]
-    [InlineData(Configuration.Release)]
-    public async Task DefaultTemplate_WithoutWorkload(Configuration config)
+    [Fact, TestCategory("no-workload")]
+    public async Task DefaultTemplate_WithoutWorkload()
     {
+        const Configuration config = Configuration.Debug;
         ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, "blz_no_workload");
-        BlazorBuild(info, config);
+        File.Copy(Path.Combine(BuildEnvironment.TestAssetsPath, "BlazorProbes", "ManagedListenerProbe.cs"),
+            Path.Combine(_projectDir, "ManagedListenerProbe.cs"));
+        UpdateFile("Program.cs", new Dictionary<string, string>
+        {
+            ["var builder"] = "ManagedListenerProbe.Run();\n\nvar builder"
+        });
+
+        (_, string buildOutput) = BlazorBuild(info, config);
+        AssertPrelinkedNativeAssets(
+            buildOutput, WasmSdkBasedProjectProvider.GetMaterializedFrameworkDir(GetBuildPaths(config, forPublish: false).ObjDir),
+            expectDiagnostics: true, expectSymbolMap: false);
         await RunForBuildWithDotnetRun(new BlazorRunOptions(config));
 
-        BlazorPublish(info, config, new PublishOptions(UseCache: false));
-        await RunForPublishWithWebServer(new BlazorRunOptions(config));
+        (_, string publishOutput) = BlazorPublish(info, config, new PublishOptions(
+            UseCache: false,
+            ExtraMSBuildArgs: "-p:EventSourceSupport=true"));
+        AssertPrelinkedNativeAssets(publishOutput, GetBuildPaths(config, forPublish: true).BinFrameworkDir,
+            expectDiagnostics: false, expectSymbolMap: false);
+        bool received = false;
+        bool receivedDynamic = false;
+        bool preservedActivityId = false;
+        await RunForPublishWithWebServer(new BlazorRunOptions(config,
+            OnConsoleMessage: (_, message) =>
+            {
+                received |= message.Contains("Managed listener received: 42");
+                receivedDynamic |= message.Contains("Managed listener received dynamic event: True");
+                preservedActivityId |= message.Contains("Managed listener preserved activity ID: True");
+            }));
+
+        Assert.True(received, "The production flavor did not deliver the manifest event to the managed listener.");
+        Assert.True(receivedDynamic, "The production flavor did not deliver the dynamic event to the managed listener.");
+        Assert.True(preservedActivityId, "The production flavor did not preserve the managed event's activity ID.");
+    }
+
+    [Theory, TestCategory("no-workload")]
+    [InlineData(Configuration.Release, "CheckBuild;CheckPublish", "", "", "", "true", "false")]
+    [InlineData(Configuration.Debug, "CheckBuild;CheckPublish", "Development", "false", "", "false", "false")]
+    [InlineData(Configuration.Debug, "CheckBuild;CheckPublish", "Production", "true", "", "true", "true")]
+    [InlineData(Configuration.Debug, "CheckPublish", "", "", "all", null, null)]
+    public void CoreClrNativeFlavorFollowsBuildAndPublish(
+        Configuration config, string targets, string nativeFlavor, string enableDiagnostics, string instrumentation, string? expectedBuild, string? expectedPublish)
+    {
+        const string diagnosticPorts = "ws://localhost:9000,connect,nosuspend";
+        ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, "coreclr_native_defaults",
+            extraProperties: $"""
+                <WasmNativeFlavor>{nativeFlavor}</WasmNativeFlavor>
+                <EnableDiagnostics>{enableDiagnostics}</EnableDiagnostics>
+                <WasmPerformanceInstrumentation>{instrumentation}</WasmPerformanceInstrumentation>
+                <DiagnosticPorts>{diagnosticPorts}</DiagnosticPorts>
+                """,
+            insertAtEnd: """
+                <Target Name="CheckBuild" DependsOnTargets="_ResolveWasmConfiguration;_ResolveWasmDiagnosticPorts">
+                    <PropertyGroup>
+                        <BuildDiagnostics>$(_WasmBuildEnableDiagnostics)</BuildDiagnostics>
+                        <BuildDiagnosticPorts>@(_WasmBuildDiagnosticPorts->'%(Value)')</BuildDiagnosticPorts>
+                    </PropertyGroup>
+                </Target>
+                <Target Name="CheckPublish" DependsOnTargets="_ResolveWasmPublishConfiguration;_ResolveWasmDiagnosticPorts">
+                    <PropertyGroup>
+                        <PublishDiagnostics>$(_WasmPublishEnableDiagnostics)</PublishDiagnostics>
+                        <PublishDiagnosticPorts>@(_WasmPublishDiagnosticPorts->'%(Value)')</PublishDiagnosticPorts>
+                    </PropertyGroup>
+                </Target>
+                """);
+
+        StringBuilder stdout = new();
+        using DotNetCommand cmd = new DotNetCommand(s_buildEnv, _testOutput);
+        CommandResult result = cmd.WithWorkingDirectory(_projectDir)
+            .WithEnvironmentVariable("NUGET_PACKAGES", _nugetPackagesDir)
+            .WithOutputDataReceived(line => stdout.AppendLine(line))
+            .ExecuteWithCapturedOutput("msbuild", "-restore", $"-p:Configuration={config}", $"-t:\"{targets}\"",
+                "-getProperty:EnableDiagnostics,BuildDiagnostics,PublishDiagnostics,BuildDiagnosticPorts,PublishDiagnosticPorts",
+                $"-bl:{Path.Combine(info.LogPath, "native-flavor.binlog")}");
+
+        if (expectedPublish is null)
+        {
+            Assert.NotEqual(0, result.ExitCode);
+            Assert.Contains("WasmPerformanceInstrumentation requires EnableDiagnostics=true or WasmNativeFlavor=Development.", result.Output);
+            return;
+        }
+
+        result.EnsureSuccessful();
+        using JsonDocument document = JsonDocument.Parse(stdout.ToString());
+        JsonElement properties = document.RootElement.GetProperty("Properties");
+        Assert.Equal(enableDiagnostics, properties.GetProperty("EnableDiagnostics").GetString());
+        Assert.Equal(expectedBuild, properties.GetProperty("BuildDiagnostics").GetString(), ignoreCase: true);
+        Assert.Equal(expectedPublish, properties.GetProperty("PublishDiagnostics").GetString(), ignoreCase: true);
+        Assert.Equal(expectedBuild == "true" ? diagnosticPorts : "", properties.GetProperty("BuildDiagnosticPorts").GetString());
+        Assert.Equal(expectedPublish == "true" ? diagnosticPorts : "", properties.GetProperty("PublishDiagnosticPorts").GetString());
+    }
+
+    [Theory, TestCategory("no-workload")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CoreClrPrelinkedNoBuildPublishSwitchesNativeAssets(bool publishWithDiagnostics)
+    {
+        const string diagnosticPorts = "ws://localhost:9000,connect,nosuspend";
+        const Configuration config = Configuration.Debug;
+        string buildFlavor = publishWithDiagnostics ? "Production" : "Development";
+        string publishFlavor = publishWithDiagnostics ? "Development" : "Production";
+        ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, $"coreclr_publish_{publishFlavor}",
+            extraProperties: $"""
+                <WasmTestSupport>false</WasmTestSupport>
+                <PublishTrimmed>false</PublishTrimmed>
+                <PublishReadyToRun>false</PublishReadyToRun>
+                <DiagnosticPorts>{diagnosticPorts}</DiagnosticPorts>
+                """);
+
+        (_, string buildOutput) = BlazorBuild(info, config, new BuildOptions(AssertAppBundle: false,
+            ExtraMSBuildArgs: $"-p:WasmNativeFlavor={buildFlavor} -p:WasmEmitSymbolMap={!publishWithDiagnostics}"));
+        string objDir = GetBuildPaths(config, forPublish: false).ObjDir;
+        using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(objDir, "staticwebassets.build.json")));
+        string nativeJs = Assert.Single(manifest.RootElement.GetProperty("Assets").EnumerateArray()
+            .Select(asset => asset.GetProperty("Identity").GetString()!)
+            .Where(path => Path.GetFileName(path) == "dotnet.native.js"));
+        AssertPrelinkedNativeAssets(buildOutput, Path.GetDirectoryName(nativeJs)!,
+            expectDiagnostics: !publishWithDiagnostics, expectSymbolMap: !publishWithDiagnostics);
+
+        (_, string publishOutput) = BlazorPublish(info, config, new PublishOptions(AssertAppBundle: false, UseCache: false,
+            ExtraMSBuildArgs: $"--no-build -p:WasmNativeFlavor={publishFlavor} -p:WasmEmitSymbolMap={publishWithDiagnostics}"));
+        string frameworkDir = GetBuildPaths(config, forPublish: true).BinFrameworkDir;
+        Assert.DoesNotContain("Linking browser WASM", publishOutput);
+        AssertPrelinkedNativeAssets(buildOutput, frameworkDir, publishWithDiagnostics, publishWithDiagnostics);
+        Assert.Empty(Directory.GetFiles(Path.Combine(frameworkDir, "..", ".."), "dotnet.diagnostics*"));
+        Assert.Empty(Directory.GetFiles(Path.Combine(frameworkDir, "..", ".."), "dotnet.native*.js.symbols"));
+        Assert.Equal(publishWithDiagnostics ? 1 : 0, Directory.GetFiles(frameworkDir, "dotnet.diagnostics*.js").Length);
+
+        if (publishWithDiagnostics)
+        {
+            using JsonDocument publishManifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(objDir, "staticwebassets.publish.json")));
+            string[] identities = publishManifest.RootElement.GetProperty("Assets").EnumerateArray()
+                .Select(asset => asset.GetProperty("Identity").GetString()!).ToArray();
+            string symbolMap = Assert.Single(identities.Where(path => Path.GetFileName(path) == "dotnet.native.js.symbols"));
+            string diagnosticsModule = Assert.Single(identities.Where(path => Path.GetFileName(path) == "dotnet.diagnostics.js"));
+            Assert.Equal(Path.GetFullPath(Path.Combine(objDir, "wasm", "prelinked", "diagnostics", "dotnet.native.js.symbols")), symbolMap);
+            Assert.Equal(Path.GetFullPath(Path.Combine(objDir, "wasm", "publish-native", "dotnet.diagnostics.js")), diagnosticsModule);
+        }
+
+        var bootConfig = _provider.GetBootJson(_provider.GetBootConfigPath(frameworkDir));
+        var resources = Assert.IsType<AssetsData>(bootConfig.resources);
+        Assert.Equal(publishWithDiagnostics, resources.jsModuleDiagnostics?.Count > 0);
+        Assert.Equal(publishWithDiagnostics, resources.wasmSymbols?.Count > 0);
+        string? publishedDiagnosticPorts = null;
+        bootConfig.environmentVariables?.TryGetValue("DOTNET_DiagnosticPorts", out publishedDiagnosticPorts);
+        Assert.Equal(publishWithDiagnostics ? diagnosticPorts : null, publishedDiagnosticPorts);
+    }
+
+    private static void AssertPrelinkedNativeAssets(string output, string frameworkDir, bool expectDiagnostics, bool expectSymbolMap)
+    {
+        Assert.DoesNotContain("Linking browser WASM", output);
+        string runtimePackDir = ProjectProviderBase.TryGetRuntimePackDirFromBuildOutput(output)
+            ?? throw new InvalidOperationException($"Could not resolve runtime pack from build output:{Environment.NewLine}{output}");
+        var runtimePack = new RuntimePackAssets(runtimePackDir);
+        foreach (string extension in new[] { ".wasm", ".js", ".js.symbols" })
+        {
+            string[] files = Directory.GetFiles(frameworkDir, $"dotnet.native*{extension}");
+            if (extension == ".js.symbols" && !expectSymbolMap)
+            {
+                Assert.Empty(files);
+                continue;
+            }
+
+            string expected = RuntimePackAssets.GetPrelinkedNativePath($"dotnet.native{extension}", expectDiagnostics);
+            using FileStream actualStream = File.OpenRead(Assert.Single(files));
+            Assert.Equal(SHA256.HashData(runtimePack.ReadBytes(expected)), SHA256.HashData(actualStream));
+        }
     }
 
     [Theory, TestCategory("no-workload")]
@@ -102,15 +266,14 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         string prefix = $"props_req_workload_{(publish ? "publish" : "build")}";
         string extraProperties = invariant ? $"<InvariantGlobalization>true</InvariantGlobalization>" : "";
         ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, prefix, extraProperties: extraProperties);
-        string ccText = "currentCount++;";
-        // UpdateFile throws if code that is to be replaced does not exist
-        UpdateFile(Path.Combine("Pages", "Counter.razor"), new Dictionary<string, string>
+        File.Copy(Path.Combine(BuildEnvironment.TestAssetsPath, "BlazorProbes", "InvariantCultureProbe.cs"),
+            Path.Combine(_projectDir, "InvariantCultureProbe.cs"));
+        string counterPath = Path.Combine("Pages", "Counter.razor");
+        UpdateFile(counterPath, new Dictionary<string, string>
         {
-            { ccText, $"{ccText}\nTestInvariantCulture();" },
-            { "private int currentCount = 0;", $"{s_invariantCultureMethodForBlazor}" }
+            ["currentCount++;"] = "currentCount++;\n        InvariantCultureProbe.Run();"
         });
-        string counterPath = Path.Combine(_projectDir, "Pages", "Counter.razor");
-        string allText = File.ReadAllText(counterPath);
+        string allText = File.ReadAllText(Path.Combine(_projectDir, counterPath));
         _testOutput.WriteLine($"Updated counter.razor: {allText}");
 
         var globalizationMode = invariant ? GlobalizationMode.Invariant : GlobalizationMode.Sharded;
@@ -180,24 +343,4 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
             Assert.Contains("error : Stopping the build", output);
         }
     }
-
-    private static string s_invariantCultureMethodForBlazor = """
-        private int currentCount = 0;
-        public int TestInvariantCulture()
-        {
-            // https://github.com/dotnet/runtime/blob/main/docs/design/features/globalization-invariant-mode.md#cultures-and-culture-data
-            try
-            {
-                System.Globalization.CultureInfo culture = new ("es-ES", false);
-                System.Console.WriteLine($"TestOutput -> es-ES: Is-LCID-InvariantCulture: {culture.LCID == System.Globalization.CultureInfo.InvariantCulture.LCID}, NativeName: {culture.NativeName}");
-            }
-            catch (System.Globalization.CultureNotFoundException cnfe)
-            {
-                System.Console.WriteLine($"TestOutput -> Could not create es-ES culture: {cnfe.Message}");
-            }
-
-            System.Console.WriteLine($"TestOutput -> CurrentCulture.NativeName: {System.Globalization.CultureInfo.CurrentCulture.NativeName}");
-            return 42;
-        }
-    """;
 }
