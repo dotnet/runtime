@@ -446,36 +446,52 @@ namespace System.Collections.Generic
             }
             else if (collection is not null && count > 0)
             {
-                // Append the batch once, then restore the heap only along the new nodes' ancestor paths.
-                // This avoids revisiting the pre-existing heap for ordinary batch sizes.
+                // Restore the heap only along the new nodes' ancestor paths for ordinary batch sizes.
                 int oldSize = _size;
                 int newSize = checked(oldSize + count);
                 (TElement Element, TPriority Priority)[] nodes = _nodes;
-
-                if (items is (TElement Element, TPriority Priority)[] array)
-                {
-                    Array.Copy(array, 0, nodes, oldSize, count);
-                }
-                else
-                {
-                    collection.CopyTo(nodes, oldSize);
-                }
-
-                _size = newSize;
                 _version++;
 
                 if ((long)count >= (long)oldSize * MinBatchToQueueRatioForHeapify)
                 {
                     // For overwhelmingly large batches, rebuilding is cheaper than sifting each new node up.
+                    if (items is (TElement Element, TPriority Priority)[] array)
+                    {
+                        Array.Copy(array, 0, nodes, oldSize, count);
+                    }
+                    else
+                    {
+                        collection.CopyTo(nodes, oldSize);
+                    }
+
+                    _size = newSize;
                     Heapify();
                 }
-                else if (_comparer == null)
+                else if (items is (TElement Element, TPriority Priority)[] array)
                 {
-                    MoveUpRangeDefaultComparer(nodes, oldSize, newSize);
+                    // Consume array inputs directly without first copying them to the heap's tail.
+                    if (_comparer == null)
+                    {
+                        MoveUpRangeDefaultComparer(nodes, array, oldSize);
+                    }
+                    else
+                    {
+                        MoveUpRangeCustomComparer(nodes, array, oldSize);
+                    }
                 }
                 else
                 {
-                    MoveUpRangeCustomComparer(nodes, oldSize, newSize);
+                    collection.CopyTo(nodes, oldSize);
+                    _size = newSize;
+
+                    if (_comparer == null)
+                    {
+                        MoveUpRangeDefaultComparer(nodes, oldSize, newSize);
+                    }
+                    else
+                    {
+                        MoveUpRangeCustomComparer(nodes, oldSize, newSize);
+                    }
                 }
             }
             else
@@ -570,30 +586,19 @@ namespace System.Collections.Generic
             }
             else if (elements is TElement[] array)
             {
-                // Append the array once, then sift only the newly added nodes.
+                // Consume array inputs directly while restoring only the new nodes' ancestor paths.
                 int oldSize = _size;
-                int newSize = checked(oldSize + array.Length);
+                _ = checked(oldSize + array.Length);
                 (TElement Element, TPriority Priority)[] nodes = _nodes;
-
-                for (int i = oldSize, j = 0; i < newSize; i++, j++)
-                {
-                    nodes[i] = (array[j], priority);
-                }
-
-                _size = newSize;
                 _version++;
 
-                if ((long)array.Length >= (long)oldSize * MinBatchToQueueRatioForHeapify)
+                if (_comparer == null)
                 {
-                    Heapify();
-                }
-                else if (_comparer == null)
-                {
-                    MoveUpRangeDefaultComparer(nodes, oldSize, newSize);
+                    MoveUpRangeDefaultComparer(nodes, array, priority, oldSize);
                 }
                 else
                 {
-                    MoveUpRangeCustomComparer(nodes, oldSize, newSize);
+                    MoveUpRangeCustomComparer(nodes, array, priority, oldSize);
                 }
             }
             else
@@ -946,6 +951,164 @@ namespace System.Collections.Generic
                 }
 
                 nodes[nodeIndex] = node;
+            }
+        }
+
+        /// <summary>
+        /// Inserts an array of nodes by sifting each new node up into the existing heap.
+        /// </summary>
+        private void MoveUpRangeDefaultComparer(
+            (TElement Element, TPriority Priority)[] nodes,
+            (TElement Element, TPriority Priority)[] items,
+            int startIndex)
+        {
+            Debug.Assert(_comparer is null);
+            Debug.Assert(startIndex == _size);
+            Debug.Assert(items.Length <= nodes.Length - startIndex);
+
+            for (int i = 0; i < items.Length; i++)
+            {
+                (TElement Element, TPriority Priority) node = items[i];
+                int nodeIndex = startIndex + i;
+
+                while (nodeIndex > 0)
+                {
+                    int parentIndex = GetParentIndex(nodeIndex);
+                    (TElement Element, TPriority Priority) parent = nodes[parentIndex];
+
+                    if (Comparer<TPriority>.Default.Compare(node.Priority, parent.Priority) < 0)
+                    {
+                        nodes[nodeIndex] = parent;
+                        nodeIndex = parentIndex;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+
+                nodes[nodeIndex] = node;
+                _size = startIndex + i + 1;
+            }
+        }
+
+        /// <summary>
+        /// Inserts an array of nodes by sifting each new node up into the existing heap.
+        /// </summary>
+        private void MoveUpRangeCustomComparer(
+            (TElement Element, TPriority Priority)[] nodes,
+            (TElement Element, TPriority Priority)[] items,
+            int startIndex)
+        {
+            Debug.Assert(_comparer is not null);
+            Debug.Assert(startIndex == _size);
+            Debug.Assert(items.Length <= nodes.Length - startIndex);
+
+            IComparer<TPriority> comparer = _comparer;
+
+            for (int i = 0; i < items.Length; i++)
+            {
+                (TElement Element, TPriority Priority) node = items[i];
+                int nodeIndex = startIndex + i;
+
+                while (nodeIndex > 0)
+                {
+                    int parentIndex = GetParentIndex(nodeIndex);
+                    (TElement Element, TPriority Priority) parent = nodes[parentIndex];
+
+                    if (comparer.Compare(node.Priority, parent.Priority) < 0)
+                    {
+                        nodes[nodeIndex] = parent;
+                        nodeIndex = parentIndex;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+
+                nodes[nodeIndex] = node;
+                _size = startIndex + i + 1;
+            }
+        }
+
+        /// <summary>
+        /// Inserts an array of elements with a common priority by sifting each new node up.
+        /// </summary>
+        private void MoveUpRangeDefaultComparer(
+            (TElement Element, TPriority Priority)[] nodes,
+            TElement[] elements,
+            TPriority priority,
+            int startIndex)
+        {
+            Debug.Assert(_comparer is null);
+            Debug.Assert(startIndex == _size);
+            Debug.Assert(elements.Length <= nodes.Length - startIndex);
+
+            for (int i = 0; i < elements.Length; i++)
+            {
+                (TElement Element, TPriority Priority) node = (elements[i], priority);
+                int nodeIndex = startIndex + i;
+
+                while (nodeIndex > 0)
+                {
+                    int parentIndex = GetParentIndex(nodeIndex);
+                    (TElement Element, TPriority Priority) parent = nodes[parentIndex];
+
+                    if (Comparer<TPriority>.Default.Compare(node.Priority, parent.Priority) < 0)
+                    {
+                        nodes[nodeIndex] = parent;
+                        nodeIndex = parentIndex;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+
+                nodes[nodeIndex] = node;
+                _size = startIndex + i + 1;
+            }
+        }
+
+        /// <summary>
+        /// Inserts an array of elements with a common priority by sifting each new node up.
+        /// </summary>
+        private void MoveUpRangeCustomComparer(
+            (TElement Element, TPriority Priority)[] nodes,
+            TElement[] elements,
+            TPriority priority,
+            int startIndex)
+        {
+            Debug.Assert(_comparer is not null);
+            Debug.Assert(startIndex == _size);
+            Debug.Assert(elements.Length <= nodes.Length - startIndex);
+
+            IComparer<TPriority> comparer = _comparer;
+
+            for (int i = 0; i < elements.Length; i++)
+            {
+                (TElement Element, TPriority Priority) node = (elements[i], priority);
+                int nodeIndex = startIndex + i;
+
+                while (nodeIndex > 0)
+                {
+                    int parentIndex = GetParentIndex(nodeIndex);
+                    (TElement Element, TPriority Priority) parent = nodes[parentIndex];
+
+                    if (comparer.Compare(node.Priority, parent.Priority) < 0)
+                    {
+                        nodes[nodeIndex] = parent;
+                        nodeIndex = parentIndex;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+
+                nodes[nodeIndex] = node;
+                _size = startIndex + i + 1;
             }
         }
 
