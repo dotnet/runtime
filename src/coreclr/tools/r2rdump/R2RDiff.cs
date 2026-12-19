@@ -388,6 +388,30 @@ namespace R2RDump
         }
 
         /// <summary>
+        /// Wasm runtime functions are addressed by virtual IPs, so compare the rendered function bodies they map to,
+        /// including signatures, locals and each image's import annotations.
+        /// </summary>
+        private bool WasmFunctionBodiesMatch(MethodPair methodPair)
+        {
+            if (_leftDumper is not TextDumper left || _rightDumper is not TextDumper right)
+            {
+                return false;
+            }
+
+            for (int rtfIndex = 0; rtfIndex < methodPair.LeftMethod.RuntimeFunctions.Count; rtfIndex++)
+            {
+                string leftDisassembly = left.GetWasmDisassembly(methodPair.LeftMethod.RuntimeFunctions[rtfIndex]);
+                string rightDisassembly = right.GetWasmDisassembly(methodPair.RightMethod.RuntimeFunctions[rtfIndex]);
+                if (leftDisassembly is null || leftDisassembly != rightDisassembly)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// Filter out methods that have identical left / right disassembly.
         /// </summary>
         /// <param name="commonMethods">Enumeration of common methods to filter</param>
@@ -398,7 +422,13 @@ namespace R2RDump
             foreach (KeyValuePair<string, MethodPair> commonMethod in commonMethods)
             {
                 bool match = (commonMethod.Value.LeftMethod.RuntimeFunctions.Count == commonMethod.Value.RightMethod.RuntimeFunctions.Count);
-                if (match)
+                bool leftIsWasm = _leftDumper.Reader.Machine == WasmMachine.Wasm32;
+                bool rightIsWasm = _rightDumper.Reader.Machine == WasmMachine.Wasm32;
+                if (match && (leftIsWasm || rightIsWasm))
+                {
+                    match = leftIsWasm && rightIsWasm && WasmFunctionBodiesMatch(commonMethod.Value);
+                }
+                else if (match)
                 {
                     for (int rtfIndex = 0; match && rtfIndex < commonMethod.Value.LeftMethod.RuntimeFunctions.Count; rtfIndex++)
                     {

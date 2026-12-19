@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
@@ -24,6 +25,7 @@ namespace R2RDump
             Target_Arm64,
             Target_LoongArch64,
             Target_RiscV64,
+            Target_Wasm32,
         };
 
         [DllImport(_dll, CallingConvention = CallingConvention.Cdecl)]
@@ -55,6 +57,27 @@ namespace R2RDump
             return instrSize;
         }
 
+        public unsafe static int GetInstruction(IntPtr Disasm, ImmutableArray<byte> image, int imageOffset, int instructionLength, int rtfOffset, out string instr)
+        {
+            if ((uint)imageOffset > (uint)image.Length ||
+                (uint)instructionLength > (uint)(image.Length - imageOffset) ||
+                (uint)rtfOffset >= (uint)instructionLength)
+            {
+                throw new BadImageFormatException("WebAssembly function body extends beyond the image.");
+            }
+
+            int instrSize;
+            int offset = imageOffset + rtfOffset;
+            fixed (byte* p = image.AsSpan())
+            {
+                instrSize = DumpInstruction(Disasm, new IntPtr(rtfOffset), (IntPtr)(p + offset), new IntPtr(instructionLength - rtfOffset));
+            }
+            IntPtr pBuffer = GetOutputBuffer();
+            instr = Marshal.PtrToStringUTF8(pBuffer);
+            ClearOutputBuffer();
+            return instrSize;
+        }
+
         public static IntPtr GetDisasm(Machine machine)
         {
             TargetArch target;
@@ -79,7 +102,8 @@ namespace R2RDump
                     target = TargetArch.Target_RiscV64;
                     break;
                 case WasmMachine.Wasm32:
-                    return IntPtr.Zero;
+                    target = TargetArch.Target_Wasm32;
+                    break;
                 default:
                     Program.WriteWarning($"{machine} not supported on CoreDisTools");
                     return IntPtr.Zero;
@@ -156,7 +180,17 @@ namespace R2RDump
         {
             _reader = reader;
             _model = model;
-            _disasm = CoreDisTools.GetDisasm(_reader.Machine);
+            try
+            {
+                _disasm = CoreDisTools.GetDisasm(_reader.Machine);
+            }
+            catch (Exception exception) when (_reader.Machine == WasmMachine.Wasm32 &&
+                exception is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
+            {
+                // Wasm images can still be dumped with the managed decoder.
+                Program.WriteWarning($"CoreDisTools is unavailable, using the managed WebAssembly decoder: {exception.Message}");
+                _disasm = IntPtr.Zero;
+            }
             SetIndentations();
         }
 
@@ -386,6 +420,24 @@ namespace R2RDump
             }
 
             instruction = builder.ToString();
+            return instrSize;
+        }
+
+        public int GetWasmInstruction(ImmutableArray<byte> image, int imageOffset, int instructionLength, int rtfOffset, out string instruction)
+        {
+            if (_disasm == IntPtr.Zero)
+            {
+                instruction = "";
+                return instructionLength - rtfOffset;
+            }
+
+            int instrSize = CoreDisTools.GetInstruction(_disasm, image, imageOffset, instructionLength, rtfOffset, out instruction);
+            if (instrSize == 0)
+            {
+                instruction = "Decode failure, aborting disassembly" + Environment.NewLine;
+                return instructionLength - rtfOffset;
+            }
+
             return instrSize;
         }
 
