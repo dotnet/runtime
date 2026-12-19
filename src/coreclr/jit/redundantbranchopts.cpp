@@ -54,7 +54,7 @@ PhaseStatus Compiler::optRedundantBranches()
                 BasicBlock* const bbFalse = block->GetFalseTarget();
                 BasicBlock* const bbTrue  = block->GetTrueTarget();
 
-                madeChangesThisBlock |= m_compiler->optRedundantBranch(block);
+                madeChangesThisBlock |= m_compiler->optRedundantBranch(block, &reachabilityBudget);
 
                 if (block->KindIs(BBJ_COND))
                 {
@@ -68,7 +68,7 @@ PhaseStatus Compiler::optRedundantBranches()
                 if (madeChangesThisBlock && block->KindIs(BBJ_COND) && (block->countOfInEdges() > 0))
                 {
                     JITDUMP("Will retry RBO in " FMT_BB " after partial optimization\n", block->bbNum);
-                    madeChangesThisBlock |= m_compiler->optRedundantBranch(block);
+                    madeChangesThisBlock |= m_compiler->optRedundantBranch(block, &reachabilityBudget);
                 }
 
                 // It's possible that the changed flow into bbFalse or bbTrue may unblock
@@ -83,7 +83,7 @@ PhaseStatus Compiler::optRedundantBranches()
                     {
                         JITDUMP("Will retry RBO in " FMT_BB "; pred " FMT_BB " now unreachable\n", succ->bbNum,
                                 bbFalse->bbNum);
-                        m_compiler->optRedundantBranch(succ);
+                        m_compiler->optRedundantBranch(succ, &reachabilityBudget);
                     }
                 }
 
@@ -93,7 +93,7 @@ PhaseStatus Compiler::optRedundantBranches()
                     {
                         JITDUMP("Will retry RBO in " FMT_BB "; pred " FMT_BB " now unreachable\n", succ->bbNum,
                                 bbTrue->bbNum);
-                        m_compiler->optRedundantBranch(succ);
+                        m_compiler->optRedundantBranch(succ, &reachabilityBudget);
                     }
                 }
 
@@ -1240,7 +1240,7 @@ bool Compiler::optRedundantDominatingBranch(BasicBlock* const block, int* pReach
 // Returns:
 //   True if the branch was optimized.
 //
-bool Compiler::optRedundantBranch(BasicBlock* const block)
+bool Compiler::optRedundantBranch(BasicBlock* const block, int* pReachabilityBudget)
 {
     JITDUMP("\n--- Trying RBO in " FMT_BB " ---\n", block->bbNum);
 
@@ -1408,8 +1408,24 @@ bool Compiler::optRedundantBranch(BasicBlock* const block)
 
                     // If we can trace the flow from the dominating relop, we can infer its value.
                     //
-                    const bool trueReaches  = optReachable(trueSuccessor, block, domBlock);
-                    const bool falseReaches = optReachable(falseSuccessor, block, domBlock);
+                    const ReachabilityResult trueReachability =
+                        optReachableWithBudget(trueSuccessor, block, domBlock, pReachabilityBudget);
+                    if (trueReachability == ReachabilityResult::BudgetExceeded)
+                    {
+                        JITDUMP("Bailing out; RBO reachability budget exhausted\n");
+                        break;
+                    }
+
+                    const ReachabilityResult falseReachability =
+                        optReachableWithBudget(falseSuccessor, block, domBlock, pReachabilityBudget);
+                    if (falseReachability == ReachabilityResult::BudgetExceeded)
+                    {
+                        JITDUMP("Bailing out; RBO reachability budget exhausted\n");
+                        break;
+                    }
+
+                    const bool trueReaches  = trueReachability == ReachabilityResult::Reachable;
+                    const bool falseReaches = falseReachability == ReachabilityResult::Reachable;
 
                     if (trueReaches && falseReaches && rii.canInferFromTrue && rii.canInferFromFalse)
                     {
@@ -1426,7 +1442,8 @@ bool Compiler::optRedundantBranch(BasicBlock* const block)
                         // bypass block and instead transfer control to jump's successors (aka jump threading).
                         //
                         const bool wasThreaded =
-                            optJumpThreadDom(block, domBlock, !rii.reverseSense, domCmpExcVN, treeExcVN);
+                            optJumpThreadDom(block, domBlock, !rii.reverseSense, domCmpExcVN, treeExcVN,
+                                              pReachabilityBudget);
 
                         if (wasThreaded)
                         {
@@ -2057,7 +2074,8 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
 //    Tt     Ft          Tt      Ft    True/false target
 //
 bool Compiler::optJumpThreadDom(
-    BasicBlock* const block, BasicBlock* const domBlock, bool domIsSameRelop, ValueNum domCmpExcVN, ValueNum treeExcVN)
+    BasicBlock* const block, BasicBlock* const domBlock, bool domIsSameRelop, ValueNum domCmpExcVN, ValueNum treeExcVN,
+    int* pReachabilityBudget)
 {
     assert(block->KindIs(BBJ_COND));
     assert(domBlock->KindIs(BBJ_COND));
@@ -2167,10 +2185,28 @@ bool Compiler::optJumpThreadDom(
             continue;
         }
 
-        const bool isTruePred =
-            (predBlock == domBlock) ? (domTrueSuccessor == block) : optReachable(domTrueSuccessor, predBlock, domBlock);
-        const bool isFalsePred = (predBlock == domBlock) ? (domFalseSuccessor == block)
-                                                         : optReachable(domFalseSuccessor, predBlock, domBlock);
+        const ReachabilityResult trueReachability =
+            (predBlock == domBlock)
+                ? ((domTrueSuccessor == block) ? ReachabilityResult::Reachable : ReachabilityResult::Unreachable)
+                : optReachableWithBudget(domTrueSuccessor, predBlock, domBlock, pReachabilityBudget);
+        if (trueReachability == ReachabilityResult::BudgetExceeded)
+        {
+            JITDUMP("Reachability budget exhausted; declining jump threading\n");
+            return false;
+        }
+
+        const ReachabilityResult falseReachability =
+            (predBlock == domBlock)
+                ? ((domFalseSuccessor == block) ? ReachabilityResult::Reachable : ReachabilityResult::Unreachable)
+                : optReachableWithBudget(domFalseSuccessor, predBlock, domBlock, pReachabilityBudget);
+        if (falseReachability == ReachabilityResult::BudgetExceeded)
+        {
+            JITDUMP("Reachability budget exhausted; declining jump threading\n");
+            return false;
+        }
+
+        const bool isTruePred  = trueReachability == ReachabilityResult::Reachable;
+        const bool isFalsePred = falseReachability == ReachabilityResult::Reachable;
 
         if (isTruePred == isFalsePred)
         {
@@ -3135,7 +3171,7 @@ bool Compiler::optReachable(BasicBlock* const fromBlock, BasicBlock* const toBlo
 //    fromBlock     - starting block
 //    toBlock       - ending block
 //    excludedBlock - ignore paths that flow through this block
-//    pBudget       - number of blocks to examine before returning BudgetExceeded
+//    pBudget       - remaining work budget; one unit is charged for each query and successor examined
 //
 // Returns:
 //    ReachabilityResult::Reachable if there is a path from fromBlock to toBlock,
@@ -3150,6 +3186,12 @@ Compiler::ReachabilityResult Compiler::optReachableWithBudget(BasicBlock* const 
     if (fromBlock == toBlock)
     {
         return ReachabilityResult::Reachable;
+    }
+
+    // Account for per-query setup before initializing or clearing the reachability bit vector.
+    if ((pBudget != nullptr) && (--(*pBudget) <= 0))
+    {
+        return ReachabilityResult::BudgetExceeded;
     }
 
     if (optReachableBitVecTraits == nullptr)
