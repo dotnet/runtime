@@ -4,6 +4,7 @@
 using System;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -247,6 +248,30 @@ namespace Wasm.Build.NativeRebuild.Tests
             byte[]? nativeBuildId = ReadBuildId(nativeWasmBytes);
             Assert.NotNull(nativeBuildId);
             Assert.NotEmpty(nativeBuildId!);
+        }
+
+        [TestCategory("no-workload")]
+        [Fact]
+        public void RuntimePack_ProductionPrelinkOmitsIcuConverters()
+        {
+            string runtimePackVersion = s_buildEnv.GetRuntimePackVersion(DefaultTargetFramework);
+            string packagePath = Path.Combine(
+                s_buildEnv.BuiltNuGetsPath,
+                $"Microsoft.NETCore.App.Runtime.browser-wasm.{runtimePackVersion}.nupkg");
+
+            using ZipArchive package = ZipFile.OpenRead(packagePath);
+            var runtimePack = new RuntimePackAssets(packagePath, package);
+            string symbolMap = Encoding.UTF8.GetString(runtimePack.ReadBytes(
+                RuntimePackAssets.GetPrelinkedNativePath("dotnet.native.js.symbols", diagnostics: false)));
+            string[] symbols = symbolMap.Split('\n')
+                .Select(line => line[(line.IndexOf(':') + 1)..].Trim().TrimStart('_'))
+                .ToArray();
+
+            Assert.Contains(symbols, symbol => symbol == "ubrk_openRules" || symbol.StartsWith("ubrk_openRules_", StringComparison.Ordinal));
+            string[] converters = symbols.Where(symbol =>
+                symbol.StartsWith("ucnv_", StringComparison.Ordinal) ||
+                symbol == "u_uastrncpy" || symbol.StartsWith("u_uastrncpy_", StringComparison.Ordinal)).ToArray();
+            Assert.True(converters.Length == 0, $"Unexpected ICU converter symbols in the Production prelink: {string.Join(", ", converters)}");
         }
 
         // -------------------- helpers --------------------
