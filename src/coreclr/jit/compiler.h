@@ -7621,7 +7621,7 @@ public:
         return !opts.MinOpts() || m_regAlloc->willEnregisterLocalVars();
     }
 
-    void fgSsaLiveness();
+    void fgSsaLiveness(ArrayStack<BasicBlock*>* changed = nullptr);
     void fgAsyncLiveness();
     void fgPostLowerLiveness();
     PhaseStatus fgEarlyLiveness();

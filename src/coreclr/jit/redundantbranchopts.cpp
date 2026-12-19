@@ -112,14 +112,25 @@ PhaseStatus Compiler::optRedundantBranches()
     // Folding alone does not require an SSA rebuild.
     optRboNeedsSsaRebuild &= optRboJumpThreaded;
 
-    // BBF_STALE_PREDICATE is only meaningful while this phase runs, since it is tied to
-    // the dominator info we started with. Clear it so a later run sees a clean slate.
-    //
+    // Collect the changed sources while clearing phase-local flags. A
+    // full rebuild already runs liveness, and a fold alone invalidates SSA.
+    ArrayStack<BasicBlock*> changed(getAllocator(CMK_SSA));
     if (visitor.madeChanges)
     {
         for (BasicBlock* const block : Blocks())
         {
             block->RemoveFlags(BBF_STALE_PREDICATE);
+            if (block->HasFlag(BBF_MARKED))
+            {
+                if (optRboJumpThreaded && !optRboNeedsSsaRebuild)
+                {
+                    changed.Push(block);
+                }
+                else
+                {
+                    block->RemoveFlags(BBF_MARKED);
+                }
+            }
         }
     }
 
@@ -142,7 +153,8 @@ PhaseStatus Compiler::optRedundantBranches()
         if (!optRboNeedsSsaRebuild)
         {
             JITDUMP("RBO preserved SSA and VNs after jump threading\n");
-            fgSsaValid       = true;
+            fgSsaValid = true;
+            fgSsaLiveness(&changed);
 #ifdef DEBUG
             IncrementalSsaBuilder::CheckMemoryInputs(this);
             fgDebugCheckSsa();
@@ -755,14 +767,15 @@ bool Compiler::optRelopTryInferWithOneEqualOperand(const VNFuncApp&      domApp,
 //
 void Compiler::optFoldRedundantBranch(BasicBlock* block, Statement* stmt)
 {
-    // Removing an edge inside a loop can turn a loop block into an exit.
-    // Its old live-in set can then keep a dead induction variable alive.
-    // Keep the liveness refresh that comes with rebuilding after threading.
+    // Keep the VN refresh for folds in loops when this phase also
+    // threads a jump. Updating liveness alone can lose optimizations.
     if (m_dfsTree->HasCycle() && !m_blockToLoop->IsKnownOutsideLoops(block))
     {
         optRboNeedsSsaRebuild = true;
     }
 
+    // The branch can lose both local uses and a successor.
+    block->SetFlags(BBF_MARKED);
     fgMorphBlockStmt(block, stmt DEBUGARG(__FUNCTION__), /* allowFGChange */ true,
                      /* invalidateDFSTreeOnFGChange */ false);
     Metrics.RedundantBranchesEliminated++;
@@ -2609,6 +2622,7 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
         }
 
         FlowEdge* const outgoing = isTruePred ? jti.m_block->GetTrueEdge() : jti.m_block->GetFalseEdge();
+        predBlock->SetFlags(BBF_MARKED);
         fgReplaceJumpTarget(predBlock, jti.m_block, newTarget, optRboNeedsSsaRebuild ? nullptr : outgoing);
 
         if (setNoCseIn && !newTarget->HasFlag(BBF_NO_CSE_IN))
