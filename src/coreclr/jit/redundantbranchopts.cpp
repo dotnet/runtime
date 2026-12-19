@@ -105,15 +105,10 @@ PhaseStatus Compiler::optRedundantBranches()
 
     optReachableBitVecTraits = nullptr;
     optRboJumpThreaded       = false;
-    optRboNeedsSsaRebuild    = false;
     OptRedundantBranchesDomTreeVisitor visitor(this);
     visitor.WalkTree(m_domTree);
 
-    // Folding alone does not require an SSA rebuild.
-    optRboNeedsSsaRebuild &= optRboJumpThreaded;
-
-    // Collect the changed sources while clearing phase-local flags. A
-    // full rebuild already runs liveness, and a fold alone invalidates SSA.
+    // Collect changed sources for the incremental liveness walk.
     ArrayStack<BasicBlock*> changed(getAllocator(CMK_SSA));
     if (visitor.madeChanges)
     {
@@ -122,7 +117,7 @@ PhaseStatus Compiler::optRedundantBranches()
             block->RemoveFlags(BBF_STALE_PREDICATE);
             if (block->HasFlag(BBF_MARKED))
             {
-                if (optRboJumpThreaded && !optRboNeedsSsaRebuild)
+                if (optRboJumpThreaded)
                 {
                     changed.Push(block);
                 }
@@ -150,21 +145,13 @@ PhaseStatus Compiler::optRedundantBranches()
         m_loops           = FlowGraphNaturalLoops::Find(m_dfsTree);
         optLoopsCanonical = false;
 
-        if (!optRboNeedsSsaRebuild)
-        {
-            JITDUMP("RBO preserved SSA and VNs after jump threading\n");
-            fgSsaValid = true;
-            fgSsaLiveness(&changed);
+        fgSsaValid = true;
+        fgSsaLiveness(&changed);
 #ifdef DEBUG
-            IncrementalSsaBuilder::CheckMemoryInputs(this);
-            fgDebugCheckSsa();
+        IncrementalSsaBuilder::CheckMemoryInputs(this);
+        fgDebugCheckSsa();
 #endif
-        }
-        else
-        {
-            JITDUMP("Jump threading modified the flow graph; SSA and value numbers must be rebuilt\n");
-            optRboNeedsSsaRebuild = true;
-        }
+        JITDUMP("RBO updated SSA after jump threading\n");
     }
     else if (visitor.madeChanges)
     {
@@ -767,13 +754,6 @@ bool Compiler::optRelopTryInferWithOneEqualOperand(const VNFuncApp&      domApp,
 //
 void Compiler::optFoldRedundantBranch(BasicBlock* block, Statement* stmt)
 {
-    // Keep the VN refresh for folds in loops when this phase also
-    // threads a jump. Updating liveness alone can lose optimizations.
-    if (m_dfsTree->HasCycle() && !m_blockToLoop->IsKnownOutsideLoops(block))
-    {
-        optRboNeedsSsaRebuild = true;
-    }
-
     // The branch can lose both local uses and a successor.
     block->SetFlags(BBF_MARKED);
     fgMorphBlockStmt(block, stmt DEBUGARG(__FUNCTION__), /* allowFGChange */ true,
@@ -1615,17 +1595,6 @@ struct JumpThreadInfo
         GenTreeLclVarCommon* m_use;
     };
     ArrayStack<PhiUse> m_phiUses;
-    // A fully bypassed definition can move to its only live successor.
-    struct ParameterMove
-    {
-        BlockParameter* source;
-        BasicBlock*     target;
-        BlockParameter* result;
-        ParameterMove*  next;
-    };
-    ParameterMove* m_trueMoves  = nullptr;
-    ParameterMove* m_falseMoves = nullptr;
-
     // Total number of predecessors
     int m_numPreds;
     // Number of predecessors that can't be threaded or for which the predicate
@@ -1948,8 +1917,8 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
     // Since flow is going to bypass block, make sure there
     // is nothing in block that can cause a side effect.
     //
-    // Block parameters do not execute. Check whether their definitions
-    // reach the redirected paths once the predecessors are classified.
+    // Block parameters do not execute. Redirected edges supply their
+    // arguments once the predecessors have been classified.
     //
     // For PHI-based RBO we additionally limit threading to cases where
     // PHIs are only used locally, or where all uses are found in the block
@@ -2258,7 +2227,7 @@ BlockParameter* Compiler::optGetBlockParameter(BasicBlock* block, ValueNum vn)
 
     LclSsaVarDsc* const        def   = lvaGetDesc(phi.LclNum)->GetPerSsaData(phi.SsaDef);
     BlockParameter* const      param = def->GetParameter();
-    if ((def->GetBlock() != block) || (param == nullptr))
+    if ((def->GetBlock() != block) || (param == nullptr) || param->HasSplitUses)
     {
         return nullptr;
     }
@@ -2444,119 +2413,6 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
 }
 
 //------------------------------------------------------------------------
-// optPlanBlockArguments: Does bypassing this block preserve the SSA
-// names visible to its successors? The threading checks already exclude
-// stores and other side effects. An escaping parameter only needs a new
-// definition if it is live on a path that will bypass this block.
-//
-bool Compiler::optPlanBlockArguments(JumpThreadInfo& jti)
-{
-    BasicBlock* const block = jti.m_block;
-    if (!fgSsaValid || bbIsHandlerBeg(block) || bbIsTryBeg(block))
-    {
-        return false;
-    }
-
-    // A shortcut within one loop iteration cannot introduce a new
-    // iteration or change the loop membership of a moved parameter.
-    // Use the loop map that VN built before any paths were removed.
-    if (m_dfsTree->HasCycle())
-    {
-        if ((m_blockToLoop == nullptr) || (m_blockToLoop->GetLoops() != m_loops) ||
-            (m_loops->ImproperLoopHeaders() != 0) || !m_blockToLoop->IsKnownBlock(block))
-        {
-            return false;
-        }
-
-        FlowGraphNaturalLoop* const loop = m_blockToLoop->GetLoop(block);
-        // Inside loops, limit forwarding to branches resolved by local
-        // parameters. Retain the VN refresh for dominated comparisons and
-        // memory merges, where it can eliminate work on every iteration.
-        if ((loop != nullptr) &&
-            (!jti.m_isPhiBased || (block == loop->GetHeader()) || (block->bbMemoryEntryDef != emptyMemoryKindSet)))
-        {
-            return false;
-        }
-
-        auto sameLoop = [=](BasicBlock* other) {
-            return m_blockToLoop->IsKnownBlock(other) && (m_blockToLoop->GetLoop(other) == loop);
-        };
-
-        for (BasicBlock* const pred : block->PredBlocks())
-        {
-            if (!sameLoop(pred))
-            {
-                return false;
-            }
-        }
-
-        for (BasicBlock* const succ : block->Succs())
-        {
-            if (!sameLoop(succ) || ((loop != nullptr) && (succ == loop->GetHeader())))
-            {
-                return false;
-            }
-        }
-        JITDUMP("RBO shortcut %s at " FMT_BB "\n", (loop == nullptr) ? "outside loops" : "within loop", block->bbNum);
-    }
-
-    // The branch can merge memory states, but must not write memory.
-    for (MemoryKind kind : allMemoryKinds())
-    {
-        if (block->bbMemorySsaNumIn[kind] != block->bbMemorySsaNumOut[kind])
-        {
-            return false;
-        }
-    }
-
-    // Check both dominance-based and phi-based threading. Promoted fields
-    // can have implicit uses that are absent from the SSA use counts.
-    for (BlockParameter* const param : block->bbParams)
-    {
-        LclVarDsc* const var = lvaGetDesc(param->LclNum);
-        if (var->lvIsStructField)
-        {
-            return false;
-        }
-
-        if (!var->GetPerSsaData(param->SsaNum)->HasGlobalUse())
-        {
-            continue;
-        }
-
-        // A use on an unthreaded path still sees the original parameter.
-        // Live-ins include parameters, so this also covers edge arguments.
-        const bool liveTrue  = optLocalIsLiveIntoBlock(param->LclNum, jti.m_trueTarget);
-        const bool liveFalse = optLocalIsLiveIntoBlock(param->LclNum, jti.m_falseTarget);
-        if ((!liveTrue || (jti.m_numTruePreds == 0)) && (!liveFalse || (jti.m_numFalsePreds == 0)))
-        {
-            continue;
-        }
-
-        // If this block disappears, the sole live successor can take over
-        // the name. Every surviving use must be reached through that successor.
-        BasicBlock* const target = liveTrue ? jti.m_trueTarget : jti.m_falseTarget;
-        if ((jti.m_numAmbiguousPreds != 0) || (liveTrue && liveFalse) || (target->GetUniquePred(this) != block) ||
-            (target->bbParams.Head != nullptr))
-        {
-            return false;
-        }
-        for (FlowEdge* const edge : block->PredEdges())
-        {
-            if (edge->Argument(param) == nullptr)
-            {
-                return false;
-            }
-        }
-
-        auto& moves = liveTrue ? jti.m_trueMoves : jti.m_falseMoves;
-        moves       = new (this, CMK_RedundantBranch) JumpThreadInfo::ParameterMove{param, target, nullptr, moves};
-    }
-
-    return true;
-}
-
-//------------------------------------------------------------------------
 // optJumpThreadCore: restructure block flow based on jump thread information
 //
 // Arguments:
@@ -2567,6 +2423,36 @@ bool Compiler::optPlanBlockArguments(JumpThreadInfo& jti)
 //
 bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
 {
+    // A shortcut must be expressible as a composition of two regular edges.
+    // Handler entry values also include exceptional inputs. A memory write
+    // in the bypassed block cannot be represented by an edge argument.
+    if (bbIsHandlerBeg(jti.m_block))
+    {
+        return false;
+    }
+    for (MemoryKind kind : allMemoryKinds())
+    {
+        if (jti.m_block->bbMemorySsaNumIn[kind] != jti.m_block->bbMemorySsaNumOut[kind])
+        {
+            return false;
+        }
+    }
+
+    // Bypassing a cycle header can make two evaluations of the same VN
+    // from different iterations available on one path (Runtime_135813).
+    // Only thread through blocks without an incoming backedge.
+    if (m_dfsTree->HasCycle())
+    {
+        for (BasicBlock* pred : jti.m_block->PredBlocks())
+        {
+            if (m_dfsTree->Contains(pred) && m_dfsTree->IsAncestor(jti.m_block, pred))
+            {
+                JITDUMP("Skipping jump threading across cycle header " FMT_BB "\n", jti.m_block->bbNum);
+                return false;
+            }
+        }
+    }
+
     // All preds should have been classified.
     //
     assert(jti.m_numPreds == jti.m_numTruePreds + jti.m_numFalsePreds + jti.m_numAmbiguousPreds);
@@ -2611,24 +2497,25 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
     }
 
     optRboJumpThreaded = true;
-    if (!optRboNeedsSsaRebuild && ((JitConfig.JitRboSsaRepair() == 0) || !optPlanBlockArguments(jti)))
-    {
-        optRboNeedsSsaRebuild = true;
-    }
 
-    // Commit the plan only after checking every parameter. All incoming
-    // edges will be redirected and the old block will be unreachable.
-    const bool moveParameters =
-        !optRboNeedsSsaRebuild && ((jti.m_trueMoves != nullptr) || (jti.m_falseMoves != nullptr));
-    if (moveParameters)
+    // A shortcut can bypass the definition of a value used downstream.
+    // Split its live range before changing predecessors. Existing destination
+    // parameters already have a slot for the new incoming value.
+    for (BlockParameter* param : jti.m_block->bbParams)
     {
-        fgClearBlockParameters(jti.m_block);
-        for (auto* moves : {jti.m_trueMoves, jti.m_falseMoves})
+        LclVarDsc* const var = lvaGetDesc(param->LclNum);
+        if (!var->lvIsStructField && !var->GetPerSsaData(param->SsaNum)->HasGlobalUse())
         {
-            for (auto* move = moves; move != nullptr; move = move->next)
-            {
-                move->result = IncrementalSsaBuilder::MoveParameter(this, move->source, move->target);
-            }
+            continue;
+        }
+
+        if (jti.m_numTruePreds != 0)
+        {
+            IncrementalSsaBuilder::InsertLocalParameter(this, param, jti.m_trueTarget);
+        }
+        if (jti.m_numFalsePreds != 0)
+        {
+            IncrementalSsaBuilder::InsertLocalParameter(this, param, jti.m_falseTarget);
         }
     }
 
@@ -2673,51 +2560,29 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
             newTarget = jti.m_falseTarget;
         }
 
-        if (!optRboNeedsSsaRebuild)
+        for (MemoryKind kind : allMemoryKinds())
         {
-            for (MemoryKind kind : allMemoryKinds())
+            if (predBlock->bbMemorySsaNumOut[kind] == jti.m_block->bbMemorySsaNumOut[kind])
             {
-                if (predBlock->bbMemorySsaNumOut[kind] == jti.m_block->bbMemorySsaNumOut[kind])
-                {
-                    continue;
-                }
-
-                // The shortcut adds a previously merged input directly to
-                // the destination. Declare its parameter before adding the edge.
-                MemoryKindSet const live = byrefStatesMatchGcHeapStates ? fullMemoryKindSet : memoryKindSet(kind);
-                if (!newTarget->HasMemoryEntryDef(kind) && ((newTarget->bbMemoryLiveIn & live) != 0))
-                {
-                    assert(newTarget->bbMemorySsaNumIn[kind] == jti.m_block->bbMemorySsaNumOut[kind]);
-                    IncrementalSsaBuilder::InsertMemoryParameter(this, newTarget, kind);
-                }
-                JITDUMP("RBO forwarding %s m:%u to " FMT_BB " (%s)\n", memoryKindNames[kind],
-                        predBlock->bbMemorySsaNumOut[kind], newTarget->bbNum,
-                        newTarget->HasMemoryEntryDef(kind) ? "merge" : "dead");
+                continue;
             }
+
+            // The shortcut adds a previously merged input directly to
+            // the destination. Declare its parameter before adding the edge.
+            MemoryKindSet const live = byrefStatesMatchGcHeapStates ? fullMemoryKindSet : memoryKindSet(kind);
+            if (!newTarget->HasMemoryEntryDef(kind) && ((newTarget->bbMemoryLiveIn & live) != 0))
+            {
+                assert(newTarget->bbMemorySsaNumIn[kind] == jti.m_block->bbMemorySsaNumOut[kind]);
+                IncrementalSsaBuilder::InsertMemoryParameter(this, newTarget, kind);
+            }
+            JITDUMP("RBO forwarding %s m:%u to " FMT_BB " (%s)\n", memoryKindNames[kind],
+                    predBlock->bbMemorySsaNumOut[kind], newTarget->bbNum,
+                    newTarget->HasMemoryEntryDef(kind) ? "merge" : "dead");
         }
 
         FlowEdge* const outgoing = isTruePred ? jti.m_block->GetTrueEdge() : jti.m_block->GetFalseEdge();
         predBlock->SetFlags(BBF_MARKED);
-        auto* const moves = isTruePred ? jti.m_trueMoves : jti.m_falseMoves;
-        if (moveParameters && (moves != nullptr))
-        {
-            // Save the incoming slots before retargeting clears them. The
-            // unique predecessor check rules out coalescing on this path.
-            FlowEdge incoming(predBlock, jti.m_block, nullptr);
-            predEdge->MoveArgumentsTo(&incoming);
-            fgReplaceJumpTarget(predBlock, jti.m_block, newTarget);
-            assert(predEdge->getDestinationBlock() == newTarget);
-            for (auto* move = moves; move != nullptr; move = move->next)
-            {
-                const SsaArgument* const arg = incoming.Argument(move->source);
-                predEdge->InitArgument(this, move->result, arg->ssaNum);
-                predEdge->SetArgumentVN(move->result, arg->vn);
-            }
-        }
-        else
-        {
-            fgReplaceJumpTarget(predBlock, jti.m_block, newTarget, optRboNeedsSsaRebuild ? nullptr : outgoing);
-        }
+        fgReplaceJumpTarget(predBlock, jti.m_block, newTarget, outgoing);
 
         if (setNoCseIn && !newTarget->HasFlag(BBF_NO_CSE_IN))
         {
@@ -2731,8 +2596,6 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
             modifiedProfile = true;
         }
     }
-
-    assert(!moveParameters || (jti.m_block->bbPreds == nullptr));
 
     // jti.m_block is unreachable, but we won't remove it until the next flowgraph simplification pass.
     // Mark the profile as inconsistent to pass the post-phase checks.

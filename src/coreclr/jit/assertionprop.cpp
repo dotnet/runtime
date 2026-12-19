@@ -6779,9 +6779,8 @@ GenTree* Compiler::optVNConstantPropOnJTrue(BasicBlock* block, GenTree* test)
         // remaining input. Evaluate the comparison with that input without
         // changing the parameter VN or any of its other users.
         VNFuncApp cmp;
-        if (!optRboJumpThreaded || optRboNeedsSsaRebuild || (block->bbParams.Head == nullptr) ||
-            (block->GetUniquePred(this) == nullptr) || !m_blockToLoop->IsKnownOutsideLoops(block) ||
-            !vnStore->IsVNRelop(vnCns, &cmp))
+        if (!optRboJumpThreaded || (block->bbParams.Head == nullptr) || (block->GetUniquePred(this) == nullptr) ||
+            !m_blockToLoop->IsKnownOutsideLoops(block) || !vnStore->IsVNRelop(vnCns, &cmp))
         {
             return nullptr;
         }

@@ -4777,14 +4777,6 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
                 // Optimize redundant branches
                 //
                 DoPhase(this, PHASE_OPTIMIZE_BRANCHES, &Compiler::optRedundantBranches);
-
-                // Rebuild if any redirect could not preserve SSA and value numbers.
-                //
-                if (optRboNeedsSsaRebuild)
-                {
-                    DoPhase(this, PHASE_BUILD_SSA, &Compiler::fgSsaBuild);
-                    DoPhase(this, PHASE_VALUE_NUMBER, &Compiler::fgValueNumber);
-                }
             }
             else
             {
