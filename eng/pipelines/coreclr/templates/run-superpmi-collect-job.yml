@@ -88,10 +88,6 @@ jobs:
       ${{ else }}:
         value: ''
 
-    - template: /eng/pipelines/coreclr/templates/jit-python-variables.yml
-      parameters:
-        osGroup: ${{ parameters.osGroup }}
-
     - ${{ if eq(parameters.osGroup, 'windows') }}:
       - name: Core_Root_Dir
         value: '$(Build.SourcesDirectory)\artifacts\tests\coreclr\${{ parameters.osGroup }}.${{ parameters.archType }}.${{ parameters.buildConfig }}\Tests\Core_Root'
@@ -105,6 +101,8 @@ jobs:
         value: '$(Build.SourcesDirectory)\artifacts\spmi_logs\'
       - name: PayloadLocation
         value: '$(Build.SourcesDirectory)\payload'
+      - name: SuperPmiDriver
+        value: '$(Build.SourcesDirectory)\artifacts\bin\coreclr\${{ parameters.osGroup }}.x64.$(buildConfigUpper)\superpmi-driver.exe'
     - ${{ if ne(parameters.osGroup, 'windows') }}:
       - name: Core_Root_Dir
         value: '$(Build.SourcesDirectory)/artifacts/tests/coreclr/${{ parameters.osGroup }}.${{ parameters.archType }}.$(buildConfigUpper)/Tests/Core_Root'
@@ -118,11 +116,13 @@ jobs:
         value: '$(Build.SourcesDirectory)/artifacts/spmi_logs/'
       - name: PayloadLocation
         value: '$(Build.SourcesDirectory)/payload'
+      - name: SuperPmiDriver
+        value: '$(Build.SourcesDirectory)/artifacts/bin/coreclr/${{ parameters.osGroup }}.x64.$(buildConfigUpper)/superpmi-driver'
 
     - ${{ if eq(parameters.collectionName, 'libraries') }}:
       # Crossgen2 collections targeting browser/wasm compile the browser-wasm CoreCLR
       # runtime pack (see TargetRuntimePackCLIArg below) together with the non-framework
-      # managed assemblies at the top level of Core_Root, which superpmi_collect_setup.py
+      # managed assemblies at the top level of Core_Root, which SuperPmiCollectSetup.cs
       # stages in place of InputDirectory.
       - name: InputDirectory
         value: '$(Core_Root_Dir)'
@@ -175,12 +175,12 @@ jobs:
     steps:
     - ${{ parameters.steps }}
 
-    - script: $(PythonSetupScript)
-      displayName: Enable python venv
-      condition: always()
-
-    - script: $(PythonScript) $(Build.SourcesDirectory)/src/coreclr/scripts/superpmi_collect_setup.py -payload_directory $(PayloadLocation) -source_directory $(Build.SourcesDirectory) -core_root_directory $(Core_Root_Dir) -release_core_root_directory $(Release_Core_Root_Dir) -arch $(archType) -platform $(osGroup) -target_os $(TargetOSForCollection) -target_arch $(TargetArchForCollection) -mch_file_tag $(MchFileTag) -input_directory $(InputDirectory) -collection_name $(CollectionName) -collection_type $(CollectionType) $(PublicQueuesCLIArg) $(TargetRuntimePackCLIArg) -max_size ${{ parameters.maxPartitionSizeMB }} # size in MB
-      displayName: ${{ format('SuperPMI setup ({0})', parameters.osGroup) }}
+    - ${{ if eq(parameters.osGroup, 'windows') }}:
+      - script: $(Build.SourcesDirectory)\dotnet.cmd $(Build.SourcesDirectory)\src\coreclr\scripts\SuperPmiCollectSetup.cs -- -payload_directory $(PayloadLocation) -source_directory $(Build.SourcesDirectory) -core_root_directory $(Core_Root_Dir) -release_core_root_directory $(Release_Core_Root_Dir) -arch $(archType) -platform $(osGroup) -target_os $(TargetOSForCollection) -target_arch $(TargetArchForCollection) -mch_file_tag $(MchFileTag) -input_directory $(InputDirectory) -collection_name $(CollectionName) -collection_type $(CollectionType) $(PublicQueuesCLIArg) $(TargetRuntimePackCLIArg) -max_size ${{ parameters.maxPartitionSizeMB }} # size in MB
+        displayName: ${{ format('SuperPMI setup ({0})', parameters.osGroup) }}
+    - ${{ if ne(parameters.osGroup, 'windows') }}:
+      - script: $(Build.SourcesDirectory)/dotnet.sh $(Build.SourcesDirectory)/src/coreclr/scripts/SuperPmiCollectSetup.cs -- -payload_directory $(PayloadLocation) -source_directory $(Build.SourcesDirectory) -core_root_directory $(Core_Root_Dir) -release_core_root_directory $(Release_Core_Root_Dir) -arch $(archType) -platform $(osGroup) -target_os $(TargetOSForCollection) -target_arch $(TargetArchForCollection) -mch_file_tag $(MchFileTag) -input_directory $(InputDirectory) -collection_name $(CollectionName) -collection_type $(CollectionType) $(PublicQueuesCLIArg) $(TargetRuntimePackCLIArg) -max_size ${{ parameters.maxPartitionSizeMB }} # size in MB
+        displayName: ${{ format('SuperPMI setup ({0})', parameters.osGroup) }}
 
     # Create required directories for merged mch collection and superpmi logs
     - ${{ if ne(parameters.osGroup, 'windows') }}:
@@ -225,7 +225,7 @@ jobs:
     # Always run merge step even if collection of some partition fails so we can store collection
     # of the partitions that succeeded. If all the partitions fail, merge-mch would fail and we won't
     # run future steps like uploading superpmi collection.
-    - script: $(PythonScript) $(Build.SourcesDirectory)/src/coreclr/scripts/superpmi.py merge-mch --ci -log_level DEBUG -build_type ${{ parameters.buildConfig }} -pattern $(MchFilesLocation)$(CollectionName).$(CollectionType)*.mch  -output_mch_path $(MergedMchFileLocation)$(CollectionName).$(CollectionType).$(MchFileTag).mch
+    - script: $(SuperPmiDriver) merge-mch --ci -log_level DEBUG -build_type ${{ parameters.buildConfig }} -pattern $(MchFilesLocation)$(CollectionName).$(CollectionType)*.mch  -output_mch_path $(MergedMchFileLocation)$(CollectionName).$(CollectionType).$(MchFileTag).mch
       displayName: ${{ format('Merge {0}-{1} SuperPMI collections', parameters.collectionName, parameters.collectionType) }}
       condition: always()
 
@@ -241,17 +241,6 @@ jobs:
         displayName: ${{ format('Upload artifacts SuperPMI {0}-{1} collection', parameters.collectionName, parameters.collectionType) }}
 
     - ${{ if eq(variables['System.TeamProject'], 'internal') }}:
-      # Add authenticated pip feed
-      - task: PipAuthenticate@1
-        displayName: 'Pip Authenticate'
-        inputs:
-          artifactFeeds: public/dotnet-public-pypi
-          onlyAddExtraIndex: false
-
-      # Ensure the Python azure-storage-blob package is installed before doing the upload.
-      - script: $(PipScript) install --upgrade pip && $(PipScript) install azure.storage.blob==12.27.0 --force-reinstall && $(PipScript) install azure.identity==1.25.1 --force-reinstall
-        displayName: Upgrade Pip to latest and install azure-storage-blob and azure-identity Python packages
-
       - task: AzureCLI@2
         displayName: ${{ format('Upload SuperPMI {0}-{1} collection to Azure Storage', parameters.collectionName, parameters.collectionType) }}
         inputs:
@@ -259,7 +248,7 @@ jobs:
           scriptType: 'pscore'
           scriptLocation: 'inlineScript'
           inlineScript: |
-            $(PythonScript) $(Build.SourcesDirectory)/src/coreclr/scripts/superpmi.py upload -log_level DEBUG -arch $(archType) -target_os $(TargetOSForCollection) -target_arch $(TargetArchForCollection) -build_type $(buildConfig) -mch_files $(MergedMchFileLocation)$(CollectionName).$(CollectionType).$(MchFileTag).mch -core_root $(Build.SourcesDirectory)/artifacts/bin/coreclr/$(osGroup).x64.$(buildConfigUpper)
+            & "$(SuperPmiDriver)" upload -log_level DEBUG -arch $(archType) -target_os $(TargetOSForCollection) -target_arch $(TargetArchForCollection) -build_type $(buildConfig) -mch_files $(MergedMchFileLocation)$(CollectionName).$(CollectionType).$(MchFileTag).mch -core_root $(Build.SourcesDirectory)/artifacts/bin/coreclr/$(osGroup).x64.$(buildConfigUpper)
 
     # Always upload the available logs for diagnostics
     - task: CopyFiles@2

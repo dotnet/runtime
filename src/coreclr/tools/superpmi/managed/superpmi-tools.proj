@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="mcs\mcs.csproj" Targets="Publish" />
     <ProjectReference Include="superpmi\superpmi.csproj" Targets="Publish" />
+    <ProjectReference Include="superpmi-driver\superpmi-driver.csproj" Targets="Publish" />
     <ProjectReference Include="superpmi-shim-collector\superpmi-shim-collector.csproj" Targets="Publish" />
     <ProjectReference Include="superpmi-shim-counter\superpmi-shim-counter.csproj" Targets="Publish" />
     <ProjectReference Include="superpmi-shim-simple\superpmi-shim-simple.csproj" Targets="Publish" />

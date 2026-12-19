@@ -403,7 +403,7 @@ extends:
       # Runs crossgen2 on a windows_x64 host with the wasm cross-targeting JIT
       # (clrjit_universal_wasm_x64.dll) under superpmi-shim-collector, producing an MCH
       # uploaded under <jit_ee_version>/browser/x64/ (the wasm mch_arch override in
-      # superpmi.py maps target_arch=wasm to mch_arch=<host_arch>=x64).
+      # superpmi-driver maps target_arch=wasm to mch_arch=<host_arch>=x64).
       #
       # Uses buildConfig: checked so the wasm cross-targeting JIT used during collection
       # is a Checked build.

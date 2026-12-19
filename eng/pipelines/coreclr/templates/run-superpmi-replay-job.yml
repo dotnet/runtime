@@ -48,10 +48,6 @@ jobs:
     - name: replayType
       value: ${{ parameters.replayType }}
 
-    - template: /eng/pipelines/coreclr/templates/jit-python-variables.yml
-      parameters:
-        osGroup: ${{ parameters.osGroup }}
-
     - name: SpmiCollectionLocation
       value: '$(Build.SourcesDirectory)\artifacts\spmi\'
     - name: SpmiLogsLocation
@@ -67,15 +63,12 @@ jobs:
     steps:
     - ${{ parameters.steps }}
 
-    - script: $(PythonSetupScript)
-      displayName: Enable python venv
-
     - script: |
         mkdir $(SpmiCollectionLocation)
         mkdir $(SpmiLogsLocation)
       displayName: Create directories
 
-    - script: $(PythonScript) $(Build.SourcesDirectory)/src/coreclr/scripts/superpmi_replay_setup.py -source_directory $(Build.SourcesDirectory) -product_directory $(buildProductRootFolderPath) -type $(replayType) -arch $(archType)
+    - script: $(Build.SourcesDirectory)\artifacts\bin\coreclr\${{ parameters.osGroup }}.${{ parameters.archType }}.$(buildConfigUpper)\superpmi-driver.exe setup-replay -source_directory $(Build.SourcesDirectory) -product_directory $(buildProductRootFolderPath) -type $(replayType) -arch $(archType)
       displayName: ${{ format('SuperPMI replay setup ({0} {1})', parameters.replayType, parameters.archType) }}
 
       # Run superpmi replay in helix

@@ -242,19 +242,10 @@
     <!-- Copy Files needed for SuperPMI collection into a directory that will be added to the single, compressed file used as the correlation payload by Helix. -->
     <Message Importance="High" Text="Preparing SuperPMI collection payload directory" />
 
-    <ItemGroup>
-      <!-- We need superpmi.py and its dependencies; this is an over-approximation. The HelixCorrelationPayload directory is CoreRootDirectory, so copy the scripts there. -->
-      <_SuperPmiScriptsFiles Include="$(RepoRoot)src\coreclr\scripts\*.py" />
-    </ItemGroup>
-
-    <Message Importance="High" Text="Copying $(RepoRoot)src\coreclr\scripts\*.py to $(NetCoreAppCurrentTestHostPath)spmi_scripts" />
-    <MakeDir Directories="$(NetCoreAppCurrentTestHostPath)spmi_scripts" />
-    <Copy SourceFiles="@(_SuperPmiScriptsFiles)" DestinationFolder="$(NetCoreAppCurrentTestHostPath)spmi_scripts" />
-
     <!-- Copy the runtime build into the correlation payload. The normal libraries test run takes the pieces of the runtime needed and puts them into the
          "testhost" directory structure (using the "build libs.pretest" build step). This doesn't include the SuperPMI shim or tools, and is also in a directory
          structure we don't don't control. So copy the whole runtime build to a directory we control. We probably only need a few things
-         (superpmi, mcs, superpmi-shim-collector, clrjit), but it's easier to just copy everything.
+         (superpmi-driver, superpmi, mcs, superpmi-shim-collector, clrjit), but it's easier to just copy everything.
     -->
 
     <Message Importance="High" Text="Copying Runtime binaries from $(CoreCLRArtifactsPath) to $(TestArchiveRoot)\coreclr" />

@@ -50,18 +50,16 @@
        source\workitem\collectAssembliesDirectory\<machine_specific_load_N>\binaries
 
        AssembliesPayload          - Path that will be sent to helix machine to run collection on
-       AssembliesDirectoryOnHelix - Path on helix machine itself where superpmi.py will discover the sent assemblies.
+       AssembliesDirectoryOnHelix - Path on helix machine itself where `superpmi-driver collect` will discover the sent assemblies.
   -->
 
   <!-- OS-specific settings for all collections -->
 
   <PropertyGroup Condition="'$(AGENT_OS)' == 'Windows_NT' ">
-    <Python>%HELIX_PYTHONPATH%</Python>
     <SuperPMIDirectory>%HELIX_CORRELATION_PAYLOAD%\superpmi</SuperPMIDirectory>
     <OutputMchPath>%HELIX_WORKITEM_UPLOAD_ROOT%</OutputMchPath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(AGENT_OS)' != 'Windows_NT'">
-    <Python>$HELIX_PYTHONPATH</Python>
     <SuperPMIDirectory>$HELIX_CORRELATION_PAYLOAD/superpmi</SuperPMIDirectory>
     <OutputMchPath>$HELIX_WORKITEM_UPLOAD_ROOT</OutputMchPath>
   </PropertyGroup>
@@ -112,7 +110,7 @@
 
   <ItemGroup>
     <!-- Relative directories in the $(SuperPMIDirectory) that should be added to the PMIPATH variable
-         (via `superpmi.py -pmi_path` argument) for PMI collections.
+         (via the `superpmi-driver collect -pmi_path` argument) for PMI collections.
     -->
     <PmiPathDirectories Include="R2RDump" />
     <PmiPathDirectories Include="R2RTest" />
@@ -154,14 +152,14 @@
     <InputKind>-assemblies</InputKind>
   </PropertyGroup>
 
-  <!-- For crossgen2 collections, pass the target OS/arch to superpmi.py so it cross-targets.
+  <!-- For crossgen2 collections, pass the target OS/arch to `superpmi-driver collect` so it cross-targets.
        For other collection types this is a no-op (target defaults to host). -->
   <PropertyGroup Condition=" '$(CollectionType)' == 'crossgen2' and '$(TargetOS)' != '' and '$(TargetArchitecture)' != '' ">
     <TargetArgs>-target_os $(TargetOS) -target_arch $(TargetArchitecture)</TargetArgs>
   </PropertyGroup>
   <!-- Cross-target crossgen2 collections compile assemblies built for the target, so crossgen2
        must resolve references against the target's assemblies rather than the host Core_Root.
-       superpmi_collect_setup.py stages those into a folder in the correlation payload and
+       SuperPmiCollectSetup.cs stages those into a folder in the correlation payload and
        reports its name via the Crossgen2ReferenceDirName variable. -->
   <PropertyGroup Condition=" '$(CollectionType)' == 'crossgen2' and '$(Crossgen2ReferenceDirName)' != '' ">
     <TargetArgs>$(TargetArgs) -crossgen2_reference_directory $(SuperPMIDirectory)$(FileSeparatorChar)$(Crossgen2ReferenceDirName)</TargetArgs>
@@ -181,7 +179,7 @@
   <!-- Define the Helix work item command and timeout for each collection type -->
 
   <PropertyGroup Condition="'$(CollectionName)' != 'benchmarks' and '$(CollectionName)' != 'realworld' and '$(CollectionName)' != 'aspnet2' and '$(CollectionName)' != 'aspire'">
-    <WorkItemCommand>$(Python) $(SuperPMIDirectory)$(FileSeparatorChar)superpmi.py collect --clean -log_level DEBUG --$(CollectionType) $(PmiArguments) $(InputKind) $(AssembliesDirectoryOnHelix) -arch $(Architecture) -build_type $(BuildConfig) -core_root $(SuperPMIDirectory) $(TargetArgs)</WorkItemCommand>
+    <WorkItemCommand>$(SuperPMIDirectory)$(FileSeparatorChar)superpmi-driver collect --clean -log_level DEBUG --$(CollectionType) $(PmiArguments) $(InputKind) $(AssembliesDirectoryOnHelix) -arch $(Architecture) -build_type $(BuildConfig) -core_root $(SuperPMIDirectory) $(TargetArgs)</WorkItemCommand>
     <WorkItemTimeout>2:00</WorkItemTimeout>
     <!-- A composite compilation has a much larger version bubble, so it compiles many more
          methods per work item and needs correspondingly longer. -->
@@ -189,17 +187,17 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(CollectionName)' == 'benchmarks' or '$(CollectionName)' == 'realworld'">
-    <WorkItemCommand>$(Python) $(SuperPMIDirectory)$(FileSeparatorChar)superpmi_benchmarks.py -performance_directory $(PerformanceDirectory) -superpmi_directory $(SuperPMIDirectory) -core_root $(SuperPMIDirectory) -arch $(Architecture) $(RunArguments)</WorkItemCommand>
+    <WorkItemCommand>$(SuperPMIDirectory)$(FileSeparatorChar)superpmi-driver collect-benchmarks -performance_directory $(PerformanceDirectory) -superpmi_directory $(SuperPMIDirectory) -core_root $(SuperPMIDirectory) -arch $(Architecture) $(RunArguments)</WorkItemCommand>
     <WorkItemTimeout>3:00</WorkItemTimeout>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(CollectionName)' == 'aspnet2'">
-    <WorkItemCommand>$(Python) $(SuperPMIDirectory)$(FileSeparatorChar)superpmi_aspnet2.py --core_root $(SuperPMIDirectory) --work_dir $(CrankWorkDirectory) </WorkItemCommand>
+    <WorkItemCommand>$(SuperPMIDirectory)$(FileSeparatorChar)superpmi-driver collect-aspnet2 --core_root $(SuperPMIDirectory) --work_dir $(CrankWorkDirectory) </WorkItemCommand>
     <WorkItemTimeout>3:00</WorkItemTimeout>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(CollectionName)' == 'aspire'">
-    <WorkItemCommand>$(Python) $(SuperPMIDirectory)$(FileSeparatorChar)superpmi_nativeaot_app.py --core_root $(SuperPMIDirectory) --work_dir $(AspireWorkDirectory) --public_sign</WorkItemCommand>
+    <WorkItemCommand>$(SuperPMIDirectory)$(FileSeparatorChar)superpmi-driver collect-nativeaot-app --core_root $(SuperPMIDirectory) --work_dir $(AspireWorkDirectory) --public_sign</WorkItemCommand>
     <WorkItemTimeout>3:00</WorkItemTimeout>
   </PropertyGroup>
 

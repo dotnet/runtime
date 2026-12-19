@@ -1,49 +1,51 @@
-# Documentation for the superpmi.py tool
+# Documentation for the superpmi-driver tool
 
 SuperPMI is a tool for developing and testing the JIT compiler.
 General information on SuperPMI can be found [here](../tools/superpmi/readme.md).
 
 ## Overview
 
-superpmi.py is a tool to simplify the use of SuperPMI.
+superpmi-driver is a tool to simplify the use of SuperPMI.
 The tool has three primary modes: collect, replay, and asmdiffs.
 Below you will find more specific information on each of the different modes.
 
-superpmi.py lives in the dotnet/runtime GitHub repo, src\coreclr\scripts directory.
+superpmi-driver is a NativeAOT-compiled executable whose source lives in the dotnet/runtime
+GitHub repo, `src/coreclr/tools/superpmi/managed/superpmi-driver`. It is built with the other
+SuperPMI tools (`superpmi`, `mcs`, `superpmi-shim-collector`) by the `clr.spmi` subset (and
+whenever `clr.native` is built), and placed next to them and the JIT in
+`artifacts/bin/coreclr/<os>.<arch>.<config>/`, e.g.,
+`f:\gh\runtime\artifacts\bin\coreclr\windows.x64.Checked\superpmi-driver.exe`.
+The examples below assume that directory is on your `PATH`.
 
 ## General usage
 
-From the usage message:
-
 ```
-usage: superpmi.py [-h] {collect,replay,asmdiffs,upload,download,list-collections,merge-mch} ...
+Usage: superpmi-driver <command> [options]
 
-Script to run SuperPMI replay, ASM diffs, and collections. The script also manages the Azure
-store of pre-created SuperPMI collection files. Help for each individual command can be shown
-by asking for help on the individual command, for example `superpmi.py collect --help`.
-
-positional arguments:
-  {collect,replay,asmdiffs,upload,download,list-collections,merge-mch}
-                        Command to invoke
-
-optional arguments:
-  -h, --help            show this help message and exit
+Commands:
+  collect, replay, asmdiffs, tpdiff, metricdiff, upload, upload-private, download,
+  list-collections, merge-mch, summarize, wasm-native-diffs, wasm-native-corpus
 ```
+
+Help for each individual command can be shown by asking for help on the individual command,
+for example `superpmi-driver collect --help`. The driver also implements the commands that
+the SuperPMI CI pipelines run on the build agents and Helix machines (e.g. `setup-diffs`,
+`helix-diffs`, `collect-benchmarks`); those are not intended to be run by hand.
 
 ## Replay
 
 The simplest usage is to replay using:
 
 ```
-python f:\gh\runtime\src\coreclr\scripts\superpmi.py replay
+superpmi-driver replay
 ```
 
 In this case, everything needed is found using defaults:
 
 - The processor architecture is assumed to be the current default (e.g., x64).
 - The build type is assumed to be Checked.
-- Core_Root is found by assuming superpmi.py is in the normal location in the
-clone of the repo, and using the processor architecture, build type, and current
+- Core_Root is found by assuming superpmi-driver is in its normal build output location
+in the clone of the repo, and using the processor architecture, build type, and current
 OS, to find it in the default `artifacts` directory location. Note that you must
 have performed a product build for this platform / build type combination, and
 created the appropriate Core_Root directory as well.
@@ -55,7 +57,7 @@ If you want to use a specific MCH file collection, use the `-mch_files` argument
 one or more MCH files on your machine:
 
 ```
-python f:\gh\runtime\src\coreclr\scripts\superpmi.py replay -mch_files f:\spmi\collections\tests.pmi.windows.x64.Release.mch
+superpmi-driver replay -mch_files f:\spmi\collections\tests.pmi.windows.x64.Release.mch
 ```
 
 The `-mch_files` argument takes a list of one or more directories or files to use. For
@@ -65,7 +67,7 @@ If you want to use just a subset of the collections, either default collections 
 specified by `-mch_files`, use the `-filter` argument to restrict the MCH files used, e.g.:
 
 ```
-python f:\gh\runtime\src\coreclr\scripts\superpmi.py replay -filter tests
+superpmi-driver replay -filter tests
 ```
 
 ## ASM diffs
@@ -79,10 +81,10 @@ compiler using the `-base_jit_path` argument.
 
 Example:
 ```
-python f:\gh\runtime\src\coreclr\scripts\superpmi.py asmdiffs
+superpmi-driver asmdiffs
 ```
 
-ASM diffs requires the coredistools library. The script attempts to find
+ASM diffs requires the coredistools library. The tool attempts to find
 or download an appropriate version that can be used.
 
 As for the "replay" case, the set of collections used defaults to the set available
@@ -104,7 +106,7 @@ a non-default NuGet cache. For a known change, use the same JIT on both sides an
 disable inlining on the candidate:
 
 ```powershell
-python .\src\coreclr\scripts\superpmi.py wasm-native-diffs `
+superpmi-driver wasm-native-diffs `
   -dotnet_path $dotnet -runtime_pack_version $packVersion `
   -v8_path $d8 -wasm_dis_path $wasmDis `
   -base_jit_path $jit -diff_jit_path $jit -diff_jit_option JitNoInline=1
@@ -121,7 +123,7 @@ Rerun the comparison without publishing by passing the previous output's `base`
 and `diff` directories (each containing a `publish.json` snapshot):
 
 ```powershell
-python .\src\coreclr\scripts\superpmi.py wasm-native-diffs `
+superpmi-driver wasm-native-diffs `
   -v8_path $d8 -wasm_dis_path $wasmDis `
   -base_publish $base -diff_publish $diff
 ```
@@ -143,7 +145,7 @@ matching `crossgen2References` directory. Use `--crossgen2_composite` for
 Crossgen2 build that produced the collection and a compatible checked Wasm JIT pair.
 
 ```powershell
-python .\src\coreclr\scripts\superpmi.py wasm-native-corpus `
+superpmi-driver wasm-native-corpus `
   -collection_partition $partitionBinaries -crossgen2_reference_directory $references `
   -crossgen2_path $crossgen2 -base_jit_path $baseJit -diff_jit_path $diffJit `
   -v8_path $d8
@@ -169,7 +171,7 @@ thunks as compilations.
 ## Collections
 
 SuperPMI requires a collection to enable replay. You can do a collection
-yourself using the superpmi.py `collect` command, but it is more convenient
+yourself using the superpmi-driver `collect` command, but it is more convenient
 to use existing precomputed collections stored in Azure.
 
 You can see which collections are available for your current settings using
@@ -188,7 +190,7 @@ Example commands to create a collection (on Linux, by running the tests):
 
 ```
 # First, build the product, possibly the tests, and create a Core_Root directory.
-/Users/jashoo/runtime/src/coreclr/scripts/superpmi.py collect bash "/Users/jashoo/runtime/src/tests/runtest.sh x64 checked"
+/Users/jashoo/runtime/artifacts/bin/coreclr/linux.x64.Checked/superpmi-driver collect bash "/Users/jashoo/runtime/src/tests/runtest.sh x64 checked"
 ```
 
 The above command collects over all of the managed code called by the
@@ -199,13 +201,13 @@ You can also collect using PMI instead of running code. Do with with the `--pmi`
 arguments. E.g.:
 
 ```
-python f:\gh\runtime\src\coreclr\scripts\superpmi.py collect --pmi -assemblies f:\assembly_store -output_mch_path f:\collections\my_collection.mch
+superpmi-driver collect --pmi -assemblies f:\assembly_store -output_mch_path f:\collections\my_collection.mch
 ```
 
 You can alternatively collect by running `crossgen` on a set of assemblies, e.g.:
 
 ```
-python f:\gh\runtime\src\coreclr\scripts\superpmi.py collect --crossgen -assemblies f:\assembly_store -output_mch_path f:\collections\my_collection.mch
+superpmi-driver collect --crossgen -assemblies f:\assembly_store -output_mch_path f:\collections\my_collection.mch
 ```
 
 You can specify both `--pmi` and `--crossgen` to do both types of collections across the
@@ -216,11 +218,11 @@ be removed when the collection is finished. It is recommended to set the TEMP va
 to a location with adequate space, and preferably on a fast SSD to improve performance,
 before running `collect` to avoid running out of disk space.
 
-Linux ARM32 and ARM64 CI collections configured by `superpmi_collect_setup.py`
+Linux ARM32 and ARM64 CI collections configured by `src/coreclr/scripts/SuperPmiCollectSetup.cs`
 use Azure Linux 4 ARM64 Helix hosts for both public and internal queues.
 The containers remain Debian 12 for ARM32 and Azure Linux 4 for ARM64.
 
-The Aspire collection uses `superpmi_nativeaot_app.py --public_sign` to build its
+The Aspire collection uses `superpmi-driver collect-nativeaot-app --public_sign` to build its
 collection inputs without generating RSA/SHA-1 strong-name signatures or relaxing
 the OS crypto policy. Public signing preserves assembly identity; these builds are
 collection inputs, not production release artifacts. Other applications retain
