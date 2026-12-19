@@ -43,6 +43,7 @@
       <EnabledProperties>InvariantTimezone</EnabledProperties>
       <EnabledFeatureSwitches>System.TimeZoneInfo.Invariant</EnabledFeatureSwitches>
     </TestConsoleAppSourceFiles>
+    <TestConsoleAppSourceFiles Include="OptionalCoreLibIntrinsics.cs" />
     <TestConsoleAppSourceFiles Include="StackFrameHelperTest.cs">
       <!-- This test requires matching source line information after trimming. -->
       <AdditionalArgs>/p:DebugType=Embedded</AdditionalArgs>
