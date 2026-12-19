@@ -3052,11 +3052,12 @@ GenTree* Compiler::optVNBasedFoldExpr_Call_Memset(GenTreeCall* call)
 
     for (size_t offset = 0; offset < len; offset++)
     {
-        // Clone dst and add offset if necessary.
+        GenTree*         currDst    = (offset == 0) ? dst : gtCloneExprForUse(dst);
+        GenTree*         currVal    = (offset == 0) ? val : gtCloneExprForUse(val);
         GenTree*         offsetNode = gtNewIconNode((ssize_t)(offset * lengthScale), TYP_I_IMPL);
-        GenTree*         currDst    = gtNewOperNode(GT_ADD, dst->TypeGet(), gtCloneExpr(dst), offsetNode);
+        GenTree*         addr       = gtNewOperNode(GT_ADD, dst->TypeGet(), currDst, offsetNode);
         GenTreeStoreInd* storeInd =
-            gtNewStoreIndNode(valType, currDst, gtCloneExpr(val), GTF_IND_UNALIGNED | GTF_IND_ALLOW_NON_ATOMIC);
+            gtNewStoreIndNode(valType, addr, currVal, GTF_IND_UNALIGNED | GTF_IND_ALLOW_NON_ATOMIC);
 
         // Merge with the previous result.
         result = result == nullptr ? storeInd : gtNewOperNode(GT_COMMA, TYP_VOID, result, storeInd);
@@ -3133,11 +3134,10 @@ GenTree* Compiler::optVNBasedFoldExpr_Call_Memmove(GenTreeCall* call)
     {
         const ssize_t offset = (ssize_t)len - (ssize_t)lenRemaining;
 
-        // Clone dst and add offset if necessary.
-        GenTree* currDst = gtCloneExpr(dst);
+        GenTree* currDst = dst;
         if (offset != 0)
         {
-            currDst = gtNewOperNode(GT_ADD, dst->TypeGet(), currDst, gtNewIconNode(offset, TYP_I_IMPL));
+            currDst = gtNewOperNode(GT_ADD, dst->TypeGet(), gtCloneExprForUse(dst), gtNewIconNode(offset, TYP_I_IMPL));
         }
 
         // Create an unaligned STOREIND node using the largest possible word size.
