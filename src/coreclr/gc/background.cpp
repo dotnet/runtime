@@ -1462,13 +1462,16 @@ BOOL gc_heap::commit_mark_array_bgc_init()
                     {
                         uint8_t* start = max (lowest_address, heap_segment_mem (seg));
                         uint8_t* end = min (highest_address, heap_segment_reserved (seg));
-                        if (commit_mark_array_by_range (start, end, mark_array))
+                        if (start < end)
                         {
-                            seg->flags |= heap_segment_flags_ma_pcommitted;
-                        }
-                        else
-                        {
-                            return FALSE;
+                            if (commit_mark_array_by_range (start, end, mark_array))
+                            {
+                                seg->flags |= heap_segment_flags_ma_pcommitted;
+                            }
+                            else
+                            {
+                                return FALSE;
+                            }
                         }
                     }
                 }
