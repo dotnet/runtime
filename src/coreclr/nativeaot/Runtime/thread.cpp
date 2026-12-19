@@ -997,6 +997,36 @@ FCIMPL0(void, RuntimeExceptionHelpers_ExitAllocatingOutOfMemoryException)
 }
 FCIMPLEND
 
+// Only the current thread sets and clears this flag, so checking and then setting it does not race.
+bool Thread::TryEnterDeliveringFirstChanceNotification()
+{
+    ASSERT(this == ThreadStore::GetCurrentThread());
+    if (IsStateSet(TSF_DeliveringFirstChanceNotification))
+        return false;
+
+    SetState(TSF_DeliveringFirstChanceNotification);
+    return true;
+}
+
+void Thread::ExitDeliveringFirstChanceNotification()
+{
+    ASSERT(this == ThreadStore::GetCurrentThread());
+    ASSERT(IsStateSet(TSF_DeliveringFirstChanceNotification));
+    ClearState(TSF_DeliveringFirstChanceNotification);
+}
+
+FCIMPL0(FC_BOOL_RET, AppContext_TryEnterFirstChanceNotification)
+{
+    FC_RETURN_BOOL(ThreadStore::GetCurrentThread()->TryEnterDeliveringFirstChanceNotification());
+}
+FCIMPLEND
+
+FCIMPL0(void, AppContext_ExitFirstChanceNotification)
+{
+    ThreadStore::GetCurrentThread()->ExitDeliveringFirstChanceNotification();
+}
+FCIMPLEND
+
 bool Thread::IsDetached()
 {
     return IsStateSet(TSF_Detached);
