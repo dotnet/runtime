@@ -2,13 +2,14 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Runtime.InteropServices;
 using Microsoft.Diagnostics.DataContractReader.Contracts;
 using Microsoft.Diagnostics.DataContractReader.Legacy;
 using Xunit;
 
 namespace Microsoft.Diagnostics.DataContractReader.Tests;
 
-public unsafe class ClrDataRequestTests
+public class ClrDataRequestTests
 {
     public enum RequestType
     {
@@ -32,9 +33,9 @@ public unsafe class ClrDataRequestTests
             instance,
             (uint)CLRDataGeneralRequest.CLRDATA_REQUEST_REVISION,
             0,
-            null,
+            default,
             sizeof(uint),
-            (byte*)&revision);
+            MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref revision, 1)));
 
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(expectedRevision, revision);
@@ -50,13 +51,13 @@ public unsafe class ClrDataRequestTests
         object instance = CreateInstance(type);
         byte input = 0;
         uint revision = 0;
-        byte* output = (byte*)&revision;
+        Span<byte> output = MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref revision, 1));
         uint revisionRequest = (uint)CLRDataGeneralRequest.CLRDATA_REQUEST_REVISION;
 
-        Assert.Equal(HResults.E_INVALIDARG, Request(instance, revisionRequest, 1, null, sizeof(uint), output));
-        Assert.Equal(HResults.E_INVALIDARG, Request(instance, revisionRequest, 0, &input, sizeof(uint), output));
-        Assert.Equal(HResults.E_INVALIDARG, Request(instance, uint.MaxValue, 0, null, sizeof(uint), output));
-        Assert.Equal(HResults.E_INVALIDARG, Request(instance, revisionRequest, 0, null, 0, output));
+        Assert.Equal(HResults.E_INVALIDARG, Request(instance, revisionRequest, 1, default, sizeof(uint), output));
+        Assert.Equal(HResults.E_INVALIDARG, Request(instance, revisionRequest, 0, MemoryMarshal.CreateReadOnlySpan(ref input, 0), sizeof(uint), output));
+        Assert.Equal(HResults.E_INVALIDARG, Request(instance, uint.MaxValue, 0, default, sizeof(uint), output));
+        Assert.Equal(HResults.E_INVALIDARG, Request(instance, revisionRequest, 0, default, 0, output));
     }
 
     [Theory]
@@ -72,9 +73,9 @@ public unsafe class ClrDataRequestTests
             instance,
             (uint)CLRDataGeneralRequest.CLRDATA_REQUEST_REVISION,
             0,
-            null,
+            default,
             sizeof(uint),
-            null);
+            default);
 
         Assert.Equal(HResults.E_POINTER, hr);
     }
@@ -93,9 +94,9 @@ public unsafe class ClrDataRequestTests
         object instance,
         uint reqCode,
         uint inBufferSize,
-        byte* inBuffer,
+        ReadOnlySpan<byte> inBuffer,
         uint outBufferSize,
-        byte* outBuffer)
+        Span<byte> outBuffer)
         => instance switch
         {
             IXCLRDataTask task => task.Request(reqCode, inBufferSize, inBuffer, outBufferSize, outBuffer),

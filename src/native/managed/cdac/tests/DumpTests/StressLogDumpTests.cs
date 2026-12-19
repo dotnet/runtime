@@ -69,13 +69,13 @@ public class StressLogDumpTests : DumpTestBase
 
     [ConditionalTheory]
     [MemberData(nameof(TestConfigurations))]
-    public unsafe void ISOSDacInterface17_GetStressLogData(TestConfiguration config)
+    public void ISOSDacInterface17_GetStressLogData(TestConfiguration config)
     {
         InitializeDumpTest(config);
         ISOSDacInterface17 sosDac = (ISOSDacInterface17)new SOSDacImpl(Target, legacyObj: null, new());
 
-        SOSStressLogData data;
-        int hr = sosDac.GetStressLogData(&data);
+        SOSStressLogData data = default;
+        int hr = sosDac.GetStressLogData(new(ref data));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.NotEqual(0UL, data.TickFrequency);
         Assert.NotEqual(0UL, data.StartTimestamp);
@@ -84,26 +84,26 @@ public class StressLogDumpTests : DumpTestBase
 
     [ConditionalTheory]
     [MemberData(nameof(TestConfigurations))]
-    public unsafe void ISOSDacInterface17_GetStressLogThreadEnumerator(TestConfiguration config)
+    public void ISOSDacInterface17_GetStressLogThreadEnumerator(TestConfiguration config)
     {
         InitializeDumpTest(config);
         ISOSDacInterface17 sosDac = (ISOSDacInterface17)new SOSDacImpl(Target, legacyObj: null, new());
 
-        DacComNullableByRef<ISOSStressLogThreadEnum> ppEnum = new(isNullRef: false);
+        ComNullableByRef<ISOSStressLogThreadEnum> ppEnum = new(isNullRef: false);
         int hr = sosDac.GetStressLogThreadEnumerator(ppEnum);
         Assert.Equal(System.HResults.S_OK, hr);
 
         ISOSStressLogThreadEnum? threadEnum = ppEnum.Interface;
         Assert.NotNull(threadEnum);
 
-        uint count;
-        hr = threadEnum.GetCount(&count);
+        uint count = 0;
+        hr = threadEnum.GetCount(new(ref count));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.True(count > 0, "Expected at least one thread with stress log");
 
         SOSThreadStressLogData[] threads = new SOSThreadStressLogData[count];
-        uint fetched;
-        hr = threadEnum.Next(count, threads, &fetched);
+        uint fetched = 0;
+        hr = threadEnum.Next(count, threads, new(ref fetched));
         Assert.True(hr == System.HResults.S_OK || hr == System.HResults.S_FALSE);
         Assert.True(fetched > 0);
         Assert.NotEqual((ClrDataAddress)0, threads[0].ThreadLogAddress);
@@ -111,31 +111,31 @@ public class StressLogDumpTests : DumpTestBase
 
     [ConditionalTheory]
     [MemberData(nameof(TestConfigurations))]
-    public unsafe void ISOSDacInterface17_GetStressLogMessageEnumerator(TestConfiguration config)
+    public void ISOSDacInterface17_GetStressLogMessageEnumerator(TestConfiguration config)
     {
         InitializeDumpTest(config);
         ISOSDacInterface17 sosDac = (ISOSDacInterface17)new SOSDacImpl(Target, legacyObj: null, new());
 
-        DacComNullableByRef<ISOSStressLogThreadEnum> ppThreadEnum = new(isNullRef: false);
+        ComNullableByRef<ISOSStressLogThreadEnum> ppThreadEnum = new(isNullRef: false);
         int hr = sosDac.GetStressLogThreadEnumerator(ppThreadEnum);
         Assert.Equal(System.HResults.S_OK, hr);
 
         ISOSStressLogThreadEnum? threadEnum = ppThreadEnum.Interface;
         Assert.NotNull(threadEnum);
 
-        uint threadCount;
-        hr = threadEnum.GetCount(&threadCount);
+        uint threadCount = 0;
+        hr = threadEnum.GetCount(new(ref threadCount));
         Assert.Equal(System.HResults.S_OK, hr);
 
         SOSThreadStressLogData[] threads = new SOSThreadStressLogData[threadCount];
-        uint fetched;
-        hr = threadEnum.Next(threadCount, threads, &fetched);
+        uint fetched = 0;
+        hr = threadEnum.Next(threadCount, threads, new(ref fetched));
         Assert.True(hr == System.HResults.S_OK || hr == System.HResults.S_FALSE);
 
         bool foundMessages = false;
         for (uint i = 0; i < fetched; i++)
         {
-            DacComNullableByRef<ISOSStressLogMsgEnum> ppMsgEnum = new(isNullRef: false);
+            ComNullableByRef<ISOSStressLogMsgEnum> ppMsgEnum = new(isNullRef: false);
             hr = sosDac.GetStressLogMessageEnumerator(threads[i].ThreadLogAddress, ppMsgEnum);
             Assert.Equal(System.HResults.S_OK, hr);
 
@@ -143,8 +143,8 @@ public class StressLogDumpTests : DumpTestBase
             Assert.NotNull(msgEnum);
 
             SOSStressMsgData[] messages = new SOSStressMsgData[10];
-            uint msgFetched;
-            hr = msgEnum.Next(10, messages, &msgFetched);
+            uint msgFetched = 0;
+            hr = msgEnum.Next(10, messages, new(ref msgFetched));
             Assert.True(hr == System.HResults.S_OK || hr == System.HResults.S_FALSE);
 
             if (msgFetched > 0)
@@ -156,8 +156,8 @@ public class StressLogDumpTests : DumpTestBase
                 if (messages[0].ArgumentCount > 0)
                 {
                     ClrDataAddress[] args = new ClrDataAddress[messages[0].ArgumentCount];
-                    uint argFetched;
-                    hr = msgEnum.GetArguments(0, messages[0].ArgumentCount, args, &argFetched);
+                    uint argFetched = 0;
+                    hr = msgEnum.GetArguments(0, messages[0].ArgumentCount, args, new(ref argFetched));
                     Assert.Equal(System.HResults.S_OK, hr);
                     Assert.Equal(messages[0].ArgumentCount, argFetched);
                 }

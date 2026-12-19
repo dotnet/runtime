@@ -30,7 +30,7 @@ public class DacDbiRefWalkDumpTests : DumpTestBase
         List<DacGcReference> refs = new();
 
         nuint handle = 0;
-        int hr = dbi.CreateRefWalk(&handle, walkStacks ? Interop.BOOL.TRUE : Interop.BOOL.FALSE, handleWalkMask);
+        int hr = dbi.CreateRefWalk(new(ref handle), walkStacks ? Interop.BOOL.TRUE : Interop.BOOL.FALSE, handleWalkMask);
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.True(handle != 0, "CreateRefWalk produced a null handle");
 
@@ -40,7 +40,7 @@ public class DacDbiRefWalkDumpTests : DumpTestBase
             while (true)
             {
                 uint fetched = 0;
-                int walkHr = dbi.WalkRefs(handle, (uint)batchSize, buffer, &fetched);
+                int walkHr = dbi.WalkRefs(handle, (uint)batchSize, buffer, new(ref fetched));
 
                 Assert.True(
                     walkHr == System.HResults.S_OK || walkHr == System.HResults.S_FALSE,

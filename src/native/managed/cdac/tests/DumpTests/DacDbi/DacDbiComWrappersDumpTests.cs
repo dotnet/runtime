@@ -45,8 +45,8 @@ public class DacDbiComWrappersDumpTests : DumpTestBase
                 continue;
 
             ulong expectedHandle = Target.ReadPointer(mow).Value;
-            ulong actualHandle;
-            int hr = dbi.GetObjectForCCW(identity.Value, &actualHandle);
+            ulong actualHandle = default;
+            int hr = dbi.GetObjectForCCW(identity.Value, new(ref actualHandle));
 
             Assert.Equal(System.HResults.S_OK, hr);
             Assert.Equal(expectedHandle, actualHandle);

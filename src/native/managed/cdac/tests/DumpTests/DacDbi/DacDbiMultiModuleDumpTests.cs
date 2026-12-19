@@ -44,9 +44,9 @@ public class DacDbiMultiModuleDumpTests : DumpTestBase
         {
             TargetPointer moduleAddr = loader.GetModule(module);
 
-            DacDbiTargetBuffer targetBuffer;
-            SymbolFormat symbolFormat;
-            int hr = dbi.GetSymbolsBuffer(moduleAddr.Value, &targetBuffer, &symbolFormat);
+            DacDbiTargetBuffer targetBuffer = default;
+            SymbolFormat symbolFormat = default;
+            int hr = dbi.GetSymbolsBuffer(moduleAddr.Value, new(ref targetBuffer), new(ref symbolFormat));
             Assert.Equal(System.HResults.S_OK, hr);
 
             if (symbolFormat == SymbolFormat.Pdb)

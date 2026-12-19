@@ -10,27 +10,27 @@ namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 
 [GeneratedComInterface]
 [Guid("FE06DC28-49FB-4636-A4A3-E80DB4AE116C")]
-public unsafe partial interface ICorDebugDataTarget
+public partial interface ICorDebugDataTarget
 {
     [PreserveSig]
-    int GetPlatform(int* pTargetPlatform);
+    int GetPlatform(NullableByRef<int> pTargetPlatform);
 
     [PreserveSig]
-    int ReadVirtual(ulong address, byte* pBuffer, uint bytesRequested, uint* pBytesRead);
+    int ReadVirtual(ulong address, [MarshalUsing(typeof(NullableSpanMarshaller<,>), CountElementName = nameof(bytesRequested))] Span<byte> pBuffer, uint bytesRequested, NullableByRef<uint> pBytesRead);
 
     [PreserveSig]
-    int GetThreadContext(uint threadId, uint contextFlags, uint contextSize, byte* pContext);
+    int GetThreadContext(uint threadId, uint contextFlags, uint contextSize, [MarshalUsing(typeof(NullableSpanMarshaller<,>), CountElementName = nameof(contextSize))] Span<byte> pContext);
 }
 
 [GeneratedComInterface]
 [Guid("A1B8A756-3CB6-4CCB-979F-3DF999673A59")]
-public unsafe partial interface ICorDebugMutableDataTarget : ICorDebugDataTarget
+public partial interface ICorDebugMutableDataTarget : ICorDebugDataTarget
 {
     [PreserveSig]
-    int WriteVirtual(ulong address, byte* pBuffer, uint bytesRequested);
+    int WriteVirtual(ulong address, [MarshalUsing(typeof(NullableReadOnlySpanMarshaller<,>), CountElementName = nameof(bytesRequested))] ReadOnlySpan<byte> pBuffer, uint bytesRequested);
 
     [PreserveSig]
-    int SetThreadContext(uint threadId, uint contextSize, byte* pContext);
+    int SetThreadContext(uint threadId, uint contextSize, [MarshalUsing(typeof(NullableReadOnlySpanMarshaller<,>), CountElementName = nameof(contextSize))] ReadOnlySpan<byte> pContext);
 
     [PreserveSig]
     int ContinueStatusChanged(uint threadId, uint continueStatus);
@@ -714,7 +714,7 @@ public enum ContextCopyMode
 // Parameter shapes are intentionally coarse placeholders and will be refined with method implementation work.
 [GeneratedComInterface]
 [Guid("DB505C1B-A327-4A46-8C32-AF55A56F8E09")]
-public unsafe partial interface IDacDbiInterface
+public partial interface IDacDbiInterface
 {
     [PreserveSig]
     int FlushCache();
@@ -726,10 +726,10 @@ public unsafe partial interface IDacDbiInterface
     int DacSetTargetConsistencyChecks(Interop.BOOL fEnableAsserts);
 
     [PreserveSig]
-    int IsLeftSideInitialized(Interop.BOOL* pResult);
+    int IsLeftSideInitialized(NullableByRef<Interop.BOOL> pResult);
 
     [PreserveSig]
-    int GetAppDomainId(ulong vmAppDomain, uint* pRetVal);
+    int GetAppDomainId(ulong vmAppDomain, NullableByRef<uint> pRetVal);
 
     [PreserveSig]
     int GetAppDomainFullName(ulong vmAppDomain, nint pStrName);
@@ -738,37 +738,37 @@ public unsafe partial interface IDacDbiInterface
     int GetModuleSimpleName(ulong vmModule, nint pStrFilename);
 
     [PreserveSig]
-    int GetAssemblyPath(ulong vmAssembly, nint pStrFilename, Interop.BOOL* pResult);
+    int GetAssemblyPath(ulong vmAssembly, nint pStrFilename, NullableByRef<Interop.BOOL> pResult);
 
     [PreserveSig]
-    int ResolveTypeReference(DacDbiTypeRefData* pTypeRefInfo, DacDbiTypeRefData* pTargetRefInfo);
+    int ResolveTypeReference(NullableByRef<DacDbiTypeRefData> pTypeRefInfo, NullableByRef<DacDbiTypeRefData> pTargetRefInfo);
 
     [PreserveSig]
-    int GetModulePath(ulong vmModule, nint pStrFilename, Interop.BOOL* pResult);
+    int GetModulePath(ulong vmModule, nint pStrFilename, NullableByRef<Interop.BOOL> pResult);
 
     [PreserveSig]
-    int GetMetadata(ulong vmModule, DacDbiTargetBuffer* pTargetBuffer);
+    int GetMetadata(ulong vmModule, NullableByRef<DacDbiTargetBuffer> pTargetBuffer);
 
     [PreserveSig]
-    int GetSymbolsBuffer(ulong vmModule, DacDbiTargetBuffer* pTargetBuffer, SymbolFormat* pSymbolFormat);
+    int GetSymbolsBuffer(ulong vmModule, NullableByRef<DacDbiTargetBuffer> pTargetBuffer, NullableByRef<SymbolFormat> pSymbolFormat);
 
     [PreserveSig]
-    int GetModuleData(ulong vmModule, DacDbiModuleInfo* pData);
+    int GetModuleData(ulong vmModule, NullableByRef<DacDbiModuleInfo> pData);
 
     [PreserveSig]
-    int GetModuleForAssembly(ulong vmAssembly, ulong* pModule, Interop.BOOL* pIsModuleLoaded);
+    int GetModuleForAssembly(ulong vmAssembly, NullableByRef<ulong> pModule, NullableByRef<Interop.BOOL> pIsModuleLoaded);
 
     [PreserveSig]
-    int IsManagedCode(ulong address, Interop.BOOL* pIsManaged);
+    int IsManagedCode(ulong address, NullableByRef<Interop.BOOL> pIsManaged);
 
     [PreserveSig]
-    int GetCompilerFlags(ulong vmAssembly, Interop.BOOL* pfAllowJITOpts, Interop.BOOL* pfEnableEnC);
+    int GetCompilerFlags(ulong vmAssembly, NullableByRef<Interop.BOOL> pfAllowJITOpts, NullableByRef<Interop.BOOL> pfEnableEnC);
 
     [PreserveSig]
     int SetCompilerFlags(ulong vmAssembly, Interop.BOOL fAllowJitOpts, Interop.BOOL fEnableEnC);
 
     [PreserveSig]
-    int EnumerateAssembliesInAppDomain(ulong vmAppDomain, delegate* unmanaged<ulong, nint, void> fpCallback, nint pUserData);
+    int EnumerateAssembliesInAppDomain(ulong vmAppDomain, nint fpCallback, nint pUserData);
 
     [PreserveSig]
     int RequestSyncAtEvent();
@@ -783,70 +783,70 @@ public unsafe partial interface IDacDbiInterface
     int MarkDebuggerAttached(Interop.BOOL fAttached);
 
     [PreserveSig]
-    int Hijack(ulong vmThread, uint dwThreadId, nint pRecord, nint pOriginalContext, uint cbSizeContext, int reason, nint pUserData, ulong* pRemoteContextAddr);
+    int Hijack(ulong vmThread, uint dwThreadId, nint pRecord, nint pOriginalContext, uint cbSizeContext, int reason, nint pUserData, NullableByRef<ulong> pRemoteContextAddr);
 
     [PreserveSig]
-    int EnumerateThreads(delegate* unmanaged<ulong, nint, void> fpCallback, nint pUserData);
+    int EnumerateThreads(nint fpCallback, nint pUserData);
 
     [PreserveSig]
-    int IsThreadMarkedDead(ulong vmThread, Interop.BOOL* pResult);
+    int IsThreadMarkedDead(ulong vmThread, NullableByRef<Interop.BOOL> pResult);
 
     [PreserveSig]
-    int GetThreadHandle(ulong vmThread, void** pRetVal);
+    int GetThreadHandle(ulong vmThread, NullableByRef<nint> pRetVal);
 
     [PreserveSig]
-    int GetThreadObject(ulong vmThread, ulong* pRetVal);
+    int GetThreadObject(ulong vmThread, NullableByRef<ulong> pRetVal);
 
     [PreserveSig]
-    int GetThreadAllocInfo(ulong vmThread, DacDbiThreadAllocInfo* pThreadAllocInfo);
+    int GetThreadAllocInfo(ulong vmThread, NullableByRef<DacDbiThreadAllocInfo> pThreadAllocInfo);
 
     [PreserveSig]
     int SetDebugState(ulong vmThread, int debugState);
 
     [PreserveSig]
-    int HasUnhandledException(ulong vmThread, Interop.BOOL* pResult);
+    int HasUnhandledException(ulong vmThread, NullableByRef<Interop.BOOL> pResult);
 
     [PreserveSig]
-    int GetUserState(ulong vmThread, int* pRetVal);
+    int GetUserState(ulong vmThread, NullableByRef<int> pRetVal);
 
     [PreserveSig]
-    int GetPartialUserState(ulong vmThread, CorDebugUserState* pRetVal);
+    int GetPartialUserState(ulong vmThread, NullableByRef<CorDebugUserState> pRetVal);
 
     [PreserveSig]
-    int GetConnectionID(ulong vmThread, uint* pRetVal);
+    int GetConnectionID(ulong vmThread, NullableByRef<uint> pRetVal);
 
     [PreserveSig]
-    int GetTaskID(ulong vmThread, ulong* pRetVal);
+    int GetTaskID(ulong vmThread, NullableByRef<ulong> pRetVal);
 
     [PreserveSig]
-    int TryGetVolatileOSThreadID(ulong vmThread, uint* pRetVal);
+    int TryGetVolatileOSThreadID(ulong vmThread, NullableByRef<uint> pRetVal);
 
     [PreserveSig]
-    int GetUniqueThreadID(ulong vmThread, uint* pRetVal);
+    int GetUniqueThreadID(ulong vmThread, NullableByRef<uint> pRetVal);
 
     [PreserveSig]
-    int GetCurrentException(ulong vmThread, ulong* pRetVal);
+    int GetCurrentException(ulong vmThread, NullableByRef<ulong> pRetVal);
 
     [PreserveSig]
-    int GetObjectForCCW(ulong ccwPtr, ulong* pRetVal);
+    int GetObjectForCCW(ulong ccwPtr, NullableByRef<ulong> pRetVal);
 
     [PreserveSig]
-    int GetCurrentCustomDebuggerNotification(ulong vmThread, ulong* pRetVal);
+    int GetCurrentCustomDebuggerNotification(ulong vmThread, NullableByRef<ulong> pRetVal);
 
     [PreserveSig]
-    int GetCurrentAppDomain(ulong* pRetVal);
+    int GetCurrentAppDomain(NullableByRef<ulong> pRetVal);
 
     [PreserveSig]
-    int ResolveAssembly(ulong vmScope, uint tkAssemblyRef, ulong* pRetVal);
+    int ResolveAssembly(ulong vmScope, uint tkAssemblyRef, NullableByRef<ulong> pRetVal);
 
     [PreserveSig]
-    int GetNativeCodeSequencePointsAndVarInfo(ulong vmMethodDesc, ulong startAddress, Interop.BOOL fCodeAvailable, uint* pFixedArgCount, delegate* unmanaged<NativeVarInfo*, void*, void> fpVarInfoCallback, delegate* unmanaged<DbiOffsetMapping*, void*, void> fpSeqPointCallback, nint pUserData);
+    int GetNativeCodeSequencePointsAndVarInfo(ulong vmMethodDesc, ulong startAddress, Interop.BOOL fCodeAvailable, NullableByRef<uint> pFixedArgCount, nint fpVarInfoCallback, nint fpSeqPointCallback, nint pUserData);
 
     [PreserveSig]
-    int GetManagedStoppedContext(ulong vmThread, ulong* pRetVal);
+    int GetManagedStoppedContext(ulong vmThread, NullableByRef<ulong> pRetVal);
 
     [PreserveSig]
-    int CreateStackWalk(ulong vmThread, ContextBuffer contextBuffer, nuint* ppSFIHandle);
+    int CreateStackWalk(ulong vmThread, ContextBuffer contextBuffer, NullableByRef<nuint> ppSFIHandle);
 
     [PreserveSig]
     int DeleteStackWalk(nuint ppSFIHandle);
@@ -858,288 +858,285 @@ public unsafe partial interface IDacDbiInterface
     int SetStackWalkCurrentContext(ulong vmThread, nuint pSFIHandle, int flag, ContextBuffer contextBuffer);
 
     [PreserveSig]
-    int UnwindStackWalkFrame(nuint pSFIHandle, Interop.BOOL* pResult);
+    int UnwindStackWalkFrame(nuint pSFIHandle, NullableByRef<Interop.BOOL> pResult);
 
     [PreserveSig]
     int CheckContext(ulong vmThread, ContextBuffer contextBuffer);
 
     [PreserveSig]
-    int GetStackWalkCurrentFrameInfo(nuint pSFIHandle, nint pFrameData, FrameType* pRetVal);
+    int GetStackWalkCurrentFrameInfo(nuint pSFIHandle, nint pFrameData, NullableByRef<FrameType> pRetVal);
 
     [PreserveSig]
-    int GetCountOfInternalFrames(ulong vmThread, uint* pRetVal);
+    int GetCountOfInternalFrames(ulong vmThread, NullableByRef<uint> pRetVal);
 
     [PreserveSig]
-    int EnumerateInternalFrames(ulong vmThread, delegate* unmanaged<Debugger_STRData*, void*, void> fpCallback, nint pUserData);
+    int EnumerateInternalFrames(ulong vmThread, nint fpCallback, nint pUserData);
 
     [PreserveSig]
-    int GetStackParameterSize(ulong controlPC, uint* pRetVal);
+    int GetStackParameterSize(ulong controlPC, NullableByRef<uint> pRetVal);
 
     [PreserveSig]
-    int IsLeafFrame(ulong vmThread, ContextBuffer contextBuffer, Interop.BOOL* pResult);
+    int IsLeafFrame(ulong vmThread, ContextBuffer contextBuffer, NullableByRef<Interop.BOOL> pResult);
 
     [PreserveSig]
     int GetContext(ulong vmThread, ContextBuffer contextBuffer);
 
     [PreserveSig]
-    int IsDiagnosticsHiddenOrLCGMethod(ulong vmMethodDesc, int* pRetVal);
+    int IsDiagnosticsHiddenOrLCGMethod(ulong vmMethodDesc, NullableByRef<int> pRetVal);
 
     [PreserveSig]
-    int GetVarArgSig(ulong VASigCookieAddr, ulong* pArgBase, DacDbiTargetBuffer* pRetVal);
+    int GetVarArgSig(ulong VASigCookieAddr, NullableByRef<ulong> pArgBase, NullableByRef<DacDbiTargetBuffer> pRetVal);
 
     [PreserveSig]
-    int RequiresAlign8(ulong thExact, Interop.BOOL* pResult);
+    int RequiresAlign8(ulong thExact, NullableByRef<Interop.BOOL> pResult);
 
     [PreserveSig]
-    int ResolveExactGenericArgsToken(uint dwExactGenericArgsTokenIndex, ulong rawToken, ulong* pRetVal);
+    int ResolveExactGenericArgsToken(uint dwExactGenericArgsTokenIndex, ulong rawToken, NullableByRef<ulong> pRetVal);
 
     [PreserveSig]
-    int GetILCodeAndSig(ulong vmAssembly, uint functionToken, DacDbiTargetBuffer* pTargetBuffer, uint* pLocalSigToken);
+    int GetILCodeAndSig(ulong vmAssembly, uint functionToken, NullableByRef<DacDbiTargetBuffer> pTargetBuffer, NullableByRef<uint> pLocalSigToken);
 
     [PreserveSig]
-    int GetNativeCodeInfo(ulong vmAssembly, uint functionToken, NativeCodeFunctionData* pCodeInfo);
+    int GetNativeCodeInfo(ulong vmAssembly, uint functionToken, NullableByRef<NativeCodeFunctionData> pCodeInfo);
 
     [PreserveSig]
-    int GetNativeCodeInfoForAddr(ulong codeAddress, NativeCodeFunctionData* pCodeInfo, ulong* pVmModule, uint* pFunctionToken);
+    int GetNativeCodeInfoForAddr(ulong codeAddress, NullableByRef<NativeCodeFunctionData> pCodeInfo, NullableByRef<ulong> pVmModule, NullableByRef<uint> pFunctionToken);
 
     [PreserveSig]
-    int IsValueType(ulong vmTypeHandle, Interop.BOOL* pResult);
+    int IsValueType(ulong vmTypeHandle, NullableByRef<Interop.BOOL> pResult);
 
     [PreserveSig]
-    int HasTypeParams(ulong vmTypeHandle, Interop.BOOL* pResult);
+    int HasTypeParams(ulong vmTypeHandle, NullableByRef<Interop.BOOL> pResult);
 
     [PreserveSig]
-    int EnumerateClassFields(ulong thExact, nuint* pObjectSize, delegate* unmanaged<FieldData*, void*, void> fpCallback, nint pUserData);
+    int EnumerateClassFields(ulong thExact, NullableByRef<nuint> pObjectSize, nint fpCallback, nint pUserData);
 
     [PreserveSig]
-    int EnumerateInstantiationFields(ulong vmAssembly, ulong vmThExact, ulong vmThApprox, nuint* pObjectSize, delegate* unmanaged<FieldData*, void*, void> fpCallback, nint pUserData);
+    int EnumerateInstantiationFields(ulong vmAssembly, ulong vmThExact, ulong vmThApprox, NullableByRef<nuint> pObjectSize, nint fpCallback, nint pUserData);
 
     [PreserveSig]
-    int TypeHandleToExpandedTypeInfo(AreValueTypesBoxed boxed, ulong vmTypeHandle, DebuggerIPCE_ExpandedTypeData* pData);
+    int TypeHandleToExpandedTypeInfo(AreValueTypesBoxed boxed, ulong vmTypeHandle, NullableByRef<DebuggerIPCE_ExpandedTypeData> pData);
 
     [PreserveSig]
-    int GetObjectExpandedTypeInfo(AreValueTypesBoxed boxed, ulong addr, DebuggerIPCE_ExpandedTypeData* pTypeInfo);
+    int GetObjectExpandedTypeInfo(AreValueTypesBoxed boxed, ulong addr, NullableByRef<DebuggerIPCE_ExpandedTypeData> pTypeInfo);
 
     [PreserveSig]
-    int GetTypeHandle(ulong vmModule, uint metadataToken, ulong* pRetVal);
+    int GetTypeHandle(ulong vmModule, uint metadataToken, NullableByRef<ulong> pRetVal);
 
     [PreserveSig]
-    int GetApproxTypeHandle(TypeInfoList* pTypeData, ulong* pRetVal);
+    int GetApproxTypeHandle(NullableByRef<TypeInfoList> pTypeData, NullableByRef<ulong> pRetVal);
 
     [PreserveSig]
-    int GetExactTypeHandle(DebuggerIPCE_ExpandedTypeData* pTypeData, ArgInfoList* pArgInfo, ulong* pVmTypeHandle);
+    int GetExactTypeHandle(NullableByRef<DebuggerIPCE_ExpandedTypeData> pTypeData, NullableByRef<ArgInfoList> pArgInfo, NullableByRef<ulong> pVmTypeHandle);
 
     [PreserveSig]
-    int EnumerateMethodDescParams(ulong vmMethodDesc, ulong genericsToken, uint* pcGenericClassTypeParams,
-        delegate* unmanaged<DebuggerIPCE_ExpandedTypeData*, nint, void> fpCallback, nint pUserData);
+    int EnumerateMethodDescParams(ulong vmMethodDesc, ulong genericsToken, NullableByRef<uint> pcGenericClassTypeParams, nint fpCallback, nint pUserData);
 
     [PreserveSig]
-    int GetThreadStaticAddress(ulong vmField, ulong vmRuntimeThread, ulong* pRetVal);
+    int GetThreadStaticAddress(ulong vmField, ulong vmRuntimeThread, NullableByRef<ulong> pRetVal);
 
     [PreserveSig]
-    int GetCollectibleTypeStaticAddress(ulong vmField, ulong* pRetVal);
+    int GetCollectibleTypeStaticAddress(ulong vmField, NullableByRef<ulong> pRetVal);
 
     [PreserveSig]
-    int GetEnCHangingFieldInfo(EnCHangingFieldInfo* pEnCFieldInfo, FieldData* pFieldData);
+    int GetEnCHangingFieldInfo(NullableByRef<EnCHangingFieldInfo> pEnCFieldInfo, NullableByRef<FieldData> pFieldData);
 
     [PreserveSig]
-    int EnumerateTypeHandleParams(ulong vmTypeHandle,
-        delegate* unmanaged<DebuggerIPCE_ExpandedTypeData*, nint, void> fpCallback, nint pUserData);
+    int EnumerateTypeHandleParams(ulong vmTypeHandle, nint fpCallback, nint pUserData);
 
     [PreserveSig]
-    int GetSimpleType(int simpleType, uint* pMetadataToken, ulong* pVmModule);
+    int GetSimpleType(int simpleType, NullableByRef<uint> pMetadataToken, NullableByRef<ulong> pVmModule);
 
     [PreserveSig]
-    int IsExceptionObject(ulong vmObject, Interop.BOOL* pResult);
+    int IsExceptionObject(ulong vmObject, NullableByRef<Interop.BOOL> pResult);
 
     [PreserveSig]
-    int EnumerateStackFramesFromException(ulong vmObject, /*FP_EXCEPTION_STACK_FRAME_CALLBACK*/ delegate* unmanaged<ulong, ulong, ulong, uint, Interop.BOOL, nint, void> fpCallback, nint pUserData);
+    int EnumerateStackFramesFromException(ulong vmObject, /*FP_EXCEPTION_STACK_FRAME_CALLBACK*/ nint fpCallback, nint pUserData);
 
     [PreserveSig]
-    int IsRcw(ulong vmObject, Interop.BOOL* pResult);
+    int IsRcw(ulong vmObject, NullableByRef<Interop.BOOL> pResult);
 
     [PreserveSig]
-    int EnumerateRcwCachedInterfacePointers(ulong vmObject, /*FP_RCW_INTERFACE_CALLBACK*/ delegate* unmanaged<ulong, nint, void> fpCallback, nint pUserData);
+    int EnumerateRcwCachedInterfacePointers(ulong vmObject, /*FP_RCW_INTERFACE_CALLBACK*/ nint fpCallback, nint pUserData);
 
     [PreserveSig]
-    int GetTypedByRefInfo(ulong pTypedByRef, ulong* pObjRef, DebuggerIPCE_BasicTypeData* pTypedByRefType);
+    int GetTypedByRefInfo(ulong pTypedByRef, NullableByRef<ulong> pObjRef, NullableByRef<DebuggerIPCE_BasicTypeData> pTypedByRefType);
 
     [PreserveSig]
-    int GetStringData(ulong objectAddress, uint* pLength, uint* pOffsetToStringBase);
+    int GetStringData(ulong objectAddress, NullableByRef<uint> pLength, NullableByRef<uint> pOffsetToStringBase);
 
     [PreserveSig]
-    int GetArrayData(ulong objectAddress, Interop.BOOL* pIsValidArray, DacDbiArrayInfo* pArrayInfo);
+    int GetArrayData(ulong objectAddress, NullableByRef<Interop.BOOL> pIsValidArray, NullableByRef<DacDbiArrayInfo> pArrayInfo);
 
     [PreserveSig]
-    int GetBasicObjectInfo(ulong objectAddress, Interop.BOOL* pIsValidRef, uint* pObjSize, uint* pObjOffsetToVars, DebuggerIPCE_ExpandedTypeData* pObjTypeData);
+    int GetBasicObjectInfo(ulong objectAddress, NullableByRef<Interop.BOOL> pIsValidRef, NullableByRef<uint> pObjSize, NullableByRef<uint> pObjOffsetToVars, NullableByRef<DebuggerIPCE_ExpandedTypeData> pObjTypeData);
 
     [PreserveSig]
-    int GetDebuggerControlBlockAddress(ulong* pRetVal);
+    int GetDebuggerControlBlockAddress(NullableByRef<ulong> pRetVal);
 
     [PreserveSig]
-    int GetObjectFromRefPtr(ulong ptr, ulong* pRetVal);
+    int GetObjectFromRefPtr(ulong ptr, NullableByRef<ulong> pRetVal);
 
     [PreserveSig]
-    int GetObject(ulong ptr, ulong* pRetVal);
+    int GetObject(ulong ptr, NullableByRef<ulong> pRetVal);
 
     [PreserveSig]
-    int GetVmObjectHandle(ulong handleAddress, ulong* pRetVal);
+    int GetVmObjectHandle(ulong handleAddress, NullableByRef<ulong> pRetVal);
 
     [PreserveSig]
-    int IsVmObjectHandleValid(ulong vmHandle, Interop.BOOL* pResult);
+    int IsVmObjectHandleValid(ulong vmHandle, NullableByRef<Interop.BOOL> pResult);
 
     [PreserveSig]
-    int GetHandleAddressFromVmHandle(ulong vmHandle, ulong* pRetVal);
+    int GetHandleAddressFromVmHandle(ulong vmHandle, NullableByRef<ulong> pRetVal);
 
     [PreserveSig]
-    int GetThreadOwningMonitorLock(ulong vmObject, DacDbiMonitorLockInfo* pRetVal);
+    int GetThreadOwningMonitorLock(ulong vmObject, NullableByRef<DacDbiMonitorLockInfo> pRetVal);
 
     [PreserveSig]
     int EnumerateMonitorEventWaitList(ulong vmObject, nint fpCallback, nint pUserData);
 
     [PreserveSig]
-    int GetAttachStateFlags(int* pRetVal);
+    int GetAttachStateFlags(NullableByRef<int> pRetVal);
 
     [PreserveSig]
-    int GetModuleMetaDataFileInfo(ulong vmModule, uint* dwTimeStamp, uint* dwImageSize, nint pStrFilename, Interop.BOOL* pResult);
+    int GetModuleMetaDataFileInfo(ulong vmModule, NullableByRef<uint> dwTimeStamp, NullableByRef<uint> dwImageSize, nint pStrFilename, NullableByRef<Interop.BOOL> pResult);
 
     [PreserveSig]
-    int IsThreadSuspendedOrHijacked(ulong vmThread, Interop.BOOL* pResult);
+    int IsThreadSuspendedOrHijacked(ulong vmThread, NullableByRef<Interop.BOOL> pResult);
 
     [PreserveSig]
-    int CreateHeapWalk(nuint* pHandle);
+    int CreateHeapWalk(NullableByRef<nuint> pHandle);
 
     [PreserveSig]
     int DeleteHeapWalk(nuint handle);
 
     [PreserveSig]
-    int WalkHeap(nuint handle, uint count, COR_HEAPOBJECT* objects, uint* fetched);
+    int WalkHeap(nuint handle, uint count, [MarshalUsing(typeof(NullableSpanMarshaller<,>), CountElementName = nameof(count))] Span<COR_HEAPOBJECT> objects, NullableByRef<uint> fetched);
 
     [PreserveSig]
-    int EnumerateHeapSegments(/*FP_HEAPSEGMENT_CALLBACK*/ delegate* unmanaged<ulong, ulong, int, uint, nint, void> fpCallback, nint pUserData);
+    int EnumerateHeapSegments(/*FP_HEAPSEGMENT_CALLBACK*/ nint fpCallback, nint pUserData);
 
     [PreserveSig]
-    int IsValidObject(ulong obj, Interop.BOOL* pResult);
+    int IsValidObject(ulong obj, NullableByRef<Interop.BOOL> pResult);
 
     [PreserveSig]
-    int CreateRefWalk(nuint* pHandle, Interop.BOOL walkStacks, CorGCReferenceType handleWalkMask);
+    int CreateRefWalk(NullableByRef<nuint> pHandle, Interop.BOOL walkStacks, CorGCReferenceType handleWalkMask);
 
     [PreserveSig]
     int DeleteRefWalk(nuint handle);
 
     [PreserveSig]
-    int WalkRefs(nuint handle, uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] DacGcReference[] refs, uint* pFetched);
+    int WalkRefs(nuint handle, uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] DacGcReference[] refs, NullableByRef<uint> pFetched);
 
     [PreserveSig]
-    int GetTypeID(ulong obj, COR_TYPEID* pType);
+    int GetTypeID(ulong obj, NullableByRef<COR_TYPEID> pType);
 
     [PreserveSig]
-    int GetTypeIDForType(ulong vmTypeHandle, COR_TYPEID* pId);
+    int GetTypeIDForType(ulong vmTypeHandle, NullableByRef<COR_TYPEID> pId);
 
     [PreserveSig]
-    int GetObjectFields(ulong id, uint celt, COR_FIELD* layout, uint* pceltFetched);
+    int GetObjectFields(ulong id, uint celt, [MarshalUsing(typeof(NullableSpanMarshaller<,>), CountElementName = nameof(celt))] Span<COR_FIELD> layout, NullableByRef<uint> pceltFetched);
 
     [PreserveSig]
-    int GetTypeLayout(ulong id, COR_TYPE_LAYOUT* pLayout);
+    int GetTypeLayout(ulong id, NullableByRef<COR_TYPE_LAYOUT> pLayout);
 
     [PreserveSig]
-    int GetArrayLayout(ulong id, COR_ARRAY_LAYOUT* pLayout);
+    int GetArrayLayout(ulong id, NullableByRef<COR_ARRAY_LAYOUT> pLayout);
 
     [PreserveSig]
-    int GetGCHeapInformation(COR_HEAPINFO* pHeapInfo);
+    int GetGCHeapInformation(NullableByRef<COR_HEAPINFO> pHeapInfo);
 
     [PreserveSig]
-    int HasReadWriteMetadata(ulong vmPEAssembly, Interop.BOOL* pHasReadWriteMetadata);
+    int HasReadWriteMetadata(ulong vmPEAssembly, NullableByRef<Interop.BOOL> pHasReadWriteMetadata);
 
     [PreserveSig]
-    int AreOptimizationsDisabled(ulong vmModule, uint methodTk, Interop.BOOL* pOptimizationsDisabled);
+    int AreOptimizationsDisabled(ulong vmModule, uint methodTk, NullableByRef<Interop.BOOL> pOptimizationsDisabled);
 
     [PreserveSig]
-    int GetActiveRejitILCodeVersionNode(ulong vmModule, uint methodTk, ulong* pVmILCodeVersionNode);
+    int GetActiveRejitILCodeVersionNode(ulong vmModule, uint methodTk, NullableByRef<ulong> pVmILCodeVersionNode);
 
     [PreserveSig]
-    int GetEnCILCodeAndSig(ulong vmModule, uint methodTk, nuint enCVersion, DacDbiTargetBuffer* pCodeInfo, uint* pLocalSigToken);
+    int GetEnCILCodeAndSig(ulong vmModule, uint methodTk, nuint enCVersion, NullableByRef<DacDbiTargetBuffer> pCodeInfo, NullableByRef<uint> pLocalSigToken);
 
     [PreserveSig]
-    int GetNativeCodeVersionNode(ulong vmMethod, ulong codeStartAddress, ulong* pVmNativeCodeVersionNode);
+    int GetNativeCodeVersionNode(ulong vmMethod, ulong codeStartAddress, NullableByRef<ulong> pVmNativeCodeVersionNode);
 
     [PreserveSig]
-    int GetILCodeVersionNode(ulong vmNativeCodeVersionNode, ulong* pVmILCodeVersionNode);
+    int GetILCodeVersionNode(ulong vmNativeCodeVersionNode, NullableByRef<ulong> pVmILCodeVersionNode);
 
     [PreserveSig]
-    int GetILCodeVersionNodeData(ulong ilCodeVersionNode, DacDbiSharedReJitInfo* pData);
+    int GetILCodeVersionNodeData(ulong ilCodeVersionNode, NullableByRef<DacDbiSharedReJitInfo> pData);
 
     [PreserveSig]
     int EnableGCNotificationEvents(Interop.BOOL fEnable);
 
     [PreserveSig]
-    int IsDelegate(ulong vmObject, Interop.BOOL* pResult);
+    int IsDelegate(ulong vmObject, NullableByRef<Interop.BOOL> pResult);
 
     [PreserveSig]
-    int GetDelegateFunctionData(ulong delegateObject, ulong* ppFunctionAssembly, uint* pMethodDef);
+    int GetDelegateFunctionData(ulong delegateObject, NullableByRef<ulong> ppFunctionAssembly, NullableByRef<uint> pMethodDef);
 
     [PreserveSig]
-    int GetDelegateTargetObject(ulong delegateObject, ulong* ppTargetObj);
+    int GetDelegateTargetObject(ulong delegateObject, NullableByRef<ulong> ppTargetObj);
 
     [PreserveSig]
-    int IsModuleMapped(ulong pModule, Interop.BOOL* isModuleMapped);
+    int IsModuleMapped(ulong pModule, NullableByRef<Interop.BOOL> isModuleMapped);
 
     [PreserveSig]
-    int MetadataUpdatesApplied(Interop.BOOL* pResult);
+    int MetadataUpdatesApplied(NullableByRef<Interop.BOOL> pResult);
 
     [PreserveSig]
-    int GetAssemblyFromModule(ulong vmModule, ulong* pVmAssembly);
+    int GetAssemblyFromModule(ulong vmModule, NullableByRef<ulong> pVmAssembly);
 
     [PreserveSig]
-    int ParseContinuation(ulong continuationAddress, ulong* pDiagnosticIP, ulong* pNextContinuation, uint* pState);
+    int ParseContinuation(ulong continuationAddress, NullableByRef<ulong> pDiagnosticIP, NullableByRef<ulong> pNextContinuation, NullableByRef<uint> pState);
 
     [PreserveSig]
-    int EnumerateAsyncLocals(ulong vmMethod, ulong codeAddr, uint state,
-        delegate* unmanaged<AsyncLocalData*, nint, void> fpCallback, nint pUserData);
+    int EnumerateAsyncLocals(ulong vmMethod, ulong codeAddr, uint state, nint fpCallback, nint pUserData);
 
     [PreserveSig]
-    int GetGenericArgTokenIndex(ulong vmMethod, uint* pIndex);
+    int GetGenericArgTokenIndex(ulong vmMethod, NullableByRef<uint> pIndex);
 
     [PreserveSig]
-    int GetReadWriteMetadataSize(ulong vmModule, uint* pSize);
+    int GetReadWriteMetadataSize(ulong vmModule, NullableByRef<uint> pSize);
 
     [PreserveSig]
-    int FillReadWriteMetadata(ulong vmModule, byte* pBuffer, uint cbBuffer);
+    int FillReadWriteMetadata(ulong vmModule, [MarshalUsing(typeof(NullableSpanMarshaller<,>), CountElementName = nameof(cbBuffer))] Span<byte> pBuffer, uint cbBuffer);
 
     [PreserveSig]
-    int GetTargetContextSize(uint contextFlags, uint* pSize);
+    int GetTargetContextSize(uint contextFlags, NullableByRef<uint> pSize);
 
     [PreserveSig]
-    int WriteRegistersToContext(ContextBuffer contextBuffer, CorDebugRegister* regs, uint nRegs, nuint* values);
+    int WriteRegistersToContext(ContextBuffer contextBuffer, [MarshalUsing(typeof(NullableReadOnlySpanMarshaller<,>), CountElementName = nameof(nRegs))] ReadOnlySpan<CorDebugRegister> regs, uint nRegs, [MarshalUsing(typeof(NullableReadOnlySpanMarshaller<,>), CountElementName = nameof(nRegs))] ReadOnlySpan<nuint> values);
 
     [PreserveSig]
-    int ReadRegistersFromContext(ContextBuffer contextBuffer, CorDebugRegister* regs, uint nRegs, ulong* pValues);
+    int ReadRegistersFromContext(ContextBuffer contextBuffer, [MarshalUsing(typeof(NullableReadOnlySpanMarshaller<,>), CountElementName = nameof(nRegs))] ReadOnlySpan<CorDebugRegister> regs, uint nRegs, [MarshalUsing(typeof(NullableSpanMarshaller<,>), CountElementName = nameof(nRegs))] Span<ulong> pValues);
 
     [PreserveSig]
-    int GetAvailableRegistersMask(Interop.BOOL fActive, Interop.BOOL fQuickUnwind, uint regCount, byte* pAvailable);
+    int GetAvailableRegistersMask(Interop.BOOL fActive, Interop.BOOL fQuickUnwind, uint regCount, [MarshalUsing(typeof(NullableSpanMarshaller<,>), CountElementName = nameof(regCount))] Span<byte> pAvailable);
 
     [PreserveSig]
-    int ConvertJitRegNumToCorDebugRegister(uint jitRegNum, CorDebugRegister* pReg, Interop.BOOL* pIsAmbientSP);
+    int ConvertJitRegNumToCorDebugRegister(uint jitRegNum, NullableByRef<CorDebugRegister> pReg, NullableByRef<Interop.BOOL> pIsAmbientSP);
 
     [PreserveSig]
-    int WriteFloatRegisterToContext(ContextBuffer contextBuffer, CorDebugRegister reg, byte* pValue, uint valueSize);
+    int WriteFloatRegisterToContext(ContextBuffer contextBuffer, CorDebugRegister reg, [MarshalUsing(typeof(NullableReadOnlySpanMarshaller<,>), CountElementName = nameof(valueSize))] ReadOnlySpan<byte> pValue, uint valueSize);
 
     [PreserveSig]
-    int ContextHasExtendedRegisters(ContextBuffer contextBuffer, Interop.BOOL* pResult);
+    int ContextHasExtendedRegisters(ContextBuffer contextBuffer, NullableByRef<Interop.BOOL> pResult);
 
     [PreserveSig]
-    int CompareControlRegisters(ContextBuffer contextBuffer1, ContextBuffer contextBuffer2, Interop.BOOL* pResult);
+    int CompareControlRegisters(ContextBuffer contextBuffer1, ContextBuffer contextBuffer2, NullableByRef<Interop.BOOL> pResult);
 
     [PreserveSig]
     int CopyContext(ContextBuffer destinationContext, ContextBuffer sourceContext, ContextCopyMode copyMode, uint flags);
     [PreserveSig]
-    int GetTargetInfo(TargetInfo* pTargetInfo);
+    int GetTargetInfo(NullableByRef<TargetInfo> pTargetInfo);
 
     [PreserveSig]
-    int GetRuntimeVersion(COR_VERSION* pVersion);
+    int GetRuntimeVersion(NullableByRef<COR_VERSION> pVersion);
 
     [PreserveSig]
-    int GetFullContextFlags(uint* pFlags);
+    int GetFullContextFlags(NullableByRef<uint> pFlags);
 }
 
 public enum TargetArchitecture

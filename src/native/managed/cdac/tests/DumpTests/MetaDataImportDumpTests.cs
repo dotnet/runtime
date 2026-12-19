@@ -40,7 +40,7 @@ public class MetaDataImportDumpTests : DumpTestBase
     [ConditionalTheory]
     [MemberData(nameof(TestConfigurations))]
     [SkipOnVersion("net10.0", "Assembly type does not include IsDynamic/IsLoaded fields in .NET 10")]
-    public unsafe void GetFieldProps_NoConstant_ReturnsElementTypeVoid(TestConfiguration config)
+    public void GetFieldProps_NoConstant_ReturnsElementTypeVoid(TestConfiguration config)
     {
         InitializeDumpTest(config);
         var (reader, mdi) = GetRootModuleImport();
@@ -66,10 +66,11 @@ public class MetaDataImportDumpTests : DumpTestBase
 
         Assert.True(fieldToken != 0, "Expected at least one field without a constant in MultiModule debuggee");
 
-        uint dwCPlusTypeFlag;
-        void* pValue;
-        uint cchValue;
-        int hr = mdi.GetFieldProps(fieldToken, null, null, 0, null, null, null, null, &dwCPlusTypeFlag, &pValue, &cchValue);
+        uint dwCPlusTypeFlag = 0;
+        nint pValue = 0;
+        uint cchValue = 0;
+        int hr = mdi.GetFieldProps(fieldToken, default, default, 0, default, default, default, default,
+            new(ref dwCPlusTypeFlag), new(ref pValue), new(ref cchValue));
 
         Assert.Equal(HResults.S_OK, hr);
         // Native RegMeta returns ELEMENT_TYPE_VOID (1) when field has no constant
@@ -79,7 +80,7 @@ public class MetaDataImportDumpTests : DumpTestBase
     [ConditionalTheory]
     [MemberData(nameof(TestConfigurations))]
     [SkipOnVersion("net10.0", "Assembly type does not include IsDynamic/IsLoaded fields in .NET 10")]
-    public unsafe void GetMethodProps_NonGlobalMethod_ReturnsParentClass(TestConfiguration config)
+    public void GetMethodProps_NonGlobalMethod_ReturnsParentClass(TestConfiguration config)
     {
         InitializeDumpTest(config);
         var (reader, mdi) = GetRootModuleImport();
@@ -104,8 +105,8 @@ public class MetaDataImportDumpTests : DumpTestBase
 
         Assert.True(methodToken != 0, "Expected at least one method on a non-global type in MultiModule debuggee");
 
-        uint pClass;
-        int hr = mdi.GetMethodProps(methodToken, &pClass, null, 0, null, null, null, null, null, null);
+        uint pClass = 0;
+        int hr = mdi.GetMethodProps(methodToken, new(ref pClass), default, 0, default, default, default, default, default, default);
 
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(expectedParentToken, pClass);
@@ -114,7 +115,7 @@ public class MetaDataImportDumpTests : DumpTestBase
     [ConditionalTheory]
     [MemberData(nameof(TestConfigurations))]
     [SkipOnVersion("net10.0", "Assembly type does not include IsDynamic/IsLoaded fields in .NET 10")]
-    public unsafe void GetUserString_ReturnsCharCountWithoutNull(TestConfiguration config)
+    public void GetUserString_ReturnsCharCountWithoutNull(TestConfiguration config)
     {
         InitializeDumpTest(config);
         var (reader, mdi) = GetRootModuleImport();
@@ -138,8 +139,8 @@ public class MetaDataImportDumpTests : DumpTestBase
 
         Assert.True(userStringToken != 0, "Expected at least one user string in MultiModule debuggee");
 
-        uint pchString;
-        int hr = mdi.GetUserString(userStringToken, null, 0, &pchString);
+        uint pchString = 0;
+        int hr = mdi.GetUserString(userStringToken, default, 0, new(ref pchString));
 
         Assert.Equal(HResults.S_OK, hr);
         // Native returns character count WITHOUT null terminator
@@ -149,24 +150,24 @@ public class MetaDataImportDumpTests : DumpTestBase
     [ConditionalTheory]
     [MemberData(nameof(TestConfigurations))]
     [SkipOnVersion("net10.0", "Assembly type does not include IsDynamic/IsLoaded fields in .NET 10")]
-    public unsafe void EnumTypeDefs_MatchesMetadataReader(TestConfiguration config)
+    public void EnumTypeDefs_MatchesMetadataReader(TestConfiguration config)
     {
         InitializeDumpTest(config);
         var (reader, mdi) = GetRootModuleImport();
 
         List<uint> enumTokens = new();
         nint hEnum = 0;
-        uint* rTokens = stackalloc uint[16];
+        Span<uint> rTokens = stackalloc uint[16];
 
         while (true)
         {
-            uint count;
-            int hr = mdi.EnumTypeDefs(&hEnum, rTokens, 16, &count);
+            uint count = 0;
+            int hr = mdi.EnumTypeDefs(new(ref hEnum), rTokens, 16, new(ref count));
             Assert.True(hr >= 0);
             if (count == 0)
                 break;
             for (uint i = 0; i < count; i++)
-                enumTokens.Add(rTokens[i]);
+                enumTokens.Add(rTokens[(int)i]);
         }
 
         List<uint> readerTokens = new();
@@ -180,7 +181,7 @@ public class MetaDataImportDumpTests : DumpTestBase
     [ConditionalTheory]
     [MemberData(nameof(TestConfigurations))]
     [SkipOnVersion("net10.0", "Assembly type does not include IsDynamic/IsLoaded fields in .NET 10")]
-    public unsafe void EnumMethods_MatchesMetadataReader(TestConfiguration config)
+    public void EnumMethods_MatchesMetadataReader(TestConfiguration config)
     {
         InitializeDumpTest(config);
         var (reader, mdi) = GetRootModuleImport();
@@ -204,17 +205,17 @@ public class MetaDataImportDumpTests : DumpTestBase
 
         List<uint> enumTokens = new();
         nint hEnum = 0;
-        uint* rMethods = stackalloc uint[16];
+        Span<uint> rMethods = stackalloc uint[16];
 
         while (true)
         {
-            uint count;
-            int hr = mdi.EnumMethods(&hEnum, classToken, rMethods, 16, &count);
+            uint count = 0;
+            int hr = mdi.EnumMethods(new(ref hEnum), classToken, rMethods, 16, new(ref count));
             Assert.True(hr >= 0);
             if (count == 0)
                 break;
             for (uint i = 0; i < count; i++)
-                enumTokens.Add(rMethods[i]);
+                enumTokens.Add(rMethods[(int)i]);
         }
 
         List<uint> readerTokens = new();

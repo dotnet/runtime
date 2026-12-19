@@ -30,7 +30,7 @@ public class DacDbiHeapWalkDumpTests : DumpTestBase
         Dictionary<ulong, COR_HEAPOBJECT> objects = new();
 
         nuint handle = 0;
-        int hr = dbi.CreateHeapWalk(&handle);
+        int hr = dbi.CreateHeapWalk(new(ref handle));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.True(handle != 0, "CreateHeapWalk produced a null handle");
 
@@ -40,11 +40,7 @@ public class DacDbiHeapWalkDumpTests : DumpTestBase
             while (true)
             {
                 uint fetched = 0;
-                int walkHr;
-                fixed (COR_HEAPOBJECT* bufPtr = buffer)
-                {
-                    walkHr = dbi.WalkHeap(handle, batchSize, bufPtr, &fetched);
-                }
+                int walkHr = dbi.WalkHeap(handle, batchSize, buffer, new(ref fetched));
 
                 Assert.True(
                     walkHr == System.HResults.S_OK || walkHr == System.HResults.S_FALSE || walkHr == System.HResults.E_FAIL,

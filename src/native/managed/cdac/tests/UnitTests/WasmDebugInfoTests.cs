@@ -19,7 +19,7 @@ namespace Microsoft.Diagnostics.DataContractReader.Tests;
 /// not in linear memory. <see cref="WasmContext"/> exposes no indexed register file, so a naive
 /// resolution reports the value 0 for every variable.
 /// </remarks>
-public unsafe class WasmDebugInfoTests
+public class WasmDebugInfoTests
 {
     // ICorDebugInfo::WASM_LOCAL_REGNUM_BASE.
     private const uint WasmLocalRegNumBase = 3;
@@ -214,7 +214,7 @@ public unsafe class WasmDebugInfoTests
     /// empty value fail rather than returning a plausible zero.
     /// </summary>
     [Fact]
-    public unsafe void ClrDataValue_NoLocations_FailsInsteadOfReturningZero()
+    public void ClrDataValue_NoLocations_FailsInsteadOfReturningZero()
     {
         Target target = CreateTarget(RuntimeInfoArchitecture.Wasm, is64Bit: false);
 
@@ -230,23 +230,19 @@ public unsafe class WasmDebugInfoTests
 
         IXCLRDataValue dataValue = value;
 
-        uint numLocs;
-        Assert.Equal(HResults.S_OK, dataValue.GetNumLocations(&numLocs));
+        uint numLocs = 0;
+        Assert.Equal(HResults.S_OK, dataValue.GetNumLocations(new(ref numLocs)));
         Assert.Equal(0u, numLocs);
 
         // GetBytes must not succeed with a zero-filled buffer.
         byte[] buffer = new byte[8];
-        uint dataSize;
-        int hr;
-        fixed (byte* pBuffer = buffer)
-        {
-            hr = dataValue.GetBytes((uint)buffer.Length, &dataSize, pBuffer);
-        }
+        uint dataSize = 0;
+        int hr = dataValue.GetBytes((uint)buffer.Length, new(ref dataSize), buffer);
         Assert.True(hr < 0, $"GetBytes should fail for a value with no locations, got 0x{hr:X8}");
 
         // GetAddress must not report address 0 as though it were a real address.
-        ClrDataAddress address;
-        Assert.True(dataValue.GetAddress(&address) < 0, "GetAddress should fail for a value with no locations");
+        ClrDataAddress address = default;
+        Assert.True(dataValue.GetAddress(new(ref address)) < 0, "GetAddress should fail for a value with no locations");
     }
 
     /// <summary>
@@ -306,7 +302,7 @@ public unsafe class WasmDebugInfoTests
     }
 
     [Fact]
-    public unsafe void ClrDataValue_WasmStackNullReference_RemainsReadable()
+    public void ClrDataValue_WasmStackNullReference_RemainsReadable()
     {
         const ulong FrameAddress = 0x0020_0000;
         const int StackOffset = 0x24;
@@ -338,21 +334,18 @@ public unsafe class WasmDebugInfoTests
             legacyImpl: null,
             apiLock: new Lock());
 
-        uint numLocs;
-        Assert.Equal(HResults.S_OK, dataValue.GetNumLocations(&numLocs));
+        uint numLocs = 0;
+        Assert.Equal(HResults.S_OK, dataValue.GetNumLocations(new(ref numLocs)));
         Assert.Equal(1u, numLocs);
 
         byte[] buffer = [0xCC, 0xCC, 0xCC, 0xCC];
-        uint dataSize;
-        fixed (byte* pBuffer = buffer)
-        {
-            Assert.Equal(HResults.S_OK, dataValue.GetBytes((uint)buffer.Length, &dataSize, pBuffer));
-        }
+        uint dataSize = 0;
+        Assert.Equal(HResults.S_OK, dataValue.GetBytes((uint)buffer.Length, new(ref dataSize), buffer));
         Assert.Equal(4u, dataSize);
         Assert.Equal(new byte[4], buffer);
 
-        ClrDataAddress address;
-        Assert.Equal(HResults.S_OK, dataValue.GetAddress(&address));
+        ClrDataAddress address = default;
+        Assert.Equal(HResults.S_OK, dataValue.GetAddress(new(ref address)));
         Assert.Equal(SlotAddress, (ulong)address);
     }
 

@@ -29,8 +29,8 @@ public class DacDbiObjectDumpTests : DumpTestBase
         DacDbiImpl dbi = CreateDacDbi();
 
         ulong testAddr = 0x12345678;
-        ulong result;
-        int hr = dbi.GetVmObjectHandle(testAddr, &result);
+        ulong result = default;
+        int hr = dbi.GetVmObjectHandle(testAddr, new(ref result));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(testAddr, result);
     }
@@ -43,8 +43,8 @@ public class DacDbiObjectDumpTests : DumpTestBase
         DacDbiImpl dbi = CreateDacDbi();
 
         ulong testAddr = 0xABCDEF00;
-        ulong result;
-        int hr = dbi.GetHandleAddressFromVmHandle(testAddr, &result);
+        ulong result = default;
+        int hr = dbi.GetHandleAddressFromVmHandle(testAddr, new(ref result));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(testAddr, result);
     }
@@ -59,8 +59,8 @@ public class DacDbiObjectDumpTests : DumpTestBase
         TargetPointer objectMT = Target.ReadPointer(Target.ReadGlobalPointer("ObjectMethodTable"));
         ITypeHandle objectHandle = Target.Contracts.RuntimeTypeSystem.GetTypeHandle(objectMT);
 
-        COR_TYPE_LAYOUT layout;
-        int hr = dbi.GetTypeLayout(objectMT.Value, &layout);
+        COR_TYPE_LAYOUT layout = default;
+        int hr = dbi.GetTypeLayout(objectMT.Value, new(ref layout));
         Assert.Equal(System.HResults.S_OK, hr);
 
         Assert.Equal(Target.Contracts.RuntimeTypeSystem.GetParentMethodTable(objectHandle).Value, layout.parentID.token1);
@@ -83,8 +83,8 @@ public class DacDbiObjectDumpTests : DumpTestBase
         ITypeHandle componentHandle = rts.GetTypeParam(arrayHandle);
         Assert.True(rts.IsArray(arrayHandle, out uint rank));
 
-        COR_ARRAY_LAYOUT layout;
-        int hr = dbi.GetArrayLayout(arrayMT.Value, &layout);
+        COR_ARRAY_LAYOUT layout = default;
+        int hr = dbi.GetArrayLayout(arrayMT.Value, new(ref layout));
         Assert.Equal(System.HResults.S_OK, hr);
 
         CorElementType expectedComponentType = rts.IsString(componentHandle)
@@ -115,8 +115,8 @@ public class DacDbiObjectDumpTests : DumpTestBase
             if (objectAddress == TargetPointer.Null)
                 continue;
 
-            Interop.BOOL result;
-            int hr = dbi.IsValidObject(objectAddress.Value, &result);
+            Interop.BOOL result = default;
+            int hr = dbi.IsValidObject(objectAddress.Value, new(ref result));
             Assert.Equal(System.HResults.S_OK, hr);
             Assert.Equal(Interop.BOOL.TRUE, result);
             validCount++;
@@ -132,8 +132,8 @@ public class DacDbiObjectDumpTests : DumpTestBase
         InitializeDumpTest(config);
         DacDbiImpl dbi = CreateDacDbi();
 
-        Interop.BOOL result;
-        int hr = dbi.IsValidObject(0x12345678, &result);
+        Interop.BOOL result = default;
+        int hr = dbi.IsValidObject(0x12345678, new(ref result));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(Interop.BOOL.FALSE, result);
     }
@@ -147,8 +147,8 @@ public class DacDbiObjectDumpTests : DumpTestBase
         IRuntimeTypeSystem rts = Target.Contracts.RuntimeTypeSystem;
 
         TargetPointer stringMT = Target.ReadPointer(Target.ReadGlobalPointer("StringMethodTable"));
-        COR_ARRAY_LAYOUT layout;
-        int hr = dbi.GetArrayLayout(stringMT.Value, &layout);
+        COR_ARRAY_LAYOUT layout = default;
+        int hr = dbi.GetArrayLayout(stringMT.Value, new(ref layout));
         Assert.Equal(System.HResults.S_OK, hr);
 
         Assert.Equal(rts.GetPrimitiveType(CorElementType.Char).Address.Value, layout.componentID.token1);
@@ -169,7 +169,7 @@ public class DacDbiObjectDumpTests : DumpTestBase
         DacDbiImpl dbi = CreateDacDbi();
 
         uint fetched = 0;
-        int hr = dbi.GetObjectFields(0, 0, null, &fetched);
+        int hr = dbi.GetObjectFields(0, 0, default, new(ref fetched));
         Assert.Equal(CorDbgHResults.CORDBG_E_CLASS_NOT_LOADED, hr);
     }
 
@@ -185,7 +185,7 @@ public class DacDbiObjectDumpTests : DumpTestBase
         ulong typeDescId = objectMT.Value | 2;
 
         uint fetched = 0;
-        int hr = dbi.GetObjectFields(typeDescId, 0, null, &fetched);
+        int hr = dbi.GetObjectFields(typeDescId, 0, default, new(ref fetched));
         Assert.Equal(System.HResults.E_INVALIDARG, hr);
     }
 
@@ -199,7 +199,7 @@ public class DacDbiObjectDumpTests : DumpTestBase
         TargetPointer objectMT = Target.ReadPointer(Target.ReadGlobalPointer("ObjectMethodTable"));
 
         uint fetched = uint.MaxValue;
-        int hr = dbi.GetObjectFields(objectMT.Value, 0, null, &fetched);
+        int hr = dbi.GetObjectFields(objectMT.Value, 0, default, new(ref fetched));
         Assert.Equal(System.HResults.S_FALSE, hr);
         Assert.Equal(0u, fetched);
     }
@@ -217,7 +217,7 @@ public class DacDbiObjectDumpTests : DumpTestBase
         uint expectedCount = GetIntroducedInstanceFieldCount(rts, stringHandle);
 
         uint fetched = 0;
-        int hr = dbi.GetObjectFields(stringMT.Value, 0, null, &fetched);
+        int hr = dbi.GetObjectFields(stringMT.Value, 0, default, new(ref fetched));
         Assert.Equal(System.HResults.S_FALSE, hr);
         Assert.Equal(expectedCount, fetched);
     }
@@ -237,11 +237,7 @@ public class DacDbiObjectDumpTests : DumpTestBase
 
         COR_FIELD[] fields = new COR_FIELD[cFields];
         uint fetched = 0;
-        int hr;
-        fixed (COR_FIELD* fieldsPtr = fields)
-        {
-            hr = dbi.GetObjectFields(stringMT.Value, cFields, fieldsPtr, &fetched);
-        }
+        int hr = dbi.GetObjectFields(stringMT.Value, cFields, fields, new(ref fetched));
         Assert.Equal(System.HResults.S_OK, hr);
         // Native DAC sets pceltFetched to the input capacity, not the count actually written.
         Assert.Equal(cFields, fetched);

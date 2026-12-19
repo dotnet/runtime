@@ -15,7 +15,7 @@ using Microsoft.Diagnostics.DataContractReader.Contracts;
 namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 
 [GeneratedComClass]
-public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstance
+public sealed partial class ClrDataMethodInstance : IXCLRDataMethodInstance
 {
     private sealed class EnumMethodExtents : IEnum<ClrDataAddressRange>
     {
@@ -47,14 +47,14 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
         _legacyImpl = legacyImpl;
     }
 
-    int IXCLRDataMethodInstance.GetTypeInstance(DacComNullableByRef<IXCLRDataTypeInstance> typeInstance)
+    int IXCLRDataMethodInstance.GetTypeInstance(ComNullableByRef<IXCLRDataTypeInstance> typeInstance)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataMethodInstance.GetDefinition(DacComNullableByRef<IXCLRDataMethodDefinition> methodDefinition)
+    int IXCLRDataMethodInstance.GetDefinition(ComNullableByRef<IXCLRDataMethodDefinition> methodDefinition)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -65,7 +65,7 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
         {
             if (_legacyImpl is not null)
             {
-                DacComNullableByRef<IXCLRDataMethodDefinition> legacyMethodDefinitionOut = new(isNullRef: methodDefinition.IsNullRef);
+                ComNullableByRef<IXCLRDataMethodDefinition> legacyMethodDefinitionOut = new(isNullRef: methodDefinition.IsNullRef);
                 hrLocal = _legacyImpl.GetDefinition(legacyMethodDefinitionOut);
                 legacyMethodDefinition = legacyMethodDefinitionOut.Interface;
             }
@@ -91,7 +91,7 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
         return hr;
     }
 
-    int IXCLRDataMethodInstance.GetTokenAndScope(uint* token, DacComNullableByRef<IXCLRDataModule> mod)
+    int IXCLRDataMethodInstance.GetTokenAndScope(NullableByRef<uint> token, ComNullableByRef<IXCLRDataModule> mod)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -99,17 +99,15 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
         try
         {
             IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
-            if (token is not null)
-            {
-                *token = rts.GetMethodToken(_methodDesc);
-            }
+            if (!token.IsNullRef)
+                token.Value = rts.GetMethodToken(_methodDesc);
             if (!mod.IsNullRef)
             {
                 IXCLRDataModule? legacyMod = null;
                 if (_legacyImpl is not null)
                 {
-                    DacComNullableByRef<IXCLRDataModule> legacyModOut = new(isNullRef: false);
-                    int hrLegacy = _legacyImpl.GetTokenAndScope(null, legacyModOut);
+                    ComNullableByRef<IXCLRDataModule> legacyModOut = new(isNullRef: false);
+                    int hrLegacy = _legacyImpl.GetTokenAndScope(NullableByRef<uint>.Null, legacyModOut);
                     if (hrLegacy >= 0)
                         legacyMod = legacyModOut.Interface;
                 }
@@ -128,26 +126,24 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            bool validateToken = token is not null;
+            bool validateToken = !token.IsNullRef;
             bool validateMod = !mod.IsNullRef;
 
             uint tokenLocal = 0;
-            DacComNullableByRef<IXCLRDataModule> legacyModOutLocal = new(isNullRef: !validateMod);
-            int hrLocal = _legacyImpl.GetTokenAndScope(validateToken ? &tokenLocal : null, legacyModOutLocal);
+            ComNullableByRef<IXCLRDataModule> legacyModOutLocal = new(isNullRef: !validateMod);
+            int hrLocal = _legacyImpl.GetTokenAndScope(validateToken ? new(ref tokenLocal) : NullableByRef<uint>.Null, legacyModOutLocal);
 
             Debug.ValidateHResult(hr, hrLocal);
 
             if (validateToken)
-            {
-                Debug.Assert(tokenLocal == *token, $"cDAC: {*token:x}, DAC: {tokenLocal:x}");
-            }
+                Debug.Assert(tokenLocal == token.Value, $"cDAC: {token.Value:x}, DAC: {tokenLocal:x}");
         }
 #endif
 
         return hr;
     }
 
-    int IXCLRDataMethodInstance.GetName(uint flags, uint bufLen, uint* nameLen, char* nameBuf)
+    int IXCLRDataMethodInstance.GetName(uint flags, uint bufLen, NullableByRef<uint> nameLen, Span<char> nameBuf)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -187,12 +183,10 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
                 }
             }
 
-            OutputBufferHelpers.CopyStringToBuffer(nameBuf, bufLen, nameLen, sb.ToString());
+            OutputBufferHelpers.CopyStringToBuffer(nameBuf, nameLen, sb.ToString());
 
-            if (!fallbackToUnknown && nameBuf != null && bufLen < sb.Length + 1)
-            {
+            if (!fallbackToUnknown && !nameBuf.IsNull() && bufLen < sb.Length + 1)
                 hr = HResults.S_FALSE;
-            }
         }
         catch (System.Exception ex)
         {
@@ -204,20 +198,17 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
         {
             uint nameLenLocal = 0;
             char[] nameBufLocal = new char[bufLen > 0 ? bufLen : 1];
-            int hrLocal;
-            fixed (char* pNameBufLocal = nameBufLocal)
-            {
-                hrLocal = _legacyImpl.GetName(flags, bufLen, &nameLenLocal, nameBuf is null ? null : pNameBufLocal);
-            }
+            int hrLocal = _legacyImpl.GetName(flags, bufLen, new(ref nameLenLocal), nameBuf.IsNull() ? default : nameBufLocal.AsSpan(0, (int)bufLen));
 
             Debug.ValidateHResult(hr, hrLocal);
-            if (nameLen is not null)
-                Debug.Assert(nameLenLocal == *nameLen, $"cDAC: {*nameLen:x}, DAC: {nameLenLocal:x}");
+            if (!nameLen.IsNullRef)
+                Debug.Assert(nameLenLocal == nameLen.Value, $"cDAC: {nameLen.Value:x}, DAC: {nameLenLocal:x}");
 
-            if (nameBuf is not null)
+            if (!nameBuf.IsEmpty && nameLenLocal > 0)
             {
-                string dacName = new string(nameBufLocal, 0, (int)nameLenLocal - 1);
-                string cdacName = new string(nameBuf);
+                int cmpLen = Math.Min((int)nameLenLocal - 1, nameBuf.Length);
+                string dacName = new string(nameBufLocal, 0, cmpLen);
+                string cdacName = new string(nameBuf.Slice(0, cmpLen));
                 Debug.Assert(dacName == cdacName, $"cDAC: {cdacName}, DAC: {dacName}");
             }
         }
@@ -226,42 +217,42 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
         return hr;
     }
 
-    int IXCLRDataMethodInstance.GetFlags(uint* flags)
+    int IXCLRDataMethodInstance.GetFlags(NullableByRef<uint> flags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataMethodInstance.IsSameObject(IXCLRDataMethodInstance* method)
+    int IXCLRDataMethodInstance.IsSameObject(IXCLRDataMethodInstance? method)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataMethodInstance.GetEnCVersion(uint* version)
+    int IXCLRDataMethodInstance.GetEnCVersion(NullableByRef<uint> version)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataMethodInstance.GetNumTypeArguments(uint* numTypeArgs)
+    int IXCLRDataMethodInstance.GetNumTypeArguments(NullableByRef<uint> numTypeArgs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataMethodInstance.GetTypeArgumentByIndex(uint index, DacComNullableByRef<IXCLRDataTypeInstance> typeArg)
+    int IXCLRDataMethodInstance.GetTypeArgumentByIndex(uint index, ComNullableByRef<IXCLRDataTypeInstance> typeArg)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataMethodInstance.GetILOffsetsByAddress(ClrDataAddress address, uint offsetsLen, uint* offsetsNeeded, uint* ilOffsets)
+    int IXCLRDataMethodInstance.GetILOffsetsByAddress(ClrDataAddress address, uint offsetsLen, NullableByRef<uint> offsetsNeeded, Span<uint> ilOffsets)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -290,19 +281,14 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
                 uint nativeEndOffset = lastValue ? 0 : map[i + 1].NativeOffset;
                 if (codeOffset >= map[i].NativeOffset && (((isEpilog || lastValue) && nativeEndOffset == 0) || codeOffset < nativeEndOffset))
                 {
-                    if (hits < offsetsLen && ilOffsets is not null)
-                    {
-                        ilOffsets[hits] = map[i].ILOffset;
-                    }
+                    if (hits < (uint)ilOffsets.Length)
+                        ilOffsets[(int)hits] = map[i].ILOffset;
 
                     hits++;
                 }
             }
 
-            if (offsetsNeeded is not null)
-            {
-                *offsetsNeeded = hits;
-            }
+            offsetsNeeded.TrySet(hits);
         }
         catch (System.Exception ex)
         {
@@ -312,22 +298,17 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            int hrLocal;
-
-            bool validateOffsetsNeeded = offsetsNeeded is not null;
+            bool validateOffsetsNeeded = !offsetsNeeded.IsNullRef;
             uint localOffsetsNeeded = 0;
 
-            bool validateIlOffsets = ilOffsets is not null;
+            bool validateIlOffsets = !ilOffsets.IsNull();
             uint[] localIlOffsets = new uint[offsetsLen];
 
-            fixed (uint* localIlOffsetsPtr = localIlOffsets)
-            {
-                hrLocal = _legacyImpl.GetILOffsetsByAddress(
-                    address,
-                    offsetsLen,
-                    validateOffsetsNeeded ? &localOffsetsNeeded : null,
-                    validateIlOffsets ? localIlOffsetsPtr : null);
-            }
+            int hrLocal = _legacyImpl.GetILOffsetsByAddress(
+                address,
+                offsetsLen,
+                validateOffsetsNeeded ? new(ref localOffsetsNeeded) : NullableByRef<uint>.Null,
+                validateIlOffsets ? localIlOffsets : default);
 
             // AllowCdacSuccess: the DAC fails on interpreted code.
             Debug.ValidateHResult(hr, hrLocal, HResultValidationMode.AllowCdacSuccess);
@@ -335,16 +316,12 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
             if (hr == HResults.S_OK && hrLocal == HResults.S_OK)
             {
                 if (validateOffsetsNeeded)
-                {
-                    Debug.Assert(localOffsetsNeeded == *offsetsNeeded, $"cDAC: {*offsetsNeeded:x}, DAC: {localOffsetsNeeded:x}");
-                }
+                    Debug.Assert(localOffsetsNeeded == offsetsNeeded.Value, $"cDAC: {offsetsNeeded.Value:x}, DAC: {localOffsetsNeeded:x}");
 
                 if (validateIlOffsets)
                 {
                     for (int i = 0; i < localIlOffsets.Length; i++)
-                    {
                         Debug.Assert(localIlOffsets[i] == ilOffsets[i], $"cDAC: {localIlOffsets[i]:x}, DAC: {ilOffsets[i]:x}");
-                    }
                 }
             }
         }
@@ -356,18 +333,15 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
     int IXCLRDataMethodInstance.GetAddressRangesByILOffset(
         uint ilOffset,
         uint rangesLen,
-        uint* rangesNeeded,
-        [In, Out, MarshalUsing(CountElementName = nameof(rangesLen))] ClrDataAddressRange[]? addressRanges)
+        NullableByRef<uint> rangesNeeded,
+        Span<ClrDataAddressRange> addressRanges)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
 
         try
         {
-            if (rangesNeeded is not null)
-            {
-                *rangesNeeded = 0;
-            }
+            rangesNeeded.TrySet(0);
 
             TargetCodePointer nativeCode = _target.Contracts.RuntimeTypeSystem.GetNativeCode(_methodDesc);
             TargetCodePointer pCode = _target.Contracts.ExecutionManager.GetDiagnosticCodeStartFromEntryPoint(nativeCode);
@@ -389,11 +363,11 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
                 if (entry.ILOffset != ilOffset)
                     continue;
 
-                if (addressRanges is not null && hits < addressRanges.Length)
+                if (hits < (uint)addressRanges.Length)
                 {
                     uint nativeEndOffset = i == map.Count - 1 ? 0 : map[i + 1].NativeOffset;
-                    addressRanges[hits].startAddress = new TargetPointer(codeStart + entry.NativeOffset).ToClrDataAddress(_target);
-                    addressRanges[hits].endAddress = entry.ILOffset == (uint)CLRDataILOffsetMarker.CLRDATA_IL_OFFSET_EPILOG && nativeEndOffset == 0
+                    addressRanges[(int)hits].startAddress = new TargetPointer(codeStart + entry.NativeOffset).ToClrDataAddress(_target);
+                    addressRanges[(int)hits].endAddress = entry.ILOffset == (uint)CLRDataILOffsetMarker.CLRDATA_IL_OFFSET_EPILOG && nativeEndOffset == 0
                         ? default
                         : new TargetPointer(codeStart + nativeEndOffset).ToClrDataAddress(_target);
                 }
@@ -401,10 +375,7 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
                 hits++;
             }
 
-            if (rangesNeeded is not null)
-            {
-                *rangesNeeded = hits;
-            }
+            rangesNeeded.TrySet(hits);
 
             if (hits == 0)
                 throw new InvalidCastException();
@@ -417,14 +388,14 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            bool validateRangesNeeded = rangesNeeded is not null;
+            bool validateRangesNeeded = !rangesNeeded.IsNullRef;
             uint rangesNeededLocal = 0;
             ClrDataAddressRange[]? addressRangesLocal = rangesLen > 0 ? new ClrDataAddressRange[rangesLen] : null;
 
             int hrLocal = _legacyImpl.GetAddressRangesByILOffset(
                 ilOffset,
                 rangesLen,
-                validateRangesNeeded ? &rangesNeededLocal : null,
+                validateRangesNeeded ? new(ref rangesNeededLocal) : NullableByRef<uint>.Null,
                 addressRangesLocal);
 
             Debug.ValidateHResult(hr, hrLocal);
@@ -432,11 +403,9 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
             if (hr == HResults.S_OK && hrLocal == HResults.S_OK)
             {
                 if (validateRangesNeeded)
-                {
-                    Debug.Assert(rangesNeededLocal == *rangesNeeded, $"cDAC: {*rangesNeeded:x}, DAC: {rangesNeededLocal:x}");
-                }
+                    Debug.Assert(rangesNeededLocal == rangesNeeded.Value, $"cDAC: {rangesNeeded.Value:x}, DAC: {rangesNeededLocal:x}");
 
-                if (addressRangesLocal is not null && addressRanges is not null)
+                if (addressRangesLocal is not null && !addressRanges.IsNull())
                 {
                     int countToCheck = Math.Min(addressRangesLocal.Length, (int)rangesNeededLocal);
                     for (int i = 0; i < countToCheck; i++)
@@ -452,7 +421,7 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
         return hr;
     }
 
-    int IXCLRDataMethodInstance.GetILAddressMap(uint mapLen, uint* mapNeeded, [In, Out, MarshalUsing(CountElementName = "mapLen")] ClrDataILAddressMap[]? maps)
+    int IXCLRDataMethodInstance.GetILAddressMap(uint mapLen, NullableByRef<uint> mapNeeded, Span<ClrDataILAddressMap> maps)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -475,7 +444,7 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
 
             List<OffsetMapping> map = [.. mapEnumerable];
 
-            if (maps is not null)
+            if (!maps.IsNull())
             {
                 int outputMapIndex = 0;
                 for (int i = 0; i < map.Count; i++)
@@ -501,10 +470,7 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
                 }
             }
 
-            if (mapNeeded is not null)
-            {
-                *mapNeeded = (uint)map.Count;
-            }
+            mapNeeded.TrySet((uint)map.Count);
 
             if (map.Count == 0)
                 throw new InvalidCastException();
@@ -517,20 +483,20 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            uint mapNeededLocal;
+            uint mapNeededLocal = 0;
             ClrDataILAddressMap[]? mapsLocal = mapLen > 0 ? new ClrDataILAddressMap[mapLen] : null;
-            int hrLocal = _legacyImpl.GetILAddressMap(mapLen, &mapNeededLocal, mapsLocal);
+            int hrLocal = _legacyImpl.GetILAddressMap(mapLen, new(ref mapNeededLocal), mapsLocal);
             Debug.ValidateHResult(hr, hrLocal);
 
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(mapNeeded == null || *mapNeeded == mapNeededLocal);
-                if (mapsLocal is not null)
+                Debug.Assert(mapNeeded.IsNullRef || mapNeeded.Value == mapNeededLocal);
+                if (mapsLocal is not null && !maps.IsNull())
                 {
                     int countToCheck = Math.Min(mapsLocal.Length, (int)mapNeededLocal);
                     for (int i = 0; i < countToCheck; i++)
                     {
-                        Debug.Assert(mapsLocal[i].ilOffset == maps![i].ilOffset, $"ILOffset - cDAC: {maps[i].ilOffset:x}, DAC: {mapsLocal[i].ilOffset:x}");
+                        Debug.Assert(mapsLocal[i].ilOffset == maps[i].ilOffset, $"ILOffset - cDAC: {maps[i].ilOffset:x}, DAC: {mapsLocal[i].ilOffset:x}");
                         Debug.Assert(mapsLocal[i].startAddress == maps[i].startAddress, $"StartAddress - cDAC: {maps[i].startAddress:x}, DAC: {mapsLocal[i].startAddress:x}");
                         Debug.Assert(mapsLocal[i].endAddress == maps[i].endAddress, $"EndAddress - cDAC: {maps[i].endAddress:x}, DAC: {mapsLocal[i].endAddress:x}");
                         Debug.Assert(mapsLocal[i].type == maps[i].type, $"Type - cDAC: {maps[i].type:x}, DAC: {mapsLocal[i].type:x}");
@@ -538,7 +504,6 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
                 }
             }
         }
-
 #endif
 
         return hr;
@@ -582,17 +547,17 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
         };
     }
 
-    int IXCLRDataMethodInstance.StartEnumExtents(ulong* handle)
+    int IXCLRDataMethodInstance.StartEnumExtents(NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (handle is null)
+            if (handle.IsNullRef)
                 throw new ArgumentNullException(nameof(handle));
 
             EnumMethodExtents extents = new(GetMethodExtent());
-            *handle = (ulong)((IEnum<ClrDataAddressRange>)extents).GetHandle();
+            handle.Value = (ulong)((IEnum<ClrDataAddressRange>)extents).GetHandle();
         }
         catch (System.Exception ex)
         {
@@ -603,12 +568,12 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
         if (_legacyImpl is not null)
         {
             ulong legacyHandle = 0;
-            int hrLocal = _legacyImpl.StartEnumExtents(handle is null ? null : &legacyHandle);
+            int hrLocal = _legacyImpl.StartEnumExtents(handle.IsNullRef ? NullableByRef<ulong>.Null : new(ref legacyHandle));
             Debug.ValidateHResult(hr, hrLocal);
 
             if (hr == HResults.S_OK && hrLocal == HResults.S_OK)
             {
-                GCHandle gcHandle = GCHandle.FromIntPtr((IntPtr)(*handle));
+                GCHandle gcHandle = GCHandle.FromIntPtr((IntPtr)handle.Value);
                 ((EnumMethodExtents)gcHandle.Target!).LegacyHandle = (nuint)legacyHandle;
             }
             else if (hrLocal == HResults.S_OK)
@@ -621,33 +586,29 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
         return hr;
     }
 
-    int IXCLRDataMethodInstance.EnumExtent(ulong* handle, ClrDataAddressRange* extent)
+    int IXCLRDataMethodInstance.EnumExtent(NullableByRef<ulong> handle, NullableByRef<ClrDataAddressRange> extent)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         EnumMethodExtents? extents = null;
         try
         {
-            if (handle is null)
+            if (handle.IsNullRef)
                 throw new ArgumentNullException(nameof(handle));
-            if (extent is null)
+            if (extent.IsNullRef)
                 throw new ArgumentNullException(nameof(extent));
-            if (*handle == 0)
+            if (handle.Value == 0)
                 throw new ArgumentException("Invalid extent handle.", nameof(handle));
 
-            GCHandle gcHandle = GCHandle.FromIntPtr((IntPtr)(*handle));
+            GCHandle gcHandle = GCHandle.FromIntPtr((IntPtr)handle.Value);
             if (gcHandle.Target is not EnumMethodExtents methodExtents)
                 throw new ArgumentException("Invalid extent handle.", nameof(handle));
 
             extents = methodExtents;
             if (extents.Enumerator.MoveNext())
-            {
-                *extent = extents.Enumerator.Current;
-            }
+                extent.Value = extents.Enumerator.Current;
             else
-            {
                 hr = HResults.S_FALSE;
-            }
         }
         catch (System.Exception ex)
         {
@@ -659,13 +620,13 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
         {
             ulong legacyHandle = (ulong)extents.LegacyHandle;
             ClrDataAddressRange extentLocal = default;
-            int hrLocal = _legacyImpl.EnumExtent(&legacyHandle, &extentLocal);
+            int hrLocal = _legacyImpl.EnumExtent(new(ref legacyHandle), new(ref extentLocal));
             extents.LegacyHandle = (nuint)legacyHandle;
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(extent->startAddress == extentLocal.startAddress, $"StartAddress - cDAC: {extent->startAddress:x}, DAC: {extentLocal.startAddress:x}");
-                Debug.Assert(extent->endAddress == extentLocal.endAddress, $"EndAddress - cDAC: {extent->endAddress:x}, DAC: {extentLocal.endAddress:x}");
+                Debug.Assert(extent.Value.startAddress == extentLocal.startAddress, $"StartAddress - cDAC: {extent.Value.startAddress:x}, DAC: {extentLocal.startAddress:x}");
+                Debug.Assert(extent.Value.endAddress == extentLocal.endAddress, $"EndAddress - cDAC: {extent.Value.endAddress:x}, DAC: {extentLocal.endAddress:x}");
             }
         }
 #endif
@@ -707,7 +668,7 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
         return hr;
     }
 
-    int IXCLRDataMethodInstance.Request(uint reqCode, uint inBufferSize, byte* inBuffer, uint outBufferSize, byte* outBuffer)
+    int IXCLRDataMethodInstance.Request(uint reqCode, uint inBufferSize, ReadOnlySpan<byte> inBuffer, uint outBufferSize, Span<byte> outBuffer)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -716,16 +677,16 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
         {
             if (reqCode != (uint)CLRDataGeneralRequest.CLRDATA_REQUEST_REVISION
                 || inBufferSize != 0
-                || inBuffer is not null
+                || !inBuffer.IsNull()
                 || outBufferSize != sizeof(uint))
             {
                 throw new ArgumentException("Invalid request parameters.");
             }
 
-            if (outBuffer is null)
+            if (outBuffer.IsNull())
                 throw new NullReferenceException("The output buffer is null.");
 
-            *(uint*)outBuffer = 1;
+            MemoryMarshal.Write(outBuffer, 1u);
         }
         catch (System.Exception ex)
         {
@@ -741,17 +702,17 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
                 inBufferSize,
                 inBuffer,
                 outBufferSize,
-                outBuffer is null ? null : (byte*)&revisionLocal);
+                outBuffer.IsNull() ? default : MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref revisionLocal, 1)));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*(uint*)outBuffer == revisionLocal);
+                Debug.Assert(MemoryMarshal.Read<uint>(outBuffer) == revisionLocal);
         }
 #endif
 
         return hr;
     }
 
-    int IXCLRDataMethodInstance.GetRepresentativeEntryAddress(ClrDataAddress* addr)
+    int IXCLRDataMethodInstance.GetRepresentativeEntryAddress(NullableByRef<ClrDataAddress> addr)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -763,13 +724,9 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
             TargetCodePointer addrCode = rts.GetNativeCode(_methodDesc);
 
             if (addrCode.Value != 0)
-            {
-                *addr = addrCode.Value;
-            }
+                addr.Value = addrCode.Value;
             else
-            {
                 hr = CorDbgHResults.E_UNEXPECTED;
-            }
         }
         catch (System.Exception ex)
         {
@@ -779,11 +736,11 @@ public sealed unsafe partial class ClrDataMethodInstance : IXCLRDataMethodInstan
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            ClrDataAddress addrLocal;
-            int hrLocal = _legacyImpl.GetRepresentativeEntryAddress(&addrLocal);
+            ClrDataAddress addrLocal = default;
+            int hrLocal = _legacyImpl.GetRepresentativeEntryAddress(new(ref addrLocal));
 
             Debug.ValidateHResult(hr, hrLocal);
-            Debug.Assert(addrLocal == *addr, $"cDAC: {*addr:x}, DAC: {addrLocal:x}");
+            Debug.Assert(addrLocal == addr.Value, $"cDAC: {addr.Value:x}, DAC: {addrLocal:x}");
         }
 #endif
 

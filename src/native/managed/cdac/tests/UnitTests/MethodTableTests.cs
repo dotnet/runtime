@@ -227,14 +227,14 @@ public class MethodTableTests
 
         // DBI callers expect CORDBG_E_READVIRTUAL_FAILURE when target memory is unavailable.
         DacDbiImpl dacDbi = new(target, legacyObj: null, new());
-        Interop.BOOL hasTypeParams;
-        int hr = dacDbi.HasTypeParams(badMethodTablePtr, &hasTypeParams);
+        Interop.BOOL hasTypeParams = default;
+        int hr = dacDbi.HasTypeParams(badMethodTablePtr, new(ref hasTypeParams));
         AssertHResult(CorDbgHResults.CORDBG_E_READVIRTUAL_FAILURE, hr);
 
         // SOS callers expect E_INVALIDARG from DacValidateMethodTable-backed entrypoints.
         ISOSDacInterface sosDac = new SOSDacImpl(target, legacyObj: null, new());
-        DacpMethodTableData mtData;
-        AssertHResult(HResults.E_INVALIDARG, sosDac.GetMethodTableData(new ClrDataAddress(badMethodTablePtr), &mtData));
+        DacpMethodTableData mtData = default;
+        AssertHResult(HResults.E_INVALIDARG, sosDac.GetMethodTableData(new ClrDataAddress(badMethodTablePtr), new(ref mtData)));
     }
 
     [Theory]
@@ -346,7 +346,7 @@ public class MethodTableTests
 
     [Theory]
     [ClassData(typeof(MockTarget.StdArch))]
-    public unsafe void GetMethodTableDataReturnsEInvalidArgWhenEEClassPartiallyReadable(MockTarget.Architecture arch)
+    public void GetMethodTableDataReturnsEInvalidArgWhenEEClassPartiallyReadable(MockTarget.Architecture arch)
     {
         // Reproduces the HResult mismatch from dotnet/diagnostics CI where the cDAC returned
         // CORDBG_E_READVIRTUAL_FAILURE (0x80131c49) instead of E_INVALIDARG (0x80070057)
@@ -374,7 +374,7 @@ public class MethodTableTests
 
         ISOSDacInterface sosDac = new SOSDacImpl(target, legacyObj: null, new());
         DacpMethodTableData mtData = default;
-        int hr = sosDac.GetMethodTableData(new ClrDataAddress(methodTablePtr), &mtData);
+        int hr = sosDac.GetMethodTableData(new ClrDataAddress(methodTablePtr), new(ref mtData));
         AssertHResult(HResults.E_INVALIDARG, hr);
     }
 
@@ -407,7 +407,7 @@ public class MethodTableTests
 
     [Theory]
     [ClassData(typeof(MockTarget.StdArch))]
-    public unsafe void GetMethodTableDataReturnsEInvalidArgWhenMethodTablePartiallyReadable(MockTarget.Architecture arch)
+    public void GetMethodTableDataReturnsEInvalidArgWhenMethodTablePartiallyReadable(MockTarget.Architecture arch)
     {
         // Analogous to the EEClass test above but for the MethodTable itself.
         // If a MethodTable is only partially readable (enough for validation fields
@@ -457,7 +457,7 @@ public class MethodTableTests
 
         ISOSDacInterface sosDac = new SOSDacImpl(target, legacyObj: null, new());
         DacpMethodTableData mtData = default;
-        int hr = sosDac.GetMethodTableData(new ClrDataAddress(tinyMethodTableAddr), &mtData);
+        int hr = sosDac.GetMethodTableData(new ClrDataAddress(tinyMethodTableAddr), new(ref mtData));
         AssertHResult(HResults.E_INVALIDARG, hr);
     }
 
@@ -1483,8 +1483,8 @@ public class MethodTableTests
         Assert.Equal(fieldData, contract.GetFieldDescStaticAddress(fieldDesc.Address));
 
         DacDbiImpl dacDbi = new(target, legacyObj: null, new());
-        ulong staticAddress;
-        Assert.Equal(System.HResults.S_OK, dacDbi.GetCollectibleTypeStaticAddress(fieldDesc.Address, &staticAddress));
+        ulong staticAddress = default;
+        Assert.Equal(System.HResults.S_OK, dacDbi.GetCollectibleTypeStaticAddress(fieldDesc.Address, new(ref staticAddress)));
         Assert.Equal(fieldData.Value, staticAddress);
         loader.Verify(l => l.GetModuleHandleFromModulePtr(moduleAddress), Times.Exactly(2));
         loader.Verify(l => l.GetDynamicIL(moduleHandle, fieldToken), Times.Exactly(2));

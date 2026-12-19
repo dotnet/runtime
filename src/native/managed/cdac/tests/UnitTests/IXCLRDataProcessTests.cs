@@ -25,21 +25,21 @@ public unsafe class IXCLRDataProcessTests
         loader.Setup(l => l.GetAppDomain()).Returns(appDomainAddress);
         IXCLRDataProcess process = CreateProcess(arch, loader: loader.Object);
 
-        ulong handle;
-        int hr = process.StartEnumAppDomains(&handle);
+        ulong handle = 0;
+        int hr = process.StartEnumAppDomains(new(ref handle));
         Assert.Equal(HResults.S_OK, hr);
         Assert.NotEqual(0ul, handle);
 
         try
         {
-            DacComNullableByRef<IXCLRDataAppDomain> appDomainOut = new(isNullRef: false);
-            hr = process.EnumAppDomain(&handle, appDomainOut);
+            ComNullableByRef<IXCLRDataAppDomain> appDomainOut = new(isNullRef: false);
+            hr = process.EnumAppDomain(new(ref handle), appDomainOut);
             Assert.Equal(HResults.S_OK, hr);
             ClrDataAppDomain appDomain = Assert.IsType<ClrDataAppDomain>(appDomainOut.Interface);
             Assert.Equal(appDomainAddress, appDomain.Address);
 
-            DacComNullableByRef<IXCLRDataAppDomain> endOut = new(isNullRef: false);
-            hr = process.EnumAppDomain(&handle, endOut);
+            ComNullableByRef<IXCLRDataAppDomain> endOut = new(isNullRef: false);
+            hr = process.EnumAppDomain(new(ref handle), endOut);
             Assert.Equal(HResults.S_FALSE, hr);
         }
         finally
@@ -48,18 +48,18 @@ public unsafe class IXCLRDataProcessTests
             Assert.Equal(HResults.S_OK, hr);
         }
 
-        DacComNullableByRef<IXCLRDataAppDomain> byIdOut = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataAppDomain> byIdOut = new(isNullRef: false);
         hr = process.GetAppDomainByUniqueID(ClrDataAppDomain.DefaultAppDomainId, byIdOut);
         Assert.Equal(HResults.S_OK, hr);
         Assert.IsType<ClrDataAppDomain>(byIdOut.Interface);
 
-        DacComNullableByRef<IXCLRDataAppDomain> invalidIdOut = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataAppDomain> invalidIdOut = new(isNullRef: false);
         hr = process.GetAppDomainByUniqueID(ClrDataAppDomain.DefaultAppDomainId + 1, invalidIdOut);
         Assert.Equal(HResults.E_INVALIDARG, hr);
 
         ulong emptyHandle = 0;
-        DacComNullableByRef<IXCLRDataAppDomain> emptyOut = new(isNullRef: false);
-        Assert.Equal(HResults.S_FALSE, process.EnumAppDomain(&emptyHandle, emptyOut));
+        ComNullableByRef<IXCLRDataAppDomain> emptyOut = new(isNullRef: false);
+        Assert.Equal(HResults.S_FALSE, process.EnumAppDomain(new(ref emptyHandle), emptyOut));
         Assert.Equal(HResults.S_OK, process.EndEnumAppDomains(emptyHandle));
     }
 
@@ -86,8 +86,8 @@ public unsafe class IXCLRDataProcessTests
         loader.Setup(l => l.TryGetLoadedImageContents(secondModule, out secondBase, out secondSize, out secondFlags)).Returns(true);
         IXCLRDataProcess process = CreateProcess(arch, loader: loader.Object);
 
-        ulong handle;
-        int hr = process.StartEnumModules(&handle);
+        ulong handle = 0;
+        int hr = process.StartEnumModules(new(ref handle));
         Assert.Equal(HResults.S_OK, hr);
         Assert.NotEqual(0ul, handle);
 
@@ -95,15 +95,15 @@ public unsafe class IXCLRDataProcessTests
         {
             foreach (ModuleHandle expected in modules)
             {
-                DacComNullableByRef<IXCLRDataModule> moduleOut = new(isNullRef: false);
-                hr = process.EnumModule(&handle, moduleOut);
+                ComNullableByRef<IXCLRDataModule> moduleOut = new(isNullRef: false);
+                hr = process.EnumModule(new(ref handle), moduleOut);
                 Assert.Equal(HResults.S_OK, hr);
                 ClrDataModule module = Assert.IsType<ClrDataModule>(moduleOut.Interface);
                 Assert.Equal(expected.Address, module.Address);
             }
 
-            DacComNullableByRef<IXCLRDataModule> endOut = new(isNullRef: false);
-            hr = process.EnumModule(&handle, endOut);
+            ComNullableByRef<IXCLRDataModule> endOut = new(isNullRef: false);
+            hr = process.EnumModule(new(ref handle), endOut);
             Assert.Equal(HResults.S_FALSE, hr);
         }
         finally
@@ -112,13 +112,13 @@ public unsafe class IXCLRDataProcessTests
             Assert.Equal(HResults.S_OK, hr);
         }
 
-        DacComNullableByRef<IXCLRDataModule> byAddressOut = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataModule> byAddressOut = new(isNullRef: false);
         hr = process.GetModuleByAddress(secondBase.Value + 0x80, byAddressOut);
         Assert.Equal(HResults.S_OK, hr);
         ClrDataModule byAddress = Assert.IsType<ClrDataModule>(byAddressOut.Interface);
         Assert.Equal(secondModule.Address, byAddress.Address);
 
-        DacComNullableByRef<IXCLRDataModule> missingOut = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataModule> missingOut = new(isNullRef: false);
         hr = process.GetModuleByAddress(secondBase.Value + secondSize, missingOut);
         Assert.Equal(HResults.S_FALSE, hr);
         Assert.Equal(HResults.S_OK, process.EndEnumModules(0));
@@ -146,10 +146,10 @@ public unsafe class IXCLRDataProcessTests
             builder.AddMockContract(ecmaMetadata.Object);
             IXCLRDataModule module = new ClrDataModule(moduleHandle.Address, builder.Build(), legacyImpl: null, new());
 
-            System.Guid actual;
-            Assert.Equal(HResults.S_OK, module.GetVersionId(&actual));
+            System.Guid actual = default;
+            Assert.Equal(HResults.S_OK, module.GetVersionId(new(ref actual)));
             Assert.Equal(expected, actual);
-            Assert.Equal(HResults.E_POINTER, module.GetVersionId(null));
+            Assert.Equal(HResults.E_POINTER, module.GetVersionId(NullableByRef<System.Guid>.Null));
         }
     }
 
@@ -162,14 +162,14 @@ public unsafe class IXCLRDataProcessTests
         thread.Setup(t => t.IdToThread(42)).Returns(threadAddress);
         thread.Setup(t => t.IdToThread(43)).Returns(TargetPointer.Null);
         IXCLRDataProcess process = CreateProcess(arch, thread: thread.Object);
-        DacComNullableByRef<IXCLRDataTask> taskOut = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataTask> taskOut = new(isNullRef: false);
 
         int hr = process.GetTaskByUniqueID(0x1_0000_002a, taskOut);
 
         Assert.Equal(HResults.S_OK, hr);
         Assert.IsType<ClrDataTask>(taskOut.Interface);
 
-        DacComNullableByRef<IXCLRDataTask> missingOut = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataTask> missingOut = new(isNullRef: false);
         hr = process.GetTaskByUniqueID(43, missingOut);
         Assert.Equal(HResults.E_INVALIDARG, hr);
     }
@@ -199,17 +199,17 @@ public unsafe class IXCLRDataProcessTests
                 arch,
                 executionManager: executionManager.Object,
                 readableAddress: CodeAddress);
-            CLRDataAddressType type;
+            CLRDataAddressType type = default;
 
-            int hr = process.GetAddressType(CodeAddress, &type);
+            int hr = process.GetAddressType(CodeAddress, new(ref type));
 
             Assert.Equal(HResults.S_OK, hr);
             Assert.Equal(expected, type);
         }
 
         IXCLRDataProcess unreadableProcess = CreateProcess(arch);
-        CLRDataAddressType unreadableType;
-        int unreadableHr = unreadableProcess.GetAddressType(CodeAddress, &unreadableType);
+        CLRDataAddressType unreadableType = default;
+        int unreadableHr = unreadableProcess.GetAddressType(CodeAddress, new(ref unreadableType));
         Assert.Equal(HResults.S_OK, unreadableHr);
         Assert.Equal(CLRDataAddressType.CLRDATA_ADDRESS_UNRECOGNIZED, unreadableType);
     }
@@ -219,12 +219,12 @@ public unsafe class IXCLRDataProcessTests
     public void GetDataByAddress(MockTarget.Architecture arch)
     {
         IXCLRDataProcess process = CreateProcess(arch);
-        DacComNullableByRef<IXCLRDataValue> value = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataValue> value = new(isNullRef: false);
 
-        int hr = process.GetDataByAddress(0, 0, null, null, 0, null, null, value, null);
+        int hr = process.GetDataByAddress(0, 0, null, null, 0, NullableByRef<uint>.Null, default, value, NullableByRef<ClrDataAddress>.Null);
         Assert.Equal(HResults.E_NOTIMPL, hr);
 
-        hr = process.GetDataByAddress(0, 1, null, null, 0, null, null, value, null);
+        hr = process.GetDataByAddress(0, 1, null, null, 0, NullableByRef<uint>.Null, default, value, NullableByRef<ClrDataAddress>.Null);
         Assert.Equal(HResults.E_INVALIDARG, hr);
     }
 
@@ -306,54 +306,54 @@ public unsafe class IXCLRDataProcessTests
                 ecmaMetadata: ecmaMetadata.Object,
                 memory: memory);
 
-            Assert.Equal(HResults.E_POINTER, process.StartEnumMethodDefinitionsByAddress(FirstHeaderAddress + 1, null));
+            Assert.Equal(HResults.E_POINTER, process.StartEnumMethodDefinitionsByAddress(FirstHeaderAddress + 1, NullableByRef<ulong>.Null));
 
-            ulong handle;
+            ulong handle = 0;
             int hr = process.StartEnumMethodDefinitionsByAddress(
                 FirstHeaderAddress + TinyHeaderSize + TinyCodeSize - 1,
-                &handle);
+                new(ref handle));
             Assert.Equal(HResults.S_OK, hr);
             Assert.NotEqual(0ul, handle);
 
             try
             {
-                DacComNullableByRef<IXCLRDataMethodDefinition> nullMethod = new(isNullRef: true);
-                Assert.Equal(HResults.E_POINTER, process.EnumMethodDefinitionByAddress(&handle, nullMethod));
+                ComNullableByRef<IXCLRDataMethodDefinition> nullMethod = new(isNullRef: true);
+                Assert.Equal(HResults.E_POINTER, process.EnumMethodDefinitionByAddress(new(ref handle), nullMethod));
 
-                DacComNullableByRef<IXCLRDataMethodDefinition> methodOut = new(isNullRef: false);
-                hr = process.EnumMethodDefinitionByAddress(&handle, methodOut);
+                ComNullableByRef<IXCLRDataMethodDefinition> methodOut = new(isNullRef: false);
+                hr = process.EnumMethodDefinitionByAddress(new(ref handle), methodOut);
                 Assert.Equal(HResults.S_OK, hr);
                 IXCLRDataMethodDefinition method = Assert.IsType<ClrDataMethodDefinition>(methodOut.Interface);
 
-                uint token;
-                DacComNullableByRef<IXCLRDataModule> nullModule = new(isNullRef: true);
-                Assert.Equal(HResults.S_OK, method.GetTokenAndScope(&token, nullModule));
+                uint token = 0;
+                ComNullableByRef<IXCLRDataModule> nullModule = new(isNullRef: true);
+                Assert.Equal(HResults.S_OK, method.GetTokenAndScope(new(ref token), nullModule));
                 Assert.Equal(FirstToken, token);
                 AssertMethodDefinitionExtent(
                     method,
                     FirstHeaderAddress + TinyHeaderSize,
                     FirstHeaderAddress + TinyHeaderSize + TinyCodeSize - 1);
 
-                DacComNullableByRef<IXCLRDataMethodDefinition> endOut = new(isNullRef: false);
-                Assert.Equal(HResults.S_FALSE, process.EnumMethodDefinitionByAddress(&handle, endOut));
+                ComNullableByRef<IXCLRDataMethodDefinition> endOut = new(isNullRef: false);
+                Assert.Equal(HResults.S_FALSE, process.EnumMethodDefinitionByAddress(new(ref handle), endOut));
             }
             finally
             {
                 Assert.Equal(HResults.S_OK, process.EndEnumMethodDefinitionsByAddress(handle));
             }
 
-            hr = process.StartEnumMethodDefinitionsByAddress(SecondHeaderAddress + 12, &handle);
+            hr = process.StartEnumMethodDefinitionsByAddress(SecondHeaderAddress + 12, new(ref handle));
             Assert.Equal(HResults.S_OK, hr);
             try
             {
-                DacComNullableByRef<IXCLRDataMethodDefinition> methodOut = new(isNullRef: false);
-                hr = process.EnumMethodDefinitionByAddress(&handle, methodOut);
+                ComNullableByRef<IXCLRDataMethodDefinition> methodOut = new(isNullRef: false);
+                hr = process.EnumMethodDefinitionByAddress(new(ref handle), methodOut);
                 Assert.Equal(HResults.S_OK, hr);
                 IXCLRDataMethodDefinition method = Assert.IsType<ClrDataMethodDefinition>(methodOut.Interface);
 
-                uint token;
-                DacComNullableByRef<IXCLRDataModule> nullModule = new(isNullRef: true);
-                Assert.Equal(HResults.S_OK, method.GetTokenAndScope(&token, nullModule));
+                uint token = 0;
+                ComNullableByRef<IXCLRDataModule> nullModule = new(isNullRef: true);
+                Assert.Equal(HResults.S_OK, method.GetTokenAndScope(new(ref token), nullModule));
                 Assert.Equal(SecondToken, token);
                 AssertMethodDefinitionExtent(
                     method,
@@ -365,19 +365,19 @@ public unsafe class IXCLRDataProcessTests
                 Assert.Equal(HResults.S_OK, process.EndEnumMethodDefinitionsByAddress(handle));
             }
 
-            hr = process.StartEnumMethodDefinitionsByAddress(FirstHeaderAddress, &handle);
+            hr = process.StartEnumMethodDefinitionsByAddress(FirstHeaderAddress, new(ref handle));
             Assert.Equal(HResults.S_OK, hr);
             try
             {
-                DacComNullableByRef<IXCLRDataMethodDefinition> methodOut = new(isNullRef: false);
-                Assert.Equal(HResults.S_FALSE, process.EnumMethodDefinitionByAddress(&handle, methodOut));
+                ComNullableByRef<IXCLRDataMethodDefinition> methodOut = new(isNullRef: false);
+                Assert.Equal(HResults.S_FALSE, process.EnumMethodDefinitionByAddress(new(ref handle), methodOut));
             }
             finally
             {
                 Assert.Equal(HResults.S_OK, process.EndEnumMethodDefinitionsByAddress(handle));
             }
 
-            hr = process.StartEnumMethodDefinitionsByAddress(ImageBase + ImageSize, &handle);
+            hr = process.StartEnumMethodDefinitionsByAddress(ImageBase + ImageSize, new(ref handle));
             Assert.Equal(HResults.S_FALSE, hr);
             Assert.Equal(0ul, handle);
             Assert.Equal(HResults.E_INVALIDARG, process.EndEnumMethodDefinitionsByAddress(handle));
@@ -408,12 +408,12 @@ public unsafe class IXCLRDataProcessTests
             legacyImpl: null,
             new());
 
-        ulong handle;
-        Assert.Equal(HResults.S_FALSE, method.StartEnumExtents(&handle));
+        ulong handle = 0;
+        Assert.Equal(HResults.S_FALSE, method.StartEnumExtents(new(ref handle)));
         Assert.Equal(0ul, handle);
 
-        ClrDataAddress address;
-        Assert.Equal(CorDbgHResults.E_UNEXPECTED, method.GetRepresentativeEntryAddress(&address));
+        ClrDataAddress address = default;
+        Assert.Equal(CorDbgHResults.E_UNEXPECTED, method.GetRepresentativeEntryAddress(new(ref address)));
     }
 
     [Theory]
@@ -479,26 +479,26 @@ public unsafe class IXCLRDataProcessTests
         ClrDataAddress expectedStart,
         ClrDataAddress expectedEnd)
     {
-        Assert.Equal(HResults.E_POINTER, method.StartEnumExtents(null));
-        Assert.Equal(HResults.E_POINTER, method.GetRepresentativeEntryAddress(null));
+        Assert.Equal(HResults.E_POINTER, method.StartEnumExtents(NullableByRef<ulong>.Null));
+        Assert.Equal(HResults.E_POINTER, method.GetRepresentativeEntryAddress(NullableByRef<ClrDataAddress>.Null));
 
         ulong invalidHandle = 0;
-        ClrDataMethodDefinitionExtent extent;
-        Assert.Equal(HResults.E_INVALIDARG, method.EnumExtent(&invalidHandle, &extent));
+        ClrDataMethodDefinitionExtent extent = default;
+        Assert.Equal(HResults.E_INVALIDARG, method.EnumExtent(new(ref invalidHandle), new(ref extent)));
 
-        ulong handle;
-        Assert.Equal(HResults.S_OK, method.StartEnumExtents(&handle));
+        ulong handle = 0;
+        Assert.Equal(HResults.S_OK, method.StartEnumExtents(new(ref handle)));
         Assert.NotEqual(0ul, handle);
         try
         {
-            Assert.Equal(HResults.E_POINTER, method.EnumExtent(null, &extent));
-            Assert.Equal(HResults.E_POINTER, method.EnumExtent(&handle, null));
-            Assert.Equal(HResults.S_OK, method.EnumExtent(&handle, &extent));
+            Assert.Equal(HResults.E_POINTER, method.EnumExtent(NullableByRef<ulong>.Null, new(ref extent)));
+            Assert.Equal(HResults.E_POINTER, method.EnumExtent(new(ref handle), NullableByRef<ClrDataMethodDefinitionExtent>.Null));
+            Assert.Equal(HResults.S_OK, method.EnumExtent(new(ref handle), new(ref extent)));
             Assert.Equal(expectedStart, extent.startAddress);
             Assert.Equal(expectedEnd, extent.endAddress);
             Assert.Equal(0u, extent.enCVersion);
             Assert.Equal(CLRDataMethodDefinitionExtentType.CLRDATA_METHDEF_IL, extent.type);
-            Assert.Equal(HResults.S_FALSE, method.EnumExtent(&handle, &extent));
+            Assert.Equal(HResults.S_FALSE, method.EnumExtent(new(ref handle), new(ref extent)));
         }
         finally
         {
@@ -507,8 +507,8 @@ public unsafe class IXCLRDataProcessTests
 
         Assert.Equal(HResults.S_OK, method.EndEnumExtents(0));
 
-        ClrDataAddress address;
-        Assert.Equal(HResults.S_OK, method.GetRepresentativeEntryAddress(&address));
+        ClrDataAddress address = default;
+        Assert.Equal(HResults.S_OK, method.GetRepresentativeEntryAddress(new(ref address)));
         Assert.Equal(expectedStart, address);
     }
 

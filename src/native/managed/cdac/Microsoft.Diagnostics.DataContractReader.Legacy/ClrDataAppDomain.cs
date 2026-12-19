@@ -11,7 +11,7 @@ using Microsoft.Diagnostics.DataContractReader.Contracts;
 namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 
 [GeneratedComClass]
-public sealed unsafe partial class ClrDataAppDomain : IXCLRDataAppDomain
+public sealed partial class ClrDataAppDomain : IXCLRDataAppDomain
 {
     internal const uint DefaultAppDomainId = 1;
 
@@ -31,14 +31,14 @@ public sealed unsafe partial class ClrDataAppDomain : IXCLRDataAppDomain
         _legacyImpl = legacyImpl;
     }
 
-    int IXCLRDataAppDomain.GetProcess(DacComNullableByRef<IXCLRDataProcess> process)
+    int IXCLRDataAppDomain.GetProcess(ComNullableByRef<IXCLRDataProcess> process)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataAppDomain.GetName(uint bufLen, uint* nameLen, char* name)
+    int IXCLRDataAppDomain.GetName(uint bufLen, NullableByRef<uint> nameLen, Span<char> name)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -62,40 +62,36 @@ public sealed unsafe partial class ClrDataAppDomain : IXCLRDataAppDomain
 
         if (hr >= 0)
         {
-            OutputBufferHelpers.CopyStringToBuffer(name, bufLen, nameLen, friendlyName);
+            OutputBufferHelpers.CopyStringToBuffer(name, nameLen, friendlyName);
 
             // Match native DAC behavior: return S_FALSE when output is truncated.
             uint requiredLen = (uint)friendlyName.Length + 1;
-            if (name is not null && bufLen > 0 && bufLen < requiredLen)
+            if (!name.IsEmpty && bufLen < requiredLen)
                 hr = HResults.S_FALSE;
         }
 
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            uint nameLenLocal;
-            char[] legacyNameBuf = new char[bufLen > 0 ? bufLen : 1];
-            int hrLocal;
-            fixed (char* pLegacyName = legacyNameBuf)
-            {
-                hrLocal = _legacyImpl.GetName(bufLen, &nameLenLocal, name is not null ? pLegacyName : null);
-            }
+            uint nameLenLocal = 0;
+            char[]? legacyNameBuf = !name.IsNull() ? new char[bufLen > 0 ? bufLen : 1] : null;
+            int hrLocal = _legacyImpl.GetName(bufLen, new(ref nameLenLocal), legacyNameBuf is not null ? legacyNameBuf.AsSpan(0, (int)bufLen) : default);
 
             Debug.ValidateHResult(hr, hrLocal);
             if (hr >= 0)
             {
-                if (nameLen is not null)
-                    Debug.Assert(*nameLen == nameLenLocal, $"cDAC: {*nameLen}, DAC: {nameLenLocal}");
+                if (!nameLen.IsNullRef)
+                    Debug.Assert(nameLen.Value == nameLenLocal, $"cDAC: {nameLen.Value}, DAC: {nameLenLocal}");
 
-                if (name is not null && bufLen > 0)
+                if (!name.IsEmpty)
                 {
                     // On truncation (S_FALSE), nameLenLocal is the full required length
                     // which may exceed bufLen. Cap to the actual buffer size.
                     int compareLen = (int)Math.Min(nameLenLocal, bufLen) - 1;
                     if (compareLen > 0)
                     {
-                        string dacName = new string(legacyNameBuf, 0, compareLen);
-                        string cdacName = new string(name, 0, compareLen);
+                        string dacName = new string(legacyNameBuf!, 0, compareLen);
+                        string cdacName = new string(name.Slice(0, compareLen));
                         Debug.Assert(dacName == cdacName, $"cDAC: {cdacName}, DAC: {dacName}");
                     }
                 }
@@ -106,16 +102,16 @@ public sealed unsafe partial class ClrDataAppDomain : IXCLRDataAppDomain
         return hr;
     }
 
-    int IXCLRDataAppDomain.GetUniqueID(ulong* id)
+    int IXCLRDataAppDomain.GetUniqueID(NullableByRef<ulong> id)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (id is null)
+            if (id.IsNullRef)
                 throw new ArgumentNullException(nameof(id));
 
-            *id = DefaultAppDomainId;
+            id.Value = DefaultAppDomainId;
         }
         catch (System.Exception ex)
         {
@@ -125,27 +121,27 @@ public sealed unsafe partial class ClrDataAppDomain : IXCLRDataAppDomain
 #if DEBUG
         if (_legacyImpl is not null && hr >= 0)
         {
-            ulong idLocal;
-            int hrLocal = _legacyImpl.GetUniqueID(&idLocal);
+            ulong idLocal = 0;
+            int hrLocal = _legacyImpl.GetUniqueID(new(ref idLocal));
             Debug.ValidateHResult(hr, hrLocal);
-            Debug.Assert(*id == idLocal, $"cDAC: {*id}, DAC: {idLocal}");
+            Debug.Assert(id.Value == idLocal, $"cDAC: {id.Value}, DAC: {idLocal}");
         }
 #endif
 
         return hr;
     }
 
-    int IXCLRDataAppDomain.GetFlags(uint* flags)
+    int IXCLRDataAppDomain.GetFlags(NullableByRef<uint> flags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (flags is null)
+            if (flags.IsNullRef)
                 throw new ArgumentNullException(nameof(flags));
 
             // CLRDATA_DOMAIN_DEFAULT = 0
-            *flags = 0;
+            flags.Value = 0;
         }
         catch (System.Exception ex)
         {
@@ -155,27 +151,24 @@ public sealed unsafe partial class ClrDataAppDomain : IXCLRDataAppDomain
 #if DEBUG
         if (_legacyImpl is not null && hr >= 0)
         {
-            uint flagsLocal;
-            int hrLocal = _legacyImpl.GetFlags(&flagsLocal);
+            uint flagsLocal = 0;
+            int hrLocal = _legacyImpl.GetFlags(new(ref flagsLocal));
             Debug.ValidateHResult(hr, hrLocal);
-            Debug.Assert(*flags == flagsLocal, $"cDAC: {*flags}, DAC: {flagsLocal}");
+            Debug.Assert(flags.Value == flagsLocal, $"cDAC: {flags.Value}, DAC: {flagsLocal}");
         }
 #endif
 
         return hr;
     }
 
-    int IXCLRDataAppDomain.IsSameObject(IXCLRDataAppDomain* appDomain)
+    int IXCLRDataAppDomain.IsSameObject(IXCLRDataAppDomain? appDomain)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_FALSE;
         try
         {
-            if (System.Runtime.InteropServices.ComWrappers.TryGetObject((nint)appDomain, out object? obj)
-                && obj is ClrDataAppDomain other)
-            {
+            if (appDomain is ClrDataAppDomain other)
                 hr = _appDomain == other._appDomain ? HResults.S_OK : HResults.S_FALSE;
-            }
         }
         catch (System.Exception ex)
         {
@@ -193,14 +186,14 @@ public sealed unsafe partial class ClrDataAppDomain : IXCLRDataAppDomain
         return hr;
     }
 
-    int IXCLRDataAppDomain.GetManagedObject(DacComNullableByRef<IXCLRDataValue> value)
+    int IXCLRDataAppDomain.GetManagedObject(ComNullableByRef<IXCLRDataValue> value)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataAppDomain.Request(uint reqCode, uint inBufferSize, byte* inBuffer, uint outBufferSize, byte* outBuffer)
+    int IXCLRDataAppDomain.Request(uint reqCode, uint inBufferSize, ReadOnlySpan<byte> inBuffer, uint outBufferSize, Span<byte> outBuffer)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 

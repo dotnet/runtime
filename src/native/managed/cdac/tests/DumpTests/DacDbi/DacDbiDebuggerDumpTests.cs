@@ -26,8 +26,8 @@ public class DacDbiDebuggerDumpTests : DumpTestBase
         InitializeDumpTest(config);
         DacDbiImpl dbi = CreateDacDbi();
 
-        Interop.BOOL result;
-        int hr = dbi.IsLeftSideInitialized(&result);
+        Interop.BOOL result = default;
+        int hr = dbi.IsLeftSideInitialized(new(ref result));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.NotEqual(Interop.BOOL.FALSE, result);
     }
@@ -39,8 +39,8 @@ public class DacDbiDebuggerDumpTests : DumpTestBase
         InitializeDumpTest(config);
         DacDbiImpl dbi = CreateDacDbi();
 
-        int flags;
-        int hr = dbi.GetAttachStateFlags(&flags);
+        int flags = default;
+        int hr = dbi.GetAttachStateFlags(new(ref flags));
         Assert.Equal(System.HResults.S_OK, hr);
     }
 
@@ -51,8 +51,8 @@ public class DacDbiDebuggerDumpTests : DumpTestBase
         InitializeDumpTest(config);
         DacDbiImpl dbi = CreateDacDbi();
 
-        Interop.BOOL result;
-        int hr = dbi.MetadataUpdatesApplied(&result);
+        Interop.BOOL result = default;
+        int hr = dbi.MetadataUpdatesApplied(new(ref result));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.True(result == Interop.BOOL.TRUE || result == Interop.BOOL.FALSE);
     }
@@ -64,8 +64,8 @@ public class DacDbiDebuggerDumpTests : DumpTestBase
         InitializeDumpTest(config);
         DacDbiImpl dbi = CreateDacDbi();
 
-        Interop.BOOL dbiResult;
-        int hr = dbi.IsLeftSideInitialized(&dbiResult);
+        Interop.BOOL dbiResult = default;
+        int hr = dbi.IsLeftSideInitialized(new(ref dbiResult));
         Assert.Equal(System.HResults.S_OK, hr);
 
         bool contractResult = Target.Contracts.Debugger.TryGetDebuggerData(out Contracts.DebuggerData data);

@@ -18,7 +18,7 @@ namespace Microsoft.Diagnostics.DataContractReader.DumpTests;
 /// Tests GetName, HasClassOrMethodInstantiation, and Start/Enum/EndEnumInstances
 /// using the StackWalk and TypeHierarchy debuggee dumps.
 /// </summary>
-public unsafe class IXCLRDataMethodDefinitionDumpTests : DumpTestBase
+public class IXCLRDataMethodDefinitionDumpTests : DumpTestBase
 {
     protected override string DebuggeeName => "StackWalk";
 
@@ -32,8 +32,8 @@ public unsafe class IXCLRDataMethodDefinitionDumpTests : DumpTestBase
         InitializeDumpTest(config);
         IXCLRDataMethodDefinition methodDef = GetMethodDefinitionFromStack("MethodC");
 
-        uint nameLen;
-        int hr = methodDef.GetName(0, 0, &nameLen, null);
+        uint nameLen = 0;
+        int hr = methodDef.GetName(0, 0, new(ref nameLen), default);
 
         AssertHResult(HResults.S_OK, hr);
         Assert.True(nameLen > 1, "Expected nameLen > 1 (name + null terminator)");
@@ -47,16 +47,13 @@ public unsafe class IXCLRDataMethodDefinitionDumpTests : DumpTestBase
         InitializeDumpTest(config);
         IXCLRDataMethodDefinition methodDef = GetMethodDefinitionFromStack("MethodC");
 
-        uint nameLen;
-        int hr = methodDef.GetName(0, 0, &nameLen, null);
+        uint nameLen = 0;
+        int hr = methodDef.GetName(0, 0, new(ref nameLen), default);
         AssertHResult(HResults.S_OK, hr);
 
         char[] nameBuf = new char[nameLen];
-        uint nameLen2;
-        fixed (char* pName = nameBuf)
-        {
-            hr = methodDef.GetName(0, nameLen, &nameLen2, pName);
-        }
+        uint nameLen2 = 0;
+        hr = methodDef.GetName(0, nameLen, new(ref nameLen2), nameBuf);
 
         AssertHResult(HResults.S_OK, hr);
         string name = new string(nameBuf, 0, (int)nameLen2 - 1);
@@ -72,19 +69,16 @@ public unsafe class IXCLRDataMethodDefinitionDumpTests : DumpTestBase
         InitializeDumpTest(config);
         IXCLRDataMethodDefinition methodDef = GetMethodDefinitionFromStack("MethodC");
 
-        uint fullLen;
-        int hr = methodDef.GetName(0, 0, &fullLen, null);
+        uint fullLen = 0;
+        int hr = methodDef.GetName(0, 0, new(ref fullLen), default);
         AssertHResult(HResults.S_OK, hr);
         Assert.True(fullLen > 2, "Need a name long enough to truncate");
 
         uint truncLen = fullLen - 1;
         char[] nameBuf = new char[truncLen];
-        uint reportedLen;
-        fixed (char* pName = nameBuf)
-        {
-            hr = methodDef.GetName(0, truncLen, &reportedLen, pName);
-            AssertHResult(HResults.S_FALSE, hr);
-        }
+        uint reportedLen = 0;
+        hr = methodDef.GetName(0, truncLen, new(ref reportedLen), nameBuf);
+        AssertHResult(HResults.S_FALSE, hr);
 
         Assert.Equal(fullLen, reportedLen);
     }
@@ -97,17 +91,14 @@ public unsafe class IXCLRDataMethodDefinitionDumpTests : DumpTestBase
         InitializeDumpTest(config);
         IXCLRDataMethodDefinition methodDef = GetMethodDefinitionFromStack("MethodC");
 
-        uint nameLen;
-        int hr = methodDef.GetName(0, 0, &nameLen, null);
+        uint nameLen = 0;
+        int hr = methodDef.GetName(0, 0, new(ref nameLen), default);
         AssertHResult(HResults.S_OK, hr);
 
         char[] nameBuf = new char[nameLen];
-        fixed (char* pName = nameBuf)
-        {
-            hr = methodDef.GetName(0, nameLen, null, pName);
-            AssertHResult(HResults.S_OK, hr);
-            Assert.Equal('\0', pName[nameLen - 1]);
-        }
+        hr = methodDef.GetName(0, nameLen, NullableByRef<uint>.Null, nameBuf);
+        AssertHResult(HResults.S_OK, hr);
+        Assert.Equal('\0', nameBuf[nameLen - 1]);
     }
 
     // ========== HasClassOrMethodInstantiation ==========
@@ -120,8 +111,8 @@ public unsafe class IXCLRDataMethodDefinitionDumpTests : DumpTestBase
         InitializeDumpTest(config);
         IXCLRDataMethodDefinition methodDef = GetMethodDefinitionFromStack("MethodC");
 
-        int bGeneric;
-        int hr = methodDef.HasClassOrMethodInstantiation(&bGeneric);
+        int bGeneric = 0;
+        int hr = methodDef.HasClassOrMethodInstantiation(new(ref bGeneric));
 
         AssertHResult(HResults.S_OK, hr);
         Assert.Equal((int)Interop.BOOL.FALSE, bGeneric);
@@ -135,8 +126,8 @@ public unsafe class IXCLRDataMethodDefinitionDumpTests : DumpTestBase
         InitializeDumpTest(config);
         IXCLRDataMethodDefinition methodDef = GetGenericMethodDefinition();
 
-        int bGeneric;
-        int hr = methodDef.HasClassOrMethodInstantiation(&bGeneric);
+        int bGeneric = 0;
+        int hr = methodDef.HasClassOrMethodInstantiation(new(ref bGeneric));
 
         AssertHResult(HResults.S_OK, hr);
         Assert.Equal((int)Interop.BOOL.TRUE, bGeneric);
@@ -152,20 +143,20 @@ public unsafe class IXCLRDataMethodDefinitionDumpTests : DumpTestBase
         InitializeDumpTest(config);
         IXCLRDataMethodDefinition methodDef = GetMethodDefinitionFromStack("MethodC");
 
-        ulong handle;
-        int hr = methodDef.StartEnumInstances(null, &handle);
+        ulong handle = 0;
+        int hr = methodDef.StartEnumInstances(null, new(ref handle));
         AssertHResult(HResults.S_OK, hr);
         Assert.NotEqual(0ul, handle);
 
         try
         {
-            DacComNullableByRef<IXCLRDataMethodInstance> instanceOut = new(isNullRef: false);
-            hr = methodDef.EnumInstance(&handle, instanceOut);
+            ComNullableByRef<IXCLRDataMethodInstance> instanceOut = new(isNullRef: false);
+            hr = methodDef.EnumInstance(new(ref handle), instanceOut);
             AssertHResult(HResults.S_OK, hr);
             Assert.NotNull(instanceOut.Interface);
 
-            DacComNullableByRef<IXCLRDataMethodInstance> instanceOut2 = new(isNullRef: false);
-            hr = methodDef.EnumInstance(&handle, instanceOut2);
+            ComNullableByRef<IXCLRDataMethodInstance> instanceOut2 = new(isNullRef: false);
+            hr = methodDef.EnumInstance(new(ref handle), instanceOut2);
             AssertHResult(HResults.S_FALSE, hr);
         }
         finally

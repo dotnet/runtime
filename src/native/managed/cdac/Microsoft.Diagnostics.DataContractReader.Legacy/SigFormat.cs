@@ -92,7 +92,7 @@ namespace Microsoft.Diagnostics.DataContractReader.Legacy
             stringBuilder.Append(')');
         }
 
-        private static unsafe void AddTypeString(Target target,
+        private static void AddTypeString(Target target,
             StringBuilder stringBuilder,
             ref BlobReader signature,
             ReadOnlySpan<ITypeHandle> typeInstantiation,

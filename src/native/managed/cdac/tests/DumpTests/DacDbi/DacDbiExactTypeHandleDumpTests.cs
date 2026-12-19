@@ -76,8 +76,8 @@ public class DacDbiExactTypeHandleDumpTests : DumpTestBase
         TargetPointer expectedMT = Target.Contracts.Object.GetMethodTableAddress(new TargetPointer(objAddr));
         ITypeHandle expectedTh = rts.GetTypeHandle(expectedMT);
 
-        DebuggerIPCE_ExpandedTypeData expanded;
-        int hr = dbi.GetObjectExpandedTypeInfo(AreValueTypesBoxed.NoValueTypeBoxing, objAddr, &expanded);
+        DebuggerIPCE_ExpandedTypeData expanded = default;
+        int hr = dbi.GetObjectExpandedTypeInfo(AreValueTypesBoxed.NoValueTypeBoxing, objAddr, new(ref expanded));
         Assert.Equal(System.HResults.S_OK, hr);
 
         // Build the ArgInfoList the right side would send. Mirrors the shape consumed by
@@ -92,8 +92,8 @@ public class DacDbiExactTypeHandleDumpTests : DumpTestBase
         fixed (DebuggerIPCE_BasicTypeData* pArgs = args)
         {
             ArgInfoList argInfo = new ArgInfoList { m_pList = pArgs, m_nEntries = args.Length };
-            ulong vmTh;
-            hr = dbi.GetExactTypeHandle(&expanded, &argInfo, &vmTh);
+            ulong vmTh = default;
+            hr = dbi.GetExactTypeHandle(new(ref expanded), new(ref argInfo), new(ref vmTh));
             Assert.Equal(System.HResults.S_OK, hr);
             Assert.Equal(expectedMT.Value, vmTh);
         }

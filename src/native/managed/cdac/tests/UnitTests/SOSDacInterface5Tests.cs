@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Microsoft.Diagnostics.DataContractReader.Tests;
 
-public unsafe class SOSDacInterface5Tests
+public class SOSDacInterface5Tests
 {
     private const int S_OK = 0;
     private const int S_FALSE = 1;
@@ -130,8 +130,8 @@ public unsafe class SOSDacInterface5Tests
 
     private static int CallGetTieredVersions(ISOSDacInterface5 dac5, DacpTieredVersionData[] buffer, out int count, int rejitId = 0)
     {
-        int localCount;
-        int hr = dac5.GetTieredVersions((ClrDataAddress)s_methodDescAddr.Value, rejitId, buffer, buffer.Length, &localCount);
+        int localCount = 0;
+        int hr = dac5.GetTieredVersions((ClrDataAddress)s_methodDescAddr.Value, rejitId, buffer, buffer.Length, new(ref localCount));
         count = localCount;
         return hr;
     }
@@ -142,8 +142,8 @@ public unsafe class SOSDacInterface5Tests
     {
         ISOSDacInterface5 dac5 = CreateDac5(arch);
         var buffer = new DacpTieredVersionData[1];
-        int count;
-        int hr = dac5.GetTieredVersions(0, 0, buffer, 1, &count);
+        int count = 0;
+        int hr = dac5.GetTieredVersions(0, 0, buffer, 1, new(ref count));
         Assert.NotEqual(S_OK, hr);
     }
 
@@ -152,8 +152,8 @@ public unsafe class SOSDacInterface5Tests
     public void GetTieredVersions_ZeroBufferSize(MockTarget.Architecture arch)
     {
         ISOSDacInterface5 dac5 = CreateDac5(arch);
-        int count;
-        int hr = dac5.GetTieredVersions((ClrDataAddress)s_methodDescAddr.Value, 0, null, 0, &count);
+        int count = 0;
+        int hr = dac5.GetTieredVersions((ClrDataAddress)s_methodDescAddr.Value, 0, null, 0, new(ref count));
         Assert.NotEqual(S_OK, hr);
     }
 
@@ -163,7 +163,7 @@ public unsafe class SOSDacInterface5Tests
     {
         ISOSDacInterface5 dac5 = CreateDac5(arch);
         var buffer = new DacpTieredVersionData[1];
-        int hr = dac5.GetTieredVersions((ClrDataAddress)s_methodDescAddr.Value, 0, buffer, 1, null);
+        int hr = dac5.GetTieredVersions((ClrDataAddress)s_methodDescAddr.Value, 0, buffer, 1, default);
         Assert.NotEqual(S_OK, hr);
     }
 

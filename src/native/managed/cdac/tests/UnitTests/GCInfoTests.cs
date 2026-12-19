@@ -95,7 +95,7 @@ public unsafe class GCInfoTests
         });
 
         SOSGCInfoHeader header = new() { SizeOf = (uint)sizeof(SOSGCInfoHeader) };
-        Assert.Equal(HResults.S_OK, sos.GetGCInfoHeader(MethodIP, &header));
+        Assert.Equal(HResults.S_OK, sos.GetGCInfoHeader(MethodIP, new(ref header)));
         Assert.Equal((uint)sizeof(SOSGCInfoHeader), header.SizeOf);
         Assert.Equal(6u, header.GcInfoVersion);
         Assert.Equal(128u, header.CodeSize);
@@ -133,7 +133,7 @@ public unsafe class GCInfoTests
                     slot == 2 ? initialSpSlot : null, GenericsContextKind.None));
             });
         SOSGCInfoHeader header = new() { SizeOf = (uint)sizeof(SOSGCInfoHeader), CodeSize = uint.MaxValue };
-        Assert.Equal(HResults.E_NOTIMPL, sos.GetGCInfoHeader(MethodIP, &header));
+        Assert.Equal(HResults.E_NOTIMPL, sos.GetGCInfoHeader(MethodIP, new(ref header)));
         Assert.Equal(0u, header.CodeSize);
     }
 
@@ -150,14 +150,14 @@ public unsafe class GCInfoTests
                 gcInfo.Setup(g => g.GetSlotLifetimes(handle)).Returns([new GCSlotLifetime(false, 0, -16, 0, 0, 4, 8)]);
             });
         SOSGCInfoHeader header = new() { SizeOf = (uint)sizeof(SOSGCInfoHeader) };
-        Assert.Equal(HResults.S_OK, sos.GetGCInfoHeader(MethodIP, &header));
+        Assert.Equal(HResults.S_OK, sos.GetGCInfoHeader(MethodIP, new(ref header)));
         Assert.Equal(128u, header.CodeSize);
         Assert.Equal(0, header.GSCookieIsPresent);
         Assert.Equal(0, header.GSCookieStackSlot);
         Assert.Equal(0u, header.GSCookieValidRangeEnd);
         SOSGCSlotLifetime[] lifetimes = new SOSGCSlotLifetime[1];
-        uint needed;
-        Assert.Equal(HResults.S_OK, sos.GetGCInfoSlotLifetimes(MethodIP, 1, lifetimes, &needed));
+        uint needed = 0;
+        Assert.Equal(HResults.S_OK, sos.GetGCInfoSlotLifetimes(MethodIP, 1, lifetimes, new(ref needed)));
         Assert.Equal(new SOSGCSlotLifetime { BeginOffset = 4, EndOffset = 8, SpOffset = -16, BaseRegister = 2 }, lifetimes[0]);
     }
 
@@ -177,13 +177,13 @@ public unsafe class GCInfoTests
         uint needed = uint.MaxValue;
 
         Assert.Equal(count < 2 ? HResults.S_FALSE : HResults.S_OK,
-            sos.GetGCInfoInterruptibleRanges(MethodIP, (uint)count, ranges, &needed));
+            sos.GetGCInfoInterruptibleRanges(MethodIP, (uint)count, ranges, new(ref needed)));
         Assert.Equal(2u, needed);
         Assert.Equal(count < 2 ? HResults.S_FALSE : HResults.S_OK,
-            sos.GetGCInfoSafePoints(MethodIP, (uint)count, offsets, &needed));
+            sos.GetGCInfoSafePoints(MethodIP, (uint)count, offsets, new(ref needed)));
         Assert.Equal(2u, needed);
         Assert.Equal(count < 3 ? HResults.S_FALSE : HResults.S_OK,
-            sos.GetGCInfoSlotLifetimes(MethodIP, (uint)count, lifetimes, &needed));
+            sos.GetGCInfoSlotLifetimes(MethodIP, (uint)count, lifetimes, new(ref needed)));
         Assert.Equal(3u, needed);
 
         if (count >= 2)
@@ -221,13 +221,13 @@ public unsafe class GCInfoTests
             gcInfo.Setup(g => g.GetSlotLifetimes(handle)).Returns(Array.Empty<GCSlotLifetime>());
         });
         uint needed = uint.MaxValue;
-        Assert.Equal(HResults.S_OK, sos.GetGCInfoInterruptibleRanges(MethodIP, 0, null, &needed));
+        Assert.Equal(HResults.S_OK, sos.GetGCInfoInterruptibleRanges(MethodIP, 0, null, new(ref needed)));
         Assert.Equal(0u, needed);
         needed = uint.MaxValue;
-        Assert.Equal(HResults.S_OK, sos.GetGCInfoSafePoints(MethodIP, 0, null, &needed));
+        Assert.Equal(HResults.S_OK, sos.GetGCInfoSafePoints(MethodIP, 0, null, new(ref needed)));
         Assert.Equal(0u, needed);
         needed = uint.MaxValue;
-        Assert.Equal(HResults.S_OK, sos.GetGCInfoSlotLifetimes(MethodIP, 0, null, &needed));
+        Assert.Equal(HResults.S_OK, sos.GetGCInfoSlotLifetimes(MethodIP, 0, null, new(ref needed)));
         Assert.Equal(0u, needed);
     }
 
@@ -238,10 +238,10 @@ public unsafe class GCInfoTests
     {
         MockTarget.Architecture arch = new() { Is64Bit = true, IsLittleEndian = true };
         ISOSDacInterface18 sos = CreateGCInfoInterface(arch, CodeKind.Jitted);
-        Assert.Equal(HResults.E_POINTER, sos.GetGCInfoHeader(MethodIP, null));
+        Assert.Equal(HResults.E_POINTER, sos.GetGCInfoHeader(MethodIP, default));
         uint size = almostLargeEnough ? (uint)sizeof(SOSGCInfoHeader) - 1 : 0;
         SOSGCInfoHeader header = new() { SizeOf = size, CodeSize = uint.MaxValue };
-        Assert.Equal(HResults.E_INVALIDARG, sos.GetGCInfoHeader(MethodIP, &header));
+        Assert.Equal(HResults.E_INVALIDARG, sos.GetGCInfoHeader(MethodIP, new(ref header)));
         Assert.Equal(size, header.SizeOf);
         Assert.Equal(uint.MaxValue, header.CodeSize);
     }
@@ -251,23 +251,23 @@ public unsafe class GCInfoTests
     public void GetGCInfoTables_RejectInvalidBuffers(MockTarget.Architecture arch)
     {
         ISOSDacInterface18 sos = CreateGCInfoInterface(arch, CodeKind.Jitted);
-        Assert.Equal(HResults.E_POINTER, sos.GetGCInfoInterruptibleRanges(MethodIP, 0, null, null));
-        Assert.Equal(HResults.E_POINTER, sos.GetGCInfoSafePoints(MethodIP, 0, null, null));
-        Assert.Equal(HResults.E_POINTER, sos.GetGCInfoSlotLifetimes(MethodIP, 0, null, null));
+        Assert.Equal(HResults.E_POINTER, sos.GetGCInfoInterruptibleRanges(MethodIP, 0, null, default));
+        Assert.Equal(HResults.E_POINTER, sos.GetGCInfoSafePoints(MethodIP, 0, null, default));
+        Assert.Equal(HResults.E_POINTER, sos.GetGCInfoSlotLifetimes(MethodIP, 0, null, default));
 
         uint needed = uint.MaxValue;
-        Assert.Equal(HResults.E_INVALIDARG, sos.GetGCInfoInterruptibleRanges(MethodIP, 1, null, &needed));
+        Assert.Equal(HResults.E_INVALIDARG, sos.GetGCInfoInterruptibleRanges(MethodIP, 1, null, new(ref needed)));
         Assert.Equal(0u, needed);
         needed = uint.MaxValue;
-        Assert.Equal(HResults.E_INVALIDARG, sos.GetGCInfoSafePoints(MethodIP, 1, null, &needed));
+        Assert.Equal(HResults.E_INVALIDARG, sos.GetGCInfoSafePoints(MethodIP, 1, null, new(ref needed)));
         Assert.Equal(0u, needed);
         needed = uint.MaxValue;
-        Assert.Equal(HResults.E_INVALIDARG, sos.GetGCInfoSlotLifetimes(MethodIP, 1, null, &needed));
+        Assert.Equal(HResults.E_INVALIDARG, sos.GetGCInfoSlotLifetimes(MethodIP, 1, null, new(ref needed)));
         Assert.Equal(0u, needed);
 
-        Assert.Equal(HResults.E_INVALIDARG, sos.GetGCInfoInterruptibleRanges(MethodIP, 2, new SOSCodeRange[1], &needed));
-        Assert.Equal(HResults.E_INVALIDARG, sos.GetGCInfoSafePoints(MethodIP, 2, new uint[1], &needed));
-        Assert.Equal(HResults.E_INVALIDARG, sos.GetGCInfoSlotLifetimes(MethodIP, 2, new SOSGCSlotLifetime[1], &needed));
+        Assert.Equal(HResults.E_INVALIDARG, sos.GetGCInfoInterruptibleRanges(MethodIP, 2, new SOSCodeRange[1], new(ref needed)));
+        Assert.Equal(HResults.E_INVALIDARG, sos.GetGCInfoSafePoints(MethodIP, 2, new uint[1], new(ref needed)));
+        Assert.Equal(HResults.E_INVALIDARG, sos.GetGCInfoSlotLifetimes(MethodIP, 2, new SOSGCSlotLifetime[1], new(ref needed)));
     }
 
     [Theory]
@@ -284,19 +284,19 @@ public unsafe class GCInfoTests
                 .Throws(new COMException("Cannot read the method's code block.", HResults.E_FAIL));
         });
         SOSGCInfoHeader header = new() { SizeOf = (uint)sizeof(SOSGCInfoHeader), CodeSize = uint.MaxValue };
-        Assert.Equal(expectedHResult, sos.GetGCInfoHeader(ip, &header));
+        Assert.Equal(expectedHResult, sos.GetGCInfoHeader(ip, new(ref header)));
         Assert.Equal((uint)sizeof(SOSGCInfoHeader), header.SizeOf);
         Assert.Equal(0u, header.CodeSize);
         Assert.Equal(0u, header.GcInfoVersion);
 
         uint needed = uint.MaxValue;
-        Assert.Equal(expectedHResult, sos.GetGCInfoInterruptibleRanges(ip, 0, null, &needed));
+        Assert.Equal(expectedHResult, sos.GetGCInfoInterruptibleRanges(ip, 0, null, new(ref needed)));
         Assert.Equal(0u, needed);
         needed = uint.MaxValue;
-        Assert.Equal(expectedHResult, sos.GetGCInfoSafePoints(ip, 0, null, &needed));
+        Assert.Equal(expectedHResult, sos.GetGCInfoSafePoints(ip, 0, null, new(ref needed)));
         Assert.Equal(0u, needed);
         needed = uint.MaxValue;
-        Assert.Equal(expectedHResult, sos.GetGCInfoSlotLifetimes(ip, 0, null, &needed));
+        Assert.Equal(expectedHResult, sos.GetGCInfoSlotLifetimes(ip, 0, null, new(ref needed)));
         Assert.Equal(0u, needed);
     }
 
@@ -314,7 +314,7 @@ public unsafe class GCInfoTests
         });
         SOSGCSlotLifetime[] result = [new() { SpOffset = 123 }];
         uint needed = 0;
-        Assert.Equal(HResults.COR_E_INVALIDOPERATION, sos.GetGCInfoSlotLifetimes(MethodIP, 1, result, &needed));
+        Assert.Equal(HResults.COR_E_INVALIDOPERATION, sos.GetGCInfoSlotLifetimes(MethodIP, 1, result, new(ref needed)));
         Assert.Equal(123, result[0].SpOffset);
     }
 
@@ -487,9 +487,9 @@ public unsafe class GCInfoTests
         Assert.Equal(new GCSlotLifetime(true, 5, 0, 0, flags, 3, 4),
             Assert.Single(contract.GetSlotLifetimes(handle)));
         ISOSDacInterface18 sos = impl;
-        uint needed;
+        uint needed = 0;
         SOSGCSlotLifetime[] slots = new SOSGCSlotLifetime[1];
-        Assert.Equal(HResults.S_OK, sos.GetGCInfoSlotLifetimes(MethodIP, 1, slots, &needed));
+        Assert.Equal(HResults.S_OK, sos.GetGCInfoSlotLifetimes(MethodIP, 1, slots, new(ref needed)));
         Assert.Equal(flags, slots[0].GcFlags);
     }
 
@@ -513,7 +513,7 @@ public unsafe class GCInfoTests
         Assert.Equal(new SpecialSlot(expectedOffset), contract.GetHeader(handle).GSCookie);
         ISOSDacInterface18 sos = impl;
         SOSGCInfoHeader header = new() { SizeOf = (uint)sizeof(SOSGCInfoHeader) };
-        Assert.Equal(HResults.S_OK, sos.GetGCInfoHeader(MethodIP, &header));
+        Assert.Equal(HResults.S_OK, sos.GetGCInfoHeader(MethodIP, new(ref header)));
         Assert.Equal(1, header.GSCookieIsPresent);
         Assert.Equal(expectedOffset, header.GSCookieStackSlot);
     }
@@ -542,11 +542,11 @@ public unsafe class GCInfoTests
         Assert.Equal(new SpecialSlot(expectedOffset), contract.GetHeader(handle).GSCookie);
         ISOSDacInterface18 sos = impl;
         SOSGCInfoHeader header = new() { SizeOf = (uint)sizeof(SOSGCInfoHeader) };
-        Assert.Equal(HResults.S_OK, sos.GetGCInfoHeader(MethodIP, &header));
+        Assert.Equal(HResults.S_OK, sos.GetGCInfoHeader(MethodIP, new(ref header)));
         Assert.Equal(expectedOffset, header.GSCookieStackSlot);
         ISOSDacInterface19 x86 = impl;
         SOSGCInfoX86Header x86Header = new() { SizeOf = (uint)sizeof(SOSGCInfoX86Header) };
-        Assert.Equal(HResults.S_OK, x86.GetGCInfoX86Header(MethodIP, &x86Header));
+        Assert.Equal(HResults.S_OK, x86.GetGCInfoX86Header(MethodIP, new(ref x86Header)));
         Assert.Equal(1u, x86Header.GSCookieBase);
         Assert.Equal(expectedOffset, x86Header.GSCookieOffset);
         Assert.Equal(header.GSCookieValidRangeStart, x86Header.GSCookieValidRangeStart);
@@ -563,13 +563,13 @@ public unsafe class GCInfoTests
         Assert.Equal(new SpecialSlot(8, SpecialSlotBase.InitialStackPointer), contract.GetHeader(handle).GSCookie);
         ISOSDacInterface18 sos = impl;
         SOSGCInfoHeader header = new() { SizeOf = (uint)sizeof(SOSGCInfoHeader), GSCookieIsPresent = 1 };
-        Assert.Equal(HResults.S_OK, sos.GetGCInfoHeader(MethodIP, &header));
+        Assert.Equal(HResults.S_OK, sos.GetGCInfoHeader(MethodIP, new(ref header)));
         Assert.Equal(0, header.GSCookieIsPresent);
         Assert.Equal(0u, header.GSCookieValidRangeEnd);
         Assert.NotEqual(0u, header.CodeSize);
         ISOSDacInterface19 x86 = impl;
         SOSGCInfoX86Header x86Header = new() { SizeOf = (uint)sizeof(SOSGCInfoX86Header) };
-        Assert.Equal(HResults.S_OK, x86.GetGCInfoX86Header(MethodIP, &x86Header));
+        Assert.Equal(HResults.S_OK, x86.GetGCInfoX86Header(MethodIP, new(ref x86Header)));
         Assert.Equal(2u, x86Header.GSCookieBase);
         Assert.Equal(8, x86Header.GSCookieOffset);
         Assert.Equal(header.PrologSize, x86Header.GSCookieValidRangeStart);
@@ -578,10 +578,10 @@ public unsafe class GCInfoTests
         (contract, handle, impl) = CreateX86GCInfo([64, 0x81, 0x85, 0xBE, 0x41, 0xFF], version);
         Assert.Null(contract.GetHeader(handle).GSCookie);
         sos = impl;
-        Assert.Equal(HResults.S_OK, sos.GetGCInfoHeader(MethodIP, &header));
+        Assert.Equal(HResults.S_OK, sos.GetGCInfoHeader(MethodIP, new(ref header)));
         Assert.Equal(0, header.GSCookieIsPresent);
         x86 = impl;
-        Assert.Equal(HResults.S_OK, x86.GetGCInfoX86Header(MethodIP, &x86Header));
+        Assert.Equal(HResults.S_OK, x86.GetGCInfoX86Header(MethodIP, new(ref x86Header)));
         Assert.Equal(0u, x86Header.GSCookieBase);
         Assert.Equal(0, x86Header.GSCookieOffset);
     }
@@ -621,14 +621,14 @@ public unsafe class GCInfoTests
         (_, _, SOSDacImpl impl) = CreateX86GCInfo(
             [64, 0x81, 0xBE, 0x3F, 0xF9, 3, 0x21, 0x21, 0xFF], version);
         ISOSDacInterface18 sos = impl;
-        uint needed;
-        Assert.Equal(HResults.S_OK, sos.GetGCInfoInterruptibleRanges(MethodIP, 0, null, &needed));
+        uint needed = 0;
+        Assert.Equal(HResults.S_OK, sos.GetGCInfoInterruptibleRanges(MethodIP, 0, null, new(ref needed)));
         Assert.Equal(0u, needed);
         uint[] safePoints = new uint[1];
-        Assert.Equal(HResults.S_OK, sos.GetGCInfoSafePoints(MethodIP, 1, safePoints, &needed));
+        Assert.Equal(HResults.S_OK, sos.GetGCInfoSafePoints(MethodIP, 1, safePoints, new(ref needed)));
         Assert.Equal(3u, Assert.Single(safePoints));
         SOSGCSlotLifetime[] slots = new SOSGCSlotLifetime[2];
-        Assert.Equal(HResults.S_OK, sos.GetGCInfoSlotLifetimes(MethodIP, 2, slots, &needed));
+        Assert.Equal(HResults.S_OK, sos.GetGCInfoSlotLifetimes(MethodIP, 2, slots, new(ref needed)));
         Assert.Equal(2u, needed);
         Assert.Contains(slots, s => s.IsRegister == 1 && s.RegisterNumber == 7 && s.GcFlags == 1);
         Assert.Contains(slots, s => s.IsRegister == 0 && s.SpOffset == 0 && s.BaseRegister == 0 && s.GcFlags == 1);
@@ -649,18 +649,18 @@ public unsafe class GCInfoTests
         (_, _, SOSDacImpl impl) = CreateX86GCInfo([64, 0x81, 0x40, 0xB1, 0xC9, 0xFF], 5);
         ISOSDacInterface19 sos = impl;
         SOSGCInfoX86Header header = new() { SizeOf = (uint)sizeof(SOSGCInfoX86Header) };
-        Assert.Equal(HResults.S_OK, sos.GetGCInfoX86Header(MethodIP, &header));
+        Assert.Equal(HResults.S_OK, sos.GetGCInfoX86Header(MethodIP, new(ref header)));
         Assert.Equal(1u, header.EpilogSize);
         Assert.Equal(1u, header.EpilogCount);
         Assert.Equal(5u, header.Flags);
-        uint needed;
+        uint needed = 0;
         uint[]? epilogs = count == 0 ? null : new uint[count];
         SOSGCInfoX86Transition[]? transitions = count == 0 ? null : new SOSGCInfoX86Transition[count];
         Assert.Equal(count < 1 ? HResults.S_FALSE : HResults.S_OK,
-            sos.GetGCInfoX86Epilogs(MethodIP, (uint)count, epilogs, &needed));
+            sos.GetGCInfoX86Epilogs(MethodIP, (uint)count, epilogs, new(ref needed)));
         Assert.Equal(1u, needed);
         Assert.Equal(count < 2 ? HResults.S_FALSE : HResults.S_OK,
-            sos.GetGCInfoX86Transitions(MethodIP, (uint)count, transitions, &needed));
+            sos.GetGCInfoX86Transitions(MethodIP, (uint)count, transitions, new(ref needed)));
         Assert.Equal(2u, needed);
         if (count >= 1)
             Assert.Equal(63u, epilogs.AsSpan()[0]);
@@ -670,9 +670,9 @@ public unsafe class GCInfoTests
             Assert.Equal(0u, transitions.AsSpan()[0].ArgumentOffset);
             Assert.Equal(-4, transitions.AsSpan()[1].StackDepthChange);
         }
-        Assert.Equal(HResults.E_POINTER, sos.GetGCInfoX86Header(MethodIP, null));
-        Assert.Equal(HResults.E_POINTER, sos.GetGCInfoX86Transitions(MethodIP, 0, null, null));
-        Assert.Equal(HResults.E_INVALIDARG, sos.GetGCInfoX86Transitions(MethodIP, 1, null, &needed));
+        Assert.Equal(HResults.E_POINTER, sos.GetGCInfoX86Header(MethodIP, default));
+        Assert.Equal(HResults.E_POINTER, sos.GetGCInfoX86Transitions(MethodIP, 0, null, default));
+        Assert.Equal(HResults.E_INVALIDARG, sos.GetGCInfoX86Transitions(MethodIP, 1, null, new(ref needed)));
         Assert.Equal(0u, needed);
 
         void* process = ComInterfaceMarshaller<IXCLRDataProcess>.ConvertToUnmanaged(impl);
@@ -805,11 +805,11 @@ public unsafe class GCInfoTests
         Assert.Contains(new GCSlotLifetime(false, 0, -24, 2, 5, 0, 0x125), slots);
         Assert.Contains(new GCSlotLifetime(false, 0, -48, 2, 0, 0x7D, 0x86), slots);
         Assert.Contains(new GCSlotLifetime(true, 0, 0, 0, 1, 0xBC, 0xC2), slots);
-        uint needed;
+        uint needed = 0;
         ISOSDacInterface18 sos = impl;
-        Assert.Equal(HResults.S_FALSE, sos.GetGCInfoSlotLifetimes(MethodIP, 0, null, &needed));
+        Assert.Equal(HResults.S_FALSE, sos.GetGCInfoSlotLifetimes(MethodIP, 0, null, new(ref needed)));
         SOSGCSlotLifetime[] output = new SOSGCSlotLifetime[needed];
-        Assert.Equal(HResults.S_OK, sos.GetGCInfoSlotLifetimes(MethodIP, needed, output, &needed));
+        Assert.Equal(HResults.S_OK, sos.GetGCInfoSlotLifetimes(MethodIP, needed, output, new(ref needed)));
     }
 
     private static (IGCInfo Contract, IGCInfoHandle Handle, SOSDacImpl Impl) CreateX86GCInfo(byte[] encoded, uint version)
@@ -848,16 +848,16 @@ public unsafe class GCInfoTests
             });
         ISOSDacInterface19 sos = Assert.IsAssignableFrom<ISOSDacInterface19>(common);
         SOSGCInfoX86Header header = new() { SizeOf = (uint)sizeof(SOSGCInfoX86Header), Flags = uint.MaxValue };
-        Assert.Equal(HResults.E_NOTIMPL, sos.GetGCInfoX86Header(MethodIP, &header));
+        Assert.Equal(HResults.E_NOTIMPL, sos.GetGCInfoX86Header(MethodIP, new(ref header)));
         Assert.Equal(0u, header.Flags);
         uint needed = uint.MaxValue;
-        Assert.Equal(HResults.E_NOTIMPL, sos.GetGCInfoX86Epilogs(MethodIP, 0, null, &needed));
+        Assert.Equal(HResults.E_NOTIMPL, sos.GetGCInfoX86Epilogs(MethodIP, 0, null, new(ref needed)));
         Assert.Equal(0u, needed);
         needed = uint.MaxValue;
-        Assert.Equal(HResults.E_NOTIMPL, sos.GetGCInfoX86Transitions(MethodIP, 0, null, &needed));
+        Assert.Equal(HResults.E_NOTIMPL, sos.GetGCInfoX86Transitions(MethodIP, 0, null, new(ref needed)));
         Assert.Equal(0u, needed);
         header.SizeOf--;
-        Assert.Equal(HResults.E_INVALIDARG, sos.GetGCInfoX86Header(MethodIP, &header));
+        Assert.Equal(HResults.E_INVALIDARG, sos.GetGCInfoX86Header(MethodIP, new(ref header)));
     }
 
     private static ISOSDacInterface18 CreateGCInfoInterface(

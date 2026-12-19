@@ -1,13 +1,14 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System;
 using Microsoft.Diagnostics.DataContractReader.Legacy;
 using Microsoft.Diagnostics.DataContractReader.TestInfrastructure;
 using Xunit;
 
 namespace Microsoft.Diagnostics.DataContractReader.Tests;
 
-public unsafe class SOSDacInterface8Tests
+public class SOSDacInterface8Tests
 {
     private const int S_OK = 0;
     private const int S_FALSE = 1;
@@ -65,8 +66,8 @@ public unsafe class SOSDacInterface8Tests
     {
         ISOSDacInterface8 dac8 = CreateWksDac8(arch);
 
-        uint numGenerations;
-        int hr = dac8.GetNumberGenerations(&numGenerations);
+        uint numGenerations = 0;
+        int hr = dac8.GetNumberGenerations(new(ref numGenerations));
         Assert.Equal(S_OK, hr);
         Assert.Equal((uint)s_generations.Length, numGenerations);
     }
@@ -95,8 +96,8 @@ public unsafe class SOSDacInterface8Tests
             legacyObj: null,
             new());
 
-        uint numGenerations;
-        int hr = dac8.GetNumberGenerations(&numGenerations);
+        uint numGenerations = 0;
+        int hr = dac8.GetNumberGenerations(new(ref numGenerations));
         Assert.Equal(S_OK, hr);
         Assert.Equal(5u, numGenerations);
     }
@@ -107,8 +108,8 @@ public unsafe class SOSDacInterface8Tests
     {
         ISOSDacInterface8 dac8 = CreateSvrDac8(arch, out _);
 
-        uint numGenerations;
-        int hr = dac8.GetNumberGenerations(&numGenerations);
+        uint numGenerations = 0;
+        int hr = dac8.GetNumberGenerations(new(ref numGenerations));
         Assert.Equal(S_OK, hr);
         Assert.Equal((uint)s_generations.Length, numGenerations);
     }
@@ -119,13 +120,13 @@ public unsafe class SOSDacInterface8Tests
     {
         ISOSDacInterface8 dac8 = CreateWksDac8(arch);
 
-        uint needed;
-        int hr = dac8.GetGenerationTable(0, null, &needed);
+        uint needed = 0;
+        int hr = dac8.GetGenerationTable(0, default, new(ref needed));
         Assert.Equal(S_FALSE, hr);
         Assert.Equal((uint)s_generations.Length, needed);
 
-        DacpGenerationData* genData = stackalloc DacpGenerationData[(int)needed];
-        hr = dac8.GetGenerationTable(needed, genData, &needed);
+        Span<DacpGenerationData> genData = stackalloc DacpGenerationData[(int)needed];
+        hr = dac8.GetGenerationTable(needed, genData, new(ref needed));
         Assert.Equal(S_OK, hr);
 
         for (int i = 0; i < s_generations.Length; i++)
@@ -143,9 +144,9 @@ public unsafe class SOSDacInterface8Tests
     {
         ISOSDacInterface8 dac8 = CreateWksDac8(arch);
 
-        uint needed;
-        DacpGenerationData* smallBuffer = stackalloc DacpGenerationData[2];
-        int hr = dac8.GetGenerationTable(2, smallBuffer, &needed);
+        uint needed = 0;
+        Span<DacpGenerationData> smallBuffer = stackalloc DacpGenerationData[2];
+        int hr = dac8.GetGenerationTable(2, smallBuffer, new(ref needed));
 
         Assert.Equal(S_FALSE, hr);
         Assert.Equal((uint)s_generations.Length, needed);
@@ -157,13 +158,13 @@ public unsafe class SOSDacInterface8Tests
     {
         ISOSDacInterface8 dac8 = CreateWksDac8(arch);
 
-        uint needed;
-        int hr = dac8.GetFinalizationFillPointers(0, null, &needed);
+        uint needed = 0;
+        int hr = dac8.GetFinalizationFillPointers(0, default, new(ref needed));
         Assert.Equal(S_FALSE, hr);
         Assert.Equal((uint)s_fillPointers.Length, needed);
 
-        ClrDataAddress* ptrs = stackalloc ClrDataAddress[(int)needed];
-        hr = dac8.GetFinalizationFillPointers(needed, ptrs, &needed);
+        Span<ClrDataAddress> ptrs = stackalloc ClrDataAddress[(int)needed];
+        hr = dac8.GetFinalizationFillPointers(needed, ptrs, new(ref needed));
         Assert.Equal(S_OK, hr);
 
         for (int i = 0; i < s_fillPointers.Length; i++)
@@ -178,9 +179,9 @@ public unsafe class SOSDacInterface8Tests
     {
         ISOSDacInterface8 dac8 = CreateWksDac8(arch);
 
-        uint needed;
-        ClrDataAddress* smallBuffer = stackalloc ClrDataAddress[3];
-        int hr = dac8.GetFinalizationFillPointers(3, smallBuffer, &needed);
+        uint needed = 0;
+        Span<ClrDataAddress> smallBuffer = stackalloc ClrDataAddress[3];
+        int hr = dac8.GetFinalizationFillPointers(3, smallBuffer, new(ref needed));
 
         Assert.Equal(S_FALSE, hr);
         Assert.Equal((uint)s_fillPointers.Length, needed);
@@ -192,13 +193,13 @@ public unsafe class SOSDacInterface8Tests
     {
         ISOSDacInterface8 dac8 = CreateSvrDac8(arch, out ulong heapAddr);
 
-        uint needed;
-        int hr = dac8.GetGenerationTableSvr((ClrDataAddress)heapAddr, 0, null, &needed);
+        uint needed = 0;
+        int hr = dac8.GetGenerationTableSvr((ClrDataAddress)heapAddr, 0, default, new(ref needed));
         Assert.Equal(S_FALSE, hr);
         Assert.Equal((uint)s_generations.Length, needed);
 
-        DacpGenerationData* genData = stackalloc DacpGenerationData[(int)needed];
-        hr = dac8.GetGenerationTableSvr((ClrDataAddress)heapAddr, needed, genData, &needed);
+        Span<DacpGenerationData> genData = stackalloc DacpGenerationData[(int)needed];
+        hr = dac8.GetGenerationTableSvr((ClrDataAddress)heapAddr, needed, genData, new(ref needed));
         Assert.Equal(S_OK, hr);
 
         for (int i = 0; i < s_generations.Length; i++)
@@ -216,9 +217,9 @@ public unsafe class SOSDacInterface8Tests
     {
         ISOSDacInterface8 dac8 = CreateSvrDac8(arch, out ulong heapAddr);
 
-        uint needed;
-        DacpGenerationData* smallBuffer = stackalloc DacpGenerationData[2];
-        int hr = dac8.GetGenerationTableSvr((ClrDataAddress)heapAddr, 2, smallBuffer, &needed);
+        uint needed = 0;
+        Span<DacpGenerationData> smallBuffer = stackalloc DacpGenerationData[2];
+        int hr = dac8.GetGenerationTableSvr((ClrDataAddress)heapAddr, 2, smallBuffer, new(ref needed));
 
         Assert.Equal(S_FALSE, hr);
         Assert.Equal((uint)s_generations.Length, needed);
@@ -230,13 +231,13 @@ public unsafe class SOSDacInterface8Tests
     {
         ISOSDacInterface8 dac8 = CreateSvrDac8(arch, out ulong heapAddr);
 
-        uint needed;
-        int hr = dac8.GetFinalizationFillPointersSvr((ClrDataAddress)heapAddr, 0, null, &needed);
+        uint needed = 0;
+        int hr = dac8.GetFinalizationFillPointersSvr((ClrDataAddress)heapAddr, 0, default, new(ref needed));
         Assert.Equal(S_FALSE, hr);
         Assert.Equal((uint)s_fillPointers.Length, needed);
 
-        ClrDataAddress* ptrs = stackalloc ClrDataAddress[(int)needed];
-        hr = dac8.GetFinalizationFillPointersSvr((ClrDataAddress)heapAddr, needed, ptrs, &needed);
+        Span<ClrDataAddress> ptrs = stackalloc ClrDataAddress[(int)needed];
+        hr = dac8.GetFinalizationFillPointersSvr((ClrDataAddress)heapAddr, needed, ptrs, new(ref needed));
         Assert.Equal(S_OK, hr);
 
         for (int i = 0; i < s_fillPointers.Length; i++)
@@ -251,9 +252,9 @@ public unsafe class SOSDacInterface8Tests
     {
         ISOSDacInterface8 dac8 = CreateSvrDac8(arch, out ulong heapAddr);
 
-        uint needed;
-        ClrDataAddress* smallBuffer = stackalloc ClrDataAddress[3];
-        int hr = dac8.GetFinalizationFillPointersSvr((ClrDataAddress)heapAddr, 3, smallBuffer, &needed);
+        uint needed = 0;
+        Span<ClrDataAddress> smallBuffer = stackalloc ClrDataAddress[3];
+        int hr = dac8.GetFinalizationFillPointersSvr((ClrDataAddress)heapAddr, 3, smallBuffer, new(ref needed));
 
         Assert.Equal(S_FALSE, hr);
         Assert.Equal((uint)s_fillPointers.Length, needed);
@@ -265,8 +266,8 @@ public unsafe class SOSDacInterface8Tests
     {
         ISOSDacInterface8 dac8 = CreateSvrDac8(arch, out _);
 
-        uint needed;
-        int hr = dac8.GetGenerationTable(0, null, &needed);
+        uint needed = 0;
+        int hr = dac8.GetGenerationTable(0, default, new(ref needed));
         Assert.Equal(E_FAIL, hr);
     }
 
@@ -276,8 +277,8 @@ public unsafe class SOSDacInterface8Tests
     {
         ISOSDacInterface8 dac8 = CreateSvrDac8(arch, out _);
 
-        uint needed;
-        int hr = dac8.GetFinalizationFillPointers(0, null, &needed);
+        uint needed = 0;
+        int hr = dac8.GetFinalizationFillPointers(0, default, new(ref needed));
         Assert.Equal(E_FAIL, hr);
     }
 
@@ -287,8 +288,8 @@ public unsafe class SOSDacInterface8Tests
     {
         ISOSDacInterface8 dac8 = CreateWksDac8(arch);
 
-        uint needed;
-        int hr = dac8.GetGenerationTableSvr((ClrDataAddress)0xDEAD, 0, null, &needed);
+        uint needed = 0;
+        int hr = dac8.GetGenerationTableSvr((ClrDataAddress)0xDEAD, 0, default, new(ref needed));
         Assert.Equal(E_FAIL, hr);
     }
 
@@ -298,8 +299,8 @@ public unsafe class SOSDacInterface8Tests
     {
         ISOSDacInterface8 dac8 = CreateWksDac8(arch);
 
-        uint needed;
-        int hr = dac8.GetFinalizationFillPointersSvr((ClrDataAddress)0xDEAD, 0, null, &needed);
+        uint needed = 0;
+        int hr = dac8.GetFinalizationFillPointersSvr((ClrDataAddress)0xDEAD, 0, default, new(ref needed));
         Assert.Equal(E_FAIL, hr);
     }
 }
