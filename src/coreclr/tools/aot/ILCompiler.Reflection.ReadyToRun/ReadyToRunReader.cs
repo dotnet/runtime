@@ -1290,27 +1290,18 @@ namespace ILCompiler.Reflection.ReadyToRun
         {
             EnsureImportSections();
 
-            int runtimeFunctionSize = CalculateRuntimeFunctionSize();
-            int runtimeFunctionsOffset = GetOffset(runtimeFunctionSection.RelativeVirtualAddress);
-
-            Dictionary<uint, int> stubRvaToMethodIndexMap = new Dictionary<uint, int>(nRuntimeFunctions);
-            for (int i = 0; i < nRuntimeFunctions; i++)
+            bool isWasm = Machine == WasmMachine.Wasm32;
+            Dictionary<uint, int> stubRvaToMethodIndexMap = null;
+            if (!isWasm)
             {
-                int entryOffset = runtimeFunctionsOffset + i * runtimeFunctionSize;
-                uint beginAddress;
-                if (Machine == WasmMachine.Wasm32)
+                int runtimeFunctionSize = CalculateRuntimeFunctionSize();
+                int runtimeFunctionsOffset = GetOffset(runtimeFunctionSection.RelativeVirtualAddress);
+                stubRvaToMethodIndexMap = new Dictionary<uint, int>(nRuntimeFunctions);
+                for (int i = 0; i < nRuntimeFunctions; i++)
                 {
-                    if (!TryReadWasmRuntimeFunction(i, out int virtualIP, out _, out _))
-                    {
-                        continue;
-                    }
-                    beginAddress = checked((uint)virtualIP);
+                    int entryOffset = runtimeFunctionsOffset + i * runtimeFunctionSize;
+                    stubRvaToMethodIndexMap[BitConverter.ToUInt32(Image, entryOffset)] = i;
                 }
-                else
-                {
-                    beginAddress = BitConverter.ToUInt32(Image, entryOffset);
-                }
-                stubRvaToMethodIndexMap[beginAddress] = i;
             }
 
             foreach (ReadyToRunMethod method in Methods.ToList())
@@ -1328,26 +1319,38 @@ namespace ILCompiler.Reflection.ReadyToRun
                     if (kind != (byte)ReadyToRunFixupKind.ResumptionStubEntryPoint)
                         continue;
 
-                    // Signature format: [0x38] [4-byte RVA of resumption stub code]
-                    uint stubRVA = BitConverter.ToUInt32(Image, sigOffset + 1);
-                    if (stubRvaToMethodIndexMap.TryGetValue(stubRVA, out int index))
+                    // Wasm fixups store a function-table index relative to the module, not a virtual IP.
+                    uint stubLocation = BitConverter.ToUInt32(Image, sigOffset + 1);
+                    int index;
+                    if (isWasm)
                     {
-                        isEntryPoint[index] = true;
-                        ReadyToRunMethod stubMethod = new ReadyToRunMethod(
-                            this,
-                            method.ComponentReader,
-                            method.MethodHandle,
-                            index,
-                            owningType: null,
-                            constrainedType: null,
-                            instanceArgs: method.InstanceArgs,
-                            signaturePrefixes: ["[RESUME]"],
-                            fixupOffset: null)
+                        if (stubLocation >= nRuntimeFunctions ||
+                            !TryReadWasmRuntimeFunction((int)stubLocation, out _, out _, out bool isFunclet) || isFunclet)
                         {
-                            RuntimeFunctionCount = 1,
-                        };
-                        _instanceMethods.Add(new InstanceMethod(0, stubMethod));
+                            throw new BadImageFormatException($"Invalid Wasm resumption stub runtime function ordinal: {stubLocation}.");
+                        }
+                        index = (int)stubLocation;
                     }
+                    else if (!stubRvaToMethodIndexMap.TryGetValue(stubLocation, out index))
+                    {
+                        continue;
+                    }
+
+                    isEntryPoint[index] = true;
+                    ReadyToRunMethod stubMethod = new ReadyToRunMethod(
+                        this,
+                        method.ComponentReader,
+                        method.MethodHandle,
+                        index,
+                        owningType: null,
+                        constrainedType: null,
+                        instanceArgs: method.InstanceArgs,
+                        signaturePrefixes: ["[RESUME]"],
+                        fixupOffset: null)
+                    {
+                        RuntimeFunctionCount = 1,
+                    };
+                    _instanceMethods.Add(new InstanceMethod(0, stubMethod));
                 }
             }
         }

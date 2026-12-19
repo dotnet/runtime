@@ -334,6 +334,7 @@ public unsafe class GCInfoTests
     [Theory]
     [InlineData(4u)]
     [InlineData(5u)]
+    [InlineData(6u)]
     public void X86PointerLocationsFollowPushPopAndKill(uint version)
     {
         (IGCInfo gcInfo, IGCInfoHandle handle, _) = CreateX86GCInfo(

@@ -55,7 +55,7 @@ internal ref struct GCRefMapDecoder
     private int _pendingByte;
     private int _pos;
 
-    // StackWalk version 2 targets require R2R 33 and its new token assignments.
+    // StackWalk version 2 targets require R2R 35 and its new token assignments.
     internal static bool UsesLegacyTokens(Target target) =>
         target.Contracts.TryGetContractVersion<IStackWalk>(out string? version) && version == "c1";
 

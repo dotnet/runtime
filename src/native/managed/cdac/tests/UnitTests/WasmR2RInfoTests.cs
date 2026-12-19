@@ -114,7 +114,8 @@ public class WasmR2RInfoTests
         builder.AddHeapFragment(new MockMemorySpace.HeapFragment
         {
             Address = GCInfoBase + FunctionUnwindData,
-            Data = [16, virtualIPLength],
+            // Frame size 16 (one frame unit), with the virtual IP extent in 2-IP units.
+            Data = [(byte)((virtualIPLength << 4) | 1)],
             Name = "UnwindData",
         });
 
@@ -175,7 +176,7 @@ public class WasmR2RInfoTests
             frameIdentity, out ulong baseVirtualIP, out TargetPointer unwindData));
         Assert.Equal(minVirtualIP + FunctionBeginAddress, baseVirtualIP);
         Assert.Equal(GCInfoBase + FunctionUnwindData, unwindData.Value);
-        Assert.Equal(2, target.Read<byte>(unwindData + 1));
+        Assert.Equal(0x21, target.Read<byte>(unwindData)); // Frame size 16, virtual IP extent 4.
     }
 
     [Fact]
@@ -333,7 +334,7 @@ public class WasmR2RInfoTests
         builder.AddHeapFragment(new MockMemorySpace.HeapFragment
         {
             Address = GCInfoBase,
-            Data = [16, 2],
+            Data = [0x21], // Frame size 16, virtual IP extent 4.
             Name = "SyntheticSingleIPUnwindData",
         });
 

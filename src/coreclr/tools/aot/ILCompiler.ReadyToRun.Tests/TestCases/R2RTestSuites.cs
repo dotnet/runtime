@@ -2055,11 +2055,13 @@ public class R2RTestSuites
             {
                 ILCompiler.Reflection.ReadyToRun.Cdac.CdacGcInfo gcInfo =
                     Assert.IsType<ILCompiler.Reflection.ReadyToRun.Cdac.CdacGcInfo>(method.GcInfo);
+                Assert.Equal(6, gcInfo.Version);
                 Assert.Equal(0u, gcInfo.NumRegisters);
                 ILCompiler.Reflection.ReadyToRun.Cdac.CdacGcSlot slot = Assert.Single(
                     gcInfo.Slots,
                     candidate => candidate.StackSlot?.SpOffset == record.VariableLocation.Data2);
                 Assert.Equal(GcStackSlotBase.GC_FRAMEREG_REL, slot.StackSlot.Base);
+                Assert.Equal(GcSlotFlags.GC_SLOT_PINNED | GcSlotFlags.GC_SLOT_UNTRACKED, slot.Flags);
             }
 
             static void AssertSafepointCovered(ReadyToRunMethod method, RuntimeFunction root, params NativeVarInfo[] records)
