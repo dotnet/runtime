@@ -21,23 +21,18 @@
 
 //;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;; Thunk Pages ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-// Data of a thunk is THUNK_DATASIZE bytes at mapSize bytes past the thunk: the context, passed to the target in
-// r10, and the target.
-.macro THUNK mapSize
-    mov     r10, qword ptr [rip + \mapSize - 7]
-    jmp     qword ptr [rip + \mapSize + POINTER_SIZE - 13]
-    int     3
-    int     3
-    int     3
-.endm
-
-#ifdef TARGET_APPLE
 .macro THUNKS_PAGE_BLOCK
     .rept THUNK_POOL_NUM_THUNKS_PER_PAGE
-    THUNK THUNKS_MAP_SIZE
+
+    .p2align 4
+
+    mov     r10, qword ptr [rip + THUNKS_MAP_SIZE - 7]
+    jmp     qword ptr [rip + THUNKS_MAP_SIZE + POINTER_SIZE - 13]
+
     .endr
 .endm
 
+#ifdef TARGET_APPLE
 // Thunk pool
     .text
     .p2align PAGE_SIZE_LOG2
@@ -49,15 +44,8 @@ C_FUNC(ThunkPool):
     .endr
     .p2align PAGE_SIZE_LOG2
 #else
-// ThunkBlocks_AllocateThunksMapping copies this to every thunk slot of a mapping
-    .text
-    .p2align 4
-    .global C_FUNC(RhpThunkTemplate)
-C_FUNC(RhpThunkTemplate):
-    THUNK THUNKS_MAP_SIZE
+#error Unsupported OS
 #endif
-
-#ifdef TARGET_APPLE
 
 //;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;; General Helpers ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
@@ -125,5 +113,3 @@ LEAF_ENTRY RhpGetThunkStubsBlockAddress
     sub     rax, THUNKS_MAP_SIZE
     ret
 LEAF_END RhpGetThunkStubsBlockAddress
-
-#endif // TARGET_APPLE

@@ -32,34 +32,22 @@
 
 static_assert((THUNK_SIZE % 4) == 0, "Thunk stubs size not aligned correctly. This will cause runtime failures.");
 
-// ARM32 PC-relative literal loads have a 4-KB range.
-#ifdef TARGET_ARM
-#define THUNKS_MAP_SIZE OS_PAGE_SIZE
+// Must match THUNKS_MAP_SIZE in ThunkTemplates
+#if defined(TARGET_ARM)
+// PC-relative literal loads have a 4-KB range
+#define THUNKS_MAP_SIZE 0x1000
+#elif !defined(TARGET_WINDOWS) && (defined(TARGET_ARM64) || defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64))
+// The largest page size of these platforms
+#define THUNKS_MAP_SIZE 0x10000
 #else
-// 32 K or OS page
-#define THUNKS_MAP_SIZE (max((size_t)0x8000, OS_PAGE_SIZE))
+// Code and data fit into one 64-KB allocation granule on Windows
+#define THUNKS_MAP_SIZE 0x8000
 #endif
 
 #ifndef TARGET_X86
 // Thunks address their data at a fixed distance, so every thunk slot gets the same code
 EXTERN_C uint8_t RhpThunkTemplate[];
-#if defined(TARGET_ARM64) || defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
-EXTERN_C uint8_t RhpThunkTemplate64K[];
 #endif
-
-static const uint8_t* GetThunkTemplate()
-{
-#if defined(TARGET_ARM)
-    return (THUNKS_MAP_SIZE == 0x1000) ? RhpThunkTemplate : NULL;
-#elif defined(TARGET_ARM64) || defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
-    if (THUNKS_MAP_SIZE == 0x8000)
-        return RhpThunkTemplate;
-    return (THUNKS_MAP_SIZE == 0x10000) ? RhpThunkTemplate64K : NULL;
-#else
-    return (THUNKS_MAP_SIZE == 0x8000) ? RhpThunkTemplate : NULL;
-#endif
-}
-#endif // !TARGET_X86
 
 FCIMPL0(int, RhpGetNumThunkBlocksPerMapping)
 {
@@ -106,13 +94,10 @@ EXTERN_C HRESULT QCALLTYPE ThunkBlocks_AllocateThunksMapping(void** ppThunksSect
 {
     size_t thunksMapSize = THUNKS_MAP_SIZE;
 
-#ifndef TARGET_X86
-    const uint8_t* pThunkTemplate = GetThunkTemplate();
-    if (pThunkTemplate == NULL)
+    if ((thunksMapSize % OS_PAGE_SIZE) != 0)
     {
         return E_FAIL;
     }
-#endif
 
 #ifdef WIN32
 
@@ -159,6 +144,7 @@ EXTERN_C HRESULT QCALLTYPE ThunkBlocks_AllocateThunksMapping(void** ppThunksSect
 #endif
 #endif
 
+#ifdef TARGET_X86
     int numBlocksPerMap = RhpGetNumThunkBlocksPerMapping();
     int numThunksPerBlock = RhpGetNumThunksPerBlock();
 
@@ -169,7 +155,6 @@ EXTERN_C HRESULT QCALLTYPE ThunkBlocks_AllocateThunksMapping(void** ppThunksSect
         for (int i = 0; i < numThunksPerBlock; i++)
         {
             uint8_t* pCurrentThunkAddress = pThunkBlockAddress + THUNK_SIZE * i;
-#if defined(TARGET_X86)
             uint8_t* pCurrentDataAddress = (uint8_t*)pDataSection + m * OS_PAGE_SIZE + i * POINTER_SIZE * 2;
 
             // mov eax,[<context address>]
@@ -189,11 +174,15 @@ EXTERN_C HRESULT QCALLTYPE ThunkBlocks_AllocateThunksMapping(void** ppThunksSect
 
             // nops for alignment
             *pCurrentThunkAddress++ = 0x90;
-#else
-            memcpy(pCurrentThunkAddress, pThunkTemplate, THUNK_SIZE);
-#endif
         }
     }
+#else
+    static_assert(THUNK_SIZE >= 2 * POINTER_SIZE, "Every thunk slot needs a data slot");
+    for (size_t offset = 0; offset < thunksMapSize; offset += THUNK_SIZE)
+    {
+        memcpy((uint8_t*)pThunksSection + offset, RhpThunkTemplate, THUNK_SIZE);
+    }
+#endif
 
 #if defined(HOST_APPLE) && defined(HOST_ARM64)
 #if defined(HOST_MACCATALYST) || defined(HOST_IOS) || defined(HOST_TVOS)
