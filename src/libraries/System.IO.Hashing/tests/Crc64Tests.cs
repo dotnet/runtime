@@ -192,5 +192,92 @@ namespace System.IO.Hashing.Tests
             AssertExtensions.Throws<ArgumentNullException>("parameterSet", () => Crc64.TryHash((Crc64ParameterSet)null!, array, array, out integer));
             Assert.Equal(823, integer);
         }
+
+        [Fact]
+        public void ForwardCrc64MatchesBitwiseReferenceAcrossFoldingBoundaries()
+        {
+            Crc64ParameterSet[] parameterSets =
+            {
+                Crc64ParameterSet.Crc64,
+                Crc64ParameterSet.Create(
+                    polynomial: 0xAD93D23594C935A9ul,
+                    initialValue: 0x0123456789ABCDEFul,
+                    finalXorValue: 0xFEDCBA9876543210ul,
+                    reflectValues: false),
+            };
+
+            byte[] source = new byte[1087];
+
+            for (int i = 0; i < source.Length; i++)
+            {
+                source[i] = (byte)(i * 37 + (i >> 3) + 0x5B);
+            }
+
+            foreach (Crc64ParameterSet parameterSet in parameterSets)
+            {
+                // Exercise the transition into the Vector512 path and every
+                // possible remainder after processing 64-byte folding blocks.
+                for (int length = 255; length <= 319; length++)
+                {
+                    AssertForwardCrcMatchesBitwiseReference(parameterSet, source, length);
+                }
+
+                // Repeat all remainders after multiple Vector512 folding iterations.
+                for (int tail = 0; tail < 64; tail++)
+                {
+                    AssertForwardCrcMatchesBitwiseReference(parameterSet, source, 1024 + tail);
+                }
+            }
+        }
+
+        private static void AssertForwardCrcMatchesBitwiseReference(
+            Crc64ParameterSet parameterSet,
+            byte[] source,
+            int length)
+        {
+            ReadOnlySpan<byte> data = source.AsSpan(0, length);
+            ulong expected = ComputeForwardCrcReference(parameterSet, data);
+
+            Assert.Equal(expected, Crc64.HashToUInt64(parameterSet, data));
+
+            // A one-byte prefix gives the second append a non-zero CRC state.
+            // At length 257, the second append is exactly the 256-byte wide-path threshold.
+            Crc64 hash = new Crc64(parameterSet);
+            hash.Append(data.Slice(0, 1));
+            hash.Append(data.Slice(1));
+
+            Assert.Equal(expected, hash.GetCurrentHashAsUInt64());
+
+            // Also split after a complete wide-path update. For longer inputs,
+            // the second append re-enters the Vector512 path using the CRC
+            // produced by the first Vector512 update.
+            int split = Math.Min(256, length);
+            Crc64 multiAppendHash = new Crc64(parameterSet);
+            multiAppendHash.Append(data.Slice(0, split));
+            multiAppendHash.Append(data.Slice(split));
+
+            Assert.Equal(expected, multiAppendHash.GetCurrentHashAsUInt64());
+        }
+
+        private static ulong ComputeForwardCrcReference(
+            Crc64ParameterSet parameterSet,
+            ReadOnlySpan<byte> source)
+        {
+            ulong crc = parameterSet.InitialValue;
+
+            for (int i = 0; i < source.Length; i++)
+            {
+                crc ^= (ulong)source[i] << 56;
+
+                for (int bit = 0; bit < 8; bit++)
+                {
+                    crc = (crc & 0x8000000000000000ul) != 0
+                        ? (crc << 1) ^ parameterSet.Polynomial
+                        : crc << 1;
+                }
+            }
+
+            return crc ^ parameterSet.FinalXorValue;
+        }
     }
 }
