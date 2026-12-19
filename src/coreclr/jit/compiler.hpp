@@ -4355,9 +4355,6 @@ GenTree::VisitResult GenTree::VisitOperandUses(TVisitor visitor)
             return VisitResult::Continue;
 #endif
 
-        case GT_PHI:
-            return VisitResult::Continue;
-
         case GT_FIELD_LIST:
             for (GenTreeFieldList::Use& field : AsFieldList()->Uses())
             {
@@ -6068,11 +6065,11 @@ bool Compiler::optLoopComplexityExceeds(FlowGraphNaturalLoop* loop, unsigned lim
 // Initial renaming visits the highest slot first, allocating the entire row.
 // Incremental SSA can then append parameters without renumbering old slots.
 //
-inline void FlowEdge::InitArgument(Compiler* comp, const GenTreePhi* parameter, unsigned ssaNum)
+inline void FlowEdge::InitArgument(Compiler* comp, const BlockParameter* parameter, unsigned ssaNum)
 {
-    assert(parameter->gtBlock == m_destBlock);
+    assert(parameter->Block == m_destBlock);
     assert(ssaNum != SsaConfig::RESERVED_SSA_NUM);
-    const unsigned slot = parameter->gtSlot;
+    const unsigned slot = parameter->Slot;
     if (slot >= ArgumentCount())
     {
         ResizeArguments(comp, slot + 1);
@@ -6086,13 +6083,13 @@ inline void FlowEdge::InitArgument(Compiler* comp, const GenTreePhi* parameter, 
 // ReplaceArgument: Bind an existing slot to an equivalent reaching name.
 // Keep the edge VN, which may deliberately be unknown on a backedge.
 //
-inline void FlowEdge::ReplaceArgument(Compiler* comp, const GenTreePhi* parameter, unsigned ssaNum)
+inline void FlowEdge::ReplaceArgument(Compiler* comp, const BlockParameter* parameter, unsigned ssaNum)
 {
-    assert(parameter->gtBlock == m_destBlock);
+    assert(parameter->Block == m_destBlock);
     assert(ssaNum != SsaConfig::RESERVED_SSA_NUM);
-    assert(parameter->gtSlot < ArgumentCount());
-    m_arguments->values[parameter->gtSlot].ssaNum = ssaNum;
-    comp->lvaGetDesc(parameter->gtLclNum)->GetPerSsaData(ssaNum)->AddPhiUse(m_destBlock);
+    assert(parameter->Slot < ArgumentCount());
+    m_arguments->values[parameter->Slot].ssaNum = ssaNum;
+    comp->lvaGetDesc(parameter->LclNum)->GetPerSsaData(ssaNum)->AddPhiUse(m_destBlock);
 }
 
 //--------------------------------------------------------------------------------
@@ -6119,16 +6116,13 @@ Compiler::AssertVisit Compiler::optVisitReachingAssertions(ValueNum vn, TAssertV
     }
 
     LclSsaVarDsc*        ssaDef = lvaGetDesc(phiDef.LclNum)->GetPerSsaData(phiDef.SsaDef);
-    GenTreeLclVarCommon* node   = ssaDef->GetDefNode();
-    assert(node->IsPhiDefn());
-
-    BasicBlock* const block = ssaDef->GetBlock();
-    GenTreePhi* const phi   = node->Data()->AsPhi();
-    if ((phi->gtBlock != block) || block->HasFlag(BBF_REMOVED))
+    BlockParameter* const phi    = ssaDef->GetParameter();
+    if ((phi == nullptr) || phi->Block->HasFlag(BBF_REMOVED))
     {
         return AssertVisit::Abort;
     }
 
+    BasicBlock* const block   = phi->Block;
     bool visited = false;
     for (FlowEdge* const edge : block->PredEdges())
     {

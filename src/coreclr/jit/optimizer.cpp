@@ -4495,7 +4495,7 @@ void Compiler::optHoistLoopBlocks(FlowGraphNaturalLoop* loop,
             }
             else
             {
-                for (Statement* const stmt : block->NonPhiStatements())
+                for (Statement* const stmt : block->Statements())
                 {
                     const bool canHoistBefore = m_canHoistSideEffects;
                     WalkTree(stmt->GetRootNodePointer(), nullptr);
@@ -5288,7 +5288,7 @@ void Compiler::optComputeLoopSideEffectsOfBlock(BasicBlock* blk, FlowGraphNatura
     MemoryKindSet memoryHavoc = emptyMemoryKindSet;
 
     // Now iterate over the remaining statements, and their trees.
-    for (Statement* const stmt : blk->NonPhiStatements())
+    for (Statement* const stmt : blk->Statements())
     {
         for (GenTree* const tree : stmt->TreeList())
         {
@@ -5802,7 +5802,7 @@ void Compiler::optRemoveRedundantZeroInits()
         bool            removedTrackedDefs = false;
         bool            hasEHSuccs         = block->HasPotentialEHSuccs(this);
 
-        for (Statement* stmt = block->FirstNonPhiDef(); stmt != nullptr;)
+        for (Statement* stmt = block->firstStmt(); stmt != nullptr;)
         {
             Statement* next = stmt->GetNextStmt();
             for (GenTree* const tree : stmt->TreeList())

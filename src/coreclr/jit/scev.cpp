@@ -548,6 +548,11 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
                 return NewLocal(tree->AsLclVarCommon()->GetLclNum(), tree->AsLclVarCommon()->GetSsaNum());
             }
 
+            if (ssaDsc->GetParameter() != nullptr)
+            {
+                return Analyze(ssaDsc->GetBlock(), ssaDsc->GetParameter(), depth + 1);
+            }
+
             if (ssaDsc->GetDefNode() == nullptr)
             {
                 // GT_CALL retbuf def?
@@ -562,126 +567,6 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
             }
 
             return Analyze(ssaDsc->GetBlock(), ssaDsc->GetDefNode()->Data(), depth + 1);
-        }
-        case GT_PHI:
-        {
-            if (block != m_loop->GetHeader())
-            {
-                return nullptr;
-            }
-
-            // We have a phi def for the current loop. Look for a primary
-            // induction variable.
-            GenTreePhi* const phi = tree->AsPhi();
-            if (block != phi->gtBlock)
-            {
-                return nullptr;
-            }
-            unsigned enterSsa    = SsaConfig::RESERVED_SSA_NUM;
-            unsigned backedgeSsa = SsaConfig::RESERVED_SSA_NUM;
-            for (FlowEdge* const edge : block->PredEdges())
-            {
-                const SsaArgument* const arg = edge->Argument(phi);
-                unsigned&                ssa = m_loop->ContainsBlock(edge->getSourceBlock()) ? backedgeSsa : enterSsa;
-                if ((arg == nullptr) || ((ssa != SsaConfig::RESERVED_SSA_NUM) && (ssa != arg->ssaNum)))
-                {
-                    return nullptr;
-                }
-                ssa = arg->ssaNum;
-            }
-
-            if ((enterSsa == SsaConfig::RESERVED_SSA_NUM) || (backedgeSsa == SsaConfig::RESERVED_SSA_NUM))
-            {
-                return nullptr;
-            }
-
-            ScevLocal*    enterScev = NewLocal(phi->gtLclNum, enterSsa);
-            LclVarDsc*    dsc       = m_compiler->lvaGetDesc(phi->gtLclNum);
-            LclSsaVarDsc* ssaDsc    = dsc->GetPerSsaData(backedgeSsa);
-
-            if (ssaDsc->GetDefNode() == nullptr)
-            {
-                // GT_CALL retbuf def
-                return nullptr;
-            }
-
-            if (ssaDsc->GetDefNode()->GetLclNum() != phi->gtLclNum)
-            {
-                assert(dsc->lvIsStructField && ssaDsc->GetDefNode()->GetLclNum() == dsc->lvParentLcl);
-                return nullptr;
-            }
-
-            assert(ssaDsc->GetBlock() != nullptr);
-
-            // Try simple but most common case first, where we have a direct
-            // add recurrence like i = i + 1.
-            Scev* simpleAddRec = CreateSimpleAddRec(phi, enterScev, ssaDsc->GetBlock(), ssaDsc->GetDefNode()->Data());
-            if (simpleAddRec != nullptr)
-            {
-                return simpleAddRec;
-            }
-
-            // Otherwise try a more powerful approach; we create a symbolic
-            // node representing the recurrence and then invoke the analysis
-            // recursively. This handles for example cases like
-            //
-            //   int i = start;
-            //   while (i < n)
-            //   {
-            //     int j = i + 1;
-            //     ...
-            //     i = j;
-            //   }
-            // => <L, start, 1>
-            //
-            // where we need to follow SSA defs. In this case the analysis will result in
-            // <symbolic node> + 1. The symbolic node represents a recurrence,
-            // so this corresponds to the infinite sequence [start, start + 1,
-            // start + 1 + 1, ...] which can be represented by <L, start, 1>.
-            //
-            // This approach also generalizes to handle chains of recurrences.
-            // For example:
-            //
-            //   int i = 0;
-            //   int j = 0;
-            //   while (i < n)
-            //   {
-            //     j++;
-            //     i += j;
-            //   }
-            // => <L, 0, <L, 1, 1>>
-            //
-            // Here `i` will analyze to <symbolic node> + <L, [initial value of j], 1>.
-            // Like before this corresponds to an infinite sequence
-            // [start, start + <L, [initial value of j], 1>, start + 2 * <L, [initial value of j], 1>, ...]
-            // which again can be represented as <L, start, <L, [initial value of j], 1>>.
-            //
-            // More generally, as long as we have only additions and only a
-            // single operand is the recurrence, we can represent it as an add
-            // recurrence. See MakeAddRecFromRecursiveScev for the details.
-            //
-            ScevConstant* symbolicAddRec = NewConstant(phi->TypeGet(), 0xdeadbeef);
-            m_ephemeralCache.Emplace(phi, symbolicAddRec);
-
-            Scev* result;
-            if (m_usingEphemeralCache)
-            {
-                result = Analyze(ssaDsc->GetBlock(), ssaDsc->GetDefNode()->Data(), depth + 1);
-            }
-            else
-            {
-                m_usingEphemeralCache = true;
-                result                = Analyze(ssaDsc->GetBlock(), ssaDsc->GetDefNode()->Data(), depth + 1);
-                m_usingEphemeralCache = false;
-                m_ephemeralCache.RemoveAll();
-            }
-
-            if (result == nullptr)
-            {
-                return nullptr;
-            }
-
-            return MakeAddRecFromRecursiveScev(enterScev, result, symbolicAddRec);
         }
         case GT_CAST:
         {
@@ -756,6 +641,131 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
     }
 }
 
+// A block parameter may describe a primary induction variable.
+Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, BlockParameter* phi, int depth)
+{
+    if (!varTypeIsIntegralOrI(m_compiler->lvaGetDesc(phi->LclNum)->TypeGet()))
+    {
+        return nullptr;
+    }
+    if (block != m_loop->GetHeader())
+    {
+        return nullptr;
+    }
+
+    // We have a phi def for the current loop. Look for a primary
+    // induction variable.
+    if (block != phi->Block)
+    {
+        return nullptr;
+    }
+    unsigned enterSsa    = SsaConfig::RESERVED_SSA_NUM;
+    unsigned backedgeSsa = SsaConfig::RESERVED_SSA_NUM;
+    for (FlowEdge* const edge : block->PredEdges())
+    {
+        const SsaArgument* const arg = edge->Argument(phi);
+        unsigned&                ssa = m_loop->ContainsBlock(edge->getSourceBlock()) ? backedgeSsa : enterSsa;
+        if ((arg == nullptr) || ((ssa != SsaConfig::RESERVED_SSA_NUM) && (ssa != arg->ssaNum)))
+        {
+            return nullptr;
+        }
+        ssa = arg->ssaNum;
+    }
+
+    if ((enterSsa == SsaConfig::RESERVED_SSA_NUM) || (backedgeSsa == SsaConfig::RESERVED_SSA_NUM))
+    {
+        return nullptr;
+    }
+
+    ScevLocal*    enterScev = NewLocal(phi->LclNum, enterSsa);
+    LclVarDsc*    dsc       = m_compiler->lvaGetDesc(phi->LclNum);
+    LclSsaVarDsc* ssaDsc    = dsc->GetPerSsaData(backedgeSsa);
+
+    if (ssaDsc->GetDefNode() == nullptr)
+    {
+        // GT_CALL retbuf def
+        return nullptr;
+    }
+
+    if (ssaDsc->GetDefNode()->GetLclNum() != phi->LclNum)
+    {
+        assert(dsc->lvIsStructField && ssaDsc->GetDefNode()->GetLclNum() == dsc->lvParentLcl);
+        return nullptr;
+    }
+
+    assert(ssaDsc->GetBlock() != nullptr);
+
+    // Try simple but most common case first, where we have a direct
+    // add recurrence like i = i + 1.
+    Scev* simpleAddRec = CreateSimpleAddRec(phi, enterScev, ssaDsc->GetBlock(), ssaDsc->GetDefNode()->Data());
+    if (simpleAddRec != nullptr)
+    {
+        return simpleAddRec;
+    }
+
+    // Otherwise try a more powerful approach; we create a symbolic
+    // node representing the recurrence and then invoke the analysis
+    // recursively. This handles for example cases like
+    //
+    //   int i = start;
+    //   while (i < n)
+    //   {
+    //     int j = i + 1;
+    //     ...
+    //     i = j;
+    //   }
+    // => <L, start, 1>
+    //
+    // where we need to follow SSA defs. In this case the analysis will result in
+    // <symbolic node> + 1. The symbolic node represents a recurrence,
+    // so this corresponds to the infinite sequence [start, start + 1,
+    // start + 1 + 1, ...] which can be represented by <L, start, 1>.
+    //
+    // This approach also generalizes to handle chains of recurrences.
+    // For example:
+    //
+    //   int i = 0;
+    //   int j = 0;
+    //   while (i < n)
+    //   {
+    //     j++;
+    //     i += j;
+    //   }
+    // => <L, 0, <L, 1, 1>>
+    //
+    // Here `i` will analyze to <symbolic node> + <L, [initial value of j], 1>.
+    // Like before this corresponds to an infinite sequence
+    // [start, start + <L, [initial value of j], 1>, start + 2 * <L, [initial value of j], 1>, ...]
+    // which again can be represented as <L, start, <L, [initial value of j], 1>>.
+    //
+    // More generally, as long as we have only additions and only a
+    // single operand is the recurrence, we can represent it as an add
+    // recurrence. See MakeAddRecFromRecursiveScev for the details.
+    //
+    ScevConstant* symbolicAddRec = NewConstant(dsc->TypeGet(), 0xdeadbeef);
+    m_ephemeralCache.Emplace(phi, symbolicAddRec);
+
+    Scev* result;
+    if (m_usingEphemeralCache)
+    {
+        result = Analyze(ssaDsc->GetBlock(), ssaDsc->GetDefNode()->Data(), depth + 1);
+    }
+    else
+    {
+        m_usingEphemeralCache = true;
+        result                = Analyze(ssaDsc->GetBlock(), ssaDsc->GetDefNode()->Data(), depth + 1);
+        m_usingEphemeralCache = false;
+        m_ephemeralCache.RemoveAll();
+    }
+
+    if (result == nullptr)
+    {
+        return nullptr;
+    }
+
+    return MakeAddRecFromRecursiveScev(enterScev, result, symbolicAddRec);
+}
+
 //------------------------------------------------------------------------
 // CreateSimpleAddRec: Create a "simple" add-recurrence. This handles the most
 // common patterns for primary induction variables where we see a store like
@@ -770,10 +780,10 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
 // Returns:
 //   SCEV node if this is a simple addrec shape. Otherwise nullptr.
 //
-Scev* ScalarEvolutionContext::CreateSimpleAddRec(GenTreePhi* headerPhi,
-                                                 ScevLocal*  enterScev,
-                                                 BasicBlock* stepDefBlock,
-                                                 GenTree*    stepDefData)
+Scev* ScalarEvolutionContext::CreateSimpleAddRec(BlockParameter* headerPhi,
+                                                 ScevLocal*      enterScev,
+                                                 BasicBlock*     stepDefBlock,
+                                                 GenTree*        stepDefData)
 {
     if (!stepDefData->OperIs(GT_ADD))
     {
@@ -784,7 +794,7 @@ Scev* ScalarEvolutionContext::CreateSimpleAddRec(GenTreePhi* headerPhi,
     GenTree* op1 = stepDefData->gtGetOp1();
     GenTree* op2 = stepDefData->gtGetOp2();
 
-    auto getUseValue = [this](GenTree* value) -> GenTree* {
+    auto getUseValue = [this](GenTree* value) -> BlockParameter* {
         if (!value->OperIs(GT_LCL_VAR))
         {
             return nullptr;
@@ -798,12 +808,7 @@ Scev* ScalarEvolutionContext::CreateSimpleAddRec(GenTreePhi* headerPhi,
 
         LclVarDsc*    lclDsc = m_compiler->lvaGetDesc(lcl);
         LclSsaVarDsc* ssaDsc = lclDsc->GetPerSsaData(lcl->GetSsaNum());
-        if (ssaDsc->GetDefNode() == nullptr)
-        {
-            return nullptr;
-        }
-
-        return ssaDsc->GetDefNode()->Data();
+        return ssaDsc->GetParameter();
     };
 
     if (getUseValue(op1) == headerPhi)
@@ -976,6 +981,11 @@ Scev* ScalarEvolutionContext::Analyze(BasicBlock* block, GenTree* tree)
     return Analyze(block, tree, 0);
 }
 
+Scev* ScalarEvolutionContext::Analyze(BlockParameter* parameter)
+{
+    return Analyze(parameter->Block, parameter, 0);
+}
+
 // Since the analysis follows SSA defs we have no upper bound on the potential
 // depth of the analysis performed. We put an artificial limit on this for two
 // reasons:
@@ -999,7 +1009,8 @@ const int SCALAR_EVOLUTION_ANALYSIS_MAX_DEPTH = 64;
 //   SCEV node if the tree was analyzable; otherwise nullptr if the value is
 //   cannot be described.
 //
-Scev* ScalarEvolutionContext::Analyze(BasicBlock* block, GenTree* tree, int depth)
+template <typename T>
+Scev* ScalarEvolutionContext::Analyze(BasicBlock* block, T* tree, int depth)
 {
     Scev* result;
     if (!m_cache.Lookup(tree, &result) && (!m_usingEphemeralCache || !m_ephemeralCache.Lookup(tree, &result)))

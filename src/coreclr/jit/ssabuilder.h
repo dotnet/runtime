@@ -64,12 +64,8 @@ public:
     // Constructor
     SsaBuilder(Compiler* pCompiler);
 
-    // Requires stmt nodes to be already sequenced in evaluation order. Analyzes the graph
-    // for introduction of phi-nodes as GT_PHI tree nodes at the beginning of each block.
-    // Each GT_LCL_VAR is given its ssa number through its GetSsaNum() field in the node.
-    // Each GT_PHI node will be under a STORE_LCL_VAR node as the store's value operand.
-    // Each regular incoming edge supplies an SSA name for each parameter.
-    // The local descriptor records the definitions of each SSA variable.
+    // Declare block parameters, rename local definitions and uses, and
+    // bind the incoming edge arguments during the dominator walk.
     void Build();
 
     static bool RepairClonedBlock(
@@ -82,19 +78,14 @@ public:
                                         const UseDefLocation& result);
 
 private:
-    // Insert a new GT_PHI statement.
-    static Statement* InsertPhi(Compiler* comp, BasicBlock* block, unsigned lclNum);
-
     void AddBlockArguments(FlowEdge* edge);
 
 #ifdef DEBUG
     void CheckBlockArguments();
 #endif
 
-    // Requires "postOrder" to hold the blocks of the flowgraph in topologically sorted order. Requires
-    // count to be the valid entries in the "postOrder" array. Inserts GT_PHI nodes at the beginning
-    // of basic blocks that require them.
-    void InsertPhiFunctions();
+    // Declare the parameters required at each block entry.
+    void InsertBlockParameters();
 
     // Rename all definitions and uses within the compiled method.
     void RenameVariables();
@@ -107,7 +98,7 @@ private:
     void RenameLclUse(GenTreeLclVarCommon* lclNode, BasicBlock* block);
 
     // Supply local SSA arguments to successors.
-    void AddPhiArgsToSuccessors(BasicBlock* block);
+    void AddArgumentsToSuccessors(BasicBlock* block);
 
     Compiler*      m_compiler;
     CompAllocator  m_allocator;
@@ -126,7 +117,7 @@ public:
     {
     }
 
-    void MarkLiveInBackwards(unsigned lclNum, const UseDefLocation& use, const UseDefLocation& reachingDef);
+    void MarkLiveInBackwards(unsigned lclNum, BasicBlock* useBlock, unsigned ssaNum);
 };
 
 class IncrementalSsaBuilder
@@ -143,7 +134,7 @@ class IncrementalSsaBuilder
     bool m_finalizedDefs = false;
 #endif
 
-    UseDefLocation FindOrCreateReachingDef(const UseDefLocation& use);
+    unsigned       FindOrCreateReachingDef(const UseDefLocation& use);
     bool           FindReachingDefInBlock(const UseDefLocation& use, BasicBlock* block, UseDefLocation* def);
     bool           FindReachingDefInSameStatement(const UseDefLocation& use, UseDefLocation* def);
 public:

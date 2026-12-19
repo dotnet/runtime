@@ -2449,6 +2449,24 @@ void Compiler::fgDumpBlock(BasicBlock* block)
 
     if (!block->IsLIR())
     {
+        for (BlockParameter* param : block->bbParams)
+        {
+            printf("PARAM V%02u.%u slot %u", param->LclNum, param->SsaNum, param->Slot);
+            for (FlowEdge* edge : block->PredEdges())
+            {
+                const SsaArgument* const arg = edge->Argument(param);
+                if (arg != nullptr)
+                {
+                    printf(" " FMT_BB ":V%02u.%u", edge->getSourceBlock()->bbNum, param->LclNum, arg->ssaNum);
+                }
+            }
+            if ((vnStore != nullptr) && (param->SsaNum != SsaConfig::RESERVED_SSA_NUM))
+            {
+                printf(" ");
+                vnpPrint(lvaGetDesc(param->LclNum)->GetPerSsaData(param->SsaNum)->m_vnPair, 0);
+            }
+            printf("\n");
+        }
         for (Statement* const stmt : block->Statements())
         {
             fgDumpStmtTree(block, stmt);
@@ -3622,7 +3640,7 @@ void Compiler::fgDebugCheckType(GenTree* node)
             return;
         }
 
-        if (node->OperIsIndir() || node->OperIs(GT_NULLCHECK) || node->IsPhiNode() || node->IsAnyLocal())
+        if (node->OperIsIndir() || node->OperIs(GT_NULLCHECK) || node->IsAnyLocal())
         {
             return;
         }
@@ -3782,7 +3800,7 @@ void Compiler::fgDebugCheckNodeLinks(BasicBlock* block, Statement* stmt)
                 // The GT_CATCH_ARG should always have GTF_ORDER_SIDEEFF set
                 noway_assert(tree->gtFlags & GTF_ORDER_SIDEEFF);
                 // The GT_CATCH_ARG has to be the first thing evaluated
-                noway_assert(stmt == block->FirstNonPhiDef());
+                noway_assert(stmt == block->firstStmt());
                 noway_assert(stmt->GetTreeList()->OperIs(GT_CATCH_ARG));
                 // The root of the tree should have GTF_ORDER_SIDEEFF set
                 noway_assert(stmt->GetRootNode()->gtFlags & GTF_ORDER_SIDEEFF);
@@ -4474,7 +4492,8 @@ public:
             if (ssaNum != SsaConfig::RESERVED_SSA_NUM)
             {
                 SetHasErrors();
-                JITDUMP("[error] Unexpected SSA number on def [%06u] (V%02u)\n", m_compiler->dspTreeID(tree), lclNum);
+                JITDUMP("[error] Unexpected SSA number on def [%06u] (V%02u)\n",
+                        tree == nullptr ? 0 : m_compiler->dspTreeID(tree), lclNum);
             }
             return;
         }
@@ -4484,7 +4503,8 @@ public:
         if (ssaNum == SsaConfig::RESERVED_SSA_NUM)
         {
             SetHasErrors();
-            JITDUMP("[error] Missing SSA number on def [%06u] (V%02u)\n", m_compiler->dspTreeID(tree), lclNum);
+            JITDUMP("[error] Missing SSA number on def [%06u] (V%02u)\n",
+                    tree == nullptr ? 0 : m_compiler->dspTreeID(tree), lclNum);
             return;
         }
 
@@ -4538,7 +4558,8 @@ public:
             if (ssaNum != SsaConfig::RESERVED_SSA_NUM)
             {
                 SetHasErrors();
-                JITDUMP("[error] Unexpected SSA number on [%06u] (V%02u)\n", m_compiler->dspTreeID(tree), lclNum);
+                JITDUMP("[error] Unexpected SSA number on [%06u] (V%02u)\n",
+                        tree == nullptr ? 0 : m_compiler->dspTreeID(tree), lclNum);
             }
             return;
         }
@@ -4552,7 +4573,8 @@ public:
             if (varDsc->lvPerSsaData.GetCount() > 0)
             {
                 SetHasErrors();
-                JITDUMP("[error] Missing SSA number on use [%06u] (V%02u)\n", m_compiler->dspTreeID(tree), lclNum);
+                JITDUMP("[error] Missing SSA number on use [%06u] (V%02u)\n",
+                        tree == nullptr ? 0 : m_compiler->dspTreeID(tree), lclNum);
             }
             return;
         }
@@ -4648,37 +4670,17 @@ public:
             }
         }
 
-        CheckPhis(block);
+        CheckBlockParameters(block);
     }
 
-    void CheckPhis(BasicBlock* block)
+    void CheckBlockParameters(BasicBlock* block)
     {
-        Statement* nonPhiStmt = nullptr;
-        for (Statement* const stmt : block->Statements())
+        for (BlockParameter* phi : block->bbParams)
         {
-            // All PhiDefs should appear before any other statements
-            //
-            if (!stmt->IsPhiDefnStmt())
-            {
-                if (nonPhiStmt == nullptr)
-                {
-                    nonPhiStmt = stmt;
-                }
-                continue;
-            }
-
-            if (nonPhiStmt != nullptr)
-            {
-                SetHasErrors();
-                JITDUMP("[error] " FMT_BB " PhiDef " FMT_STMT " appears after non-PhiDef " FMT_STMT "\n", block->bbNum,
-                        stmt->GetID(), nonPhiStmt->GetID());
-            }
-
-            GenTreeLclVar* const phiDefNode = stmt->GetRootNode()->AsLclVar();
-            GenTreePhi* const    phi        = phiDefNode->Data()->AsPhi();
-            assert(phiDefNode->IsPhiDefn());
-
-            assert((phi->gtBlock == block) && (phi->gtLclNum == phiDefNode->GetLclNum()));
+            assert(phi->Block == block);
+            assert(phi->SsaNum != SsaConfig::RESERVED_SSA_NUM);
+            assert(m_compiler->lvaGetDesc(phi->LclNum)->GetPerSsaData(phi->SsaNum)->GetParameter() == phi);
+            ProcessDef(nullptr, phi->LclNum, phi->SsaNum);
             for (FlowEdge* const edge : block->PredEdges())
             {
                 BasicBlock* const pred = edge->getSourceBlock();
@@ -4691,11 +4693,11 @@ public:
                 if (arg == nullptr)
                 {
                     SetHasErrors();
-                    JITDUMP("[error] Missing argument for slot %u on " FMT_BB " -> " FMT_BB "\n", phi->gtSlot,
+                    JITDUMP("[error] Missing argument for slot %u on " FMT_BB " -> " FMT_BB "\n", phi->Slot,
                             pred->bbNum, block->bbNum);
                     continue;
                 }
-                ProcessUse(phi, phi->gtLclNum, arg->ssaNum, pred);
+                ProcessUse(nullptr, phi->LclNum, arg->ssaNum, pred);
             }
         }
     }

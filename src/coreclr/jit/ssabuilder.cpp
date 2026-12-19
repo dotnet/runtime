@@ -35,14 +35,14 @@ PhaseStatus Compiler::fgSsaBuild()
 // Arguments:
 //   deepClean - if true, remove all SSA artifacts, along with value numbers
 //               (which are derived from SSA)
-//               if false, just remove PHIs
+//               if false, just remove parameters and arguments
 //
 // Notes:
 //   deepCleaning is needed in order to rebuild SSA.
 //
 void Compiler::fgResetForSsa(bool deepClean)
 {
-    JITDUMP("Removing %s\n", deepClean ? "all SSA artifacts" : "PHI functions");
+    JITDUMP("Removing %s\n", deepClean ? "all SSA artifacts" : "block parameters");
 
     if (deepClean)
     {
@@ -72,37 +72,35 @@ void Compiler::fgResetForSsa(bool deepClean)
         }
 
         blk->bbMemoryEntryDef = emptyMemoryKindSet;
-        if (blk->firstStmt() != nullptr)
+        if (!deepClean)
         {
-            Statement* last = blk->lastStmt();
-            blk->SetFirstStmt(blk->FirstNonPhiDef());
-            if (blk->firstStmt() != nullptr)
+            if (blk->bbParams.Head != nullptr)
             {
-                blk->firstStmt()->SetPrevStmt(last);
+                fgClearBlockParameters(blk);
             }
+            continue;
         }
 
-        if (deepClean)
+        // The per-local SSA arrays were reset above.
+        blk->bbParams.Head = nullptr;
+        for (Statement* const stmt : blk->Statements())
         {
-            for (Statement* const stmt : blk->Statements())
+            for (GenTree* const tree : stmt->TreeList())
             {
-                for (GenTree* const tree : stmt->TreeList())
+                if (tree->IsAnyLocal())
                 {
-                    if (tree->IsAnyLocal())
-                    {
-                        tree->AsLclVarCommon()->SetSsaNum(SsaConfig::RESERVED_SSA_NUM);
-                    }
-                    else if (tree->OperIs(GT_STORE_LCL_VARS))
-                    {
-                        GenTreeStoreLclVars* store = tree->AsStoreLclVars();
-                        for (unsigned i = 0; i < store->gtCount; i++)
-                        {
-                            store->GetDestination(i).SsaNum = SsaConfig::RESERVED_SSA_NUM;
-                        }
-                    }
-
-                    tree->ClearVN();
+                    tree->AsLclVarCommon()->SetSsaNum(SsaConfig::RESERVED_SSA_NUM);
                 }
+                else if (tree->OperIs(GT_STORE_LCL_VARS))
+                {
+                    GenTreeStoreLclVars* store = tree->AsStoreLclVars();
+                    for (unsigned i = 0; i < store->gtCount; i++)
+                    {
+                        store->GetDestination(i).SsaNum = SsaConfig::RESERVED_SSA_NUM;
+                    }
+                }
+
+                tree->ClearVN();
             }
         }
     }
@@ -122,34 +120,19 @@ SsaBuilder::SsaBuilder(Compiler* pCompiler)
 {
 }
 
-/**
- * Returns the phi GT_PHI node if the variable already has a phi node.
- *
- * @param block The block for which the existence of a phi node needs to be checked.
- * @param lclNum The lclNum for which the occurrence of a phi node needs to be checked.
- *
- * @return If there is a phi node for the lclNum, returns the GT_PHI tree, else NULL.
- */
-static Statement* GetPhiNode(BasicBlock* block, unsigned lclNum)
+//------------------------------------------------------------------------
+// fgClearBlockParameters: Detach a block's parameter definitions. The
+// caller removes the edges or clears their arguments separately.
+//
+void Compiler::fgClearBlockParameters(BasicBlock* block)
 {
-    // Walk the statements for phi nodes.
-    for (Statement* const stmt : block->Statements())
+    for (BlockParameter* param : block->bbParams)
     {
-        // A prefix of the statements of the block are phi definition nodes. If we complete processing
-        // that prefix, exit.
-        if (!stmt->IsPhiDefnStmt())
-        {
-            break;
-        }
-
-        GenTree* tree = stmt->GetRootNode();
-        if (tree->AsLclVar()->GetLclNum() == lclNum)
-        {
-            return stmt;
-        }
+        LclSsaVarDsc* const def = lvaGetDesc(param->LclNum)->GetPerSsaData(param->SsaNum);
+        assert(def->GetParameter() == param);
+        def->SetDefNode(nullptr);
     }
-
-    return nullptr;
+    block->bbParams.Head = nullptr;
 }
 
 //------------------------------------------------------------------------
@@ -180,16 +163,19 @@ void Compiler::fgRetireSsaDef(GenTreeLclVarCommon* store)
 void Compiler::fgRemoveBlockParameter(BasicBlock* block, unsigned lclNum)
 {
     assert(fgSsaValid);
-    Statement* const stmt = GetPhiNode(block, lclNum);
-    if (stmt != nullptr)
+    for (BlockParameter** link = &block->bbParams.Head; *link != nullptr; link = &(*link)->Next)
     {
-        GenTreePhi* const phi = stmt->GetRootNode()->AsLclVar()->Data()->AsPhi();
-        for (FlowEdge* const edge : block->PredEdges())
+        BlockParameter* const param = *link;
+        if (param->LclNum == lclNum)
         {
-            edge->RemoveArgument(phi);
+            for (FlowEdge* const edge : block->PredEdges())
+            {
+                edge->RemoveArgument(param);
+            }
+            lvaGetDesc(lclNum)->GetPerSsaData(param->SsaNum)->SetDefNode(nullptr);
+            *link = param->Next;
+            break;
         }
-        fgRetireSsaDef(stmt->GetRootNode()->AsLclVar());
-        fgRemoveStmt(block, stmt);
     }
 }
 
@@ -234,27 +220,25 @@ void SsaDefReplacements::Apply()
     assert(m_compiler->fgSsaValid);
     for (BasicBlock* const block : m_compiler->Blocks())
     {
+        for (BlockParameter* phi : block->bbParams)
+        {
+            for (FlowEdge* const edge : block->PredEdges())
+            {
+                const SsaArgument* const arg = edge->Argument(phi);
+                if (arg == nullptr)
+                {
+                    continue;
+                }
+                unsigned const num = Lookup(phi->LclNum, arg->ssaNum);
+                if (num != SsaConfig::RESERVED_SSA_NUM)
+                {
+                    edge->ReplaceArgument(m_compiler, phi, num);
+                }
+            }
+        }
+
         for (Statement* const stmt : block->Statements())
         {
-            if (stmt->IsPhiDefnStmt())
-            {
-                GenTreePhi* const phi = stmt->GetRootNode()->AsLclVar()->Data()->AsPhi();
-                for (FlowEdge* const edge : block->PredEdges())
-                {
-                    const SsaArgument* const arg = edge->Argument(phi);
-                    if (arg == nullptr)
-                    {
-                        continue;
-                    }
-                    unsigned const num = Lookup(phi->gtLclNum, arg->ssaNum);
-                    if (num != SsaConfig::RESERVED_SSA_NUM)
-                    {
-                        edge->ReplaceArgument(m_compiler, phi, num);
-                    }
-                }
-                continue;
-            }
-
             for (GenTree* const tree : stmt->TreeList())
             {
                 if (tree->OperIs(GT_LCL_VAR, GT_LCL_FLD) && tree->AsLclVarCommon()->HasSsaName())
@@ -432,52 +416,27 @@ bool Compiler::ehBlockInNest(BasicBlock* block, unsigned rootIndex)
 }
 
 //------------------------------------------------------------------------
-// InsertPhi: Insert a new GT_PHI statement.
+// InsertParameter: Prepend a declaration without moving existing slots.
+// Assigning the name is separate because a predecessor can supply its
+// arguments before we reach this block in the dominator walk.
 //
-// Arguments:
-//    block  - The block where to insert the statement
-//    lclNum - The variable number
-//
-// Returns:
-//   Inserted phi definition.
-//
-Statement* SsaBuilder::InsertPhi(Compiler* comp, BasicBlock* block, unsigned lclNum)
+static BlockParameter* InsertParameter(Compiler* comp, BasicBlock* block, unsigned lclNum)
 {
-    // Handler inputs include state from inside predecessor blocks, so they
-    // require entry definitions instead of ordinary edge phis.
     assert(!comp->bbIsHandlerBeg(block));
+    BlockParameter* const first = block->bbParams.Head;
+    unsigned const        slot  = first == nullptr ? 0 : first->Slot + 1;
+    BlockParameter* const param =
+        new (comp, CMK_SSA) BlockParameter{block, first, lclNum, SsaConfig::RESERVED_SSA_NUM, slot};
+    block->bbParams.Head = param;
+    JITDUMP("Added parameter V%02u at " FMT_BB " slot %u\n", lclNum, block->bbNum, slot);
+    return param;
+}
 
-    var_types type = comp->lvaGetDesc(lclNum)->TypeGet();
-
-    // PHIs and all the associated nodes do not generate any code so the costs are always 0
-    Statement* const first = block->firstStmt();
-    const unsigned    slot  = ((first != nullptr) && first->IsPhiDefnStmt())
-                                  ? first->GetRootNode()->AsLclVar()->Data()->AsPhi()->gtSlot + 1
-                                  : 0;
-    GenTreePhi* const phi   = new (comp, GT_PHI) GenTreePhi(type, block, lclNum, slot);
-    phi->SetCosts(0, 0);
-    GenTreeLclVar* store = comp->gtNewStoreLclVarNode(lclNum, phi);
-    store->SetCosts(0, 0);
-    store->gtType = type; // TODO-ASG-Cleanup: delete. This quirk avoided diffs from costing-induced tail dup.
-
-    // Create the statement and chain everything in linear order - PHI, STORE_LCL_VAR.
-    Statement* stmt = comp->gtNewStmt(store);
-    stmt->SetTreeList(phi);
-    phi->gtNext   = store;
-    store->gtPrev = phi;
-
-#ifdef DEBUG
-    unsigned seqNum = 1;
-    for (GenTree* const node : stmt->TreeList())
-    {
-        node->gtSeqNum = seqNum++;
-    }
-#endif // DEBUG
-
-    comp->fgInsertStmtAtBeg(block, stmt);
-
-    JITDUMP("Added PHI definition for V%02u at start of " FMT_BB ".\n", lclNum, block->bbNum);
-    return stmt;
+static void NameParameter(Compiler* comp, BlockParameter* param)
+{
+    LclVarDsc* const var = comp->lvaGetDesc(param->LclNum);
+    param->SsaNum        = var->lvPerSsaData.AllocSsaNum(comp->getAllocator(CMK_SSA), param->Block);
+    var->GetPerSsaData(param->SsaNum)->SetParameter(param);
 }
 
 //------------------------------------------------------------------------
@@ -603,16 +562,8 @@ BitVec UpdateSplitBlock(
             LclVarDsc* const           var    = comp->lvaGetDesc(lclNum);
             if (node->OperIs(GT_STORE_LCL_VAR))
             {
-                // In local liveness a phi is live at the block entry.
-                if (node->IsPhiDefn())
-                {
-                    BitVecOps::AddElemD(traits, liveIn, lclNum);
-                }
-                else
-                {
-                    var->GetPerSsaData(lcl->GetSsaNum())->SetBlock(block);
-                    BitVecOps::RemoveElemD(traits, liveIn, lclNum);
-                }
+                var->GetPerSsaData(lcl->GetSsaNum())->SetBlock(block);
+                BitVecOps::RemoveElemD(traits, liveIn, lclNum);
                 continue;
             }
 
@@ -631,6 +582,11 @@ BitVec UpdateSplitBlock(
         {
             break;
         }
+    }
+
+    for (BlockParameter* param : block->bbParams)
+    {
+        BitVecOps::AddElemD(traits, liveIn, param->LclNum);
     }
 
     BitVecOps::Iter iter(traits, liveIn);
@@ -746,14 +702,11 @@ bool SsaBuilder::RepairClonedBlock(
         if ((join != nullptr) && copies.merge)
         {
             NameSplitDef(comp, fast, copies.original, vn);
-            GenTreeLclVar* store = InsertPhi(comp, join, lclNum)->GetRootNode()->AsLclVar();
-            store->SetSsaNum(copies.oldNum);
-            store->gtVNPair      = comp->vnStore->VNPForVoid();
-            GenTreePhi* phi      = store->Data()->AsPhi();
-            phi->gtVNPair        = vn;
-            LclSsaVarDsc* result = var->GetPerSsaData(copies.oldNum);
+            BlockParameter* const phi  = InsertParameter(comp, join, lclNum);
+            phi->SsaNum                = copies.oldNum;
+            LclSsaVarDsc* const result = var->GetPerSsaData(copies.oldNum);
             result->SetBlock(join);
-            result->SetDefNode(store);
+            result->SetParameter(phi);
             for (BasicBlock* arm : {fast, slow})
             {
                 FlowEdge* edge = arm->GetTargetEdge();
@@ -814,8 +767,7 @@ bool SsaBuilder::RepairConditionalResult(Compiler*             comp,
     assert(!var->lvInSsa && !var->lvTracked);
     var->lvInSsa = true;
 
-    GenTreeLclVar* const  merge = InsertPhi(comp, join, lclNum)->GetRootNode()->AsLclVar();
-    GenTreePhi* const     phi   = merge->Data()->AsPhi();
+    BlockParameter* const phi = InsertParameter(comp, join, lclNum);
     ArrayStack<FlowEdge*> inputs(comp->getAllocator(CMK_ValueNumber));
     for (FlowEdge* const edge : join->PredEdges())
     {
@@ -831,10 +783,10 @@ bool SsaBuilder::RepairConditionalResult(Compiler*             comp,
     assert(inputs.Height() == 2);
 
     // Unlike cloned definitions, the two inputs need not have the same VN.
-    NameSplitDef(comp, join, merge, ValueNumPair());
-    comp->fgValueNumberPhiDef(merge, join, inputs);
-    result.Tree->SetSsaNum(merge->GetSsaNum());
-    result.Tree->gtVNPair = phi->gtVNPair;
+    NameParameter(comp, phi);
+    comp->fgValueNumberPhiDef(phi, inputs);
+    result.Tree->SetSsaNum(phi->SsaNum);
+    result.Tree->gtVNPair = var->GetPerSsaData(phi->SsaNum)->m_vnPair;
 
     BitVecTraits traits(comp->lvaCount, comp);
     BitVec       live   = UpdateSplitJoin(comp, prefix, join, defs, &traits);
@@ -853,8 +805,7 @@ bool SsaBuilder::RepairConditionalResult(Compiler*             comp,
 void SsaBuilder::AddBlockArguments(FlowEdge* edge)
 {
     BasicBlock* const block = edge->getDestinationBlock();
-    Statement* const  first = block->firstStmt();
-    if ((first == nullptr) || !first->IsPhiDefnStmt())
+    if (block->bbParams.Head == nullptr)
     {
         return;
     }
@@ -866,30 +817,19 @@ void SsaBuilder::AddBlockArguments(FlowEdge* edge)
         return;
     }
 
-    for (Statement* const stmt : block->Statements())
+    for (BlockParameter* const phi : block->bbParams)
     {
-        if (!stmt->IsPhiDefnStmt())
-        {
-            break;
-        }
-
-        GenTreePhi* const phi = stmt->GetRootNode()->AsLclVar()->Data()->AsPhi();
-        edge->InitArgument(m_compiler, phi, m_renameStack.Top(phi->gtLclNum));
+        edge->InitArgument(m_compiler, phi, m_renameStack.Top(phi->LclNum));
     }
     JITDUMP("Block arguments " FMT_BB " -> " FMT_BB " (count %u)\n", edge->getSourceBlock()->bbNum, block->bbNum,
             edge->ArgumentCount());
 }
 
-/**
- * Inserts phi functions at DF(b) for variables v that are live after the phi
- * insertion point i.e., v in live-in(b).
- *
- * To do so, the function computes liveness, dominance frontier and inserts a phi node,
- * if we have var v in def(b) and live-in(l) and l is in DF(b).
- */
-void SsaBuilder::InsertPhiFunctions()
+// Declare parameters for locals live at their iterated dominance frontiers.
+// Handler entries have separate definitions for exceptional inputs.
+void SsaBuilder::InsertBlockParameters()
 {
-    JITDUMP("*************** In SsaBuilder::InsertPhiFunctions()\n");
+    JITDUMP("*************** In SsaBuilder::InsertBlockParameters()\n");
 
     FlowGraphDfsTree* dfsTree   = m_compiler->m_dfsTree;
     BasicBlock**      postOrder = dfsTree->GetPostOrder();
@@ -904,7 +844,7 @@ void SsaBuilder::InsertPhiFunctions()
     // Use the same IDF vector for all blocks to avoid unnecessary memory allocations
     BlkVector blockIDF(m_allocator);
 
-    JITDUMP("Inserting phi functions:\n");
+    JITDUMP("Declaring block parameters:\n");
 
     for (unsigned i = 0; i < count; ++i)
     {
@@ -997,12 +937,9 @@ void SsaBuilder::InsertPhiFunctions()
                     continue;
                 }
 
-                // Check if we've already inserted a phi node.
-                if (GetPhiNode(bbInDomFront, lclNum) == nullptr)
+                if (bbInDomFront->bbParams.Find(lclNum) == nullptr)
                 {
-                    // We have a variable i that is defined in block j and live at l, and l belongs to dom frontier of
-                    // j. So insert a phi node at l.
-                    InsertPhi(m_compiler, bbInDomFront, lclNum);
+                    InsertParameter(m_compiler, bbInDomFront, lclNum);
                 }
             }
         }
@@ -1190,6 +1127,12 @@ void SsaBuilder::BlockRenameVariables(BasicBlock* block)
         }
     }
 
+    for (BlockParameter* param : block->bbParams)
+    {
+        NameParameter(m_compiler, param);
+        m_renameStack.Push(block, param->LclNum, param->SsaNum);
+    }
+
     // Walk the statements of the block and rename definitions and uses.
     for (Statement* const stmt : block->Statements())
     {
@@ -1244,12 +1187,12 @@ void SsaBuilder::BlockRenameVariables(BasicBlock* block)
 }
 
 //------------------------------------------------------------------------
-// AddPhiArgsToSuccessors: Supply local arguments on regular edges to successors.
+// AddArgumentsToSuccessors: Supply local arguments on regular edges to successors.
 //
 // Arguments:
 //    block - The block
 //
-void SsaBuilder::AddPhiArgsToSuccessors(BasicBlock* block)
+void SsaBuilder::AddArgumentsToSuccessors(BasicBlock* block)
 {
     for (FlowEdge* const edge : block->SuccEdges())
     {
@@ -1306,21 +1249,14 @@ void SsaBuilder::CheckBlockArguments()
             }
 
             unsigned remaining = edge->ArgumentCount();
-            for (Statement* const stmt : block->Statements())
+            for (BlockParameter* const phi : block->bbParams)
             {
-                if (!stmt->IsPhiDefnStmt())
-                {
-                    break;
-                }
-
-                GenTreeLclVar* const store = stmt->GetRootNode()->AsLclVar();
-                GenTreePhi* const    phi   = store->Data()->AsPhi();
-                assert((phi->gtBlock == block) && (phi->gtLclNum == store->GetLclNum()));
-                assert((remaining > 0) && (phi->gtSlot == remaining - 1));
+                assert(phi->Block == block);
+                assert((remaining > 0) && (phi->Slot == remaining - 1));
                 remaining--;
                 const SsaArgument* const arg = edge->Argument(phi);
                 assert(arg != nullptr);
-                BasicBlock* const def = m_compiler->lvaGetDesc(phi->gtLclNum)->GetPerSsaData(arg->ssaNum)->GetBlock();
+                BasicBlock* const def = m_compiler->lvaGetDesc(phi->LclNum)->GetPerSsaData(arg->ssaNum)->GetBlock();
                 assert((def == nullptr) || m_compiler->m_domTree->Dominates(def, pred));
             }
             assert(remaining == 0);
@@ -1413,7 +1349,7 @@ void SsaBuilder::RenameVariables()
         {
             // TODO-Cleanup: Move these functions from SsaBuilder to this class.
             m_builder->BlockRenameVariables(block);
-            m_builder->AddPhiArgsToSuccessors(block);
+            m_builder->AddArgumentsToSuccessors(block);
         }
 
         void PostOrderVisit(BasicBlock* block)
@@ -1441,14 +1377,9 @@ void SsaBuilder::RenameVariables()
 //   - Computes domTree as block -> set of blocks.
 //   - Computes pre/post order traversal of the DOM tree.
 //
-// Inserts phi nodes.
-//   - Computes dominance frontier as block -> set of blocks.
-//   - Allocates block use/def/livein/liveout and computes it.
-//   - Inserts phi nodes with only rhs at the beginning of the blocks.
-//
-// Renames variables.
-//   - Walks blocks in evaluation order and gives uses and defs names.
-//   - Gives empty phi nodes their rhs arguments as they become known while renaming.
+// Declare parameters using liveness and dominance frontiers. During the
+// dominator walk, assign names to parameters before processing statements
+// and bind arguments on outgoing edges after the last statement.
 //
 // @see "A simple, fast dominance algorithm" by Keith D. Cooper, Timothy J. Harvey, Ken Kennedy.
 // @see Briggs, Cooper, Harvey and Simpson "Practical Improvements to the Construction
@@ -1507,8 +1438,8 @@ void SsaBuilder::Build()
         m_compiler->lvaTable[lclNum].lvInSsa = m_compiler->lvaGetDesc(lclNum)->lvTracked;
     }
 
-    // Insert phi functions.
-    InsertPhiFunctions();
+    // Declare block parameters.
+    InsertBlockParameters();
 
     // Rename local variables and collect UD information for each ssa var.
     RenameVariables();
@@ -1706,23 +1637,19 @@ void Compiler::JitTestCheckSSA()
 //
 // Parameters:
 //   lclNum      - The local
-//   use         - The use
-//   reachingDef - The reaching definition of the use
+//   useBlock    - Block containing the use
+//   ssaNum      - Reaching SSA name
 //
-void IncrementalLiveInBuilder::MarkLiveInBackwards(unsigned              lclNum,
-                                                   const UseDefLocation& use,
-                                                   const UseDefLocation& reachingDef)
+void IncrementalLiveInBuilder::MarkLiveInBackwards(unsigned lclNum, BasicBlock* useBlock, unsigned ssaNum)
 {
-    assert(m_compiler->lvaGetDesc(lclNum)->GetPerSsaData(reachingDef.Tree->GetSsaNum())->GetBlock() ==
-           reachingDef.Block);
-
-    if (use.Block == reachingDef.Block)
+    BasicBlock* const defBlock = m_compiler->lvaGetDesc(lclNum)->GetPerSsaData(ssaNum)->GetBlock();
+    if (useBlock == defBlock)
     {
         // No work to be done
         return;
     }
 
-    if (!m_compiler->AddInsertedSsaLiveIn(use.Block, lclNum))
+    if (!m_compiler->AddInsertedSsaLiveIn(useBlock, lclNum))
     {
         // We've already marked this block as live-in before -- no need to
         // repeat that work (everyone should agree on reaching defs)
@@ -1730,7 +1657,7 @@ void IncrementalLiveInBuilder::MarkLiveInBackwards(unsigned              lclNum,
     }
 
     m_queue.Reset();
-    m_queue.Push(use.Block);
+    m_queue.Push(useBlock);
 
     while (!m_queue.Empty())
     {
@@ -1739,7 +1666,7 @@ void IncrementalLiveInBuilder::MarkLiveInBackwards(unsigned              lclNum,
         for (FlowEdge* edge = m_compiler->BlockPredsWithEH(block); edge != nullptr; edge = edge->getNextPredEdge())
         {
             BasicBlock* pred = edge->getSourceBlock();
-            if (pred == reachingDef.Block)
+            if (pred == defBlock)
             {
                 continue;
             }
@@ -1764,9 +1691,9 @@ void IncrementalLiveInBuilder::MarkLiveInBackwards(unsigned              lclNum,
 //         block.
 //
 // Returns:
-//   Location of a definition node that is the reaching def.
+//   SSA number of the reaching store or block parameter.
 //
-UseDefLocation IncrementalSsaBuilder::FindOrCreateReachingDef(const UseDefLocation& use)
+unsigned IncrementalSsaBuilder::FindOrCreateReachingDef(const UseDefLocation& use)
 {
     for (BasicBlock* dom = use.Block; dom != nullptr; dom = dom->bbIDom)
     {
@@ -1774,24 +1701,18 @@ UseDefLocation IncrementalSsaBuilder::FindOrCreateReachingDef(const UseDefLocati
         if (BitVecOps::IsMember(&m_poTraits, m_defBlocks, dom->bbPostorderNum) &&
             FindReachingDefInBlock(use, dom, &reachingDef))
         {
-            return reachingDef;
+            return reachingDef.Tree->GetSsaNum();
         }
 
         if (BitVecOps::IsMember(&m_poTraits, m_iteratedDominanceFrontiers, dom->bbPostorderNum))
         {
-            Statement* phiDef = GetPhiNode(dom, m_lclNum);
-            if (phiDef == nullptr)
+            BlockParameter* phi = dom->bbParams.Find(m_lclNum);
+            if (phi == nullptr)
             {
-                phiDef = SsaBuilder::InsertPhi(m_compiler, dom, m_lclNum);
+                phi = InsertParameter(m_compiler, dom, m_lclNum);
+                NameParameter(m_compiler, phi);
 
-                LclVarDsc* dsc    = m_compiler->lvaGetDesc(m_lclNum);
-                unsigned   ssaNum = dsc->lvPerSsaData.AllocSsaNum(m_compiler->getAllocator(CMK_SSA), dom,
-                                                                  phiDef->GetRootNode()->AsLclVarCommon());
-                phiDef->GetRootNode()->AsLclVar()->SetSsaNum(ssaNum);
-
-                GenTreePhi* phi = phiDef->GetRootNode()->AsLclVar()->Data()->AsPhi();
-
-                // The local is always live into blocks with phi defs.
+                // A parameter is live at block entry.
                 bool marked = m_compiler->AddInsertedSsaLiveIn(dom, m_lclNum);
                 assert(marked);
 
@@ -1806,23 +1727,15 @@ UseDefLocation IncrementalSsaBuilder::FindOrCreateReachingDef(const UseDefLocati
                         continue;
                     }
 
-                    UseDefLocation phiArgUse         = UseDefLocation(pred, nullptr, nullptr);
-                    UseDefLocation phiArgReachingDef = FindOrCreateReachingDef(phiArgUse);
-                    predEdge->InitArgument(m_compiler, phi, phiArgReachingDef.Tree->GetSsaNum());
+                    unsigned const input = FindOrCreateReachingDef(UseDefLocation(pred, nullptr, nullptr));
+                    predEdge->InitArgument(m_compiler, phi, input);
                     inputs.Push(predEdge);
-
-                    // The phi arg is modelled at the end of the pred block;
-                    // mark liveness for it.
-                    m_liveInBuilder.MarkLiveInBackwards(m_lclNum, phiArgUse, phiArgReachingDef);
+                    m_liveInBuilder.MarkLiveInBackwards(m_lclNum, pred, input);
                 }
 
-                m_compiler->fgValueNumberPhiDef(phiDef->GetRootNode()->AsLclVar(), dom, inputs);
-
-                JITDUMP("  New phi def:\n");
-                DISPSTMT(phiDef);
+                m_compiler->fgValueNumberPhiDef(phi, inputs);
             }
-
-            return UseDefLocation(dom, phiDef, phiDef->GetRootNode()->AsLclVar());
+            return phi->SsaNum;
         }
     }
 
@@ -2012,9 +1925,7 @@ bool IncrementalSsaBuilder::FinalizeDefs()
     m_iteratedDominanceFrontiers = BitVecOps::MakeEmpty(&m_poTraits);
 
     // Compute iterated dominance frontiers of all real definitions. These are
-    // the blocks that unpruned phi definitions would be inserted into. We
-    // insert the phis lazily to end up with pruned SSA, but we still need to
-    // know which blocks are candidates for phis.
+    // candidate blocks. Declare parameters lazily to get pruned SSA.
     BlkVector idf(m_compiler->getAllocator(CMK_SSA));
 
     for (UseDefLocation& def : m_defs.BottomUpOrder())
@@ -2076,30 +1987,18 @@ void IncrementalSsaBuilder::InsertUse(const UseDefLocation& use)
 
     JITDUMP("Inserting use [%06u] into SSA\n", Compiler::dspTreeID(use.Tree));
 
-    UseDefLocation reachingDef;
-    if (m_defs.Height() == 1)
+    unsigned ssaNum;
+    if ((m_defs.Height() == 1) || !m_compiler->m_dfsTree->Contains(use.Block))
     {
-        reachingDef = m_defs.BottomRef(0);
+        ssaNum = m_defs.BottomRef(0).Tree->GetSsaNum();
     }
     else
     {
-        if (!m_compiler->m_dfsTree->Contains(use.Block))
-        {
-            reachingDef = m_defs.Bottom(0);
-            JITDUMP("  Use is in unreachable block " FMT_BB ", using first def [%06u] in " FMT_BB "\n",
-                    use.Block->bbNum, Compiler::dspTreeID(reachingDef.Tree), reachingDef.Block->bbNum);
-        }
-        else
-        {
-            reachingDef = FindOrCreateReachingDef(use);
-        }
+        ssaNum = FindOrCreateReachingDef(use);
     }
 
-    JITDUMP("  Reaching def is [%06u] d:%d\n", Compiler::dspTreeID(reachingDef.Tree), reachingDef.Tree->GetSsaNum());
-
-    use.Tree->SetSsaNum(reachingDef.Tree->GetSsaNum());
-    m_liveInBuilder.MarkLiveInBackwards(m_lclNum, use, reachingDef);
-
-    LclVarDsc* dsc = m_compiler->lvaGetDesc(m_lclNum);
-    dsc->GetPerSsaData(reachingDef.Tree->GetSsaNum())->AddUse(use.Block);
+    JITDUMP("  Reaching definition V%02u.%u\n", m_lclNum, ssaNum);
+    use.Tree->SetSsaNum(ssaNum);
+    m_liveInBuilder.MarkLiveInBackwards(m_lclNum, use.Block, ssaNum);
+    m_compiler->lvaGetDesc(m_lclNum)->GetPerSsaData(ssaNum)->AddUse(use.Block);
 }

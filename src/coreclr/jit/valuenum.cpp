@@ -12068,7 +12068,7 @@ PhaseStatus Compiler::fgValueNumber()
         }
         for (BasicBlock* const blk : Blocks())
         {
-            for (Statement* const stmt : blk->NonPhiStatements())
+            for (Statement* const stmt : blk->Statements())
             {
                 for (GenTree* const tree : stmt->TreeList())
                 {
@@ -12266,15 +12266,10 @@ void Compiler::fgValueNumberBlocks(BasicBlock* block, BitVec& visitedBlocks, Bit
         // Re-value number all the PhiDefs in block
         //
         ArrayStack<FlowEdge*> inputs(getAllocator(CMK_ValueNumber));
-        for (Statement* stmt = block->firstStmt(); (stmt != nullptr) && stmt->IsPhiDefnStmt();
-             stmt            = stmt->GetNextStmt())
+        for (BlockParameter* const param : block->bbParams)
         {
-            GenTreeLclVar* const newSsaDef = stmt->GetRootNode()->AsLclVar();
-            fgValueNumberPhiDef(newSsaDef, block, inputs, /* isUpdate */ true);
+            fgValueNumberPhiDef(param, inputs, /* isUpdate */ true);
         }
-
-        // TODO: Propagate those new VNs to their uses?
-        //
     }
 }
 
@@ -12353,33 +12348,11 @@ void Compiler::fgValueNumberBlock(BasicBlock* blk)
 
     Statement* stmt = blk->firstStmt();
 
-    // First: visit phis and check to see if all phi args have the same value.
+    // Number block parameters before the statements that consume them.
     ArrayStack<FlowEdge*> inputs(getAllocator(CMK_ValueNumber));
-    for (; (stmt != nullptr) && stmt->IsPhiDefnStmt(); stmt = stmt->GetNextStmt())
+    for (BlockParameter* const param : blk->bbParams)
     {
-#ifdef DEBUG
-        if (verbose)
-        {
-            printf("\n***** " FMT_BB ", " FMT_STMT "(before)\n", blk->bbNum, stmt->GetID());
-            gtDispTree(stmt->GetRootNode());
-            printf("\n");
-        }
-#endif
-
-        fgValueNumberPhiDef(stmt->GetRootNode()->AsLclVar(), blk, inputs);
-
-#ifdef DEBUG
-        if (verbose)
-        {
-            printf("\n***** " FMT_BB ", " FMT_STMT "(after)\n", blk->bbNum, stmt->GetID());
-            gtDispTree(stmt->GetRootNode());
-            printf("\n");
-            if (stmt->GetNextStmt() != nullptr)
-            {
-                printf("---------\n");
-            }
-        }
-#endif
+        fgValueNumberPhiDef(param, inputs);
     }
 
     ArrayStack<unsigned> phiArgSsaNums(getAllocator(CMK_ValueNumber));
@@ -12661,19 +12634,15 @@ void Compiler::fgGetSsaInputs(BasicBlock* blk, ArrayStack<FlowEdge*>& inputs)
 // fgValueNumberPhiDef: Assign a value number to a phi definition.
 //
 // Arguments:
-//   newSsaDef - lcl var node representing a phi definition
-//   blk - block with the phi
+//   parameter - the block parameter being numbered
 //   inputs - shared scratch space in full VN, prefilled by incremental SSA
 //   isUpdate - true if the phi has already been numbered and this is a renumbering
 //
-void Compiler::fgValueNumberPhiDef(GenTreeLclVar*         newSsaDef,
-                                   BasicBlock*            blk,
-                                   ArrayStack<FlowEdge*>& inputs,
-                                   bool                   isUpdate)
+void Compiler::fgValueNumberPhiDef(BlockParameter* parameter, ArrayStack<FlowEdge*>& inputs, bool isUpdate)
 {
     ArrayStack<unsigned> phiArgSsaNums(getAllocator(CMK_ValueNumber));
-
-    GenTreePhi*  phiNode = newSsaDef->AsLclVar()->Data()->AsPhi();
+    BasicBlock* const    blk = parameter->Block;
+    LclVarDsc* const     var = lvaGetDesc(parameter->LclNum);
     ValueNumPair sameVNP;
     VNSet        loopInvariantCache(getAllocator(CMK_ValueNumber));
 
@@ -12685,7 +12654,7 @@ void Compiler::fgValueNumberPhiDef(GenTreeLclVar*         newSsaDef,
     for (int i = inputs.Height() - 1; i >= 0; i--)
     {
         FlowEdge* const          edge = inputs.Bottom(i);
-        const SsaArgument* const arg  = edge->Argument(phiNode);
+        const SsaArgument* const arg  = edge->Argument(parameter);
         assert(arg != nullptr);
         BasicBlock* const pred = edge->getSourceBlock();
         if ((vnState != nullptr) && !vnState->IsReachableThroughPred(blk, pred))
@@ -12702,7 +12671,7 @@ void Compiler::fgValueNumberPhiDef(GenTreeLclVar*         newSsaDef,
             JITDUMP("  ..but no other path can, so we are using it anyway\n");
         }
 
-        ValueNumPair phiArgVNP = lvaGetDesc(newSsaDef)->GetPerSsaData(arg->ssaNum)->m_vnPair;
+        ValueNumPair phiArgVNP = var->GetPerSsaData(arg->ssaNum)->m_vnPair;
 
         if (isUpdate && (phiArgVNP != arg->vn))
         {
@@ -12733,7 +12702,7 @@ void Compiler::fgValueNumberPhiDef(GenTreeLclVar*         newSsaDef,
             }
         }
 
-        edge->SetArgumentVN(phiNode, phiArgVNP);
+        edge->SetArgumentVN(parameter, phiArgVNP);
 
         if (phiArgSsaNums.Height() == 0)
         {
@@ -12755,7 +12724,7 @@ void Compiler::fgValueNumberPhiDef(GenTreeLclVar*         newSsaDef,
         phiArgSsaNums.Push(arg->ssaNum);
     }
 
-    LclSsaVarDsc* newSsaDefDsc = lvaGetDesc(newSsaDef)->GetPerSsaData(newSsaDef->GetSsaNum());
+    LclSsaVarDsc* newSsaDefDsc = var->GetPerSsaData(parameter->SsaNum);
     ValueNumPair  newSsaDefVNP = newSsaDefDsc->m_vnPair;
 
     if (sameVNP.BothDefined())
@@ -12785,8 +12754,8 @@ void Compiler::fgValueNumberPhiDef(GenTreeLclVar*         newSsaDef,
 
         if (newPhiDef)
         {
-            newSsaDefVNP.SetBoth(vnStore->VNForPhiDef(newSsaDef->TypeGet(), newSsaDef->GetLclNum(),
-                                                      newSsaDef->GetSsaNum(), phiArgSsaNums));
+            newSsaDefVNP.SetBoth(
+                vnStore->VNForPhiDef(var->TypeGet(), parameter->LclNum, parameter->SsaNum, phiArgSsaNums));
         }
     }
 
@@ -12804,15 +12773,11 @@ void Compiler::fgValueNumberPhiDef(GenTreeLclVar*         newSsaDef,
 #ifdef DEBUG
     if (verbose)
     {
-        printf("SSA PHI definition: set VN of local %d/%d to ", newSsaDef->GetLclNum(), newSsaDef->GetSsaNum());
+        printf("SSA PHI definition: set VN of local %d/%d to ", parameter->LclNum, parameter->SsaNum);
         vnpPrint(newSsaDefVNP, 1);
         printf(" %s.\n", sameVNP.BothDefined() ? "(all same)" : "");
     }
 #endif // DEBUG
-
-    newSsaDef->gtVNPair = vnStore->VNPForVoid();
-
-    phiNode->gtVNPair = newSsaDefVNP;
 }
 
 ValueNum Compiler::fgMemoryVNForLoopSideEffects(MemoryKind            memoryKind,

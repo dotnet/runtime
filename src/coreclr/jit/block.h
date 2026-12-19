@@ -524,6 +524,62 @@ enum class BasicBlockVisit
 
 // clang-format on
 
+// A block parameter defines one local SSA name at block entry. Its slot
+// identifies the incoming argument on every regular predecessor edge.
+// Addresses and slot numbers stay stable as parameters are added or removed.
+struct BlockParameter
+{
+    BasicBlock*     Block;
+    BlockParameter* Next;
+    unsigned        LclNum;
+    unsigned        SsaNum;
+    unsigned        Slot;
+};
+
+struct BlockParameterList
+{
+    BlockParameter* Head = nullptr;
+
+    BlockParameter* Find(unsigned lclNum) const
+    {
+        for (BlockParameter* param = Head; param != nullptr; param = param->Next)
+        {
+            if (param->LclNum == lclNum)
+            {
+                return param;
+            }
+        }
+        return nullptr;
+    }
+
+    struct Iterator
+    {
+        BlockParameter* Current;
+        BlockParameter* operator*() const
+        {
+            return Current;
+        }
+        Iterator& operator++()
+        {
+            Current = Current->Next;
+            return *this;
+        }
+        bool operator!=(Iterator other) const
+        {
+            return Current != other.Current;
+        }
+    };
+
+    Iterator begin() const
+    {
+        return {Head};
+    }
+    Iterator end() const
+    {
+        return {nullptr};
+    }
+};
+
 //-------------------------------------------------------------------------
 // FlowEdge -- control flow edge
 //
@@ -666,27 +722,27 @@ public:
 
     // Optimizations after SSA can introduce predecessors without arguments.
     // Missing slots must make consumers abandon the corresponding proof.
-    const SsaArgument* Argument(const GenTreePhi* parameter) const
+    const SsaArgument* Argument(const BlockParameter* parameter) const
     {
-        if ((parameter->gtBlock != m_destBlock) || (parameter->gtSlot >= ArgumentCount()))
+        if ((parameter->Block != m_destBlock) || (parameter->Slot >= ArgumentCount()))
         {
             return nullptr;
         }
 
-        const SsaArgument* arg = &m_arguments->values[parameter->gtSlot];
+        const SsaArgument* arg = &m_arguments->values[parameter->Slot];
         return arg->ssaNum == SsaConfig::RESERVED_SSA_NUM ? nullptr : arg;
     }
 
-    void InitArgument(Compiler* comp, const GenTreePhi* parameter, unsigned ssaNum);
+    void InitArgument(Compiler* comp, const BlockParameter* parameter, unsigned ssaNum);
 
     // A deleted parameter leaves a hole. Keep all other slot numbers stable
     // and let a later insertion reuse slots at the end of the row.
-    void RemoveArgument(const GenTreePhi* parameter)
+    void RemoveArgument(const BlockParameter* parameter)
     {
-        assert(parameter->gtBlock == m_destBlock);
-        if (parameter->gtSlot < ArgumentCount())
+        assert(parameter->Block == m_destBlock);
+        if (parameter->Slot < ArgumentCount())
         {
-            m_arguments->values[parameter->gtSlot] = SsaArgument{};
+            m_arguments->values[parameter->Slot] = SsaArgument{};
             while ((m_arguments->count > 0) &&
                    (m_arguments->values[m_arguments->count - 1].ssaNum == SsaConfig::RESERVED_SSA_NUM))
             {
@@ -695,12 +751,12 @@ public:
         }
     }
 
-    void ReplaceArgument(Compiler* comp, const GenTreePhi* parameter, unsigned ssaNum);
+    void ReplaceArgument(Compiler* comp, const BlockParameter* parameter, unsigned ssaNum);
 
-    void SetArgumentVN(const GenTreePhi* parameter, const ValueNumPair& vn)
+    void SetArgumentVN(const BlockParameter* parameter, const ValueNumPair& vn)
     {
         assert(Argument(parameter) != nullptr);
-        m_arguments->values[parameter->gtSlot].vn = vn;
+        m_arguments->values[parameter->Slot].vn = vn;
     }
 
     void CopyArguments(Compiler* comp, const FlowEdge* from);
@@ -813,10 +869,10 @@ private:
 
     BBKinds bbKind; // jump (if any) at the end of this block
 
-    Statement* bbStmtList; // Head of the statement list for this block
-
     unsigned bbCatchType =
         BBCT_NONE; // catch type: class token of handler, or one of BBCT_*. Only set on first block of catch handler.
+
+    Statement* bbStmtList; // Head of the statement list for this block
 
     EntryState* bbEntryState = nullptr; // verifier tracked state of all entries in stack.
 
@@ -1396,8 +1452,7 @@ public:
         return bbWeight < (getCalledCount(comp) * BB_COLD_WEIGHT);
     }
 
-    // Returns "true" if the block is empty. Empty here means there are no statement
-    // trees *except* PHI definitions.
+    // A block with only parameters and no executable statements is empty.
     bool isEmpty() const;
 
     bool isValid() const;
@@ -1674,6 +1729,9 @@ public:
     bool hasEHBoundaryIn() const;
     bool hasEHBoundaryOut() const;
 
+    // Local SSA definitions at entry, in descending slot order.
+    BlockParameterList bbParams;
+
     // Basic block predecessor lists. Predecessor lists are created by fgLinkBasicBlocks(), stored
     // in 'bbPreds', and then maintained throughout compilation. 'fgPredsComputed' will be 'true' after the
     // predecessor lists are created.
@@ -1843,16 +1901,7 @@ public:
         return StatementList(firstStmt());
     }
 
-    // NonPhiStatements: convenience method for enabling range-based `for` iteration over the statement list,
-    // excluding any initial PHI statements, e.g.:
-    //    for (Statement* const stmt : block->NonPhiStatements())
-    //
-    StatementList NonPhiStatements() const
-    {
-        return StatementList(FirstNonPhiDef());
-    }
-
-    // True if the block's non-phi statements/nodes can be executed on paths
+    // True if the block's statements/nodes can be executed on paths
     // where they previously were not.
     //
     bool isSafeToSpeculate() const;
@@ -1878,10 +1927,8 @@ public:
 
     bool endsWithTailCallConvertibleToLoop(Compiler* comp, GenTreeCall** tailCall) const;
 
-    // Returns the first statement in the statement list of "this" that is
-    // not an SSA definition (a lcl = phi(...) store).
-    Statement* FirstNonPhiDef() const;
-    Statement* FirstNonPhiDefOrCatchArgStore() const;
+    // Skip the handler prolog store when inserting at block entry.
+    Statement* FirstNonCatchArgStore() const;
 
     BasicBlock()
         : bbStmtList(nullptr)
