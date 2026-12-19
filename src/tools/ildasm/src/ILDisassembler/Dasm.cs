@@ -47,7 +47,7 @@ internal sealed partial class Dasm
     private readonly IOutputFormatter _formatter;
     private readonly ICustomAttributeDisassembler _customAttributeDisassembler;
     private readonly IPermissionSetDisassembler _permissionSetDisassembler;
-    private readonly IReadOnlyList<IMetadataDisassembler> _metadataDisassemblers;
+    private readonly IReadOnlyList<MetadataDisassembler> _metadataDisassemblers;
     private readonly ResourceExtractor? _resourceExtractor;
 
     /// <summary>The signature writer outside of classes: !n and !!n stay numbered.</summary>
@@ -112,9 +112,9 @@ internal sealed partial class Dasm
         _lineTerminator = _formatter.LineTerminator(_newLine);
         _customAttributeDisassembler = options.CustomAttributeDisassembler;
         _permissionSetDisassembler = options.PermissionSetDisassembler;
-        _metadataDisassemblers = GetMetadataDisassemblers(options);
+        _metadataDisassemblers = options.MetadataDisassemblers;
         // Resource files are saved by the extractor as the manifest lists them.
-        foreach (IMetadataDisassembler d in _metadataDisassemblers)
+        foreach (MetadataDisassembler d in _metadataDisassemblers)
         {
             _resourceExtractor ??= d as ResourceExtractor;
         }
@@ -157,46 +157,10 @@ internal sealed partial class Dasm
     internal IReadOnlyList<TypeDefinitionHandle> Classes => _classList;
 
     /// <summary>Runs the metadata disassemblers of a phase; false if there are none.</summary>
-    /// <summary>
-    /// The disassemblers that the public options select: those of the command line's /ALL in its order ahead of the
-    /// others, and the resource extractor of /OUT after them.
-    /// </summary>
-    private static IReadOnlyList<IMetadataDisassembler> GetMetadataDisassemblers(Options options)
-    {
-        if (!options.ShowHeaders && !options.ShowStatistics && !options.ShowClassList && options.OutputFilePath is null)
-        {
-            return options.MetadataDisassemblers;
-        }
-
-        List<IMetadataDisassembler> disassemblers = new();
-        if (options.ShowHeaders)
-        {
-            disassemblers.Add(new HeadersDisassembler());
-        }
-
-        if (options.ShowStatistics)
-        {
-            disassemblers.Add(new StatisticsDisassembler());
-        }
-
-        if (options.ShowClassList)
-        {
-            disassemblers.Add(new ClassListDisassembler());
-        }
-
-        disassemblers.AddRange(options.MetadataDisassemblers);
-        if (options.OutputFilePath is string outputFilePath)
-        {
-            disassemblers.Add(new ResourceExtractor(outputFilePath, path => new FileStream(path, FileMode.Create, FileAccess.Write)));
-        }
-
-        return disassemblers;
-    }
-
     private bool RunMetadataDisassemblers(DisassemblyPhase phase)
     {
         bool any = false;
-        foreach (IMetadataDisassembler d in _metadataDisassemblers)
+        foreach (MetadataDisassembler d in _metadataDisassemblers)
         {
             if (d.Phase == phase)
             {
@@ -363,7 +327,7 @@ internal sealed partial class Dasm
         DumpPreamble();
 
         MetaInfoDisassembler? metaInfo = null;
-        foreach (IMetadataDisassembler d in _metadataDisassemblers)
+        foreach (MetadataDisassembler d in _metadataDisassemblers)
         {
             metaInfo ??= d as MetaInfoDisassembler;
         }

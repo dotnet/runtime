@@ -12,12 +12,17 @@ using static System.Globalization.CultureInfo;
 namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>/HEADERS: the PE and CLR headers.</summary>
-internal sealed class HeadersDisassembler : IMetadataDisassembler
+public sealed class HeadersDisassembler : MetadataDisassembler
 {
-    public DisassemblyPhase Phase => DisassemblyPhase.Headers;
+    /// <summary>Creates the headers dump.</summary>
+    public HeadersDisassembler()
+    {
+    }
+
+    internal override DisassemblyPhase Phase => DisassemblyPhase.Headers;
 
     /// <summary>Only the PE headers are shown for an image without a CLR header.</summary>
-    public void Disassemble(Dasm dasm)
+    internal override void Disassemble(Dasm dasm)
     {
         DumpHeader(dasm);
         if (dasm.PE.PEHeaders.CorHeader is not null)

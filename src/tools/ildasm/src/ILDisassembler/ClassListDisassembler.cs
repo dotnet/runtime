@@ -8,11 +8,16 @@ using System.Text;
 namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>/CLASSLIST: the list of the classes defined in the module.</summary>
-internal sealed class ClassListDisassembler : IMetadataDisassembler
+public sealed class ClassListDisassembler : MetadataDisassembler
 {
-    public DisassemblyPhase Phase => DisassemblyPhase.Summary;
+    /// <summary>Creates the class list.</summary>
+    public ClassListDisassembler()
+    {
+    }
 
-    public void Disassemble(Dasm dasm) => PrintClassList(dasm);
+    internal override DisassemblyPhase Phase => DisassemblyPhase.Summary;
+
+    internal override void Disassemble(Dasm dasm) => PrintClassList(dasm);
 
     private static string Left(string s, int width) => s.Length >= width ? s : s.PadRight(width);
 

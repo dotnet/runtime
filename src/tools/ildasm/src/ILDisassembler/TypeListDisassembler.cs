@@ -8,11 +8,16 @@ namespace Microsoft.DotNet.ILDisassembler;
 /// <summary>
 /// /TYPELIST: the full list of the types, which preserves their order when the output is reassembled.
 /// </summary>
-internal sealed class TypeListDisassembler : IMetadataDisassembler
+public sealed class TypeListDisassembler : MetadataDisassembler
 {
-    public DisassemblyPhase Phase => DisassemblyPhase.BeforeManifest;
+    /// <summary>Creates the type list.</summary>
+    public TypeListDisassembler()
+    {
+    }
 
-    public void Disassemble(Dasm dasm)
+    internal override DisassemblyPhase Phase => DisassemblyPhase.BeforeManifest;
+
+    internal override void Disassemble(Dasm dasm)
     {
         if (dasm.Classes.Count > 1)
         {

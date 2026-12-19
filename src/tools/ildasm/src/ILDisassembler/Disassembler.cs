@@ -85,8 +85,8 @@ public sealed class Disassembler : IDisposable
             return new Dasm(null, _options, inputFileName, output, error, objectFile: true).DumpArchive(_archive);
         }
 
-        bool headers = _options.ShowHeaders;
-        foreach (IMetadataDisassembler d in _options.MetadataDisassemblers)
+        bool headers = false;
+        foreach (MetadataDisassembler d in _options.MetadataDisassemblers)
         {
             headers |= d.Phase == DisassemblyPhase.Headers;
         }

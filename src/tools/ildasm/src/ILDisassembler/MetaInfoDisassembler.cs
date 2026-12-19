@@ -23,7 +23,7 @@ namespace Microsoft.DotNet.ILDisassembler;
 /// free-form, for information only. A signature or custom attribute that cannot be decoded is shown with an error line;
 /// if the metadata cannot be read, the dump stops with an error line and the rest of the disassembly goes on.
 /// </summary>
-internal sealed class MetaInfoDisassembler : IMetadataDisassembler
+public sealed class MetaInfoDisassembler : MetadataDisassembler
 {
     private readonly string[] _filters;
 
@@ -35,11 +35,9 @@ internal sealed class MetaInfoDisassembler : IMetadataDisassembler
         _filters = filters;
     }
 
-    /// <inheritdoc/>
-    public DisassemblyPhase Phase => DisassemblyPhase.Summary;
+    internal override DisassemblyPhase Phase => DisassemblyPhase.Summary;
 
-    /// <inheritdoc/>
-    public void Disassemble(Dasm dasm)
+    internal override void Disassemble(Dasm dasm)
     {
         dasm.PrintLine("// ================================= M E T A I N F O ================================================\n");
         DisplayMetadata(dasm);
