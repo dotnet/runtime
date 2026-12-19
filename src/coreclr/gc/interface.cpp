@@ -256,6 +256,7 @@ HRESULT GCHeap::Initialize()
 
 #ifdef USE_REGIONS
     gc_heap::regions_range = (size_t)GCConfig::GetGCRegionRange();
+    gc_heap::regions_range_from_config_p = (gc_heap::regions_range != 0);
     if (gc_heap::regions_range == 0)
     {
         if (gc_heap::heap_hard_limit)
