@@ -602,6 +602,22 @@ namespace System.Collections.Generic
                     MoveUpRangeCustomComparer(nodes, array, priority, oldSize);
                 }
             }
+            else if (collection is not null && count > 0)
+            {
+                // Avoid repeated Enqueue calls and capacity checks for other known-size collections.
+                int oldSize = _size;
+                (TElement Element, TPriority Priority)[] nodes = _nodes;
+                _version++;
+
+                if (_comparer == null)
+                {
+                    MoveUpRangeDefaultComparer(nodes, collection, priority, oldSize);
+                }
+                else
+                {
+                    MoveUpRangeCustomComparer(nodes, collection, priority, oldSize);
+                }
+            }
             else
             {
                 foreach (TElement element in elements)
@@ -1114,6 +1130,86 @@ namespace System.Collections.Generic
 
                 nodes[nodeIndex] = node;
                 _size = startIndex + i + 1;
+            }
+        }
+
+        /// <summary>
+        /// Inserts a collection of elements with a common priority by sifting each new node up.
+        /// </summary>
+        private void MoveUpRangeDefaultComparer(
+            (TElement Element, TPriority Priority)[] nodes,
+            ICollection<TElement> elements,
+            TPriority priority,
+            int startIndex)
+        {
+            Debug.Assert(_comparer is null);
+            Debug.Assert(startIndex == _size);
+
+            int index = startIndex;
+            foreach (TElement element in elements)
+            {
+                (TElement Element, TPriority Priority) node = (element, priority);
+                int nodeIndex = index;
+
+                while (nodeIndex > 0)
+                {
+                    int parentIndex = GetParentIndex(nodeIndex);
+                    (TElement Element, TPriority Priority) parent = nodes[parentIndex];
+
+                    if (Comparer<TPriority>.Default.Compare(node.Priority, parent.Priority) < 0)
+                    {
+                        nodes[nodeIndex] = parent;
+                        nodeIndex = parentIndex;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+
+                nodes[nodeIndex] = node;
+                _size = ++index;
+            }
+        }
+
+        /// <summary>
+        /// Inserts a collection of elements with a common priority by sifting each new node up.
+        /// </summary>
+        private void MoveUpRangeCustomComparer(
+            (TElement Element, TPriority Priority)[] nodes,
+            ICollection<TElement> elements,
+            TPriority priority,
+            int startIndex)
+        {
+            Debug.Assert(_comparer is not null);
+            Debug.Assert(startIndex == _size);
+
+            IComparer<TPriority> comparer = _comparer;
+            int index = startIndex;
+
+            foreach (TElement element in elements)
+            {
+                (TElement Element, TPriority Priority) node = (element, priority);
+                int nodeIndex = index;
+
+                while (nodeIndex > 0)
+                {
+                    int parentIndex = GetParentIndex(nodeIndex);
+                    (TElement Element, TPriority Priority) parent = nodes[parentIndex];
+
+                    if (comparer.Compare(node.Priority, parent.Priority) < 0)
+                    {
+                        nodes[nodeIndex] = parent;
+                        nodeIndex = parentIndex;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+
+                nodes[nodeIndex] = node;
+                _size = ++index;
             }
         }
 
