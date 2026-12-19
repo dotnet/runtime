@@ -130,11 +130,11 @@ internal sealed class DeferredWasmCallRewriter(ReadyToRunCodegenCompilation comp
     // An eager caller promotes its precode imports, even when the target is not
     // eager. In either case, an unsafe activation must use the lazy call import.
     private bool CanUseDirectCall(
-        DeferredWasmCallNode call, Dictionary<MethodWithGCInfo, DelayLoadMethodImport> activationImports,
+        MethodWithGCInfo caller, DeferredWasmCallNode call, Dictionary<MethodWithGCInfo, DelayLoadMethodImport> activationImports,
         out DeferredWasmMethodFinalizationInfo info)
     {
         DeferredWasmCallProcessor processor = compilation.DeferredWasmCalls;
-        return processor.CanUseDirectCall(call.Method, out info) &&
+        return processor.CanUseDirectCall(caller, call.Method, out info) &&
             (!(info.IsEager || processor.IsFinalizingEagerMethods) ||
                 IsEagerCallSafe(compilation.NodeFactory, call, activationImports));
     }
@@ -149,7 +149,7 @@ internal sealed class DeferredWasmCallRewriter(ReadyToRunCodegenCompilation comp
         foreach (Relocation relocation in original.Relocs.AsSpan())
         {
             if (relocation.Target is DeferredWasmCallNode call &&
-                !CanUseDirectCall(call, activationImports, out _))
+                !CanUseDirectCall(method, call, activationImports, out _))
             {
                 RewriteWithIndirectCalls(method, original, locations, variables, activationImports);
                 return;
@@ -162,7 +162,7 @@ internal sealed class DeferredWasmCallRewriter(ReadyToRunCodegenCompilation comp
             {
                 Debug.Assert(relocation.RelocType == RelocType.WASM_FUNCTION_INDEX_LEB);
                 AssertDeferredCall(original.Data, relocation.Offset);
-                bool direct = CanUseDirectCall(call, activationImports, out DeferredWasmMethodFinalizationInfo info);
+                bool direct = CanUseDirectCall(method, call, activationImports, out DeferredWasmMethodFinalizationInfo info);
                 Debug.Assert(direct);
                 SelectCall(method, call, useDirectCall: true, info.IsEager, activationImports);
                 relocation = new Relocation(relocation.RelocType, relocation.Offset, call.Target);
@@ -190,7 +190,7 @@ internal sealed class DeferredWasmCallRewriter(ReadyToRunCodegenCompilation comp
             {
                 Debug.Assert(relocation.RelocType == RelocType.WASM_FUNCTION_INDEX_LEB);
                 AssertDeferredCall(original.Data, relocation.Offset);
-                bool direct = CanUseDirectCall(call, activationImports, out DeferredWasmMethodFinalizationInfo info);
+                bool direct = CanUseDirectCall(method, call, activationImports, out DeferredWasmMethodFinalizationInfo info);
                 SelectCall(method, call, direct, info.IsEager, activationImports);
                 if (direct)
                 {
