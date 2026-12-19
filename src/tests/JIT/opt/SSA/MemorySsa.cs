@@ -48,7 +48,34 @@ public class MemorySsaTests
         if (ForwardToJoin(true, 1) != 23 || ForwardToJoin(false, 0) != 34 || ForwardToJoin(false, 1) != 35)
             return 108;
 
+        Cell cell = new Cell { Value = 5 };
+        if (ForwardField(true, cell, cell) != 8 || cell.Value != 8 ||
+            ForwardField(false, cell, cell) != -12 || cell.Value != 12 ||
+            ForwardField(true, cell, new Cell()) != 15 || cell.Value != 12)
+            return 109;
+
         return 100;
+    }
+
+    private sealed class Cell
+    {
+        public int Value;
+    }
+
+    // Threading leaves a single reaching store for each load. Reading
+    // through an alias must see the value stored on the selected path.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ForwardField(bool first, Cell from, Cell to)
+    {
+        if (first)
+            to.Value = from.Value + 3;
+        else
+            to.Value = from.Value + 4;
+
+        if (first)
+            return to.Value;
+
+        return -to.Value;
     }
 
     // Only one arm receives the shortcut. Its new memory name meets

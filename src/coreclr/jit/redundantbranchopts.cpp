@@ -146,6 +146,22 @@ PhaseStatus Compiler::optRedundantBranches()
         optLoopsCanonical = false;
 
         fgSsaValid = true;
+        // A shortcut can leave a memory merge with a single input.
+        // Look only at the first load before any intervening effects.
+        for (BasicBlock* const pred : changed.BottomUpOrder())
+        {
+            if (m_dfsTree->Contains(pred))
+            {
+                for (BasicBlock* const succ : pred->Succs())
+                {
+                    if (succ->HasMemoryEntryDef(GcHeap) && (succ->GetUniquePred(this) == pred))
+                    {
+                        fgRefineEntryLoad(succ, pred);
+                    }
+                }
+            }
+        }
+
         fgSsaLiveness(&changed);
 #ifdef DEBUG
         IncrementalSsaBuilder::CheckMemoryInputs(this);

@@ -7011,6 +7011,63 @@ void Compiler::fgValueNumberArrayElemStore(GenTree* storeNode, VNFuncApp* addrFu
 }
 
 //------------------------------------------------------------------------
+// fgRefineEntryLoad: Use the remaining predecessor's heap for an
+// instance field load at entry to a threaded successor. A more precise
+// liberal VN lets CSE recognize a value already computed on that path.
+// Preserve the conservative VN, exception set and downstream SSA VNs.
+//
+void Compiler::fgRefineEntryLoad(BasicBlock* block, BasicBlock* pred)
+{
+    Statement* const stmt = block->firstStmt();
+    if (stmt == nullptr)
+    {
+        return;
+    }
+
+    const ValueNum heap = GetMemoryPerSsaData(pred->bbMemorySsaNumOut[GcHeap])->m_vnPair.GetLiberal();
+    if ((heap == ValueNumStore::NoVN) ||
+        (heap == GetMemoryPerSsaData(block->bbMemorySsaNumIn[GcHeap])->m_vnPair.GetLiberal()))
+    {
+        return;
+    }
+
+    for (GenTree* tree : stmt->TreeList())
+    {
+        if (!tree->OperIs(GT_IND))
+        {
+            if ((tree->gtFlags & (GTF_PERSISTENT_SIDE_EFFECTS | GTF_ORDER_SIDEEFF)) != 0)
+            {
+                return;
+            }
+            continue;
+        }
+
+        GenTree*  baseAddr = nullptr;
+        FieldSeq* fieldSeq = nullptr;
+        ssize_t   offset   = 0;
+        if (((tree->gtFlags & (GTF_IND_VOLATILE | GTF_IND_INVARIANT)) != 0) ||
+            !tree->AsIndir()->Addr()->IsFieldAddr(this, &baseAddr, &fieldSeq, &offset) || (baseAddr == nullptr))
+        {
+            return;
+        }
+
+        ScopedSetVariable<BasicBlock*> currentBlock(&compCurBB, block);
+        ScopedSetVariable<GenTree*>    currentTree(&compCurTree, tree);
+        ScopedSetVariable<ValueNum>    currentHeap(&fgCurMemoryVN[GcHeap], heap);
+        ValueNumPair                   original = tree->gtVNPair;
+        fgValueNumberFieldLoad(tree, baseAddr, fieldSeq, offset);
+        const ValueNum value = tree->gtVNPair.GetLiberal();
+        tree->gtVNPair       = original;
+        if (value != vnStore->VNLiberalNormalValue(original))
+        {
+            JITDUMP("Refined field load [%06u] at " FMT_BB "\n", dspTreeID(tree), block->bbNum);
+            tree->gtVNPair.SetLiberal(vnStore->VNWithExc(value, vnStore->VNExceptionSet(original.GetLiberal())));
+        }
+        return;
+    }
+}
+
+//------------------------------------------------------------------------
 // fgValueNumberFieldLoad: Value number a class/static field load.
 //
 // Arguments:
