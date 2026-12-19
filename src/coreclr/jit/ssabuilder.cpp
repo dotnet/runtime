@@ -480,6 +480,288 @@ Statement* SsaBuilder::InsertPhi(Compiler* comp, BasicBlock* block, unsigned lcl
     return stmt;
 }
 
+namespace
+{
+struct ClonedDef
+{
+    GenTreeLclVar* original;
+    GenTreeLclVar* clone;
+    unsigned       oldNum;
+    bool           merge;
+};
+
+using ClonedDefs = JitHashTable<unsigned, JitSmallPrimitiveKeyFuncs<unsigned>, ClonedDef>;
+
+enum class ClonePart
+{
+    Original,
+    Copy,
+    Join,
+    Guard
+};
+
+// Match by local since the original and the copy can differ in their
+// checks. Only accept one full definition per SSA local in each arm.
+bool CollectClonedDefs(Compiler* comp, BasicBlock* block, ClonePart part, ClonedDefs& defs)
+{
+    auto collect = [&](GenTree* tree, const auto& def) {
+        unsigned const lclNum = def.GetLclNum();
+        if (!comp->lvaInSsa(lclNum))
+        {
+            return GenTree::VisitResult::Continue;
+        }
+        if (!tree->OperIs(GT_STORE_LCL_VAR) || (tree->AsLclVar()->GetLclNum() != lclNum) || !def.IsEntire(comp))
+        {
+            return GenTree::VisitResult::Abort;
+        }
+
+        GenTreeLclVar* const store  = tree->AsLclVar();
+        ClonedDef* const     copies = defs.LookupPointer(lclNum);
+        if (part == ClonePart::Copy)
+        {
+            if ((copies == nullptr) || (copies->clone != nullptr))
+            {
+                return GenTree::VisitResult::Abort;
+            }
+            copies->clone = store;
+        }
+        else if ((part == ClonePart::Original) && store->HasSsaName() && (copies == nullptr))
+        {
+            LclSsaVarDsc* const desc = comp->lvaGetDesc(store)->GetPerSsaData(store->GetSsaNum());
+            defs.Set(lclNum, {store, nullptr, store->GetSsaNum(), desc->HasGlobalUse() || desc->HasPhiUse()});
+        }
+        else if ((part != ClonePart::Join) || !store->HasSsaName())
+        {
+            return GenTree::VisitResult::Abort;
+        }
+        return GenTree::VisitResult::Continue;
+    };
+
+    for (Statement* stmt : block->Statements())
+    {
+        for (GenTree* tree : stmt->TreeList())
+        {
+            // Uses in the suffix were local to the original block.
+            if ((part == ClonePart::Join) && tree->OperIs(GT_LCL_VAR, GT_LCL_FLD))
+            {
+                GenTreeLclVarCommon* const use    = tree->AsLclVarCommon();
+                ClonedDef* const           copies = defs.LookupPointer(use->GetLclNum());
+                if ((copies != nullptr) && (copies->oldNum == use->GetSsaNum()))
+                {
+                    copies->merge = true;
+                }
+            }
+
+            if (tree->OperIsSsaDef() && (tree->VisitLogicalLocalDefs(comp, [&](const auto& def) {
+                return collect(tree, def);
+            }) == GenTree::VisitResult::Abort))
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+// Rebind uses in one block and transfer liveness backwards. The scratch
+// set uses local numbers so it can also carry untracked CSE temporaries.
+BitVec UpdateClonedBlock(
+    Compiler* comp, BasicBlock* block, ClonePart part, ClonedDefs& defs, BitVecTraits* traits, BitVec liveOut)
+{
+    if (part != ClonePart::Join)
+    {
+        for (BasicBlock* succ : block->Succs())
+        {
+            VarSetOps::UnionD(comp, block->bbLiveOut, succ->bbLiveIn);
+        }
+    }
+
+    BitVec liveIn = BitVecOps::MakeCopy(traits, liveOut);
+    for (Statement* stmt = block->lastStmt(); stmt != nullptr; stmt = stmt->GetPrevStmt())
+    {
+        for (GenTree* node = stmt->GetRootNode(); node != nullptr; node = node->gtPrev)
+        {
+            if (!node->OperIs(GT_LCL_VAR, GT_LCL_FLD, GT_STORE_LCL_VAR) || !node->AsLclVarCommon()->HasSsaName())
+            {
+                continue;
+            }
+
+            GenTreeLclVarCommon* const lcl    = node->AsLclVarCommon();
+            unsigned const             lclNum = lcl->GetLclNum();
+            LclVarDsc* const           var    = comp->lvaGetDesc(lclNum);
+            if (node->OperIs(GT_STORE_LCL_VAR))
+            {
+                // In local liveness a phi is live at the block entry.
+                if (node->IsPhiDefn())
+                {
+                    BitVecOps::AddElemD(traits, liveIn, lclNum);
+                }
+                else
+                {
+                    var->GetPerSsaData(lcl->GetSsaNum())->SetBlock(block);
+                    BitVecOps::RemoveElemD(traits, liveIn, lclNum);
+                }
+                continue;
+            }
+
+            if ((part == ClonePart::Original) || (part == ClonePart::Copy))
+            {
+                ClonedDef* const copies = defs.LookupPointer(lclNum);
+                if ((copies != nullptr) && (lcl->GetSsaNum() == copies->oldNum))
+                {
+                    lcl->SetSsaNum((part == ClonePart::Copy ? copies->clone : copies->original)->GetSsaNum());
+                }
+            }
+            var->GetPerSsaData(lcl->GetSsaNum())->AddUse(block);
+            BitVecOps::AddElemD(traits, liveIn, lclNum);
+        }
+        if (stmt == block->firstStmt())
+        {
+            break;
+        }
+    }
+
+    BitVecOps::Iter iter(traits, liveIn);
+    unsigned        num;
+    while (iter.NextElem(&num))
+    {
+        LclVarDsc* const var = comp->lvaGetDesc(num);
+        if (var->lvTracked)
+        {
+            VarSetOps::AddElemD(comp, block->bbLiveIn, var->lvVarIndex);
+        }
+        else
+        {
+            comp->AddInsertedSsaLiveIn(block, num);
+        }
+    }
+    return liveIn;
+}
+} // namespace
+
+//------------------------------------------------------------------------
+// RepairClonedBlock: Repair local SSA for two copies of a straight-line
+// region. The prefix now leads to a chain of guards, followed in layout
+// order by the slow and fast arms. Both arms return or meet at a new join
+// containing the original suffix. No exceptional edges are supported.
+//
+// Give each escaping definition's old name to the join so downstream uses
+// and arguments on the original outgoing edges need no substitution.
+//
+bool SsaBuilder::RepairClonedBlock(
+    Compiler* comp, BasicBlock* prefix, BasicBlock* fast, BasicBlock* slow, BasicBlock* join)
+{
+    if (prefix->hasTryIndex() || prefix->hasHndIndex() || ((join != nullptr) && join->KindIs(BBJ_CALLFINALLY)))
+    {
+        return false;
+    }
+
+    ClonedDefs defs(comp->getAllocator(CMK_SSA));
+    if (!CollectClonedDefs(comp, fast, ClonePart::Original, defs) ||
+        !CollectClonedDefs(comp, slow, ClonePart::Copy, defs) ||
+        ((join != nullptr) && !CollectClonedDefs(comp, join, ClonePart::Join, defs)))
+    {
+        return false;
+    }
+    for (BasicBlock* guard = prefix->Next(); guard != slow; guard = guard->Next())
+    {
+        if (!CollectClonedDefs(comp, guard, ClonePart::Guard, defs))
+        {
+            return false;
+        }
+    }
+
+    for (ClonedDefs::Node* entry : ClonedDefs::KeyValueIteration(&defs))
+    {
+        if (entry->GetValueRef().clone == nullptr)
+        {
+            return false;
+        }
+    }
+
+    for (ClonedDefs::Node* entry : ClonedDefs::KeyValueIteration(&defs))
+    {
+        ClonedDef&   copies = entry->GetValueRef();
+        unsigned     lclNum = entry->GetKey();
+        LclVarDsc*   var    = comp->lvaGetDesc(lclNum);
+        ValueNumPair vn     = var->GetPerSsaData(copies.oldNum)->m_vnPair;
+        auto         rename = [&](BasicBlock* block, GenTreeLclVar* store) {
+            unsigned num = var->lvPerSsaData.AllocSsaNum(comp->getAllocator(CMK_SSA), block, store);
+            var->GetPerSsaData(num)->m_vnPair = vn;
+            store->SetSsaNum(num);
+        };
+        rename(slow, copies.clone);
+        if ((join != nullptr) && copies.merge)
+        {
+            rename(fast, copies.original);
+            GenTreeLclVar* store = InsertPhi(comp, join, lclNum)->GetRootNode()->AsLclVar();
+            store->SetSsaNum(copies.oldNum);
+            store->gtVNPair      = comp->vnStore->VNPForVoid();
+            GenTreePhi* phi      = store->Data()->AsPhi();
+            phi->gtVNPair        = vn;
+            LclSsaVarDsc* result = var->GetPerSsaData(copies.oldNum);
+            result->SetBlock(join);
+            result->SetDefNode(store);
+            for (BasicBlock* arm : {fast, slow})
+            {
+                FlowEdge* edge = arm->GetTargetEdge();
+                edge->InitArgument(comp, phi, (arm == fast ? copies.original : copies.clone)->GetSsaNum());
+                edge->SetArgumentVN(phi, vn);
+            }
+            JITDUMP("Reused V%02u.%u at cloned join " FMT_BB "\n", lclNum, copies.oldNum, join->bbNum);
+        }
+        else
+        {
+            var->GetPerSsaData(copies.oldNum)->SetBlock(fast);
+        }
+    }
+
+    // Only the join inherits the outgoing edges of the original block.
+    BitVecTraits traits(comp->lvaCount, comp);
+    BitVec       live = BitVecOps::MakeEmpty(&traits);
+    if (join != nullptr)
+    {
+        VarSetOps::Assign(comp, join->bbLiveOut, prefix->bbLiveOut);
+        VarSetOps::Iter iter(comp, join->bbLiveOut);
+        unsigned        index;
+        while (iter.NextElem(&index))
+        {
+            BitVecOps::AddElemD(&traits, live, comp->lvaTrackedIndexToLclNum(index));
+        }
+        if (comp->m_insertedSsaLocalsLiveIn != nullptr)
+        {
+            for (unsigned num = 0; num < comp->lvaCount; num++)
+            {
+                LclVarDsc* const var = comp->lvaGetDesc(num);
+                if (var->lvInSsa && !var->lvTracked)
+                {
+                    for (BasicBlock* succ : join->Succs())
+                    {
+                        if (comp->IsInsertedSsaLiveIn(succ, num))
+                        {
+                            BitVecOps::AddElemD(&traits, live, num);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        live = UpdateClonedBlock(comp, join, ClonePart::Join, defs, &traits, live);
+    }
+
+    BitVec slowIn = UpdateClonedBlock(comp, slow, ClonePart::Copy, defs, &traits, live);
+    live          = UpdateClonedBlock(comp, fast, ClonePart::Original, defs, &traits, live);
+    for (BasicBlock* guard = slow->Prev(); guard != prefix; guard = guard->Prev())
+    {
+        // A failed guard goes to the slow arm. A folded guard may only
+        // have one successor, so the union can be conservative.
+        BitVecOps::UnionD(&traits, live, slowIn);
+        live = UpdateClonedBlock(comp, guard, ClonePart::Guard, defs, &traits, live);
+    }
+    VarSetOps::Assign(comp, prefix->bbLiveOut, prefix->Next()->bbLiveIn);
+    return true;
+}
+
 //------------------------------------------------------------------------
 // AddBlockArguments: Supply the SSA names reaching the end of the source
 // block to the destination's parameters. Duplicate switch cases share an
