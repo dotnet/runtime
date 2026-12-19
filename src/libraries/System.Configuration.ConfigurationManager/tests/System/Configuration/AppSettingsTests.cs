@@ -129,6 +129,283 @@ namespace System.ConfigurationTests
             }
         }
 
+#if NET
+        [Theory]
+        [InlineData("lockAttributes='value'", true, "value")]
+        [InlineData("lockAllAttributesExcept='value'", true, "key")]
+        [InlineData("lockItem='true'", true, null)]
+        [InlineData("", false, null)]
+        public void InheritedAppSettings_OverrideLockedEntry(string locks, bool throws, string lockedAttribute)
+        {
+            using (var machine = new TempConfig($"""
+                <configuration>
+                  <configSections>
+                    <section name="appSettings" type="{typeof(AppSettingsSection).AssemblyQualifiedName}" />
+                  </configSections>
+                  <appSettings>
+                    <add key="Mode" value="Locked" {locks} />
+                  </appSettings>
+                </configuration>
+                """))
+            using (var exe = new TempConfig("""
+                <configuration>
+                  <appSettings>
+                    <add key="Mode" value="Overridden" />
+                  </appSettings>
+                </configuration>
+                """))
+            {
+                System.Configuration.Configuration parent = ConfigurationManager.OpenMappedMachineConfiguration(
+                    new ConfigurationFileMap { MachineConfigFilename = machine.ConfigPath });
+                Assert.Equal("Locked", parent.AppSettings.Settings["Mode"].Value);
+
+                var map = new ExeConfigurationFileMap
+                {
+                    MachineConfigFilename = machine.ConfigPath,
+                    ExeConfigFilename = exe.ConfigPath
+                };
+                System.Configuration.Configuration config = ConfigurationManager.OpenMappedExeConfiguration(map, ConfigurationUserLevel.None);
+
+                if (throws)
+                {
+                    ConfigurationErrorsException exception = Assert.Throws<ConfigurationErrorsException>(() => config.AppSettings);
+                    if (lockedAttribute is not null)
+                    {
+                        Assert.Contains($"'{lockedAttribute}'", exception.BareMessage);
+                    }
+                }
+                else
+                {
+                    Assert.Equal("Overridden", config.AppSettings.Settings["Mode"].Value);
+                }
+            }
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("lockAttributes='value'")]
+        public void InheritedAppSettings_OmittedLockedValueIsPreserved(string locks)
+        {
+            using (var machine = new TempConfig($"""
+                <configuration>
+                  <configSections>
+                    <section name="appSettings" type="{typeof(AppSettingsSection).AssemblyQualifiedName}" />
+                  </configSections>
+                  <appSettings>
+                    <add key="Mode" value="Locked" lockAttributes="value" />
+                  </appSettings>
+                </configuration>
+                """))
+            using (var exe = new TempConfig($"""
+                <configuration>
+                  <appSettings>
+                    <add key="Mode" {locks} />
+                  </appSettings>
+                </configuration>
+                """))
+            {
+                var map = new ExeConfigurationFileMap
+                {
+                    MachineConfigFilename = machine.ConfigPath,
+                    ExeConfigFilename = exe.ConfigPath
+                };
+                System.Configuration.Configuration config = ConfigurationManager.OpenMappedExeConfiguration(map, ConfigurationUserLevel.None);
+                KeyValueConfigurationElement setting = config.AppSettings.Settings["Mode"];
+
+                Assert.Equal("Locked", setting.Value);
+                Assert.True(setting.LockAttributes.Contains("value"));
+                Assert.True(setting.LockAttributes.IsReadOnly("value"));
+                Assert.Equal(PropertyValueOrigin.Inherited, setting.ElementInformation.Properties["value"].ValueOrigin);
+                Assert.Equal(machine.ConfigPath, setting.ElementInformation.Properties["value"].Source);
+
+                config.Save();
+                config = ConfigurationManager.OpenMappedExeConfiguration(map, ConfigurationUserLevel.None);
+                setting = config.AppSettings.Settings["Mode"];
+
+                Assert.Equal("Locked", setting.Value);
+                Assert.True(setting.LockAttributes.IsReadOnly("value"));
+                Assert.Equal(PropertyValueOrigin.Inherited, setting.ElementInformation.Properties["value"].ValueOrigin);
+                Assert.Throws<ConfigurationErrorsException>(() => setting.Value = "Overridden");
+            }
+        }
+
+        [Theory]
+        [InlineData("lockAttributes='value'")]
+        [InlineData("lockAllAttributesExcept='value'")]
+        public void AppSettings_SameLevelDuplicateDoesNotInheritLocks(string locks)
+        {
+            using (var machine = new TempConfig($"""
+                <configuration>
+                  <configSections>
+                    <section name="appSettings" type="{typeof(AppSettingsSection).AssemblyQualifiedName}" />
+                  </configSections>
+                  <appSettings>
+                    <add key="Mode" value="First" {locks} />
+                    <add key="Mode" value="Second" />
+                  </appSettings>
+                </configuration>
+                """))
+            {
+                System.Configuration.Configuration config = ConfigurationManager.OpenMappedMachineConfiguration(
+                    new ConfigurationFileMap { MachineConfigFilename = machine.ConfigPath });
+                KeyValueConfigurationElement setting = config.AppSettings.Settings["Mode"];
+
+                Assert.Equal("Second", setting.Value);
+                Assert.Empty(setting.LockAttributes);
+                Assert.Empty(setting.LockAllAttributesExcept);
+            }
+        }
+
+        [Fact]
+        public void InheritedAppSettings_SameLevelDuplicateDoesNotInheritLocalLocks()
+        {
+            using (var machine = new TempConfig($"""
+                <configuration>
+                  <configSections>
+                    <section name="appSettings" type="{typeof(AppSettingsSection).AssemblyQualifiedName}" />
+                  </configSections>
+                  <appSettings>
+                    <add key="Mode" value="Locked" lockAttributes="value" />
+                  </appSettings>
+                </configuration>
+                """))
+            using (var exe = new TempConfig("""
+                <configuration>
+                  <appSettings>
+                    <add key="Mode" lockAllAttributesExcept="value" />
+                    <add key="Mode" />
+                  </appSettings>
+                </configuration>
+                """))
+            {
+                var map = new ExeConfigurationFileMap
+                {
+                    MachineConfigFilename = machine.ConfigPath,
+                    ExeConfigFilename = exe.ConfigPath
+                };
+                System.Configuration.Configuration config = ConfigurationManager.OpenMappedExeConfiguration(map, ConfigurationUserLevel.None);
+                KeyValueConfigurationElement setting = config.AppSettings.Settings["Mode"];
+
+                Assert.Equal("Locked", setting.Value);
+                Assert.True(setting.LockAttributes.Contains("value"));
+                Assert.Empty(setting.LockAllAttributesExcept);
+            }
+        }
+
+        [Theory]
+        [InlineData(ConfigurationElementCollectionType.AddRemoveClearMap)]
+        [InlineData(ConfigurationElementCollectionType.AddRemoveClearMapAlternate)]
+        public void AppSettings_FailedReplacementDoesNotRestoreRemovedEntry(ConfigurationElementCollectionType collectionType)
+        {
+            var parent = new ReplacementCollection(collectionType);
+            parent.Add("Mode", "Locked");
+            parent["Mode"].LockAttributes.Add("value");
+
+            var child = new ReplacementCollection(collectionType);
+            child.Inherit(parent);
+            child.Remove("Mode");
+            Assert.Empty(child);
+
+            Assert.Throws<ConfigurationErrorsException>(() => child.Replace("Mode", "Overridden"));
+
+            Assert.Empty(child);
+            Assert.Null(child["Mode"]);
+            Assert.Empty(child.AllKeys);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("name")]
+        [InlineData("value")]
+        public void AlternateCollection_ReplacementPreservesInheritedAttributeExceptions(string localException)
+        {
+            var parent = new AlternateCollection();
+            var original = new AlternateElement { Name = "Mode", Value = "Locked" };
+            original.LockAllAttributesExcept.Add("name");
+            parent.Replace(original);
+
+            var child = new AlternateCollection();
+            child.Inherit(parent);
+            var replacement = new AlternateElement { Name = "Mode" };
+            if (localException is not null)
+            {
+                replacement.LockAllAttributesExcept.Add(localException);
+            }
+            child.Replace(replacement);
+
+            Assert.Equal("Locked", child["Mode"].Value);
+            Assert.Equal(localException is null or "name", child["Mode"].LockAllAttributesExcept.Contains("name"));
+            Assert.Throws<ConfigurationErrorsException>(() => child["Mode"].Value = "DirectOverride");
+            ConfigurationErrorsException exception = Assert.Throws<ConfigurationErrorsException>(
+                () => child.Replace(new AlternateElement { Name = "Mode", Value = "Overridden" }));
+            Assert.Contains("'value'", exception.BareMessage);
+            Assert.Equal("Locked", child["Mode"].Value);
+
+            var grandchild = new AlternateCollection();
+            grandchild.Inherit(child);
+            Assert.Throws<ConfigurationErrorsException>(() => grandchild["Mode"].Value = "DirectOverride");
+            Assert.Throws<ConfigurationErrorsException>(
+                () => grandchild.Replace(new AlternateElement { Name = "Mode", Value = "Overridden" }));
+        }
+
+        private sealed class AlternateCollection : ConfigurationElementCollection
+        {
+            public override ConfigurationElementCollectionType CollectionType =>
+                ConfigurationElementCollectionType.AddRemoveClearMapAlternate;
+
+            protected override bool ThrowOnDuplicate => false;
+
+            public new AlternateElement this[string name] => (AlternateElement)BaseGet(name);
+
+            protected override ConfigurationElement CreateNewElement() => new AlternateElement();
+
+            protected override object GetElementKey(ConfigurationElement element) => ((AlternateElement)element).Name;
+
+            public void Inherit(AlternateCollection parent) => Reset(parent);
+
+            public void Replace(AlternateElement element) => BaseAdd(element);
+        }
+
+        private sealed class AlternateElement : ConfigurationElement
+        {
+            [ConfigurationProperty("name", IsKey = true, DefaultValue = "")]
+            public string Name
+            {
+                get => (string)this["name"];
+                set => this["name"] = value;
+            }
+
+            [ConfigurationProperty("value", DefaultValue = "")]
+            public string Value
+            {
+                get => (string)this["value"];
+                set => this["value"] = value;
+            }
+        }
+
+        private sealed class ReplacementCollection : KeyValueConfigurationCollection
+        {
+            private readonly ConfigurationElementCollectionType _collectionType;
+
+            public ReplacementCollection(ConfigurationElementCollectionType collectionType)
+            {
+                _collectionType = collectionType;
+            }
+
+            public override ConfigurationElementCollectionType CollectionType => _collectionType;
+
+            public void Inherit(ReplacementCollection parent) => Reset(parent);
+
+            public void Replace(string key, string value)
+            {
+                var element = new KeyValueConfigurationElement(key, value);
+                // BaseAdd reads the key before initializing the element.
+                new KeyValueConfigurationCollection().Add(element);
+                BaseAdd(element);
+            }
+        }
+#endif
+
         public static string AppSettingsConfig =
 @"<?xml version='1.0' encoding='utf-8' ?>
 <appSettings>
