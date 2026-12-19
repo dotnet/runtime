@@ -58,7 +58,53 @@ public class BlockArguments
             NestedSum(System.Array.Empty<int>(), 2) != 0)
             return 10;
 
+        if (FoldedUse(0, 1, null) != 101 || FoldedUse(1, 2, new object()) != 203 || FoldedUse(-1, 0, null) != 101)
+            return 11;
+
+        try
+        {
+            FoldedUse(0, 0, null);
+            return 12;
+        }
+        catch (System.DivideByZeroException)
+        {
+        }
+
         return 100;
+    }
+
+    // Folding the inner branch removes both uses. The interface check
+    // can disappear, but the division must still throw on the original path.
+    // Threading the final comparison keeps SSA live through the update.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int FoldedUse(int choice, int divisor, object input)
+    {
+        if (choice >= 0)
+        {
+            System.IDisposable item = input as System.IDisposable;
+            int value = 42 / divisor;
+            if (choice < 0)
+                return item == null ? value : -1;
+        }
+
+        int x, y;
+        if (choice == 0)
+        {
+            x = 1;
+            y = 5;
+        }
+        else if (choice == 1)
+        {
+            x = 8;
+            y = 3;
+        }
+        else
+        {
+            x = 4;
+            y = 9;
+        }
+
+        return x < y ? 101 : 203;
     }
 
     // Counting down materializes a use of count in the preheader and

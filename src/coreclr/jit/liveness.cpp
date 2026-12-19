@@ -36,6 +36,7 @@ class Liveness
     MemoryKindSet m_memoryLiveOut = emptyMemoryKindSet;
 
     bool m_livenessChanged = false;
+    bool m_incremental     = false;
 
 protected:
     enum
@@ -84,6 +85,8 @@ private:
 
     void                 InterBlockLocalVarLiveness();
     void                 DoLiveVarAnalysis();
+    bool                 ComputeLiveOut(BasicBlock* block, bool keepAliveThis);
+    void                 ComputeBlockLife(BasicBlock* block, VARSET_TP& life, VARSET_VALARG_TP keepAliveVars);
     void                 MarkMustInitAndEHVars(VARSET_VALARG_TP finallyVars, VARSET_VALARG_TP exceptVars);
     bool                 PerBlockAnalysis(BasicBlock* block, bool keepAliveThis);
     void                 ComputeLife(VARSET_TP& tp,
@@ -125,6 +128,7 @@ private:
 
 public:
     void Run();
+    void Update(ArrayStack<BasicBlock*>& changed);
 };
 
 template <typename TLiveness>
@@ -1042,6 +1046,57 @@ void Liveness<TLiveness>::MarkUseDef(const TOccurrence& occurrence)
     }
 }
 
+//------------------------------------------------------------------------
+// ComputeBlockLife: Walk statements backwards from the live-out set.
+// Save the previous statement before removing a dead store.
+//
+template <typename TLiveness>
+void Liveness<TLiveness>::ComputeBlockLife(BasicBlock* block, VARSET_TP& life, VARSET_VALARG_TP keepAliveVars)
+{
+    assert(m_compiler->fgNodeThreading == NodeThreading::AllTrees);
+
+    Statement* firstStmt = block->firstStmt();
+
+    if (firstStmt == nullptr)
+    {
+        return;
+    }
+
+    Statement* nextStmt = block->lastStmt();
+
+    do
+    {
+#ifdef DEBUG
+        bool treeModf = false;
+#endif // DEBUG
+        noway_assert(nextStmt != nullptr);
+
+        m_compiler->compCurStmt = nextStmt;
+        nextStmt                = nextStmt->GetPrevStmt();
+
+        bool stmtInfoDirty = false;
+
+        ComputeLife(life, m_compiler->compCurStmt->GetRootNode(), nullptr, keepAliveVars,
+                    &stmtInfoDirty DEBUGARG(&treeModf));
+
+        if (stmtInfoDirty)
+        {
+            m_compiler->gtSetStmtInfo(m_compiler->compCurStmt);
+            m_compiler->fgSetStmtSeq(m_compiler->compCurStmt);
+            m_compiler->gtUpdateStmtSideEffects(m_compiler->compCurStmt);
+        }
+
+#ifdef DEBUG
+        if (m_compiler->verbose && treeModf)
+        {
+            printf("\nfgComputeLife modified tree:\n");
+            m_compiler->gtDispTree(m_compiler->compCurStmt->GetRootNode());
+            printf("\n");
+        }
+#endif // DEBUG
+    } while (m_compiler->compCurStmt != firstStmt);
+}
+
 /*****************************************************************************
  *
  *  Iterative data flow for live variable info and availability of range
@@ -1138,52 +1193,12 @@ void Liveness<TLiveness>::InterBlockLocalVarLiveness()
         }
         else if (!TLiveness::IsEarly)
         {
-            assert(m_compiler->fgNodeThreading == NodeThreading::AllTrees);
-            /* Get the first statement in the block */
-
-            Statement* firstStmt = block->firstStmt();
-
-            if (firstStmt == nullptr)
+            if (block->firstStmt() == nullptr)
             {
                 continue;
             }
 
-            /* Walk all the statements of the block backwards - Get the LAST stmt */
-
-            Statement* nextStmt = block->lastStmt();
-
-            do
-            {
-#ifdef DEBUG
-                bool treeModf = false;
-#endif // DEBUG
-                noway_assert(nextStmt != nullptr);
-
-                m_compiler->compCurStmt = nextStmt;
-                nextStmt                = nextStmt->GetPrevStmt();
-
-                /* Compute the liveness for each tree node in the statement */
-                bool stmtInfoDirty = false;
-
-                ComputeLife(life, m_compiler->compCurStmt->GetRootNode(), nullptr, keepAliveVars,
-                            &stmtInfoDirty DEBUGARG(&treeModf));
-
-                if (stmtInfoDirty)
-                {
-                    m_compiler->gtSetStmtInfo(m_compiler->compCurStmt);
-                    m_compiler->fgSetStmtSeq(m_compiler->compCurStmt);
-                    m_compiler->gtUpdateStmtSideEffects(m_compiler->compCurStmt);
-                }
-
-#ifdef DEBUG
-                if (m_compiler->verbose && treeModf)
-                {
-                    printf("\nfgComputeLife modified tree:\n");
-                    m_compiler->gtDispTree(m_compiler->compCurStmt->GetRootNode());
-                    printf("\n");
-                }
-#endif // DEBUG
-            } while (m_compiler->compCurStmt != firstStmt);
+            ComputeBlockLife(block, life, keepAliveVars);
         }
         else
         {
@@ -1440,8 +1455,12 @@ void Liveness<TLiveness>::MarkMustInitAndEHVars(VARSET_VALARG_TP finallyVars, VA
     }
 }
 
+//------------------------------------------------------------------------
+// ComputeLiveOut: Collect regular and implicit outgoing uses. Return true
+// when the handler live set must also be kept live throughout the block.
+//
 template <typename TLiveness>
-bool Liveness<TLiveness>::PerBlockAnalysis(BasicBlock* block, bool keepAliveThis)
+bool Liveness<TLiveness>::ComputeLiveOut(BasicBlock* block, bool keepAliveThis)
 {
     /* Compute the 'liveOut' set */
     VarSetOps::ClearD(m_compiler, m_liveOut);
@@ -1498,17 +1517,26 @@ bool Liveness<TLiveness>::PerBlockAnalysis(BasicBlock* block, bool keepAliveThis
         VarSetOps::AddElemD(m_compiler, m_liveOut, m_compiler->lvaTable[m_compiler->info.compThisArg].lvVarIndex);
     }
 
-    /* Compute the 'm_liveIn'  set */
-    VarSetOps::LivenessD(m_compiler, m_liveIn, block->bbVarDef, block->bbVarUse, m_liveOut);
-
-    // Does this block have implicit exception flow to a filter or handler?
-    // If so, include the effects of that flow.
+    // Handler live-ins must stay live throughout the block, even across definitions.
     if (block->HasPotentialEHSuccs(m_compiler))
     {
         VarSetOps::ClearD(m_compiler, m_ehHandlerLiveVars);
         m_compiler->fgAddHandlerLiveVars(block, m_ehHandlerLiveVars, m_memoryLiveOut);
-        VarSetOps::UnionD(m_compiler, m_liveIn, m_ehHandlerLiveVars);
         VarSetOps::UnionD(m_compiler, m_liveOut, m_ehHandlerLiveVars);
+        return true;
+    }
+
+    return false;
+}
+
+template <typename TLiveness>
+bool Liveness<TLiveness>::PerBlockAnalysis(BasicBlock* block, bool keepAliveThis)
+{
+    const bool hasHandler = ComputeLiveOut(block, keepAliveThis);
+    VarSetOps::LivenessD(m_compiler, m_liveIn, block->bbVarDef, block->bbVarUse, m_liveOut);
+    if (hasHandler)
+    {
+        VarSetOps::UnionD(m_compiler, m_liveIn, m_ehHandlerLiveVars);
     }
 
     // Even if block->bbMemoryDef is set, we must assume that it doesn't kill memory liveness from m_memoryLiveOut,
@@ -2146,6 +2174,25 @@ bool Liveness<TLiveness>::RemoveDeadStore(GenTree**           pTree,
     {
         *pStoreRemoved = false;
         return false;
+    }
+
+    // During incremental SSA construction only discard complete statements.
+    // Extracting effects or rewriting subtrees would also require updating VNs.
+    if (TLiveness::SsaLiveness && m_incremental)
+    {
+        if ((tree->gtNext != nullptr) || !tree->OperIs(GT_STORE_LCL_VAR) || !varDsc->lvTracked ||
+            !tree->AsLclVar()->HasSsaName() ||
+            m_compiler->gtTreeHasSideEffects(tree->AsLclVar()->Data(), GTF_SIDE_EFFECT))
+        {
+            *pStoreRemoved = false;
+            return false;
+        }
+        JITDUMP("Removing dead SSA store V%02u.%u in " FMT_BB "\n", tree->AsLclVar()->GetLclNum(),
+                tree->AsLclVar()->GetSsaNum(), m_compiler->compCurBB->bbNum);
+        m_compiler->fgRetireSsaDef(tree->AsLclVar());
+        m_compiler->fgRemoveStmt(m_compiler->compCurBB, m_compiler->compCurStmt);
+        *pStoreRemoved = true;
+        return true;
     }
 
     // We are now committed to removing the store.
@@ -2885,9 +2932,80 @@ GenTree* Liveness<TLiveness>::TryRemoveDeadStoreEarly(Statement* stmt, GenTreeLc
 }
 
 //------------------------------------------------------------------------
-// fgSsaLiveness: Run SSA liveness.
+// Update: Recompute tracked local liveness after deleting paths. Start at
+// blocks whose outgoing edges or uses changed. The previous sets are upper
+// bounds, so unchanged live-ins stop propagation. Implicit EH predecessors
+// can conservatively keep their original sets.
 //
-void Compiler::fgSsaLiveness()
+template <typename TLiveness>
+void Liveness<TLiveness>::Update(ArrayStack<BasicBlock*>& changed)
+{
+    assert(TLiveness::SsaLiveness && m_compiler->fgSsaValid);
+    JITDUMP("Updating SSA liveness from %d changed blocks\n", changed.Height());
+    m_incremental       = true;
+    m_liveOut           = VarSetOps::MakeEmpty(m_compiler);
+    m_liveIn            = VarSetOps::MakeEmpty(m_compiler);
+    m_ehHandlerLiveVars = VarSetOps::MakeEmpty(m_compiler);
+    const bool keepAliveThis =
+        m_compiler->lvaKeepAliveAndReportThis() && m_compiler->lvaTable[m_compiler->info.compThisArg].lvTracked;
+
+    while (!changed.Empty())
+    {
+        BasicBlock* const block = changed.Pop();
+        block->RemoveFlags(BBF_MARKED);
+        if (!m_compiler->m_dfsTree->Contains(block))
+        {
+            continue;
+        }
+
+        m_compiler->compCurBB = block;
+        if (!ComputeLiveOut(block, keepAliveThis))
+        {
+            VarSetOps::ClearD(m_compiler, m_ehHandlerLiveVars);
+        }
+
+        assert(VarSetOps::IsSubset(m_compiler, m_liveOut, block->bbLiveOut));
+        VarSetOps::Assign(m_compiler, block->bbLiveOut, m_liveOut);
+        VarSetOps::Assign(m_compiler, m_liveIn, m_liveOut);
+        ComputeBlockLife(block, m_liveIn, m_ehHandlerLiveVars);
+
+        // A parameter still consumes its edge arguments even if its last
+        // statement use disappeared.
+        for (BlockParameter* param : block->bbParams)
+        {
+            LclVarDsc* const var = m_compiler->lvaGetDesc(param->LclNum);
+            if (var->lvTracked)
+            {
+                VarSetOps::AddElemD(m_compiler, m_liveIn, var->lvVarIndex);
+            }
+        }
+
+        if (!VarSetOps::Equal(m_compiler, m_liveIn, block->bbLiveIn))
+        {
+            JITDUMP("Reduced live-in set of " FMT_BB "\n", block->bbNum);
+            assert(VarSetOps::IsSubset(m_compiler, m_liveIn, block->bbLiveIn));
+            VarSetOps::Assign(m_compiler, block->bbLiveIn, m_liveIn);
+            for (BasicBlock* const pred : block->PredBlocks())
+            {
+                if (!pred->HasFlag(BBF_MARKED))
+                {
+                    pred->SetFlags(BBF_MARKED);
+                    changed.Push(pred);
+                }
+            }
+        }
+    }
+
+    m_compiler->compCurBB   = nullptr;
+    m_compiler->compCurStmt = nullptr;
+}
+
+//------------------------------------------------------------------------
+// fgSsaLiveness: Build liveness before SSA or update tracked locals after
+// removing paths. An update consumes the supplied worklist and leaves
+// memory SSA, the tracking epoch and the original use/def summaries intact.
+//
+void Compiler::fgSsaLiveness(ArrayStack<BasicBlock*>* changed)
 {
     struct SsaLivenessClass : public Liveness<SsaLivenessClass>
     {
@@ -2908,7 +3026,14 @@ void Compiler::fgSsaLiveness()
     };
 
     SsaLivenessClass liveness(this);
-    liveness.Run();
+    if (changed != nullptr)
+    {
+        liveness.Update(*changed);
+    }
+    else
+    {
+        liveness.Run();
+    }
 }
 
 //------------------------------------------------------------------------
