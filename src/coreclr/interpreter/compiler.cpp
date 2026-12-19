@@ -2082,8 +2082,7 @@ InterpMethod* InterpCompiler::FinalizeMethodData(void* baseAddressRW, void* base
                                   m_initLocals, m_unmanagedCallersOnly, m_publishSecretStubParam,
                                   m_methodCodeSize);
 #ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
-    assert(m_pEntrySafepointIns != nullptr);
-    pMethodRW->auxiliaryEntryOpcodeIndex = m_pEntrySafepointIns->nativeOffset;
+    pMethodRW->auxiliaryEntryOpcodeIndex = m_pInitIns->nativeOffset;
 #endif // FEATURE_READYTORUN_AUXILIARY_MODULES
 
     // Copy async suspend data and fix up pointers
@@ -2224,7 +2223,7 @@ InterpCompiler::InterpCompiler(COMP_HANDLE compHnd,
     , m_methodDataBuilder()
     , m_stackmapsByClass(getAllocator(IMK_StackMapHash))
     , m_pRetryData(pRetryData)
-    , m_pInitLocalsIns(nullptr)
+    , m_pInitIns(nullptr)
     , m_hiddenArgumentVar(-1)
     , m_nextCallGenericContextVar(-1)
     , m_nextCallAsyncContinuationVar(-1)
@@ -2404,23 +2403,23 @@ void InterpCompiler::PatchInitLocals(CORINFO_METHOD_INFO* methodInfo)
     // We may have global vars containing managed pointers or interior pointers, so we need
     //  to zero the region of the stack containing global vars, not just IL locals. Now that
     //  offset allocation has occurred we know where the global vars end, so we can expand
-    //  the initlocals opcode that was originally generated to also zero them.
-    int32_t startOffset = m_pInitLocalsIns->data[0];
+    //  the init opcode that was originally generated to also zero them.
+    int32_t startOffset = m_pInitIns->data[0];
     int32_t totalSize = m_globalVarsWithRefsStackTop - startOffset;
-    if (totalSize > m_pInitLocalsIns->data[1])
+    if (totalSize > m_pInitIns->data[1])
     {
         INTERP_DUMP(
-            "Expanding initlocals from [%d-%d] to [%d-%d]\n",
-            startOffset, startOffset + m_pInitLocalsIns->data[1],
+            "Expanding init from [%d-%d] to [%d-%d]\n",
+            startOffset, startOffset + m_pInitIns->data[1],
             startOffset, startOffset + totalSize
         );
-        m_pInitLocalsIns->data[1] = totalSize;
+        m_pInitIns->data[1] = totalSize;
     }
     else
     {
         INTERP_DUMP(
-            "Not expanding initlocals from [%d-%d] for global vars stack top of %d\n",
-            startOffset, startOffset + m_pInitLocalsIns->data[1],
+            "Not expanding init from [%d-%d] for global vars stack top of %d\n",
+            startOffset, startOffset + m_pInitIns->data[1],
             m_globalVarsWithRefsStackTop
         );
     }
@@ -9067,23 +9066,18 @@ void InterpCompiler::GenerateCode(CORINFO_METHOD_INFO* methodInfo)
 
     // We need to always generate this opcode because even if we have no IL locals, we may have
     //  global vars which contain managed pointers or interior pointers
-    m_pInitLocalsIns = AddIns(INTOP_INITLOCALS);
+    m_pInitIns = AddIns(INTOP_INIT);
     // if (methodInfo->options & CORINFO_OPT_INIT_LOCALS)
     // FIXME: We can't currently skip zeroing locals because we don't have accurate liveness for global refs and byrefs
-    m_pInitLocalsIns->data[0] = m_ILLocalsOffset;
-    m_pInitLocalsIns->data[1] = m_ILLocalsSize;
+    m_pInitIns->data[0] = m_ILLocalsOffset;
+    m_pInitIns->data[1] = m_ILLocalsSize;
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+    // Reserve an operand so this opcode can be patched for delayed activation.
+    m_pInitIns->data[2] = 0;
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
 
     codeEnd = m_ip + m_ILCodeSize;
 
-    // Safepoint at each method entry. This could be done as part of a call, rather than
-    // adding an opcode.
-#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
-    // Reserve a second word so methods with an auxiliary activation flag can be patched before publication.
-    m_pEntrySafepointIns = AddIns(INTOP_SAFEPOINT_AND_SKIP);
-    m_pEntrySafepointIns->data[0] = 0;
-#else
-    AddIns(INTOP_SAFEPOINT);
-#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
 #ifdef PERFTRACING_DISABLE_THREADS
     if (m_emitSamplingProfiler)
         AddIns(INTOP_PROF_SAMPLEPOINT);
