@@ -104,7 +104,9 @@ namespace Microsoft.Win32.SafeHandles
         }
 
 
-        private bool SignalCore(PosixSignal signal)
+        internal bool SignalGroup(PosixSignal signal) => SignalCore(signal, signalGroup: true);
+
+        private bool SignalCore(PosixSignal signal, bool signalGroup = false)
         {
             if (!ProcessUtils.PlatformSupportsProcessStartAndKill)
             {
@@ -117,12 +119,14 @@ namespace Microsoft.Win32.SafeHandles
                 throw new PlatformNotSupportedException();
             }
 
-            int killResult = Interop.Sys.Kill(ProcessId, signalNumber);
+            int processId = ProcessId;
+            Debug.Assert(!signalGroup || processId > 1);
+            int killResult = Interop.Sys.Kill(signalGroup ? -processId : processId, signalNumber);
             if (killResult != 0)
             {
                 Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
 
-                // Return false if the process has already exited (or never existed).
+                // Return false if the process or group no longer exists.
                 if (errorInfo.Error == Interop.Error.ESRCH)
                 {
                     return false;
@@ -202,11 +206,11 @@ namespace Microsoft.Win32.SafeHandles
         private delegate SafeProcessHandle StartWithShellExecuteDelegate(ProcessStartInfo startInfo, SafeFileHandle? stdinHandle, SafeFileHandle? stdoutHandle, SafeFileHandle? stderrHandle, out ProcessWaitState.Holder? waitStateHolder);
         private static StartWithShellExecuteDelegate? s_startWithShellExecute;
 
-        private static SafeProcessHandle StartCore(ProcessStartInfo startInfo, SafeFileHandle? stdinHandle, SafeFileHandle? stdoutHandle, SafeFileHandle? stderrHandle, SafeHandle[]? inheritedHandlesSnapshot = null)
-            => StartCore(startInfo, stdinHandle, stdoutHandle, stderrHandle, inheritedHandlesSnapshot, out _);
+        private static SafeProcessHandle StartCore(ProcessStartInfo startInfo, SafeFileHandle? stdinHandle, SafeFileHandle? stdoutHandle, SafeFileHandle? stderrHandle, SafeHandle[]? inheritedHandlesSnapshot = null, bool createNewProcessGroup = false)
+            => StartCore(startInfo, stdinHandle, stdoutHandle, stderrHandle, inheritedHandlesSnapshot, out _, createNewProcessGroup);
 
         internal static SafeProcessHandle StartCore(ProcessStartInfo startInfo, SafeFileHandle? stdinHandle, SafeFileHandle? stdoutHandle,
-            SafeFileHandle? stderrHandle, SafeHandle[]? inheritedHandles, out ProcessWaitState.Holder? waitStateHolder)
+            SafeFileHandle? stderrHandle, SafeHandle[]? inheritedHandles, out ProcessWaitState.Holder? waitStateHolder, bool createNewProcessGroup = false)
         {
             ProcessUtils.EnsureInitialized();
 
@@ -240,7 +244,7 @@ namespace Microsoft.Win32.SafeHandles
                 setCredentials, userId, groupId, groups,
                 stdinHandle, stdoutHandle, stderrHandle, usesTerminal,
                 inheritedHandles,
-                out waitStateHolder);
+                out waitStateHolder, createNewProcessGroup: createNewProcessGroup);
         }
 
         internal static unsafe SafeProcessHandle StartWithCallback(ProcessStartInfo startInfo, SafeFileHandle? stdinFd, SafeFileHandle? stdoutHandle, SafeFileHandle? stderrHandle,
@@ -430,7 +434,7 @@ namespace Microsoft.Win32.SafeHandles
             IDictionary<string, string?> env, string? cwd, bool setCredentials, uint userId,
             uint groupId, uint[]? groups,
             SafeFileHandle? stdinHandle, SafeFileHandle? stdoutHandle, SafeFileHandle? stderrHandle,
-            bool usesTerminal, SafeHandle[]? inheritedHandles, out ProcessWaitState.Holder? waitStateHolder, bool throwOnNoExec = true)
+            bool usesTerminal, SafeHandle[]? inheritedHandles, out ProcessWaitState.Holder? waitStateHolder, bool throwOnNoExec = true, bool createNewProcessGroup = false)
         {
             waitStateHolder = null;
 
@@ -461,7 +465,7 @@ namespace Microsoft.Win32.SafeHandles
                     resolvedFilename, argv, env, cwd,
                     setCredentials, userId, groupId, groups,
                     out childPid, stdinHandle, stdoutHandle, stderrHandle,
-                    startInfo, inheritedHandles);
+                    startInfo, inheritedHandles, createNewProcessGroup);
 
                 if (errno == 0)
                 {
