@@ -90,10 +90,14 @@ excludes unrelated JavaScript exports so those exports do not root
 
 ## Publish asset recovery coverage
 
-`RebuildTests.Publish_RecoveredAssetsPreserveMetadata` covers newly recovered
-native `.wasm` publish items, satellite culture paths supplied through either
-`Culture` or `DestinationSubDirectory`, and a custom satellite fingerprint
-pattern.
+`RebuildTests.Publish_RecoveredAssetsPreserveMetadata` covers an assembly that
+the linker output adds to an earlier trimmed closure, together with satellite
+culture paths supplied through either `Culture` or `DestinationSubDirectory` and
+a custom satellite fingerprint pattern. Recovered satellites must get a
+per-project Static Web Assets identity. Ordinary `None` content (`.dll` and
+untagged `.wasm`) and native `.wasm` publish items must stay at their configured
+publish paths. The fixture uses synthetic DLL content, so it disables the shared
+bundle assertion and runs in both WebCIL lanes.
 
 ## Appsettings coverage
 

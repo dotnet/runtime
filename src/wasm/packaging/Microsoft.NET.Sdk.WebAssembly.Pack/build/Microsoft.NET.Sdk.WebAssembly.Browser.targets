@@ -1144,6 +1144,8 @@ Copyright (c) .NET Foundation. All rights reserved.
       <_WasmEmitSourceMapPublish Condition="'$(_WasmEmitSourceMapPublish)' == ''">false</_WasmEmitSourceMapPublish>
       <_WasmEmitDiagnosticModulePublish Condition="'$(_WasmPublishEnableDiagnostics)' == 'true' or '$(WasmEmitSymbolMap)' == 'true' or '$(WasmTestSupport)' == 'true'">true</_WasmEmitDiagnosticModulePublish>
       <_WasmEmitDiagnosticModulePublish Condition="'$(_WasmEmitDiagnosticModulePublish)' == ''">false</_WasmEmitDiagnosticModulePublish>
+      <_WasmPublishLinkedAssembliesDirectory Condition="'$(PublishTrimmed)' == 'true' and '$(IntermediateLinkDir)' != ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateLinkDir)'))</_WasmPublishLinkedAssembliesDirectory>
+      <_WasmPublishLinkedAssembliesDirectory Condition="'$(PublishTrimmed)' == 'true' and '$(_WasmPublishLinkedAssembliesDirectory)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'linked'))</_WasmPublishLinkedAssembliesDirectory>
     </PropertyGroup>
 
     <ItemGroup Condition="@(WasmAssembliesFinal->Count()) == 0 or '$(TargetFrameworkVersion)' == 'v6.0'">
@@ -1191,6 +1193,7 @@ Copyright (c) .NET Foundation. All rights reserved.
       EmitSymbolMap="$(WasmEmitSymbolMap)"
       IsWebcilEnabled="$(_WasmEnableWebcil)"
       FingerprintAssets="$(_WasmFingerprintAssets)"
+      LinkedAssembliesDirectory="$(_WasmPublishLinkedAssembliesDirectory)"
       SourceId="$(PackageId)"
       BasePath="$(StaticWebAssetBasePath)"
     >
@@ -1313,6 +1316,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     </ItemGroup>
     <ConvertDllsToWebcil Candidates="@(_NewWasmPublishStaticWebAssets)" IntermediateOutputPath="$(_WasmPublishTmpWebcilPath)" OutputPath="$(_WasmPublishWebcilPath)" IsEnabled="$(_WasmEnableWebcil)" WebcilVersion="$(_WasmWebcilVersion)" Memory64="$(_WasmWebcilMemory64)" PrebuiltR2RDirectory="$(_WasmPublishPrebuiltR2RDirectory)" CompositeBundlePath="$(_WasmCompositeBundlePath)" CompositeLazyAssemblies="@(_WasmCompositeLazyAssemblies)" ConversionStamp="$(IntermediateOutputPath)wasm-webcil-publish.stamp" EmitMetadataSections="$(_TargetingNET120OrLater)">
       <Output TaskParameter="WebcilCandidates" ItemName="_NewWebcilPublishStaticWebAssetsCandidates" />
+      <Output TaskParameter="PassThroughCandidates" ItemName="_WasmPublishPassThroughCandidates" />
       <Output TaskParameter="FileWrites" ItemName="FileWrites" />
       <Output TaskParameter="FilesToTouch" ItemName="_WasmConvertedPublishWebcilOutputs" />
     </ConvertDllsToWebcil>
@@ -1340,6 +1344,32 @@ Copyright (c) .NET Foundation. All rights reserved.
         RelatedAsset="" />
     </ItemGroup>
 
+    <!-- Recovered files that were not converted to WebCIL keep their resolved paths, which other clients
+         in a hosted solution can share. Register them as Framework assets and materialize them per project,
+         as the build does for runtime pack pass-throughs, so each client gets a unique Identity. -->
+    <ItemGroup>
+      <_WasmRecoveredPublishPassThrough Include="@(_WasmPublishPassThroughCandidates)"
+                                        Condition="'%(_WasmPublishPassThroughCandidates.WasmRecoveredPublishAsset)' == 'true'" />
+      <_NewWebcilPublishStaticWebAssetsCandidatesNoMetadata Remove="@(_WasmRecoveredPublishPassThrough)" />
+      <_WasmRecoveredPublishPassThrough Update="@(_WasmRecoveredPublishPassThrough)" SourceType="Framework" ContentRoot="%(RootDir)%(Directory)" />
+    </ItemGroup>
+    <DefineStaticWebAssets Condition="'@(_WasmRecoveredPublishPassThrough)' != ''"
+      CandidateAssets="@(_WasmRecoveredPublishPassThrough)"
+      FingerprintCandidates="$(_WasmFingerprintAssets)"
+      FingerprintPatterns="@(FingerprintPatterns);@(_WasmFingerprintPatterns)">
+      <Output TaskParameter="Assets" ItemName="_WasmRecoveredPublishFrameworkAssets" />
+    </DefineStaticWebAssets>
+    <UpdatePackageStaticWebAssets Condition="'@(_WasmRecoveredPublishFrameworkAssets)' != ''"
+      Assets="@(_WasmRecoveredPublishFrameworkAssets)"
+      IntermediateOutputPath="$([MSBuild]::NormalizeDirectory('$(IntermediateOutputPath)', 'wasm', 'publish-recovered'))"
+      ProjectPackageId="$(PackageId)"
+      ProjectBasePath="$(StaticWebAssetBasePath)">
+      <Output TaskParameter="UpdatedAssets" ItemName="_WasmMaterializedRecoveredPublishAssets" />
+    </UpdatePackageStaticWebAssets>
+    <ItemGroup>
+      <_WasmMaterializedRecoveredPublishAssets Update="@(_WasmMaterializedRecoveredPublishAssets)" AssetMode="All" />
+    </ItemGroup>
+
     <DefineStaticWebAssets
       CandidateAssets="@(_NewWebcilPublishStaticWebAssetsCandidatesNoMetadata);@(_PromotedWasmPublishStaticWebAssets)"
       FingerprintCandidates="$(_WasmFingerprintAssets)"
@@ -1348,7 +1378,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     </DefineStaticWebAssets>
 
     <DefineStaticWebAssetEndpoints
-      CandidateAssets="@(_NewWebcilPublishStaticWebAssets);@(_WasmCompositePublishStaticWebAsset)"
+      CandidateAssets="@(_NewWebcilPublishStaticWebAssets);@(_WasmMaterializedRecoveredPublishAssets);@(_WasmCompositePublishStaticWebAsset)"
       ExistingEndpoints="@(StaticWebAssetEndpoint)"
       ContentTypeMappings="@(StaticWebAssetContentTypeMapping)"
     >
@@ -1357,7 +1387,7 @@ Copyright (c) .NET Foundation. All rights reserved.
 
     <ItemGroup>
       <ResolvedFileToPublish Remove="@(_PublishResolvedFilesToRemove)" />
-      <StaticWebAsset Include="@(_NewWebcilPublishStaticWebAssets);@(_WasmCompositePublishStaticWebAsset)" />
+      <StaticWebAsset Include="@(_NewWebcilPublishStaticWebAssets);@(_WasmMaterializedRecoveredPublishAssets);@(_WasmCompositePublishStaticWebAsset)" />
       <StaticWebAssetEndpoint Include="@(_NewWebcilPublishStaticWebAssetsEndpoint)" />
 
       <!-- TODO: Probably doesn't do anything as of now, original https://github.com/dotnet/aspnetcore/pull/34798 -->

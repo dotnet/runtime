@@ -74,6 +74,10 @@ public class ComputeWasmPublishAssets : Task
 
     public bool FingerprintAssets { get; set; }
 
+    // Only assemblies produced by the linker can be missing from build assets that reflect an earlier
+    // trimmed closure; other resolved .dll and .wasm files are ordinary publish content.
+    public string LinkedAssembliesDirectory { get; set; }
+
     [Output]
     public ITaskItem[] NewCandidates { get; set; }
 
@@ -125,7 +129,7 @@ public class ComputeWasmPublishAssets : Task
                 symbolAssets,
                 compressedRepresentations);
 
-            var assemblyAssetNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var assemblyAssetNames = new HashSet<string>(StringComparer.Ordinal);
             foreach (var asset in assemblyAssets.Values)
             {
                 string fileName = Path.GetFileName(GetItemSpecWithoutFingerprint(asset));
@@ -144,10 +148,18 @@ public class ComputeWasmPublishAssets : Task
                 newAssets,
                 promotedAssets);
 
+            string linkedAssembliesDirectory = string.IsNullOrEmpty(LinkedAssembliesDirectory)
+                ? null
+                : Path.GetFullPath(LinkedAssembliesDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
             foreach (var assembly in resolvedAssembliesToPublish)
             {
-                if (assemblyAssetNames.Contains(assembly.Key))
+                if (assemblyAssetNames.Contains(assembly.Key) ||
+                    linkedAssembliesDirectory is null ||
+                    !assembly.Value.GetMetadata("FullPath").StartsWith(linkedAssembliesDirectory, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(assembly.Value.GetMetadata("CopyToPublishDirectory"), "Never", StringComparison.OrdinalIgnoreCase))
+                {
                     continue;
+                }
 
                 ITaskItem newAssemblyAsset = CreateNewPublishAsset(assembly.Value, "WasmResource", "runtime");
                 newAssets.Add(newAssemblyAsset);
@@ -232,6 +244,7 @@ public class ComputeWasmPublishAssets : Task
         newAsset.SetMetadata("RelativePath", relativePath);
         newAsset.SetMetadata("RelatedAsset", "");
         newAsset.SetMetadata("OriginalItemSpec", file.ItemSpec);
+        newAsset.SetMetadata("WasmRecoveredPublishAsset", "true");
         ApplyPublishProperties(newAsset);
         return newAsset;
     }

@@ -178,22 +178,31 @@ namespace Wasm.Build.Tests
         {
             ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.WasmBasicTestApp, "publish_recovered_assets",
                 extraProperties: """
+                    <PublishTrimmed>true</PublishTrimmed>
                     <PublishReadyToRun>false</PublishReadyToRun>
                     <WasmEnableWebcil>false</WasmEnableWebcil>
                     <WasmFingerprintAssets>true</WasmFingerprintAssets>
                     """,
                 extraItems: """
                     <FingerprintPatterns Include="SatelliteAssemblies" Pattern="*.resources.dll" Expression="#[_{fingerprint}]!" />
+                    <None Include="plugins/Plugin.dll" CopyToPublishDirectory="PreserveNewest" />
+                    <None Include="libs/decoder.wasm" CopyToPublishDirectory="PreserveNewest" />
                     """);
 
+            // Simulate an assembly that the current linker output adds to an earlier trimmed closure.
             string projectPath = Path.Combine(_projectDir, "WasmBasicTestApp.csproj");
             string projectContents = File.ReadAllText(projectPath);
             int projectEnd = projectContents.LastIndexOf("</Project>", StringComparison.Ordinal);
             Assert.True(projectEnd >= 0, "Could not find the end of the test project file.");
             projectContents = projectContents.Insert(projectEnd, """
                 <Target Name="_AddRecoveredPublishCandidates" BeforeTargets="ProcessPublishFilesForWasm">
+                  <PropertyGroup>
+                    <_TestLinkedDir>$(IntermediateLinkDir)</_TestLinkedDir>
+                    <_TestLinkedDir Condition="'$(_TestLinkedDir)' == ''">$(IntermediateOutputPath)linked/</_TestLinkedDir>
+                  </PropertyGroup>
+                  <Copy SourceFiles="$(MSBuildProjectDirectory)/publish-candidates/TestAssembly.dll" DestinationFolder="$(_TestLinkedDir)" />
                   <ItemGroup>
-                    <ResolvedFileToPublish Include="$(MSBuildProjectDirectory)/publish-candidates/TestAssembly.dll">
+                    <ResolvedFileToPublish Include="$(_TestLinkedDir)TestAssembly.dll">
                       <RelativePath>TestAssembly.dll</RelativePath>
                       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
                     </ResolvedFileToPublish>
@@ -220,19 +229,37 @@ namespace Wasm.Build.Tests
             string candidatesDir = Path.Combine(_projectDir, "publish-candidates");
             Directory.CreateDirectory(Path.Combine(candidatesDir, "fr"));
             Directory.CreateDirectory(Path.Combine(candidatesDir, "de"));
+            Directory.CreateDirectory(Path.Combine(_projectDir, "plugins"));
+            Directory.CreateDirectory(Path.Combine(_projectDir, "libs"));
             File.WriteAllText(Path.Combine(candidatesDir, "TestAssembly.dll"), "assembly");
             File.WriteAllText(Path.Combine(candidatesDir, "fr", "TestAssembly.resources.dll"), "fr resources");
             File.WriteAllText(Path.Combine(candidatesDir, "de", "TestAssembly.resources.dll"), "de resources");
             File.WriteAllText(Path.Combine(candidatesDir, "ordinary-native.wasm"), "native wasm");
+            File.WriteAllText(Path.Combine(_projectDir, "plugins", "Plugin.dll"), "plugin content");
+            File.WriteAllText(Path.Combine(_projectDir, "libs", "decoder.wasm"), "decoder content");
 
-            PublishProject(info, config, new PublishOptions(UseCache: false, Label: "recovered_assets"));
+            // The synthetic DLL-only fixture doesn't match the lane's WebCIL bundle layout.
+            PublishProject(info, config, new PublishOptions(UseCache: false, AssertAppBundle: false, Label: "recovered_assets"));
 
             string publishDir = Path.Combine(GetBuildPaths(config, forPublish: true).BinDir, "publish");
             string frameworkDir = GetBinFrameworkDir(config, forPublish: true);
             List<string> failures = [];
+            if (Directory.GetFiles(frameworkDir, "TestAssembly*.dll").Length != 1)
+                failures.Add("The assembly added by the linker output was not recovered into the framework directory.");
             if (!File.Exists(Path.Combine(publishDir, "_framework", "ordinary-native.wasm")))
                 failures.Add("The native WebAssembly publish item was removed.");
+            foreach (string content in new[] { Path.Combine("plugins", "Plugin.dll"), Path.Combine("libs", "decoder.wasm") })
+            {
+                if (!File.Exists(Path.Combine(publishDir, content)))
+                    failures.Add($"Ordinary publish content '{content}' was not published at its configured path.");
+                string name = Path.GetFileNameWithoutExtension(content);
+                if (Directory.GetFiles(frameworkDir, $"{name}*").Length != 0)
+                    failures.Add($"Ordinary publish content '{content}' was moved into the framework directory.");
+            }
 
+            string objDir = GetObjDir(config);
+            string manifestPath = Path.Combine(objDir, "staticwebassets.publish.json");
+            using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(manifestPath));
             foreach (string culture in new[] { "fr", "de" })
             {
                 string cultureDir = Path.Combine(frameworkDir, culture);
@@ -243,6 +270,14 @@ namespace Wasm.Build.Tests
                     failures.Add($"Expected one recovered satellite in '{cultureDir}', found {satellitePaths.Length}.");
                 else if (!Path.GetFileName(satellitePaths[0]).Contains("_", StringComparison.Ordinal))
                     failures.Add($"The custom fingerprint pattern was not applied to '{satellitePaths[0]}'.");
+
+                // Recovered pass-through files must have a per-project identity, so hosted clients can't collide.
+                string[] identities = manifest.RootElement.GetProperty("Assets").EnumerateArray()
+                    .Where(a => a.GetProperty("RelativePath").GetString()!.StartsWith($"_framework/{culture}/TestAssembly", StringComparison.Ordinal))
+                    .Select(a => a.GetProperty("Identity").GetString()!)
+                    .ToArray();
+                if (identities.Length != 1 || !Path.GetFullPath(identities[0]).StartsWith(Path.GetFullPath(objDir), StringComparison.Ordinal))
+                    failures.Add($"Expected one per-project identity for the '{culture}' satellite, found: {string.Join(", ", identities)}.");
             }
 
             Assert.Empty(failures);
@@ -256,6 +291,7 @@ namespace Wasm.Build.Tests
                 .WithEnvironmentVariable("NUGET_PACKAGES", _nugetPackagesDir)
                 .ExecuteWithCapturedOutput(
                     "msbuild", "-t:Publish", $"-p:Configuration={config}",
+                    "-p:CompressionEnabled=false", "-p:WasmEnableHotReload=false",
                     "-p:BuildingInsideVisualStudio=true", "-p:WasmBuildOnlyAfterPublish=true",
                     "-nr:false", $"-bl:{binlogPath}")
                 .EnsureSuccessful();
