@@ -17327,6 +17327,43 @@ emitter::insExecutionCharacteristics emitter::getInsExecutionCharacteristics(ins
 #endif // defined(DEBUG) || defined(LATE_DISASM)
 
 //------------------------------------------------------------------------
+// emitInsZeroesUpper32Bits: Determines whether the given instruction wrote
+//    the given register as a 32-bit W register, i.e. zeroed its upper 32 bits.
+//
+// Arguments:
+//    id  -- The instruction descriptor to check
+//    reg -- The general purpose register of interest
+//
+// Return Value:
+//    true if 'id' is known to have written 'reg' as a 32-bit W register;
+//    false otherwise (conservative).
+//
+bool emitter::emitInsZeroesUpper32Bits(instrDesc* id, regNumber reg)
+{
+    if (!isGeneralRegister(reg) ||   // Only GPRs (excludes SP, ZR, and vector regs)
+        (id->idReg1() != reg) ||     // Only check instructions with reg as reg1
+        !emitInsMayWriteToGCReg(id)) // Excludes stores, compares, branches, and vector-dest ops
+    {
+        return false;
+    }
+
+    insFormat fmt = id->idInsFmt();
+    if ((fmt >= IF_INVALID) || // Conservatively exclude SVE formats (declared after IF_INVALID in emit.h)
+        (fmt == IF_DI_1E) ||   // adr/adrp always write Xd (idOpSize is ignored)
+        (fmt == IF_DV_2B) ||   // smov sign-extends into Xd (idOpSize is element size)
+        (fmt == IF_LS_3E))     // LSE atomics: reg1 may be a source; cas* is not in emitInsTargetRegSize
+    {
+        return false;
+    }
+
+    // For loads, emitInsTargetRegSize handles ldrsw/ldursw/ldpsw (EA_8BYTE) and sub-word loads (EA_4BYTE);
+    // for the remaining formats, idOpSize directly determines the 32/64-bit destination width.
+    instruction ins     = id->idIns();
+    emitAttr    dstSize = emitInsIsLoad(ins) ? emitInsTargetRegSize(id) : id->idOpSize();
+    return dstSize == EA_4BYTE;
+}
+
+//------------------------------------------------------------------------
 // IsMovInstruction: Determines whether a give instruction is a move instruction
 //
 // Arguments:
@@ -17376,10 +17413,10 @@ bool emitter::IsMovInstruction(instruction ins)
 //         mov Rx, Ry  # <-- last instruction
 //         mov Ry, Rx  # <-- current instruction can be omitted.
 //
-//    4. Move that does zero extension while previous instruction already did it
+//    4. Move that does zero extension while previous 32-bit instruction already cleared upper 4 bytes
 //
-//         ldr Wx, [Ry] # <-- ldr will clear upper 4 byte of Wx
-//         mov Wx, Wx   # <-- clears upper 4 byte in Wx
+//         add Wx, Wy, Wz # <-- 32-bit write clears upper 4 bytes of Xx
+//         mov Wx, Wx     # <-- redundant zero-extension
 //
 // Arguments:
 //    ins  - The current instruction
@@ -17433,10 +17470,9 @@ bool emitter::IsRedundantMov(instruction ins, emitAttr size, regNumber dst, regN
         else if (isGeneralRegisterOrSP(dst) && (size == EA_4BYTE))
         {
             // See if the previous instruction already cleared upper 4 bytes for us unintentionally
-            if (canOptimize && (emitLastIns->idReg1() == dst) && (emitLastIns->idOpSize() == size) &&
-                emitLastIns->idInsIs(INS_ldr, INS_ldrh, INS_ldrb))
+            if (canOptimize && emitInsZeroesUpper32Bits(emitLastIns, dst))
             {
-                JITDUMP("\n -- suppressing mov because ldr already cleared upper 4 bytes\n");
+                JITDUMP("\n -- suppressing mov because previous instruction already cleared upper 4 bytes\n");
                 return true;
             }
         }
