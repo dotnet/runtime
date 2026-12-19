@@ -450,7 +450,6 @@ namespace System.Collections.Generic
                 int oldSize = _size;
                 int newSize = checked(oldSize + count);
                 (TElement Element, TPriority Priority)[] nodes = _nodes;
-                _version++;
 
                 if ((long)count >= (long)oldSize * MinBatchToQueueRatioForHeapify)
                 {
@@ -465,11 +464,14 @@ namespace System.Collections.Generic
                     }
 
                     _size = newSize;
+                    _version++;
                     Heapify();
                 }
                 else if (items is (TElement Element, TPriority Priority)[] array)
                 {
                     // Consume array inputs directly without first copying them to the heap's tail.
+                    _version++;
+
                     if (_comparer == null)
                     {
                         MoveUpRangeDefaultComparer(nodes, array, oldSize);
@@ -482,6 +484,7 @@ namespace System.Collections.Generic
                 else
                 {
                     collection.CopyTo(nodes, oldSize);
+                    _version++;
 
                     if (_comparer == null)
                     {
