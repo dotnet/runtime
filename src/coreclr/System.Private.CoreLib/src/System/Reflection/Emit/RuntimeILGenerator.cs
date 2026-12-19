@@ -789,6 +789,12 @@ namespace System.Reflection.Emit
             {
                 throw new ArgumentException(SR.Argument_UnmatchedMethodForLocal, nameof(local));
             }
+
+            if (opcode == default(OpCode))
+            {
+                throw new ArgumentException(SR.Argument_InvalidOpCode, nameof(opcode));
+            }
+
             // If the instruction is a ldloc, ldloca a stloc, morph it to the optimal form.
             if (opcode.Equals(OpCodes.Ldloc))
             {
