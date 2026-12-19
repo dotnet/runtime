@@ -8,15 +8,12 @@
     <TargetFrameworks>$(NetCoreAppToolCurrent);$(NetCoreAppMinimum);$(NetFrameworkToolCurrent)</TargetFrameworks>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
     <Nullable>enable</Nullable>
-    <!-- SDK pack omits legacy nuspec reference groups even when ref assets are present. -->
-    <NoWarn>$(NoWarn);CS3021;NU5131</NoWarn>
+    <NoWarn>$(NoWarn);CS3021</NoWarn>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsAotCompatible Condition="'$(TargetFrameworkIdentifier)' == '.NETCoreApp'">true</IsAotCompatible>
     <IsPackable>true</IsPackable>
     <IsShipping>false</IsShipping>
     <EnableDefaultPackageReadmeFile>true</EnableDefaultPackageReadmeFile>
-    <ProduceReferenceAssembly>true</ProduceReferenceAssembly>
-    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_AddReferenceAssemblyToPackage</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -28,6 +25,11 @@
     <!-- The generator of OpcodeTable.Generated.cs is a file-based app. -->
     <Compile Remove="gen/**" />
     <Compile Include="$(CoreClrProjectRoot)tools/Common/TypeSystem/Common/AlignmentHelper.cs" Link="Common/AlignmentHelper.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <!-- Extended layout metadata values were introduced after .NET 10. -->
+    <Compile Include="$(LibrariesProjectRoot)Common\src\Polyfills\MetadataPolyfills.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFrameworkIdentifier)' != '.NETCoreApp'">
@@ -64,11 +66,5 @@
     <InternalsVisibleTo Include="ildasm" />
     <InternalsVisibleTo Include="ILDisassembler.Tests" />
   </ItemGroup>
-
-  <Target Name="_AddReferenceAssemblyToPackage">
-    <ItemGroup>
-      <TfmSpecificPackageFile Include="$(TargetRefPath)" PackagePath="ref\$(TargetFramework)" />
-    </ItemGroup>
-  </Target>
 
 </Project>

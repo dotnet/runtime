@@ -37,9 +37,6 @@ internal static class MetadataHelpers
     /// <summary>The row id bits of a metadata token.</summary>
     public const int RowIdMask = 0x00FFFFFF;
 
-    /// <summary>TypeAttributes.ExtendedLayout, which .NET 10 and .NET Framework don't define.</summary>
-    public const TypeAttributes ExtendedLayout = (TypeAttributes)0x00000018;
-
     /// <summary>The token type of user strings (mdtString); the tokens below it are the tokens of the tables.</summary>
     private const uint UserStringTokenType = 0x70000000;
 

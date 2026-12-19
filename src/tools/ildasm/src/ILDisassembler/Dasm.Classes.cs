@@ -219,7 +219,7 @@ internal sealed partial class Dasm
             case TypeAttributes.AutoLayout: sb.Append("auto "); break;
             case TypeAttributes.SequentialLayout: sb.Append("sequential "); break;
             case TypeAttributes.ExplicitLayout: sb.Append("explicit "); break;
-            case MetadataHelpers.ExtendedLayout: sb.Append("extended "); break;
+            case var layout when layout == TypeAttributes.ExtendedLayout: sb.Append("extended "); break;
         }
 
         switch (attrs & TypeAttributes.StringFormatMask)

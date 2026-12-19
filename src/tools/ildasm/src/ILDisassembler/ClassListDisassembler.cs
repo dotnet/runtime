@@ -40,7 +40,7 @@ internal sealed class ClassListDisassembler : IMetadataDisassembler
             {
                 case TypeAttributes.AutoLayout: sb.Append("(auto) "); break;
                 case TypeAttributes.SequentialLayout: sb.Append("(sequential) "); break;
-                case MetadataHelpers.ExtendedLayout: sb.Append("(extended) "); break;
+                case var layout when layout == TypeAttributes.ExtendedLayout: sb.Append("(extended) "); break;
                 case TypeAttributes.ExplicitLayout: sb.Append("(explicit) "); break;
             }
 
