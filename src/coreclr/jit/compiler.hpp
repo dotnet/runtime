@@ -6063,6 +6063,26 @@ bool Compiler::optLoopComplexityExceeds(FlowGraphNaturalLoop* loop, unsigned lim
     return (result == BasicBlockVisit::Abort);
 }
 
+//------------------------------------------------------------------------
+// InitArgument: Bind a reaching definition to a destination parameter once.
+// Initial renaming visits the highest slot first, allocating the entire row.
+// Incremental SSA can then append parameters without renumbering old slots.
+//
+inline void FlowEdge::InitArgument(Compiler* comp, const GenTreePhi* parameter, unsigned ssaNum)
+{
+    assert(parameter->gtBlock == m_destBlock);
+    assert(ssaNum != SsaConfig::RESERVED_SSA_NUM);
+    const unsigned slot = parameter->gtSlot;
+    if (slot >= ArgumentCount())
+    {
+        ResizeArguments(comp, slot + 1);
+    }
+
+    assert(m_arguments->values[slot].ssaNum == SsaConfig::RESERVED_SSA_NUM);
+    m_arguments->values[slot].ssaNum = ssaNum;
+    comp->lvaGetDesc(parameter->gtLclNum)->GetPerSsaData(ssaNum)->AddPhiUse(m_destBlock);
+}
+
 //--------------------------------------------------------------------------------
 // optVisitReachingAssertions: given a vn, call the specified callback function on all
 //    the assertions that reach it via PHI definitions if any.
@@ -6106,7 +6126,7 @@ Compiler::AssertVisit Compiler::optVisitReachingAssertions(ValueNum vn, TAssertV
             continue;
         }
 
-        const SsaArgument* const arg = edge->Argument(phi->gtSlot);
+        const SsaArgument* const arg = edge->Argument(phi);
         if (arg == nullptr)
         {
             return AssertVisit::Abort;

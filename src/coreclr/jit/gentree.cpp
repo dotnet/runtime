@@ -15418,7 +15418,7 @@ void Compiler::gtDispTree(GenTree*                    tree,
             printf(" slot %u", phi->gtSlot);
             for (FlowEdge* const edge : phi->gtBlock->PredEdges())
             {
-                const SsaArgument* const arg = edge->Argument(phi->gtSlot);
+                const SsaArgument* const arg = edge->Argument(phi);
                 if (arg != nullptr)
                 {
                     printf(" " FMT_BB ":V%02u.%u", edge->getSourceBlock()->bbNum, phi->gtLclNum, arg->ssaNum);

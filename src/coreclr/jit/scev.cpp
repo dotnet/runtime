@@ -581,7 +581,7 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
             unsigned backedgeSsa = SsaConfig::RESERVED_SSA_NUM;
             for (FlowEdge* const edge : block->PredEdges())
             {
-                const SsaArgument* const arg = edge->Argument(phi->gtSlot);
+                const SsaArgument* const arg = edge->Argument(phi);
                 unsigned&                ssa = m_loop->ContainsBlock(edge->getSourceBlock()) ? backedgeSsa : enterSsa;
                 if ((arg == nullptr) || ((ssa != SsaConfig::RESERVED_SSA_NUM) && (ssa != arg->ssaNum)))
                 {

@@ -4674,7 +4674,7 @@ public:
                     continue;
                 }
 
-                const SsaArgument* const arg = edge->Argument(phi->gtSlot);
+                const SsaArgument* const arg = edge->Argument(phi);
                 if (arg == nullptr)
                 {
                     SetHasErrors();

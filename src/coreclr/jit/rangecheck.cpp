@@ -468,7 +468,7 @@ bool RangeCheck::IsMonotonicallyIncreasing(GenTree* expr, bool rejectNegativeCon
         }
         for (FlowEdge* const edge : phi->gtBlock->PredEdges())
         {
-            const SsaArgument* const arg = edge->Argument(phi->gtSlot);
+            const SsaArgument* const arg = edge->Argument(phi);
             if ((arg == nullptr) || IsOverBudget())
             {
                 return false;
@@ -2389,7 +2389,7 @@ bool RangeCheck::DoesPhiOverflow(BasicBlock* block, GenTree* expr, const Range& 
     }
     for (FlowEdge* const edge : block->PredEdges())
     {
-        const SsaArgument* const arg = edge->Argument(phi->gtSlot);
+        const SsaArgument* const arg = edge->Argument(phi);
         if ((arg == nullptr) || IsOverBudget())
         {
             return true;
@@ -2635,7 +2635,7 @@ Range RangeCheck::ComputeRange(BasicBlock* block, GenTree* expr, bool monIncreas
         while (!edges.Empty())
         {
             FlowEdge* const          edge = edges.Pop();
-            const SsaArgument* const arg  = edge->Argument(phi->gtSlot);
+            const SsaArgument* const arg  = edge->Argument(phi);
             if ((arg == nullptr) || IsOverBudget())
             {
                 range = Limit(Limit::keUnknown);
