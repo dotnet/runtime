@@ -44,8 +44,6 @@ void Compiler::fgResetForSsa(bool deepClean)
 {
     JITDUMP("Removing %s\n", deepClean ? "all SSA artifacts" : "PHI functions");
 
-    m_blockArguments = nullptr;
-
     if (deepClean)
     {
         for (unsigned i = 0; i < lvaCount; ++i)
@@ -67,6 +65,12 @@ void Compiler::fgResetForSsa(bool deepClean)
 
     for (BasicBlock* const blk : Blocks())
     {
+        // Eliminate the arguments along with their parameter declarations.
+        for (FlowEdge* const edge : blk->PredEdges())
+        {
+            edge->ClearArguments();
+        }
+
         // Eliminate phis.
         for (MemoryKind memoryKind : allMemoryKinds())
         {
@@ -289,12 +293,11 @@ Statement* SsaBuilder::InsertPhi(Compiler* comp, BasicBlock* block, unsigned lcl
     var_types type = comp->lvaGetDesc(lclNum)->TypeGet();
 
     // PHIs and all the associated nodes do not generate any code so the costs are always 0
-    GenTreePhi*      phi   = new (comp, GT_PHI) GenTreePhi(type);
     Statement* const first = block->firstStmt();
-    if ((first != nullptr) && first->IsPhiDefnStmt())
-    {
-        phi->gtSlot = first->GetRootNode()->AsLclVar()->Data()->AsPhi()->gtSlot + 1;
-    }
+    const unsigned    slot  = ((first != nullptr) && first->IsPhiDefnStmt())
+                                  ? first->GetRootNode()->AsLclVar()->Data()->AsPhi()->gtSlot + 1
+                                  : 0;
+    GenTreePhi* const phi   = new (comp, GT_PHI) GenTreePhi(type, block, lclNum, slot);
     phi->SetCosts(0, 0);
     GenTreeLclVar* store = comp->gtNewStoreLclVarNode(lclNum, phi);
     store->SetCosts(0, 0);
@@ -335,24 +338,16 @@ void SsaBuilder::AddBlockArguments(FlowEdge* edge)
     }
 
     assert(!m_compiler->bbIsHandlerBeg(block));
-    if (m_compiler->m_blockArguments == nullptr)
-    {
-        m_compiler->m_blockArguments = new (m_allocator) Compiler::BlockArgumentMap(m_allocator);
-    }
-
-    Compiler::BlockArguments* args = m_compiler->m_blockArguments->LookupPointerOrAdd(edge, {});
-    if (args->uses != nullptr)
+    if (edge->ArgumentCount() != 0)
     {
         assert(edge->getDupCount() > 1);
         return;
     }
 
-    args->destination = block;
-    args->count       = first->GetRootNode()->AsLclVar()->Data()->AsPhi()->gtSlot + 1;
-    args->uses        = m_allocator.allocate<GenTreePhi::Use>(args->count);
-
-    BasicBlock* const pred = edge->getSourceBlock();
-    JITDUMP("Block arguments " FMT_BB " -> " FMT_BB " (count %u)\n", pred->bbNum, block->bbNum, args->count);
+    const unsigned count = first->GetRootNode()->AsLclVar()->Data()->AsPhi()->gtSlot + 1;
+    edge->ResizeArguments(m_compiler, count);
+    JITDUMP("Block arguments " FMT_BB " -> " FMT_BB " (count %u)\n", edge->getSourceBlock()->bbNum, block->bbNum,
+            count);
     for (Statement* const stmt : block->Statements())
     {
         if (!stmt->IsPhiDefnStmt())
@@ -360,74 +355,11 @@ void SsaBuilder::AddBlockArguments(FlowEdge* edge)
             break;
         }
 
-        GenTreeLclVar* const store  = stmt->GetRootNode()->AsLclVar();
-        GenTreePhi* const    phi    = store->Data()->AsPhi();
-        const unsigned       lclNum = store->GetLclNum();
-        const unsigned       ssaNum = m_renameStack.Top(lclNum);
-        assert(phi->gtSlot < args->count);
-        AddNewPhiArg(m_compiler, block, stmt, phi, lclNum, ssaNum, pred, &args->uses[phi->gtSlot]);
+        GenTreePhi* const phi                  = stmt->GetRootNode()->AsLclVar()->Data()->AsPhi();
+        const unsigned    ssaNum               = m_renameStack.Top(phi->gtLclNum);
+        edge->ArgumentSlot(phi->gtSlot).ssaNum = ssaNum;
+        m_compiler->lvaGetDesc(phi->gtLclNum)->GetPerSsaData(ssaNum)->AddPhiUse(block);
     }
-}
-
-//------------------------------------------------------------------------
-// AddNewPhiArg: Do the IR manipulations to add a new phi arg to a GenTreePhi
-// node.
-//
-// Arguments:
-//    comp   - Compiler instance
-//    block  - Block containing the phi node
-//    stmt   - The statement that contains the GT_PHI node
-//    phi    - The phi node
-//    lclNum - The local
-//    ssaNum - SSA number of the phi arg
-//    pred   - The predecessor block corresponding to the phi arg
-//    slot   - Storage for the edge use, or nullptr for incremental SSA
-//
-void SsaBuilder::AddNewPhiArg(Compiler*        comp,
-                              BasicBlock*      block,
-                              Statement*       stmt,
-                              GenTreePhi*      phi,
-                              unsigned         lclNum,
-                              unsigned         ssaNum,
-                              BasicBlock*      pred,
-                              GenTreePhi::Use* slot)
-{
-    var_types type = comp->lvaGetDesc(lclNum)->TypeGet();
-
-    GenTree* phiArg = new (comp, GT_PHI_ARG) GenTreePhiArg(type, lclNum, ssaNum, pred);
-    // Costs are not relevant for PHI args.
-    phiArg->SetCosts(0, 0);
-
-    // Incremental CSE phis are created after full SSA has been invalidated.
-    if (slot == nullptr)
-    {
-        assert(comp->m_blockArguments == nullptr);
-        slot = comp->getAllocator(CMK_ASTNode).allocate<GenTreePhi::Use>(1);
-    }
-
-    // Prepend the same use to the phi and its argument to the statement.
-    phi->gtUses = new (slot, jitstd::placement_t()) GenTreePhi::Use(phiArg, phi->gtUses);
-
-    GenTree* head = stmt->GetTreeList();
-    assert(head->OperIs(GT_PHI, GT_PHI_ARG));
-    stmt->SetTreeList(phiArg);
-    phiArg->gtNext = head;
-    head->gtPrev   = phiArg;
-
-    LclVarDsc* const    varDsc  = comp->lvaGetDesc(lclNum);
-    LclSsaVarDsc* const ssaDesc = varDsc->GetPerSsaData(ssaNum);
-    ssaDesc->AddPhiUse(block);
-
-#ifdef DEBUG
-    unsigned seqNum = 1;
-    for (GenTree* const node : stmt->TreeList())
-    {
-        node->gtSeqNum = seqNum++;
-    }
-#endif // DEBUG
-
-    DBG_SSA_JITDUMP("Added PHI arg u:%d for V%02u from " FMT_BB " in " FMT_BB ".\n", ssaNum, lclNum, pred->bbNum,
-                    block->bbNum);
 }
 
 /**
@@ -775,7 +707,6 @@ void SsaBuilder::BlockRenameVariables(BasicBlock* block)
             {
                 RenameDef(tree, block);
             }
-            // PHI_ARG nodes already have SSA numbers so we only need to check LCL_VAR and LCL_FLD nodes.
             else if (tree->OperIs(GT_LCL_VAR, GT_LCL_FLD))
             {
                 RenameLclUse(tree->AsLclVarCommon(), block);
@@ -821,7 +752,7 @@ void SsaBuilder::BlockRenameVariables(BasicBlock* block)
 }
 
 //------------------------------------------------------------------------
-// AddPhiArgsToSuccessors: Add GT_PHI_ARG nodes to the GT_PHI nodes within block's successors.
+// AddPhiArgsToSuccessors: Supply arguments on regular edges to successors.
 //
 // Arguments:
 //    block - The block
@@ -917,107 +848,6 @@ void SsaBuilder::AddPhiArgsToSuccessors(BasicBlock* block)
     }
 }
 
-//------------------------------------------------------------------------
-// fgReconcileBlockArguments: Project the surviving regular edges back into
-// phi trees after jump threading. No surviving use changes its SSA name.
-// Outgoing arguments are duplicated only when a shortcut edge survived.
-//
-// Returns false if any edge cannot be accounted for. The caller must then
-// rebuild SSA before making further use of these trees.
-//
-bool Compiler::fgReconcileBlockArguments(BlockArgumentMap* arguments)
-{
-    if (arguments == nullptr)
-    {
-        return true;
-    }
-
-    for (BasicBlock* const block : Blocks())
-    {
-        Statement* const first = block->firstStmt();
-        if ((first == nullptr) || !first->IsPhiDefnStmt() || !m_dfsTree->Contains(block))
-        {
-            continue;
-        }
-
-        unsigned const count = first->GetRootNode()->AsLclVar()->Data()->AsPhi()->gtSlot + 1;
-        for (FlowEdge* const edge : block->PredEdges())
-        {
-            BasicBlock* const pred = edge->getSourceBlock();
-            if (!m_dfsTree->Contains(pred))
-            {
-                continue;
-            }
-
-            BlockArguments* const args = arguments->LookupPointer(edge);
-            if ((args == nullptr) || (args->destination != block) || (args->count != count))
-            {
-                return false;
-            }
-
-            GenTreePhi::Use* const source = args->uses;
-            if (source[0].GetNode()->AsPhiArg()->gtPredBB != pred)
-            {
-                JITDUMP("RBO forwarded %u arguments from " FMT_BB " to " FMT_BB "\n", count, pred->bbNum, block->bbNum);
-                args->uses = getAllocator(CMK_SSA).allocate<GenTreePhi::Use>(count);
-            }
-
-            for (unsigned i = 0; i < count; i++)
-            {
-                GenTreePhiArg* const arg = source[i].GetNode()->AsPhiArg();
-                LclSsaVarDsc* const  def = lvaGetDesc(arg)->GetPerSsaData(arg->GetSsaNum());
-                if ((def->GetBlock() != nullptr) &&
-                    (!m_dfsTree->Contains(def->GetBlock()) || !m_domTree->Dominates(def->GetBlock(), pred)))
-                {
-                    return false;
-                }
-
-                if (args->uses != source)
-                {
-                    GenTreePhiArg* const copy =
-                        new (this, GT_PHI_ARG) GenTreePhiArg(arg->TypeGet(), arg->GetLclNum(), arg->GetSsaNum(), pred);
-                    copy->SetCosts(0, 0);
-                    copy->gtVNPair = arg->gtVNPair;
-                    def->AddPhiUse(block);
-                    new (&args->uses[i], jitstd::placement_t()) GenTreePhi::Use(copy);
-                }
-            }
-        }
-
-        // Rebuild both use chains from the same rows. This also drops inputs
-        // from blocks removed during the reachability walk. Use counts may
-        // conservatively overestimate the number of remaining uses.
-        for (Statement* const stmt : block->Statements())
-        {
-            if (!stmt->IsPhiDefnStmt())
-            {
-                break;
-            }
-
-            GenTreeLclVar* const store = stmt->GetRootNode()->AsLclVar();
-            GenTreePhi* const    phi   = store->Data()->AsPhi();
-            phi->gtUses                = nullptr;
-            for (FlowEdge* const edge : block->PredEdges())
-            {
-                if (!m_dfsTree->Contains(edge->getSourceBlock()))
-                {
-                    continue;
-                }
-
-                GenTreePhi::Use* const use = &arguments->LookupPointer(edge)->uses[phi->gtSlot];
-                assert(use->GetNode()->AsPhiArg()->gtPredBB == edge->getSourceBlock());
-                assert(use->GetNode()->AsPhiArg()->GetLclNum() == store->GetLclNum());
-                use->NextRef() = phi->gtUses;
-                phi->gtUses    = use;
-            }
-            assert(phi->gtUses != nullptr);
-            fgSetStmtSeq(stmt);
-        }
-    }
-
-    return true;
-}
-
 #ifdef DEBUG
 //------------------------------------------------------------------------
 // CheckBlockArguments: Check the complete edge/parameter correspondence while
@@ -1035,9 +865,7 @@ void SsaBuilder::CheckBlockArguments()
                 continue;
             }
 
-            auto*                           map       = m_compiler->m_blockArguments;
-            const Compiler::BlockArguments* args      = (map == nullptr) ? nullptr : map->LookupPointer(edge);
-            unsigned                        remaining = (args == nullptr) ? 0 : args->count;
+            unsigned remaining = edge->ArgumentCount();
             for (Statement* const stmt : block->Statements())
             {
                 if (!stmt->IsPhiDefnStmt())
@@ -1047,13 +875,12 @@ void SsaBuilder::CheckBlockArguments()
 
                 GenTreeLclVar* const store = stmt->GetRootNode()->AsLclVar();
                 GenTreePhi* const    phi   = store->Data()->AsPhi();
-                assert((args != nullptr) && (args->destination == block));
+                assert((phi->gtBlock == block) && (phi->gtLclNum == store->GetLclNum()));
                 assert((remaining > 0) && (phi->gtSlot == remaining - 1));
                 remaining--;
-                GenTreePhiArg* const arg = args->uses[phi->gtSlot].GetNode()->AsPhiArg();
-                assert((arg->gtPredBB == pred) && (arg->GetLclNum() == store->GetLclNum()));
-                BasicBlock* const def =
-                    m_compiler->lvaGetDesc(arg->GetLclNum())->GetPerSsaData(arg->GetSsaNum())->GetBlock();
+                const SsaArgument* const arg = edge->Argument(phi->gtSlot);
+                assert(arg != nullptr);
+                BasicBlock* const def = m_compiler->lvaGetDesc(phi->gtLclNum)->GetPerSsaData(arg->ssaNum)->GetBlock();
                 assert((def == nullptr) || m_compiler->m_domTree->Dominates(def, pred));
             }
             assert(remaining == 0);
@@ -1528,8 +1355,7 @@ UseDefLocation IncrementalSsaBuilder::FindOrCreateReachingDef(const UseDefLocati
                 bool marked = m_compiler->AddInsertedSsaLiveIn(dom, m_lclNum);
                 assert(marked);
 
-                for (FlowEdge* predEdge = m_compiler->BlockPredsWithEH(dom); predEdge != nullptr;
-                     predEdge           = predEdge->getNextPredEdge())
+                for (FlowEdge* const predEdge : dom->PredEdges())
                 {
                     BasicBlock* pred = predEdge->getSourceBlock();
                     if (!m_compiler->m_dfsTree->Contains(pred))
@@ -1539,15 +1365,18 @@ UseDefLocation IncrementalSsaBuilder::FindOrCreateReachingDef(const UseDefLocati
 
                     UseDefLocation phiArgUse         = UseDefLocation(pred, nullptr, nullptr);
                     UseDefLocation phiArgReachingDef = FindOrCreateReachingDef(phiArgUse);
-                    SsaBuilder::AddNewPhiArg(m_compiler, dom, phiDef, phi, m_lclNum,
-                                             phiArgReachingDef.Tree->GetSsaNum(), pred);
+                    unsigned const input             = phiArgReachingDef.Tree->GetSsaNum();
+                    predEdge->ResizeArguments(m_compiler, phi->gtSlot + 1);
+                    predEdge->ArgumentSlot(phi->gtSlot).ssaNum = input;
+                    m_compiler->lvaGetDesc(m_lclNum)->GetPerSsaData(input)->AddPhiUse(dom);
 
                     // The phi arg is modelled at the end of the pred block;
                     // mark liveness for it.
                     m_liveInBuilder.MarkLiveInBackwards(m_lclNum, phiArgUse, phiArgReachingDef);
                 }
 
-                m_compiler->fgValueNumberPhiDef(phiDef->GetRootNode()->AsLclVar(), dom);
+                ArrayStack<FlowEdge*> inputs(m_compiler->getAllocator(CMK_ValueNumber));
+                m_compiler->fgValueNumberPhiDef(phiDef->GetRootNode()->AsLclVar(), dom, inputs);
 
                 JITDUMP("  New phi def:\n");
                 DISPSTMT(phiDef);

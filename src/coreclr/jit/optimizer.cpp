@@ -3485,7 +3485,7 @@ bool Compiler::optNarrowTree(GenTree* tree, var_types srct, var_types dstt, Valu
 //   SSA defs are introducing new defs for locals that do not require PHIs
 //   or updating existing defs in place.
 //
-//   Currently does not examine PHI_ARG nodes as no opt phases introduce new PHIs.
+//   Block arguments are recorded separately when edges are populated.
 //
 //   Assumes block is a block that was rewritten by SSA or introduced post-SSA
 //   (in particular, block is not unreachable).

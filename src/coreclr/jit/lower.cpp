@@ -9638,7 +9638,6 @@ void Lowering::CheckNode(Compiler* compiler, GenTree* node)
         }
 
         case GT_PHI:
-        case GT_PHI_ARG:
             assert(!"Should not see phi nodes after rationalize");
             break;
 

@@ -11,6 +11,7 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 */
 
 #include "jitpch.h"
+#include "jitstd/algorithm.h"
 #ifdef _MSC_VER
 #pragma hdrstop
 #endif
@@ -12264,11 +12265,12 @@ void Compiler::fgValueNumberBlocks(BasicBlock* block, BitVec& visitedBlocks, Bit
 
         // Re-value number all the PhiDefs in block
         //
+        ArrayStack<FlowEdge*> inputs(getAllocator(CMK_ValueNumber));
         for (Statement* stmt = block->firstStmt(); (stmt != nullptr) && stmt->IsPhiDefnStmt();
              stmt            = stmt->GetNextStmt())
         {
             GenTreeLclVar* const newSsaDef = stmt->GetRootNode()->AsLclVar();
-            fgValueNumberPhiDef(newSsaDef, block, /* isUpdate */ true);
+            fgValueNumberPhiDef(newSsaDef, block, inputs, /* isUpdate */ true);
         }
 
         // TODO: Propagate those new VNs to their uses?
@@ -12352,6 +12354,7 @@ void Compiler::fgValueNumberBlock(BasicBlock* blk)
     Statement* stmt = blk->firstStmt();
 
     // First: visit phis and check to see if all phi args have the same value.
+    ArrayStack<FlowEdge*> inputs(getAllocator(CMK_ValueNumber));
     for (; (stmt != nullptr) && stmt->IsPhiDefnStmt(); stmt = stmt->GetNextStmt())
     {
 #ifdef DEBUG
@@ -12363,7 +12366,7 @@ void Compiler::fgValueNumberBlock(BasicBlock* blk)
         }
 #endif
 
-        fgValueNumberPhiDef(stmt->GetRootNode()->AsLclVar(), blk);
+        fgValueNumberPhiDef(stmt->GetRootNode()->AsLclVar(), blk, inputs);
 
 #ifdef DEBUG
         if (verbose)
@@ -12632,9 +12635,13 @@ bool Compiler::fgValueNumberFinallyEntryMatches(BasicBlock* blk, const HandlerEn
 // Arguments:
 //   newSsaDef - lcl var node representing a phi definition
 //   blk - block with the phi
+//   inputs - scratch order shared by all parameters of this block
 //   isUpdate - true if the phi has already been numbered and this is a renumbering
 //
-void Compiler::fgValueNumberPhiDef(GenTreeLclVar* newSsaDef, BasicBlock* blk, bool isUpdate)
+void Compiler::fgValueNumberPhiDef(GenTreeLclVar*         newSsaDef,
+                                   BasicBlock*            blk,
+                                   ArrayStack<FlowEdge*>& inputs,
+                                   bool                   isUpdate)
 {
     ArrayStack<unsigned> phiArgSsaNums(getAllocator(CMK_ValueNumber));
 
@@ -12642,15 +12649,39 @@ void Compiler::fgValueNumberPhiDef(GenTreeLclVar* newSsaDef, BasicBlock* blk, bo
     ValueNumPair sameVNP;
     VNSet        loopInvariantCache(getAllocator(CMK_ValueNumber));
 
-    for (GenTreePhi::Use& use : phiNode->Uses())
+    // Keep the reverse order of SSA renaming. VN visitors can short-circuit,
+    // so the order affects both their budgets and which EE queries they make.
+    if (inputs.Empty())
     {
-        GenTreePhiArg* phiArg = use.GetNode()->AsPhiArg();
-        if ((vnState != nullptr) && !vnState->IsReachableThroughPred(blk, phiArg->gtPredBB))
+        for (FlowEdge* const edge : blk->PredEdges())
         {
-            JITDUMP("  Phi arg [%06u] is unnecessary; path through pred " FMT_BB " cannot be taken\n",
-                    dspTreeID(phiArg), phiArg->gtPredBB->bbNum);
+            if (m_dfsTree->Contains(edge->getSourceBlock()))
+            {
+                inputs.Push(edge);
+            }
+        }
 
-            if ((use.GetNext() != nullptr) || (phiArgSsaNums.Height() > 0))
+        // Incremental SSA already visits edges in predecessor list order.
+        if (fgSsaValid && (inputs.Height() > 1))
+        {
+            jitstd::sort(inputs.Data(), inputs.Data() + inputs.Height(), [this](FlowEdge* a, FlowEdge* b) {
+                return m_domTree->GetPreorderNum(a->getSourceBlock()) < m_domTree->GetPreorderNum(b->getSourceBlock());
+            });
+        }
+    }
+
+    for (int i = inputs.Height() - 1; i >= 0; i--)
+    {
+        FlowEdge* const    edge = inputs.Bottom(i);
+        SsaArgument* const arg  = edge->Argument(phiNode->gtSlot);
+        assert(arg != nullptr);
+        BasicBlock* const pred = edge->getSourceBlock();
+        if ((vnState != nullptr) && !vnState->IsReachableThroughPred(blk, pred))
+        {
+            JITDUMP("  Phi arg u:%u is unnecessary; path through pred " FMT_BB " cannot be taken\n", arg->ssaNum,
+                    pred->bbNum);
+
+            if ((i != 0) || (phiArgSsaNums.Height() > 0))
             {
                 continue;
             }
@@ -12659,9 +12690,9 @@ void Compiler::fgValueNumberPhiDef(GenTreeLclVar* newSsaDef, BasicBlock* blk, bo
             JITDUMP("  ..but no other path can, so we are using it anyway\n");
         }
 
-        ValueNumPair phiArgVNP = lvaGetDesc(phiArg)->GetPerSsaData(phiArg->GetSsaNum())->m_vnPair;
+        ValueNumPair phiArgVNP = lvaGetDesc(newSsaDef)->GetPerSsaData(arg->ssaNum)->m_vnPair;
 
-        if (isUpdate && (phiArgVNP != phiArg->gtVNPair))
+        if (isUpdate && (phiArgVNP != arg->vn))
         {
             FlowGraphNaturalLoop* const blockLoop = m_loops->GetLoopByHeader(blk);
             bool const canUseNewVN = optVNIsLoopInvariant(phiArgVNP.GetConservative(), blockLoop, &loopInvariantCache);
@@ -12671,8 +12702,8 @@ void Compiler::fgValueNumberPhiDef(GenTreeLclVar* newSsaDef, BasicBlock* blk, bo
 #ifdef DEBUG
                 if (verbose)
                 {
-                    printf("Updating phi arg [%06u] VN from ", dspTreeID(phiArg));
-                    vnpPrint(phiArg->gtVNPair, 0);
+                    printf("Updating phi arg u:%u VN from ", arg->ssaNum);
+                    vnpPrint(arg->vn, 0);
                     printf(" to ");
                     vnpPrint(phiArgVNP, 0);
                     printf("\n");
@@ -12681,16 +12712,16 @@ void Compiler::fgValueNumberPhiDef(GenTreeLclVar* newSsaDef, BasicBlock* blk, bo
             }
             else
             {
-                JITDUMP("Can't update phi arg [%06u] with " FMT_VN " -- varies in " FMT_LP "\n", dspTreeID(phiArg),
+                JITDUMP("Can't update phi arg u:%u with " FMT_VN " -- varies in " FMT_LP "\n", arg->ssaNum,
                         phiArgVNP.GetConservative(), blockLoop->GetIndex());
 
                 // Code below uses phiArgVNP, reset to the old value
                 //
-                phiArgVNP = phiArg->gtVNPair;
+                phiArgVNP = arg->vn;
             }
         }
 
-        phiArg->gtVNPair = phiArgVNP;
+        arg->vn = phiArgVNP;
 
         if (phiArgSsaNums.Height() == 0)
         {
@@ -12709,7 +12740,7 @@ void Compiler::fgValueNumberPhiDef(GenTreeLclVar* newSsaDef, BasicBlock* blk, bo
             }
         }
 
-        phiArgSsaNums.Push(phiArg->GetSsaNum());
+        phiArgSsaNums.Push(arg->ssaNum);
     }
 
     LclSsaVarDsc* newSsaDefDsc = lvaGetDesc(newSsaDef)->GetPerSsaData(newSsaDef->GetSsaNum());
@@ -13878,11 +13909,6 @@ void Compiler::fgValueNumberTree(GenTree* tree)
                 tree->gtVNPair = vnStore->VNPForVoid();
                 break;
 
-            case GT_PHI_ARG:
-                // This one is special because we should never process it in this method: it should
-                // always be taken care of, when needed, during pre-processing of a blocks phi definitions.
-                assert(!"PHI_ARG in fgValueNumberTree");
-                break;
 
             default:
                 unreached();
@@ -16740,9 +16766,7 @@ void Compiler::fgDebugCheckExceptionSets()
     {
         static void CheckTree(GenTree* tree, ValueNumStore* vnStore)
         {
-            // We will fail to VN some PHI_ARGs - their values may not
-            // be known at the point we number them because of loops.
-            assert(tree->gtVNPair.BothDefined() || tree->OperIs(GT_PHI_ARG));
+            assert(tree->gtVNPair.BothDefined());
 
             ValueNumPair operandsExcSet = vnStore->VNPForEmptyExcSet();
             tree->VisitOperands([&](GenTree* operand) -> GenTree::VisitResult {

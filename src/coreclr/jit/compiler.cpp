@@ -4794,7 +4794,6 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
             // Later phases do not maintain SSA.
             //
             fgSsaValid = false;
-            m_blockArguments = nullptr;
 
             if (doCse)
             {

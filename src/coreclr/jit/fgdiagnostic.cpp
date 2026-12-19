@@ -4529,7 +4529,7 @@ public:
         tree->VisitLogicalLocalDefs(m_compiler, visitDef);
     }
 
-    void ProcessUse(GenTree* tree, unsigned lclNum, unsigned ssaNum)
+    void ProcessUse(GenTree* tree, unsigned lclNum, unsigned ssaNum, BasicBlock* pred = nullptr)
     {
         // If the var is not in ssa, the tree should not have an ssa num.
         //
@@ -4558,13 +4558,12 @@ public:
         }
 
         // A shortcut must not leave a use dominated only by the bypassed
-        // block in the old graph. Phi inputs are checked at their sources
-        // when the edge vectors are reconciled.
-        if (m_compiler->optRboJumpThreaded && !m_compiler->optRboNeedsSsaRebuild && !tree->OperIs(GT_PHI_ARG))
+        // block in the old graph. Edge arguments are uses at the source.
+        if (m_compiler->optRboJumpThreaded && !m_compiler->optRboNeedsSsaRebuild)
         {
             BasicBlock* const def = m_compiler->lvaGetDesc(lclNum)->GetPerSsaData(ssaNum)->GetBlock();
-            assert((def == nullptr) ||
-                   (m_compiler->m_dfsTree->Contains(def) && m_compiler->m_domTree->Dominates(def, m_block)));
+            assert((def == nullptr) || (m_compiler->m_dfsTree->Contains(def) &&
+                                        m_compiler->m_domTree->Dominates(def, pred == nullptr ? m_block : pred)));
         }
 
         SsaKey   key(lclNum, ssaNum);
@@ -4576,7 +4575,7 @@ public:
             m_infoMap.Set(key, ssaInfo);
         }
 
-        if (tree->OperIs(GT_PHI_ARG))
+        if (pred != nullptr)
         {
             ssaInfo->AddPhiUse(m_block, key);
         }
@@ -4611,7 +4610,7 @@ public:
         {
             ProcessDefs(tree);
         }
-        else if (tree->OperIs(GT_LCL_VAR, GT_LCL_FLD, GT_PHI_ARG))
+        else if (tree->OperIs(GT_LCL_VAR, GT_LCL_FLD))
         {
             ProcessUses(tree->AsLclVarCommon());
         }
@@ -4666,57 +4665,24 @@ public:
             GenTreePhi* const    phi        = phiDefNode->Data()->AsPhi();
             assert(phiDefNode->IsPhiDefn());
 
-            // Verify each GT_PHI_ARG is the right local.
-            //
-            // If block does not begin a handler, verify GT_PHI_ARG blocks are unique
-            // (that is, each pred supplies at most one ssa def).
-            //
-            BitVecTraits bitVecTraits(m_compiler->fgBBNumMax + 1, m_compiler);
-            BitVec       phiPreds(BitVecOps::MakeEmpty(&bitVecTraits));
-
-            for (GenTreePhi::Use& use : phi->Uses())
+            assert((phi->gtBlock == block) && (phi->gtLclNum == phiDefNode->GetLclNum()));
+            for (FlowEdge* const edge : block->PredEdges())
             {
-                GenTreePhiArg* const phiArgNode = use.GetNode()->AsPhiArg();
-                if (phiArgNode->GetLclNum() != phiDefNode->GetLclNum())
-                {
-                    SetHasErrors();
-                    JITDUMP("[error] Wrong local V%02u in PhiArg [%06u] -- expected V%02u\n", phiArgNode->GetLclNum(),
-                            m_compiler->dspTreeID(phiArgNode), phiDefNode->GetLclNum());
-                }
-
-                // Handlers can have multiple PhiArgs from the same block and implicit preds.
-                // So we can't easily check their PhiArgs.
-                //
-                if (m_compiler->bbIsHandlerBeg(block))
+                BasicBlock* const pred = edge->getSourceBlock();
+                if (!m_compiler->m_dfsTree->Contains(pred))
                 {
                     continue;
                 }
 
-                BasicBlock* const phiArgBlock = phiArgNode->gtPredBB;
-
-                if (phiArgBlock != nullptr)
+                const SsaArgument* const arg = edge->Argument(phi->gtSlot);
+                if (arg == nullptr)
                 {
-                    if (BitVecOps::IsMember(&bitVecTraits, phiPreds, phiArgBlock->bbNum))
-                    {
-                        SetHasErrors();
-                        JITDUMP("[error] " FMT_BB " [%06u]: multiple PhiArgs for predBlock " FMT_BB "\n", block->bbNum,
-                                m_compiler->dspTreeID(phi), phiArgBlock->bbNum);
-                    }
-
-                    BitVecOps::AddElemD(&bitVecTraits, phiPreds, phiArgBlock->bbNum);
-
-                    // If phiArgBlock is not a pred of block we either have messed up when building
-                    // SSA or made modifications after building SSA and possibly should have pruned
-                    // out or updated this PhiArg.
-                    //
-                    FlowEdge* const edge = m_compiler->fgGetPredForBlock(block, phiArgBlock);
-
-                    if (edge == nullptr)
-                    {
-                        JITDUMP("[info] " FMT_BB " [%06u]: stale PhiArg [%06u] pred block " FMT_BB "\n", block->bbNum,
-                                m_compiler->dspTreeID(phi), m_compiler->dspTreeID(phiArgNode), phiArgBlock->bbNum);
-                    }
+                    SetHasErrors();
+                    JITDUMP("[error] Missing argument for slot %u on " FMT_BB " -> " FMT_BB "\n", phi->gtSlot,
+                            pred->bbNum, block->bbNum);
+                    continue;
                 }
+                ProcessUse(phi, phi->gtLclNum, arg->ssaNum, pred);
             }
         }
     }
@@ -4851,7 +4817,6 @@ public:
 // * HasPhiUse is properly set or an over-estimate
 //
 // Todo:
-// * Try and sanity check PHIs
 // * Verify VNs on uses match the VN on the def
 //
 void Compiler::fgDebugCheckSsa()

@@ -527,7 +527,6 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
             return CreateScevForConstant(tree->AsIntConCommon());
         }
         case GT_LCL_VAR:
-        case GT_PHI_ARG:
         {
             if (!tree->AsLclVarCommon()->HasSsaName())
             {
@@ -573,33 +572,32 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
 
             // We have a phi def for the current loop. Look for a primary
             // induction variable.
-            GenTreePhi*    phi         = tree->AsPhi();
-            GenTreePhiArg* enterSsa    = nullptr;
-            GenTreePhiArg* backedgeSsa = nullptr;
-
-            for (GenTreePhi::Use& use : phi->Uses())
+            GenTreePhi* const phi = tree->AsPhi();
+            if (block != phi->gtBlock)
             {
-                GenTreePhiArg*  phiArg = use.GetNode()->AsPhiArg();
-                GenTreePhiArg*& ssaArg = m_loop->ContainsBlock(phiArg->gtPredBB) ? backedgeSsa : enterSsa;
-                if ((ssaArg == nullptr) || (ssaArg->GetSsaNum() == phiArg->GetSsaNum()))
-                {
-                    ssaArg = phiArg;
-                }
-                else
+                return nullptr;
+            }
+            unsigned enterSsa    = SsaConfig::RESERVED_SSA_NUM;
+            unsigned backedgeSsa = SsaConfig::RESERVED_SSA_NUM;
+            for (FlowEdge* const edge : block->PredEdges())
+            {
+                const SsaArgument* const arg = edge->Argument(phi->gtSlot);
+                unsigned&                ssa = m_loop->ContainsBlock(edge->getSourceBlock()) ? backedgeSsa : enterSsa;
+                if ((arg == nullptr) || ((ssa != SsaConfig::RESERVED_SSA_NUM) && (ssa != arg->ssaNum)))
                 {
                     return nullptr;
                 }
+                ssa = arg->ssaNum;
             }
 
-            if ((enterSsa == nullptr) || (backedgeSsa == nullptr))
+            if ((enterSsa == SsaConfig::RESERVED_SSA_NUM) || (backedgeSsa == SsaConfig::RESERVED_SSA_NUM))
             {
                 return nullptr;
             }
 
-            ScevLocal* enterScev = NewLocal(enterSsa->GetLclNum(), enterSsa->GetSsaNum());
-
-            LclVarDsc*    dsc    = m_compiler->lvaGetDesc(enterSsa->GetLclNum());
-            LclSsaVarDsc* ssaDsc = dsc->GetPerSsaData(backedgeSsa->GetSsaNum());
+            ScevLocal*    enterScev = NewLocal(phi->gtLclNum, enterSsa);
+            LclVarDsc*    dsc       = m_compiler->lvaGetDesc(phi->gtLclNum);
+            LclSsaVarDsc* ssaDsc    = dsc->GetPerSsaData(backedgeSsa);
 
             if (ssaDsc->GetDefNode() == nullptr)
             {
@@ -607,7 +605,7 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
                 return nullptr;
             }
 
-            if (ssaDsc->GetDefNode()->GetLclNum() != enterSsa->GetLclNum())
+            if (ssaDsc->GetDefNode()->GetLclNum() != phi->gtLclNum)
             {
                 assert(dsc->lvIsStructField && ssaDsc->GetDefNode()->GetLclNum() == dsc->lvParentLcl);
                 return nullptr;

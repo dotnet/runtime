@@ -4607,7 +4607,6 @@ void Compiler::fgInvalidateDfsTree()
     m_domTree          = nullptr;
     m_domFrontiers     = nullptr;
     m_reachabilitySets = nullptr;
-    m_blockArguments   = nullptr;
     fgSsaValid         = false;
 }
 

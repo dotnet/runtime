@@ -2626,6 +2626,11 @@ public:
         return m_dfsTree;
     }
 
+    unsigned GetPreorderNum(BasicBlock* block) const
+    {
+        return m_preorderNum[block->bbPostorderNum];
+    }
+
     BasicBlock* Intersect(BasicBlock* block, BasicBlock* block2);
     bool Dominates(BasicBlock* dominator, BasicBlock* dominated);
 
@@ -6133,18 +6138,6 @@ public:
     FlowGraphDominanceFrontiers* m_domFrontiers = nullptr;
     BlockReachabilitySets* m_reachabilitySets = nullptr;
 
-    // During full SSA, the phi prefix declares the block parameters. Each regular
-    // incoming edge supplies one use per slot. The same uses are linked into the
-    // phi trees for consumers that iterate all inputs of one definition.
-    struct BlockArguments
-    {
-        BasicBlock*       destination;
-        unsigned          count;
-        GenTreePhi::Use*  uses;
-    };
-    using BlockArgumentMap = JitHashTable<FlowEdge*, JitPtrKeyFuncs<FlowEdge>, BlockArguments>;
-    BlockArgumentMap* m_blockArguments = nullptr;
-
     // Handler entry definitions include exceptional states and have no scalar
     // defining tree. Normal finally inputs can support a separate VN proof;
     // they are not a complete phi and must not be exposed as one.
@@ -6702,7 +6695,7 @@ public:
     void fgValueNumberBlock(BasicBlock* blk);
 
     // Value number a phi definition
-    void fgValueNumberPhiDef(GenTreeLclVar* newSsaDef, BasicBlock* block, bool isUpdate = false);
+    void fgValueNumberPhiDef(GenTreeLclVar* newSsaDef, BasicBlock* block, ArrayStack<FlowEdge*>& inputs, bool isUpdate = false);
 
     // Requires that "entryBlock" is the header block of "loop" and that "loop" is the
     // innermost loop of which "entryBlock" is the entry.  Returns the value number that should be
@@ -6976,7 +6969,7 @@ public:
 
     void fgRemoveEhfSuccessor(FlowEdge* succEdge);
 
-    void fgReplaceJumpTarget(BasicBlock* block, BasicBlock* oldTarget, BasicBlock* newTarget);
+    void fgReplaceJumpTarget(BasicBlock* block, BasicBlock* oldTarget, BasicBlock* newTarget, FlowEdge* forward = nullptr);
 
     void fgReplacePred(FlowEdge* edge, BasicBlock* const newPred);
 
@@ -6988,7 +6981,7 @@ private:
     FlowEdge** fgGetPredInsertPoint(BasicBlock* blockPred, BasicBlock* newTarget);
 
 public:
-    void fgRedirectEdge(FlowEdge*& edgeRef, BasicBlock* newTarget);
+    void fgRedirectEdge(FlowEdge*& edgeRef, BasicBlock* newTarget, FlowEdge* forward = nullptr);
 
     void fgFindBasicBlocks();
 
@@ -8589,7 +8582,6 @@ public:
     bool optPhiUsesAllowThreading(JumpThreadInfo& jti);
     bool optJumpThreadCore(JumpThreadInfo& jti);
     bool                  optCanForwardBlockArguments(BasicBlock* block);
-    bool                  fgReconcileBlockArguments(BlockArgumentMap* arguments);
 
     enum class ReachabilityResult
     {
@@ -13318,14 +13310,6 @@ public:
             switch (node->OperGet())
             {
                 case GT_PHI:
-                    for (GenTreePhi::Use& use : node->AsPhi()->Uses())
-                    {
-                        result = WalkTree(&use.NodeRef(), node);
-                        if (result == fgWalkResult::WALK_ABORT)
-                        {
-                            return result;
-                        }
-                    }
                     break;
 
                 case GT_FIELD_LIST:

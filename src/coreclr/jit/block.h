@@ -18,6 +18,8 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 
 #include "vartype.h" // For "var_types.h"
 #include "_typeinfo.h"
+#include "valuenumtype.h"
+#include "ssaconfig.h"
 /*****************************************************************************/
 
 // Defines VARSET_TP
@@ -525,6 +527,15 @@ enum class BasicBlockVisit
 //-------------------------------------------------------------------------
 // FlowEdge -- control flow edge
 //
+// Slots are assigned by the destination. The local number and type are
+// implicit in the parameter. The edge VN can differ from the defining VN
+// on a loop backedge until VN has proved that the value is invariant.
+struct SsaArgument
+{
+    unsigned     ssaNum = SsaConfig::RESERVED_SSA_NUM;
+    ValueNumPair vn;
+};
+
 // In compiler terminology the control flow between two BasicBlocks
 // is typically referred to as an "edge".  Most well known are the
 // backward branches for loops, which are often called "back-edges".
@@ -552,6 +563,15 @@ enum class BasicBlockVisit
 struct FlowEdge
 {
 private:
+    struct Arguments
+    {
+        SsaArgument* values;
+        unsigned     count;
+        unsigned     capacity;
+    };
+
+    Arguments* m_arguments = nullptr;
+
     // The next predecessor edge in the list, nullptr for end of list.
     FlowEdge* m_nextPredEdge;
 
@@ -629,6 +649,46 @@ public:
     {
         assert(newBlock != nullptr);
         m_destBlock = newBlock;
+        ClearArguments();
+    }
+
+    void ClearArguments()
+    {
+        m_arguments = nullptr;
+    }
+
+    unsigned ArgumentCount() const
+    {
+        return m_arguments == nullptr ? 0 : m_arguments->count;
+    }
+
+    // Optimizations after SSA can introduce predecessors without arguments.
+    // Missing slots must make consumers abandon the corresponding proof.
+    SsaArgument* Argument(unsigned slot) const
+    {
+        if (slot >= ArgumentCount())
+        {
+            return nullptr;
+        }
+
+        SsaArgument* arg = &m_arguments->values[slot];
+        return arg->ssaNum == SsaConfig::RESERVED_SSA_NUM ? nullptr : arg;
+    }
+
+    void ResizeArguments(Compiler* comp, unsigned count);
+    void CopyArguments(Compiler* comp, FlowEdge* from);
+
+    void MoveArgumentsTo(FlowEdge* to)
+    {
+        assert(to->m_arguments == nullptr);
+        to->m_arguments = m_arguments;
+        ClearArguments();
+    }
+
+    SsaArgument& ArgumentSlot(unsigned slot)
+    {
+        assert(slot < ArgumentCount());
+        return m_arguments->values[slot];
     }
 
     weight_t getLikelihood() const
@@ -1671,7 +1731,7 @@ public:
                                                    // unanalyzed call, store through unknown pointer...)
 
     // We want to make phi functions for the special implicit var memory.  But since this is not a real
-    // lclVar, and thus has no local #, we can't use a GenTreePhiArg.  Instead, we use this struct.
+    // lclVar, and thus has no local #, we cannot use a local SSA argument.  Instead, we use this struct.
     struct MemoryPhiArg
     {
         unsigned      m_ssaNum;  // SSA# for incoming value.
