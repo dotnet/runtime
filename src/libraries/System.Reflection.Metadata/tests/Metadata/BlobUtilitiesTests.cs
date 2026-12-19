@@ -5,16 +5,21 @@ using Xunit;
 
 namespace System.Reflection.Metadata.Tests
 {
-    public unsafe class BlobUtilitiesTests
+    public class BlobUtilitiesTests
     {
         private void TestGetUTF8ByteCount(int expectedCount, string expectedRemainder, string str, int charCount, int byteLimit)
         {
             fixed (char* ptr = str)
             {
                 char* remainderPtr;
-                Assert.Equal(expectedCount, BlobUtilities.GetUTF8ByteCount(ptr, charCount, byteLimit, out remainderPtr));
 
-                string remainder = new string(remainderPtr);
+                string remainder;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(expectedCount, BlobUtilities.GetUTF8ByteCount(ptr, charCount, byteLimit, out remainderPtr));
+                    remainder = new string(remainderPtr);
+                }
                 Assert.Equal(expectedRemainder, remainder);
             }
         }

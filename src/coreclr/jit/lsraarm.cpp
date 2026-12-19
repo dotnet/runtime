@@ -247,7 +247,7 @@ int LinearScan::BuildNode(GenTree* tree)
         break;
 
         case GT_STORE_LCL_VAR:
-            if (tree->IsMultiRegLclVar() && isCandidateMultiRegLclVar(tree->AsLclVar()))
+            if (tree->IsMultiRegStoreLclVar() && isCandidateMultiRegStoreLclVar(tree->AsLclVar()))
             {
                 dstCount = m_compiler->lvaGetDesc(tree->AsLclVar())->lvFieldCnt;
             }
@@ -255,6 +255,10 @@ int LinearScan::BuildNode(GenTree* tree)
 
         case GT_STORE_LCL_FLD:
             srcCount = BuildStoreLoc(tree->AsLclVarCommon());
+            break;
+
+        case GT_STORE_LCL_VARS:
+            srcCount = BuildStoreLclVars(tree->AsStoreLclVars());
             break;
 
         case GT_NOP:

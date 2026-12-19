@@ -3,7 +3,7 @@
 CLRTest.WasmCorerun.targets
 
 Builds a test-specific 'corerun' host for browser-wasm and wasi-wasm runtime tests whose managed
-code calls into native code supplied by the test itself through CMakeProjectReference or
+code calls into native code supplied by the test itself through NativeProjectReference or
 NativeFileReference.
 
 WebAssembly has no dynamic library loading, so a test's native library cannot be resolved at run
@@ -12,10 +12,11 @@ with generated tables mapping [DllImport] and CoreLib QCall/FCall entrypoints to
 That is what this file does, once per test or merged runner that has native code:
 
   1. crossgen2, in its portable call-helpers generation mode, scans the test's managed assemblies
-     plus the whole framework closure and emits callhelpers-{pinvoke,reverse,interp-to-managed}.cpp.
+     plus the whole framework closure and emits the call-helper tables, together with the
+     WasmImportLinkage imports, as a single wasm object (callhelpers.o).
   2. src/coreclr/hosts/corerun/wasm/corerun.proj, the project that links CORE_ROOT/corerun(.js),
-     compiles those sources and the test's native sources and links them, together with the test's
-     own static libraries, against the same runtime and libraries archives.
+     compiles the test's native sources and links them and the generated object, together with the
+     test's own static libraries, against the same runtime and libraries archives.
 
 The result is <test output dir>/corerun.js (+ .wasm) on browser and <test output dir>/corerun.wasm
 on WASI, which the generated run script prefers over the shared host in CORE_ROOT.
@@ -35,32 +36,15 @@ tables and its native code, and corerun.proj performs the same relink as the pro
              TaskFactory="TaskHostFactory" />
 
   <!--
-    Hook: the managed test build and the native test build are separate steps in the lab (see
-    src/tests/build.proj), and only one of them runs at a time.
-
-      * combined/local build (__CopyNativeTestBinaries != 1) - 'Build' is the entry point, and
-        CopyAllNativeProjectReferenceBinaries runs *before* it, so the managed assembly this
-        target has to scan does not exist yet at that point. Hook after 'Build'.
-      * lab 'copynativeonly' step (__CopyNativeTestBinaries == 1) - 'Build' never runs;
-        CopyAllNativeProjectReferenceBinaries is invoked directly on each project, and the managed
-        outputs are already on disk from the earlier managed test build. Hook after that.
-
-    Both delegate to the same implementation, and both carry the guards CreateExecuteScript uses
-    so that projects which are not actually being built are skipped.
+    Hook: CopyAllNativeProjectReferenceBinaries runs *before* 'Build', so the managed assembly this
+    target has to scan does not exist yet at that point. Hook after 'Build' instead, once the
+    managed outputs and copied native binaries are both on disk. The condition carries the same
+    guards CreateExecuteScript uses so that projects which are not actually being built are
+    skipped.
   -->
   <Target Name="_WasmBuildTestCorerunAfterBuild"
           AfterTargets="Build"
-          Condition="('@(CMakeProjectReference)' != '' or '@(NativeFileReference)' != '' or '$(IsMergedTestRunnerAssembly)' == 'true' or Exists('$(OutDir)corerun.wasm')) and
-                     '$(__CopyNativeTestBinaries)' != '1' and
-                     '$(CLRTestBuildAllTargets)' != 'allTargets' and
-                     '$(_WillCLRTestProjectBuild)' == 'true'"
-          DependsOnTargets="WasmBuildTestCorerun" />
-
-  <Target Name="_WasmBuildTestCorerunAfterCopyNative"
-          AfterTargets="CopyAllNativeProjectReferenceBinaries"
-          Condition="('@(CMakeProjectReference)' != '' or '@(NativeFileReference)' != '' or '$(IsMergedTestRunnerAssembly)' == 'true' or Exists('$(OutDir)corerun.wasm')) and
-                     '$(__CopyNativeTestBinaries)' == '1' and
-                     '$(CLRTestBuildAllTargets)' != 'allTargets' and
+          Condition="('@(_NativeTestProjectReference)' != '' or '@(NativeFileReference)' != '' or '$(IsMergedTestRunnerAssembly)' == 'true' or Exists('$(OutDir)corerun.wasm')) and
                      '$(_WillCLRTestProjectBuild)' == 'true'"
           DependsOnTargets="WasmBuildTestCorerun" />
 
@@ -142,9 +126,7 @@ tables and its native code, and corerun.proj performs the same relink as the pro
     </PropertyGroup>
 
     <ItemGroup Condition="'$(_WasmCorerunSkip)' != 'true'">
-      <_WasmCorerunGeneratedSource Include="$(_WasmCorerunDir)callhelpers-pinvoke.cpp" />
-      <_WasmCorerunGeneratedSource Include="$(_WasmCorerunDir)callhelpers-reverse.cpp" />
-      <_WasmCorerunGeneratedSource Include="$(_WasmCorerunDir)callhelpers-interp-to-managed.cpp" />
+      <_WasmCorerunGeneratedObject Include="$(_WasmCorerunDir)callhelpers.o" />
       <_WasmCorerunGeneratorInput Include="$(Crossgen2Path);$([System.IO.Path]::GetDirectoryName('$(Crossgen2Path)'))\*.dll"
                                   Condition="'$(Crossgen2Path)' != ''" />
 
@@ -206,10 +188,10 @@ tables and its native code, and corerun.proj performs the same relink as the pro
 
       <!-- Crossgen2 preserves timestamps on unchanged sources. Use the completion stamp for
            freshness, but still regenerate if any source is missing. -->
-      <_WasmCorerunMissingGeneratedSource Include="@(_WasmCorerunGeneratedSource)"
-                                         Condition="!Exists('%(_WasmCorerunGeneratedSource.Identity)')" />
+      <_WasmCorerunMissingGeneratedObject Include="@(_WasmCorerunGeneratedObject)"
+                                         Condition="!Exists('%(_WasmCorerunGeneratedObject.Identity)')" />
       <_Crossgen2GeneratorArg Include="--targetos:$(TargetOS)" />
-      <_Crossgen2GeneratorArg Include="--targetarch:wasm" />
+      <_Crossgen2GeneratorArg Include="--targetarch:$(TargetArchitecture)" />
       <_Crossgen2GeneratorArg Include="--generate-portable-callhelpers:$(_WasmCorerunDir)" />
       <_Crossgen2GeneratorArg Include="@(_WasmCorerunPInvokeModule->Distinct()->'--directpinvoke:%(Identity)')" />
     </ItemGroup>
@@ -227,7 +209,7 @@ tables and its native code, and corerun.proj performs the same relink as the pro
           DependsOnTargets="_WasmWriteTestCallHelpersInputs"
           Condition="'$(_WasmCorerunSkip)' != 'true'"
           Inputs="@(_WasmCorerunAssembly);$(_Crossgen2GeneratorInputs);@(_WasmCorerunGeneratorInput)"
-          Outputs="$(_Crossgen2GeneratorStamp);@(_WasmCorerunMissingGeneratedSource)">
+          Outputs="$(_Crossgen2GeneratorStamp);@(_WasmCorerunMissingGeneratedObject)">
     <!--
       Tests may P/Invoke into a module that is deliberately absent (JIT/interpreter checks that
       DllNotFoundException is thrown), and the framework assemblies reference modules no wasm build
@@ -250,13 +232,13 @@ tables and its native code, and corerun.proj performs the same relink as the pro
                       WriteOnlyWhenDifferent="true" />
 
     <Exec Command="&quot;$(Crossgen2Path)&quot; &quot;@$(_Crossgen2GeneratorRsp)&quot;" />
-    <Error Condition="!Exists('%(_WasmCorerunGeneratedSource.Identity)')"
-           Text="Crossgen2 did not generate '%(_WasmCorerunGeneratedSource.Identity)'." />
+    <Error Condition="!Exists('%(_WasmCorerunGeneratedObject.Identity)')"
+           Text="Crossgen2 did not generate '%(_WasmCorerunGeneratedObject.Identity)'." />
     <Touch Files="$(_Crossgen2GeneratorStamp)" AlwaysCreate="true" />
 
     <ItemGroup>
       <FileWrites Include="$(_Crossgen2GeneratorRsp);$(_Crossgen2GeneratorStamp)" />
-      <FileWrites Include="@(_WasmCorerunGeneratedSource)" />
+      <FileWrites Include="@(_WasmCorerunGeneratedObject)" />
     </ItemGroup>
   </Target>
 
@@ -274,7 +256,7 @@ tables and its native code, and corerun.proj performs the same relink as the pro
 
     <!-- Escape the separators so that each list reaches corerun.proj as a single global property. -->
     <PropertyGroup>
-      <_WasmCorerunGeneratedSources>@(_WasmCorerunGeneratedSource->'%(FullPath)', '%3B')</_WasmCorerunGeneratedSources>
+      <_WasmCorerunGeneratedObjectPath>@(_WasmCorerunGeneratedObject->'%(FullPath)')</_WasmCorerunGeneratedObjectPath>
       <_WasmCorerunNativeSources>@(_WasmCorerunNativeSource->'%(FullPath)', '%3B')</_WasmCorerunNativeSources>
       <_WasmCorerunNativeLibs>@(_WasmCorerunNativeLib, '%3B')</_WasmCorerunNativeLibs>
     </PropertyGroup>
@@ -288,7 +270,7 @@ tables and its native code, and corerun.proj performs the same relink as the pro
                          CoreRunSkipStaging=true;
                          CoreRunOutputDir=$(OutDir);
                          CoreRunIntermediateDir=$(_WasmCorerunDir)link/;
-                         CoreRunGeneratedSources=$(_WasmCorerunGeneratedSources);
+                         CoreRunGeneratedObject=$(_WasmCorerunGeneratedObjectPath);
                          CoreRunNativeSources=$(_WasmCorerunNativeSources);
                          CoreRunNativeLibs=$(_WasmCorerunNativeLibs)" />
 

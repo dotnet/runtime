@@ -235,7 +235,7 @@ namespace ILCompiler
             _similarVectorName = similarVector.ToArray();
         }
 
-        private DefType GetSimilarVector(DefType vectorOfTType)
+        private InstantiatedType GetSimilarVector(DefType vectorOfTType)
         {
             if (_similarVectorOpenType == null)
             {

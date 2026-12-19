@@ -256,28 +256,21 @@ void CodeGen::genZeroInitFrame(int untrLclHi, int untrLclLo, regNumber initReg, 
     assert(untrLclHi > untrLclLo);
     assert(untrLclLo >= 0); // Wasm locals are at non-negative offsets from FP.
 
-    emitter* emit = GetEmitter();
-
-    // Push destination address: FP (+ untrLclLo if non-zero).
-    emit->emitIns_I(INS_local_get, EA_PTRSIZE, GetFramePointerRegIndex());
-    if (untrLclLo != 0)
-    {
-        emit->emitIns_I(INS_I_const, EA_PTRSIZE, untrLclLo);
-        emit->emitIns(INS_I_add);
-    }
-    genWasmZeroInit(untrLclHi - untrLclLo);
+    GetEmitter()->emitIns_I(INS_local_get, EA_PTRSIZE, GetFramePointerRegIndex());
+    genWasmZeroInit(untrLclHi - untrLclLo, static_cast<unsigned>(untrLclLo));
 }
 
 //------------------------------------------------------------------------
 // genWasmZeroInit: zero memory using a scalar or v128 store, or memory.fill.
 //
 // Arguments:
-//    size - Number of bytes to zero.
+//    size   - Number of bytes to zero.
+//    offset - Offset from the base address to the start of the range.
 //
 // Notes:
-//    The destination address must already be on the operand stack.
+//    The base address must already be on the operand stack.
 //
-void CodeGen::genWasmZeroInit(size_t size)
+void CodeGen::genWasmZeroInit(size_t size, unsigned offset)
 {
     instruction store = INS_invalid;
     switch (size)
@@ -304,6 +297,13 @@ void CodeGen::genWasmZeroInit(size_t size)
     }
 
     emitter* emit = GetEmitter();
+    if ((store == INS_invalid) && (offset != 0))
+    {
+        // Unlike a store, memory.fill has no immediate offset.
+        emit->emitIns_I(INS_I_const, EA_PTRSIZE, offset);
+        emit->emitIns(INS_I_add);
+    }
+
     emitAttr attr = (size == 8) ? EA_8BYTE : EA_4BYTE;
     emit->emitIns_I((size == 8) ? INS_i64_const : INS_i32_const, attr, 0);
 
@@ -318,7 +318,7 @@ void CodeGen::genWasmZeroInit(size_t size)
 
     if (store != INS_invalid)
     {
-        emit->emitIns_I(store, attr, 0);
+        emit->emitIns_I(store, attr, offset);
     }
     else
     {
@@ -685,6 +685,24 @@ static unsigned getBlockIndex(BasicBlock* block)
 }
 
 //------------------------------------------------------------------------
+// genWasmFallsIntoElse: determine if a block ends the then part of an
+//   if/else whose join is the block's jump target, so the jump can be
+//   omitted (reaching `else` continues at the join).
+//
+// Arguments:
+//   block - BBJ_ALWAYS block
+//
+// Returns:
+//   true if the jump can be omitted
+//
+bool CodeGen::genWasmFallsIntoElse(BasicBlock* block)
+{
+    assert(block->KindIs(BBJ_ALWAYS));
+    return WasmInterval::CanFallThroughElse(*wasmControlFlowStack, getBlockIndex(block) + 1,
+                                            getBlockIndex(block->GetTarget()));
+}
+
+//------------------------------------------------------------------------
 // findTargetDepth: find the depth of a target block in the wasm control flow stack
 //
 // Arguments:
@@ -803,6 +821,16 @@ void CodeGen::genEmitStartBlock(BasicBlock* block)
         }
     }
 
+    assert(wasmPendingIf == nullptr);
+
+    // Switch from the then part to the else part of an if/else.
+    //
+    if (!wasmControlFlowStack->Empty() && wasmControlFlowStack->Top()->IsIfElse() &&
+        (wasmControlFlowStack->Top()->ElseIndex() == cursor))
+    {
+        GetEmitter()->emitIns(INS_else);
+    }
+
     // Push control flow for intervals that start here or earlier, and emit
     // Wasm BLOCK or LOOP instruction
     //
@@ -813,6 +841,31 @@ void CodeGen::genEmitStartBlock(BasicBlock* block)
 
         while (chain->Start() <= cursor)
         {
+            // If intervals are opened by the block's conditional branch;
+            // the inner block of an if/else is not emitted at all.
+            //
+            if (interval->IsIf() || interval->IsIfInner())
+            {
+                if (interval->IsIf())
+                {
+                    assert(wasmPendingIf == nullptr);
+                    wasmPendingIf = interval;
+                }
+
+                wasmCursor++;
+
+                if (wasmCursor >= m_compiler->fgWasmIntervals->size())
+                {
+                    break;
+                }
+
+                interval = m_compiler->fgWasmIntervals->at(wasmCursor);
+                chain    = interval->Chain();
+                continue;
+            }
+
+            assert(wasmPendingIf == nullptr);
+
             if (interval->IsLoop())
             {
                 GetEmitter()->emitIns_BlockTy(INS_loop);
@@ -1337,6 +1390,31 @@ void CodeGen::genCodeForJTrue(GenTreeOp* jtrue)
     // We don't expect degenerate BBJ_COND
     //
     assert(trueTarget != falseTarget);
+
+    // Open an `if` instead of branching. The true target is the start of the
+    // then part, and the false target is the else part or the `if` end.
+    //
+    if (wasmPendingIf != nullptr)
+    {
+        WasmInterval* const ifInterval = wasmPendingIf;
+        wasmPendingIf                  = nullptr;
+
+        assert(ifInterval->Chain()->Start() == getBlockIndex(block));
+        assert(trueTarget == block->Next());
+        assert(getBlockIndex(falseTarget) == (ifInterval->IsIfElse() ? ifInterval->ElseIndex() : ifInterval->End()));
+        assert(wasmExtraControlFlowDepth == 0);
+
+        GetEmitter()->emitIns_BlockTy(INS_if);
+        wasmControlFlowStack->Push(ifInterval);
+
+        BasicBlock* const endBlock = m_compiler->fgIndexToBlockMap[ifInterval->End()];
+        if (!endBlock->HasFlag(BBF_HAS_LABEL))
+        {
+            endBlock->SetFlags(BBF_HAS_LABEL);
+            genDefineTempLabel(endBlock);
+        }
+        return;
+    }
 
     // We don't expect the true target to be the next block.
     //
@@ -2702,6 +2780,9 @@ void CodeGen::genCodeForIndexAddr(GenTreeIndexAddr* node)
         regNumber baseReg  = GetMultiUseOperandReg(base);
         regNumber indexReg = GetMultiUseOperandReg(index);
 
+        // The array length load does not fault on a null reference in Wasm.
+        genEmitNullCheck(baseReg, base->TypeGet());
+
         // fetch index
         genEmitLocalGet(indexReg, index->TypeGet());
 
@@ -3007,7 +3088,7 @@ void CodeGen::genCodeForLclFld(GenTreeLclFld* tree)
 //
 void CodeGen::genCodeForLclVar(GenTreeLclVar* tree)
 {
-    assert(tree->OperIs(GT_LCL_VAR) && !tree->IsMultiReg());
+    assert(tree->OperIs(GT_LCL_VAR));
     LclVarDsc* varDsc = m_compiler->lvaGetDesc(tree);
 
     // Unlike other targets, we can't "reload at the point of use", since that would require inserting instructions

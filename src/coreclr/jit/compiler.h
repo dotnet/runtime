@@ -36,7 +36,6 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #include "instr.h"
 #include "regalloc.h"
 #include "sm.h"
-#include "cycletimer.h"
 #include "arraystack.h"
 #include "priorityqueue.h"
 #include "hashbv.h"
@@ -2218,7 +2217,7 @@ class FlowGraphNaturalLoop
     template<typename TFunc>
     bool VisitDefs(TFunc func);
 
-    GenTreeLclVarCommon* FindDef(unsigned lclNum);
+    GenTree* FindDef(unsigned lclNum);
 
     bool MatchLimit(unsigned iterVar, GenTree* test, NaturalLoopIterInfo* info);
     bool FindConstInit(BasicBlock* preheader, NaturalLoopIterInfo* info);
@@ -3462,6 +3461,13 @@ public:
     GenTree* gtNewConWithPattern(var_types type, uint8_t pattern);
 
     GenTreeLclVar* gtNewStoreLclVarNode(unsigned lclNum, GenTree* value);
+    GenTreeStoreLclVars* gtNewStoreLclVarsNode(GenTree* source, unsigned count);
+    GenTreeStoreLclVars* gtNewStoreLclVarsNode(GenTree*                          source,
+                                               GenTreeStoreLclVars::Destination* destinations,
+                                               unsigned                          count);
+
+    static bool gtCanExtractRegisterField(var_types regType, var_types fieldType, unsigned offset);
+    GenTree*    gtNewRegisterFieldExtraction(unsigned regLclNum, var_types fieldType, unsigned offset);
 
     GenTreeLclFld* gtNewStoreLclFldNode(
         unsigned lclNum, var_types type, ClassLayout* layout, unsigned offset, GenTree* value);
@@ -4264,6 +4270,7 @@ public:
     void gtDispConst(GenTree* tree);
     void gtDispLeaf(GenTree* tree, IndentStack* indentStack);
     void gtDispLocal(GenTreeLclVarCommon* tree, IndentStack* indentStack);
+    void gtDispStoreLclVarsDestinations(GenTreeStoreLclVars* store, IndentStack* indentStack);
     void gtDispNodeName(GenTree* tree);
     unsigned gtDispMultiRegCount(GenTree* tree);
     void gtDispRegVal(GenTree* tree);
@@ -7186,6 +7193,7 @@ public:
 
     void fgDebugCheckType(GenTree* node);
     void fgDebugCheckFlagsAndTypes(GenTree* tree, BasicBlock* block);
+    void fgDebugCheckStoreLclVarsDisjoint(GenTreeStoreLclVars* store);
     void fgDebugCheckDispFlags(GenTree* tree, GenTreeFlags dispFlags);
     void fgDebugCheckFlagsHelper(GenTree* tree, GenTreeFlags actualFlags, GenTreeFlags expectedFlags);
     void fgDebugCheckTryFinallyExits();
@@ -7273,6 +7281,7 @@ protected:
     Instrumentor* fgCountInstrumentor = nullptr;
     Instrumentor* fgHistogramInstrumentor = nullptr;
     Instrumentor* fgValueInstrumentor = nullptr;
+    bool          fgR2RCastProfiling = false;
 
     PhaseStatus fgPrepareToInstrumentMethod();
     PhaseStatus fgInstrumentMethod();
@@ -7282,6 +7291,7 @@ protected:
     bool        fgIncorporateEdgeCounts();
 
 public:
+    bool compR2RPgoInstrumentation() const;
 #ifdef DEBUG
     bool fgShouldWriteSynthesizedCounts() const;
 #endif
@@ -7369,8 +7379,7 @@ private:
 
 #if !defined(TARGET_64BIT)
     //                  Recognize and morph a long multiplication with 32 bit operands.
-    GenTreeOp* fgRecognizeAndMorphLongMul(GenTreeOp* mul);
-    GenTreeOp* fgMorphLongMul(GenTreeOp* mul);
+    GenTree* fgRecognizeAndMorphLongMul(GenTreeOp* mul);
 #endif
 
     //-------- Determine the order in which the trees will be evaluated -------
@@ -8206,7 +8215,7 @@ public:
                                    LclNumToLiveDefsMap* curSsaName,
                                    VNToLiveDefCountMap* liveDefVNCounts);
     bool optBlockCopyProp(BasicBlock* block, LclNumToLiveDefsMap* curSsaName, VNToLiveDefCountMap* liveDefVNCounts);
-    void optCopyPropPushDef(GenTreeLclVarCommon* lclNode,
+    void optCopyPropPushDef(GenTree*             lclNode,
                             unsigned             lclNum,
                             unsigned             ssaNum,
                             LclNumToLiveDefsMap* curSsaName,

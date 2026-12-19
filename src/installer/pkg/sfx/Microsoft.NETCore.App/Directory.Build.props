@@ -109,6 +109,9 @@
     <PlatformManifestFileEntry Include="libcoreclr.so" IsNative="true" />
     <PlatformManifestFileEntry Include="libcoreclr.dylib" IsNative="true" />
     <PlatformManifestFileEntry Include="libcoreclr_static.a" IsNative="true" />
+    <!-- EventPipe archive names shared by CoreCLR and NativeAOT -->
+    <PlatformManifestFileEntry Include="libeventpipe-disabled.a" IsNative="true" />
+    <PlatformManifestFileEntry Include="libeventpipe-enabled.a" IsNative="true" />
     <PlatformManifestFileEntry Include="clrgc.dll" IsNative="true" />
     <PlatformManifestFileEntry Include="libclrgc.so" IsNative="true" />
     <PlatformManifestFileEntry Include="libclrgc.dylib" IsNative="true" />
@@ -149,8 +152,7 @@
     <PlatformManifestFileEntry Include="libbootstrapperdll.a" IsNative="true" />
     <PlatformManifestFileEntry Include="libbootstrapper.o" IsNative="true" />
     <PlatformManifestFileEntry Include="libbootstrapperdll.o" IsNative="true" />
-    <PlatformManifestFileEntry Include="libeventpipe-disabled.a" IsNative="true" />
-    <PlatformManifestFileEntry Include="libeventpipe-enabled.a" IsNative="true" />
+    <PlatformManifestFileEntry Include="libbrowserhost.o" IsNative="true" />
     <PlatformManifestFileEntry Include="libRuntime.ServerGC.a" IsNative="true" />
     <PlatformManifestFileEntry Include="libRuntime.WorkstationGC.a" IsNative="true" />
     <PlatformManifestFileEntry Include="libRuntime.VxSortDisabled.a" IsNative="true" />
@@ -202,9 +204,6 @@
     <PlatformManifestFileEntry Include="icudt_optimal_no_CJK.dat" IsNative="true" />
     <PlatformManifestFileEntry Include="package.json" IsNative="true" />
     <!-- CoreCLR WASM-specific files -->
-    <!-- Headers included by the CoreCLR native relink generated sources -->
-    <PlatformManifestFileEntry Include="callhelpers.hpp" IsNative="true" />
-    <PlatformManifestFileEntry Include="entrypoints.h" IsNative="true" />
     <PlatformManifestFileEntry Include="utils.h" IsNative="true" />
     <PlatformManifestFileEntry Include="pal_datetime_time_zone_data.c" IsNative="true" />
     <PlatformManifestFileEntry Include="pal_datetime.h" IsNative="true" />

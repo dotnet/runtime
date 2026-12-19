@@ -337,13 +337,7 @@ void RegSet::rsSpillTree(regNumber reg, GenTree* tree, unsigned regIdx /* =0 */)
     var_types treeType       = TYP_UNDEF;
     bool      isMultiRegTree = false;
 
-    if (tree->IsMultiRegLclVar())
-    {
-        LclVarDsc* varDsc = m_compiler->lvaGetDesc(tree->AsLclVar());
-        treeType          = varDsc->TypeGet();
-        isMultiRegTree    = true;
-    }
-    else if (tree->IsMultiRegNode())
+    if (tree->IsMultiRegNode())
     {
         treeType       = tree->GetRegTypeByIndex(regIdx);
         isMultiRegTree = true;

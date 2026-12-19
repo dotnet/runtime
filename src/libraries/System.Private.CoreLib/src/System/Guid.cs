@@ -189,27 +189,37 @@ namespace System
         [StructLayout(LayoutKind.Explicit)]
         private struct GuidResult
         {
+            // SAFETY: Overlaps no other field.
             [FieldOffset(0)]
-            internal uint _a;
+            internal safe uint _a;
+            // SAFETY: Overlaps only integer fields.
             [FieldOffset(4)]
-            internal uint _bc;
+            internal safe uint _bc;
+            // SAFETY: Overlaps only integer fields.
             [FieldOffset(4)]
-            internal ushort _b;
+            internal safe ushort _b;
+            // SAFETY: Overlaps only integer fields.
             [FieldOffset(6)]
-            internal ushort _c;
+            internal safe ushort _c;
+            // SAFETY: Overlaps only integer fields.
             [FieldOffset(8)]
-            internal uint _defg;
+            internal safe uint _defg;
+            // SAFETY: Overlaps only integer fields.
             [FieldOffset(8)]
-            internal ushort _de;
+            internal safe ushort _de;
+            // SAFETY: Overlaps only integer fields.
             [FieldOffset(8)]
-            internal byte _d;
+            internal safe byte _d;
+            // SAFETY: Overlaps only integer fields.
             [FieldOffset(10)]
-            internal ushort _fg;
+            internal safe ushort _fg;
+            // SAFETY: Overlaps no other field.
             [FieldOffset(12)]
-            internal uint _hijk;
+            internal safe uint _hijk;
 
+            // SAFETY: Overlaps no other field.
             [FieldOffset(16)]
-            private readonly GuidParseThrowStyle _throwStyle;
+            private readonly safe GuidParseThrowStyle _throwStyle;
 
             internal GuidResult(GuidParseThrowStyle canThrow) : this()
             {
