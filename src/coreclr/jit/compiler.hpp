@@ -4355,13 +4355,6 @@ GenTree::VisitResult GenTree::VisitOperandUses(TVisitor visitor)
             return VisitResult::Continue;
 #endif
 
-        case GT_PHI:
-            for (GenTreePhi::Use& use : AsPhi()->Uses())
-            {
-                RETURN_IF_ABORT(visitor(&use.NodeRef()));
-            }
-            return VisitResult::Continue;
-
         case GT_FIELD_LIST:
             for (GenTreeFieldList::Use& field : AsFieldList()->Uses())
             {
@@ -6067,6 +6060,38 @@ bool Compiler::optLoopComplexityExceeds(FlowGraphNaturalLoop* loop, unsigned lim
     return (result == BasicBlockVisit::Abort);
 }
 
+//------------------------------------------------------------------------
+// InitArgument: Bind a reaching definition to a destination parameter once.
+// Initial renaming visits the highest slot first, allocating the entire row.
+// Incremental SSA can then append parameters without renumbering old slots.
+//
+inline void FlowEdge::InitArgument(Compiler* comp, const BlockParameter* parameter, unsigned ssaNum)
+{
+    assert(parameter->Block == m_destBlock);
+    assert(ssaNum != SsaConfig::RESERVED_SSA_NUM);
+    const unsigned slot = parameter->Slot;
+    if (slot >= ArgumentCount())
+    {
+        ResizeArguments(comp, slot + 1);
+    }
+
+    assert(m_arguments->values[slot].ssaNum == SsaConfig::RESERVED_SSA_NUM);
+    ReplaceArgument(comp, parameter, ssaNum);
+}
+
+//------------------------------------------------------------------------
+// ReplaceArgument: Bind an existing slot to an equivalent reaching name.
+// Keep the edge VN, which may deliberately be unknown on a backedge.
+//
+inline void FlowEdge::ReplaceArgument(Compiler* comp, const BlockParameter* parameter, unsigned ssaNum)
+{
+    assert(parameter->Block == m_destBlock);
+    assert(ssaNum != SsaConfig::RESERVED_SSA_NUM);
+    assert(parameter->Slot < ArgumentCount());
+    m_arguments->values[parameter->Slot].ssaNum = ssaNum;
+    comp->lvaGetDesc(parameter->LclNum)->GetPerSsaData(ssaNum)->AddPhiUse(m_destBlock);
+}
+
 //--------------------------------------------------------------------------------
 // optVisitReachingAssertions: given a vn, call the specified callback function on all
 //    the assertions that reach it via PHI definitions if any.
@@ -6090,95 +6115,41 @@ Compiler::AssertVisit Compiler::optVisitReachingAssertions(ValueNum vn, TAssertV
         return AssertVisit::Abort;
     }
 
-    LclSsaVarDsc*        ssaDef = lvaGetDesc(phiDef.LclNum)->GetPerSsaData(phiDef.SsaDef);
-    GenTreeLclVarCommon* node   = ssaDef->GetDefNode();
-    assert(node->IsPhiDefn());
-
-    // Keep track of the set of phi-preds
-    //
-    BitVecTraits traits(fgBBNumMax + 1, this);
-    BitVec       visitedBlocks = BitVecOps::MakeEmpty(&traits);
-    BitVec       actualPreds   = BitVecOps::MakeEmpty(&traits);
-
-    // Given an ssaDef and its block, we must consider two edge cases:
-    //  1) ssaDef->GetBlock()->PredBlocks() contains blocks that do not exist in AsPhi()->Uses()
-    //  2) AsPhi()->Uses() contains blocks that do not exist in ssaDef->GetBlock()->PredBlocks()
-    //
-    // We conservatively terminate the walk if either mismatch occurs.
-    //
-    for (BasicBlock* const pred : ssaDef->GetBlock()->PredBlocks())
+    LclSsaVarDsc*         ssaDef = lvaGetDesc(phiDef.LclNum)->GetPerSsaData(phiDef.SsaDef);
+    BlockParameter* const phi    = ssaDef->GetParameter();
+    if ((phi == nullptr) || phi->HasSplitUses || phi->Block->HasFlag(BBF_REMOVED))
     {
-        BitVecOps::AddElemD(&traits, actualPreds, pred->bbNum);
+        return AssertVisit::Abort;
     }
 
-    // Fast opportunistic check: a block is considered unreachable if it has no normal
-    // preds and isn't the entry block. Note that bbPreds excludes EH flow, so
-    // handler-begin blocks may have no normal preds yet still be reachable via
-    // exception flow; conservatively treat them as reachable.
-    //
-    auto isUnreachableBlock = [this](BasicBlock* block) -> bool {
-        return (block->bbPreds == nullptr) && (block != fgFirstBB) && !bbIsHandlerBeg(block);
-    };
-
-    for (GenTreePhi::Use& use : node->Data()->AsPhi()->Uses())
+    BasicBlock* const block   = phi->Block;
+    bool              visited = false;
+    for (FlowEdge* const edge : block->PredEdges())
     {
-        GenTreePhiArg* phiArg = use.GetNode()->AsPhiArg();
-
-        // Ignore phi-args coming from unreachable blocks.
-        if (isUnreachableBlock(phiArg->gtPredBB))
+        BasicBlock* const pred = edge->getSourceBlock();
+        if ((pred->bbPreds == nullptr) && (pred != fgFirstBB) && !bbIsHandlerBeg(pred))
         {
-            JITDUMP("... optVisitReachingAssertions in " FMT_BB ": phi-pred " FMT_BB " is unreachable, ignoring\n",
-                    ssaDef->GetBlock()->bbNum, phiArg->gtPredBB->bbNum);
-
-            // Mark as visited so the coverage check below doesn't fail if this block is
-            // still listed in ssaDef's pred list.
-            BitVecOps::AddElemD(&traits, visitedBlocks, phiArg->gtPredBB->bbNum);
             continue;
         }
 
-        if (!BitVecOps::IsMember(&traits, actualPreds, phiArg->gtPredBB->bbNum))
+        const SsaArgument* const arg = edge->Argument(phi);
+        if (arg == nullptr)
         {
-            JITDUMP("... optVisitReachingAssertions in " FMT_BB ": phi-pred " FMT_BB " not a block pred\n",
-                    ssaDef->GetBlock()->bbNum, phiArg->gtPredBB->bbNum);
-
-            // We probably can just ignore this phi-pred if we know for sure phiArg->gtPredBB never reaches
-            // the ssaDef's block. For now, conservatively fail the phi inference in this case.
-            // Alternatively, we can request optRepeat here.
             return AssertVisit::Abort;
         }
 
-        // fgValueNumberPhiDef may leave gtVNPair as NoVN when it refuses to back-patch
-        // a loop-varying SSA-def VN into the phi-arg slot (a hygiene constraint for general
-        // gtVNPair consumers that does not apply here, since we hand the VN to the visitor
-        // together with this edge's assertion set and never write it back into any tree).
-        LclSsaVarDsc* phiArgSsaDef = lvaGetDesc(phiArg)->GetPerSsaData(phiArg->GetSsaNum());
-        ValueNum      phiArgVN     = vnStore->VNConservativeNormalValue(phiArgSsaDef->m_vnPair);
-        ASSERT_TP     assertions   = optGetEdgeAssertions(ssaDef->GetBlock(), phiArg->gtPredBB);
-        if (argVisitor(phiArgVN, assertions) == AssertVisit::Abort)
+        // Use the definition's VN together with the edge assertions. The
+        // backedge's own VN may still be unknown.
+        LclSsaVarDsc* const def = lvaGetDesc(phiDef.LclNum)->GetPerSsaData(arg->ssaNum);
+        ValueNum            vn  = vnStore->VNConservativeNormalValue(def->m_vnPair);
+        visited                 = true;
+        if (argVisitor(vn, optGetEdgeAssertions(block, pred)) == AssertVisit::Abort)
         {
-            // The visitor wants to abort the walk.
-            return AssertVisit::Abort;
-        }
-        BitVecOps::AddElemD(&traits, visitedBlocks, phiArg->gtPredBB->bbNum);
-    }
-
-    // Verify the set of phi-preds covers the set of block preds
-    //
-    // We can just do BitVecOps::Equal(&traits, visitedBlocks, actualPreds), but
-    // re-iterating the preds is cheaper.
-    for (BasicBlock* const pred : ssaDef->GetBlock()->PredBlocks())
-    {
-        if (!BitVecOps::IsMember(&traits, visitedBlocks, pred->bbNum))
-        {
-            JITDUMP("... optVisitReachingAssertions in " FMT_BB ": pred " FMT_BB " not a phi-pred\n",
-                    ssaDef->GetBlock()->bbNum, pred->bbNum);
-
-            // We missed examining a block pred. Fail the phi inference.
-            //
             return AssertVisit::Abort;
         }
     }
-    return AssertVisit::Continue;
+
+    return visited ? AssertVisit::Continue : AssertVisit::Abort;
 }
 
 /*****************************************************************************/

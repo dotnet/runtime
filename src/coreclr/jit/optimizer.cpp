@@ -11,6 +11,7 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 */
 
 #include "jitpch.h"
+#include "ssabuilder.h"
 #ifdef _MSC_VER
 #pragma hdrstop
 #endif
@@ -3485,7 +3486,7 @@ bool Compiler::optNarrowTree(GenTree* tree, var_types srct, var_types dstt, Valu
 //   SSA defs are introducing new defs for locals that do not require PHIs
 //   or updating existing defs in place.
 //
-//   Currently does not examine PHI_ARG nodes as no opt phases introduce new PHIs.
+//   Block arguments are recorded separately when edges are populated.
 //
 //   Assumes block is a block that was rewritten by SSA or introduced post-SSA
 //   (in particular, block is not unreachable).
@@ -4494,7 +4495,7 @@ void Compiler::optHoistLoopBlocks(FlowGraphNaturalLoop* loop,
             }
             else
             {
-                for (Statement* const stmt : block->NonPhiStatements())
+                for (Statement* const stmt : block->Statements())
                 {
                     const bool canHoistBefore = m_canHoistSideEffects;
                     WalkTree(stmt->GetRootNodePointer(), nullptr);
@@ -5287,7 +5288,7 @@ void Compiler::optComputeLoopSideEffectsOfBlock(BasicBlock* blk, FlowGraphNatura
     MemoryKindSet memoryHavoc = emptyMemoryKindSet;
 
     // Now iterate over the remaining statements, and their trees.
-    for (Statement* const stmt : blk->NonPhiStatements())
+    for (Statement* const stmt : blk->Statements())
     {
         for (GenTree* const tree : stmt->TreeList())
         {
@@ -5801,7 +5802,7 @@ void Compiler::optRemoveRedundantZeroInits()
         bool            removedTrackedDefs = false;
         bool            hasEHSuccs         = block->HasPotentialEHSuccs(this);
 
-        for (Statement* stmt = block->FirstNonPhiDef(); stmt != nullptr;)
+        for (Statement* stmt = block->firstStmt(); stmt != nullptr;)
         {
             Statement* next = stmt->GetNextStmt();
             for (GenTree* const tree : stmt->TreeList())
@@ -6034,8 +6035,8 @@ void Compiler::optRemoveRedundantZeroInits()
 //------------------------------------------------------------------------
 // optVNBasedDeadStoreRemoval: VN(value)-based dead store removal.
 //
-// The phase iterates over partial stores referenced by the SSA
-// descriptors and deletes those which do not change the local's value.
+// Remove stores that leave a local unchanged. Preserve evaluation of their
+// operands and forward SSA uses to the preceding definition when possible.
 //
 // Return Value:
 //    A suitable phase status.
@@ -6053,7 +6054,8 @@ PhaseStatus Compiler::optVNBasedDeadStoreRemoval()
     }
 #endif
 
-    bool madeChanges = false;
+    SsaDefReplacements replacements(this);
+    bool               madeChanges = false;
 
     for (unsigned lclNum = 0; lclNum < lvaCount; lclNum++)
     {
@@ -6094,6 +6096,7 @@ PhaseStatus Compiler::optVNBasedDeadStoreRemoval()
                     continue;
                 }
 
+                unsigned previous;
                 ValueNum oldStoreValue;
                 if ((store->gtFlags & GTF_VAR_USEASG) == 0)
                 {
@@ -6120,11 +6123,13 @@ PhaseStatus Compiler::optVNBasedDeadStoreRemoval()
                         continue;
                     }
 
+                    previous      = varDsc->GetSsaNumForSsaDef(lastDefDsc);
                     oldStoreValue = lastDefDsc->m_vnPair.GetConservative();
                 }
                 else
                 {
-                    ValueNum oldLclValue = varDsc->GetPerSsaData(defDsc->GetUseDefSsaNum())->m_vnPair.GetConservative();
+                    previous             = defDsc->GetUseDefSsaNum();
+                    ValueNum oldLclValue = varDsc->GetPerSsaData(previous)->m_vnPair.GetConservative();
                     oldStoreValue =
                         vnStore->VNForLoad(VNK_Conservative, oldLclValue, lvaLclValueSize(lclNum), store->TypeGet(),
                                            store->AsLclFld()->GetLclOffs(), store->AsLclFld()->GetValueSize());
@@ -6145,6 +6150,8 @@ PhaseStatus Compiler::optVNBasedDeadStoreRemoval()
                 {
                     JITDUMP("Removed dead store:\n");
                     DISPTREE(store);
+
+                    replacements.Remove(store, previous);
 
                     // TODO-ASG: delete this hack.
                     GenTree* nop  = gtNewNothingNode();
@@ -6169,5 +6176,6 @@ PhaseStatus Compiler::optVNBasedDeadStoreRemoval()
         }
     }
 
+    replacements.Apply();
     return madeChanges ? PhaseStatus::MODIFIED_EVERYTHING : PhaseStatus::MODIFIED_NOTHING;
 }
