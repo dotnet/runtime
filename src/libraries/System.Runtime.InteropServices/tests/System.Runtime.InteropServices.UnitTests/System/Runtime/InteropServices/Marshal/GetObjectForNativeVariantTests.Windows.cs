@@ -493,9 +493,7 @@ namespace System.Runtime.InteropServices.Tests
             };
         }
 
-        public static bool IsScalarVariantMarshallingSupported => PlatformDetection.IsBuiltInComEnabled || PlatformDetection.IsNativeAot;
-
-        [ConditionalTheory(nameof(IsScalarVariantMarshallingSupported))]
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         [InlineData((short)0, false)]
         [InlineData((short)-1, true)]
         [InlineData((short)1, true)]
@@ -521,6 +519,16 @@ namespace System.Runtime.InteropServices.Tests
             {
                 DeleteVariant(variant);
             }
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
+        [InlineData(VarEnum.VT_BSTR)]
+        [InlineData(VarEnum.VT_UNKNOWN)]
+        [InlineData(VarEnum.VT_DISPATCH)]
+        public unsafe void GetObjectForNativeVariant_NullPointer_ReturnsNull(VarEnum vt)
+        {
+            Marshalling.ComVariant variant = Marshalling.ComVariant.CreateRaw(vt, IntPtr.Zero);
+            Assert.Null(Marshal.GetObjectForNativeVariant((nint)(&variant)));
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]

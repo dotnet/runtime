@@ -273,7 +273,7 @@ namespace System.Formats.Tar
                 buffer.Clear();
 
                 CollectExtendedAttributesFromStandardFieldsIfNeeded();
-                extendedAttributesHeader.WriteAsPaxExtendedAttributes(archiveStream, buffer, ExtendedAttributes, isGea: false, globalExtendedAttributesEntryNumber: -1);
+                extendedAttributesHeader.WriteAsPaxExtendedAttributes(archiveStream, buffer, GetExtendedAttributesForWriting(), isGea: false, globalExtendedAttributesEntryNumber: -1);
                 buffer.Clear();
 
                 tempStream.CopyTo(archiveStream);
@@ -282,7 +282,7 @@ namespace System.Formats.Tar
             {
                 _size = GetTotalDataBytesToWrite();
                 CollectExtendedAttributesFromStandardFieldsIfNeeded();
-                extendedAttributesHeader.WriteAsPaxExtendedAttributes(archiveStream, buffer, ExtendedAttributes, isGea: false, globalExtendedAttributesEntryNumber: -1);
+                extendedAttributesHeader.WriteAsPaxExtendedAttributes(archiveStream, buffer, GetExtendedAttributesForWriting(), isGea: false, globalExtendedAttributesEntryNumber: -1);
                 buffer.Clear();
 
                 WriteWithSeekableDataStream(TarEntryFormat.Pax, archiveStream, buffer);
@@ -311,7 +311,7 @@ namespace System.Formats.Tar
                 CollectExtendedAttributesFromStandardFieldsIfNeeded();
 
                 // Write the extended attributes entry into the archive first
-                await extendedAttributesHeader.WriteAsPaxExtendedAttributesCoreAsync<TAdapter>(archiveStream, buffer, ExtendedAttributes, isGea: false, globalExtendedAttributesEntryNumber: -1, cancellationToken).ConfigureAwait(false);
+                await extendedAttributesHeader.WriteAsPaxExtendedAttributesCoreAsync<TAdapter>(archiveStream, buffer, GetExtendedAttributesForWriting(), isGea: false, globalExtendedAttributesEntryNumber: -1, cancellationToken).ConfigureAwait(false);
                 buffer.Span.Clear();
 
                 // And then write the stored entry into the archive
@@ -323,7 +323,7 @@ namespace System.Formats.Tar
                 // Fill the current header's dict
                 CollectExtendedAttributesFromStandardFieldsIfNeeded();
                 // And pass the attributes to the preceding extended attributes header for writing
-                await extendedAttributesHeader.WriteAsPaxExtendedAttributesCoreAsync<TAdapter>(archiveStream, buffer, ExtendedAttributes, isGea: false, globalExtendedAttributesEntryNumber: -1, cancellationToken).ConfigureAwait(false);
+                await extendedAttributesHeader.WriteAsPaxExtendedAttributesCoreAsync<TAdapter>(archiveStream, buffer, GetExtendedAttributesForWriting(), isGea: false, globalExtendedAttributesEntryNumber: -1, cancellationToken).ConfigureAwait(false);
                 buffer.Span.Clear(); // Reset it to reuse it
 
                 // Second, we write this header as a normal one
@@ -414,9 +414,16 @@ namespace System.Formats.Tar
 
         private TarHeader GetGnuLongLinkMetadataHeader()
         {
-            Debug.Assert(_linkName != null);
-            MemoryStream dataStream = GetLongMetadataStream(_linkName);
+            MemoryStream dataStream = GetLongMetadataStream(GetLinkNameForWriting());
             return GetGnuLongMetadataHeader(dataStream, TarEntryType.LongLink);
+        }
+
+        private string GetLinkNameForWriting()
+        {
+            Debug.Assert(_linkName is not null);
+            return OperatingSystem.IsWindows() && _typeFlag is TarEntryType.SymbolicLink
+                ? _linkName.Replace('\\', '/')
+                : _linkName;
         }
 
         private TarHeader GetGnuLongPathMetadataHeader()
@@ -543,7 +550,7 @@ namespace System.Formats.Tar
         // 'https://www.freebsd.org/cgi/man.cgi?tar(5)'
         // If the path name is too long to fit in the 100 bytes provided by the standard format,
         // it can be split at any / character with the first portion going into the prefix field.
-        private unsafe int WriteUstarName(Span<byte> buffer)
+        private int WriteUstarName(Span<byte> buffer)
         {
             // We can have a path name as big as 256, prefix + '/' + name,
             // the separator in between can be neglected as the reader will append it when it joins both fields.
@@ -637,7 +644,7 @@ namespace System.Formats.Tar
 
             if (!string.IsNullOrEmpty(_linkName))
             {
-                ReadOnlySpan<char> linkName = _linkName;
+                ReadOnlySpan<char> linkName = GetLinkNameForWriting();
 
                 if (GetUtf8TextLength(linkName) > FieldLengths.LinkName)
                 {
@@ -751,6 +758,11 @@ namespace System.Formats.Tar
             {
                 checksum += WriteAsTimestamp(_aTime, buffer.Slice(FieldLocations.ATime, FieldLengths.ATime));
                 checksum += WriteAsTimestamp(_cTime, buffer.Slice(FieldLocations.CTime, FieldLengths.CTime));
+
+                if (_gnuUnusedBytes is not null)
+                {
+                    checksum += WriteLeftAlignedBytesAndGetChecksum(_gnuUnusedBytes, buffer.Slice(FieldLocations.GnuUnused, FieldLengths.AllGnuUnused));
+                }
             }
 
             return checksum;
@@ -814,7 +826,7 @@ namespace System.Formats.Tar
 
         // Generates a data stream (seekable) containing the extended attribute metadata of the entry it precedes.
         // Returns a null stream if the extended attributes dictionary is empty.
-        private static unsafe MemoryStream? GenerateExtendedAttributesDataStream(Dictionary<string, string> extendedAttributes)
+        private static MemoryStream? GenerateExtendedAttributesDataStream(Dictionary<string, string> extendedAttributes)
         {
             MemoryStream? dataStream = null;
 
@@ -910,10 +922,25 @@ namespace System.Formats.Tar
             AddOrUpdateStandardFieldExtendedAttributes(ea, removeIfUnneeded: true);
         }
 
+        private Dictionary<string, string> GetExtendedAttributesForWriting()
+        {
+            if (!OperatingSystem.IsWindows() ||
+                _typeFlag is not TarEntryType.SymbolicLink ||
+                _linkName is null ||
+                !_linkName.Contains('\\'))
+            {
+                return ExtendedAttributes;
+            }
+
+            Dictionary<string, string> extendedAttributes = new(ExtendedAttributes);
+            extendedAttributes[PaxEaLinkName] = GetLinkNameForWriting();
+            return extendedAttributes;
+        }
+
         // The checksum accumulator first adds up the byte values of eight space chars, then the final number
         // is written on top of those spaces on the specified span as ascii.
         // At the end, it's saved in the header field and the final value returned.
-        private static unsafe int WriteChecksum(int checksum, Span<byte> buffer)
+        private static int WriteChecksum(int checksum, Span<byte> buffer)
         {
             // The checksum field is also counted towards the total sum
             // but as an array filled with spaces
@@ -1095,7 +1122,7 @@ namespace System.Formats.Tar
         }
 
         // Writes the specified decimal number as a right-aligned octal number and returns its checksum.
-        private static unsafe int FormatOctal(long value, Span<byte> destination)
+        private static int FormatOctal(long value, Span<byte> destination)
         {
             ulong remaining = (ulong)value;
             Span<byte> digits = stackalloc byte[32]; // longer than any possible octal formatting of a ulong

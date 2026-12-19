@@ -473,7 +473,7 @@ public:
         LIMITED_METHOD_DAC_CONTRACT;
 
         DWORD dwFlags = VolatileLoad(&m_dwFlags);
-        *initResult = m_dwFlags & enum_flag_Initialized;
+        *initResult = dwFlags & enum_flag_Initialized;
         return (dwFlags & (enum_flag_IsStaticDataAllocated|enum_flag_Initialized)) != 0;
     }
 
@@ -2774,7 +2774,7 @@ public:
     // if CheckInstanceActivated(), IsClassInited() are known to be true.
     // A sufficient condition is that another instance of the exact same type already
     // exists in the same ALC. It's currently called only from Delegate.Combine
-    // via RuntimeTypeHandle_InternalAllocNoChecks.
+    // via RuntimeTypeHandle_AllocNoChecks.
     OBJECTREF AllocateNoChecks();
 
     OBJECTREF Box(void* data);

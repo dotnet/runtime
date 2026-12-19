@@ -343,6 +343,7 @@ set(VM_SOURCES_WKS
     eecontract.cpp
     eepolicy.cpp
     eetoprofinterfaceimpl.cpp
+    eventpipeactivityid.cpp
     eventpipeinternal.cpp
     fcall.cpp
     fieldmarshaler.cpp
@@ -401,6 +402,10 @@ set(VM_SOURCES_WKS
     ${VM_SOURCES_GDBJIT}
 )
 
+if (CLR_CMAKE_TARGET_BROWSER)
+    list(REMOVE_ITEM VM_SOURCES_WKS eventpipeinternal.cpp)
+endif()
+
 if (FEATURE_MULTICOREJIT)
     list(APPEND VM_SOURCES_WKS
         multicorejit.cpp
@@ -450,7 +455,6 @@ set(VM_HEADERS_WKS
     comutilnative.h
     customattribute.h
     custommarshalerinfo.h
-    diagnosticserveradapter.h
     dllimport.h
     dllimportcallback.h
     eeconfig.h
@@ -460,6 +464,7 @@ set(VM_HEADERS_WKS
     eetoprofinterfaceimpl.h
     eetoprofinterfaceimpl.inl
     eventpipeadapter.h
+    eventpipeadapter.inc
     eventpipeadaptertypes.h
     eventpipeinternal.h
     fcall.h
@@ -978,20 +983,8 @@ elseif(CLR_CMAKE_TARGET_ARCH_WASMARCH)
             ${ARCH_SOURCES_DIR}/browserprofiler.cpp
         )
     endif(CLR_CMAKE_TARGET_BROWSER)
-    if(CLR_CMAKE_TARGET_WASI)
-        set(WASM_THUNK_SUBDIR wasi)
-    else()
-        set(WASM_THUNK_SUBDIR browser)
-    endif()
-    set(VM_SOURCES_WKS_GEN
-        ${ARCH_SOURCES_DIR}/${WASM_THUNK_SUBDIR}/callhelpers-interp-to-managed.cpp
-        ${ARCH_SOURCES_DIR}/${WASM_THUNK_SUBDIR}/callhelpers-reverse.cpp
-    )
     if (GEN_PINVOKE)
         add_compile_definitions(GEN_PINVOKE=1)
-        list(APPEND VM_SOURCES_WKS_GEN
-            ${ARCH_SOURCES_DIR}/${WASM_THUNK_SUBDIR}/callhelpers-pinvoke.cpp
-        )
     endif(GEN_PINVOKE)
 endif()
 
@@ -1070,7 +1063,6 @@ if(CLR_CMAKE_TARGET_ARCH_I386)
 endif()
 
 convert_to_absolute_path(VM_SOURCES_WKS ${VM_SOURCES_WKS})
-convert_to_absolute_path(VM_SOURCES_WKS_GEN ${VM_SOURCES_WKS_GEN})
 convert_to_absolute_path(VM_SOURCES_WKS_ARCH_ASM ${VM_SOURCES_WKS_ARCH_ASM})
 convert_to_absolute_path(VM_SOURCES_DAC ${VM_SOURCES_DAC})
 convert_to_absolute_path(VM_SOURCES_WKS_SPECIAL ${VM_SOURCES_WKS_SPECIAL})

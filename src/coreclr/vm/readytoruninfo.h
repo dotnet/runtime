@@ -137,8 +137,6 @@ class ReadyToRun_AuxiliaryModuleMetadata
 {
 public:
     const uint32_t EntryPointsFilenameRVA;
-    const uint32_t InstanceMethodEntryPointsRVA;
-    const uint32_t MethodDefEntryPointsInfoRVA;
     uint32_t EntryPointsModuleActivationStatus;
     const uint32_t PrimaryModuleMethodCount;
     const uint32_t AuxiliaryModuleCount;
@@ -198,6 +196,7 @@ class ReadyToRunInfo
     DWORD                           m_nRuntimeFunctions;
 
 #ifdef TARGET_WASMARCH
+    TADDR                           m_gcInfoBase;
     DWORD                           m_minFunctionTableIndex;
     TADDR                           m_minVirtualIP = 0;
 #endif // TARGET_WASMARCH
@@ -215,6 +214,10 @@ class ReadyToRunInfo
 
     PTR_READYTORUN_IMPORT_SECTION   m_pImportSections;
     DWORD                           m_nImportSections;
+
+    // Number of AssemblyRefs in the IL metadata when the image was loaded. Module indices in R2R signatures are
+    // relative to this count, which must not change if a profiler adds AssemblyRefs via ApplyMetaData.
+    DWORD                           m_ilAssemblyRefCount;
 
     bool                            m_readyToRunCodeDisabled;
 
@@ -262,6 +265,8 @@ public:
 
     PTR_ModuleBase GetNativeManifestModule() const { return m_pNativeManifestModule; }
 
+    DWORD GetILAssemblyRefCount() const { return m_ilAssemblyRefCount; }
+
     PTR_READYTORUN_HEADER GetReadyToRunHeader() const { return m_pHeader; }
 
 #ifndef TARGET_WASMARCH
@@ -279,6 +284,12 @@ public:
     DWORD GetRuntimeFunctionCount() const { return m_nRuntimeFunctions; }
 
 #ifdef TARGET_WASMARCH
+    TADDR GetGCInfoBase() const
+    {
+        LIMITED_METHOD_DAC_CONTRACT;
+        _ASSERTE(m_gcInfoBase != 0);
+        return m_gcInfoBase;
+    }
     DWORD GetMinFunctionTableIndex() const { return m_minFunctionTableIndex; }
     TADDR GetMinVirtualIP() const
     {
@@ -536,6 +547,7 @@ struct cdac_data<ReadyToRunInfo>
     static constexpr size_t Composite = offsetof(ReadyToRunInfo, m_pComposite);
 #ifdef TARGET_WASMARCH
     static constexpr size_t MinVirtualIP = offsetof(ReadyToRunInfo, m_minVirtualIP);
+    static constexpr size_t GCInfoBase = offsetof(ReadyToRunInfo, m_gcInfoBase);
 #endif // TARGET_WASMARCH
 };
 
@@ -591,6 +603,10 @@ class ReadyToRunLoadedImage
 
     void(*m_pfnCleanup)(void*);
 
+#ifdef FEATURE_R2R_PGO
+    Volatile<bool> m_pgoSchemaOffsetsValidated = false;
+#endif
+
 public:
     ReadyToRunLoadedImage(TADDR m_pImageBase, uint32_t imageSize)
         : m_pImageBase(m_pImageBase), m_imageSize(imageSize), m_pImageCleanupData(nullptr), m_pfnCleanup(nullptr)
@@ -622,6 +638,10 @@ public:
     {
         return m_imageSize;
     }
+
+#ifdef FEATURE_R2R_PGO
+    void EnsurePgoSchemaOffsetsValidated(const BYTE* section, UINT32 sectionSize, UINT32 schemaCount);
+#endif
 
     TADDR GetDirectoryData(IMAGE_DATA_DIRECTORY* pDir, uint32_t* pSize = nullptr) const
     {

@@ -27,8 +27,6 @@ SET_DEFAULT_DEBUG_CHANNEL(EXCEPT); // some headers have code with asserts, so do
 
 #include <errno.h>
 #include <signal.h>
-#include <dlfcn.h>
-
 #if !HAVE_MACH_EXCEPTIONS
 #include "pal/init.h"
 #include "pal/debug.h"
@@ -46,12 +44,9 @@ SET_DEFAULT_DEBUG_CHANNEL(EXCEPT); // some headers have code with asserts, so do
 
 #endif // !HAVE_MACH_EXCEPTIONS
 #include "pal/context.h"
-
-#ifdef SIGRTMIN
-#define INJECT_ACTIVATION_SIGNAL SIGRTMIN
-#else
-#define INJECT_ACTIVATION_SIGNAL SIGUSR1
-#endif
+#ifndef TARGET_WASMARCH
+#include <unix/ActivationSignal.h>
+#endif // !TARGET_WASMARCH
 
 #if !defined(INJECT_ACTIVATION_SIGNAL) && defined(FEATURE_HIJACK)
 #error FEATURE_HIJACK requires INJECT_ACTIVATION_SIGNAL to be defined
@@ -69,9 +64,6 @@ static void sigterm_handler(int code, siginfo_t *siginfo, void *context);
 #ifdef INJECT_ACTIVATION_SIGNAL
 static void inject_activation_handler(int code, siginfo_t *siginfo, void *context);
 extern void* g_InvokeActivationHandlerReturnAddress;
-#ifdef __APPLE__
-bool g_canSendSignalToDispatchQueueThreads = false;
-#endif // __APPLE__
 #endif
 
 static void sigill_handler(int code, siginfo_t *siginfo, void *context);
@@ -263,24 +255,7 @@ BOOL SEHInitializeSignals(CorUnix::CPalThread *pthrCurrent, DWORD flags)
     if (flags & PAL_INITIALIZE_REGISTER_ACTIVATION_SIGNAL)
     {
 #ifdef __APPLE__
-        void *libSystem = dlopen("/usr/lib/libSystem.dylib", RTLD_LAZY);
-        if (libSystem != NULL)
-        {
-            int (*dispatch_allow_send_signals_ptr)(int) = (int (*)(int))dlsym(libSystem, "dispatch_allow_send_signals");
-            if (dispatch_allow_send_signals_ptr != NULL)
-            {
-                int st = dispatch_allow_send_signals_ptr(INJECT_ACTIVATION_SIGNAL);
-                g_canSendSignalToDispatchQueueThreads = (st == 0);
-            }
-        }
-
-        // TODO: Once our CI tools can get upgraded to xcode >= 15.4, replace the code above by this:
-        // if (__builtin_available(macOS 14.4, *))
-        // {
-        //    // Allow sending the activation signal to dispatch queue threads
-        //    int st = dispatch_allow_send_signals(INJECT_ACTIVATION_SIGNAL);
-        //    g_canSendSignalToDispatchQueueThreads = (st == 0);
-        // }
+        AllowActivationSignalOnDispatchQueueThreads();
 #endif // __APPLE__
 
         handle_signal(INJECT_ACTIVATION_SIGNAL, inject_activation_handler, &g_previous_activation);
@@ -558,6 +533,7 @@ static void sigfpe_handler(int code, siginfo_t *siginfo, void *context)
 
 void PALAPI PAL_UnmaskActivationSignal()
 {
+#ifdef INJECT_ACTIVATION_SIGNAL
     sigset_t signal_set;
     sigemptyset(&signal_set);
     sigaddset(&signal_set, INJECT_ACTIVATION_SIGNAL);
@@ -567,10 +543,12 @@ void PALAPI PAL_UnmaskActivationSignal()
     {
         ASSERT("pthread_sigmask failed; error number is %d\n", sigmaskRet);
     }
+#endif // INJECT_ACTIVATION_SIGNAL
 }
 
 void MaskActivationSignal()
 {
+#ifdef INJECT_ACTIVATION_SIGNAL
     sigset_t signal_set;
     sigemptyset(&signal_set);
     sigaddset(&signal_set, INJECT_ACTIVATION_SIGNAL);
@@ -580,6 +558,7 @@ void MaskActivationSignal()
     {
         ASSERT("pthread_sigmask failed; error number is %d\n", sigmaskRet);
     }
+#endif // INJECT_ACTIVATION_SIGNAL
 }
 
 #if !HAVE_MACH_EXCEPTIONS
@@ -940,6 +919,25 @@ Parameters :
 --*/
 static void inject_activation_handler(int code, siginfo_t *siginfo, void *context)
 {
+    // Call the original handler when it is not ignored or default (terminate).
+    // This is done for every activation, since other runtimes in the process
+    // (e.g. NativeAOT) may share the activation signal and rely on receiving it.
+    // It is done first because the activation function below may not return,
+    // e.g. when it aborts the thread.
+    if (!IsSigDfl(&g_previous_activation) && !IsSigIgn(&g_previous_activation))
+    {
+        if (IsSaSigInfo(&g_previous_activation))
+        {
+            _ASSERTE(g_previous_activation.sa_sigaction != NULL);
+            g_previous_activation.sa_sigaction(code, siginfo, context);
+        }
+        else
+        {
+            _ASSERTE(g_previous_activation.sa_handler != NULL);
+            g_previous_activation.sa_handler(code);
+        }
+    }
+
     // Only accept activations from the current process
     if (g_activationFunction != NULL && (siginfo->si_pid == getpid()
 #ifdef HOST_APPLE
@@ -980,82 +978,8 @@ static void inject_activation_handler(int code, siginfo_t *siginfo, void *contex
             CONTEXTToNativeContext(&winContext, ucontext);
         }
     }
-    else
-    {
-        // Call the original handler when it is not ignored or default (terminate).
-        if (!IsSigDfl(&g_previous_activation) && !IsSigIgn(&g_previous_activation))
-        {
-            if (IsSaSigInfo(&g_previous_activation))
-            {
-                _ASSERTE(g_previous_activation.sa_sigaction != NULL);
-                g_previous_activation.sa_sigaction(code, siginfo, context);
-            }
-            else
-            {
-                _ASSERTE(g_previous_activation.sa_handler != NULL);
-                g_previous_activation.sa_handler(code);
-            }
-        }
-    }
 }
 #endif
-
-/*++
-Function :
-    InjectActivationInternal
-
-    Interrupt the specified thread and have it call the activationFunction passed in
-
-Parameters :
-    pThread            - target PAL thread
-    activationFunction - function to call
-
-(no return value)
---*/
-PAL_ERROR InjectActivationInternal(CorUnix::CPalThread* pThread)
-{
-#ifdef INJECT_ACTIVATION_SIGNAL
-    int status = pthread_kill(pThread->GetPThreadSelf(), INJECT_ACTIVATION_SIGNAL);
-    // We can get EAGAIN when printing stack overflow stack trace and when other threads hit
-    // stack overflow too. Those are held in the sigsegv_handler with blocked signals until
-    // the process exits.
-
-#ifdef __APPLE__
-    if (!g_canSendSignalToDispatchQueueThreads)
-    {
-        // On macOS older than 14.4, pthread_kill is not allowed to sent a signal to dispatch queue threads
-        if (status == ENOTSUP)
-        {
-            return ERROR_NOT_SUPPORTED;
-        }
-    }
-#endif
-
-    // ESRCH may happen on some OSes when the thread is exiting.
-    if (status == EAGAIN || status == ESRCH)
-    {
-        return ERROR_CANCELLED;
-    }
-
-    if (status != 0)
-    {
-        // Failure to send the signal is fatal. Sending the signal can fail if the signal ID
-        // is invalid, if the thread doesn't exist anymore, or if the environment denies
-        // sending signals to threads of this process (e.g. a restrictive AppArmor/seccomp
-        // policy returning EACCES or EPERM). Report the reason, since the resulting abort
-        // is otherwise very hard to diagnose.
-        fprintf(stderr, "Failed to inject activation signal %d into thread: %s (%d)\n",
-            INJECT_ACTIVATION_SIGNAL, strerror(status), status);
-        PROCLogManagedCallstackForSignal(SIGABRT);
-        PROCAbort();
-    }
-
-    return NO_ERROR;
-#else
-    return ERROR_CANCELLED;
-#endif
-}
-
 
 #if !HAVE_MACH_EXCEPTIONS
 /*++

@@ -114,11 +114,10 @@ LOCAL_LABEL(ProbeMiss\@):
 
 LOCAL_LABEL(CacheMiss\@):
 .if \ReturnTarget
-        b       C_FUNC(RhpCidResolve_Worker)
+        b       C_FUNC(RhpCidResolve)
 .else
-        PREPARE_EXTERNAL_VAR RhpCidResolve, xip0
-        mov     xip1, \DispatchCellReg
-        b       C_FUNC(RhpUniversalTransitionTailCall)
+        // DispatchCellReg (x11) contains the indirection cell address
+        b       C_FUNC(RhpInterfaceDispatchSlow)
 .endif
 
 LEAF_END \DispatchName, _TEXT
@@ -127,3 +126,22 @@ LEAF_END \DispatchName, _TEXT
 
         INTERFACE_DISPATCH RhpInterfaceDispatch, 0, x11
         INTERFACE_DISPATCH RhpDispatchResolve, 1, x1
+
+// x11: interface dispatch cell, arguments passed in registers and stack space as normal
+    NESTED_ENTRY RhpInterfaceDispatchSlow, _TEXT, NoHandler
+
+        // NOTE: StackFrameIterator::UnwindInterfaceDispatchSlowThunk hard-codes the frame layout
+        PROLOG_WITH_TRANSITION_BLOCK
+
+        // x0 still contains 'this'
+        mov         x1, x11
+        bl          C_FUNC(RhpCidResolve)
+
+ALTERNATE_ENTRY ReturnFromInterfaceDispatchSlow
+
+        mov         x9, x0
+
+        EPILOG_WITH_TRANSITION_BLOCK_TAILCALL
+        EPILOG_BRANCH_REG x9
+
+    NESTED_END RhpInterfaceDispatchSlow, _TEXT

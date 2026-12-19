@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System;
 using System.Text;
 
 namespace ILCompiler.Reflection.ReadyToRun.RiscV64
@@ -113,7 +114,7 @@ namespace ILCompiler.Reflection.ReadyToRun.RiscV64
             }
             else
             {
-                Epilogs = new Epilog[0];
+                Epilogs = Array.Empty<Epilog>();
                 epilogStartAt[EpilogCount] = true; // the one and only epilog starts its unwind codes at this offset
             }
 

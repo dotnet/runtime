@@ -21,7 +21,7 @@ FCIMPL0(void*, RuntimeHelpers_GetTailCallArgBuffer)
 }
 FCIMPLEND
 
-extern "C" void* QCALLTYPE TailCallHelp_AllocTailCallArgBufferInternal(int size, QCallExceptionStatus* qcallError)
+extern "C" void* QCALLTYPE TailCallHelp_AllocTailCallArgBuffer(int size, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 

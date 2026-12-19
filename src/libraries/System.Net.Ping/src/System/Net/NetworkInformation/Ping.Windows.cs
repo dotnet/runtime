@@ -141,7 +141,11 @@ namespace System.Net.NetworkInformation
         {
             if (!_ipv6 && _handlePingV4 == null)
             {
-                _handlePingV4 = Interop.IpHlpApi.IcmpCreateFile();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _handlePingV4 = Interop.IpHlpApi.IcmpCreateFile();
+                }
                 if (_handlePingV4.IsInvalid)
                 {
                     _handlePingV4.Dispose();
@@ -151,7 +155,11 @@ namespace System.Net.NetworkInformation
             }
             else if (_ipv6 && _handlePingV6 == null)
             {
-                _handlePingV6 = Interop.IpHlpApi.Icmp6CreateFile();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _handlePingV6 = Interop.IpHlpApi.Icmp6CreateFile();
+                }
                 if (_handlePingV6.IsInvalid)
                 {
                     _handlePingV6.Dispose();
@@ -161,25 +169,29 @@ namespace System.Net.NetworkInformation
             }
         }
 
-        private unsafe int SendEcho(IPAddress address, byte[] buffer, int timeout, PingOptions? options, bool isAsync)
+        private int SendEcho(IPAddress address, byte[] buffer, int timeout, PingOptions? options, bool isAsync)
         {
             Interop.IpHlpApi.IP_OPTION_INFORMATION ipOptions = new Interop.IpHlpApi.IP_OPTION_INFORMATION(options);
             if (!_ipv6)
             {
-                return (int)Interop.IpHlpApi.IcmpSendEcho2(
-                    _handlePingV4!,
-                    GetWaitHandle(isAsync),
-                    IntPtr.Zero,
-                    IntPtr.Zero,
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (int)Interop.IpHlpApi.IcmpSendEcho2(
+                        _handlePingV4!,
+                        GetWaitHandle(isAsync),
+                        IntPtr.Zero,
+                        IntPtr.Zero,
 #pragma warning disable CS0618 // Address is marked obsolete
-                    (uint)address.Address,
+                        (uint)address.Address,
 #pragma warning restore CS0618
-                    _requestBuffer!,
-                    (ushort)buffer.Length,
-                    ref ipOptions,
-                    _replyBuffer!,
-                    MaxUdpPacket,
-                    (uint)timeout);
+                        _requestBuffer!,
+                        (ushort)buffer.Length,
+                        ref ipOptions,
+                        _replyBuffer!,
+                        MaxUdpPacket,
+                        (uint)timeout);
+                }
             }
 
             Span<byte> remoteAddr = stackalloc byte[SocketAddressPal.IPv6AddressSize];
@@ -188,34 +200,46 @@ namespace System.Net.NetworkInformation
             Span<byte> sourceAddr = stackalloc byte[SocketAddressPal.IPv6AddressSize];
             sourceAddr.Clear();
 
-            return (int)Interop.IpHlpApi.Icmp6SendEcho2(
-                _handlePingV6!,
-                GetWaitHandle(isAsync),
-                IntPtr.Zero,
-                IntPtr.Zero,
-                sourceAddr,
-                remoteAddr,
-                _requestBuffer!,
-                (ushort)buffer.Length,
-                ref ipOptions,
-                _replyBuffer!,
-                MaxUdpPacket,
-                (uint)timeout);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (int)Interop.IpHlpApi.Icmp6SendEcho2(
+                    _handlePingV6!,
+                    GetWaitHandle(isAsync),
+                    IntPtr.Zero,
+                    IntPtr.Zero,
+                    sourceAddr,
+                    remoteAddr,
+                    _requestBuffer!,
+                    (ushort)buffer.Length,
+                    ref ipOptions,
+                    _replyBuffer!,
+                    MaxUdpPacket,
+                    (uint)timeout);
+            }
         }
 
-        private unsafe PingReply CreatePingReply()
+        private PingReply CreatePingReply()
         {
             SafeLocalAllocHandle buffer = _replyBuffer!;
 
             // Marshals and constructs new reply.
             if (_ipv6)
             {
-                ref Interop.IpHlpApi.ICMPV6_ECHO_REPLY icmp6Reply = ref *(Interop.IpHlpApi.ICMPV6_ECHO_REPLY*)buffer.DangerousGetHandle();
-                return CreatePingReplyFromIcmp6EchoReply(in icmp6Reply, buffer.DangerousGetHandle(), _sendSize);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref Interop.IpHlpApi.ICMPV6_ECHO_REPLY icmp6Reply = ref *(Interop.IpHlpApi.ICMPV6_ECHO_REPLY*)buffer.DangerousGetHandle();
+                    return CreatePingReplyFromIcmp6EchoReply(in icmp6Reply, buffer.DangerousGetHandle(), _sendSize);
+                }
             }
 
-            ref Interop.IpHlpApi.ICMP_ECHO_REPLY icmpReply = ref *(Interop.IpHlpApi.ICMP_ECHO_REPLY*)buffer.DangerousGetHandle();
-            return CreatePingReplyFromIcmpEchoReply(in icmpReply);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref Interop.IpHlpApi.ICMP_ECHO_REPLY icmpReply = ref *(Interop.IpHlpApi.ICMP_ECHO_REPLY*)buffer.DangerousGetHandle();
+                return CreatePingReplyFromIcmpEchoReply(in icmpReply);
+            }
         }
 
         private void Cleanup(bool isAsync)
@@ -304,13 +328,17 @@ namespace System.Net.NetworkInformation
         }
 
         // Copies _requestBuffer into unmanaged memory for async icmpsendecho APIs.
-        private unsafe void SetUnmanagedStructures(byte[] buffer)
+        private void SetUnmanagedStructures(byte[] buffer)
         {
             _requestBuffer = SafeLocalAllocHandle.LocalAlloc(buffer.Length);
             byte* dst = (byte*)_requestBuffer.DangerousGetHandle();
             for (int i = 0; i < buffer.Length; ++i)
             {
-                dst[i] = buffer[i];
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dst[i] = buffer[i];
+                }
             }
         }
 
@@ -355,7 +383,11 @@ namespace System.Net.NetworkInformation
                 // Only copy the data if we succeed w/ the ping operation.
                 options = new PingOptions(reply.options.ttl, (reply.options.flags & DontFragmentFlag) > 0);
                 buffer = new byte[reply.dataSize];
-                Marshal.Copy(reply.data, buffer, 0, reply.dataSize);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(reply.data, buffer, 0, reply.dataSize);
+                }
             }
             else
             {
@@ -368,7 +400,12 @@ namespace System.Net.NetworkInformation
 
         private static PingReply CreatePingReplyFromIcmp6EchoReply(in Interop.IpHlpApi.ICMPV6_ECHO_REPLY reply, IntPtr dataPtr, int sendSize)
         {
-            IPAddress address = new IPAddress(reply.Address.Address, reply.Address.ScopeID);
+            IPAddress address;
+            // SAFETY: To be audited
+            unsafe
+            {
+                address = new IPAddress(reply.Address.Address, reply.Address.ScopeID);
+            }
             IPStatus ipStatus = GetStatusFromCode((int)reply.Status);
 
             // The ICMPV6_ECHO_REPLY RoundTripTime field is always populated by the OS
@@ -380,7 +417,11 @@ namespace System.Net.NetworkInformation
             {
                 // Only copy the data if we succeed w/ the ping operation.
                 buffer = new byte[sendSize];
-                Marshal.Copy(dataPtr + 36, buffer, 0, sendSize);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(dataPtr + 36, buffer, 0, sendSize);
+                }
             }
             else
             {

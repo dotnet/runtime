@@ -51,7 +51,7 @@ namespace System.Runtime.Tests
             long afterCompiledILBytes = System.Runtime.JitInfo.GetCompiledILBytes();
             long afterCompiledMethodCount = System.Runtime.JitInfo.GetCompiledMethodCount();
 
-            if (PlatformDetection.IsMonoInterpreter || PlatformDetection.IsMonoAOT || PlatformDetection.IsReadyToRunCompiled)
+            if (PlatformDetection.IsReadyToRunCompiled)
             {
                 // JitInfo metrics may be 0 in AOT scenarios
                 Assert.True(beforeCompilationTime >= TimeSpan.Zero, $"Compilation time not greater or equal to 0! ({beforeCompilationTime})");
@@ -65,10 +65,7 @@ namespace System.Runtime.Tests
                 Assert.True(beforeCompiledMethodCount > 0, $"Compiled method count not greater than 0! ({beforeCompiledMethodCount})");
             }
 
-            //
-            // Mono does not include compilation of IL into interpreter byte code in these counters
-            //
-            if (PlatformDetection.IsMonoInterpreter || PlatformDetection.IsBrowser)
+            if (PlatformDetection.IsBrowser)
             {
                 // Before and after can be same in browser because of low precision timers
                 Assert.True(afterCompilationTime >= beforeCompilationTime, $"CompilationTime: after not greater than before! (after: {afterCompilationTime}, before: {beforeCompilationTime})");
@@ -78,44 +75,10 @@ namespace System.Runtime.Tests
                 Assert.True(afterCompilationTime > beforeCompilationTime, $"CompilationTime: after not greater than before! (after: {afterCompilationTime}, before: {beforeCompilationTime})");
             }
 
-            if (PlatformDetection.IsMonoInterpreter)
-            {
-                Assert.True(afterCompiledILBytes >= beforeCompiledILBytes, $"Compiled IL bytes: after not greater than before! (after: {afterCompiledILBytes}, before: {beforeCompiledILBytes})");
-                Assert.True(afterCompiledMethodCount >= beforeCompiledMethodCount, $"Compiled method count: after not greater than before! (after: {afterCompiledMethodCount}, before: {beforeCompiledMethodCount})");
-            }
-            else
-            {
-                Assert.True(afterCompiledILBytes > beforeCompiledILBytes, $"Compiled IL bytes: after not greater than before! (after: {afterCompiledILBytes}, before: {beforeCompiledILBytes})");
-                Assert.True(afterCompiledMethodCount > beforeCompiledMethodCount, $"Compiled method count: after not greater than before! (after: {afterCompiledMethodCount}, before: {beforeCompiledMethodCount})");
-            }
+            Assert.True(afterCompiledILBytes > beforeCompiledILBytes, $"Compiled IL bytes: after not greater than before! (after: {afterCompiledILBytes}, before: {beforeCompiledILBytes})");
+            Assert.True(afterCompiledMethodCount > beforeCompiledMethodCount, $"Compiled method count: after not greater than before! (after: {afterCompiledMethodCount}, before: {beforeCompiledMethodCount})");
         }
-
-
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMonoAOT), nameof(PlatformDetection.IsReflectionEmitSupported))] // JitInfo metrics will be 0 in full AOT scenarios
-        public void JitInfoIsNotPopulated()
-        {
-            TimeSpan beforeCompilationTime = System.Runtime.JitInfo.GetCompilationTime();
-            long beforeCompiledILBytes = System.Runtime.JitInfo.GetCompiledILBytes();
-            long beforeCompiledMethodCount = System.Runtime.JitInfo.GetCompiledMethodCount();
-
-            long square = MakeAndInvokeDynamicSquareMethod(100);
-            Assert.True(square == 10000);
-
-            TimeSpan afterCompilationTime = System.Runtime.JitInfo.GetCompilationTime();
-            long afterCompiledILBytes = System.Runtime.JitInfo.GetCompiledILBytes();
-            long afterCompiledMethodCount = System.Runtime.JitInfo.GetCompiledMethodCount();
-
-            Assert.True(beforeCompilationTime == TimeSpan.Zero, $"Before Compilation time not equal to 0! ({beforeCompilationTime})");
-            Assert.True(beforeCompiledILBytes == 0, $"Before Compiled IL bytes not equal to 0! ({beforeCompiledILBytes})");
-            Assert.True(beforeCompiledMethodCount == 0, $"Before Compiled method count not equal to 0! ({beforeCompiledMethodCount})");
-
-            Assert.True(afterCompilationTime == TimeSpan.Zero, $"After Compilation time not equal to 0! ({afterCompilationTime})");
-            Assert.True(afterCompiledILBytes == 0, $"After Compiled IL bytes not equal to 0! ({afterCompiledILBytes})");
-            Assert.True(afterCompiledMethodCount == 0, $"After Compiled method count not equal to 0! ({afterCompiledMethodCount})");
-        }
-
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported), nameof(PlatformDetection.IsMultithreadingSupported))]
-        [SkipOnMono("Mono does not track thread specific JIT information")]
         public void JitInfoCurrentThreadIsPopulated()
         {
             TimeSpan t1_beforeCompilationTime = TimeSpan.Zero;

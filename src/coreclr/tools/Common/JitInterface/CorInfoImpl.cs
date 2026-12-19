@@ -41,7 +41,8 @@ using DependencyListEntry = ILCompiler.DependencyAnalysisFramework.DependencyNod
 using DependencyNode = ILCompiler.DependencyAnalysisFramework.DependencyNodeCore<ILCompiler.DependencyAnalysis.NodeFactory>;
 using IDependencySink = ILCompiler.DependencyAnalysisFramework.DependencyNodeCore<ILCompiler.DependencyAnalysis.NodeFactory>.IDependencySink;
 
-#pragma warning disable IDE0060
+// Generated callbacks call instance methods and pass arguments the implementation may not use.
+#pragma warning disable CA1822, IDE0060
 
 namespace Internal.JitInterface
 {
@@ -795,6 +796,8 @@ namespace Internal.JitInterface
             _stashedPrecodeFixups.Clear();
             _stashedInlinedMethods.Clear();
             _ilBodiesNeeded = null;
+            _pgoCells.Clear();
+            _pgoTokenMissing = false;
             _synthesizedPgoDependencies = null;
 #endif
 
@@ -814,7 +817,7 @@ namespace Internal.JitInterface
 
         private const int handleMultiplier = 8;
         private const int handleBase = 0x420000;
-        private void* InvalidHandle => (void*)(handleBase - handleMultiplier);
+        private static void* InvalidHandle => (void*)(handleBase - handleMultiplier);
 
         private IntPtr ObjectToHandle(object obj)
         {
@@ -1315,9 +1318,7 @@ namespace Internal.JitInterface
             return (uint)result;
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void setMethodAttribs(CORINFO_METHOD_STRUCT_* ftn, CorInfoMethodRuntimeFlags attribs)
-#pragma warning restore CA1822 // Mark members as static
         {
             // TODO: Inlining
         }
@@ -1485,9 +1486,7 @@ namespace Internal.JitInterface
             }
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void reportTailCallDecision(CORINFO_METHOD_STRUCT_* callerHnd, CORINFO_METHOD_STRUCT_* calleeHnd, bool fIsTailPrefix, CorInfoTailCall tailCallResult, byte* reason)
-#pragma warning restore CA1822 // Mark members as static
         {
 #if READYTORUN
             // R2R/interpreter transitions do not preserve tail calls, and explicit tail calls that cannot be
@@ -1625,11 +1624,11 @@ namespace Internal.JitInterface
                 }
                 else
                 {
-                    info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, decl
 #if READYTORUN
-                        , methodWithTokenDecl
+                    info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, decl, methodWithTokenDecl);
+#else
+                    info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, decl);
 #endif
-                        );
                 }
             }
             else
@@ -1638,11 +1637,11 @@ namespace Internal.JitInterface
                 methodWithTokenImpl = new MethodWithToken(nonUnboxingImpl, resolver.GetModuleTokenForMethod(nonUnboxingImpl.GetTypicalMethodDefinition(), allowDynamicallyCreatedReference: false, throwIfNotFound: true), null, unboxingStub, null, devirtualizedMethodOwner: impl.OwningType);
 #endif
 
-                info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, impl
 #if READYTORUN
-                    , methodWithTokenImpl
+                info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, impl, methodWithTokenImpl);
+#else
+                info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, impl);
 #endif
-                    );
             }
 
             if (unboxingStub)
@@ -1744,11 +1743,11 @@ namespace Internal.JitInterface
 
             return true;
 
-            static CORINFO_RESOLVED_TOKEN CreateResolvedTokenFromMethod(CorInfoImpl jitInterface, MethodDesc method
 #if READYTORUN
-                , MethodWithToken methodWithToken
+            static CORINFO_RESOLVED_TOKEN CreateResolvedTokenFromMethod(CorInfoImpl jitInterface, MethodDesc method, MethodWithToken methodWithToken)
+#else
+            static CORINFO_RESOLVED_TOKEN CreateResolvedTokenFromMethod(CorInfoImpl jitInterface, MethodDesc method)
 #endif
-                )
             {
 #if !READYTORUN
                 MethodDesc unboxedMethodDesc = method.IsUnboxingThunk() ? method.GetUnboxedMethod() : method;
@@ -2375,10 +2374,8 @@ namespace Internal.JitInterface
             return index < (uint)inst.Length ? ObjectToHandle(inst[(int)index]) : null;
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private CORINFO_CLASS_STRUCT_* getMethodInstantiationArgument(CORINFO_METHOD_STRUCT_* ftn, uint index)
         {
-#pragma warning restore CA1822 // Mark members as static
             return null;
         }
 
@@ -2505,16 +2502,12 @@ namespace Internal.JitInterface
             return null;
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void* LongLifetimeMalloc(nuint sz)
-#pragma warning restore CA1822 // Mark members as static
         {
             return NativeMemory.Alloc(sz);
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void LongLifetimeFree(void* obj)
-#pragma warning restore CA1822 // Mark members as static
         {
             NativeMemory.Free(obj);
         }
@@ -3046,6 +3039,12 @@ namespace Internal.JitInterface
 
             MetadataType typeToInit = (MetadataType)type;
 
+            if (typeToInit.IsModuleType)
+            {
+                // Like the runtime, consider the global class always initialized
+                return CorInfoInitClassResult.CORINFO_INITCLASS_NOT_REQUIRED;
+            }
+
             if (fd == null)
             {
                 if (typeToInit.IsBeforeFieldInit)
@@ -3474,9 +3473,7 @@ namespace Internal.JitInterface
             return (void*)ObjectToHandle(_compilation.GetFieldRvaData(fd));
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private CorInfoIsAccessAllowedResult canAccessClass(ref CORINFO_RESOLVED_TOKEN pResolvedToken, CORINFO_METHOD_STRUCT_* callerHandle, ref CORINFO_HELPER_DESC pAccessHelper)
-#pragma warning restore CA1822 // Mark members as static
         {
             // TODO: Access check
             return CorInfoIsAccessAllowedResult.CORINFO_ACCESS_ALLOWED;
@@ -3488,18 +3485,14 @@ namespace Internal.JitInterface
             return PrintFromUtf16(field.GetName(), buffer, bufferSize, requiredBufferSize);
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private uint getThreadLocalFieldInfo(CORINFO_FIELD_STRUCT_* fld, bool isGCType)
-#pragma warning restore CA1822 // Mark members as static
         {
             // Implemented for JIT only for now.
 
             return 0;
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void getThreadLocalStaticBlocksInfo(CORINFO_THREAD_STATIC_BLOCKS_INFO* pInfo)
-#pragma warning restore CA1822 // Mark members as static
         {
             // Implemented for JIT only for now.
         }
@@ -3585,45 +3578,33 @@ namespace Internal.JitInterface
             extendOthers = true;
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void reportRichMappings(InlineTreeNode* inlineTree, uint numInlineTree, RichOffsetMapping* mappings, uint numMappings)
-#pragma warning restore CA1822 // Mark members as static
         {
             NativeMemory.Free(inlineTree);
             NativeMemory.Free(mappings);
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void reportAsyncDebugInfo(AsyncInfo* asyncInfo, AsyncSuspensionPoint* suspensionPoints, AsyncContinuationVarInfo* vars, uint numVars)
-#pragma warning restore CA1822 // Mark members as static
         {
             NativeMemory.Free(suspensionPoints);
             NativeMemory.Free(vars);
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void reportMetadata(byte* key, void* value, nuint length)
-#pragma warning restore CA1822 // Mark members as static
         {
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void* allocateArray(nuint cBytes)
-#pragma warning restore CA1822 // Mark members as static
         {
             return NativeMemory.Alloc(cBytes);
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void freeArray(void* array)
-#pragma warning restore CA1822 // Mark members as static
         {
             NativeMemory.Free(array);
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private CORINFO_ARG_LIST_STRUCT_* getArgNext(CORINFO_ARG_LIST_STRUCT_* args)
-#pragma warning restore CA1822 // Mark members as static
         {
             return (CORINFO_ARG_LIST_STRUCT_*)((int)args + 1);
         }
@@ -3703,9 +3684,7 @@ namespace Internal.JitInterface
             };
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private bool runWithErrorTrap(void* function, void* parameter)
-#pragma warning restore CA1822 // Mark members as static
         {
             // This method is completely handled by the C++ wrapper to the JIT-EE interface,
             // and should never reach the managed implementation.
@@ -3713,9 +3692,7 @@ namespace Internal.JitInterface
             throw new NotSupportedException("runWithErrorTrap");
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private bool runWithSPMIErrorTrap(void* function, void* parameter)
-#pragma warning restore CA1822 // Mark members as static
         {
             // This method is completely handled by the C++ wrapper to the JIT-EE interface,
             // and should never reach the managed implementation.
@@ -3916,7 +3893,7 @@ namespace Internal.JitInterface
                 isUnsafe ? "UnsafeAwaitAwaiterInContinuation"u8 : "AwaitAwaiterInContinuation"u8,
                 signature);
             MethodDesc result = typicalMethod.MakeInstantiatedMethod(awaiterType);
-            MethodDesc runtimeDeterminedResult = typicalMethod.MakeInstantiatedMethod(runtimeDeterminedAwaiterType);
+            InstantiatedMethod runtimeDeterminedResult = typicalMethod.MakeInstantiatedMethod(runtimeDeterminedAwaiterType);
 
             MethodDesc targetMethod = runtimeDeterminedResult.GetCanonMethodTarget(CanonicalFormKind.Specific);
             *contextHandle = contextFromMethod(result);
@@ -4281,8 +4258,10 @@ namespace Internal.JitInterface
             return res;
         }
 
+#if !READYTORUN
         private void getFunctionFixedEntryPoint(CORINFO_METHOD_STRUCT_* ftn, bool isUnsafeFunctionPointer, ref CORINFO_CONST_LOOKUP pResult)
         { throw new NotImplementedException("getFunctionFixedEntryPoint"); }
+#endif
 
         private CORINFO_MODULE_STRUCT_* embedModuleHandle(CORINFO_MODULE_STRUCT_* handle, ref void* ppIndirection)
         { throw new NotImplementedException("embedModuleHandle"); }
@@ -4322,9 +4301,7 @@ namespace Internal.JitInterface
         private void* GetCookieForInterpreterCalliSig(CORINFO_SIG_INFO* szMetaSig)
         { throw new NotImplementedException("GetCookieForInterpreterCalliSig"); }
 
-#pragma warning disable CA1822 // Mark members as static
         private CORINFO_JUST_MY_CODE_HANDLE_* getJustMyCodeHandle(CORINFO_METHOD_STRUCT_* method, ref CORINFO_JUST_MY_CODE_HANDLE_* ppIndirection)
-#pragma warning restore CA1822 // Mark members as static
         {
             ppIndirection = null;
             return null;
@@ -4364,9 +4341,7 @@ namespace Internal.JitInterface
         private void MethodCompileComplete(CORINFO_METHOD_STRUCT_* methHnd)
         { throw new NotImplementedException("MethodCompileComplete"); }
 
-#pragma warning disable CA1822 // Mark members as static
         private bool getTailCallHelpers(ref CORINFO_RESOLVED_TOKEN callToken, CORINFO_SIG_INFO* sig, CORINFO_GET_TAILCALL_HELPERS_FLAGS flags, ref CORINFO_TAILCALL_HELPERS pResult)
-#pragma warning restore CA1822 // Mark members as static
         {
             // Slow tailcalls are not supported yet
             // https://github.com/dotnet/runtime/issues/35423
@@ -4625,9 +4600,7 @@ namespace Internal.JitInterface
             return (void*)GetPin(_gcInfo);
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private bool logMsg(uint level, byte* fmt, IntPtr args)
-#pragma warning restore CA1822 // Mark members as static
         {
             // Console.WriteLine(Marshal.PtrToStringUTF8((IntPtr)fmt));
             return false;
@@ -4641,9 +4614,7 @@ namespace Internal.JitInterface
             return 1;
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void reportFatalError(CorJitResult result)
-#pragma warning restore CA1822 // Mark members as static
         {
             // We could add some logging here, but for now it's unnecessary.
             // CompileMethod is going to fail with this CorJitResult anyway.
@@ -4805,6 +4776,7 @@ namespace Internal.JitInterface
                 CorInfoReloc.WASM_TYPE_INDEX_LEB => RelocType.WASM_TYPE_INDEX_LEB,
                 CorInfoReloc.WASM_GLOBAL_INDEX_LEB => RelocType.WASM_GLOBAL_INDEX_LEB,
                 CorInfoReloc.WASM_CLR_RESTORE_CONTEXT_EXCEPTION_TAG_LEB => RelocType.WASM_CLR_RESTORE_CONTEXT_EXCEPTION_TAG_LEB,
+                CorInfoReloc.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32 => RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32,
                 CorInfoReloc.WASM_METHOD_FRAME_IDENTITY_SLEB => RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB,
                 _ => throw new ArgumentException("Unsupported relocation type: " + reloc),
             };
@@ -4882,7 +4854,7 @@ namespace Internal.JitInterface
 
 #if READYTORUN
                     case BlockType.BBCounts:
-                        relocTarget = null;
+                        relocTarget = FindPgoCell(target);
                         break;
 #endif
 
@@ -5036,6 +5008,11 @@ namespace Internal.JitInterface
             foreach (var flag in JitConfigProvider.Instance.Flags)
                 flags.Set(flag);
 
+#if READYTORUN
+            if (_compilation.NodeFactory.PgoInstrumentationSchemas is not null)
+                flags.Set(CorJitFlag.CORJIT_FLAG_PGO_INSTR);
+#endif
+
             flags.InstructionSetFlags.Add(_compilation.InstructionSetSupport.OptimisticFlags);
 
             // Set the rest of the flags that don't make sense to expose publicly.
@@ -5143,7 +5120,7 @@ namespace Internal.JitInterface
 
         private MemoryStream _cachedMemoryStream = new MemoryStream();
 
-        public static void ComputeJitPgoInstrumentationSchema(Func<object, IntPtr> objectToHandle, PgoSchemaElem[] pgoResultsSchemas, out PgoInstrumentationSchema[] nativeSchemas, MemoryStream instrumentationData, Func<TypeDesc, bool> typeFilter = null)
+        public static void ComputeJitPgoInstrumentationSchema(Func<object, IntPtr> objectToHandle, PgoSchemaElem[] pgoResultsSchemas, out PgoInstrumentationSchema[] nativeSchemas, MemoryStream instrumentationData, Func<TypeDesc, bool> typeFilter = null, Func<MethodDesc, bool> methodFilter = null)
         {
             nativeSchemas = new PgoInstrumentationSchema[pgoResultsSchemas.Length];
             instrumentationData.SetLength(0);
@@ -5189,7 +5166,7 @@ namespace Internal.JitInterface
                             {
                                 ptrVal = (IntPtr)objectToHandle(typeVal.AsType);
                             }
-                            else if (typeVal.AsMethod != null)
+                            else if (typeVal.AsMethod != null && (methodFilter == null || methodFilter(typeVal.AsMethod)))
                             {
                                 ptrVal = (IntPtr)objectToHandle(typeVal.AsMethod);
                             }
@@ -5223,8 +5200,7 @@ namespace Internal.JitInterface
 
                 if (pgoResultsSchemas != null && isSynthesized && _compilation.ProfileData.EmbedPgoDataInR2RImage)
                 {
-                    if (_synthesizedPgoDependencies == null)
-                        _synthesizedPgoDependencies = new HashSet<MethodDesc>();
+                    _synthesizedPgoDependencies ??= new HashSet<MethodDesc>();
 
                     _synthesizedPgoDependencies.Add(methodDesc);
                 }
@@ -5239,7 +5215,11 @@ namespace Internal.JitInterface
                 {
 #pragma warning disable SA1001, SA1113, SA1115 // Commas should be spaced correctly
                     ComputeJitPgoInstrumentationSchema(ObjectToHandle, pgoResultsSchemas, out var nativeSchemas, _cachedMemoryStream
-#if !READYTORUN
+#if READYTORUN
+                        // A speculative guard must not cause an otherwise compilable method to fall back.
+                        , _compilation.CompilationModuleGroup.VersionsWithTypeReference
+                        , _compilation.NodeFactory.Target.IsWasm ? CanReferenceDelegateProfileTarget : null
+#else
                         , _compilation.CanReferenceConstructedMethodTable
 #endif
                         );
@@ -5264,8 +5244,8 @@ namespace Internal.JitInterface
         }
 
 #if READYTORUN
-        InstructionSetFlags _actualInstructionSetSupported;
-        InstructionSetFlags _actualInstructionSetUnsupported;
+        private InstructionSetFlags _actualInstructionSetSupported;
+        private InstructionSetFlags _actualInstructionSetUnsupported;
 
         private bool notifyInstructionSetUsage(InstructionSet instructionSet, bool supportEnabled, bool preserveNegativeDependency)
         {
@@ -5351,7 +5331,7 @@ namespace Internal.JitInterface
             Debug.Assert(field.IsStatic);
             Debug.Assert(field.HasRva);
 
-            if (!field.IsThreadStatic && field.IsInitOnly && field is EcmaField ecmaField)
+            if (field.IsInitOnly && field is EcmaField ecmaField)
             {
                 ReadOnlySpan<byte> rvaData = ecmaField.GetFieldRvaData();
                 if (rvaData.Length >= bufferSize && valueOffset <= rvaData.Length - bufferSize)

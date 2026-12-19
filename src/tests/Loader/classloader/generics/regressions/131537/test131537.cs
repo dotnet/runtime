@@ -11,11 +11,8 @@ using Xunit;
 //
 // Constructing a non-generic Queue from a List<Nullable<T>> enumerates the list
 // through the non-generic IEnumerator, whose Current getter boxes each element
-// Nullable<T> -> object. On Mono WASM with an AOT'd corelib and this assembly
-// running in the interpreter (the WasmTestOnChrome-MONO-ST configuration), the
-// concrete Nullable<T> is never instantiated in the AOT'd corelib's TYPESPEC
-// table, so the required gsharedvt out-sig wrapper object(Nullable<T>) is not
-// emitted and the boxing call traps with "function signature mismatch".
+// Nullable<T> -> object. Verify that boxing succeeds for nullable value types
+// accessed through non-generic collection APIs.
 public class Test_131537
 {
     [Fact]
@@ -34,8 +31,7 @@ public class Test_131537
     private static void RoundTrip<T>(List<T> source)
     {
         // Queue(ICollection) enumerates via the non-generic IEnumerator, boxing
-        // each element T -> object. This is the call that crashes when the
-        // object(Nullable<T>) gsharedvt out-sig wrapper is missing.
+        // each element T -> object.
         var queue = new Queue(source);
         Assert.Equal(source.Count, queue.Count);
 
