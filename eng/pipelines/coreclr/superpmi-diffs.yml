@@ -7,6 +7,18 @@ parameters:
   displayName: 'JIT options (diff): semicolon separated list in format `A=B;C=D` without DOTNET_ prefix, passed to `superpmi.py -diff_jit_option`'
   type: string
   default: ' '
+- name: spmi_wasm_native_diff_pack_version
+  displayName: 'Experimental Browser/Wasm native diffs: compatible .NET 12 Browser/Crossgen2 pack version (blank disables the default V8 work items)'
+  type: string
+  default: '12.0.0-alpha.1.26616.122'
+- name: spmi_wasm_native_diff_corpus_run
+  displayName: 'Experimental Browser/Wasm native corpus: collection pipeline run ID (overrides the fixture pack)'
+  type: string
+  default: ' '
+- name: spmi_wasm_native_diff_sample_version
+  displayName: 'Experimental Browser/Wasm native corpus: published shard 11 bundle version'
+  type: string
+  default: ' '
 
 # This pipeline only runs on GitHub PRs, not on merges.
 trigger: none
@@ -109,6 +121,9 @@ extends:
             diffType: asmdiffs
             baseJitOptions: ${{ parameters.spmi_jitoptions_base }}
             diffJitOptions: ${{ parameters.spmi_jitoptions_diff }}
+            wasmNativeDiffPackVersion: ${{ parameters.spmi_wasm_native_diff_pack_version }}
+            wasmNativeDiffCorpusRun: ${{ parameters.spmi_wasm_native_diff_corpus_run }}
+            wasmNativeDiffSampleVersion: ${{ parameters.spmi_wasm_native_diff_sample_version }}
 
       - template: /eng/pipelines/common/platform-matrix.yml
         parameters:

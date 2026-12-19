@@ -19,10 +19,13 @@ import os
 import re
 from coreclr_arguments import *
 from jitutil import run_command
+from superpmi_wasm_native_diff_summary import append_wasm_corpus_diffs, append_wasm_native_diffs
 
 parser = argparse.ArgumentParser(description="description")
 
 parser.add_argument("-diff_summary_dir", required=True, help="Path to diff summary directory")
+parser.add_argument("--wasm-native-diffs", action="store_true", help="Include the opt-in Browser/Wasm native diff work item")
+parser.add_argument("--wasm-native-corpus", action="store_true", help="Include the opt-in Browser/Wasm native corpus work items")
 parser.add_argument("-arch", required=True, help="Architecture")
 parser.add_argument("-platform", required=True, help="OS platform")
 parser.add_argument("-type", required=True, help="Type of diff (asmdiffs, tpdiff, metricdiff, all)")
@@ -196,7 +199,7 @@ def main(main_args):
     prefix = type_sort_prefix.get(coreclr_args.type, "0")
     final_md_path = os.path.join(diff_summary_dir, "overall_{}_{}_summary_{}_{}.md".format(prefix, coreclr_args.type, platform_name, arch))
     print("Consolidating final {}".format(final_md_path))
-    with open(final_md_path, "a") as f:
+    with open(final_md_path, "w") as f:
 
         if do_asmdiffs:
             f.write("# ASM diffs generated on {} {}\n\n".format(platform_name, arch))
@@ -211,6 +214,10 @@ def main(main_args):
 
             if not any_asmdiffs_found:
                 f.write("No asmdiffs found\n")
+            if main_args.wasm_native_diffs:
+                append_wasm_native_diffs(f, diff_summary_dir)
+            if main_args.wasm_native_corpus:
+                append_wasm_corpus_diffs(f, diff_summary_dir)
 
         if do_tpdiff:
             f.write("# Throughput impact on {} {}\n\n".format(platform_name, arch))

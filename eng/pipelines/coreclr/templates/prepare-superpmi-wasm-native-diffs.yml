@@ -1,0 +1,66 @@
+parameters:
+  packVersion: ' '
+  corpusRun: ' '
+  coreclrPartition: ''
+  bundleVersion: ' '
+  cacheTools: true
+  baseJitOptions: ''
+  diffJitOptions: ''
+
+steps:
+- ${{ if and(ne(trim(parameters.corpusRun), ''), eq(trim(parameters.bundleVersion), '')) }}:
+  - task: DownloadPipelineArtifact@2
+    displayName: Download Browser/Wasm collection inputs
+    continueOnError: true
+    inputs:
+      source: specific
+      project: $(System.TeamProjectId)
+      runVersion: specific
+      runId: '${{ parameters.corpusRun }}'
+      ${{ if ne(parameters.coreclrPartition, '') }}:
+        patterns: |
+          SuperPMI_WasmCorpus_coreclr_tests_Attempt*/partitions/${{ parameters.coreclrPartition }}/binaries/**
+          SuperPMI_WasmCorpus_coreclr_tests_Attempt*/references/**
+          SuperPMI_WasmCorpus_coreclr_tests_Attempt*/crossgen2/**
+      ${{ else }}:
+        patterns: 'SuperPMI_WasmCorpus_*/**'
+      path: '$(Build.SourcesDirectory)\artifacts\wasm-native-corpus'
+- ${{ if eq(parameters.cacheTools, true) }}:
+  - task: Cache@2
+    displayName: Cache Browser/Wasm native diff tools
+    continueOnError: true
+    inputs:
+      key: 'superpmi-wasm-tools-v1 | windows-x64 | $(WasmNativeDiffToolSet) | eng/wasm/SuperPmiWasmNativeDiffTools.proj | eng/wasm/WasmToolCache.props | eng/AcquireWasiR2RTools.targets | eng/wasm/AcquireWasmTool.proj'
+      path: '$(Build.SourcesDirectory)\.dotnet\wasm-tools'
+
+- powershell: |
+    . "$(Build.SourcesDirectory)\eng\common\tools.ps1"
+    $dotnetRoot = InitializeDotNetCli $true $false
+    if (([string]$env:WASM_NATIVE_CORPUS_RUN).Trim()) {
+      $inputs = '$(WasmNativeCorpusInputs)'
+      $modeArgs = @('--corpus', '$(Build.SourcesDirectory)\artifacts\wasm-native-corpus',
+                    '--shard-manifest', '$(SpmiDiffsLocation)\WasmNativeDiffShards.json')
+      if ($env:WASM_NATIVE_CORECLR_PARTITION) {
+        $modeArgs += @('--coreclr-partition', $env:WASM_NATIVE_CORECLR_PARTITION)
+      }
+      if (([string]$env:WASM_NATIVE_BUNDLE_VERSION).Trim()) {
+        $modeArgs += @('--bundle-version', $env:WASM_NATIVE_BUNDLE_VERSION.Trim())
+      }
+    } else {
+      $inputs = '$(WasmNativeDiffInputs)'
+      $modeArgs = @('--pack-version', $env:WASM_NATIVE_PACK_VERSION.Trim())
+    }
+    & "$(PythonScript)" "$(Build.SourcesDirectory)\src\coreclr\scripts\superpmi_wasm_native_diffs_ci.py" `
+      prepare --payload "$(CorrelationPayloadDirectory)" --inputs "$inputs" `
+      --dotnet (Join-Path $dotnetRoot 'dotnet.exe') @modeArgs
+    exit $LASTEXITCODE
+  displayName: Prepare Browser/Wasm native diff inputs
+  continueOnError: true
+  env:
+    DOTNET_WASM_TOOL_CACHE_DIR: '$(Build.SourcesDirectory)\.dotnet\wasm-tools'
+    WASM_NATIVE_PACK_VERSION: ${{ parameters.packVersion }}
+    WASM_NATIVE_CORPUS_RUN: ${{ parameters.corpusRun }}
+    WASM_NATIVE_CORECLR_PARTITION: '${{ parameters.coreclrPartition }}'
+    WASM_NATIVE_BUNDLE_VERSION: ${{ parameters.bundleVersion }}
+    WASM_NATIVE_BASE_JIT_OPTIONS: ${{ parameters.baseJitOptions }}
+    WASM_NATIVE_DIFF_JIT_OPTIONS: ${{ parameters.diffJitOptions }}

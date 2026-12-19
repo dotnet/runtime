@@ -134,6 +134,30 @@ The native comparison shows recognized external call targets as DLL-relative
 offsets and uses V8's code comments to identify the process-specific Wasm code
 pointer table address. Other immediates are preserved.
 
+The Windows x64 SuperPMI asm-diff job runs the experimental fixture by default
+with the validated Browser runtime/WebAssembly SDK/Crossgen2 pack version
+`12.0.0-alpha.1.26616.122`. Use `spmi_wasm_native_diff_pack_version` to select
+another exact version compatible with both checked Wasm JITs, or clear it to
+disable the default V8 work items. In public CI the job also runs
+`coreclr_tests-11` from collection run `1735708`, with a 30-minute Helix timeout.
+It downloads only that partition and its compiler and references. The collection
+run must be retained for as long as it is used. Set
+`spmi_wasm_native_diff_sample_version` to use a published versioned bundle
+instead of the pinned run. The full corpus remains opt-in
+and replaces both default work items when `spmi_wasm_native_diff_corpus_run` is
+set. The job prepares the fixture snapshots with `--publish_only` and stages
+the pinned V8 debug build and the shared Binaryen
+`wasm-dis` from the Wasm tool cache. V8 debug has a separate cache entry from
+regular V8. The pipeline restores the cache between runs, and the build agent
+downloads and verifies tool archives only on cache misses. Local preparation
+honors `DOTNET_WASM_TOOL_CACHE_DIR`. The fixture Helix item receives the staged
+snapshots; it does not publish or download tools. Look for the
+**Browser/Wasm -> V8 x64** section in the existing Azure DevOps asm-diff summary.
+Changed native tiers show a short instruction patch under **Example diffs**, as
+for the other targets. The full patches and dumps are in `WasmNativeDiffs.zip`
+in the diffs artifact. Missing results are shown as incomplete, and code-size
+changes do not gate the pipeline.
+
 ### Browser/Wasm V8 corpus comparison
 
 `wasm-native-corpus` takes the **original Crossgen2 inputs**, not `.mch` files.
@@ -149,9 +173,10 @@ python .\src\coreclr\scripts\superpmi.py wasm-native-corpus `
   -v8_path $d8
 ```
 
-The command builds both finalized Wasm module sets, then asks the pinned V8
-16.0.141 debug shell to compile each module eagerly, once per tier. It neither
-instantiates the modules nor calls managed methods. It compares all uniquely
+The command builds both finalized Wasm module sets, then asks the pinned
+Windows x64 V8 16.0.141 debug shell (with Intl support) to compile each module
+eagerly, once per tier. It neither instantiates the modules nor calls managed
+methods. It compares all uniquely
 named finalized functions, including generated thunks, not just methods with
 SuperPMI diffs. The report counts functions present on one side, ambiguous
 symbols and missing dumps separately and exits nonzero for incomplete coverage.
@@ -159,6 +184,48 @@ The output includes `result.json` with counts and byte totals, and full patches
 for changed code under `captures\<module id>`. To repeat only the V8 pass, use
 `-modules <output directory>` and `-v8_path`; use `--publish_only` on the first
 run to build the module sets without V8.
+
+Browser collection CI publishes the partition inputs, matching references and
+Crossgen2 tool as `SuperPMI_WasmCorpus_*` artifacts. To compare both collections
+in the existing Windows x64 asm-diff summary, set
+`spmi_wasm_native_diff_corpus_run` to a collection pipeline run in the same
+Azure DevOps project that published both artifacts. This replaces both default
+V8 work items. Helix runs one work item per original
+partition; the summary identifies incomplete shards and module comparison
+errors separately from the function match counts. It includes byte totals for
+matched functions and examples. `WasmNativeDiffs-*.zip` contains the complete
+per-module patches.
+
+The Browser `coreclr_tests` collection pilot preserves the Webcil modules and
+`.symbols` maps emitted while collecting partition 11. Both collection
+pipelines publish `SuperPMI_WasmCorpusPilot_Attempt*` with separate `replay.zip`,
+`inputs.zip`, and `modules.zip` files. The manifest ties them together by source
+commit, build ID, attempt, JIT-EE version, and archive hashes. Module records
+identify the original assembly-relative path, Crossgen2, JIT, collector shim,
+and options. Missing module outputs are recorded, not silently omitted.
+
+The internal production collection on `main` can publish a complete pilot
+bundle to the SuperPMI Azure Storage account, under
+`wasm-corpus/v1/<commit>-<build ID>-<job attempt>/coreclr_tests-11/`. It does not
+overwrite existing versions. Normal `.mch` discovery is unchanged. The V8 diff
+job uses only `inputs.zip` from the versioned bundle and still builds both JIT
+sides: the collection JIT and shim are not assumed to be equivalent to the
+requested baseline.
+
+To compare two debug V8 builds that use the supported 16.0.141 dump layout,
+extract `modules.zip` and run:
+
+```powershell
+python .\src\coreclr\scripts\superpmi.py wasm-native-corpus `
+  -collected_modules $extractedModules -v8_path $baseD8 -diff_v8_path $diffD8
+```
+
+Both engines see the same Wasm bytes. This mode does not run Crossgen2.
+
+The CI worker writes schema-versioned `WasmNativeDiffs*.json` results and
+matching ZIP archives. The summary reads those artifacts and, for corpus
+runs, `WasmNativeDiffShards.json` to identify missing work-item results. It
+does not need the compiler, the V8 executable, or the original input payload.
 
 This reuses the **inputs and partitioning** of the Wasm SuperPMI corpus. It does
 not infer `.mch` context IDs from function names, and does not retroactively

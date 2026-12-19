@@ -1,12 +1,20 @@
 # Licensed to the .NET Foundation under one or more agreements.
 # The .NET Foundation licenses this file to you under the MIT license.
 
+import io
+import json
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
+import zipfile
 
-from superpmi_wasm_native_corpus import index_dumps, read_dump
+from superpmi_wasm_native_corpus import COUNT_FIELDS, index_dumps, read_dump
+from superpmi_wasm_native_diff_summary import append_wasm_corpus_diffs, append_wasm_native_diffs
 from superpmi_wasm_native_diffs import BEGIN, RESULT, SYMBOL, ComparisonError, parse_native, wasm_body
+from superpmi_wasm_native_diffs_ci import (download_pilot, pack_pilot, prepare_corpus, save_collected_module,
+                                          write_collected_modules)
 
 
 def dump(address, target_address, encoded="751e", symbol=SYMBOL, index=2):
@@ -56,9 +64,22 @@ class NativeDumpTests(unittest.TestCase):
             self.assertEqual(targets(0x101008), targets(0x201008))
             self.assertEqual(targets(0x101050), targets(0x201050))
             self.assertNotEqual(targets(0x201050), targets(0x201060))
-            for address in (0x201040 + 155 * 16, 0x301408):
+            for address in (0x201040 + 156 * 16, 0x301408):
                 with self.assertRaises(ComparisonError):
                     targets(address)
+
+    def test_eager_dump_resolves_last_builtin_in_windows_debug_layout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "d8.log"
+            log.write_text("VMem alloc: 0x100000:0x190000 (589824)\n"
+                           "Code alloc for 001: 0x100000,+4096\n"
+                           "Code alloc for 001: 0x101000,+1728\n"
+                           "Code alloc for 001: 0x1016c0,+5952\n", encoding="utf-8")
+            _, targets = index_dumps(log, {i: f"function{i}" for i in range(213)}, "Liftoff")
+            self.assertEqual(targets(0x101000 + 212 * 8), "function212")
+            self.assertEqual(targets(0x1016c0 + 155 * 16), "wasm-stub-slot:155")
+            with self.assertRaises(ComparisonError):
+                targets(0x1016c0 + 156 * 16)
 
     def test_normalizes_v8_annotated_wasm_table_base_but_not_other_immediates(self):
         def capture(table_address, constant):
@@ -134,6 +155,166 @@ class NativeDumpTests(unittest.TestCase):
         self.assertEqual(wasm_body(data, 1), b"\x00\x01\x0b")
         with self.assertRaises(ComparisonError):
             wasm_body(data[:-1], 1)
+
+
+class CiSummaryTests(unittest.TestCase):
+    def test_selected_corpus_partition_is_staged_and_reported_without_other_shards(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            corpus = root / "download"
+            source = corpus / "SuperPMI_WasmCorpus_coreclr_tests_Attempt1"
+            args = SimpleNamespace(
+                corpus=corpus, payload=root / "payload", inputs=root / "inputs",
+                shard_manifest=root / "WasmNativeDiffShards.json", dotnet=root / "dotnet.exe",
+                coreclr_partition=11, bundle_version=None,
+            )
+            (source / "references").mkdir(parents=True)
+            (source / "crossgen2").mkdir()
+            (source / "crossgen2" / "crossgen2.exe").touch()
+            (source / "partitions" / "12" / "binaries").mkdir(parents=True)
+            with self.assertRaisesRegex(ValueError, "11/binaries"):
+                prepare_corpus(args)
+            self.assertFalse((args.inputs / "ready").exists())
+            output = io.StringIO()
+            append_wasm_corpus_diffs(output, root)
+            self.assertIn("Corpus scope: `coreclr_tests-11` only.", output.getvalue())
+            self.assertIn("coreclr_tests-11: expected one result, found 0", output.getvalue())
+
+            selected = source / "partitions" / "11" / "binaries"
+            selected.mkdir(parents=True)
+            (selected / "Test.dll").touch()
+            with patch("superpmi_wasm_native_diffs_ci.stage_tools"):
+                prepare_corpus(args)
+            self.assertEqual(list((args.inputs / "partitions").iterdir()), [args.inputs / "partitions" / "coreclr_tests-11"])
+            self.assertTrue((args.inputs / "partitions" / "coreclr_tests-11" / "Test.dll").is_file())
+            self.assertTrue((args.inputs / "ready").is_file())
+
+    def test_pilot_bundle_round_trip_downloads_only_rebuild_inputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            corpus = root / "corpus"
+            for subdir in ("partitions/11/binaries/group", "partitions/12/binaries", "references", "crossgen2"):
+                (corpus / subdir).mkdir(parents=True)
+            (corpus / "partitions/11/binaries/group/Test.dll").write_bytes(b"selected IL")
+            (corpus / "partitions/12/binaries/Other.dll").touch()
+            (corpus / "references/System.Runtime.dll").touch()
+            compiler = corpus / "crossgen2/crossgen2.exe"
+            compiler.write_bytes(b"compiler")
+            jit, shim = root / "jit.dll", root / "shim.dll"
+            jit.write_bytes(b"jit")
+            shim.write_bytes(b"shim")
+            results = root / "results"
+            results.mkdir()
+            prefix = "coreclr_tests.crossgen2.11.browser.x64.Checked"
+            (results / (prefix + ".mch")).touch()
+            (results / (prefix + ".mch.mct")).touch()
+            emitted = root / "crossgen2.out.dll"
+            emitted.write_bytes(b"\0asm\x01\0\0\0")
+            emitted.with_suffix(".symbols").write_text("0:example\n", encoding="utf-8")
+            module = {"id": "0", "name": "Test", "assembly": "group/Test.dll"}
+            captured = root / "captured"
+            save_collected_module(captured, module, emitted)
+            archive = results / (prefix + ".wasm-modules.zip")
+            write_collected_modules(archive, captured, [module], compiler, jit, shim, {"TieredCompilation": "0"}, "test")
+
+            bundle = root / "bundle"
+            version = "1" * 40 + "-42-1"
+            pack_pilot(SimpleNamespace(version=version, corpus=corpus, results=results, output=bundle))
+            with zipfile.ZipFile(bundle / "modules.zip") as modules:
+                self.assertEqual(modules.read("0/Test.wasm"), b"\0asm\x01\0\0\0")
+                self.assertEqual(modules.read("0/Test.symbols").strip(), b"0:example")
+
+            def open_bundle(url, timeout):
+                return (bundle / url.rsplit("/", 1)[1]).open("rb")
+
+            download = root / "download"
+            with patch("superpmi_wasm_native_diffs_ci.urllib.request.urlopen", side_effect=open_bundle) as request:
+                download_pilot(version, download)
+                self.assertEqual([call.args[0].rsplit("/", 1)[1] for call in request.call_args_list],
+                                 ["bundle.json", "inputs.zip"])
+                (bundle / "inputs.zip").write_bytes(b"wrong content")
+                with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+                    download_pilot(version, root / "invalid")
+            staged = download / "SuperPMI_WasmCorpus_coreclr_tests_Attempt1"
+            self.assertEqual((staged / "partitions/11/binaries/group/Test.dll").read_bytes(), b"selected IL")
+            self.assertFalse((staged / "partitions/12").exists())
+            self.assertFalse((root / "invalid").exists())
+
+    def test_corpus_summary_sums_shards_and_reports_missing_or_partial_results(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shards = ["libraries-0", "coreclr_tests-0", "coreclr_tests-1", "coreclr_tests-2"]
+            (root / "WasmNativeDiffShards.json").write_text(json.dumps(shards), encoding="utf-8")
+            full = dict(dict.fromkeys(COUNT_FIELDS, 0), selected=3, matched=3, base_bytes=100, diff_bytes=100)
+            partial = dict(full, selected=5, matched=2, base_bytes=70, diff_bytes=80, diff_only=2, missing_dumps=1)
+            for name, status, counts, failed_modules in [
+                ("libraries-0", "unchanged", full, 0),
+                ("coreclr_tests-0", "partial", partial, 0),
+                ("coreclr_tests-1", "partial", full, 4),
+            ]:
+                (root / f"WasmNativeDiffs-{name}.json").write_text(json.dumps({
+                    "schema_version": 1, "status": status, "stages": dict(Liftoff=counts, TurboFan=counts),
+                    "failed_modules": failed_modules,
+                }), encoding="utf-8")
+            output = io.StringIO()
+            append_wasm_corpus_diffs(output, root)
+            report = output.getvalue()
+            self.assertIn("1/4 complete shards", report)
+            self.assertIn("| Liftoff | 8/11 | 0 | 270 | 280 | +10 | 0 | 2 | 0 | 1 |", report)
+            self.assertIn("coreclr_tests-0: not all functions matched", report)
+            self.assertIn("coreclr_tests-1: 4 module pair(s) with comparison errors", report)
+            self.assertIn("coreclr_tests-2: expected one result, found 0", report)
+
+    def test_includes_bounded_example_for_changed_native_tier_even_at_equal_size(self):
+        body = {"matched": 1, "selected": 1, "changed": 0, "base_bytes": 4, "diff_bytes": 4, "delta_bytes": 0}
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / "WasmNativeDiffs.json"
+            report.write_text(json.dumps({
+                "schema_version": 1, "status": "changed", "method": "Program.Target(int)", "v8": "V8 version test",
+                "stages": {"Wasm": body, "Liftoff": body, "TurboFan": dict(body, changed=1)},
+            }), encoding="utf-8")
+            output = io.StringIO()
+            append_wasm_native_diffs(output, directory)
+            self.assertIn("Example diffs unavailable", output.getvalue())
+
+            with zipfile.ZipFile(report.with_suffix(".zip"), "w") as archive:
+                archive.writestr("TurboFan.diff", "--- base/TurboFan\n+++ diff/TurboFan\n@@ -1 +1 @@\n"
+                                 "-0000 90 nop\n+0000 c3 ret\n" + " context\n" * 50 + "+omitted tail\n")
+            output = io.StringIO()
+            append_wasm_native_diffs(output, directory)
+            summary = output.getvalue()
+            self.assertIn("<summary>Example diffs</summary>", summary)
+            self.assertIn("| TurboFan | 1/1 | 1 | 4 | 4 | +0 |", summary)
+            self.assertIn("```diff\n--- base/TurboFan\n+++ diff/TurboFan\n@@ -1 +1 @@\n-0000 90 nop\n+0000 c3 ret\n", summary)
+            self.assertIn("truncated", summary)
+            self.assertNotIn("+omitted tail", summary)
+            self.assertNotIn("**Liftoff**", summary)
+
+    def test_wasm_only_change_does_not_require_a_native_example(self):
+        body = {"matched": 1, "selected": 1, "changed": 0, "base_bytes": 4, "diff_bytes": 4, "delta_bytes": 0}
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "WasmNativeDiffs.json").write_text(json.dumps({
+                "schema_version": 1, "status": "changed", "method": "Program.Target(int)", "v8": "V8 version test",
+                "stages": {"Wasm": dict(body, changed=1, diff_bytes=3, delta_bytes=-1),
+                           "Liftoff": body, "TurboFan": body},
+            }), encoding="utf-8")
+            output = io.StringIO()
+            append_wasm_native_diffs(output, directory)
+            self.assertIn("| Wasm | 1/1 | 1 | 4 | 3 | -1 |", output.getvalue())
+            self.assertNotIn("Example diffs", output.getvalue())
+
+    def test_missing_and_incomplete_results_are_not_reported_as_unchanged(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = io.StringIO()
+            append_wasm_native_diffs(output, directory)
+            self.assertIn("Comparison incomplete: expected one work-item result, found 0", output.getvalue())
+
+            report = Path(directory) / "WasmNativeDiffs.json"
+            report.write_text(json.dumps({"schema_version": 1, "status": "incomplete", "error": "Missing snapshot"}))
+            output = io.StringIO()
+            append_wasm_native_diffs(output, directory)
+            self.assertIn("Comparison incomplete: Missing snapshot", output.getvalue())
+            self.assertNotIn("Matched bodies", output.getvalue())
 
 
 if __name__ == "__main__":
