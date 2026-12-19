@@ -553,6 +553,7 @@ public:
 
     unsigned char lvInSsa       : 1; // The variable is in SSA form (set by SsaBuilder)
     unsigned char lvIsCSE       : 1; // Indicates if this LclVar is a CSE variable.
+    unsigned char lvIsCSEReuse  : 1; // Existing local reused by CSE, retaining normal constant propagation.
     unsigned char lvHasLdAddrOp : 1; // has ldloca or ldarga opcode on this local.
 
     unsigned char lvHasILStoreOp         : 1; // there is at least one STLOC or STARG on this local
@@ -1209,6 +1210,15 @@ public:
     LclSsaVarDsc* GetPerSsaData(unsigned ssaNum) const
     {
         return lvPerSsaData.GetSsaDef(ssaNum);
+    }
+
+    // Bind a local read to this SSA definition and account for its use in block.
+    LclSsaVarDsc* RecordSsaUse(GenTreeLclVarCommon* read, unsigned ssaNum, BasicBlock* block)
+    {
+        read->SetSsaNum(ssaNum);
+        LclSsaVarDsc* def = GetPerSsaData(ssaNum);
+        def->AddUse(block);
+        return def;
     }
 
     // Returns the SSA number for "ssaDef". Requires "ssaDef" to be a valid definition
@@ -8127,7 +8137,7 @@ protected:
     void optValnumCSE_InitDataFlow();
     void optValnumCSE_SetUpAsyncByrefKills();
     void optValnumCSE_DataFlow();
-    void optValnumCSE_Availability();
+    void optValnumCSE_Availability(unsigned char* storeCounts);
     ValueNum optValnumCSE_ImpliedExcSet(GenTree* tree);
     void optValnumCSE_Heuristic(CSE_HeuristicCommon* heuristic);
     GenTree* optExtractSideEffectsForCSE(GenTree* tree);
@@ -8205,6 +8215,8 @@ public:
     typedef JitHashTable<ValueNum, JitSmallPrimitiveKeyFuncs<ValueNum>, unsigned>             VNToLiveDefCountMap;
 
     // Copy propagation functions.
+    void optPropagateSsaLocal(BasicBlock* block, Statement* stmt, GenTreeLclVarCommon* read, unsigned srcLclNum,
+                              unsigned srcSsaNum);
     bool optCopyProp(BasicBlock*          block,
                      Statement*           stmt,
                      GenTreeLclVarCommon* tree,
@@ -9500,6 +9512,8 @@ public:
                                       GenTreeLclVarCommon* tree,
                                       Statement* stmt      DEBUGARG(AssertionIndex index));
     bool     optIsProfitableToSubstitute(GenTree* dest, BasicBlock* destBlock, GenTree* destParent, GenTree* value);
+    bool     optCseRematIsCheaper(GenTree* value, unsigned numUses);
+    bool     optCseLocalRematIsCheaper(LclVarDsc* varDsc, GenTree* substValue);
     bool     optZeroObjAssertionProp(GenTree* tree, ASSERT_VALARG_TP assertions);
 
     // Assertion propagation functions.

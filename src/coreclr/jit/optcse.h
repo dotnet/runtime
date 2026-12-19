@@ -24,7 +24,7 @@ protected:
     size_t                 sortSiz;
     bool                   madeChanges;
     Compiler::codeOptimize codeOptKind;
-    bool                   enableConstCSE;
+    int                    constCSEMode;
 
 #ifdef DEBUG
     jitstd::vector<unsigned>* m_sequence;
@@ -53,6 +53,9 @@ protected:
 #endif // TARGET_XARCH
 
 public:
+    void RecordCandidateCopyUses(BasicBlock* block, Statement* stmt, GenTree* tree, unsigned char* storeCounts);
+    void PropagateCandidateCopies(CSEdsc* candidate, const unsigned char* storeCounts);
+
     virtual void Initialize()
     {
     }
@@ -116,8 +119,8 @@ public:
 #endif
 
 private:
+    bool AdoptReachingDefVN(GenTreeLclVar* read, LclSsaVarDsc* def);
     void ReplaceCSENode(Statement* stmt, GenTree* exp, GenTree* newNode);
-    void InsertUseIntoSsa(class IncrementalSsaBuilder& ssaBuilder, const struct UseDefLocation& useDefLoc);
 };
 
 #ifdef DEBUG
@@ -387,6 +390,18 @@ struct CSEdsc
 
     treeStmtLst  csdTreeList; // list of matching tree nodes: head
     treeStmtLst* csdTreeLast; // list of matching tree nodes: tail
+
+    // Statements to re-match after promotion.
+    struct CopyUseStmt
+    {
+        BasicBlock*  block;
+        Statement*   stmt;
+        CopyUseStmt* next;
+    };
+    CopyUseStmt* copyUseStmts = nullptr;
+
+    // SSA local holding the promoted value.
+    unsigned copySource = BAD_VAR_NUM;
 
     // The exception set that is now required for all defs of this CSE.
     // This will be set to NoVN if we decide to abandon this CSE

@@ -151,7 +151,8 @@ public:
     {
     }
 
-    void InsertDef(const UseDefLocation& def);
-    bool FinalizeDefs();
-    void InsertUse(const UseDefLocation& use);
+    void          InsertDef(const UseDefLocation& def);
+    bool          FinalizeDefs();
+    LclSsaVarDsc* InsertUse(const UseDefLocation& use);
+    LclSsaVarDsc* InsertUse(const UseDefLocation& use, unsigned ssaNum, BasicBlock* liveInFrom);
 };
