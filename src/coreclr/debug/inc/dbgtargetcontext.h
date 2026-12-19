@@ -539,7 +539,7 @@ typedef struct DECLSPEC_ALIGN(16) {
 } DT_CONTEXT;
 
 #elif defined(DTCONTEXT_IS_WASM)
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
 using DT_CONTEXT = CONTEXT;
 #else
 // no context for wasm

@@ -72,7 +72,7 @@ void HelperCanary::ClearCache()
 //-----------------------------------------------------------------------------
 bool HelperCanary::AreLocksAvailable()
 {
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
     // The pump does not suspend a different lock-owning thread.
     return true;
 #else
@@ -115,7 +115,7 @@ bool HelperCanary::AreLocksAvailable()
 #endif // _DEBUG
 
     return m_fCachedAnswer;
-#endif // FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#endif // FEATURE_COOPERATIVE_DEBUGGER
 }
 
 //-----------------------------------------------------------------------------

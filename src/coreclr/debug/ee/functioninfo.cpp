@@ -1578,7 +1578,7 @@ DebuggerJitInfo *DebuggerMethodInfo::CreateInitAndAddJitInfo(NativeCodeVersion n
         return NULL;
     }
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
     // ReadyToRun entry points lack interpreter debug info.
     if (!EECodeInfo(PINSTRToPCODE(startAddr)).IsInterpretedCode())
     {

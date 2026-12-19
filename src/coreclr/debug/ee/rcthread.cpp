@@ -241,7 +241,7 @@ HRESULT DebuggerRCThread::Init(void)
 
     g_pRCThread = this;
 
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
     m_favorData.Init(); // throws
 
 
@@ -271,7 +271,7 @@ HRESULT DebuggerRCThread::Init(void)
 
     m_pDCB = new(nothrow) DebuggerIPCControlBlock;
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
     if (m_pDCB == nullptr)
         ThrowOutOfMemory();
 #endif
@@ -378,7 +378,7 @@ HRESULT DebuggerRCThread::Init(void)
         // before we really need the patch table.
         NeedRuntimeOffsetsReInit(IPC_TARGET_OUTOFPROC);
 
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
         m_pDCB->m_helperThreadStartAddr = (void *) DebuggerRCThread::ThreadProcStatic;
         m_pDCB->m_helperRemoteStartAddr = (void *) DebuggerRCThread::ThreadProcRemote;
 #endif

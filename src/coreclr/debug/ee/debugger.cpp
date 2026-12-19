@@ -40,7 +40,7 @@
 #include "dbgtransportsession.h"
 #endif // FEATURE_DBGIPC_TRANSPORT_VM
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
 HRESULT InitializeSingleThreadedDebuggerTransport(DebuggerRCThread* rcThread);
 #endif
 
@@ -774,7 +774,7 @@ ShutdownTransport()
  * Debugger routines
  * ------------------------------------------------------------------------ */
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
 DebuggerIPCEvent* GetSingleThreadedDebuggerIPCEventBuffer();
 HRESULT SendSingleThreadedDebuggerIPCEvent(DebuggerIPCEvent* event);
 #endif
@@ -2214,7 +2214,7 @@ HRESULT Debugger::Startup(void)
         hr = m_pRCThread->Init();
         _ASSERTE(SUCCEEDED(hr)); // throws on error
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
         // The single-threaded debugger services the transport from the host instead of a helper thread.
         hr = InitializeSingleThreadedDebuggerTransport(m_pRCThread);
         if (FAILED(hr))
@@ -2225,7 +2225,7 @@ HRESULT Debugger::Startup(void)
 
         startup.RaiseStartupNotification();
         return S_OK;
-#endif // FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#endif // FEATURE_COOPERATIVE_DEBUGGER
 
 #if defined(FEATURE_DBGIPC_TRANSPORT_VM)
          // Create transport session and initialize it.
@@ -2301,7 +2301,7 @@ HRESULT Debugger::StartupPhase2(Thread * pThread)
     // We also ensure the debugger is actually attached.
     if (SUCCEEDED(hr) && CORDebuggerAttached())
     {
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
         StartCanaryThread();
         SendCreateProcess(&dbgLockHolder); // toggles lock
 #endif
@@ -2383,7 +2383,7 @@ void Debugger::LazyInit()
     HRESULT hr = m_heap.Init(FALSE);
     IfFailThrow(hr);
 
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
     hr = m_executableHeap.Init(TRUE);
     IfFailThrow(hr);
 #endif
@@ -2465,7 +2465,7 @@ void DebuggerLazyInit::Init()
 
     // Caller ensures this isn't double-called.
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
     return;
 #else
     // Create some synchronization events. These events stay signaled all the time except when an attach is in progress.
@@ -2575,7 +2575,7 @@ HRESULT Debugger::RequestFavor(FAVORCALLBACK fp, void * pData)
 
 DebuggerIPCEvent* Debugger::GetIPCEventSendBuffer()
 {
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
     return GetSingleThreadedDebuggerIPCEventBuffer();
 #else
     return m_pRCThread->GetIPCEventSendBuffer();
@@ -2584,7 +2584,7 @@ DebuggerIPCEvent* Debugger::GetIPCEventSendBuffer()
 
 HRESULT Debugger::SendIPCEvent()
 {
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
     if (CORDBUnrecoverableError(this))
     {
         return m_unrecoverableErrorHR;
@@ -2596,9 +2596,9 @@ HRESULT Debugger::SendIPCEvent()
         UnrecoverableError(hr, 0, FILE_DEBUG, LINE_DEBUG, false);
     }
     return hr;
-#else // FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#else // FEATURE_COOPERATIVE_DEBUGGER
     return m_pRCThread->SendIPCEvent();
-#endif // FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#endif // FEATURE_COOPERATIVE_DEBUGGER
 }
 
 /******************************************************************************
@@ -5268,7 +5268,7 @@ void Debugger::SendSyncCompleteIPCEvent(bool isEESuspendedForGC)
         GC_NOTRIGGER;
         PRECONDITION(ThreadHoldsLock());
 
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
         // Anyone sending the synccomplete must hold the TSL.
         PRECONDITION(ThreadStore::HoldingThreadStore() || IsAtProcessExit());
 
@@ -5378,7 +5378,7 @@ void Debugger::TrapAllRuntimeThreads()
     }
     CONTRACTL_END;
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
     if (m_stopped)
     {
         m_stopped = false;
@@ -5954,7 +5954,7 @@ void Debugger::SuspendForGarbageCollectionStarted()
     }
     CONTRACTL_END;
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
     return;
 #else
     this->m_isGarbageCollectionEventsEnabledLatch = this->m_isGarbageCollectionEventsEnabled;
@@ -5973,7 +5973,7 @@ void Debugger::SuspendForGarbageCollectionCompleted()
 
     this->m_isSuspendedForGarbageCollection = TRUE;
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
     return;
 #else
     if (!CORDebuggerAttached() || !this->m_isGarbageCollectionEventsEnabledLatch)
@@ -6015,7 +6015,7 @@ void Debugger::ResumeForGarbageCollectionStarted()
 
     this->m_isSuspendedForGarbageCollection = FALSE;
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
     return;
 #else
     if (!CORDebuggerAttached() || !this->m_isGarbageCollectionEventsEnabledLatch)
@@ -6611,9 +6611,9 @@ HRESULT Debugger::LaunchDebuggerForUser(Thread * pThread, EXCEPTION_POINTERS * p
 {
     WRAPPER_NO_CONTRACT;
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
     return E_NOTIMPL;
-#else // FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#else // FEATURE_COOPERATIVE_DEBUGGER
     LOG((LF_CORDB, LL_INFO10000, "D::LDFU: Attaching Debugger.\n"));
 
     //
@@ -6652,7 +6652,7 @@ HRESULT Debugger::LaunchDebuggerForUser(Thread * pThread, EXCEPTION_POINTERS * p
     }
 
     return S_OK;
-#endif // FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#endif // FEATURE_COOPERATIVE_DEBUGGER
 }
 
 
@@ -7903,14 +7903,14 @@ void Debugger::ProcessAnyPendingEvals(Thread *pThread)
         // The return value should be NULL when FuncEvalHijackWorker is called as part of an exception.
         _ASSERTE(ret == NULL);
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
         // The host resumes the eval completion pause once the result is consumed and then waits for
         // a new runtime pause that restores the original stop.
         if (GetPendingEvals() == NULL || GetPendingEvals()->GetPendingEval(pThread) == NULL)
         {
             PauseSingleThreadedDebugger();
         }
-#endif // FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#endif // FEATURE_COOPERATIVE_DEBUGGER
     }
 
 #endif
@@ -9338,7 +9338,7 @@ BOOL Debugger::SuspendComplete(bool isEESuspendedForGC)
     // If happen on managed thread, it must be doing the helper thread duty.
     //
 
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
     _ASSERTE(ThreadStore::HoldingThreadStore() || IsAtProcessExit());
 #endif
 
@@ -9348,7 +9348,7 @@ BOOL Debugger::SuspendComplete(bool isEESuspendedForGC)
     // We can't throw here (we're in the middle of the runtime suspension logic).
     // But things below us throw. So we catch the exception, but then what state are we in?
 
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
     if (!isEESuspendedForGC) {_ASSERTE((!g_pEEInterface->GetThread() || !g_pEEInterface->GetThread()->m_fPreemptiveGCDisabled)); }
     if (!isEESuspendedForGC) { _ASSERTE(ThisIsHelperThreadWorker()); }
 #endif
@@ -9377,7 +9377,7 @@ BOOL Debugger::SuspendComplete(bool isEESuspendedForGC)
         SendSyncCompleteIPCEvent(isEESuspendedForGC); // sets m_stopped = true...
     }
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
     PauseSingleThreadedDebugger();
 #endif
 
@@ -10105,13 +10105,13 @@ bool Debugger::ResumeThreads(AppDomain* pAppDomain)
     {
         NOTHROW;
         GC_NOTRIGGER;
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
         PRECONDITION(ThisIsHelperThreadWorker());
 #endif
     }
     CONTRACTL_END;
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
     m_stopped = false;
     m_trappingRuntimeThreads = FALSE;
     m_RSRequestedSync = FALSE;
@@ -10368,7 +10368,7 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
         (pEvent->type & DB_IPCE_TYPE_MASK) == DB_IPCE_ATTACHING ||
         this->m_willBlockOnGarbageCollectionEvent)
     {
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
         if (!this->m_willBlockOnGarbageCollectionEvent && !this->m_stopped)
         {
             lockedThreadStore = true;
@@ -10390,7 +10390,7 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
     case DB_IPCE_ATTACHING:
         // In V3, Attach is atomic, meaning that there isn't a complex handshake back and forth between LS + RS.
         // the RS sends a single-attaching event and attaches at the first response from the Left-side.
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
         StartCanaryThread();
 #endif
 
@@ -10402,13 +10402,13 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
             MarkDebuggerAttachedInternal();
 
             // set the managed attach event so that waiting threads can continue
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
             VERIFY(GetAttachEvent().Set());
 #endif
             break;
         }
 
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
         VERIFY(GetAttachEvent().Set());
 #endif
 
@@ -10455,7 +10455,7 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
             {
                 fContinue = ResumeThreads(pEvent->vmAppDomain.GetRawPtr());
 
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
                 //
                 // Go ahead and release the TSL now that we're continuing. This ensures that we've held
                 // the thread store lock the entire time the Runtime was just stopped.
@@ -10463,7 +10463,7 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
                 ThreadSuspend::UnlockThreadStore(FALSE, ThreadSuspend::SUSPEND_FOR_DEBUGGER);
 #endif
             }
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
             GetCanary()->ClearCache();
 #endif
             break;
@@ -10959,7 +10959,7 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
 
         MarkDebuggerUnattachedInternal();
 
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
         // The helper loop consumes the detach notification.
         m_pRCThread->RightSideDetach();
 #endif
@@ -11003,7 +11003,7 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
             // Let the process run free now... there is no debugger to bother it anymore.
             fContinue = ResumeThreads(pEvent->vmAppDomain.GetRawPtr());
 
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
             //
             // Go ahead and release the TSL now that we're continuing. This ensures that we've held
             // the thread store lock the entire time the Runtime was just stopped.
@@ -14252,14 +14252,14 @@ HRESULT Debugger::FuncEvalSetup(DebuggerIPCE_FuncEvalInfo *pEvalInfo,
 
     bool fInException = pEvalInfo->evalDuringException;
 
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
     // The thread has to be at a GC safe place for now, just in case the func eval causes a collection. Processing an
     // exception also counts as a "safe place." Eventually, we'd like to have to avoid this check and eval anyway, but
     // that's a way's off...
     // A single-threaded debugger evaluates on the stopped interpreter thread, so the stopped context check below suffices.
     if (!fInException && !g_pDebugger->IsThreadAtSafePlace(pThread))
         return CORDBG_E_ILLEGAL_AT_GC_UNSAFE_POINT;
-#endif // !FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#endif // !FEATURE_COOPERATIVE_DEBUGGER
 
     // For now, we assume that the target thread must be stopped in managed code due to a single step or a
     // breakpoint. Being stopped while sending a first or second chance exception is also valid, and there may or may
@@ -14278,7 +14278,7 @@ HRESULT Debugger::FuncEvalSetup(DebuggerIPCE_FuncEvalInfo *pEvalInfo,
     // queue the DebuggerEval into the pending-eval table and let the suspend-resume logic dispatch
     // it: for exceptions via Debugger::ProcessAnyPendingEvals on continue, for the interpreter via
     // INTOP_BREAKPOINT after the debugger callback returns.
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
     bool funcEvalUsesHijack = false;
 #else
     bool funcEvalUsesHijack = !fInException;
@@ -14292,7 +14292,7 @@ HRESULT Debugger::FuncEvalSetup(DebuggerIPCE_FuncEvalInfo *pEvalInfo,
     }
 #endif // FEATURE_INTERPRETER
 
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
     if (funcEvalUsesHijack)
     {
         _ASSERTE(filterContext != NULL);
@@ -14366,7 +14366,7 @@ HRESULT Debugger::FuncEvalSetup(DebuggerIPCE_FuncEvalInfo *pEvalInfo,
 
     // Hijacked evals rewrite the thread's native context to enter FuncEvalHijack when execution resumes.
     // Non-hijack evals are queued in the pending-eval table and dispatched from the resume path.
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
     if (funcEvalUsesHijack)
     {
         _ASSERTE(filterContext != NULL);
@@ -15095,7 +15095,7 @@ BOOL Debugger::IsThreadContextInvalid(Thread *pThread, CONTEXT *pCtx)
     }
     CONTRACTL_END;
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
     return TRUE;
 #else
     BOOL invalid = FALSE;

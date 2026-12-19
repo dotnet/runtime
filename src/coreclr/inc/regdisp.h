@@ -328,13 +328,11 @@ inline BOOL IsInCalleesFrames(REGDISPLAY *display, LPVOID stackPointer) {
     return stackPointer < (LPVOID)(display->SP);
 }
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
 inline TADDR GetRegdisplayStackMark(REGDISPLAY *display)
 {
     LIMITED_METHOD_CONTRACT;
     return display->SP;
 }
-#endif
 
 #else // none of the above processors
 #error "RegDisplay functions are not implemented on this platform."

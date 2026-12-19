@@ -2191,7 +2191,7 @@ public:
     void SyncAllThreads(DebuggerLockHolder *dbgLockHolder);
     void SendSyncCompleteIPCEvent(bool isEESuspendedForGC = false);
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
     HRESULT GetUnrecoverableError() const
     {
         LIMITED_METHOD_CONTRACT;

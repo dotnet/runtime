@@ -926,7 +926,7 @@ void EEStartupHelper()
         // Initialize the debugging services. This must be done before any
         // EE thread objects are created, and before any classes or
         // modules are loaded.
-#if !defined(TARGET_WASMARCH) || defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+#if !defined(TARGET_WASMARCH) || defined(FEATURE_COOPERATIVE_DEBUGGER)
         InitializeDebugger(); // throws on error
 #endif
 #endif // DEBUGGING_SUPPORTED

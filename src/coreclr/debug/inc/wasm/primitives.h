@@ -36,7 +36,7 @@ inline bool PRDIsEmpty(PRD_TYPE p1)
     return p1 == 0;
 }
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
 inline void InitializePRD(PRD_TYPE* instruction)
 {
     *instruction = 0;
@@ -116,6 +116,6 @@ inline bool IsSSFlagEnabled(const DT_CONTEXT*)
 {
     return false;
 }
-#endif // FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#endif // FEATURE_COOPERATIVE_DEBUGGER
 
 #endif

@@ -4,7 +4,7 @@ add_compile_definitions($<${FEATURE_CORECLR_VIRTUAL_STUB_DISPATCH}:FEATURE_VIRTU
 
 include_directories(${RUNTIME_DIR})
 
-if(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+if(FEATURE_COOPERATIVE_DEBUGGER)
   add_subdirectory(ee)
   return()
 endif()

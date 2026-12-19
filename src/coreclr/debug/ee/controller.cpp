@@ -15,7 +15,7 @@
 #include "openum.h"
 #include "../inc/common.h"
 #include "eeconfig.h"
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
 #include "../../interpreter/intops.h"
 #endif
 
@@ -96,7 +96,7 @@ bool ShouldBindPatchToMethodDesc(MethodDesc* pMD, MethodDesc* pMethodDescFilter)
 }
 
 #ifndef DACCESS_COMPILE
-#if !defined(FEATURE_EMULATE_SINGLESTEP) && !defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+#if !defined(FEATURE_EMULATE_SINGLESTEP) && !defined(FEATURE_COOPERATIVE_DEBUGGER)
 
 //
 // We have to have a whole separate function for this because you
@@ -279,7 +279,7 @@ SharedPatchBypassBuffer* DebuggerControllerPatch::GetOrCreateSharedPatchBypassBu
 
     return m_pSharedPatchBypassBuffer;
 }
-#endif // !FEATURE_EMULATE_SINGLESTEP && !FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#endif // !FEATURE_EMULATE_SINGLESTEP && !FEATURE_COOPERATIVE_DEBUGGER
 #endif // !DACCESS_COMPILE
 
 #ifndef DACCESS_COMPILE
@@ -530,7 +530,7 @@ StackTraceTicket::StackTraceTicket(Thread * pThread)
     // Thus we don't even need to do a thread-specific check.
     // The browser debugger has no separate thread to suspend; its only thread
     // is stopped in the debugger callback.
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
     _ASSERTE(g_pDebugger->IsStopped());
 #endif
 }
@@ -1500,7 +1500,7 @@ bool DebuggerController::BindPatch(DebuggerControllerPatch *patch,
 // Returns: true if the user break instruction was successfully
 //        placed into the code-stream, false otherwise
 
-#if defined(TARGET_UNIX) && !defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+#if defined(TARGET_UNIX) && !defined(FEATURE_COOPERATIVE_DEBUGGER)
 // There is no easy way to get the previous protection of a range on Unix, so the patched
 // range is made RWX and left unprotected.
 static bool MakePatchMemoryWritable(void* address, size_t size)
@@ -1527,7 +1527,7 @@ bool DebuggerController::ApplyPatch(DebuggerControllerPatch *patch)
     _ASSERTE(!(g_pConfig->GetGCStressLevel() & (EEConfig::GCSTRESS_INSTR_JIT|EEConfig::GCSTRESS_INSTR_NGEN))
                  && "Debugger does not work with GCSTRESS 0x4 or 0x8");
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
     EECodeInfo codeInfo((PCODE)patch->address);
     return patch->IsNativePatch() && codeInfo.IsInterpretedCode() &&
         codeInfo.GetJitManager()->GetExecutionControl()->ApplyPatch(patch);
@@ -1667,7 +1667,7 @@ bool DebuggerController::UnapplyPatch(DebuggerControllerPatch *patch)
     LOG((LF_CORDB, LL_INFO1000, "DC::UnapplyPatch %p, patchId:0x%zx\n",
         patch, patch->patchId));
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
     EECodeInfo codeInfo((PCODE)patch->address);
     return patch->IsNativePatch() && codeInfo.IsInterpretedCode() &&
         codeInfo.GetJitManager()->GetExecutionControl()->UnapplyPatch(patch);
@@ -1826,7 +1826,7 @@ bool DebuggerController::IsPatched(CORDB_ADDRESS_TYPE *address, BOOL native)
 {
     LIMITED_METHOD_CONTRACT;
     if (native)
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
         return EECodeInfo((PCODE)address).IsInterpretedCode() &&
             *reinterpret_cast<const uint32_t*>(address) == INTOP_BREAKPOINT;
 #else
@@ -1878,7 +1878,7 @@ PRD_TYPE DebuggerController::GetPatchedOpcode(CORDB_ADDRESS_TYPE *address)
         // opcode.
         //
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
         if (EECodeInfo((PCODE)address).IsInterpretedCode())
             opcode = static_cast<PRD_TYPE>(*reinterpret_cast<const uint32_t*>(address));
 #else
@@ -1899,7 +1899,7 @@ PRD_TYPE DebuggerController::GetPatchedOpcode(CORDB_ADDRESS_TYPE *address)
             opcode = *(unsigned short*)(address+1);
         }
 #endif //TARGET_X86
-#endif // FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#endif // FEATURE_COOPERATIVE_DEBUGGER
 
     }
 
@@ -1998,7 +1998,7 @@ BOOL DebuggerController::CheckGetPatchedOpcode(CORDB_ADDRESS_TYPE *address,
     //
     if (fApply)
     {
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
         // Only interpreted code can be patched; callers remove a patch that wasn't placed.
         if (!ApplyPatch(patch))
         {
@@ -2911,7 +2911,7 @@ DebuggerPatchSkip *DebuggerController::ActivatePatchSkip(Thread *thread,
         //
         // !!! check result
         LOG((LF_CORDB,LL_INFO10000, "DC::APS: About to skip from PC=0x%p\n", PC));
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
         skip = new (interopsafe) DebuggerPatchSkip(thread, patch);
         TRACE_ALLOC(skip);
 
@@ -2922,7 +2922,7 @@ DebuggerPatchSkip *DebuggerController::ActivatePatchSkip(Thread *thread,
             pDebuggerSteppingInfo->EnableInPlaceSingleStepOverCall(patch->opcode);
         }
 #endif
-#endif // !FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#endif // !FEATURE_COOPERATIVE_DEBUGGER
     }
 
     return skip;
@@ -4877,7 +4877,7 @@ bool DebuggerController::DispatchNativeException(EXCEPTION_RECORD *pException,
 // * DebuggerPatchSkip routines
 // * -------------------------------------------------------------------------
 
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifndef FEATURE_COOPERATIVE_DEBUGGER
 DebuggerPatchSkip::DebuggerPatchSkip(Thread *thread,
                                      DebuggerControllerPatch *patch)
   : DebuggerController(thread, AppDomain::GetCurrentDomain()),
@@ -5289,7 +5289,7 @@ bool DebuggerPatchSkip::TriggerSingleStep(Thread *thread, const BYTE *ip)
 }
 
 // * -------------------------------------------------------------------------
-#endif // !FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#endif // !FEATURE_COOPERATIVE_DEBUGGER
 // * DebuggerBreakpoint routines
 // * -------------------------------------------------------------------------
 // DebuggerBreakpoint::DebuggerBreakpoint()   The constructor
@@ -6484,7 +6484,7 @@ bool DebuggerStepper::TrapStep(ControllerStackInfo *info, bool in)
     }
 #endif // FEATURE_INTERPRETER
 
-#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
     return false; // The browser cannot step native instructions.
 #else
     //
@@ -6827,7 +6827,7 @@ bool DebuggerStepper::TrapStep(ControllerStackInfo *info, bool in)
     LOG((LF_CORDB,LL_INFO1000,"Ending TrapStep\n"));
 
     return false;
-#endif // FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#endif // FEATURE_COOPERATIVE_DEBUGGER
 }
 
 bool DebuggerStepper::IsAddrWithinFrame(DebuggerJitInfo *dji,
@@ -8094,7 +8094,7 @@ void DebuggerStepper::TriggerMethodEnter(Thread * thread,
     // m_StepInStartMethod may be null (if this step-in didn't start from managed code).
 #if defined(TARGET_ARM64) && defined(__APPLE__)
     LOG((LF_CORDB, LL_INFO10000, "DebuggerStepper::TriggerMethodEnter: Consistency_check_MSGF not needed because we skip setting breakpoints in certain patches on arm64-macOS\n"));
-#elif defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+#elif defined(FEATURE_COOPERATIVE_DEBUGGER)
     LOG((LF_CORDB, LL_INFO10000, "DebuggerStepper::TriggerMethodEnter: Consistency_check_MSGF skipped for the single-threaded debugger\n"));
 #else
     if ((m_StepInStartMethod != pDesc) &&

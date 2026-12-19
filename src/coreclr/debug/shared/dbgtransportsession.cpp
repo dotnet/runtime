@@ -21,7 +21,7 @@ public:
     BYTE             m_event[CorDBIPC_BUFFER_SIZE];     // buffer for the IPC event
 };
 
-#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_DEBUGGER)
 // Events historically travel in the sender's native DebuggerIPCEvent layout. Peers that negotiate minor
 // version 1 may use an architecture-neutral header instead; each MT_Event records which layout it uses.
 // The portable header is followed by the event's union payload at offset TransportEventHeaderSize.
@@ -128,7 +128,7 @@ static bool MarshalEventFromTransport(const BYTE* buffer, DWORD eventSize, DWORD
         eventSize - TransportEventHeaderSize);
     return true;
 }
-#endif // !RIGHT_SIDE_COMPILE && FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#endif // !RIGHT_SIDE_COMPILE && FEATURE_COOPERATIVE_DEBUGGER
 
 #define INITGUID
 #include <guiddef.h>
@@ -172,12 +172,12 @@ DbgTransportSession::~DbgTransportSession()
         delete m_rghEventReadyEvent[IPCET_DebugEvent];
     if (m_pEventBuffers)
         delete [] m_pEventBuffers;
-#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_DEBUGGER)
     delete [] m_pbCooperativeReceiveBuffer;
     // A cooperative session has no transport thread to drain unacknowledged sends.
     if (m_fCooperative)
         DrainCooperativeSendQueue();
-#endif // !RIGHT_SIDE_COMPILE && FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#endif // !RIGHT_SIDE_COMPILE && FEATURE_COOPERATIVE_DEBUGGER
 
 #ifdef RIGHT_SIDE_COMPILE
     if (m_fInitSessionStateCondition)
@@ -230,7 +230,7 @@ HRESULT DbgTransportSession::Init(DebuggerIPCControlBlock *pDCB)
     return StartTransportThread();
 }
 
-#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_DEBUGGER)
 HRESULT DbgTransportSession::InitCooperative(DebuggerIPCControlBlock* pDCB, IDebugChannel* channel)
 {
     // InitCommon() takes the owning reference that Shutdown() releases, so it runs even if the channel is missing.
@@ -258,7 +258,7 @@ HRESULT DbgTransportSession::InitCooperative(DebuggerIPCControlBlock* pDCB, IDeb
     SetSessionState(SS_Opening);
     return S_OK;
 }
-#endif // !RIGHT_SIDE_COMPILE && FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#endif // !RIGHT_SIDE_COMPILE && FEATURE_COOPERATIVE_DEBUGGER
 
 // Allocates the per-session resources shared by all Init() flavors.
 HRESULT DbgTransportSession::InitCommon()
@@ -348,7 +348,7 @@ void DbgTransportSession::Shutdown()
     // Shutdown() is called after an Init() failure). A cooperative session has no transport thread, so it is
     // active as soon as InitCooperative() succeeds.
 
-#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_DEBUGGER)
     if (m_hTransportThread || (m_fCooperative && m_eState != SS_Closed))
 #else
     if (m_hTransportThread)
@@ -386,7 +386,7 @@ void DbgTransportSession::Shutdown()
 
 #ifndef RIGHT_SIDE_COMPILE
 
-#if defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+#if defined(FEATURE_COOPERATIVE_DEBUGGER)
 
 void MarshalDCBTransportToDCB(DebuggerIPCControlBlockTransport* pIn, DebuggerIPCControlBlock* pOut);
 void MarshalDCBToDCBTransport(DebuggerIPCControlBlock* pIn, DebuggerIPCControlBlockTransport* pOut);
@@ -774,7 +774,7 @@ void DbgTransportSession::DrainCooperativeSendQueue()
     m_pSendQueueLast = nullptr;
 }
 
-#endif // FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#endif // FEATURE_COOPERATIVE_DEBUGGER
 
 // API used only by the LS to drive the transport into a state where it won't accept connections. This is used
 // when no proxy is detected at startup but it's too late to shutdown all of the debugging system easily. It's
@@ -1177,7 +1177,7 @@ HRESULT DbgTransportSession::SendEventWorker(DebuggerIPCEvent * pEvent, IPCEvent
     _ASSERTE(cbEvent <= CorDBIPC_BUFFER_SIZE);
 
     Message sMessage;
-#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_DEBUGGER)
     BYTE eventBuffer[CorDBIPC_BUFFER_SIZE];
     cbEvent = GetTransportEventSize(cbEvent, SentEventFormat);
     if (!MarshalEventToTransport(pEvent, eventBuffer, cbEvent, SentEventFormat))
@@ -1186,7 +1186,7 @@ HRESULT DbgTransportSession::SendEventWorker(DebuggerIPCEvent * pEvent, IPCEvent
     sMessage.m_sHeader.TypeSpecificData.Event.m_dwEventFormat = SentEventFormat;
 #else
     sMessage.Init(MT_Event, (PBYTE)pEvent, cbEvent);
-#endif // !RIGHT_SIDE_COMPILE && FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#endif // !RIGHT_SIDE_COMPILE && FEATURE_COOPERATIVE_DEBUGGER
 
     // Store the event type in the header as well, it's sometimes useful for debugging.
     sMessage.m_sHeader.TypeSpecificData.Event.m_eIPCEventType = type;
@@ -1278,7 +1278,7 @@ HRESULT DbgTransportSession::SendMessage(Message *pMessage, bool fWaitsForReply)
                 SendBlock(pMessage->m_pbDataBlock, pMessage->m_cbDataBlock);
         }
 
-#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_DEBUGGER)
         // A failed cooperative send closes the session instead of waiting to resend.
         if (m_fCooperative && m_eState == SS_Closed)
         {
@@ -1286,7 +1286,7 @@ HRESULT DbgTransportSession::SendMessage(Message *pMessage, bool fWaitsForReply)
             delete [] pDataBlockCopy;
             return E_ABORT;
         }
-#endif // !RIGHT_SIDE_COMPILE && FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#endif // !RIGHT_SIDE_COMPILE && FEATURE_COOPERATIVE_DEBUGGER
 
         // Don't queue session management messages. We always recreate these if we need to re-send them.
         if (pMessage->m_sHeader.m_eType > MT_SessionClose)
@@ -1521,7 +1521,7 @@ void DbgTransportSession::HandleNetworkError(bool fCallerHoldsStateLock)
     if (!fCallerHoldsStateLock)
         m_sStateLock.Enter();
 
-#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_DEBUGGER)
     if (m_fCooperative)
     {
         // A cooperative session has no transport thread to reform the connection, so the error is fatal.
@@ -1537,7 +1537,7 @@ void DbgTransportSession::HandleNetworkError(bool fCallerHoldsStateLock)
             m_sStateLock.Leave();
         return;
     }
-#endif // !RIGHT_SIDE_COMPILE && FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+#endif // !RIGHT_SIDE_COMPILE && FEATURE_COOPERATIVE_DEBUGGER
 
     switch (m_eState)
     {
