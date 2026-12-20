@@ -838,9 +838,9 @@ namespace System.Runtime.InteropServices
                 case HResults.COR_E_RANK:
                     return new System.RankException();
                 case HResults.COR_E_REFLECTIONTYPELOAD:
-                    return new System.MissingMethodException();
+                    return new System.Reflection.ReflectionTypeLoadException();
                 case HResults.COR_E_RUNTIMEWRAPPED:
-                    return new System.MissingMethodException();
+                    return new System.Runtime.CompilerServices.RuntimeWrappedException();
                 case HResults.COR_E_SECURITY:
                     return new System.Security.SecurityException();
                 case HResults.COR_E_SERIALIZATION:
@@ -854,7 +854,7 @@ namespace System.Runtime.InteropServices
                 case HResults.COR_E_TARGET:
                     return new System.Reflection.TargetException();
                 case HResults.COR_E_TARGETINVOCATION:
-                    return new System.MissingMethodException();
+                    return new System.Reflection.TargetInvocationException();
                 case HResults.COR_E_TARGETPARAMCOUNT:
                     return new System.Reflection.TargetParameterCountException();
                 case HResults.COR_E_THREADABORTED:

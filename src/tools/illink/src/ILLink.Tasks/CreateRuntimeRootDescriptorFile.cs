@@ -486,14 +486,7 @@ namespace ILLink.Tasks
                     string classNamespace = defElements[1]; // g_InteropNS
                     string className = defElements[2];      // MarshalDirectiveException
                     AddClass(classNamespace, className, classId);
-                    if (className is "ReflectionTypeLoadException" or "RuntimeWrappedException" or "TargetInvocationException")
-                    {
-                        AddMethod(".ctor", classId, classNamespace, className);
-                    }
-                    else
-                    {
-                        AddMethod("System.Void .ctor()", classId, classNamespace, className, isSignature: true);
-                    }
+                    AddMethod("System.Void .ctor()", classId, classNamespace, className, isSignature: true);
                 }
             }
 

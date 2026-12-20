@@ -70,6 +70,19 @@ namespace System.Runtime.InteropServices.Tests
         }
 
         [Theory]
+        [InlineData(unchecked((int)0x80131604), typeof(System.Reflection.TargetInvocationException))]
+        [InlineData(unchecked((int)0x80131602), typeof(System.Reflection.ReflectionTypeLoadException))]
+        [InlineData(unchecked((int)0x8013153E), typeof(System.Runtime.CompilerServices.RuntimeWrappedException))]
+        public void GetExceptionForHR_ExceptionWithoutPublicParameterlessConstructor_ReturnsMappedException(int errorCode, Type exceptionType)
+        {
+            ClearCurrentIErrorInfo();
+
+            Exception ex = Marshal.GetExceptionForHR(errorCode);
+            Assert.IsType(exceptionType, ex);
+            Assert.Equal(errorCode, ex.HResult);
+        }
+
+        [Theory]
         [InlineData(0)]
         [InlineData(1)]
         public void GetExceptionForHR_InvalidHR_ReturnsNull(int errorCode)

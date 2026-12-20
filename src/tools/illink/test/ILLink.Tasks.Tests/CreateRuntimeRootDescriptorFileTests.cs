@@ -137,7 +137,6 @@ namespace ILLink.Tasks.Tests
 
             File.WriteAllLines("rexcep.h", new string[] {
                 "DEFINE_EXCEPTION(g_TestNS, TestAlwaysException, false, C)",
-                "DEFINE_EXCEPTION(g_TestNS, RuntimeWrappedException, false, C)",
                 "#ifdef FEATURE_ON",
                 "DEFINE_EXCEPTION(g_TestNS, TestFeatureOnException, false, C)",
                 "#endif",
@@ -205,8 +204,6 @@ namespace ILLink.Tasks.Tests
                     new XElement("type", new XAttribute("fullname", "TestNS.TestSpan`1"), new XAttribute("preserve", "nothing")),
                     new XElement("type", new XAttribute("fullname", "TestNS.TestAlwaysException"),
                         new XElement("method", new XAttribute("signature", "System.Void .ctor()"))),
-                    new XElement("type", new XAttribute("fullname", "TestNS.RuntimeWrappedException"),
-                        new XElement("method", new XAttribute("name", ".ctor"))),
                     new XElement("type", new XAttribute("fullname", "TestNS.TestFeatureOnException"),
                         new XElement("method", new XAttribute("signature", "System.Void .ctor()")))
                     )).ToString();
