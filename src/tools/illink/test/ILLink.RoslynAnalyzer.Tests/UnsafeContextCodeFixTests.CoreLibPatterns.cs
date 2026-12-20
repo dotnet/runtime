@@ -411,6 +411,36 @@ namespace ILLink.RoslynAnalyzer.Tests
                 """);
         }
         [Fact]
+        public Task StatementFollowedByEmptyStatement_IsWrapped()
+        {
+            // System.Runtime.InteropServices.JavaScript (JSMarshalerArgument.DateTime.cs): a stray ';' after the statement.
+            return VerifyAsync("""
+                class C
+                {
+                    static unsafe void Stop() { }
+
+                    void M()
+                    {
+                        {|CS9362:Stop()|}; ;
+                    }
+                }
+                """, """
+                class C
+                {
+                    static unsafe void Stop() { }
+
+                    void M()
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Stop(); ;
+                        }
+                    }
+                }
+                """);
+        }
+        [Fact]
         public Task SingleLineLambdaBody_IsExpanded()
         {
             // ConsolePal.Unix and DispatchProxy tests: an expression statement takes no unsafe(...) wrapper.

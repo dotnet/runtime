@@ -27,6 +27,14 @@ namespace ILLink.CodeFix.UnsafeContext
         {
             var edits = ImmutableArray.CreateBuilder<UnsafeContextEdit>();
 
+            // A stray ';' on the same line (`M(); ;`) moves into the block with the statement before it.
+            while (last < list.Count - 1
+                && list[last + 1] is EmptyStatementSyntax
+                && !list[last].GetLastToken().EndsLine)
+            {
+                last++;
+            }
+
             // An adjacent placeholder block is extended rather than given a sibling.
             int extendedFirst = first > 0 && PlaceholderContexts.IsExtendableBlock(list[first - 1]) ? first - 1 : first;
             int extendedLast = last < list.Count - 1 && PlaceholderContexts.IsExtendableBlock(list[last + 1]) ? last + 1 : last;

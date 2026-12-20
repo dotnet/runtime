@@ -119,6 +119,33 @@ namespace ILLink.RoslynAnalyzer.Tests
             await test.RunAsync();
         }
         [Fact]
+        public async Task RemovesUnsafeFromTheReportedPartialType()
+        {
+            // The diagnostic is on a part without the modifier; another type in the file has one too.
+            var source = """
+                partial struct {|CS9377:S|} { }
+
+                unsafe struct {|CS9377:Other|} { }
+
+                unsafe partial struct S { }
+                """;
+            var fixedSource = """
+                partial struct S { }
+
+                struct Other { }
+
+                partial struct S { }
+                """;
+
+            var test = UnsafeMigrationTestHelpers
+                .CreateCodeFixTest<DynamicallyAccessedMembersAnalyzer, RemoveInvalidUnsafeCodeFixProvider>(
+                    source,
+                    fixedSource);
+            test.NumberOfFixAllIterations = 1;
+            await test.RunAsync();
+        }
+
+        [Fact]
         public async Task DoesNotRemoveUnsafeForAnotherInvalidModifier()
         {
             var source = "class C { public unsafe virtual int {|CS0106:F|}; }";

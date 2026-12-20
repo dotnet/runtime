@@ -90,9 +90,10 @@ namespace ILLink.CodeFix.UnsafeContext
                 }
                 else
                 {
+                    // A statement sharing its line with the previous one (`M(); ;`) keeps its spacing.
                     body.Add(i == first
                         ? IndentFirstLine(formatting, statement, inner, firstInline)
-                        : formatting.Indent(statement, formatting.IndentUnit, includeFirstLine: true));
+                        : formatting.Indent(statement, formatting.IndentUnit, includeFirstLine: list[i].GetFirstToken().GetPreviousToken().EndsLine));
                 }
             }
 
