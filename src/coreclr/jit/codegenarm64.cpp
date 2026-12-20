@@ -3970,8 +3970,8 @@ void CodeGen::genCodeForCCMP(GenTreeCCMP* ccmp)
     assert(!varTypeIsFloating(op2Type));
     assert(!op1->isContainedIntOrIImmed());
 
-    // For the ccmp flags, invert the condition of the compare.
-    // For the condition, use the previous compare.
+    // The previous comparison guards this one. If the guard fails, CCMP
+    // and CCMN both install the fallback flags chosen by lowering.
     const GenConditionDesc& condDesc = GenConditionDesc::Get(ccmp->gtCondition);
     insCond                 insCond  = JumpKindToInsCond(condDesc.jumpKind1);
 
@@ -3982,8 +3982,15 @@ void CodeGen::genCodeForCCMP(GenTreeCCMP* ccmp)
     }
     else
     {
-        regNumber srcReg2 = op2->GetRegNum();
-        emit->emitIns_R_R_FLAGS_COND(INS_ccmp, cmpSize, srcReg1, srcReg2, ccmp->gtFlagsVal, insCond);
+        instruction ins = INS_ccmp;
+        if (op2->isContained())
+        {
+            assert(op2->OperIs(GT_NEG));
+            ins = INS_ccmn;
+            op2 = op2->gtGetOp1();
+            assert(!op2->isContained());
+        }
+        emit->emitIns_R_R_FLAGS_COND(ins, cmpSize, srcReg1, op2->GetRegNum(), ccmp->gtFlagsVal, insCond);
     }
 }
 
