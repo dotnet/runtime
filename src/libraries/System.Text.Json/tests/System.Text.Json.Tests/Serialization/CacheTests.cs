@@ -658,20 +658,27 @@ namespace System.Text.Json.Serialization.Tests
             }
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        public static bool IsRemoteExecutorAndReflectionEmitSupported => RemoteExecutor.IsSupported && PlatformDetection.IsReflectionEmitSupported;
+
+        [ConditionalFact(typeof(CacheTests), nameof(IsRemoteExecutorAndReflectionEmitSupported))]
         public static void TypesFromCollectibleDynamicAssembly_DoNotPreventUnloading()
         {
-            var longLivedOptions = new JsonSerializerOptions { IncludeFields = true };
-            WeakReference dynamicType = RoundtripTypeFromCollectibleDynamicAssembly(longLivedOptions);
+            RemoteExecutor.Invoke(static () =>
+                {
+                    var longLivedOptions = new JsonSerializerOptions { IncludeFields = true };
+                    WeakReference dynamicType = RoundtripTypeFromCollectibleDynamicAssembly(longLivedOptions);
 
-            for (int i = 0; i < 10 && dynamicType.IsAlive; i++)
-            {
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-            }
+                    for (int i = 0; i < 10 && dynamicType.IsAlive; i++)
+                    {
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                    }
 
-            Assert.False(dynamicType.IsAlive);
-            GC.KeepAlive(longLivedOptions);
+                    Assert.False(dynamicType.IsAlive);
+                    GC.KeepAlive(longLivedOptions);
+                }, new RemoteInvokeOptions() {
+                    TimeOut = RemoteExecutor.FailWaitTimeoutMilliseconds * PlatformDetection.SlowRuntimeTimeoutModifier
+                }).Dispose();
 
             [MethodImpl(MethodImplOptions.NoInlining)]
             static WeakReference RoundtripTypeFromCollectibleDynamicAssembly(JsonSerializerOptions longLivedOptions)
@@ -772,6 +779,114 @@ namespace System.Text.Json.Serialization.Tests
                 }).Dispose();
         }
 
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public static void SelfReferentialCollectibleType_ResolvesThroughMetadataOptionsAfterTheOwningOptionsAreCollected()
+        {
+            RemoteExecutor.Invoke(static () =>
+                {
+                    var loadContext = new AssemblyLoadContext(nameof(SelfReferentialCollectibleType_ResolvesThroughMetadataOptionsAfterTheOwningOptionsAreCollected), isCollectible: true);
+                    Type collectibleType = LoadCollectibleCopy(loadContext, typeof(ClassLoadedIntoCollectibleContext));
+                    Type recursiveType = LoadCollectibleCopy(loadContext, typeof(RecursiveClassLoadedIntoCollectibleContext));
+
+                    (JsonTypeInfo typeInfo, WeakReference options) = GetTypeInfoFromTransientOptions(collectibleType);
+
+                    for (int i = 0; i < 10 && options.IsAlive; i++)
+                    {
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                    }
+
+                    Assert.False(options.IsAlive);
+
+                    JsonTypeInfo recursiveTypeInfo = typeInfo.Options.GetTypeInfo(recursiveType);
+                    Assert.Same(recursiveTypeInfo, typeInfo.Options.GetTypeInfo(recursiveType));
+
+                    object value = JsonSerializer.Deserialize("""{"Next":{"Next":null}}""", recursiveTypeInfo)!;
+                    Assert.Equal("""{"Next":{"Next":null}}""", JsonSerializer.Serialize(value, recursiveTypeInfo));
+                    GC.KeepAlive(loadContext);
+                }, new RemoteInvokeOptions() {
+                    TimeOut = RemoteExecutor.FailWaitTimeoutMilliseconds * PlatformDetection.SlowRuntimeTimeoutModifier
+                }).Dispose();
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static (JsonTypeInfo, WeakReference) GetTypeInfoFromTransientOptions(Type collectibleType)
+            {
+                var options = new JsonSerializerOptions { AllowTrailingCommas = true };
+                options.MakeReadOnly(populateMissingResolver: true);
+                return (options.GetTypeInfo(collectibleType), new WeakReference(options));
+            }
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public static void OptionsWithModifiedResolverChainUsedWithCollectibleTypes_AreNotKeptAliveByTheTypes()
+        {
+            RemoteExecutor.Invoke(static () =>
+                {
+                    var loadContext = new AssemblyLoadContext(nameof(OptionsWithModifiedResolverChainUsedWithCollectibleTypes_AreNotKeptAliveByTheTypes), isCollectible: true);
+                    Type collectibleType = LoadCollectibleCopy(loadContext, typeof(ClassLoadedIntoCollectibleContext));
+                    object value = Activator.CreateInstance(collectibleType)!;
+
+                    WeakReference[] options = SerializeWithNewOptionsInstancesWithModifiedResolverChain(collectibleType, value, count: 50);
+
+                    for (int i = 0; i < 10 && options.Any(o => o.IsAlive); i++)
+                    {
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                    }
+
+                    Assert.All(options, o => Assert.False(o.IsAlive));
+                    Assert.Equal("""{"Name":null,"Number":0,"Child":null}""", JsonSerializer.Serialize(value, collectibleType));
+                    GC.KeepAlive(loadContext);
+                }, new RemoteInvokeOptions() {
+                    TimeOut = RemoteExecutor.FailWaitTimeoutMilliseconds * PlatformDetection.SlowRuntimeTimeoutModifier
+                }).Dispose();
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public static void CollectibleTypes_KeepWorkingAndUnloadAfterOptionsCachesAreCleared()
+        {
+            RemoteExecutor.Invoke(static () =>
+                {
+                    WeakReference loadContext = SerializeBeforeAndAfterClearingCaches();
+
+                    for (int i = 0; i < 10 && loadContext.IsAlive; i++)
+                    {
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                    }
+
+                    Assert.False(loadContext.IsAlive);
+                }, new RemoteInvokeOptions() {
+                    TimeOut = RemoteExecutor.FailWaitTimeoutMilliseconds * PlatformDetection.SlowRuntimeTimeoutModifier
+                }).Dispose();
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static WeakReference SerializeBeforeAndAfterClearingCaches()
+            {
+                const string ExpectedJson = """{"Next":{"Next":null}}""";
+
+                var loadContext = new AssemblyLoadContext(nameof(CollectibleTypes_KeepWorkingAndUnloadAfterOptionsCachesAreCleared), isCollectible: true);
+                Type recursiveType = LoadCollectibleCopy(loadContext, typeof(RecursiveClassLoadedIntoCollectibleContext));
+                var options = new JsonSerializerOptions();
+                options.MakeReadOnly(populateMissingResolver: true);
+
+                JsonTypeInfo typeInfo = options.GetTypeInfo(recursiveType);
+                object value = JsonSerializer.Deserialize(ExpectedJson, typeInfo)!;
+
+                Type updateHandler = typeof(JsonSerializerOptions).Assembly.GetType("System.Text.Json.JsonSerializerOptionsUpdateHandler", throwOnError: true, ignoreCase: false);
+                MethodInfo clearCache = updateHandler.GetMethod("ClearCache");
+                Assert.NotNull(clearCache);
+                clearCache.Invoke(null, new object[] { null });
+
+                Assert.Equal(ExpectedJson, JsonSerializer.Serialize(value, typeInfo));
+                Assert.Equal(ExpectedJson, JsonSerializer.Serialize(value, recursiveType, options));
+                Assert.Equal(ExpectedJson, JsonSerializer.Serialize(JsonSerializer.Deserialize(ExpectedJson, recursiveType, options), recursiveType, options));
+
+                loadContext.Unload();
+                return new WeakReference(loadContext);
+            }
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static WeakReference[] SerializeWithNewOptionsInstances(Type type, object value, int count)
         {
@@ -779,6 +894,21 @@ namespace System.Text.Json.Serialization.Tests
             for (int i = 0; i < count; i++)
             {
                 var options = new JsonSerializerOptions { TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
+                Assert.Equal("""{"Name":null,"Number":0,"Child":null}""", JsonSerializer.Serialize(value, type, options));
+                result[i] = new WeakReference(options);
+            }
+
+            return result;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference[] SerializeWithNewOptionsInstancesWithModifiedResolverChain(Type type, object value, int count)
+        {
+            var result = new WeakReference[count];
+            for (int i = 0; i < count; i++)
+            {
+                var options = new JsonSerializerOptions();
+                options.TypeInfoResolverChain.Add(new DefaultJsonTypeInfoResolver());
                 Assert.Equal("""{"Name":null,"Number":0,"Child":null}""", JsonSerializer.Serialize(value, type, options));
                 result[i] = new WeakReference(options);
             }
@@ -923,6 +1053,11 @@ namespace System.Text.Json.Serialization.Tests
             public string? Name { get; set; }
             public int Number { get; set; }
             public ChildOfClassLoadedIntoCollectibleContext? Child { get; set; }
+        }
+
+        public class RecursiveClassLoadedIntoCollectibleContext
+        {
+            public RecursiveClassLoadedIntoCollectibleContext? Next { get; set; }
         }
 
         public class ChildOfClassLoadedIntoCollectibleContext

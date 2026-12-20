@@ -39,7 +39,7 @@ namespace System.Text.Json.Serialization.Metadata
         {
 #if NET
             Type? collectibleOwner =
-                key.member is { IsCollectible: true } member ? member.DeclaringType ?? key.declaringType :
+                key.member is { IsCollectible: true } member ? member.ReflectedType ?? key.declaringType :
                 key.declaringType.IsCollectible ? key.declaringType :
                 null;
 

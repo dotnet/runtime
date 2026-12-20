@@ -246,6 +246,13 @@ namespace System.Text.Json
                 _cachingContext = context,
             };
 
+            if (copy._typeInfoResolver is OptionsBoundJsonTypeInfoResolverChain)
+            {
+                var chain = new OptionsBoundJsonTypeInfoResolverChain(copy);
+                copy._typeInfoResolver = chain;
+                copy._typeInfoResolverChain = chain;
+            }
+
             copy._isReadOnly = true;
             copy._isConfiguredForJsonSerializer = _isConfiguredForJsonSerializer;
             return copy;
@@ -262,12 +269,10 @@ namespace System.Text.Json
         {
             private readonly ConcurrentDictionary<Type, CacheEntry> _cache = new();
 #if NET
-            private CachingContext? _collectibleTypeContext;
             private CollectibleTypeContextReleaser? _collectibleTypeContextReleaser;
 
             private readonly bool _isCollectibleTypeContext;
             private ConditionalWeakTable<Type, CacheEntry>? _collectibleTypeCache;
-            private volatile bool _isReleased;
 #else
             private readonly Func<Type, CacheEntry> _cacheEntryFactory;
 #endif
@@ -285,7 +290,7 @@ namespace System.Text.Json
             private CachingContext(JsonSerializerOptions sourceOptions)
             {
                 Options = sourceOptions.CreateCopyForCollectibleTypes(this);
-                HashCode = -1; // never shared, never looked up by equivalence
+                HashCode = -1;
                 _isCollectibleTypeContext = true;
             }
 #endif
@@ -300,17 +305,11 @@ namespace System.Text.Json
                 {
                     int count = _cache.Count;
 #if NET
-                    if (_collectibleTypeContext is { } collectibleTypeContext)
-                    {
-                        count += collectibleTypeContext.Count;
-                    }
+                    count += CountCollectibleCacheEntries();
 
-                    if (_collectibleTypeCache is { } collectibleTypeCache)
+                    if (_collectibleTypeContextReleaser is { } releaser)
                     {
-                        foreach (KeyValuePair<Type, CacheEntry> _ in collectibleTypeCache)
-                        {
-                            count++;
-                        }
+                        count += releaser.Context.CountCollectibleCacheEntries();
                     }
 #endif
                     return count;
@@ -349,9 +348,9 @@ namespace System.Text.Json
 #if NET
                     if (type.IsCollectible)
                     {
-                        if (_collectibleTypeContext is { } collectibleTypeContext)
+                        if (_collectibleTypeContextReleaser is { } releaser)
                         {
-                            return collectibleTypeContext.TryGetTypeInfo(type, out typeInfo);
+                            return releaser.Context.TryGetTypeInfo(type, out typeInfo);
                         }
 
                         _collectibleTypeCache?.TryGetValue(type, out entry);
@@ -367,10 +366,10 @@ namespace System.Text.Json
             {
                 _cache.Clear();
 #if NET
-                if (Interlocked.Exchange(ref _collectibleTypeContext, null) is { } collectibleTypeContext)
+                if (Interlocked.Exchange(ref _collectibleTypeContextReleaser, null) is { } releaser)
                 {
-                    Interlocked.Exchange(ref _collectibleTypeContextReleaser, null)?.Suppress();
-                    collectibleTypeContext.Release();
+                    GC.SuppressFinalize(releaser);
+                    releaser.Context.Release();
                 }
 
                 _collectibleTypeCache?.Clear();
@@ -413,43 +412,45 @@ namespace System.Text.Json
                     return entry;
                 }
 
-                if (_isReleased)
+                return collectibleTypeCache.GetOrAdd(type, CreateCacheEntry, this);
+            }
+
+            private int CountCollectibleCacheEntries()
+            {
+                int count = 0;
+
+                if (_collectibleTypeCache is { } collectibleTypeCache)
                 {
-                    return CreateCacheEntry(type, this);
+                    foreach (KeyValuePair<Type, CacheEntry> _ in collectibleTypeCache)
+                    {
+                        count++;
+                    }
                 }
 
-                entry = collectibleTypeCache.GetOrAdd(type, CreateCacheEntry, this);
-
-                if (_isReleased)
-                {
-                    collectibleTypeCache.Remove(type);
-                }
-
-                return entry;
+                return count;
             }
 
             private CachingContext GetOrCreateCollectibleTypeContext()
             {
                 Debug.Assert(!_isCollectibleTypeContext);
-                return _collectibleTypeContext ?? Create();
+                return _collectibleTypeContextReleaser?.Context ?? Create();
 
                 CachingContext Create()
                 {
-                    var candidate = new CachingContext(Options);
-                    if (Interlocked.CompareExchange(ref _collectibleTypeContext, candidate, null) is { } existing)
+                    var candidate = new CollectibleTypeContextReleaser(new CachingContext(Options));
+                    if (Interlocked.CompareExchange(ref _collectibleTypeContextReleaser, candidate, null) is { } existing)
                     {
-                        return existing;
+                        GC.SuppressFinalize(candidate);
+                        return existing.Context;
                     }
 
-                    Interlocked.Exchange(ref _collectibleTypeContextReleaser, new CollectibleTypeContextReleaser(candidate))?.Suppress();
-                    return candidate;
+                    return candidate.Context;
                 }
             }
 
             private void Release()
             {
                 Debug.Assert(_isCollectibleTypeContext);
-                _isReleased = true;
 
                 if (_collectibleTypeCache is { } collectibleTypeCache)
                 {
@@ -462,22 +463,16 @@ namespace System.Text.Json
 
             private sealed class CollectibleTypeContextReleaser
             {
-                private CachingContext? _collectibleTypeContext;
-
-                public CollectibleTypeContextReleaser(CachingContext collectibleTypeContext)
+                public CollectibleTypeContextReleaser(CachingContext context)
                 {
-                    _collectibleTypeContext = collectibleTypeContext;
+                    Context = context;
                 }
 
-                public void Suppress()
-                {
-                    _collectibleTypeContext = null;
-                    GC.SuppressFinalize(this);
-                }
+                public CachingContext Context { get; }
 
                 ~CollectibleTypeContextReleaser()
                 {
-                    _collectibleTypeContext?.Release();
+                    Context.Release();
                 }
             }
 #endif
