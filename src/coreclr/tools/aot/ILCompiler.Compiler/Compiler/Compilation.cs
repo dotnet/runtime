@@ -147,10 +147,6 @@ namespace ILCompiler
             {
                 return NodeFactory.ExternVariable(new Utf8String(externField.SymbolName));
             }
-            else if (field is ArrayInterfaceMapField)
-            {
-                return NodeFactory.ArrayInterfaceMap;
-            }
             else
             {
                 // Use the typical field definition in case this is an instantiated generic type

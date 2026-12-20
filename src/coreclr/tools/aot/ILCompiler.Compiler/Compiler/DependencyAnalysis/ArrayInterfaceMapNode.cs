@@ -18,6 +18,8 @@ namespace ILCompiler.DependencyAnalysis
     /// </summary>
     public sealed class ArrayInterfaceMapNode : ObjectNode, ISymbolDefinitionNode
     {
+        internal const string SymbolName = "__ArrayInterfaceMap";
+
         private readonly DefType[] _interfaces;
         private readonly int _nonGenericInterfaceCount;
 
@@ -62,7 +64,7 @@ namespace ILCompiler.DependencyAnalysis
 
         public void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
         {
-            sb.Append("__ArrayInterfaceMap"u8);
+            sb.Append(nameMangler.NodeMangler.ExternVariable(new Utf8String(SymbolName)));
         }
 
         public int Offset => 0;

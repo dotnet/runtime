@@ -16,7 +16,6 @@ namespace Internal.Runtime.TypeLoader
     {
         private static readonly NoMetadataRuntimeInterfacesAlgorithm s_noMetadataRuntimeInterfacesAlgorithm = new NoMetadataRuntimeInterfacesAlgorithm();
         private static readonly NativeLayoutInterfacesAlgorithm s_nativeLayoutInterfacesAlgorithm = new NativeLayoutInterfacesAlgorithm();
-        private static readonly ArrayRuntimeInterfacesAlgorithm s_arrayRuntimeInterfacesAlgorithm = new ArrayRuntimeInterfacesAlgorithm();
 
         public TypeLoaderTypeSystemContext(TargetDetails targetDetails) : base(targetDetails)
         {
@@ -41,7 +40,7 @@ namespace Internal.Runtime.TypeLoader
 
         protected override RuntimeInterfacesAlgorithm GetRuntimeInterfacesAlgorithmForNonPointerArrayType(ArrayType type)
         {
-            return s_arrayRuntimeInterfacesAlgorithm;
+            return s_noMetadataRuntimeInterfacesAlgorithm;
         }
 
         public override DefType GetWellKnownType(WellKnownType wellKnownType, bool throwIfNotFound = true)

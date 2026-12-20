@@ -1753,6 +1753,10 @@ namespace ILCompiler.DependencyAnalysis
             graph.AddRoot(FrozenSegmentRegion, "FrozenSegmentRegion is always generated");
             graph.AddRoot(ModuleInitializerList, "Module initializer list is always generated");
 
+            // The array interface map is referenced by name through a synthetic RVA field.
+            if (TypeSystemContext.GetWellKnownType(WellKnownType.Array, throwIfNotFound: false) != null)
+                graph.AddRoot(ArrayInterfaceMap, "Shared array interface map");
+
             if (_inlinedThreadStatics.IsComputed())
             {
                 graph.AddRoot(_inlinedThreadStatiscNode, "Inlined threadstatics are used if present");
