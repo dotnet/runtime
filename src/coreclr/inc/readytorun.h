@@ -19,8 +19,8 @@
 //  src/coreclr/nativeaot/Runtime/inc/ModuleHeaders.h
 // If you update this, ensure you run `git grep MINIMUM_READYTORUN_MAJOR_VERSION`
 // and handle pending work.
-#define READYTORUN_MAJOR_VERSION 34
-#define READYTORUN_MINOR_VERSION 0x0002
+#define READYTORUN_MAJOR_VERSION 35
+#define READYTORUN_MINOR_VERSION 0x0000
 
 #define MINIMUM_READYTORUN_MAJOR_VERSION 34
 
@@ -91,6 +91,7 @@
 //                funclets that it calls
 // R2R Version 34.1 adds AuxiliaryModuleMetadata sections
 // R2R Version 34.2 adds indexed PGO schemas, profile-storage fixups, and 64-bit profiling helpers.
+// R2R Version 35 defers auxiliary entry points and runtime-function data until activation.
 
 struct READYTORUN_CORE_HEADER
 {
@@ -168,6 +169,8 @@ enum class ReadyToRunSectionType : uint32_t
     AuxiliaryModuleMetadata     = 128, // Added in V34.1
     WasmGCInfo                  = 129,
     PgoInstrumentationSchemas   = 130, // Added in V34.2
+    AuxiliaryInstanceMethodEntryPoints = 131, // Added in V35
+    AuxiliaryMethodDefEntryPoints = 132, // Added in V35
 
     // If you add a new section consider whether it is a breaking or non-breaking change.
     // Usually it is non-breaking, but if it is preferable to have older runtimes fail

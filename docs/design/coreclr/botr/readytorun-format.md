@@ -199,6 +199,10 @@ The following section types are defined and described later in this document:
 | ProxyTypeMaps             |   125 | Assembly (added in V18.3, extended in V28)
 | TypeMapAssemblyTargets    |   126 | Assembly (added in V18.3)
 | AuxiliaryModuleMetadata   |   128 | Image (added in V34.1, browser-wasm only)
+| WasmGCInfo                |   129 | Image (browser-wasm only)
+| PgoInstrumentationSchemas | 130 | Image (added in V34.2)
+| AuxiliaryInstanceMethodEntryPoints | 131 | Image (added in V35, browser-wasm only)
+| AuxiliaryMethodDefEntryPoints | 132 | Assembly (added in V35, browser-wasm only)
 
 ## ReadyToRunSectionType.CompilerIdentifier
 
@@ -520,6 +524,16 @@ The virtual IP count (after multiplying by 2) gives the span of virtual IPs cove
 function or funclet. All virtual IPs are forced to even numbers so that the runtime can force all virtual
 ips to have odd numbers and fit into the address space in a manner which cannot conflict with either interpreter
 IPs or PortableEntryPoint structures.
+
+## ReadyToRunSectionType.WasmGCInfo
+
+This browser-wasm-only section contains the unwind and GC-info blobs referenced by the Wasm `RuntimeFunctions` table. It
+has no section-level header or per-blob index; each Wasm `RUNTIME_FUNCTION` entry's `UnwindData RVA` points to the
+unwind blob for that frame. For a method body, its GC-info blob, when present, immediately follows its unwind blob.
+Funclet entries have unwind data but do not carry a separate GC-info blob.
+
+WasmGCInfo is paritioned across the primary and auxiliary modules when compiled with `--auxiliary-modules`. See
+[partitioned Wasm R2R modules](../../features/partitioned-wasm-r2r-modules.md) for the full partitioning design.
 
 ## ReadyToRunSectionType.MethodDefEntryPoints
 
@@ -947,7 +961,18 @@ Each of the `AuxiliaryModuleCount` entries that follow has four 32-bit fields:
 | `MethodCount` | Number of function-table slots (including funclets and group padding) assigned to the auxiliary module. |
 | `ActivationStatus` | Nonzero once the auxiliary module has been activated and its code can execute. |
 
-The primary module's methods come first in `RuntimeFunctions`, and each auxiliary module occupies a contiguous range after them. If Crossgen2 places every method in the primary module, it emits only the header, with `AuxiliaryModuleCount` set to zero. `EntryPointsFilenameRVA` and `EntryPointsModuleActivationStatus` remain zero because entry-point tables are still emitted entirely in the primary module.
+The primary module's methods come first in `RuntimeFunctions`, and each auxiliary module occupies a
+contiguous range after them. If Crossgen2 places every method in the primary module, it emits only
+the header, with `AuxiliaryModuleCount` set to zero. The `MethodDefEntryPoints` and
+`InstanceMethodEntryPoints` tables map MethodDef row or method signature to RuntimeFunctions indices
+only for primary methods.
+
+When one or more methods are placed into an auxiliary module, the mappings from MethodDef row or
+signature to RuntimeFunctions index are in the `AuxiliaryMethodDefEntryPoints` and
+`AuxiliaryInstanceMethodEntryPoints` sections, which have the same formats as the primary tables.
+The RuntimeFunctions indices point to the same single table. The RuntimeFunctions and other sections
+may be partitioned across the primary and auxiliary modules, as described in
+[partitioned-wasm-r2r-modules.md](../../features/partitioned-wasm-r2r-modules.md).
 
 The host-facing exports `getWebcilSize` and `patchWebcilHeader` do not occupy shared function-table slots. When auxiliary module metadata is enabled, they are the first defined WebAssembly functions. In a split image, primary thunks precede compiled methods; auxiliary functions form a contiguous suffix of the function definitions and of the shared table slots. The `RuntimeFunctions` sentinel separately identifies the first compiled method's slot. A ReadyToRun image with no table entries, such as a composite forwarding image, advertises one reserved but uninitialized slot so the browser loader can distinguish it from an IL-only image.
 

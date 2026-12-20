@@ -130,9 +130,10 @@ public class R2RTestSuites
     }
 
     [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
-    [InlineData(null)]
-    [InlineData("cold-methods.wasm")]
-    public void AuxiliaryModuleMetadataDescribesPrimaryRuntimeFunctions(string? auxiliaryModuleFileName)
+    [InlineData(null, false)]
+    [InlineData("cold-methods.wasm", false)]
+    [InlineData(null, true)]
+    public void AuxiliaryModuleMetadataDescribesPrimaryRuntimeFunctions(string? auxiliaryModuleFileName, bool withProfile)
     {
         List<string> additionalArgs = ["--unrooted-input-file-paths", TestPaths.SystemPrivateCoreLibPath];
         if (auxiliaryModuleFileName is not null)
@@ -153,6 +154,7 @@ public class R2RTestSuites
                 {
                     Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
                     AdditionalArgs = additionalArgs,
+                    MibcMethods = withProfile ? [new(input.AssemblyName, "Webcil.WasmWebcilModule", "FixupLeaf")] : [],
                     OutputFileExtension = ".wasm",
                     Validate = Validate,
                 },
@@ -168,8 +170,110 @@ public class R2RTestSuites
             else
             {
                 Assert.False(reader.ReadyToRunHeader.Sections.ContainsKey(ReadyToRunSectionType.AuxiliaryModuleMetadata));
+                Assert.False(File.Exists(Path.ChangeExtension(reader.Filename, ".entrypoints.wasm")));
             }
         }
+    }
+
+    [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
+    public void AuxiliaryEntryPointsAreDisjointAndActivatedWithBodies()
+    {
+        const string AuxiliaryFileName = "cold-methods.wasm";
+        ReadyToRunReader? unsplit = null;
+        string? nodePath = null;
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(AuxiliaryEntryPointsAreDisjointAndActivatedWithBodies),
+            SourceResourceNames = ["Webcil/WasmWebcilModule.cs"],
+        };
+        List<MibcMethod> profile =
+        [
+            new(input.AssemblyName, "Webcil.WasmWebcilModule", "FixupLeaf"),
+            new(input.AssemblyName, "Webcil.WasmWebcilModule+ReceiverMapValue", "RoundTrip"),
+            new(input.AssemblyName, "Webcil.WasmWebcilModule", "ReadGenericTypeToken")
+            {
+                GenericArguments = ["System.Int32, System.Private.CoreLib"],
+            },
+        ];
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(AuxiliaryEntryPointsAreDisjointAndActivatedWithBodies),
+            [
+                new("UnsplitEntryPoints", [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
+                    MibcMethods = profile,
+                    OutputFileExtension = ".wasm",
+                    Validate = reader => unsplit = reader,
+                },
+                new(nameof(AuxiliaryEntryPointsAreDisjointAndActivatedWithBodies), [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
+                    AdditionalArgs = ["--auxiliary-modules", AuxiliaryFileName],
+                    MibcMethods = profile,
+                    OutputFileExtension = ".wasm",
+                    Validate = reader =>
+                    {
+                        WasmR2RAssert.AssertAuxiliaryModule(reader, AuxiliaryFileName);
+                        nodePath = FindNodePath();
+                        _output.WriteLine(nodePath is null
+                            ? "Node not found; emitted-module execution was not run."
+                            : $"Validating emitted modules and EntryPoints activation with {nodePath}.");
+                        Assert.NotNull(unsplit);
+                        WasmR2RAssert.AssertAuxiliaryEntryPoints(reader, unsplit, input.FilePath, nodePath);
+                    },
+                },
+            ]));
+    }
+
+    [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
+    [InlineData(0, 3)]
+    [InlineData(1, 2)]
+    [InlineData(2, 1)]
+    public void AuxiliaryRuntimeFunctionsHandleSmallRanges(int primaryCount, int auxiliaryCount)
+    {
+        const string AuxiliaryFileName = "cold-methods.wasm";
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(AuxiliaryRuntimeFunctionsHandleSmallRanges),
+            SourceResourceNames = ["Webcil/AuxiliaryRuntimeFunctionsSmallRanges.cs"],
+        };
+        // An abstract profiled method keeps the profile nonempty without adding a primary body.
+        List<MibcMethod> profile = [new(input.AssemblyName, "IAuxiliaryRuntimeFunctionsProfile", "ProfileOnly")];
+        string[] names = ["First", "Second", "Third"];
+        for (int i = 0; i < primaryCount; i++)
+            profile.Add(new(input.AssemblyName, "AuxiliaryRuntimeFunctionsSmallRanges", names[i]));
+
+        string? nodePath = FindNodePath();
+        _output.WriteLine(nodePath is null
+            ? "Node not found; emitted-module execution was not run."
+            : $"Validating small auxiliary ranges with {nodePath}.");
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(AuxiliaryRuntimeFunctionsHandleSmallRanges),
+            [
+                new("Split", [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
+                    AdditionalArgs = ["--auxiliary-modules", AuxiliaryFileName],
+                    MibcMethods = profile,
+                    OutputFileExtension = ".wasm",
+                    Validate = reader =>
+                    {
+                        WasmR2RAssert.AssertAuxiliaryRuntimeFunctionRange(reader, input.FilePath, primaryCount, auxiliaryCount, nodePath);
+                    },
+                },
+            ]));
+    }
+
+    private static string? FindNodePath()
+    {
+        foreach (string directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
+        {
+            string candidate = Path.Combine(directory, System.OperatingSystem.IsWindows() ? "node.exe" : "node");
+            if (File.Exists(candidate))
+                return candidate;
+        }
+
+        return null;
     }
 
     [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
