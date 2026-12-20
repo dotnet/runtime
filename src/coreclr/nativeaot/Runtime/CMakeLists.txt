@@ -481,13 +481,12 @@ if(NATIVEAOT_PARTIAL_LINK_RUNTIME)
         endforeach()
       endif()
 
-      if(CLR_CMAKE_TARGET_BROWSER)
-        set(NATIVEAOT_HAS_LLVM_LINKER ON)
-      elseif(LD_LLVM)
-        set(NATIVEAOT_HAS_LLVM_LINKER ON)
-      elseif(CLR_CMAKE_TARGET_WASI)
-        # WASI defaults to wasm-component-ld (so LD_LLVM is unset); -fuse-ld=lld selects wasm-ld.
+      if(CLR_CMAKE_TARGET_WASI)
+        # The linker probe can see the SDK's default wasip1 linker. Select wasm-ld
+        # explicitly because the wasip2 default, wasm-component-ld, cannot link with -r.
         list(APPEND NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS -fuse-ld=lld)
+        set(NATIVEAOT_HAS_LLVM_LINKER ON)
+      elseif(CLR_CMAKE_TARGET_BROWSER OR LD_LLVM)
         set(NATIVEAOT_HAS_LLVM_LINKER ON)
       else()
         set(NATIVEAOT_HAS_LLVM_LINKER OFF)
