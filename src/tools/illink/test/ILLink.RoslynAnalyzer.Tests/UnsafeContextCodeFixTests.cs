@@ -13,7 +13,7 @@ namespace ILLink.RoslynAnalyzer.Tests
 {
     /// <summary>
     /// Verifies that <see cref="UnsafeContextCodeFixProvider"/> introduces audited inner unsafe contexts for the
-    /// unsafe-v2 diagnostics (CS9360, CS9361, CS9362, CS9363 and CS9376).
+    /// unsafe-v2 diagnostics (CS9360, CS9362, CS9363, CS9376 and CS9403).
     /// </summary>
     public partial class UnsafeContextCodeFixTests
     {

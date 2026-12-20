@@ -14,9 +14,6 @@ namespace ILLink.RoslynAnalyzer.Tests
         {
             return VerifyAsync("""
                 using System;
-                using System.Runtime.CompilerServices;
-
-                [module: SkipLocalsInit]
 
                 class C
                 {
@@ -33,9 +30,6 @@ namespace ILLink.RoslynAnalyzer.Tests
                 }
                 """, """
                 using System;
-                using System.Runtime.CompilerServices;
-
-                [module: SkipLocalsInit]
 
                 class C
                 {
@@ -64,9 +58,6 @@ namespace ILLink.RoslynAnalyzer.Tests
         {
             return VerifyAsync("""
                 using System;
-                using System.Runtime.CompilerServices;
-
-                [module: SkipLocalsInit]
 
                 ref struct Builder
                 {
@@ -85,9 +76,6 @@ namespace ILLink.RoslynAnalyzer.Tests
                 }
                 """, """
                 using System;
-                using System.Runtime.CompilerServices;
-
-                [module: SkipLocalsInit]
 
                 ref struct Builder
                 {
@@ -117,9 +105,6 @@ namespace ILLink.RoslynAnalyzer.Tests
             // A scoped split would narrow `a` and break `outer = a`; the block containing `a` and its use is proportionate.
             return VerifyAsync("""
                 using System;
-                using System.Runtime.CompilerServices;
-
-                [module: SkipLocalsInit]
 
                 class C
                 {
@@ -139,9 +124,6 @@ namespace ILLink.RoslynAnalyzer.Tests
                 }
                 """, """
                 using System;
-                using System.Runtime.CompilerServices;
-
-                [module: SkipLocalsInit]
 
                 class C
                 {
@@ -172,9 +154,6 @@ namespace ILLink.RoslynAnalyzer.Tests
             // A scoped split would narrow `a`; grow the block over its uses instead.
             return VerifyAsync("""
                 using System;
-                using System.Runtime.CompilerServices;
-
-                [module: SkipLocalsInit]
 
                 class C
                 {
@@ -195,9 +174,6 @@ namespace ILLink.RoslynAnalyzer.Tests
                 }
                 """, """
                 using System;
-                using System.Runtime.CompilerServices;
-
-                [module: SkipLocalsInit]
 
                 class C
                 {

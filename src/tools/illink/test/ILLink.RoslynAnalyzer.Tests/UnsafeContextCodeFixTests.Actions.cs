@@ -347,9 +347,6 @@ namespace ILLink.RoslynAnalyzer.Tests
         {
             return VerifyAsync("""
                 using System;
-                using System.Runtime.CompilerServices;
-
-                [module: SkipLocalsInit]
 
                 class C
                 {
@@ -363,9 +360,6 @@ namespace ILLink.RoslynAnalyzer.Tests
                 }
                 """, """
                 using System;
-                using System.Runtime.CompilerServices;
-
-                [module: SkipLocalsInit]
 
                 class C
                 {

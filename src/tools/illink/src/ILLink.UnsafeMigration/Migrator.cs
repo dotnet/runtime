@@ -45,7 +45,7 @@ namespace ILLink.UnsafeMigration
             new("Remove undocumented unsafe", ["IL5005"]),
             new("Declare contracts", ["IL5006", "SYSLIB1064", "CS9389", "CS9392"]),
             new("Synchronize contracts", ["CS9364", "CS9365", "CS9366", "CS0764", "CS9390"]),
-            new("Introduce unsafe contexts", ["CS9360", "CS9361", "CS9362", "CS9363", "CS9376", "CS9403"], Repairs: true),
+            new("Introduce unsafe contexts", ["CS9360", "CS9362", "CS9363", "CS9376", "CS9403"], Repairs: true),
             new("Document unsafe regions", ["IL5009", "IL5010"]),
         ];
 

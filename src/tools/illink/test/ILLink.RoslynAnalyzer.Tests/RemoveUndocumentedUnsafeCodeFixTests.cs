@@ -90,6 +90,65 @@ namespace ILLink.RoslynAnalyzer.Tests
                 .CreateCodeFixTest<UnsafeMemberMissingSafetyDocumentationAnalyzer, RemoveUndocumentedUnsafeCodeFixProvider>(source, source);
             await test.RunAsync();
         }
+
+        [Fact]
+        public async Task KeepsUnsafeForInactivePointerDereference()
+        {
+            // The other configuration relies on the modifier's lexical unsafe context.
+            var source = """
+                class C
+                {
+                    public {|IL5005:unsafe|} void M(int x)
+                    {
+                #if NEVER_DEFINED
+                        int* p = &x;
+                        *p = 0;
+                #endif
+                    }
+                }
+                """;
+
+            var test = UnsafeMigrationTestHelpers
+                .CreateCodeFixTest<UnsafeMemberMissingSafetyDocumentationAnalyzer, RemoveUndocumentedUnsafeCodeFixProvider>(source, source);
+            await test.RunAsync();
+        }
+
+        [Fact]
+        public async Task RemovesUnsafeForInactiveStackalloc()
+        {
+            // A stackalloc needs no unsafe context since dotnet/roslyn#86294.
+            var source = """
+                using System;
+
+                class C
+                {
+                    public {|IL5005:unsafe|} void M()
+                    {
+                #if NEVER_DEFINED
+                        Span<byte> buffer = stackalloc byte[16];
+                #endif
+                    }
+                }
+                """;
+            var fixedSource = """
+                using System;
+
+                class C
+                {
+                    public void M()
+                    {
+                #if NEVER_DEFINED
+                        Span<byte> buffer = stackalloc byte[16];
+                #endif
+                    }
+                }
+                """;
+
+            var test = UnsafeMigrationTestHelpers
+                .CreateCodeFixTest<UnsafeMemberMissingSafetyDocumentationAnalyzer, RemoveUndocumentedUnsafeCodeFixProvider>(source, fixedSource);
+            await test.RunAsync();
+        }
+
         [Fact]
         public async Task KeepsUnsafeForExplicitLayoutField()
         {

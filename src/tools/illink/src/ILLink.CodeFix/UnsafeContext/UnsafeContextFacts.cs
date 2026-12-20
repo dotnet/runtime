@@ -18,7 +18,6 @@ namespace ILLink.CodeFix.UnsafeContext
     internal static class UnsafeContextFacts
     {
         internal const string UnsafeOperationId = "CS9360";
-        internal const string UninitializedStackallocId = "CS9361";
         internal const string UnsafeMemberOperationId = "CS9362";
         internal const string UnsafeMemberOperationCompatId = "CS9363";
         internal const string UnsafeConstructorConstraintId = "CS9376";
@@ -28,7 +27,6 @@ namespace ILLink.CodeFix.UnsafeContext
         internal static readonly ImmutableArray<string> FixableDiagnosticIds =
         [
             UnsafeOperationId,
-            UninitializedStackallocId,
             UnsafeMemberOperationId,
             UnsafeMemberOperationCompatId,
             UnsafeConstructorConstraintId,
