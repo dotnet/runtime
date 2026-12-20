@@ -66,10 +66,13 @@ namespace ILLink.CodeFix.UnsafeContext
 
         /// <summary>
         /// Whether a statement may be moved into a new block. Lambdas and local functions would inherit the context,
-        /// <c>yield</c> cannot appear in it, and existing contexts are never nested (placeholder wrappers are merged).
+        /// <c>yield</c> cannot appear in it, and existing contexts are never nested: placeholder wrappers are merged, and
+        /// so are placeholder blocks that are the only statement of their block (e.g. the body of a <c>fixed</c>).
         /// </summary>
         public static bool CanEnclose(StatementSyntax statement) =>
-            !UnsafeContextFacts.HasContextBoundary(statement)
+            !statement.DescendantNodesAndSelf().Any(n =>
+                n is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or YieldStatementSyntax
+                || (n is UnsafeStatementSyntax nested && (nested == statement || !PlaceholderContexts.IsMergeableNestedBlock(nested))))
             && PlaceholderContexts.ContainsOnlyPlaceholderWrappers(statement)
             && DirectiveFacts.CanEncloseDisabledText(statement, statement.Span);
 

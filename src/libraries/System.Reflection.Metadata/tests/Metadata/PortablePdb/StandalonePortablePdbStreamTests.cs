@@ -9,11 +9,15 @@ namespace System.Reflection.Metadata.Tests
 {
     public class StandalonePortablePdbStreamTests
     {
-        private static unsafe void ReadHeader(out DebugMetadataHeader header, out int[] externalRowCounts, byte[] buffer)
+        private static void ReadHeader(out DebugMetadataHeader header, out int[] externalRowCounts, byte[] buffer)
         {
             fixed (byte* bufferPtr = &buffer[0])
             {
-                MetadataReader.ReadStandalonePortablePdbStream(new MemoryBlock(bufferPtr, buffer.Length), 0, out header, out externalRowCounts);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MetadataReader.ReadStandalonePortablePdbStream(new MemoryBlock(bufferPtr, buffer.Length), 0, out header, out externalRowCounts);
+                }
             }
         }
 

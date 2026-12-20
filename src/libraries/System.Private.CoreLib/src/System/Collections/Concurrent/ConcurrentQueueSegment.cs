@@ -341,7 +341,9 @@ namespace System.Collections.Concurrent
     [StructLayout(LayoutKind.Explicit, Size = 3 * Internal.PaddingHelpers.CACHE_LINE_SIZE)] // padding before/between/after fields
     internal struct PaddedHeadAndTail
     {
-        [FieldOffset(1 * Internal.PaddingHelpers.CACHE_LINE_SIZE)] public int Head;
-        [FieldOffset(2 * Internal.PaddingHelpers.CACHE_LINE_SIZE)] public int Tail;
+        // SAFETY: Overlaps no other field.
+        [FieldOffset(1 * Internal.PaddingHelpers.CACHE_LINE_SIZE)] public safe int Head;
+        // SAFETY: Overlaps no other field.
+        [FieldOffset(2 * Internal.PaddingHelpers.CACHE_LINE_SIZE)] public safe int Tail;
     }
 }
