@@ -12,7 +12,7 @@ internal static partial class Interop
         /// </summary>
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial uint GetLongPathNameW(
+        internal static unsafe partial uint GetLongPathNameW(
             ref char lpszShortPath,
             ref char lpszLongPath,
             uint cchBuffer);

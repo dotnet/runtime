@@ -27,7 +27,7 @@ namespace System.Text.Encodings.Web
         private readonly SearchValues<char> _allowedAsciiChars;
 #endif
 
-        internal unsafe OptimizedInboxTextEncoder(
+        internal OptimizedInboxTextEncoder(
             ScalarEscaperBase scalarEscaper,
             in AllowedBmpCodePointsBitmap allowedCodePointsBmp,
             bool forbidHtmlSensitiveCharacters = true,
@@ -93,35 +93,43 @@ namespace System.Text.Encodings.Web
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public unsafe int FindFirstCharacterToEncode(char* text, int textLength)
         {
-            return GetIndexOfFirstCharToEncode(new ReadOnlySpan<char>(text, textLength)); // performs bounds checking
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetIndexOfFirstCharToEncode(new ReadOnlySpan<char>(text, textLength)); // performs bounds checking
+            }
         }
 
         [Obsolete("TryEncodeUnicodeScalar has been deprecated. It should only be used by the TextEncoder adapter.")]
         public unsafe bool TryEncodeUnicodeScalar(int unicodeScalar, char* buffer, int bufferLength, out int numberOfCharactersWritten)
         {
-            Span<char> destination = new Span<char>(buffer, bufferLength);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Span<char> destination = new Span<char>(buffer, bufferLength);
 
-            if (_allowedBmpCodePoints.IsCodePointAllowed((uint)unicodeScalar))
-            {
-                // The bitmap should only allow BMP non-surrogate code points.
-                UnicodeDebug.AssertIsBmpCodePoint((uint)unicodeScalar);
-                UnicodeDebug.AssertIsValidScalar((uint)unicodeScalar);
-                if (!destination.IsEmpty)
+                if (_allowedBmpCodePoints.IsCodePointAllowed((uint)unicodeScalar))
                 {
-                    destination[0] = (char)unicodeScalar; // reflect as-is
-                    numberOfCharactersWritten = 1;
-                    return true;
+                    // The bitmap should only allow BMP non-surrogate code points.
+                    UnicodeDebug.AssertIsBmpCodePoint((uint)unicodeScalar);
+                    UnicodeDebug.AssertIsValidScalar((uint)unicodeScalar);
+                    if (!destination.IsEmpty)
+                    {
+                        destination[0] = (char)unicodeScalar; // reflect as-is
+                        numberOfCharactersWritten = 1;
+                        return true;
+                    }
                 }
-            }
-            else
-            {
-                int innerCharsWritten = _scalarEscaper.EncodeUtf16(new Rune(unicodeScalar), destination);
-                Debug.Assert(innerCharsWritten <= bufferLength, "Mustn't overflow the buffer.");
-                Debug.Assert(innerCharsWritten != 0, "Inner escaper succeeded with 0-char output?");
-                if (innerCharsWritten >= 0)
+                else
                 {
-                    numberOfCharactersWritten = innerCharsWritten;
-                    return true;
+                    int innerCharsWritten = _scalarEscaper.EncodeUtf16(new Rune(unicodeScalar), destination);
+                    Debug.Assert(innerCharsWritten <= bufferLength, "Mustn't overflow the buffer.");
+                    Debug.Assert(innerCharsWritten != 0, "Inner escaper succeeded with 0-char output?");
+                    if (innerCharsWritten >= 0)
+                    {
+                        numberOfCharactersWritten = innerCharsWritten;
+                        return true;
+                    }
                 }
             }
 

@@ -26,12 +26,12 @@ namespace System.Runtime.Loader
 
 #if FEATURE_MULTITHREADING
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MultiCoreJIT_InternalSetProfileRoot", StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial void InternalSetProfileRoot(string directoryPath);
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MultiCoreJIT_SetProfileRoot", StringMarshalling = StringMarshalling.Utf16)]
+        internal static partial void SetProfileRoot(string directoryPath);
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MultiCoreJIT_InternalStartProfile", StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial void InternalStartProfile(string? profile, IntPtr ptrNativeAssemblyBinder);
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MultiCoreJIT_StartProfile", StringMarshalling = StringMarshalling.Utf16)]
+        internal static partial void StartProfile(string? profile, IntPtr ptrNativeAssemblyBinder);
 #endif
 
         [RequiresUnreferencedCode("Types and members the loaded assembly depends on might be removed")]
@@ -50,8 +50,9 @@ namespace System.Runtime.Loader
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetLoadedAssemblies")]
         private static partial void GetLoadedAssemblies(ObjectHandleOnStack retAssemblies);
 
+        // SAFETY: Reads tracing state.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern bool IsTracingEnabled();
+        internal static extern safe bool IsTracingEnabled();
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_TraceResolvingHandlerInvoked", StringMarshalling = StringMarshalling.Utf16)]
@@ -188,7 +189,7 @@ namespace System.Runtime.Loader
         public void SetProfileOptimizationRoot(string directoryPath)
         {
 #if FEATURE_MULTITHREADING
-            InternalSetProfileRoot(directoryPath);
+            SetProfileRoot(directoryPath);
 #endif
         }
 
@@ -196,7 +197,7 @@ namespace System.Runtime.Loader
         public void StartProfileOptimization(string? profile)
         {
 #if FEATURE_MULTITHREADING
-            InternalStartProfile(profile, _nativeAssemblyLoadContext);
+            StartProfile(profile, _nativeAssemblyLoadContext);
 #endif
         }
 

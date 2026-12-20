@@ -85,13 +85,12 @@ namespace System.Text
                 byteCount *= EncoderFallback.MaxCharCount;
 
             // 4 Time input because 1st input could require code page change and also that char could require 2 code points
-            byteCount *= 4;
-
-            if (byteCount > 0x7fffffff)
+            if (byteCount > int.MaxValue / 4)
                 throw new ArgumentOutOfRangeException(nameof(charCount), SR.ArgumentOutOfRange_GetByteCountOverflow);
 
-            return (int)byteCount;
+            return 4 * (int)byteCount;
         }
+
 
         // Our MaxCharCount is the same as the byteCount.  There are a few sequences
         // where 2 (or more) bytes could become 2 chars, but that's still 1 to 1.
@@ -119,7 +118,11 @@ namespace System.Text
         public override unsafe int GetByteCount(char* chars, int count, EncoderNLS? baseEncoder)
         {
             // Use null pointer to ask GetBytes for count
-            return GetBytes(chars, count, null, 0, baseEncoder);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetBytes(chars, count, null, 0, baseEncoder);
+            }
         }
 
         // Workhorse
@@ -135,7 +138,12 @@ namespace System.Text
             ISCIIEncoder? encoder = (ISCIIEncoder?)baseEncoder;
 
             // prepare our helpers
-            EncodingByteBuffer buffer = new EncodingByteBuffer(this, encoder, bytes, byteCount, chars, charCount);
+            EncodingByteBuffer buffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer = new EncodingByteBuffer(this, encoder, bytes, byteCount, chars, charCount);
+            }
 
             int currentCodePage = _defaultCodePage;
             bool bLastVirama = false;
@@ -301,7 +309,11 @@ namespace System.Text
         public override unsafe int GetCharCount(byte* bytes, int count, DecoderNLS? baseDecoder)
         {
             // Just call GetChars with null chars saying we want count
-            return GetChars(bytes, count, null, 0, baseDecoder);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetChars(bytes, count, null, 0, baseDecoder);
+            }
         }
 
         // For decoding, the following interesting rules apply:
@@ -324,7 +336,12 @@ namespace System.Text
             ISCIIDecoder? decoder = (ISCIIDecoder?)baseDecoder;
 
             // Get our info.
-            EncodingCharBuffer buffer = new EncodingCharBuffer(this, decoder, chars, charCount, bytes, byteCount);
+            EncodingCharBuffer buffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer = new EncodingCharBuffer(this, decoder, chars, charCount, bytes, byteCount);
+            }
 
             int currentCodePage = _defaultCodePage;
             bool bLastATR = false;

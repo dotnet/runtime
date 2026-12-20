@@ -17,12 +17,12 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToManaged(out char value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = default;
                 return;
             }
-            value = slot.CharValue;
+            value = slot.Value.CharValue;
         }
 
         /// <summary>
@@ -35,8 +35,8 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToJS(char value)
         {
-            slot.Type = MarshalerType.Char;
-            slot.CharValue = value;
+            slot.Kind = MarshalerKind.Char;
+            slot.Value.CharValue = value;
         }
 
         /// <summary>
@@ -49,12 +49,12 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToManaged(out char? value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
             }
-            value = slot.CharValue;
+            value = slot.Value.CharValue;
         }
 
         /// <summary>
@@ -69,12 +69,12 @@ namespace System.Runtime.InteropServices.JavaScript
         {
             if (value.HasValue)
             {
-                slot.Type = MarshalerType.Char;
-                slot.CharValue = value.Value;
+                slot.Kind = MarshalerKind.Char;
+                slot.Value.CharValue = value.Value;
             }
             else
             {
-                slot.Type = MarshalerType.None;
+                slot.Kind = MarshalerKind.None;
             }
         }
     }

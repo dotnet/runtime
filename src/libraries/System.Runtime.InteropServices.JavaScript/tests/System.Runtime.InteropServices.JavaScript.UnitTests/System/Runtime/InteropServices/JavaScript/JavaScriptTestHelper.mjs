@@ -51,6 +51,24 @@ export function getArraySegmentByteLength(view) {
     }
 }
 
+export function describeSegment(view) {
+    if (view === null || view === undefined) {
+        return "null";
+    }
+    const wasDisposed = view.isDisposed;
+    const length = view.length;
+    const copyLength = view.slice().length;
+    view.dispose();
+    view.dispose();
+    let throwsAfterDispose = false;
+    try {
+        void view.length;
+    } catch (ex) {
+        throwsAfterDispose = true;
+    }
+    return `${wasDisposed}:${length}:${copyLength}:${view.isDisposed}:${throwsAfterDispose}`;
+}
+
 export function echo1view(arg1, edit) {
     if (globalThis.gc) {
         // console.log('globalThis.gc');
@@ -124,6 +142,24 @@ export function throw0fn() {
 
 export function returnError() {
     return new Error('this-is-error');
+}
+
+let rememberedError;
+
+// throws a fresh Error and remembers it, so that a test can tell whether the very same object comes back to JS
+export function throwRemembered() {
+    rememberedError = new Error('remembered-error-msg');
+    throw rememberedError;
+}
+
+// reports how the promise settled: "same" when it rejected with the Error that throwRemembered threw
+export async function describeRejection(arg1) {
+    try {
+        await arg1;
+        return "resolved";
+    } catch (reason) {
+        return reason === rememberedError ? "same" : `${reason?.constructor?.name}: ${reason?.message}`;
+    }
 }
 
 export function catch1toString(message, functionName) {
@@ -334,6 +370,11 @@ export async function invokeExportAsyncNTimes(exportName, count, mode) {
     await Promise.all(observed);
 }
 
+// calls a [JSExport] returning a Task and reports how its promise settled, see describeRejection
+export async function invokeExportDescribeRejection(exportName) {
+    return await describeRejection(resolveExport(exportName)());
+}
+
 // passes a JS promise into a [JSExport] whose parameter is a Task
 export async function invokeExportWithPromiseNTimes(exportName, count, settled) {
     const fn = resolveExport(exportName);
@@ -346,6 +387,26 @@ export async function invokeExportWithPromiseNTimes(exportName, count, settled) 
         }
     }
     await Promise.all(observed);
+}
+
+function valueOfKind(kind) {
+    switch (kind) {
+        case "undefined": return undefined;
+        case "null": return null;
+        case "string": return "text";
+        case "object": return { probe: 1 };
+        case "bigint": return 1n;
+        case "int16array": return new Int16Array(2);
+        default: throw new Error(`No such kind ${kind}`);
+    }
+}
+
+export function resolvePromiseWith(kind) {
+    return Promise.resolve(valueOfKind(kind));
+}
+
+export async function invokeExportWithPromiseResolvedWith(exportName, kind) {
+    await resolveExport(exportName)(resolvePromiseWith(kind));
 }
 
 // counterpart of thenvoid: JS never observes the promise it was handed
@@ -553,9 +614,53 @@ export async function backbackAsync(arg1, arg2, arg3) {
     return arg1(arg2, arg3);
 }
 
+// reports what JS received for a delegate argument: "null", or the typeof of what it got
+export function describeDelegate(callback) {
+    if (callback === null) {
+        return "null";
+    }
+    return typeof callback;
+}
+
+// like describeDelegate, but also calls what it got, so a wrapper that throws in C# shows up
+export function describeAndCallDelegate(callback) {
+    if (callback === null) {
+        return "null";
+    }
+    try {
+        return typeof callback + ":" + callback(7);
+    } catch (e) {
+        return typeof callback + ":threw:" + e;
+    }
+}
+
+export function returnNull() {
+    return null;
+}
+
+// reports what a [JSExport] method returned: "null", or the typeof of what it got
+export function describeExportResult(name) {
+    const JavaScriptTestHelper = dllExports.System.Runtime.InteropServices.JavaScript.Tests.JavaScriptTestHelper;
+    const result = JavaScriptTestHelper[name]();
+    if (result === null) {
+        return "null";
+    }
+    return typeof result;
+}
+
 export async function callJavaScriptLibrary(a, b) {
     const exports = await App.runtime.getAssemblyExports("JavaScriptLibrary.dll");
     return exports.JavaScriptLibrary.JavaScriptInterop.ExportedMethod(a, b);
+}
+
+export function getInteropMeasureCount() {
+    return typeof globalThis.performance?.getEntriesByType === "function"
+        ? globalThis.performance.getEntriesByType("measure").length
+        : -1;
+}
+
+export function isDevToolsInstrumentationEnabled() {
+    return App.runtime.getConfig().devToolsInstrumentation === true;
 }
 
 export const instance = {}
@@ -582,6 +687,88 @@ export function delay(ms) {
 
 export function reject(what) {
     return new Promise((_, reject) => globalThis.setTimeout(() => reject(what), 0));
+}
+
+// The value a test asks JS to throw, reject or resolve with. Built once per kind, so that a test
+// can check that the same value comes back when C# rethrows the JSException into JS.
+const revokedProxy = (() => {
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+    return proxy;
+})();
+
+const thrownValues = {
+    "null": null,
+    "undefined": undefined,
+    "zero": 0,
+    "false": false,
+    "number": 42,
+    "true": true,
+    "bigint": 1n,
+    "zero-bigint": 0n,
+    "symbol": Symbol("thrown"),
+    "nan": NaN,
+    "empty-string": "",
+    "empty-array": [],
+    "string": "boom",
+    "object": { code: 1 },
+    "function": function thrownFunction() { },
+    "error": new Error("thrown"),
+    // String() cannot read these three
+    "no-prototype": Object.create(null),
+    "throwing-tostring": { toString() { throw new Error("toString throws"); } },
+    "revoked-proxy": revokedProxy,
+};
+
+function thrownValue(kind) {
+    if (!(kind in thrownValues)) throw new Error(`Unknown kind ${kind}`);
+    return thrownValues[kind];
+}
+
+export function throwValue(kind) {
+    throw thrownValue(kind);
+}
+
+export function rejectValue(kind) {
+    return new Promise((_, reject) => globalThis.setTimeout(() => reject(thrownValue(kind)), 0));
+}
+
+export function resolveValue(kind) {
+    return new Promise(resolve => globalThis.setTimeout(() => resolve(thrownValue(kind)), 0));
+}
+
+export function throwingFunction(kind) {
+    return () => { throw thrownValue(kind); };
+}
+
+// An Error comes back as itself, any other value as an Error that has it as its cause.
+export function isThrownValue(kind, value) {
+    const thrown = thrownValue(kind);
+    let isError = false;
+    try {
+        isError = thrown instanceof Error;
+    } catch {
+        // instanceof throws for a revoked Proxy
+    }
+    return isError
+        ? Object.is(value, thrown)
+        : value instanceof Error && Object.is(value.cause, thrown);
+}
+
+export function createErrorFrame() {
+    const frame = document.createElement("iframe");
+    frame.hidden = true;
+    document.body.appendChild(frame);
+    frame.testError = new frame.contentWindow.TypeError("cross-realm error");
+    return frame;
+}
+
+export function removeErrorFrame(frame) {
+    frame.remove();
+}
+
+export function throwError(error) {
+    throw error;
 }
 
 // throws instead of returning a Promise, so the pre-created Task is never adopted

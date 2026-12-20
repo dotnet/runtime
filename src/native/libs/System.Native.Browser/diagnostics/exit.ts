@@ -123,7 +123,7 @@ function fatalHandler(event: any, reason: any, type: string) {
             dotnetLogger.error("Unhandled error: ", reason);
             dotnetApi.exit(1, reason);
         }
-    } catch (error: any) {
+    } catch {
         // do not re-throw from the fatal handler
     }
 }

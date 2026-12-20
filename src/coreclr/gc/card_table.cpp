@@ -1631,8 +1631,8 @@ BOOL gc_heap::find_card_dword (size_t& cardw, size_t cardw_end)
             while (cardb < end_cardb)
             {
                 uint32_t cbw = card_bundle_table[card_bundle_word(cardb)] >> card_bundle_bit (cardb);
-                DWORD bit_index;
-                if (BitScanForward (&bit_index, cbw))
+                uint32_t bit_index;
+                if (minipal_bit_scan_forward (&bit_index, cbw))
                 {
                     cardb += bit_index;
                     break;
@@ -1777,8 +1777,8 @@ BOOL gc_heap::find_card(uint32_t* card_table,
     // Look for the lowest bit set
     if (card_word_value)
     {
-        DWORD bit_index;
-        uint8_t res = BitScanForward (&bit_index, card_word_value);
+        uint32_t bit_index;
+        uint8_t res = minipal_bit_scan_forward (&bit_index, card_word_value);
         assert (res != 0);
         card_word_value >>= bit_index;
         bit_position += bit_index;

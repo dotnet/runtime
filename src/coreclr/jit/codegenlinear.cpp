@@ -539,9 +539,11 @@ void CodeGen::genCodeForBlock(BasicBlock* block)
 
             if (m_compiler->opts.dspCode && m_compiler->opts.dspInstrs && ilOffset->gtStmtLastILoffs != BAD_IL_OFFSET)
             {
-                while (genCurDispOffset <= ilOffset->gtStmtLastILoffs)
+                while ((genCurDispOffset <= ilOffset->gtStmtLastILoffs) &&
+                       (genCurDispOffset < m_compiler->info.compILCodeSize))
                 {
-                    genCurDispOffset += dumpSingleInstr(m_compiler->info.compCode, genCurDispOffset, ">    ");
+                    genCurDispOffset += dumpSingleInstr(m_compiler->info.compCode, m_compiler->info.compILCodeSize,
+                                                        genCurDispOffset, ">    ");
                 }
             }
 
@@ -902,6 +904,15 @@ void CodeGen::genEmitEndBlock(BasicBlock* block)
                 removedJmp = true;
                 break;
             }
+#if defined(TARGET_WASMARCH)
+            // The end of an if/else then part reaches the join via `else`.
+            //
+            if (genWasmFallsIntoElse(block))
+            {
+                removedJmp = true;
+                break;
+            }
+#endif // TARGET_WASMARCH
 #ifdef TARGET_XARCH
             // Do not remove a jump between hot and cold regions, or a jump that is the only
             // instruction of a block a catch returns to.
@@ -1074,7 +1085,9 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 // genSpillVar: Spill a local variable
 //
 // Arguments:
-//    tree      - the lclVar node for the variable being spilled
+//    tree   - the node referencing the variable being spilled
+//    varNum - the local variable number
+//    flags  - the liveness/spill flags for this reference
 //
 // Return Value:
 //    None.
@@ -1082,15 +1095,14 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 // Assumptions:
 //    The lclVar must be a register candidate (lvIsRegCandidate())
 //
-void CodeGen::genSpillVar(GenTree* tree)
+void CodeGen::genSpillVar(GenTree* tree, unsigned varNum, GenTreeFlags& flags)
 {
-    unsigned   varNum = tree->AsLclVarCommon()->GetLclNum();
     LclVarDsc* varDsc = m_compiler->lvaGetDesc(varNum);
 
     assert(varDsc->lvIsRegCandidate());
 
     // We don't actually need to spill if it is already living in memory
-    const bool needsSpill = ((tree->gtFlags & GTF_VAR_DEF) == 0) && varDsc->lvIsInReg();
+    const bool needsSpill = ((flags & GTF_VAR_DEF) == 0) && varDsc->lvIsInReg();
     if (needsSpill)
     {
         // In order for a lclVar to have been allocated to a register, it must not have been aliasable, and can
@@ -1122,7 +1134,7 @@ void CodeGen::genSpillVar(GenTree* tree)
 
         // We should only have both GTF_SPILL (i.e. the flag causing this method to be called) and
         // GTF_SPILLED on a write-thru/single-def def, for which we should not be calling this method.
-        assert((tree->gtFlags & GTF_SPILLED) == 0);
+        assert((flags & GTF_SPILLED) == 0);
 
         // Remove the live var from the register.
         genUpdateRegLife(varDsc, /*isBorn*/ false, /*isDying*/ true DEBUGARG(tree));
@@ -1144,9 +1156,9 @@ void CodeGen::genSpillVar(GenTree* tree)
         }
     }
 
-    tree->gtFlags &= ~GTF_SPILL;
+    flags &= ~GTF_SPILL;
     // If this is NOT a write-thru, reset the var location.
-    if ((tree->gtFlags & GTF_SPILLED) == 0)
+    if ((flags & GTF_SPILLED) == 0)
     {
         varDsc->SetRegNum(REG_STK);
         if (varTypeIsMultiReg(tree))
@@ -1158,7 +1170,7 @@ void CodeGen::genSpillVar(GenTree* tree)
     {
         // We only have 'GTF_SPILL' and 'GTF_SPILLED' on a def of a write-thru lclVar
         // or a single-def var that is to be spilled at its definition.
-        assert(varDsc->IsAlwaysAliveInMemory() && ((tree->gtFlags & GTF_VAR_DEF) != 0));
+        assert(varDsc->IsAlwaysAliveInMemory() && ((flags & GTF_VAR_DEF) != 0));
     }
 
     if (needsSpill)
@@ -1182,7 +1194,7 @@ void CodeGen::genSpillVar(GenTree* tree)
 void CodeGenInterface::genUpdateVarReg(LclVarDsc* varDsc, GenTree* tree)
 {
     // This should not be called for multireg lclVars.
-    assert((tree->OperIsScalarLocal() && !tree->IsMultiRegLclVar()) || tree->OperIs(GT_COPY));
+    assert((tree->OperIsScalarLocal() && !tree->IsMultiRegStoreLclVar()) || tree->OperIs(GT_COPY));
     varDsc->SetRegNum(tree->GetRegNum());
 }
 
@@ -1306,25 +1318,14 @@ void CodeGen::genUnspillRegIfNeeded(GenTree* tree, unsigned multiRegIndex)
         assert(tree->IsCopyOrReload());
         dstReg = unspillTree->GetRegByIndex(multiRegIndex);
     }
-    if (tree->IsMultiRegLclVar())
-    {
-        GenTreeLclVar* lclNode     = tree->AsLclVar();
-        unsigned       fieldVarNum = m_compiler->lvaGetDesc(lclNode)->lvFieldLclStart + multiRegIndex;
-        bool           reSpill     = ((spillFlags & GTF_SPILL) != 0);
-        bool           isLastUse   = lclNode->IsLastUse(multiRegIndex);
-        genUnspillLocal(fieldVarNum, m_compiler->lvaGetDesc(fieldVarNum)->TypeGet(), lclNode, dstReg, reSpill,
-                        isLastUse);
-    }
-    else
-    {
-        var_types dstType        = unspillTree->GetRegTypeByIndex(multiRegIndex);
-        regNumber unspillTreeReg = unspillTree->GetRegByIndex(multiRegIndex);
-        TempDsc*  t              = regSet.rsUnspillInPlace(unspillTree, unspillTreeReg, multiRegIndex);
-        emitAttr  emitType       = emitActualTypeSize(dstType);
-        GetEmitter()->emitIns_R_S(ins_Load(dstType), emitType, dstReg, t->tdTempNum(), 0);
-        regSet.tmpRlsTemp(t);
-        gcInfo.gcMarkRegPtrVal(dstReg, dstType);
-    }
+
+    var_types dstType        = unspillTree->GetRegTypeByIndex(multiRegIndex);
+    regNumber unspillTreeReg = unspillTree->GetRegByIndex(multiRegIndex);
+    TempDsc*  t              = regSet.rsUnspillInPlace(unspillTree, unspillTreeReg, multiRegIndex);
+    emitAttr  emitType       = emitActualTypeSize(dstType);
+    GetEmitter()->emitIns_R_S(ins_Load(dstType), emitType, dstReg, t->tdTempNum(), 0);
+    regSet.tmpRlsTemp(t);
+    gcInfo.gcMarkRegPtrVal(dstReg, dstType);
 }
 
 //------------------------------------------------------------------------
@@ -1397,29 +1398,6 @@ void CodeGen::genUnspillRegIfNeeded(GenTree* tree)
             bool reSpill   = ((unspillTree->gtFlags & GTF_SPILL) != 0);
             bool isLastUse = lcl->IsLastUse(0);
             genUnspillLocal(lcl->GetLclNum(), unspillType, lcl->AsLclVar(), tree->GetRegNum(), reSpill, isLastUse);
-        }
-        else if (unspillTree->IsMultiRegLclVar())
-        {
-            // We never have a GT_RELOAD for this case.
-            assert(tree == unspillTree);
-
-            GenTreeLclVar* lclNode  = unspillTree->AsLclVar();
-            LclVarDsc*     varDsc   = m_compiler->lvaGetDesc(lclNode);
-            unsigned       regCount = varDsc->lvFieldCnt;
-
-            for (unsigned i = 0; i < regCount; ++i)
-            {
-                GenTreeFlags spillFlags = lclNode->GetRegSpillFlagByIdx(i);
-                if ((spillFlags & GTF_SPILLED) != 0)
-                {
-                    regNumber reg         = lclNode->GetRegNumByIdx(i);
-                    unsigned  fieldVarNum = varDsc->lvFieldLclStart + i;
-                    bool      reSpill     = ((spillFlags & GTF_SPILL) != 0);
-                    bool      isLastUse   = lclNode->IsLastUse(i);
-                    genUnspillLocal(fieldVarNum, m_compiler->lvaGetDesc(fieldVarNum)->TypeGet(), lclNode, reg, reSpill,
-                                    isLastUse);
-                }
-            }
         }
         else if (unspillTree->IsMultiRegNode())
         {
@@ -1562,45 +1540,10 @@ regNumber CodeGen::genConsumeReg(GenTree* tree, unsigned multiRegIndex)
     }
     genUnspillRegIfNeeded(tree, multiRegIndex);
 
-    // UpdateLifeFieldVar() will return true if local var should be spilled.
-    if (tree->IsMultiRegLclVar() && treeLifeUpdater->UpdateLifeFieldVar(tree->AsLclVar(), multiRegIndex))
+    regNumber regAtIndex = tree->GetRegByIndex(multiRegIndex);
+    if (regAtIndex != REG_NA)
     {
-        GenTreeLclVar* lcl = tree->AsLclVar();
-        genSpillLocal(lcl->GetLclNum(), lcl->GetFieldTypeByIndex(m_compiler, multiRegIndex), lcl,
-                      lcl->GetRegByIndex(multiRegIndex));
-    }
-
-    if (tree->gtSkipReloadOrCopy()->OperIs(GT_LCL_VAR))
-    {
-        assert(m_compiler->lvaEnregMultiRegVars);
-
-        GenTreeLclVar* lcl = tree->gtSkipReloadOrCopy()->AsLclVar();
-        assert(lcl->IsMultiReg());
-
-        LclVarDsc* varDsc = m_compiler->lvaGetDesc(lcl);
-        assert(varDsc->lvPromoted);
-        assert(multiRegIndex < varDsc->lvFieldCnt);
-        unsigned   fieldVarNum = varDsc->lvFieldLclStart + multiRegIndex;
-        LclVarDsc* fldVarDsc   = m_compiler->lvaGetDesc(fieldVarNum);
-        assert(fldVarDsc->lvLRACandidate);
-
-        if (fldVarDsc->GetRegNum() == REG_STK)
-        {
-            // We have loaded this into a register only temporarily
-            gcInfo.gcMarkRegSetNpt(genRegMask(reg));
-        }
-        else if (lcl->IsLastUse(multiRegIndex))
-        {
-            gcInfo.gcMarkRegSetNpt(genRegMask(fldVarDsc->GetRegNum()));
-        }
-    }
-    else
-    {
-        regNumber regAtIndex = tree->GetRegByIndex(multiRegIndex);
-        if (regAtIndex != REG_NA)
-        {
-            gcInfo.gcMarkRegSetNpt(genRegMask(regAtIndex));
-        }
+        gcInfo.gcMarkRegSetNpt(genRegMask(regAtIndex));
     }
     return reg;
 }
@@ -1674,37 +1617,6 @@ regNumber CodeGen::genConsumeReg(GenTree* tree)
         else if ((tree->gtFlags & GTF_VAR_DEATH) != 0)
         {
             gcInfo.gcMarkRegSetNpt(genRegMask(varDsc->GetRegNum()));
-        }
-    }
-    else if (tree->gtSkipReloadOrCopy()->IsMultiRegLclVar())
-    {
-        assert(m_compiler->lvaEnregMultiRegVars);
-        GenTreeLclVar* lcl              = tree->gtSkipReloadOrCopy()->AsLclVar();
-        LclVarDsc*     varDsc           = m_compiler->lvaGetDesc(lcl);
-        unsigned       firstFieldVarNum = varDsc->lvFieldLclStart;
-        for (unsigned i = 0; i < varDsc->lvFieldCnt; ++i)
-        {
-            LclVarDsc* fldVarDsc = m_compiler->lvaGetDesc(firstFieldVarNum + i);
-            assert(fldVarDsc->lvLRACandidate);
-            regNumber reg;
-            if (tree->OperIs(GT_COPY, GT_RELOAD) && (tree->AsCopyOrReload()->GetRegByIndex(i) != REG_NA))
-            {
-                reg = tree->AsCopyOrReload()->GetRegByIndex(i);
-            }
-            else
-            {
-                reg = lcl->AsLclVar()->GetRegNumByIdx(i);
-            }
-
-            if (fldVarDsc->GetRegNum() == REG_STK)
-            {
-                // We have loaded this into a register only temporarily
-                gcInfo.gcMarkRegSetNpt(genRegMask(reg));
-            }
-            else if (lcl->IsLastUse(i))
-            {
-                gcInfo.gcMarkRegSetNpt(genRegMask(fldVarDsc->GetRegNum()));
-            }
         }
     }
     else
@@ -2063,8 +1975,17 @@ void CodeGen::genSpillLocal(unsigned varNum, var_types type, GenTreeLclVar* lclN
     {
         // Store local variable to its home location.
         // Ensure that lclVar stores are typed correctly.
-        GetEmitter()->emitIns_S_R(ins_Store(type, m_compiler->isSIMDTypeLocalAligned(varNum)), emitTypeSize(type),
-                                  regNum, varNum, 0);
+#if defined(FEATURE_SIMD)
+        if (type == TYP_SIMD12)
+        {
+            GetEmitter()->emitStoreSimd12ToLclOffset(varNum, 0, regNum, nullptr);
+        }
+        else
+#endif
+        {
+            GetEmitter()->emitIns_S_R(ins_Store(type, m_compiler->isSIMDTypeLocalAligned(varNum)), emitTypeSize(type),
+                                      regNum, varNum, 0);
+        }
     }
 }
 #endif // !TARGET_WASMARCH
@@ -2105,7 +2026,7 @@ void CodeGen::genProduceReg(GenTree* tree)
             const var_types  spillType = varDsc->GetRegisterType(lclNode);
             genSpillLocal(varNum, spillType, lclNode, tree->GetRegNum());
         }
-        else if (tree->IsMultiRegLclVar())
+        else if (tree->IsMultiRegStoreLclVar())
         {
             assert(m_compiler->lvaEnregMultiRegVars);
 
@@ -2213,7 +2134,7 @@ void CodeGen::genProduceReg(GenTree* tree)
                     }
                 }
             }
-            else if (tree->IsMultiRegLclVar())
+            else if (tree->IsMultiRegStoreLclVar())
             {
                 assert(m_compiler->lvaEnregMultiRegVars);
                 const GenTreeLclVar* lclNode  = tree->AsLclVar();

@@ -9,7 +9,7 @@ using System.Reflection.Internal;
 
 namespace System.Reflection.Metadata.Tests
 {
-    internal static unsafe class LoaderUtilities
+    internal static class LoaderUtilities
     {
         public static void LoadPEAndValidate(byte[] peImage, Action<PEReader> validator, bool useStream = false)
         {
@@ -17,19 +17,23 @@ namespace System.Reflection.Metadata.Tests
             {
                 File.WriteAllBytes(tempFile.Path, peImage);
 
-                using (SafeLibraryHandle libHandle = global::Interop.Kernel32.LoadLibraryExW(tempFile.Path, IntPtr.Zero, 0))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    byte* peImagePtr = (byte*)global::Interop.Kernel32.GetModuleHandle(Path.GetFileName(tempFile.Path));
-
-                    Assert.True(peImagePtr != null);
-                    Assert.Equal('M', (char)peImagePtr[0]);
-                    Assert.Equal('Z', (char)peImagePtr[1]);
-
-                    using (var peReader = useStream ?
-                        new PEReader(new UnmanagedMemoryStream(peImagePtr, int.MaxValue), PEStreamOptions.IsLoadedImage) :
-                        new PEReader(peImagePtr, int.MaxValue, isLoadedImage: true))
+                    using (SafeLibraryHandle libHandle = global::Interop.Kernel32.LoadLibraryExW(tempFile.Path, IntPtr.Zero, 0))
                     {
-                        validator(peReader);
+                        byte* peImagePtr = (byte*)global::Interop.Kernel32.GetModuleHandle(Path.GetFileName(tempFile.Path));
+
+                        Assert.True(peImagePtr != null);
+                        Assert.Equal('M', (char)peImagePtr[0]);
+                        Assert.Equal('Z', (char)peImagePtr[1]);
+
+                        using (var peReader = useStream ?
+                            new PEReader(new UnmanagedMemoryStream(peImagePtr, int.MaxValue), PEStreamOptions.IsLoadedImage) :
+                            new PEReader(peImagePtr, int.MaxValue, isLoadedImage: true))
+                        {
+                            validator(peReader);
+                        }
                     }
                 }
             }

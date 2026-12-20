@@ -123,7 +123,7 @@ namespace System.Net.WebSockets.Compression
         /// <summary>
         /// Inflates the last receive payload into the provided buffer.
         /// </summary>
-        public unsafe bool Inflate(Span<byte> output, out int written)
+        public bool Inflate(Span<byte> output, out int written)
         {
             _stream ??= CreateInflater();
 
@@ -237,7 +237,7 @@ namespace System.Net.WebSockets.Compression
             return false;
         }
 
-        private static unsafe int Inflate(ZLibStreamHandle stream, Span<byte> destination, FlushCode flushCode, out bool streamEnded)
+        private static int Inflate(ZLibStreamHandle stream, Span<byte> destination, FlushCode flushCode, out bool streamEnded)
         {
             Debug.Assert(destination.Length > 0);
             ErrorCode errorCode;
