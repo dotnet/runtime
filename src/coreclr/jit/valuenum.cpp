@@ -3898,7 +3898,8 @@ bool ValueNumStore::AreMapKeysDisjoint(ValueNum key1, ValueNum key2)
             CORINFO_CLASS_HANDLE cls1 = CORINFO_CLASS_HANDLE(ConstantValue<ssize_t>(key1));
             CORINFO_CLASS_HANDLE cls2 = CORINFO_CLASS_HANDLE(ConstantValue<ssize_t>(key2));
 
-            // Shared-generic struct array element handles (e.g. Box<__Canon>) can alias concrete instantiations.
+            // Non-struct/TYP_REF array keys are encoded low-bit-1 pseudo-handles; only struct keys are real
+            // CORINFO_CLASS_HANDLEs. Not gated on OMF_HAS_SHARED_INST since approximate field types can yield __Canon.
             if ((Compiler::DecodeElemType(cls1) == TYP_STRUCT) && (Compiler::DecodeElemType(cls2) == TYP_STRUCT))
             {
                 bool shared1 = (m_compiler->info.compCompHnd->getClassAttribs(cls1) & CORINFO_FLG_SHAREDINST) != 0;
@@ -3910,24 +3911,36 @@ bool ValueNumStore::AreMapKeysDisjoint(ValueNum key1, ValueNum key2)
                 }
             }
         }
-        else if ((flags1 == GTF_ICON_FIELD_HDL) && m_compiler->IsAot() &&
-                 ((m_compiler->optMethodFlags & OMF_HAS_SHARED_INST) != 0))
+        else if ((flags1 == GTF_ICON_FIELD_HDL) && m_compiler->IsAot())
         {
-            // AOT field handles are not canonicalized across shared-generic instantiations.
             CORINFO_FIELD_HANDLE fld1 = CORINFO_FIELD_HANDLE(ConstantValue<ssize_t>(key1));
             CORINFO_FIELD_HANDLE fld2 = CORINFO_FIELD_HANDLE(ConstantValue<ssize_t>(key2));
-            CORINFO_CLASS_HANDLE cls1 = m_compiler->info.compCompHnd->getFieldClass(fld1);
-            CORINFO_CLASS_HANDLE cls2 = m_compiler->info.compCompHnd->getFieldClass(fld2);
 
-            if (cls1 != cls2)
+            if ((m_compiler->optMethodFlags & OMF_HAS_SHARED_INST) != 0)
             {
-                bool shared1 = (m_compiler->info.compCompHnd->getClassAttribs(cls1) & CORINFO_FLG_SHAREDINST) != 0;
-                bool shared2 = (m_compiler->info.compCompHnd->getClassAttribs(cls2) & CORINFO_FLG_SHAREDINST) != 0;
-                if (shared1 || shared2)
+                // AOT field handles are not canonicalized across shared-generic instantiations.
+                CORINFO_CLASS_HANDLE cls1 = m_compiler->info.compCompHnd->getFieldClass(fld1);
+                CORINFO_CLASS_HANDLE cls2 = m_compiler->info.compCompHnd->getFieldClass(fld2);
+
+                if (cls1 != cls2)
                 {
-                    return m_compiler->info.compCompHnd->compareTypesForEquality(cls1, cls2) ==
-                           TypeCompareState::MustNot;
+                    bool shared1 = (m_compiler->info.compCompHnd->getClassAttribs(cls1) & CORINFO_FLG_SHAREDINST) != 0;
+                    bool shared2 = (m_compiler->info.compCompHnd->getClassAttribs(cls2) & CORINFO_FLG_SHAREDINST) != 0;
+                    if (shared1 || shared2)
+                    {
+                        return m_compiler->info.compCompHnd->compareTypesForEquality(cls1, cls2) ==
+                               TypeCompareState::MustNot;
+                    }
                 }
+            }
+            else
+            {
+#ifdef DEBUG
+                CORINFO_CLASS_HANDLE cls1 = m_compiler->info.compCompHnd->getFieldClass(fld1);
+                CORINFO_CLASS_HANDLE cls2 = m_compiler->info.compCompHnd->getFieldClass(fld2);
+                assert((m_compiler->info.compCompHnd->getClassAttribs(cls1) & CORINFO_FLG_SHAREDINST) == 0);
+                assert((m_compiler->info.compCompHnd->getClassAttribs(cls2) & CORINFO_FLG_SHAREDINST) == 0);
+#endif
             }
         }
     }
