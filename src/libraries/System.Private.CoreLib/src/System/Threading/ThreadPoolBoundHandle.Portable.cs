@@ -63,7 +63,7 @@ namespace System.Threading
             if (wrapper._preAllocated != null)
                 wrapper._preAllocated.Release();
             else
-                Overlapped.Free(overlapped);
+                wrapper.Free();
         }
 
         private void DisposePortableCore()

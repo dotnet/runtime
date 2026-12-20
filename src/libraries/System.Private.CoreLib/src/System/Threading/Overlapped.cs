@@ -107,13 +107,21 @@ namespace System.Threading
             return GetOverlappedFromNative(nativeOverlappedPtr);
         }
 
+        internal void Free()
+        {
+            NativeOverlapped* nativeOverlappedPtr = _pNativeOverlapped;
+            Debug.Assert(nativeOverlappedPtr is not null);
+
+            _pNativeOverlapped = null;
+            FreeNativeOverlapped(nativeOverlappedPtr);
+        }
+
         [CLSCompliant(false)]
         public static void Free(NativeOverlapped* nativeOverlappedPtr)
         {
             ArgumentNullException.ThrowIfNull(nativeOverlappedPtr);
 
-            GetOverlappedFromNative(nativeOverlappedPtr)._pNativeOverlapped = null;
-            FreeNativeOverlapped(nativeOverlappedPtr);
+            GetOverlappedFromNative(nativeOverlappedPtr).Free();
         }
 
         private NativeOverlapped* AllocateNativeOverlapped(object? userData)

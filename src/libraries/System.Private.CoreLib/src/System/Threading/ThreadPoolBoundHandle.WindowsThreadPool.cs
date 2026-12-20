@@ -125,7 +125,7 @@ namespace System.Threading
             if (data._preAllocated != null)
                 data._preAllocated.Release();
             else
-                Overlapped.Free(overlapped);
+                data.Free();
         }
 
         [UnmanagedCallersOnly]

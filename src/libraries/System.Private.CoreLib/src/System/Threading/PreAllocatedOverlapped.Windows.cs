@@ -123,7 +123,7 @@ namespace System.Threading
             {
                 if (disposed)
                 {
-                    Overlapped.Free(_overlapped.NativeOverlapped);
+                    _overlapped.Free();
                 }
                 else
                 {
