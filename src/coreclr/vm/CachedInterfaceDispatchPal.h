@@ -56,6 +56,14 @@ struct InterfaceDispatchCell
         return (PCODE)m_token;
     }
 
+    // Makes later dispatches through the cell call the target directly, for any type.
+    void SetDirectTarget(PCODE target)
+    {
+        LIMITED_METHOD_CONTRACT;
+        _ASSERTE((target & 1) == 0);
+        m_token = (TADDR)target;
+    }
+
     bool HasToken() const
     {
         LIMITED_METHOD_CONTRACT;
@@ -81,6 +89,10 @@ struct InterfaceDispatchCell
 // Returns false if the method is not a vtable method in the version of the code we are running against, in which
 // case *ppNonVirtualMD is set instead of *pToken.
 bool DecodeReadyToRunDispatchCell(TADDR pCell, DispatchToken * pToken, MethodDesc ** ppNonVirtualMD);
+
+// Gets the code to call for a non-virtual method called from a ReadyToRun image, running the prestub if needed.
+// *pCallSiteTarget receives the target that the call site can be patched to, or NULL if it has none yet.
+PCODE GetReadyToRunNonVirtualCallTarget(MethodDesc * pMD, TransitionBlock * pTransitionBlock, PCODE * pCallSiteTarget);
 #endif // !DACCESS_COMPILE
 
 #endif // FEATURE_CACHED_INTERFACE_DISPATCH

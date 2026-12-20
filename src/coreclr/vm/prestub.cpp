@@ -2814,7 +2814,8 @@ PCODE TheVarargPInvokeStub(BOOL hasRetBuffArg)
 }
 #endif // FEATURE_VARARGS
 
-static PCODE PatchNonVirtualExternalMethod(MethodDesc * pMD, PCODE pCode, TADDR pIndirection)
+// Returns the target that a call site of a non-virtual method can be patched to, given its published entry point.
+static PCODE GetNonVirtualCallSiteTarget(MethodDesc * pMD, PCODE pCode)
 {
     STANDARD_VM_CONTRACT;
 
@@ -2831,9 +2832,74 @@ static PCODE PatchNonVirtualExternalMethod(MethodDesc * pMD, PCODE pCode, TADDR 
     }
 #endif //HAS_FIXUP_PRECODE
 
-    *(TADDR *)pIndirection = pCode;
+    return pCode;
+}
+
+PCODE GetReadyToRunNonVirtualCallTarget(MethodDesc * pMD, TransitionBlock * pTransitionBlock, PCODE * pCallSiteTarget)
+{
+    STANDARD_VM_CONTRACT;
+
+    *pCallSiteTarget = (PCODE)NULL;
+
+#ifdef FEATURE_PORTABLE_ENTRYPOINTS
+    // Portable entrypoints are stable, so prepare the method before patching the import cell.
+    // This publishes an existing R2R body instead of leaving the cell on an interpreter thunk.
+    // Like the non-portable path below, call through pMD's slot: a MethodImpl in the same type can
+    // redirect it to another method, so prepare the method that owns the slot's entry point.
+    PCODE pEntryPoint = pMD->GetMethodEntryPoint();
+    MethodDesc* pTargetMD = PortableEntryPoint::GetMethodDesc(pEntryPoint);
+    if (pTargetMD->ShouldCallPrestub())
+    {
+        (void)pTargetMD->DoPrestub(nullptr, CallerGCMode::Coop);
+    }
+
+    MethodDesc::EnsurePortableEntryPointIsCallableFromR2R(pEntryPoint);
+    *pCallSiteTarget = GetNonVirtualCallSiteTarget(pMD, pEntryPoint);
+    return *pCallSiteTarget;
+#else // !FEATURE_PORTABLE_ENTRYPOINTS
+    PCODE pCode = pMD->GetMethodEntryPoint();
+
+    bool ranPrestub = !pMD->IsVtableMethod() && DoesSlotCallPrestub(pCode);
+    if (ranPrestub)
+    {
+        EX_TRY
+        {
+            pMD->CheckRestore();
+            CONSISTENCY_CHECK(GetAppDomain()->CheckCanExecuteManagedCode(pMD));
+            pCode = pMD->DoPrestub(nullptr, CallerGCMode::Coop);
+        }
+        EX_CATCH
+        {
+            GCX_COOP();
+            OBJECTHANDLE ohThrowable = GetThread()->LastThrownObjectHandle();
+            if (ohThrowable != nullptr)
+            {
+                StackTraceInfo::AppendElement(ObjectFromHandle(ohThrowable), 0, reinterpret_cast<UINT_PTR>(pTransitionBlock), pMD, nullptr);
+            }
+            EX_RETHROW;
+        }
+        EX_END_CATCH
+    }
+
+    // Tiering can return code without publishing an entrypoint past the prestub.
+    PCODE pPublishedEntryPoint = pMD->GetMethodEntryPoint();
+    if (!DoesSlotCallPrestub(pPublishedEntryPoint))
+    {
+        if (pMD->IsVersionableWithVtableSlotBackpatch())
+        {
+            // The entry point for this method needs to be versionable, so use a FuncPtrStub similarly to what is done
+            // in MethodDesc::GetMultiCallableAddrOfCode()
+            GCX_COOP();
+            pPublishedEntryPoint = pMD->GetLoaderAllocator()->GetFuncPtrStubs()->GetFuncPtrStub(pMD);
+        }
+
+        *pCallSiteTarget = GetNonVirtualCallSiteTarget(pMD, pPublishedEntryPoint);
+        if (!ranPrestub)
+            pCode = *pCallSiteTarget;
+    }
 
     return pCode;
+#endif // FEATURE_PORTABLE_ENTRYPOINTS
 }
 
 #ifdef FEATURE_PORTABLE_ENTRYPOINTS
@@ -2901,6 +2967,42 @@ static void PatchExternalMethodWithVirtualDispatchPortableEntryPoint(MethodDesc 
 }
 #endif // FEATURE_PORTABLE_ENTRYPOINTS
 
+// Decodes the method of a READYTORUN_FIXUP_VirtualEntry* fixup. Returns NULL for other fixup kinds.
+static MethodDesc * DecodeReadyToRunVirtualEntry(Module * pModule, ModuleBase * pInfoModule, BYTE kind, PCCOR_SIGNATURE pBlob, TypeHandle * pTh)
+{
+    STANDARD_VM_CONTRACT;
+
+    MethodDesc * pMD = NULL;
+    switch (kind)
+    {
+    case READYTORUN_FIXUP_VirtualEntry:
+        pMD = ZapSig::DecodeMethod(pModule, pInfoModule, pBlob, pTh);
+        break;
+
+    case READYTORUN_FIXUP_VirtualEntry_DefToken:
+        {
+            mdToken MethodDef = TokenFromRid(CorSigUncompressData(pBlob), mdtMethodDef);
+            _ASSERTE(pInfoModule->IsFullModule());
+            pMD = MemberLoader::GetMethodDescFromMethodDef(static_cast<Module*>(pInfoModule), MethodDef, FALSE);
+            break;
+        }
+
+    case READYTORUN_FIXUP_VirtualEntry_RefToken:
+        {
+            mdToken MemberRef = TokenFromRid(CorSigUncompressData(pBlob), mdtMemberRef);
+
+            FieldDesc * pFD = NULL;
+
+            SigTypeContext typeContext;
+            MemberLoader::GetDescFromMemberRef(pInfoModule, MemberRef, &pMD, &pFD, &typeContext, FALSE /* strict metadata checks */, pTh, TRUE /* actual type required */);
+            _ASSERTE(pMD != NULL);
+            break;
+        }
+    }
+
+    return pMD;
+}
+
 #ifdef FEATURE_CACHED_INTERFACE_DISPATCH
 bool DecodeReadyToRunDispatchCell(TADDR pCell, DispatchToken * pToken, MethodDesc ** ppNonVirtualMD)
 {
@@ -2950,35 +3052,10 @@ bool DecodeReadyToRunDispatchCell(TADDR pCell, DispatchToken * pToken, MethodDes
         kind &= ~READYTORUN_FIXUP_ModuleOverride;
     }
 
-    MethodDesc * pMD = NULL;
     TypeHandle th;
-    switch (kind)
+    MethodDesc * pMD = DecodeReadyToRunVirtualEntry(pModule, pInfoModule, kind, pBlob, &th);
+    if (pMD == NULL)
     {
-    case READYTORUN_FIXUP_VirtualEntry:
-        pMD = ZapSig::DecodeMethod(pModule, pInfoModule, pBlob, &th);
-        break;
-
-    case READYTORUN_FIXUP_VirtualEntry_DefToken:
-        {
-            mdToken MethodDef = TokenFromRid(CorSigUncompressData(pBlob), mdtMethodDef);
-            _ASSERTE(pInfoModule->IsFullModule());
-            pMD = MemberLoader::GetMethodDescFromMethodDef(static_cast<Module*>(pInfoModule), MethodDef, FALSE);
-            break;
-        }
-
-    case READYTORUN_FIXUP_VirtualEntry_RefToken:
-        {
-            mdToken MemberRef = TokenFromRid(CorSigUncompressData(pBlob), mdtMemberRef);
-
-            FieldDesc * pFD = NULL;
-
-            SigTypeContext typeContext;
-            MemberLoader::GetDescFromMemberRef(pInfoModule, MemberRef, &pMD, &pFD, &typeContext, FALSE /* strict metadata checks */, &th, TRUE /* actual type required */);
-            _ASSERTE(pMD != NULL);
-            break;
-        }
-
-    default:
         _ASSERTE(!"Unexpected ReadyToRunFixupKind");
         ThrowHR(COR_E_BADIMAGEFORMAT);
     }
@@ -3176,10 +3253,10 @@ EXTERN_C PCODE STDCALL ExternalMethodFixupWorker(
             }
 
         case READYTORUN_FIXUP_VirtualEntry:
+        case READYTORUN_FIXUP_VirtualEntry_DefToken:
+        case READYTORUN_FIXUP_VirtualEntry_RefToken:
             {
-                pMD = ZapSig::DecodeMethod(pModule, pInfoModule, pBlob, &th);
-
-        VirtualEntry:
+                pMD = DecodeReadyToRunVirtualEntry(pModule, pInfoModule, kind, pBlob, &th);
                 pMD->PrepareForUseAsAVirtualCallTargetOfANativeImage(pGCRefMap);
 
                 if (pMD->IsVtableMethod())
@@ -3194,28 +3271,6 @@ EXTERN_C PCODE STDCALL ExternalMethodFixupWorker(
                 // Activate the target explicitly.
                 pMD->EnsureActive();
                 break;
-            }
-
-        case READYTORUN_FIXUP_VirtualEntry_DefToken:
-            {
-                mdToken MethodDef = TokenFromRid(CorSigUncompressData(pBlob), mdtMethodDef);
-                _ASSERTE(pInfoModule->IsFullModule());
-                pMD = MemberLoader::GetMethodDescFromMethodDef(static_cast<Module*>(pInfoModule), MethodDef, FALSE);
-
-                goto VirtualEntry;
-            }
-
-        case READYTORUN_FIXUP_VirtualEntry_RefToken:
-            {
-                mdToken MemberRef = TokenFromRid(CorSigUncompressData(pBlob), mdtMemberRef);
-
-                FieldDesc * pFD = NULL;
-
-                SigTypeContext typeContext;
-                MemberLoader::GetDescFromMemberRef(pInfoModule, MemberRef, &pMD, &pFD, &typeContext, FALSE /* strict metadata checks */, &th, TRUE /* actual type required */);
-                _ASSERTE(pMD != NULL);
-
-                goto VirtualEntry;
             }
 
         default:
@@ -3316,62 +3371,12 @@ EXTERN_C PCODE STDCALL ExternalMethodFixupWorker(
             }
 #endif // _DEBUG
 
-#ifdef FEATURE_PORTABLE_ENTRYPOINTS
-            // Portable entrypoints are stable, so prepare the method before patching the import cell.
-            // This publishes an existing R2R body instead of leaving the cell on an interpreter thunk.
-            // Like the non-portable path below, call through pMD's slot: a MethodImpl in the same type can
-            // redirect it to another method, so prepare the method that owns the slot's entry point.
-            PCODE pEntryPoint = pMD->GetMethodEntryPoint();
-            MethodDesc* pTargetMD = PortableEntryPoint::GetMethodDesc(pEntryPoint);
-            if (pTargetMD->ShouldCallPrestub())
+            PCODE pCallSiteTarget;
+            pCode = GetReadyToRunNonVirtualCallTarget(pMD, pTransitionBlock, &pCallSiteTarget);
+            if (pCallSiteTarget != (PCODE)NULL)
             {
-                (void)pTargetMD->DoPrestub(nullptr, CallerGCMode::Coop);
+                *(TADDR *)pIndirection = pCallSiteTarget;
             }
-
-            MethodDesc::EnsurePortableEntryPointIsCallableFromR2R(pEntryPoint);
-            pCode = PatchNonVirtualExternalMethod(pMD, pEntryPoint, pIndirection);
-#else // !FEATURE_PORTABLE_ENTRYPOINTS
-            pCode = pMD->GetMethodEntryPoint();
-
-            bool ranPrestub = !pMD->IsVtableMethod() && DoesSlotCallPrestub(pCode);
-            if (ranPrestub)
-            {
-                EX_TRY
-                {
-                    pMD->CheckRestore();
-                    CONSISTENCY_CHECK(GetAppDomain()->CheckCanExecuteManagedCode(pMD));
-                    pCode = pMD->DoPrestub(nullptr, CallerGCMode::Coop);
-                }
-                EX_CATCH
-                {
-                    GCX_COOP();
-                    OBJECTHANDLE ohThrowable = CURRENT_THREAD->LastThrownObjectHandle();
-                    if (ohThrowable != nullptr)
-                    {
-                        StackTraceInfo::AppendElement(ObjectFromHandle(ohThrowable), 0, reinterpret_cast<UINT_PTR>(pTransitionBlock), pMD, nullptr);
-                    }
-                    EX_RETHROW;
-                }
-                EX_END_CATCH
-            }
-
-            // Tiering can return code without publishing an entrypoint past the prestub.
-            PCODE pPublishedEntryPoint = pMD->GetMethodEntryPoint();
-            if (!DoesSlotCallPrestub(pPublishedEntryPoint))
-            {
-                if (pMD->IsVersionableWithVtableSlotBackpatch())
-                {
-                    // The entry point for this method needs to be versionable, so use a FuncPtrStub similarly to what is done
-                    // in MethodDesc::GetMultiCallableAddrOfCode()
-                    GCX_COOP();
-                    pPublishedEntryPoint = pMD->GetLoaderAllocator()->GetFuncPtrStubs()->GetFuncPtrStub(pMD);
-                }
-
-                PCODE pPatchedEntryPoint = PatchNonVirtualExternalMethod(pMD, pPublishedEntryPoint, pIndirection);
-                if (!ranPrestub)
-                    pCode = pPatchedEntryPoint;
-            }
-#endif // FEATURE_PORTABLE_ENTRYPOINTS
         }
     }
 

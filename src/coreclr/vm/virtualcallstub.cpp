@@ -1648,7 +1648,18 @@ extern "C" PCODE CID_ResolveWorker(TransitionBlock * pTransitionBlock,
     if (pNonVirtualMD != NULL)
     {
         // The method is no longer virtual in the version of the code we are running against.
-        target = pNonVirtualMD->GetMultiCallableAddrOfCode();
+        PCODE callSiteTarget;
+        {
+            GCX_PREEMP();
+            pNonVirtualMD->PrepareForUseAsACallTargetOfANativeImage(pSDFrame->GetGCRefMap());
+            target = GetReadyToRunNonVirtualCallTarget(pNonVirtualMD, pTransitionBlock, &callSiteTarget);
+        }
+
+        // The target doesn't depend on the type of the object, so later dispatches through the cell can call it directly.
+        if (callSiteTarget != (PCODE)NULL)
+        {
+            indirectionCell->SetDirectTarget(callSiteTarget);
+        }
     }
     else
     {
