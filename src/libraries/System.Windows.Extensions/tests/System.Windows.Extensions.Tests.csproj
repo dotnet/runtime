@@ -11,10 +11,6 @@
     <Compile Include="XamlAccessLevelTests.cs" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="$(CommonTestPath)System\Drawing\Helpers.cs"
-             Link="Common\System\Drawing\Helpers.cs" />
-  </ItemGroup>
-  <ItemGroup>
     <Compile Include="System\Media\SoundPlayerTests.cs" />
     <Compile Include="System\Media\SystemSoundTests.cs" />
     <Compile Include="System\Media\SystemSoundsTests.cs" />
