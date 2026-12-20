@@ -161,6 +161,7 @@ public:
     }
     void AddReturn(const ReturnTypeInfo& info);
     void AddLocal(unsigned lclNum);
+    void EnsureLocal(unsigned lclNum);
     bool ContainsLocal(unsigned lclNum) const;
 
     const jitstd::vector<unsigned>& Locals() const
@@ -407,6 +408,7 @@ class AsyncTransformation
     unsigned                   m_returnedContinuationVar = BAD_VAR_NUM;
     unsigned                   m_newContinuationVar      = BAD_VAR_NUM;
     unsigned                   m_reuseContinuationVar    = BAD_VAR_NUM;
+    unsigned                   m_resumeContextVar        = BAD_VAR_NUM;
     unsigned                   m_dataArrayVar            = BAD_VAR_NUM;
     unsigned                   m_gcDataArrayVar          = BAD_VAR_NUM;
     unsigned                   m_resultBaseVar           = BAD_VAR_NUM;

@@ -8008,7 +8008,8 @@ void emitter::emitAsyncResumeTable(unsigned numEntries, UNATIVE_OFFSET* dataSecO
     // it before we emit the actual table later.
     if (emitAsyncResumeStub == NO_METHOD_HANDLE)
     {
-        emitAsyncResumeStub = emitCmpHandle->getAsyncResumptionStub(&emitAsyncResumeStubEntryPoint);
+        emitAsyncResumeStub = emitCmpHandle->getAsyncResumptionStub(m_compiler->compAsyncResumeContextOffset,
+                                                                    &emitAsyncResumeStubEntryPoint);
     }
 }
 

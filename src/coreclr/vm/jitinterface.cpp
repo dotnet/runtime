@@ -15081,9 +15081,10 @@ static Signature BuildResumptionStubCalliSignature(MetaSig& msig, MethodTable* m
 }
 
 #ifdef FEATURE_INTERPRETER
-CORINFO_METHOD_HANDLE CInterpreterJitInfo::getAsyncResumptionStub(void** entryPoint)
+CORINFO_METHOD_HANDLE CInterpreterJitInfo::getAsyncResumptionStub(unsigned contextOffset, void** entryPoint)
 {
     STANDARD_VM_CONTRACT;
+    _ASSERTE(contextOffset == 0);
 
     MethodDesc *pMDResumeFunc = NULL;
     JIT_TO_EE_TRANSITION();
@@ -15097,7 +15098,7 @@ CORINFO_METHOD_HANDLE CInterpreterJitInfo::getAsyncResumptionStub(void** entryPo
 }
 #endif // FEATURE_INTERPRETER
 
-CORINFO_METHOD_HANDLE CEEJitInfo::getAsyncResumptionStub(void** entryPoint)
+CORINFO_METHOD_HANDLE CEEJitInfo::getAsyncResumptionStub(unsigned contextOffset, void** entryPoint)
 {
     STANDARD_VM_CONTRACT;
 
@@ -15119,9 +15120,26 @@ CORINFO_METHOD_HANDLE CEEJitInfo::getAsyncResumptionStub(void** entryPoint)
 
     ILCodeStream* pCode = sl.NewCodeStream(ILStubLinker::kDispatch);
 
+    auto emitContextAddress = [pCode, contextOffset]()
+    {
+        // RawData.Data aliases Continuation.Next, the first field of the continuation's data.
+        pCode->EmitLDARG(0);
+        pCode->EmitLDFLDA(FIELD__RAW_DATA__DATA);
+        pCode->EmitLDC_I(contextOffset);
+        pCode->EmitADD();
+    };
+
     if (msig.HasGenericContextArg())
     {
-        pCode->EmitLDC_I(0);
+        if (contextOffset != 0)
+        {
+            emitContextAddress();
+            pCode->EmitLDIND_I();
+        }
+        else
+        {
+            pCode->EmitLDC_I(0);
+        }
         pCode->EmitCALL(METHOD__RUNTIME_HELPERS__SET_NEXT_CALL_GENERIC_CONTEXT, 1, 0);
     }
 
@@ -15135,6 +15153,11 @@ CORINFO_METHOD_HANDLE CEEJitInfo::getAsyncResumptionStub(void** entryPoint)
         if (md->GetMethodTable()->IsValueType())
         {
             pCode->EmitLDC_I(0);
+        }
+        else if (contextOffset != 0 && !msig.HasGenericContextArg())
+        {
+            emitContextAddress();
+            pCode->EmitLDIND_REF();
         }
         else
         {
@@ -15616,7 +15639,7 @@ PatchpointInfo* CEEInfo::getOSRInfo(unsigned* ilOffset)
     UNREACHABLE();      // only called on derived class.
 }
 
-CORINFO_METHOD_HANDLE CEEInfo::getAsyncResumptionStub(void** entryPoint)
+CORINFO_METHOD_HANDLE CEEInfo::getAsyncResumptionStub(unsigned contextOffset, void** entryPoint)
 {
     LIMITED_METHOD_CONTRACT;
     UNREACHABLE();      // only called on derived class.

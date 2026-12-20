@@ -2667,7 +2667,8 @@ inline bool Compiler::lvaReportParamTypeArg()
 
         // Otherwise, if an exact type parameter is needed in the body, report the generics context.
         // We do this because collectible types needs the generics context when gc-ing.
-        if (lvaGenericsContextInUse)
+        // A resumption stub can also supply the argument for the whole resumed frame.
+        if (lvaGenericsContextInUse || (compAsyncResumeContextOffset != 0))
         {
             return true;
         }

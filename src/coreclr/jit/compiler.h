@@ -4547,6 +4547,7 @@ public:
 
     // Variable representing async continuation argument passed.
     unsigned lvaAsyncContinuationArg = BAD_VAR_NUM;
+    unsigned compAsyncResumeContextOffset = 0; // Relative to Continuation.Next; zero if not supplied by the stub.
 
     // For async methods with CORINFO_ASYNC_SAVE_CONTEXTS: whether the body contains any
     // async call, i.e. any point at which this method may suspend. Computed by

@@ -28,16 +28,34 @@ public class Async2CollectibleAlc
 
     [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsCollectibleAssembliesSupported))]
     public static async Task SharedGenericMethod()
-        => await VerifySharedGenericMethod(useInstanceMethod: false);
+        => await VerifySharedGenericMethod(SharedGenericKind.StaticMethod);
 
     [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsCollectibleAssembliesSupported))]
     public static async Task SharedGenericInstanceMethod()
-        => await VerifySharedGenericMethod(useInstanceMethod: true);
+        => await VerifySharedGenericMethod(SharedGenericKind.InstanceMethod);
+
+    [ConditionalTheory(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsCollectibleAssembliesSupported))]
+    [InlineData(SharedGenericKind.MethodContextCollectAfterResume)]
+    [InlineData(SharedGenericKind.MethodContextCollectAfterOsrResume)]
+    [InlineData(SharedGenericKind.ClassContextCollectAfterResume)]
+    [InlineData(SharedGenericKind.ThisContextCollectAfterResume)]
+    public static async Task SharedGenericContextKeptAliveAfterResume(SharedGenericKind kind)
+        => await VerifySharedGenericMethod(kind);
+
+    public enum SharedGenericKind
+    {
+        StaticMethod,
+        InstanceMethod,
+        MethodContextCollectAfterResume,
+        MethodContextCollectAfterOsrResume,
+        ClassContextCollectAfterResume,
+        ThisContextCollectAfterResume,
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static async Task VerifySharedGenericMethod(bool useInstanceMethod)
+    private static async Task VerifySharedGenericMethod(SharedGenericKind kind)
     {
-        WeakReference collectibleType = await CallSharedGenericMethodAndUnload(useInstanceMethod);
+        WeakReference collectibleType = await CallSharedGenericMethodAndUnload(kind);
 
         for (int i = 0; i < 10 && collectibleType.IsAlive; i++)
         {
@@ -45,7 +63,7 @@ public class Async2CollectibleAlc
             GC.WaitForPendingFinalizers();
         }
 
-        Assert.False(collectibleType.IsAlive);
+        Assert.False(collectibleType.IsAlive, kind.ToString());
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -81,32 +99,51 @@ public class Async2CollectibleAlc
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static async Task<WeakReference> CallSharedGenericMethodAndUnload(bool useInstanceMethod)
+    private static async Task<WeakReference> CallSharedGenericMethodAndUnload(SharedGenericKind kind)
     {
         TaskCompletionSource completion = new();
-        (Task<string> task, WeakReference collectibleType) = CallSharedGenericMethod(completion.Task, useInstanceMethod);
+        TaskCompletionSource secondCompletion = new();
+        (Task<string> task, WeakReference collectibleType) = CallSharedGenericMethod(completion.Task, secondCompletion.Task, kind);
 
         GC.Collect();
         GC.WaitForPendingFinalizers();
         Assert.True(collectibleType.IsAlive);
 
         completion.SetResult();
+        secondCompletion.SetResult();
         Assert.Equal(nameof(Async2CollectibleAlc), await task);
         return collectibleType;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static (Task<string>, WeakReference) CallSharedGenericMethod(Task task, bool useInstanceMethod)
+    private static (Task<string>, WeakReference) CallSharedGenericMethod(Task task, Task secondTask, SharedGenericKind kind)
     {
         CollectibleALC alc = new();
         Assembly asm = alc.LoadFromAssemblyPath(Assembly.GetExecutingAssembly().Location);
         Type type = asm.GetType(nameof(Async2CollectibleAlc))!;
-        string methodName = useInstanceMethod ? nameof(SharedGenericInstanceMethodCore) : nameof(SharedGenericMethodCore);
-        MethodInfo method = typeof(Async2CollectibleAlc)
-            .GetMethod(methodName, BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic)!
-            .MakeGenericMethod(type);
-        object? target = useInstanceMethod ? new Async2CollectibleAlc() : null;
-        Task<string> resultTask = (Task<string>)method.Invoke(target, [task])!;
+        const BindingFlags Flags = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        Type? holder = kind is SharedGenericKind.ClassContextCollectAfterResume or SharedGenericKind.ThisContextCollectAfterResume
+            ? typeof(GenericHolder<>).MakeGenericType(type)
+            : null;
+        MethodInfo method = kind switch
+        {
+            SharedGenericKind.StaticMethod => typeof(Async2CollectibleAlc).GetMethod(nameof(SharedGenericMethodCore), Flags)!.MakeGenericMethod(type),
+            SharedGenericKind.InstanceMethod => typeof(Async2CollectibleAlc).GetMethod(nameof(SharedGenericInstanceMethodCore), Flags)!.MakeGenericMethod(type),
+            SharedGenericKind.MethodContextCollectAfterResume => typeof(Async2CollectibleAlc).GetMethod(nameof(CollectAfterResumeCore), Flags)!.MakeGenericMethod(type),
+            SharedGenericKind.MethodContextCollectAfterOsrResume => typeof(Async2CollectibleAlc).GetMethod(nameof(CollectAfterOsrResumeCore), Flags)!.MakeGenericMethod(type),
+            SharedGenericKind.ClassContextCollectAfterResume => holder!.GetMethod(nameof(GenericHolder<object>.CollectAfterResume), Flags)!,
+            SharedGenericKind.ThisContextCollectAfterResume => holder!.GetMethod(nameof(GenericHolder<object>.InstanceCollectAfterResume), Flags)!,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
+        object? target = kind switch
+        {
+            SharedGenericKind.InstanceMethod => new Async2CollectibleAlc(),
+            SharedGenericKind.ThisContextCollectAfterResume => Activator.CreateInstance(holder!),
+            _ => null,
+        };
+        object[] args = kind is SharedGenericKind.MethodContextCollectAfterResume or SharedGenericKind.ClassContextCollectAfterResume
+            or SharedGenericKind.ThisContextCollectAfterResume ? [task, secondTask] : [task];
+        Task<string> resultTask = (Task<string>)method.Invoke(target, args)!;
         alc.Unload();
         return (resultTask, new WeakReference(type));
     }
@@ -125,6 +162,42 @@ public class Async2CollectibleAlc
         return typeof(T).Name;
     }
 
+    // Optimized code must report the generic context restored on resumption, since nothing
+    // else keeps the collectible instantiation alive once the continuation is dead.
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private static async Task<string> CollectAfterResumeCore<T>(Task task, Task secondTask)
+    {
+        await task;
+        await secondTask;
+        CollectGarbage();
+        return typeof(T).Name;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task<string> CollectAfterOsrResumeCore<T>(Task task)
+    {
+        int count = 0;
+        for (int i = 0; i < 10_000; i++)
+        {
+            count += i & 1;
+        }
+        Assert.Equal(5_000, count);
+
+        await task;
+        CollectGarbage();
+        return typeof(T).Name;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CollectGarbage()
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+    }
+
     // Task[] to work around a compiler bug
     private static async Task<string> FooAsync(Task[] t)
     {
@@ -132,13 +205,31 @@ public class Async2CollectibleAlc
         return "done";
     }
 
-    private static class GenericHolder<T>
+    private sealed class GenericHolder<T>
     {
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static async Task WaitAndGetName(Task task)
         {
             await task;
             Assert.Equal(nameof(Async2CollectibleAlc), typeof(T).Name);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+        public static async Task<string> CollectAfterResume(Task task, Task secondTask)
+        {
+            await task;
+            await secondTask;
+            CollectGarbage();
+            return typeof(T).Name;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+        public async Task<string> InstanceCollectAfterResume(Task task, Task secondTask)
+        {
+            await task;
+            await secondTask;
+            CollectGarbage();
+            return typeof(T).Name;
         }
     }
 
