@@ -6751,11 +6751,6 @@ int Compiler::compCompileHelper(CORINFO_MODULE_HANDLE classPtr,
         compInlineContext = m_inlineStrategy->GetRootContext();
     }
 
-    if ((info.compFlags & CORINFO_FLG_SHAREDINST) != 0)
-    {
-        optMethodFlags |= OMF_HAS_SHARED_INST;
-    }
-
     // compInitOptions will set the correct verbose flag.
 
     compInitOptions(compileFlags);

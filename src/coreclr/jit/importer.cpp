@@ -4224,10 +4224,6 @@ GenTree* Compiler::impImportStaticFieldAddress(CORINFO_RESOLVED_TOKEN* pResolved
     bool isBoxedStatic  = (pFieldInfo->fieldFlags & CORINFO_FLG_FIELD_STATIC_IN_HEAP) != 0;
     bool isSharedStatic = (pFieldInfo->fieldAccessor == CORINFO_FIELD_STATIC_GENERICS_STATIC_HELPER) ||
                           (pFieldInfo->fieldAccessor == CORINFO_FIELD_STATIC_READYTORUN_HELPER);
-    if (isSharedStatic)
-    {
-        optMethodFlags |= OMF_HAS_SHARED_INST;
-    }
     FieldSeq::FieldKind fieldKind =
         isSharedStatic ? FieldSeq::FieldKind::SharedStatic : FieldSeq::FieldKind::SimpleStatic;
 
@@ -9783,14 +9779,9 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                             op1->AsFieldAddr()->gtFieldLookup = fieldInfo.fieldLookup;
                         }
 #endif
-                        DWORD classAttribs = info.compCompHnd->getClassAttribs(resolvedToken.hClass);
-                        if (StructHasOverlappingFields(classAttribs))
+                        if (StructHasOverlappingFields(info.compCompHnd->getClassAttribs(resolvedToken.hClass)))
                         {
                             op1->AsFieldAddr()->gtFldMayOverlap = true;
-                        }
-                        if ((classAttribs & CORINFO_FLG_SHAREDINST) != 0)
-                        {
-                            optMethodFlags |= OMF_HAS_SHARED_INST;
                         }
 
                         if (!isLoadAddress && compIsForInlining() &&
@@ -10081,12 +10072,8 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                     case CORINFO_FIELD_INSTANCE_WITH_BASE:
 #endif
                     {
-                        DWORD classAttribs = info.compCompHnd->getClassAttribs(resolvedToken.hClass);
-                        bool  mayOverlap   = StructHasOverlappingFields(classAttribs);
-                        if ((classAttribs & CORINFO_FLG_SHAREDINST) != 0)
-                        {
-                            optMethodFlags |= OMF_HAS_SHARED_INST;
-                        }
+                        bool mayOverlap =
+                            StructHasOverlappingFields(info.compCompHnd->getClassAttribs(resolvedToken.hClass));
 
                         if (expandAddrInline)
                         {
