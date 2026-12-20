@@ -1280,6 +1280,83 @@ namespace System.Net.Security.Tests
             }, protocol.ToString(), serverPkcs12, clientPkcs12, new RemoteInvokeOptions { StartInfo = psi }).DisposeAsync();
         }
 
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [PlatformSpecific(TestPlatforms.OSX)]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task NetworkFrameworkClient_ShutdownWithPendingRead_ThenDispose_Succeeds(bool peerSending)
+        {
+            var psi = new ProcessStartInfo();
+            psi.Environment.Add("DOTNET_SYSTEM_NET_SECURITY_USENETWORKFRAMEWORK", "1");
+            await RemoteExecutor.Invoke(static async (peerSendingValue) =>
+            {
+                bool peerSending = bool.Parse(peerSendingValue);
+                using X509Certificate2 serverCertificate = Configuration.Certificates.GetServerCertificate();
+
+                // The race depends on the native receive completing after the read has been
+                // abandoned, so run enough rounds to hit it reliably.
+                for (int i = 0; i < 50; i++)
+                {
+                    (SslStream client, SslStream server) = TestHelper.GetConnectedSslStreams();
+                    using (client)
+                    using (server)
+                    {
+                        await TestConfiguration.WhenAllOrAnyFailedWithTimeout(
+                            client.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                            {
+                                TargetHost = "localhost",
+                                EnabledSslProtocols = SslProtocols.Tls13,
+                                RemoteCertificateValidationCallback = delegate { return true; },
+                            }),
+                            server.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+                            {
+                                ServerCertificate = serverCertificate,
+                                EnabledSslProtocols = SslProtocols.Tls13,
+                            }));
+
+                        using var serverCts = new CancellationTokenSource();
+                        Task serverWrites = !peerSending ? Task.CompletedTask : Task.Run(async () =>
+                        {
+                            byte[] buffer = new byte[4096];
+                            try
+                            {
+                                while (true)
+                                {
+                                    await server.WriteAsync(buffer, serverCts.Token);
+                                }
+                            }
+                            catch (Exception) when (serverCts.IsCancellationRequested)
+                            {
+                            }
+                            catch (IOException)
+                            {
+                            }
+                        });
+
+                        Task read = Task.Run(async () =>
+                        {
+                            byte[] buffer = new byte[16384];
+                            while (await client.ReadAsync(buffer) > 0)
+                            {
+                            }
+                        });
+
+                        await Task.Delay(10);
+                        await client.ShutdownAsync();
+                        await read.WaitAsync(TestConfiguration.PassingTestTimeout);
+                        client.Dispose();
+
+                        serverCts.Cancel();
+                        server.Dispose();
+                        await serverWrites.WaitAsync(TestConfiguration.PassingTestTimeout);
+                    }
+                }
+
+                // Give any native receive completion that outlived Dispose a chance to fire.
+                await Task.Delay(500);
+            }, peerSending.ToString(), new RemoteInvokeOptions { StartInfo = psi }).DisposeAsync();
+        }
+
         [Fact]
         [PlatformSpecific(TestPlatforms.Windows)]
         public async Task SslStream_EphemeralKey_Throws()

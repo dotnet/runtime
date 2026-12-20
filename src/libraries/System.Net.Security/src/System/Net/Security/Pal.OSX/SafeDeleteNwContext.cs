@@ -454,6 +454,12 @@ namespace System.Net.Security
                     Debug.Assert(_shutdownCts.IsCancellationRequested, "Expected shutdown cancellation token to be triggered");
 
                     ObjectDisposedException.ThrowIf(_disposed, _sslStream);
+
+                    // The native receive is still outstanding and will complete into _appReceiveBuffer
+                    // and _appReceiveBufferTcs. Leave the pending fill in place so that neither a later
+                    // read nor Dispose mistakes the connection for idle: the former would obtain the same
+                    // ValueTask a second time, the latter would release state the callback still uses.
+                    return 0;
                 }
                 // other exception types are expected to be fatal and it is okay to not
                 // clear the pending task and rethrow the same exception
