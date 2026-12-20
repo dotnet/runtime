@@ -2723,10 +2723,22 @@ internal static class ReflectionTest
 
         struct ArrayElement { }
 
+        interface ICovariant<out T> { }
+        interface IContravariant<in T> { }
+        class VarianceBase { }
+        class VarianceDerived : VarianceBase { }
+        class VarianceMoreDerived : VarianceDerived { }
+        class CovariantImpl : ICovariant<VarianceDerived> { }
+        class ContravariantImpl : IContravariant<VarianceDerived> { }
+        enum IntEnum { }
+
+        static Type[] s_variantDefinitions = { typeof(ICovariant<>), typeof(IContravariant<>), typeof(IList<>) };
+
         static Type s_hidden = typeof(Class<string>);
 
         public static void Run()
         {
+            TestHandlelessVariantInterfaces();
             TestArrayInterfaces();
 
             // Can't drop an interface from the interface list if the interface is referenced.
@@ -2801,6 +2813,7 @@ internal static class ReflectionTest
             Assert.Same(typeof(IList<>), listType.GetGenericTypeDefinition());
             Assert.Same(typeof(ArrayElement), listType.GenericTypeArguments[0]);
             Assert.Throws<NotSupportedException>(() => _ = listType.TypeHandle);
+            Assert.Throws<ArgumentException>(() => arrayType.GetInterfaceMap(listType));
             Assert.True(listType.IsInstanceOfType(array));
             Assert.True(listType.IsAssignableFrom(arrayType));
             Assert.True(!listType.IsInstanceOfType(new int[1]));
@@ -2818,6 +2831,49 @@ internal static class ReflectionTest
                 throw new Exception($"{jaggedArray.GetType()} should be an instance of {nestedEnumerableType}.");
             Assert.True(!nestedEnumerableType.IsInstanceOfType(array));
             Assert.True(!nestedEnumerableType.IsInstanceOfType(null));
+        }
+
+        private static void TestHandlelessVariantInterfaces()
+        {
+            object covariant = new CovariantImpl();
+            object contravariant = new ContravariantImpl();
+
+            Type covariantOfBase = MakeHandleless(0, typeof(VarianceBase));
+            Assert.True(covariantOfBase.IsInstanceOfType(covariant));
+            Assert.True(covariantOfBase.IsAssignableFrom(typeof(CovariantImpl)));
+            Assert.True(covariantOfBase.IsAssignableFrom(typeof(ICovariant<VarianceDerived>)));
+            Assert.True(!covariantOfBase.IsInstanceOfType(contravariant));
+            Assert.True(!covariantOfBase.IsInstanceOfType(new object()));
+
+            Type covariantOfMoreDerived = MakeHandleless(0, typeof(VarianceMoreDerived));
+            Assert.True(!covariantOfMoreDerived.IsInstanceOfType(covariant));
+            Assert.True(!covariantOfMoreDerived.IsAssignableFrom(typeof(CovariantImpl)));
+            Assert.True(!covariantOfMoreDerived.IsAssignableFrom(typeof(ICovariant<VarianceDerived>)));
+
+            Type contravariantOfMoreDerived = MakeHandleless(1, typeof(VarianceMoreDerived));
+            Assert.True(contravariantOfMoreDerived.IsInstanceOfType(contravariant));
+            Assert.True(contravariantOfMoreDerived.IsAssignableFrom(typeof(ContravariantImpl)));
+            Assert.True(contravariantOfMoreDerived.IsAssignableFrom(typeof(IContravariant<VarianceDerived>)));
+            Assert.True(!contravariantOfMoreDerived.IsInstanceOfType(covariant));
+
+            Type contravariantOfBase = MakeHandleless(1, typeof(VarianceBase));
+            Assert.True(!contravariantOfBase.IsInstanceOfType(contravariant));
+            Assert.True(!contravariantOfBase.IsAssignableFrom(typeof(ContravariantImpl)));
+            Assert.True(!contravariantOfBase.IsAssignableFrom(typeof(IContravariant<VarianceDerived>)));
+
+            // Size equivalence is only known to the MethodTable-based cast logic.
+            Type listOfIntEnum = MakeHandleless(2, typeof(IntEnum));
+            Assert.True(listOfIntEnum.IsInstanceOfType(new int[1]));
+            Assert.True(listOfIntEnum.IsAssignableFrom(typeof(int[])));
+            Assert.True(!listOfIntEnum.IsInstanceOfType(new long[1]));
+            Assert.True(!listOfIntEnum.IsAssignableFrom(typeof(long[])));
+
+            static Type MakeHandleless(int definition, Type argument)
+            {
+                Type result = s_variantDefinitions[definition].MakeGenericType(argument);
+                Assert.Throws<NotSupportedException>(() => _ = result.TypeHandle);
+                return result;
+            }
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]

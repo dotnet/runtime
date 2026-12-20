@@ -197,6 +197,12 @@ namespace System.Reflection.Runtime.TypeInfos
             if (!(interfaceType is RuntimeType))
                 throw new ArgumentException(SR.Argument_MustBeRuntimeType, nameof(interfaceType));
 
+            // SZArrays implement the methods on IList`1, IEnumerable`1, and ICollection`1 with
+            // runtime magic. We don't have accurate interface maps for them. Check this before
+            // obtaining type handles because array interfaces might not have one.
+            if (IsSZArray && interfaceType.IsGenericType)
+                throw new ArgumentException(SR.Argument_ArrayGetInterfaceMap);
+
             RuntimeTypeHandle typeHandle = TypeHandle;
             RuntimeTypeHandle interfaceTypeHandle = interfaceType.TypeHandle;
 
@@ -208,11 +214,6 @@ namespace System.Reflection.Runtime.TypeInfos
 
             if (!RuntimeAugments.IsAssignableFrom(interfaceTypeHandle, typeHandle))
                 throw new ArgumentException(SR.Arg_NotFoundIFace);
-
-            // SZArrays implement the methods on IList`1, IEnumerable`1, and ICollection`1 with
-            // runtime magic. We don't have accurate interface maps for them.
-            if (IsSZArray && interfaceType.IsGenericType)
-                throw new ArgumentException(SR.Argument_ArrayGetInterfaceMap);
 
             ReflectionCoreExecution.ExecutionEnvironment.GetInterfaceMap(this.ToType(), interfaceType, out MethodInfo[] interfaceMethods, out MethodInfo[] targetMethods);
 
