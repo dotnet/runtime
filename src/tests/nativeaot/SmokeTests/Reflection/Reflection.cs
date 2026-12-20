@@ -2809,6 +2809,15 @@ internal static class ReflectionTest
 
             Type collectionType = arrayType.GetInterfacesWithSameMetadataDefinitionAs(typeof(ICollection<>))[0];
             Assert.Same(collectionType, listType.GetInterfacesWithSameMetadataDefinitionAs(typeof(ICollection<>))[0]);
+
+            Type nestedEnumerableType = typeof(IEnumerable<>).MakeGenericType(listType);
+            Assert.Throws<NotSupportedException>(() => _ = nestedEnumerableType.TypeHandle);
+            object jaggedArray = new ArrayElement[1][];
+            Assert.True(nestedEnumerableType.IsAssignableFrom(jaggedArray.GetType()));
+            if (!nestedEnumerableType.IsInstanceOfType(jaggedArray))
+                throw new Exception($"{jaggedArray.GetType()} should be an instance of {nestedEnumerableType}.");
+            Assert.True(!nestedEnumerableType.IsInstanceOfType(array));
+            Assert.True(!nestedEnumerableType.IsInstanceOfType(null));
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]

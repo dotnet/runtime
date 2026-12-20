@@ -712,9 +712,14 @@ namespace System
             MethodTable* pEEType = _pUnderlyingEEType;
             if (pEEType == null)
             {
-                return o is not null &&
-                    TryGetVariantInterfaceComponents(out MethodTable* pDefinition, out MethodTable* pArgument) &&
-                    TypeCast.IsAssignableToVariantInterface(o.GetMethodTable(), pDefinition, pArgument);
+                if (o is null)
+                    return false;
+
+                if (TryGetVariantInterfaceComponents(out MethodTable* pDefinition, out MethodTable* pArgument))
+                    return TypeCast.IsAssignableToVariantInterface(o.GetMethodTable(), pDefinition, pArgument);
+
+                return GetRuntimeTypeInfo() is RuntimeConstructedGenericTypeInfo constructed &&
+                    IsInterface && !constructed.ContainsGenericParameters && constructed.IsAssignableFrom(o.GetType());
             }
             if (pEEType->IsGenericTypeDefinition)
                 return false;
