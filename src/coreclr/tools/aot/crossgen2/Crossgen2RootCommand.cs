@@ -142,8 +142,8 @@ namespace ILCompiler
             new("--wasm-debug-info") { CustomParser = MakeWasmDebugInfo, DefaultValueFactory = MakeWasmDebugInfo, Description = SR.WasmDebugInfoOption, HelpName = "formats" };
         public Option<bool> DisableDeferredWasmCalls { get; } =
             new("--disable-deferred-wasm-calls") { Description = SR.DisableDeferredWasmCallsOption };
-        public Option<bool> AuxiliaryModules { get; } =
-            new("--auxiliary-modules") { Description = SR.AuxiliaryModulesOption };
+        public Option<string> AuxiliaryModules { get; } =
+            new("--auxiliary-modules") { Description = SR.AuxiliaryModulesOption, HelpName = "filename" };
         public Option<string[]> CrossModuleInlining { get; } =
             new("--opt-cross-module") { Description = SR.CrossModuleInlining };
         public Option<bool> AsyncMethodOptimization { get; } =
@@ -267,6 +267,33 @@ namespace ILCompiler
             Options.Add(SynthesizeRandomMibc);
             Options.Add(DeterminismStress);
 
+            Validators.Add(result =>
+            {
+                if (result.GetValue(AuxiliaryModules) is not string auxiliaryFileName)
+                    return;
+
+                if (string.IsNullOrWhiteSpace(auxiliaryFileName) ||
+                    auxiliaryFileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                    auxiliaryFileName.AsSpan().ContainsAny('/', '\\', ':') ||
+                    auxiliaryFileName.EndsWith('.') || auxiliaryFileName.EndsWith(' '))
+                {
+                    result.AddError(SR.AuxiliaryModulesRequiresFileName);
+                }
+                else if (!result.GetValue(Composite))
+                {
+                    result.AddError(SR.AuxiliaryModulesRequiresComposite);
+                }
+                else if (result.GetValue(SingleFileCompilation))
+                {
+                    result.AddError(SR.AuxiliaryModulesDisallowsSingleFileCompilation);
+                }
+                else if (!result.GetValue(OutNearInput) && result.GetValue(OutputFilePath) is string outputPath &&
+                    AuxiliaryFileNameConflictsWithOutput(auxiliaryFileName, outputPath))
+                {
+                    result.AddError(SR.AuxiliaryModulesRequiresDistinctFileName);
+                }
+            });
+
             this.SetAction(result =>
             {
                 Result = result;
@@ -332,6 +359,16 @@ namespace ILCompiler
                 return 1;
 #endif
             });
+        }
+
+        internal static bool AuxiliaryFileNameConflictsWithOutput(string auxiliaryFileName, string outputPath)
+        {
+            string outputFileName = Path.GetFileName(outputPath);
+            if (OperatingSystem.IsWindows())
+                outputFileName = outputFileName.TrimEnd(' ', '.');
+
+            return string.Equals(Path.GetFileNameWithoutExtension(auxiliaryFileName),
+                Path.GetFileNameWithoutExtension(outputFileName), StringComparison.OrdinalIgnoreCase);
         }
 
         public static void PrintExtendedHelp(ParseResult _)
