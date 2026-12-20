@@ -3,33 +3,8 @@
     <!-- Needed for CLRTestEnvironmentVariable, CLRTestTargetUnsupported, UnloadabilityIncompatible -->
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
     <CLRTestPriority>1</CLRTestPriority>
-    <!-- Mobile and wasm targets can't run this test.
-         - Mobile: CLRTestEnvironmentVariable is not passed to Android and Apple mobile test apps.
-         - Wasm hard limit (fixable in this test): segments as such aren't the problem, since on other targets the GC
-           by default commits segment memory as it's needed. Wasm has no reserve-only memory, so its GC uses segments
-           instead of regions, never decommits, and commits each segment in full when it creates it, which counts the
-           whole segment against the hard limit. Under this test's single 256 MiB GCHeapHardLimit the initial SOH
-           segment alone is 256 MiB, leaving no room for GC bookkeeping or the initial LOH and POH segments, so GC
-           initialization fails and the runtime doesn't start. Per-object-heap limits (GCHeapHardLimitSOH,
-           GCHeapHardLimitLOH and GCHeapHardLimitPOH) that are each a power of two of at least 4 MiB (the minimum
-           segment size under a hard limit on 32-bit targets such as wasm) should avoid that: each initial segment is
-           then exactly as large as its own limit, and GC bookkeeping doesn't count against those limits. For example,
-           128 MiB for SOH and 64 MiB each for LOH and POH keep the 256 MiB total. The 1 GiB allocations would then
-           still throw OutOfMemoryException: they don't fit in the 64 MiB initial LOH segment, and the GC doesn't
-           acquire new segments under a hard limit. This hasn't been tried on wasm.
-         - Wasm events (the actual blocker): the test validates AllocationSampled events through IpcTraceTest, which
-           connects a DiagnosticsClient to its own process ID through the runtime's default diagnostic listen port.
-           Both wasm targets build the diagnostic server without that port.
-           - Browser's diagnostic server can only connect out, over a WebSocket or an in-page JS connection, so
-             self-process EventPipe tests have to be adapted to browser's JS or WebSocket diagnostic clients.
-             Re-enabling them, including the sibling allocationsampling test, is tracked by
-             https://github.com/dotnet/runtime/issues/131321
-           - WASI also disables connect ports and has no AF_UNIX sockets, so it only supports in-process EventPipe.
-           - IpcTraceTest also reads the trace on a separate task and blocks the main thread on it with infinite
-             waits, which single-threaded wasm builds don't support.
-           Without a diagnostics connection the test could use an in-process EventListener instead.
-           NativeRuntimeEventSource defines AllocationSampled, but on single-threaded wasm a task that polls every
-           100 ms dispatches its events, so the test would have to await their delivery instead of blocking. -->
+    <!-- Android and Apple mobile: CLRTestEnvironmentVariable doesn't reach the test app.
+         Browser and WASI: the test can't collect its own EventPipe events - https://github.com/dotnet/runtime/issues/139657 -->
     <CLRTestTargetUnsupported Condition="'$(TargetsMobile)' == 'true'">true</CLRTestTargetUnsupported>
     <!-- CrossGen2 reserves 6 GiB for regions which exceeds the 256 MiB hard limit - https://github.com/dotnet/runtime/issues/127541 -->
     <CrossGenTest>false</CrossGenTest>
