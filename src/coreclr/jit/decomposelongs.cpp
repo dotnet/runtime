@@ -464,7 +464,6 @@ GenTree* DecomposeLongs::DecomposeStoreLclVar(LIR::Use& use)
     GenTree* rhs  = tree->gtGetOp1();
     if (rhs->OperIs(GT_CALL, GT_MUL_LONG))
     {
-        assert(m_compiler->lvaGetPromotionType(tree->AsLclVar()->GetLclNum()) != Compiler::PROMOTION_TYPE_INDEPENDENT);
         return tree->gtNext;
     }
 
@@ -2419,7 +2418,7 @@ void DecomposeLongs::DecomposeMultiRegStore(GenTreeLclVar* store)
         defs->GetDestination(0).Offset = 0;
         defs->GetDestination(1).LclNum = dsc->lvFieldLclStart + 1;
         defs->GetDestination(1).Offset = genTypeSize(TYP_INT);
-        m_compiler->gtUpdateNodeSideEffects(defs);
+        m_compiler->gtUpdateNodeOperSideEffects(defs);
         Range().InsertBefore(store, defs);
         Range().Remove(store);
     }
