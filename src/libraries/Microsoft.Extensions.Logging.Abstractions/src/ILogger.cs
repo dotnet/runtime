@@ -32,8 +32,13 @@ namespace Microsoft.Extensions.Logging
         /// <summary>
         /// Begins a logical operation scope.
         /// </summary>
-        /// <param name="state">The identifier for the scope.</param>
-        /// <typeparam name="TState">The type of the state to begin scope for.</typeparam>
+        /// <param name="state">
+        /// The value to associate with log entries written within the scope.
+        /// For example, pass a string to label an operation or a collection of key-value pairs
+        /// to attach structured context. How the state appears in the log depends on the provider's
+        /// scope support and configuration.
+        /// </param>
+        /// <typeparam name="TState">The non-null type of the scope state.</typeparam>
         /// <returns>An <see cref="IDisposable"/> that ends the logical operation scope on dispose.</returns>
         IDisposable? BeginScope<TState>(TState state) where TState : notnull;
     }
