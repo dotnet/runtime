@@ -39,15 +39,18 @@ namespace ILCompiler.ObjectWriter
         private const int NumDataSegments = 2;
 
         private readonly bool _emitNameSection;
+        private readonly bool _emitPayloadOnly;
 
         public WebCilObjectWriter(
             NodeFactory factory,
             ObjectWritingOptions options,
             OutputInfoBuilder outputInfoBuilder,
-            bool emitNameSection)
+            bool emitNameSection,
+            bool emitPayloadOnly = false)
             : base(factory, options, outputInfoBuilder)
         {
             _emitNameSection = emitNameSection;
+            _emitPayloadOnly = emitPayloadOnly;
         }
 
         private Dictionary<SortableDependencyNode.ObjectNodeOrder, Utf8String> _wellKnownSymbols = new();
@@ -90,15 +93,6 @@ namespace ILCompiler.ObjectWriter
         }
 
 #if READYTORUN
-        private WasmInstructionGroup GetImageFunctionPointerBaseOffset(int offset)
-        {
-            return new WasmInstructionGroup([
-                Global.Get(TableBaseGlobalIndex),
-                I32.Const(offset),
-                I32.Add,
-            ]);
-        }
-
         private static WasmFunctionBody GetWebcilSize = new WasmFunctionBody(
             new WasmFuncType(new([WasmValueType.I32]), new([])), // (func (destPtr i32) (result))
                 [
@@ -132,7 +126,7 @@ namespace ILCompiler.ObjectWriter
                 ]
         );
 
-        private long ResolveSymbolRVA(WebcilSection[] sections, SymbolDefinition definition)
+        private static long ResolveSymbolRVA(WebcilSection[] sections, SymbolDefinition definition)
         {
             for (int i = 0; i < sections.Length; i++)
             {
@@ -486,6 +480,41 @@ namespace ILCompiler.ObjectWriter
                 webcilSections,
                 ImageBaseOffsetExpr);
 
+            if (_emitPayloadOnly)
+            {
+                if (MethodCount != 2 || webcilPayloadSegment.MemoryAlignment > WebcilSectionAlignment)
+                {
+                    throw new InvalidOperationException("A bundled Webcil component must not contain native code or require alignment greater than 16 bytes.");
+                }
+
+                foreach ((int sectionIndex, List<SymbolicRelocation> relocations) in _resolvableRelocations)
+                {
+                    if (_sections[sectionIndex] is not WebcilSection)
+                    {
+                        continue;
+                    }
+
+                    foreach (SymbolicRelocation relocation in relocations)
+                    {
+                        if (relocation.Type is RelocType.WASM_TABLE_INDEX_I32 or RelocType.WASM_TABLE_INDEX_I64
+                            or RelocType.WASM_TABLE_INDEX_SLEB or RelocType.WASM_TABLE_INDEX_REL_I32)
+                        {
+                            throw new InvalidOperationException("A bundled Webcil component must not reference the Wasm function table.");
+                        }
+                    }
+                }
+
+                webcilPayloadSegment.EmitPayloadToStream(outputFileStream);
+                for (int i = 0; i < _sections.Count; i++)
+                {
+                    SectionDataEmitter section = _sections[i];
+                    ulong fileOffset = section is WebcilSection webcilSection ? webcilSection.Header.PointerToRawData : 0;
+                    _outputSectionLayout.Add(new OutputSection(
+                        section.SectionName.ToString(), fileOffset, fileOffset, (ulong)section.ContentReadStream.Length));
+                }
+                return;
+            }
+
             // Writing our memory import <- size of the webcil segment (for an accurate minimum size)
             WriteMemoryImport((ulong)webcilPayloadSegment.ContentSize);
             FinalizeSectionEntryCounts();
@@ -679,7 +708,7 @@ namespace ILCompiler.ObjectWriter
             }
         }
 
-        private bool IsWithinSection(long rva, WebcilSection section)
+        private static bool IsWithinSection(long rva, WebcilSection section)
         {
             return rva >= section.Header.VirtualAddress && rva < section.Header.VirtualAddress + section.Header.VirtualSize;
         }
@@ -693,7 +722,7 @@ namespace ILCompiler.ObjectWriter
 
         private readonly record struct CodeBlob(long Size, long Start, long End);
 
-        private List<CodeBlob> ParseCodeBlobs(Stream sectionStream)
+        private static List<CodeBlob> ParseCodeBlobs(Stream sectionStream)
         {
             List<CodeBlob> blobs = new();
             while (true)

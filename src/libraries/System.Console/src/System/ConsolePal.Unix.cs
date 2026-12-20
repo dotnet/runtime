@@ -24,14 +24,23 @@ namespace System
         // and we can use a smaller buffer to minimize working set.
         private const int InteractiveBufferSize = 255;
 
+        // Synchronizes writes to the standard output/error and terminal handles with the cached
+        // terminal state below, the tracked colors and console initialization.
+        // This must be a private lock and not Console.Out: Console.Out can be replaced with an
+        // arbitrary writer (Console.SetOut), including one that forwards to a previously obtained
+        // Console.Out. Locking the current Console.Out from the stream write path can then deadlock
+        // against a thread that holds the current writer and waits for the previous one.
+        // Code holding this lock must not acquire Console.Out, Console.Error or any other lock that user code can take.
+        private static readonly Lock s_lock = new Lock();
+
         // For performance we cache Cursor{Left,Top} and Window{Width,Height}.
-        // These values must be read/written under lock (Console.Out).
+        // These values must be read/written under lock (s_lock).
         // We also need to invalidate these values when certain signals occur.
         // We don't want to take the lock in the signal handling thread for this.
         // Instead, we set a flag. Before reading a cached value, a call to CheckTerminalSettingsInvalidated
         // will invalidate the cached values if a signal has occurred.
         private static int s_cursorVersion; // Gets incremented each time the cursor position changed.
-                                            // Used to synchronize between lock (Console.Out) blocks.
+                                            // Used to synchronize between lock (s_lock) blocks.
         private static int s_cursorLeft;    // Cached CursorLeft, -1 when invalid.
         private static int s_cursorTop;     // Cached CursorTop, invalid when s_cursorLeft == -1.
         private static int s_windowWidth;   // Cached WindowWidth, -1 when invalid.
@@ -180,7 +189,7 @@ namespace System
 
         public static void ResetColor()
         {
-            lock (Console.Out) // synchronize with other writers
+            lock (s_lock) // synchronize with other writers
             {
                 s_trackedForegroundColor = Console.UnknownColor;
                 s_trackedBackgroundColor = Console.UnknownColor;
@@ -241,7 +250,7 @@ namespace System
 
         public static void SetTerminalCursorPosition(int left, int top)
         {
-            lock (Console.Out)
+            lock (s_lock)
             {
                 if (TryGetCachedCursorPosition(out int leftCurrent, out int topCurrent) &&
                     left == leftCurrent &&
@@ -360,7 +369,7 @@ namespace System
 
         private static void GetWindowSize(out int width, out int height)
         {
-            lock (Console.Out)
+            lock (s_lock)
             {
                 // Invalidate before reading cached values.
                 CheckTerminalSettingsInvalidated();
@@ -445,7 +454,7 @@ namespace System
             left = top = 0;
 
             int cursorVersion;
-            lock (Console.Out)
+            lock (s_lock)
             {
                 if (TryGetCachedCursorPosition(out left, out top))
                 {
@@ -659,7 +668,7 @@ namespace System
                 }
             }
 
-            lock (Console.Out)
+            lock (s_lock)
             {
                 SetCachedCursorPosition(left, top, cursorVersion);
                 return true;
@@ -763,7 +772,7 @@ namespace System
                 throw new ArgumentException(SR.Arg_InvalidConsoleColor);
             }
 
-            lock (Console.Out)
+            lock (s_lock)
             {
                 toChange = value; // toChange is either s_trackedForegroundColor or s_trackedBackgroundColor
 
@@ -886,7 +895,7 @@ namespace System
         /// <summary>Ensures that the console has been initialized for use.</summary>
         private static unsafe void EnsureInitializedCore()
         {
-            lock (Console.Out) // ensure that writing the ANSI string and setting initialized to true are done atomically
+            lock (s_lock) // ensure that initializing the terminal and setting initialized to true are done atomically
             {
                 if (!s_initialized)
                 {
@@ -960,7 +969,7 @@ namespace System
             handle ??= s_terminalHandle;
             Debug.Assert(handle is not null);
 
-            lock (Console.Out) // synchronize with other writers
+            lock (s_lock) // synchronize with other writers
             {
                 Write(handle, buffer, mayChangeCursorPosition);
             }
@@ -970,7 +979,7 @@ namespace System
         {
             EnsureConsoleInitialized();
 
-            lock (Console.Out) // synchronize with other writers
+            lock (s_lock) // synchronize with other writers
             {
                 Write(fd, buffer);
             }
@@ -1033,7 +1042,7 @@ namespace System
 
         private static unsafe void UpdatedCachedCursorPosition(byte* bufPtr, int count, int cursorVersion)
         {
-            lock (Console.Out)
+            lock (s_lock)
             {
                 int left, top;
                 if (cursorVersion != s_cursorVersion               ||  // the cursor was changed during the write by another operation

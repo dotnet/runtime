@@ -9,9 +9,9 @@ internal static partial class Interop
     internal static partial class Sys
     {
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct IOVector
+        internal struct IOVector
         {
-            public byte* Base;
+            public unsafe byte* Base;
             public UIntPtr Count;
         }
     }

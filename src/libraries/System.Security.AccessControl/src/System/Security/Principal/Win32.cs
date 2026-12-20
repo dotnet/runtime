@@ -22,19 +22,23 @@ namespace System.Security.Principal
             if (dwOpenAs == WinSecurityContext.Thread)
                 openAsSelf = false;
 
-            if (!Interop.Advapi32.OpenThreadToken((IntPtr)(-2), dwDesiredAccess, openAsSelf, out phThreadToken))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (dwOpenAs == WinSecurityContext.Both)
+                if (!Interop.Advapi32.OpenThreadToken((IntPtr)(-2), dwDesiredAccess, openAsSelf, out phThreadToken))
                 {
-                    openAsSelf = false;
-                    hr = 0;
-                    phThreadToken.Dispose();
-                    if (!Interop.Advapi32.OpenThreadToken((IntPtr)(-2), dwDesiredAccess, openAsSelf, out phThreadToken))
+                    if (dwOpenAs == WinSecurityContext.Both)
+                    {
+                        openAsSelf = false;
+                        hr = 0;
+                        phThreadToken.Dispose();
+                        if (!Interop.Advapi32.OpenThreadToken((IntPtr)(-2), dwDesiredAccess, openAsSelf, out phThreadToken))
+                            hr = Marshal.GetHRForLastWin32Error();
+                    }
+                    else
+                    {
                         hr = Marshal.GetHRForLastWin32Error();
-                }
-                else
-                {
-                    hr = Marshal.GetHRForLastWin32Error();
+                    }
                 }
             }
             if (hr != 0)
@@ -49,9 +53,13 @@ namespace System.Security.Principal
         internal static int SetThreadToken(SafeTokenHandle? hToken)
         {
             int hr = 0;
-            if (!Interop.Advapi32.SetThreadToken(IntPtr.Zero, hToken))
+            // SAFETY: To be audited
+            unsafe
             {
-                hr = Marshal.GetHRForLastWin32Error();
+                if (!Interop.Advapi32.SetThreadToken(IntPtr.Zero, hToken))
+                {
+                    hr = Marshal.GetHRForLastWin32Error();
+                }
             }
             return hr;
         }
