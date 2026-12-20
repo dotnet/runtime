@@ -12,6 +12,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace ILLink.UnsafeMigration
 {
@@ -55,12 +56,23 @@ namespace ILLink.UnsafeMigration
 
             AdhocWorkspace workspace = new();
             string name = Path.GetFileNameWithoutExtension(projectPath);
+            string projectDirectory = Path.GetDirectoryName(projectPath)!;
             ImmutableArray<TargetProject> targets = [.. frameworks.Zip(commandLines, (framework, commandLine) =>
             {
-                ProjectInfo info = CommandLineProject.CreateProjectInfo($"{name}({framework})", LanguageNames.CSharp, commandLine, Path.GetDirectoryName(projectPath)!, workspace);
+                EnsureAnalyzersExist($"{name}({framework})", commandLine, projectDirectory);
+                ProjectInfo info = CommandLineProject.CreateProjectInfo($"{name}({framework})", LanguageNames.CSharp, commandLine, projectDirectory, workspace);
                 return new TargetProject(framework, workspace.AddProject(info.WithFilePath(projectPath)).Id);
             })];
             return new LoadedProject(workspace, targets);
+        }
+
+        // CommandLineProject throws an ArgumentNullException for an analyzer that doesn't exist,
+        // e.g. a generator that isn't built in this configuration yet.
+        private static void EnsureAnalyzersExist(string project, string[] commandLine, string projectDirectory)
+        {
+            CommandLineArguments arguments = CSharpCommandLineParser.Default.Parse(commandLine, projectDirectory, sdkDirectory: null);
+            if (arguments.AnalyzerReferences.Select(a => Path.GetFullPath(a.FilePath, projectDirectory)).FirstOrDefault(path => !File.Exists(path)) is { } missing)
+                throw new MigrationException($"{project}: analyzer '{missing}' doesn't exist. Build the project in this configuration first.");
         }
 
         private static async Task<IReadOnlyList<string>> GetTargetFrameworksAsync(string projectPath, IReadOnlyDictionary<string, string> properties, CancellationToken cancellationToken)
