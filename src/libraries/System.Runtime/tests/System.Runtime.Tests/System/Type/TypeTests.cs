@@ -1359,6 +1359,13 @@ namespace System.Tests
             }
         }
 
+        [Fact]
+        public void GetInterfaceMap_SZArray_Throws()
+        {
+            Assert.Throws<ArgumentException>(() => typeof(int[]).GetInterfaceMap(typeof(List<int>)));
+            Assert.Throws<ArgumentException>(() => typeof(int[]).GetInterfaceMap(typeof(IList<int>)));
+        }
+
         interface ISimpleInterface
         {
             void Method();
