@@ -211,8 +211,22 @@ GenTree* Lowering::LowerJTrue(GenTreeOp* jtrue)
 //
 GenTree* Lowering::LowerBinaryArithmetic(GenTreeOp* binOp)
 {
-    if (m_compiler->opts.OptimizationEnabled() && binOp->OperIs(GT_AND))
+    if (m_compiler->opts.OptimizationEnabled() && binOp->OperIs(GT_AND, GT_OR))
     {
+        genTreeOps nOp;
+        if (binOp->OperIs(GT_AND))
+        {
+            nOp = GT_AND_NOT;
+        }
+        else if (binOp->OperIs(GT_OR))
+        {
+            nOp = GT_OR_NOT;
+        }
+        else
+        {
+            unreached();
+        }
+
         GenTree* opNode  = nullptr;
         GenTree* notNode = nullptr;
         if (binOp->gtGetOp1()->OperIs(GT_NOT))
@@ -230,7 +244,7 @@ GenTree* Lowering::LowerBinaryArithmetic(GenTreeOp* binOp)
         {
             binOp->gtOp1 = opNode;
             binOp->gtOp2 = notNode->AsUnOp()->gtGetOp1();
-            binOp->ChangeOper(GT_AND_NOT);
+            binOp->ChangeOper(nOp);
             BlockRange().Remove(notNode);
         }
     }
