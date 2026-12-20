@@ -13871,10 +13871,36 @@ void Compiler::impMakeDiscretionaryInlineObservations(InlineInfo* pInlineInfo, I
         // Check if the callee has the same 'this' as the root.
         if (pInlineInfo != nullptr)
         {
-            GenTree* thisArg = pInlineInfo->iciCall->AsCall()->gtArgs.GetThisArg()->GetNode();
+            CallArg* thisCallArg = pInlineInfo->iciCall->AsCall()->gtArgs.GetThisArg();
+            GenTree* thisArg     = thisCallArg->GetNode();
             assert(thisArg);
             bool isSameThis = impIsThis(thisArg);
             inlineResult->NoteBool(InlineObservation::CALLSITE_IS_SAME_THIS, isSameThis);
+
+            GenTree* thisArgNode = thisCallArg->GetEarlyNode();
+            if ((thisArgNode != nullptr) && ((info.compClassAttr & CORINFO_FLG_VALUECLASS) == 0))
+            {
+                bool                 isExact   = false;
+                bool                 isNonNull = false;
+                CORINFO_CLASS_HANDLE thisCls   = gtGetClassHandle(thisArgNode, &isExact, &isNonNull);
+                if (thisCls != NO_CLASS_HANDLE)
+                {
+                    const bool isThisValueType   = eeIsValueClass(thisCls);
+                    const bool isInterfaceCallee = (info.compClassAttr & CORINFO_FLG_INTERFACE) != 0;
+                    if (isThisValueType || (isExact && isInterfaceCallee))
+                    {
+                        inlineResult->Note(InlineObservation::CALLSITE_ARG_EXACT_CLS);
+                        if ((thisCls != info.compClassHnd) && (info.compClassHnd != NO_CLASS_HANDLE))
+                        {
+                            inlineResult->Note(InlineObservation::CALLSITE_ARG_EXACT_CLS_SIG_IS_NOT);
+                        }
+                    }
+                    if (isThisValueType)
+                    {
+                        inlineResult->Note(InlineObservation::CALLSITE_ARG_BOXED);
+                    }
+                }
+            }
         }
     }
 
@@ -13911,8 +13937,9 @@ void Compiler::impMakeDiscretionaryInlineObservations(InlineInfo* pInlineInfo, I
             if (argCls != nullptr)
             {
                 const bool isArgValueType = eeIsValueClass(argCls);
-                // Exact class of the arg is known
-                if (isExact && !isArgValueType)
+                const bool isBoxedArg     = isArgValueType && (lclInfo.lclTypeInfo == TYP_REF);
+                // Exact class of the arg is known (including boxed value types passed as reference types)
+                if ((isExact && !isArgValueType) || isBoxedArg)
                 {
                     inlineResult->Note(InlineObservation::CALLSITE_ARG_EXACT_CLS);
                     if ((argCls != lclInfo.lclTypeHandle) && (lclInfo.lclTypeHandle != NO_CLASS_HANDLE))
@@ -13922,7 +13949,7 @@ void Compiler::impMakeDiscretionaryInlineObservations(InlineInfo* pInlineInfo, I
                     }
                 }
                 // Arg is a reference type in the signature and a boxed value type was passed.
-                else if (isArgValueType && (lclInfo.lclTypeInfo == TYP_REF))
+                if (isBoxedArg)
                 {
                     inlineResult->Note(InlineObservation::CALLSITE_ARG_BOXED);
                 }
