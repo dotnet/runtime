@@ -3601,8 +3601,7 @@ TailCall:
                     return funcApp.GetArg(2);
                 }
                 // i # j ==> select(store(m, i, v), j) == select(m, j)
-                // Currently the only source of distinctions is when both indices are constants.
-                else if (IsVNConstant(index) && IsVNConstant(funcApp.GetArg(1)))
+                else if (AreMapKeysDisjoint(index, funcApp.GetArg(1)))
                 {
                     assert(funcApp.GetArg(1) != index); // we already checked this above.
 #if FEATURE_VN_TRACE_APPLY_SELECTORS
@@ -3869,6 +3868,71 @@ unsigned ValueNumStore::DecodePhysicalSelector(ValueNum selector, unsigned* pSiz
 
     *pSize = size;
     return offset;
+}
+
+//------------------------------------------------------------------------
+// AreMapKeysDisjoint: Determine whether two distinct map keys are
+//    guaranteed to represent disjoint locations at runtime.
+//
+bool ValueNumStore::AreMapKeysDisjoint(ValueNum key1, ValueNum key2)
+{
+    assert(key1 != key2);
+
+    if (!IsVNConstant(key1) || !IsVNConstant(key2))
+    {
+        return false;
+    }
+
+    if (IsVNHandle(key1) && IsVNHandle(key2))
+    {
+        GenTreeFlags flags1 = GetHandleFlags(key1);
+        GenTreeFlags flags2 = GetHandleFlags(key2);
+
+        if (flags1 != flags2)
+        {
+            return true;
+        }
+
+        if (flags1 == GTF_ICON_CLASS_HDL)
+        {
+            CORINFO_CLASS_HANDLE cls1 = CORINFO_CLASS_HANDLE(ConstantValue<ssize_t>(key1));
+            CORINFO_CLASS_HANDLE cls2 = CORINFO_CLASS_HANDLE(ConstantValue<ssize_t>(key2));
+
+            // Shared-generic struct array element handles (e.g. Box<__Canon>) can alias concrete instantiations.
+            if ((Compiler::DecodeElemType(cls1) == TYP_STRUCT) && (Compiler::DecodeElemType(cls2) == TYP_STRUCT))
+            {
+                bool shared1 = (m_compiler->info.compCompHnd->getClassAttribs(cls1) & CORINFO_FLG_SHAREDINST) != 0;
+                bool shared2 = (m_compiler->info.compCompHnd->getClassAttribs(cls2) & CORINFO_FLG_SHAREDINST) != 0;
+                if (shared1 || shared2)
+                {
+                    return m_compiler->info.compCompHnd->compareTypesForEquality(cls1, cls2) ==
+                           TypeCompareState::MustNot;
+                }
+            }
+        }
+        else if ((flags1 == GTF_ICON_FIELD_HDL) && m_compiler->IsAot() &&
+                 ((m_compiler->optMethodFlags & OMF_HAS_SHARED_INST) != 0))
+        {
+            // AOT field handles are not canonicalized across shared-generic instantiations.
+            CORINFO_FIELD_HANDLE fld1 = CORINFO_FIELD_HANDLE(ConstantValue<ssize_t>(key1));
+            CORINFO_FIELD_HANDLE fld2 = CORINFO_FIELD_HANDLE(ConstantValue<ssize_t>(key2));
+            CORINFO_CLASS_HANDLE cls1 = m_compiler->info.compCompHnd->getFieldClass(fld1);
+            CORINFO_CLASS_HANDLE cls2 = m_compiler->info.compCompHnd->getFieldClass(fld2);
+
+            if (cls1 != cls2)
+            {
+                bool shared1 = (m_compiler->info.compCompHnd->getClassAttribs(cls1) & CORINFO_FLG_SHAREDINST) != 0;
+                bool shared2 = (m_compiler->info.compCompHnd->getClassAttribs(cls2) & CORINFO_FLG_SHAREDINST) != 0;
+                if (shared1 || shared2)
+                {
+                    return m_compiler->info.compCompHnd->compareTypesForEquality(cls1, cls2) ==
+                           TypeCompareState::MustNot;
+                }
+            }
+        }
+    }
+
+    return true;
 }
 
 //------------------------------------------------------------------------
@@ -13509,7 +13573,9 @@ bool Compiler::fgValueNumberConstLoad(GenTreeIndir* tree)
     {
         // See if we can fold IND(ADD(FrozenObj, CNS)) to a constant
         assert(obj != nullptr);
-        if ((size > 0) && (size <= maxElementSize) && ((size_t)byteOffset < INT_MAX))
+        if ((size > 0) && (size <= maxElementSize) && ((size_t)byteOffset < INT_MAX) &&
+            (((tree->gtFlags & GTF_IND_INVARIANT) != 0) || ((size == TARGET_POINTER_SIZE) && (byteOffset == 0)) ||
+             info.compCompHnd->isObjectImmutable(obj)))
         {
             uint8_t buffer[maxElementSize] = {0};
             if (info.compCompHnd->getObjectContent(obj, buffer, size, (int)byteOffset))

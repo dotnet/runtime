@@ -977,6 +977,8 @@ public:
 
     ValueNum VNForFieldSelector(CORINFO_FIELD_HANDLE fieldHnd, var_types* pFieldType, ValueSize* pSize);
 
+    bool AreMapKeysDisjoint(ValueNum key1, ValueNum key2);
+
     // These functions parallel the ones above, except that they take liberal/conservative VN pairs
     // as arguments, and return such a pair (the pair of the function applied to the liberal args, and
     // the function applied to the conservative args).
