@@ -59,7 +59,7 @@ function onEmAbort(reason: any) {
 }
 
 function createExitStatus(exitCode: number, message: string): any {
-    const ExitStatus = dotnetBrowserUtilsExports.getExitStatus();
+    const ExitStatus = dotnetBrowserUtilsExports?.getExitStatus?.();
     const ex = typeof ExitStatus === "function"
         ? new ExitStatus(exitCode)
         : new Error("Exit with code " + exitCode + " " + message);

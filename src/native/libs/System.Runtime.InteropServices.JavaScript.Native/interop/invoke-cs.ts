@@ -2,18 +2,21 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 import BuildConfiguration from "consts:configuration";
+import WasmEnableThreads from "consts:wasmEnableThreads";
 
 import type { BindingClosureCS, BoundMarshalerToCs, CSFnHandle, JSFunctionSignature } from "./types";
 
 import { dotnetAssert, dotnetLogger, Module } from "./cross-module";
 
 import { bindAssemblyExports, invokeJSExport } from "./managed-exports";
-import { allocStackFrame, getSig, getTypeKind, getSignatureArgumentCount, getSignatureVersion, jsInteropState } from "./marshal";
+import { allocStackFrame, getSig, getTypeKind, getSignatureArgumentCount, getSignatureResKind, getSignatureVersion, jsInteropState } from "./marshal";
 import { bindArgMarshalToCs } from "./marshal-to-cs";
 import { bindArgMarshalToJs, endMarshalTaskToJs, releaseEagerTaskHolder } from "./marshal-to-js";
 import { assertJsInterop, assertRuntimeRunning, endMeasure, isRuntimeRunning, startMeasure } from "./utils";
 import { MarshalerKind, MeasuredBlock } from "./types";
 import { boundCsFunctionSymbol, exportsByAssembly } from "./gc-handles";
+
+export const mainInteropExports = new WeakSet<Function>();
 
 export async function getAssemblyExports(assemblyName: string): Promise<any> {
     assertJsInterop();
@@ -107,6 +110,10 @@ export function bindCsFunction(methodHandle: CSFnHandle, assemblyName: string, n
     }
 
     (<any>boundFn)[boundCsFunctionSymbol] = closure;
+    if (WasmEnableThreads && isAsync && argsCount === 1 && getSignatureResKind(resSig) === MarshalerKind.Int32
+        && getTypeKind(getSig(signature, 2)) === MarshalerKind.Int32) {
+        mainInteropExports.add(boundFn);
+    }
 
     walkExportsToSeFunction(assemblyName, namespaceName, shortClassName, methodName, signatureHash, boundFn);
     endMeasure(mark, MeasuredBlock.bindCsFunction, fullyQualifiedName);

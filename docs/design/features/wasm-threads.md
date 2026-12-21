@@ -14,8 +14,13 @@ support module Workers and `Atomics.waitAsync`.
 
 The page does not instantiate the native Wasm runtime. It receives the shared
 memory and can use `localHeapView*()` to obtain a view of the current buffer.
-Obtain a fresh view after memory growth. Calling `getAssemblyExports()` or
-`setModuleImports()` across the Worker boundary is not supported yet.
+Obtain a fresh view after memory growth.
+
+After `runMain()` completes, `getAssemblyExports()` exposes asynchronous
+`Task<int>` exports with one `int` argument. Binding and invoking an export
+use a shared-memory mailbox with one request in flight. Synchronous exports,
+other signatures, and `setModuleImports()` across the Worker boundary are
+not supported yet.
 
 ## Building sample apps
 

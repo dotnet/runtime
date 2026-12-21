@@ -216,6 +216,7 @@ extern "C" int BrowserHost_ShutdownDotnet(int exit_code)
 #ifdef __EMSCRIPTEN_PTHREADS__
 extern "C" void BrowserHost_NotifyMainRequest(int status);
 extern "C" void CoreCLR_SetBrowserMainThreadDispatcher(bool (*post)(void (*)(void*), void*));
+extern "C" void SystemInteropJS_StartMainInterop(uint32_t mailbox, const char* loader, const char* runtime);
 
 static pthread_t s_mainThread;
 static em_proxying_queue* s_mainQueue;
@@ -308,6 +309,32 @@ extern "C" int BrowserHost_PostMainAssembly(const char* path, int argc, const ch
             delete static_cast<MainRequest*>(arg);
             BrowserHost_NotifyMainRequest(-1);
         }, request))
+    {
+        delete request;
+        return EINVAL;
+    }
+
+    return 0;
+}
+
+extern "C" int BrowserHost_StartMainInterop(uint32_t mailbox, const char* loader, const char* runtime)
+{
+    struct InteropRequest
+    {
+        const char* loader;
+        const char* runtime;
+        uint32_t mailbox;
+    };
+
+    InteropRequest* request = new (std::nothrow) InteropRequest{ loader, runtime, mailbox };
+    if (request == nullptr)
+        return ENOMEM;
+
+    if (!PostMainContinuation([](void* arg)
+    {
+        std::unique_ptr<InteropRequest> request(static_cast<InteropRequest*>(arg));
+        SystemInteropJS_StartMainInterop(request->mailbox, request->loader, request->runtime);
+    }, request))
     {
         delete request;
         return EINVAL;

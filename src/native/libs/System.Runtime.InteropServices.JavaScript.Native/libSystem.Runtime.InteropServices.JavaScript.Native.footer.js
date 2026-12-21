@@ -52,6 +52,11 @@ function libDotnetInteropFactory() {
     for (const exportName of Reflect.ownKeys(exports)) {
         const name = String(exportName);
         if (name === "dotnetInitializeModule" || name === "gitHash") continue;
+        if (name === "SystemInteropJS_StartMainInterop") {
+            if (!PTHREADS) continue;
+            mergeDotnetInterop.SystemInteropJS_StartMainInterop__sig = "vipp";
+            mergeDotnetInterop.SystemInteropJS_StartMainInterop__deps = ["$libBrowserUtilsFn", "$UTF8ArrayToString", "BrowserHost_NotifyMainRequest"];
+        }
         mergeDotnetInterop[name] = exports[name];
     }
 

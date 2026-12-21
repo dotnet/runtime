@@ -12,6 +12,8 @@ const ownerFragment = "#dotnet-runtime-owner";
 const scriptUrlQuery = loaderUrl.split("#", 1)[0];
 export const runtimeOwnerUrl = scriptUrlQuery + ownerFragment;
 export const isRuntimeOwner = WasmEnableThreads && ENVIRONMENT_IS_WEB_WORKER && loaderUrl === runtimeOwnerUrl;
+export const runtimeMainInteropUrl = scriptUrlQuery + "#dotnet-main-interop";
+export const isRuntimeMainInterop = WasmEnableThreads && ENVIRONMENT_IS_WEB_WORKER && loaderUrl === runtimeMainInteropUrl;
 export const needsRuntimeOwner = WasmEnableThreads && ENVIRONMENT_IS_WEB && !isRuntimeOwner;
 const queryIndex = scriptUrlQuery.indexOf("?");
 const modulesUniqueQuery = queryIndex > 0 ? scriptUrlQuery.substring(queryIndex) : "";

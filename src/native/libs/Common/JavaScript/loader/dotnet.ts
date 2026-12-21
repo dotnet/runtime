@@ -8,13 +8,13 @@
  * It's good to keep this file small.
  */
 
-import type { DotnetHostBuilder, LoaderConfig } from "./types";
+import type { DotnetHostBuilder, EmscriptenModuleInternal, InternalExchange, LoaderConfig } from "./types";
 
 import { HostBuilder } from "./host-builder";
 import { initPolyfillsEarly } from "./polyfills";
-import { exit as loaderExit } from "./exit";
-import { dotnetApi } from "./cross-module";
-import { isRuntimeOwner } from "./bootstrap";
+import { exit as loaderExit, runtimeState } from "./exit";
+import { dotnetApi, dotnetInternals, dotnetUpdateInternals } from "./cross-module";
+import { isRuntimeMainInterop, isRuntimeOwner } from "./bootstrap";
 import { listenForOwnerStartup } from "./owner-worker";
 import { dotnetInitializeModule } from ".";
 
@@ -25,8 +25,16 @@ const bootConfig: LoaderConfig = /*! dotnetBootConfig */{};
 export const dotnet: DotnetHostBuilder = new HostBuilder();
 if (isRuntimeOwner) {
     listenForOwnerStartup(bootConfig);
-} else {
+} else if (!isRuntimeMainInterop) {
     dotnet.withConfig(bootConfig);
+}
+
+export function getMainInteropInternals(module: EmscriptenModuleInternal): InternalExchange {
+    if (!isRuntimeMainInterop) throw new Error("JSExport interop must attach on the managed Main Worker.");
+    dotnetApi.Module = module;
+    dotnetUpdateInternals(dotnetInternals);
+    runtimeState.dotnetReady = true;
+    return dotnetInternals;
 }
 
 export function exit(code: number, reason?: unknown): void {

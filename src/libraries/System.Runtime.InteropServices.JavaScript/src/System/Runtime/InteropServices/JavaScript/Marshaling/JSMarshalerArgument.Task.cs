@@ -346,9 +346,9 @@ namespace System.Runtime.InteropServices.JavaScript
 
             if (canMarshalTaskResultOnSameCall && task.IsCompleted)
             {
-                if (task.Exception != null)
+                if (!task.IsCompletedSuccessfully)
                 {
-                    Exception ex = task.Exception;
+                    Exception ex = task.Exception ?? (Exception)new TaskCanceledException(task);
                     ToJS(ex);
                     slot.ElementKind = slot.Kind;
                     slot.Kind = MarshalerKind.TaskRejected;
@@ -382,6 +382,9 @@ namespace System.Runtime.InteropServices.JavaScript
             // AsyncTaskScheduler will make sure that the resolve message is always sent after this call is completed
             // that is: synchronous marshaling and eventually message to the target thread, which need to arrive before the resolve message
             task.ContinueWith(Complete, new HolderAndMarshaler<T>(taskHolder, marshaler), ctx.AsyncTaskScheduler!);
+#elif FEATURE_BROWSER_MAIN_INTEROP
+            // The promise belongs to the Main Worker even if the Task completes on the pool.
+            task.ContinueWith(Complete, new HolderAndMarshaler<T>(taskHolder, marshaler), TaskScheduler.FromCurrentSynchronizationContext());
 #else
             task.ContinueWith(Complete, new HolderAndMarshaler<T>(taskHolder, marshaler), TaskScheduler.Current);
 #endif
@@ -389,9 +392,9 @@ namespace System.Runtime.InteropServices.JavaScript
             static void Complete(Task<T> task, object? thm)
             {
                 var hm = (HolderAndMarshaler<T>)thm!;
-                if (task.Exception != null)
+                if (!task.IsCompletedSuccessfully)
                 {
-                    RejectPromise(hm.TaskHolder, task.Exception);
+                    RejectPromise(hm.TaskHolder, task.Exception ?? (Exception)new TaskCanceledException(task));
                 }
                 else
                 {

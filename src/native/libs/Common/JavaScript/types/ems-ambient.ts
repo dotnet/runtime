@@ -38,6 +38,8 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     _BrowserHost_ShutdownDotnet: (exitCode: number) => number;
     _BrowserHost_RegisterAssembly: (path: VoidPtr, data: number, size: number) => void;
     _BrowserHost_StartMainThread: (count: number, keys: CharPtrPtr, values: CharPtrPtr) => number;
+    _BrowserHost_StartMainInterop: (mailbox: number, loader: CharPtr, runtime: CharPtr) => number;
+    _BrowserHost_NotifyMainRequest: (status: number) => void;
     _BrowserHost_PostMainAssembly: (path: CharPtr, argc: number, argv: VoidPtr) => number;
     _BrowserHost_StopMainThread: () => boolean;
     _BrowserHost_TryJoinMainThread: () => number;
@@ -72,7 +74,9 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     }
     DOTNET_INTEROP: {
         gitHash?: string;
+        dotnetInitializeModule: (internals: InternalExchange) => void;
     };
+    libBrowserUtilsFn: (exports: { dotnetInitializeModule?: (internals: InternalExchange) => void }) => void;
     BROWSER_HOST: {};
     BROWSER_UTILS: {};
 

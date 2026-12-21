@@ -29,7 +29,7 @@ function libBrowserHostFactory() {
     ];
     if (PTHREADS) {
         explicitDeps.push("BrowserHost_RegisterAssembly", "BrowserHost_StartMainThread",
-            "BrowserHost_PostMainAssembly", "BrowserHost_StopMainThread", "BrowserHost_TryJoinMainThread");
+            "BrowserHost_PostMainAssembly", "BrowserHost_StartMainInterop", "BrowserHost_StopMainThread", "BrowserHost_TryJoinMainThread");
     }
     let commonDeps = [
         "$DOTNET",

@@ -2,7 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 import type { InternalExchange, InteropJavaScriptExports, InteropJavaScriptExportsTable, JSFnHandle, JSFunctionSignature, JSMarshalerArguments, VoidPtr } from "../interop/types";
-import type { GCHandle, JSHandle, CSFnHandle } from "../types";
+import type { GCHandle, JSHandle, CSFnHandle, CharPtr } from "../types";
 import { InternalExchangeIndex } from "../types";
 import { _ems_ } from "../../Common/JavaScript/ems-ambient";
 
@@ -30,6 +30,29 @@ export function SystemInteropJS_CancelPromise(taskHolderGCHandle: GCHandle): voi
 
 export function SystemInteropJS_InvokeJSFunction(functionJSSHandle: JSHandle, args: JSMarshalerArguments): void {
     _ems_.dotnetRuntimeExports.invokeJSFunction(functionJSSHandle, args);
+}
+
+export function SystemInteropJS_StartMainInterop(mailbox: number, loader: CharPtr, runtime: CharPtr): void {
+    const start = async () => {
+        const loaderUrl = _ems_.UTF8ArrayToString(_ems_.HEAPU8, Number(loader) >>> 0);
+        const runtimeUrl = _ems_.UTF8ArrayToString(_ems_.HEAPU8, Number(runtime) >>> 0);
+        const [loaderModule, runtimeModule] = await Promise.all([
+            import(/* webpackIgnore: true */ loaderUrl),
+            import(/* webpackIgnore: true */ runtimeUrl),
+        ]);
+        const internals: InternalExchange = loaderModule.getMainInteropInternals(_ems_.Module);
+        const browserUtils = {};
+        _ems_.libBrowserUtilsFn(browserUtils);
+        (browserUtils as { dotnetInitializeModule: (internals: InternalExchange) => void }).dotnetInitializeModule(internals);
+        _ems_.DOTNET_INTEROP.dotnetInitializeModule(internals);
+        runtimeModule.dotnetInitializeModule(internals);
+        runtimeModule.serveMainInteropMailbox(_ems_.wasmMemory, mailbox >>> 0);
+    };
+    start().then(() => _ems_._BrowserHost_NotifyMainRequest(0), error => {
+        // eslint-disable-next-line no-console
+        console.error("Could not initialize JSExport interop on managed Main:", error);
+        _ems_._BrowserHost_NotifyMainRequest(1);
+    });
 }
 
 export const gitHash = GitHash;

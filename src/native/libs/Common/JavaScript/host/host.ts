@@ -109,6 +109,19 @@ export async function initializeCoreCLR(): Promise<number> {
     }
 }
 
+export async function startMainInterop(mailbox: number, loaderUrl: string, runtimeUrl: string): Promise<void> {
+    if (!WasmEnableThreads) throw new Error("The runtime has no managed Main Worker.");
+    const loader = _ems_.dotnetBrowserUtilsExports.stringToUTF8Ptr(loaderUrl);
+    const runtime = _ems_.dotnetBrowserUtilsExports.stringToUTF8Ptr(runtimeUrl);
+    try {
+        const status = await postMainRequest("Starting JSExport interop", () => _ems_._BrowserHost_StartMainInterop(mailbox, loader, runtime));
+        if (status !== 0) throw new Error("Could not initialize JSExport interop on managed Main.");
+    } finally {
+        _ems_._free(loader as unknown as VoidPtr);
+        _ems_._free(runtime as unknown as VoidPtr);
+    }
+}
+
 function claimMainThread(): void {
     if (mainStarted) {
         throw new Error("Managed Main can only be run once.");

@@ -4,13 +4,15 @@
 import type { JsAsset, LoaderConfig, LoadBootResourceCallback, PromiseCompletionSource, RuntimeAPI } from "./types";
 import { getAppSettingsBytes, getAppSettingsFiles, storeAppSettingsBytes } from "../appsettings";
 import { getLoadBootResourceCallback, setWorkerResourceLoader } from "./assets";
-import { runtimeOwnerUrl } from "./bootstrap";
+import { locateFile, runtimeMainInteropUrl, runtimeOwnerUrl } from "./bootstrap";
 import { loaderCallbacks } from "./callbacks";
 import { loaderConfig, mergeLoaderConfig } from "./config";
-import { dotnetApi, dotnetNativeBrowserExports, Module } from "./cross-module";
+import { dotnetApi, dotnetBrowserHostExports, dotnetNativeBrowserExports, Module } from "./cross-module";
 import { exit, runtimeState } from "./exit";
 import { createPromiseCompletionSource } from "./promise-completion-source";
 import { createRuntime, initializeLoaderConfig, notifyRuntimeReady } from "./run";
+import { attachMainInterop } from "./main-interop";
+import { initializeMainInteropMailbox, mainInteropMailboxSize } from "../main-interop-mailbox";
 
 type ResourceArgs = Parameters<LoadBootResourceCallback>;
 type AppSettingsSnapshot = [string, Uint8Array][];
@@ -20,12 +22,13 @@ type ResourceReply =
     | { body: ReadableStream<Uint8Array> | null; init: ResponseInit }
     | { error: WorkerError };
 type Request =
-    | { type: "download" | "create" }
+    | { type: "download" | "create" | "startInterop" }
     | { type: "runMain" | "runMainAndExit"; assembly?: string; args?: string[] };
 type Reply =
     | { type: "downloaded"; appSettings: AppSettingsSnapshot }
     | { type: "ready"; memory: WebAssembly.Memory; appSettings: AppSettingsSnapshot }
     | { type: "completed"; exitCode: number }
+    | { type: "interopReady"; mailbox: number }
     | { type: "error"; error: WorkerError };
 type Notification =
     | { type: "output"; stream: "out" | "err"; text: string }
@@ -35,6 +38,7 @@ type Init = { config: LoaderConfig; port: MessagePort; customResourceLoader: boo
 type Session = {
     send(request: Request): Promise<Reply>;
     close(reason: Error): void;
+    onClose(callback: (reason: Error) => void): void;
 };
 
 const startupTimeoutMs = 60_000;
@@ -94,11 +98,13 @@ async function startOwner(): Promise<Session> {
     const { port1: port, port2: ownerPort } = new MessageChannel();
     let active: PromiseCompletionSource<Reply> | undefined;
     let failure: Error | undefined;
+    let closeInterop: ((reason: Error) => void) | undefined;
 
     function close(reason: Error) {
         if (failure) return;
         failure = reason;
         active?.reject(reason);
+        closeInterop?.(reason);
         port.close();
         worker.terminate();
     }
@@ -146,7 +152,7 @@ async function startOwner(): Promise<Session> {
         if (failure) throw failure;
         if (active) throw new Error("A .NET runtime Worker command is already pending.");
         const completion = active = createPromiseCompletionSource<Reply>();
-        const timer = request.type === "create" || request.type === "download"
+        const timer = request.type === "create" || request.type === "download" || request.type === "startInterop"
             ? setTimeout(() => close(new Error("The .NET runtime Worker did not finish starting in time.")), startupTimeoutMs)
             : undefined;
         try {
@@ -158,10 +164,17 @@ async function startOwner(): Promise<Session> {
         }
     }
 
-    return { send, close };
+    return {
+        send, close, onClose(callback) {
+            if (failure) callback(failure);
+            else closeInterop = callback;
+        }
+    };
 }
 
 function attachRuntime(session: Session, memory: WebAssembly.Memory): void {
+    let mainCompleted = false;
+    let interop: Promise<ReturnType<typeof attachMainInterop>> | undefined;
     const unsupported = () => { throw new Error("This API is not yet supported from outside the multithreaded .NET runtime Worker."); };
     function localExit(code: number, reason?: unknown): never {
         session.close(reason instanceof Error ? reason : new Error(`The .NET runtime exited with code ${code}.`));
@@ -178,15 +191,28 @@ function attachRuntime(session: Session, memory: WebAssembly.Memory): void {
             } catch (error) {
                 if (error !== reason) throw error;
             }
+        } else {
+            mainCompleted = true;
         }
         return reply.exitCode;
+    }
+
+    async function startInterop() {
+        const reply = await session.send({ type: "startInterop" });
+        if (reply.type !== "interopReady") throw new Error("Unexpected .NET JSExport startup reply.");
+        const client = attachMainInterop(memory, reply.mailbox);
+        session.onClose(client.close);
+        return client;
     }
 
     Object.assign(dotnetApi, {
         runMain: (assembly, args) => run("runMain", assembly, args),
         runMainAndExit: (assembly, args) => run("runMainAndExit", assembly, args),
         exit: localExit,
-        getAssemblyExports: async () => unsupported(),
+        getAssemblyExports: async assembly => {
+            if (!mainCompleted) throw new Error("Threaded browser JSExports require runMain() to complete first.");
+            return (await (interop ??= startInterop())).getAssemblyExports(assembly);
+        },
         setModuleImports: unsupported,
         localHeapViewI8: () => new Int8Array(memory.buffer),
         localHeapViewI16: () => new Int16Array(memory.buffer),
@@ -256,6 +282,25 @@ async function execute(request: Request): Promise<Reply> {
         case "runMain":
         case "runMainAndExit":
             return { type: "completed", exitCode: await dotnetApi[request.type](request.assembly, request.args) };
+        case "startInterop": {
+            const asset = loaderConfig.resources!.jsModuleRuntime[0];
+            const runtimeUrl = asset.resolvedUrl ?? (asset.name && locateFile(asset.name, true));
+            if (!runtimeUrl) throw new Error("The .NET runtime JavaScript module has no URL for JSExport interop.");
+            const ptr = Module._malloc(mainInteropMailboxSize);
+            if (!ptr) throw new Error("Could not allocate the .NET JSExport mailbox.");
+            const mailbox = Number(ptr) >>> 0;
+            const memory = dotnetNativeBrowserExports.getWasmMemory();
+            try {
+                initializeMainInteropMailbox(memory, mailbox);
+                await dotnetBrowserHostExports.startMainInterop(mailbox, runtimeMainInteropUrl, runtimeUrl);
+            } catch (error) {
+                Module._free(ptr);
+                throw error;
+            }
+            // The Main Worker can still be writing a result when the session is closed.
+            // The mailbox is retained until the owner and its pthreads are terminated.
+            return { type: "interopReady", mailbox };
+        }
     }
 }
 
