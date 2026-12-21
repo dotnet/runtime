@@ -158,8 +158,10 @@ struct RuntimeThreadLocals
 #else
     pthread_t               m_hOSThread;
 #endif
+#ifdef FEATURE_MULTITHREADING
     Object*                 m_pThreadLocalStatics;
     InlinedThreadStaticRoot* m_pInlinedThreadLocalStatics;
+#endif // FEATURE_MULTITHREADING
     GCFrameRegistration*    m_pGCFrameRegistrations;
     PTR_VOID                m_pStackLow;
     PTR_VOID                m_pStackHigh;
@@ -348,10 +350,12 @@ public:
     void InlinePInvoke(PInvokeTransitionFrame * pFrame);
     void InlinePInvokeReturn(PInvokeTransitionFrame * pFrame);
 
+#ifdef FEATURE_MULTITHREADING
     Object** GetThreadStaticStorage();
 
     InlinedThreadStaticRoot* GetInlinedThreadStaticList();
     void RegisterInlinedThreadStaticRoot(InlinedThreadStaticRoot* newRoot, TypeManager* typeManager);
+#endif // FEATURE_MULTITHREADING
 
     NATIVE_CONTEXT* GetInterruptedContext();
 

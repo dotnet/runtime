@@ -42,9 +42,10 @@ Revision History:
 #include "stdafx.h"
 #include <utilcode.h>                   // Utility helpers.
 #include "sha1.h"
+#include <minipal/intrinsics.h>
 
 typedef const DWORD DWORDC;
-#define ROTATE32L(x,n) _rotl(x,n)
+#define ROTATE32L(x,n) minipal_rotate_left32(x,n)
 #define SHAVE32(x)     (DWORD)(x)
 
 static void SHA1_block(SHA1_CTX *ctx)

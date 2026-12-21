@@ -19,6 +19,7 @@ using Internal.TypeSystem;
 using ILCompiler.DependencyAnalysis;
 using ILCompiler.DependencyAnalysis.ReadyToRun;
 using ILCompiler.DependencyAnalysisFramework;
+using ILCompiler.ObjectWriter;
 using ILCompiler.ReadyToRun;
 using ILCompiler.Reflection.ReadyToRun;
 using Internal.TypeSystem.Ecma;
@@ -293,6 +294,7 @@ namespace ILCompiler
         private readonly IEnumerable<string> _inputFiles;
 
         private readonly string _compositeRootPath;
+        private readonly string _webcilComponentBundlePath;
 
         private readonly bool _resilient;
 
@@ -312,6 +314,7 @@ namespace ILCompiler
         private readonly ProfileDataManager _profileData;
         private readonly FileLayoutOptimizer _fileLayoutOptimizer;
         private readonly HashSet<MethodDesc> _methodsWhichNeedMutableILBodies = new HashSet<MethodDesc>();
+        private readonly HashSet<MethodDesc> _pgoTokensNeeded = new();
         private readonly HashSet<MethodWithGCInfo> _methodsToRecompile = new HashSet<MethodWithGCInfo>();
         private HashSet<MethodDesc> _directManagedHelpers;
         private HashSet<MethodDesc> _deniedManagedHelpers;
@@ -374,7 +377,8 @@ namespace ILCompiler
             bool verifyTypeAndFieldLayout,
             ReadyToRunContainerFormat format,
             WasmDebugInfo wasmDebugInfo,
-            bool deferredWasmCalls)
+            bool deferredWasmCalls,
+            string webcilComponentBundlePath)
             : base(
                   dependencyGraph,
                   nodeFactory,
@@ -409,6 +413,7 @@ namespace ILCompiler
                 nodeFactory.ImportReferenceProvider.Initialize(SymbolNodeFactory, _tokenManager);
             _inputFiles = inputFiles;
             _compositeRootPath = compositeRootPath;
+            _webcilComponentBundlePath = webcilComponentBundlePath;
             _printReproInstructions = printReproInstructions;
             CompilationModuleGroup = (ReadyToRunCompilationModuleGroupBase)nodeFactory.CompilationModuleGroup;
             if (deferredWasmCalls)
@@ -465,7 +470,7 @@ namespace ILCompiler
                     _customPESectionAlignment,
                     _wasmDebugInfo,
                     _logger);
-                CompilationModuleGroup moduleGroup = _nodeFactory.CompilationModuleGroup;
+                ReadyToRunCompilationModuleGroupBase moduleGroup = _nodeFactory.CompilationModuleGroup;
 
                 if (moduleGroup.IsCompositeBuildMode)
                 {
@@ -487,6 +492,7 @@ namespace ILCompiler
                         compiledMethodDefs = _nodeFactory.BuildCompiledMethodDefsSet();
                     }
 
+                    WebcilBundleWriter bundle = _webcilComponentBundlePath is null ? null : new WebcilBundleWriter();
                     foreach (string inputFile in _inputFiles)
                     {
                         string relativeMsilPath = Path.GetRelativePath(_compositeRootPath, inputFile);
@@ -502,14 +508,19 @@ namespace ILCompiler
                             // as "<assembly>.wasm" (matching the browser/wasi external-assembly probe).
                             standaloneMsilOutputFile = Path.ChangeExtension(standaloneMsilOutputFile, ".wasm");
                         }
-                        RewriteComponentFile(inputFile: inputFile, outputFile: standaloneMsilOutputFile, ownerExecutableName: ownerExecutableName, compiledMethodDefs: compiledMethodDefs);
+                        RewriteComponentFile(inputFile: inputFile, outputFile: standaloneMsilOutputFile,
+                            ownerExecutableName: ownerExecutableName, compiledMethodDefs: compiledMethodDefs,
+                            bundle: bundle, bundleEntryName: Path.ChangeExtension(relativeMsilPath, ".dll"));
                     }
+
+                    bundle?.Write(_webcilComponentBundlePath);
                 }
 
             }
         }
 
-        private void RewriteComponentFile(string inputFile, string outputFile, string ownerExecutableName, HashSet<MethodDesc> compiledMethodDefs)
+        private void RewriteComponentFile(string inputFile, string outputFile, string ownerExecutableName,
+            HashSet<MethodDesc> compiledMethodDefs, WebcilBundleWriter bundle, string bundleEntryName)
         {
             EcmaModule inputModule = NodeFactory.TypeSystemContext.GetModuleFromPath(inputFile);
 
@@ -604,6 +615,16 @@ namespace ILCompiler
             componentGraph.ComputeMarkedNodes();
             componentFactory.Header.Add(Internal.Runtime.ReadyToRunSectionType.OwnerCompositeExecutable, ownerExecutableNode);
             componentFactory.SetMarkingComplete();
+            if (bundle is not null)
+            {
+                using MemoryStream payload = new();
+                WebCilObjectWriter writer = new(componentFactory, ObjectWritingOptions.None, outputInfoBuilder: null,
+                    emitNameSection: false, emitPayloadOnly: true);
+                writer.EmitObject(payload, componentGraph.MarkedNodeList, dumper: null, _logger);
+                bundle.Add(bundleEntryName, payload.ToArray());
+                return;
+            }
+
             ReadyToRunObjectWriter.EmitObject(
                 outputFile,
                 componentModule: inputModule,
@@ -747,6 +768,14 @@ namespace ILCompiler
         {
             public CorInfoImpl CorInfoImpl;
             public int MethodsCompiled;
+        }
+
+        public void RequestPgoInstrumentationToken(MethodDesc method)
+        {
+            lock (_methodsToRecompile)
+            {
+                _pgoTokensNeeded.Add(method.GetTypicalMethodDefinition());
+            }
         }
 
         // SuperPMI collection runs crossgen2 with parallelism 1 and requires ObjectToHandle
@@ -917,6 +946,13 @@ namespace ILCompiler
 
         private void ProcessMutableMethodBodiesList()
         {
+            MethodDesc[] methods = new MethodDesc[_pgoTokensNeeded.Count];
+            _pgoTokensNeeded.CopyTo(methods);
+            _pgoTokensNeeded.Clear();
+            Array.Sort(methods, TypeSystemComparer.Instance);
+            foreach (MethodDesc method in methods)
+                _tokenManager.EnsureDefTokensAreAvailable(method, ((EcmaMethod)method).Module, false);
+
             MethodDesc[] mutableMethodBodyNeedList = new MethodDesc[_methodsWhichNeedMutableILBodies.Count];
             _methodsWhichNeedMutableILBodies.CopyTo(mutableMethodBodyNeedList);
             _methodsWhichNeedMutableILBodies.Clear();

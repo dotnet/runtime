@@ -3243,6 +3243,10 @@ void Compiler::fgMakeBasicBlocks(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                 jmpKind = BBJ_THROW;
                 break;
 
+            case CEE_NEWOBJ: // CTRL_CALL
+                opts.callInstrCount++;
+                break;
+
 #ifdef DEBUG
 // make certain we did not forget any flow of control instructions
 // by checking the 'ctrl' field in opcode.def. First filter out all
@@ -3275,11 +3279,6 @@ void Compiler::fgMakeBasicBlocks(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
 #undef META
 #undef BRANCH
 #undef COND_BRANCH
-
-            // These ctrl-flow opcodes don't need any special handling
-            case CEE_NEWOBJ: // CTRL_CALL
-                opts.callInstrCount++;
-                break;
 
             // what's left are forgotten instructions
             default:
@@ -4711,6 +4710,20 @@ BasicBlock* Compiler::fgSplitBlockAtEnd(BasicBlock* curr)
 
     // Remove flags that the new block can't have.
     newBlock->RemoveFlags(BBF_KEEP_BBJ_ALWAYS | BBF_OSR_PATCHPOINT | BBF_BACKWARD_JUMP_TARGET | BBF_LOOP_ALIGN);
+
+    // Only keep BBF_DONT_REMOVE on the new block if it is taking over a BBJ_EHFILTERRET terminator;
+    // otherwise 'curr' retains the role (e.g. EH region entry) that required BBF_DONT_REMOVE.
+    if (curr->KindIs(BBJ_EHFILTERRET))
+    {
+        if (!bbIsTryBeg(curr) && !bbIsHandlerBeg(curr))
+        {
+            curr->RemoveFlags(BBF_DONT_REMOVE);
+        }
+    }
+    else
+    {
+        newBlock->RemoveFlags(BBF_DONT_REMOVE);
+    }
 
     // Remove the GC safe bit on the new block. It seems clear that if we split 'curr' at the end,
     // such that all the code is left in 'curr', and 'newBlock' just gets the control flow, then

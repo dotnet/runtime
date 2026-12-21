@@ -56,6 +56,8 @@
 
   <ItemGroup>
     <PackageRID Include="$(NETCoreSdkRuntimeIdentifier)" Platform="$(BuildArchitecture)" IsOfficial="false" Exclude="@(PackageRID)" Condition="'$(NETCoreSdkRuntimeIdentifier)' != ''" />
-    <PackageRID Include="$(TargetRid)" Platform="$(TargetArchitecture)" IsOfficial="false" Exclude="@(PackageRID)" Condition="'$(TargetRid)' != ''" />
+    <PackageRID Include="$(TargetRid)" Platform="$(TargetArchitecture)" IsOfficial="false" Exclude="@(PackageRID)" Condition="'$(TargetRid)' != ''">
+      <SdkToolsSupported Condition="'$(SdkToolsSupported)' != 'true'">false</SdkToolsSupported>
+    </PackageRID>
   </ItemGroup>
 </Project>

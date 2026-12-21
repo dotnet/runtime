@@ -5018,6 +5018,24 @@ GenTree* Compiler::optAssertionPropGlobal_RelOp(ASSERT_VALARG_TP assertions,
                                             GTF_ALL_EFFECT);
             return optAssertionProp_Update(newTree, tree, stmt);
         }
+
+        // "(b != 0)" and "(b == 1)" -> "b", "(b == 0)" and "(b != 1)" -> "b ^ 1" when "b" is 0 or 1.
+        if (((tree->gtFlags & GTF_RELOP_JMP_USED) == 0) && tree->OperIs(GT_EQ, GT_NE) && op1->TypeIs(TYP_INT) &&
+            (op2->IsIntegralConst(0) || op2->IsIntegralConst(1)) &&
+            KnownBitsAnalysis(this).IsInRange(op1, 0, 1, assertions))
+        {
+            if (tree->OperIs(GT_NE) == op2->IsIntegralConst(0))
+            {
+                JITDUMP("Removing redundant boolean compare [%06u] based on known bits.\n", dspTreeID(tree));
+                return optAssertionProp_Update(op1, tree, stmt);
+            }
+            if (!op1->OperIsCompare() && !op1->OperIs(GT_AND))
+            {
+                JITDUMP("Simplifying negated boolean compare [%06u] to XOR based on known bits.\n", dspTreeID(tree));
+                newTree = gtNewOperNode(GT_XOR, TYP_INT, op1, gtNewIconNode(1));
+                return optAssertionProp_Update(newTree, tree, stmt);
+            }
+        }
     }
 
     // The rest is for EQ/NE only.
@@ -5894,6 +5912,14 @@ GenTree* Compiler::optAssertionProp_BndsChk(ASSERT_VALARG_TP assertions,
         return optAssertionProp_Update(nothing, arrBndsChk, stmt);
     };
 
+    const bool curIdxIsInt = (vnCurIdx != ValueNumStore::NoVN) && (vnStore->TypeOfVN(vnCurIdx) == TYP_INT);
+    ValueNum   curBase     = vnCurIdx;
+    int        curCns      = 0;
+    if (curIdxIsInt)
+    {
+        vnStore->PeelOffsetsI32(&curBase, &curCns);
+    }
+
     BitVecOps::Iter iter(apTraits, assertions);
     unsigned        index = 0;
     while (iter.NextElem(&index))
@@ -5910,16 +5936,35 @@ GenTree* Compiler::optAssertionProp_BndsChk(ASSERT_VALARG_TP assertions,
         // Do we have a previous range check involving the same 'vnLen' upper bound?
         if (curAssertion.GetOp2().GetVN() == vnCurLen)
         {
-            if (curAssertion.GetOp1().GetVN() == vnCurIdx)
+            const ValueNum vnPrevIdx = curAssertion.GetOp1().GetVN();
+            if (vnPrevIdx == vnCurIdx)
             {
                 return dropBoundsCheck(INDEBUG("a[i] followed by a[i]"));
             }
             else if (getIdxRng().IsConstantRange() && getIdxRng().LowerLimit().GetConstant() >= 0)
             {
+                // If prevIdx == currIdx + delta (mod 2^32) with 0 < delta <= INT32_MAX, then since
+                // 0 <= currIdx <= INT32_MAX, (uint)currIdx + (uint)delta cannot wrap mod 2^32,
+                // so (uint)currIdx < (uint)prevIdx < (uint)len.
+                if (curIdxIsInt && (vnStore->TypeOfVN(vnPrevIdx) == TYP_INT))
+                {
+                    ValueNum prevBase = vnPrevIdx;
+                    int      prevCns  = 0;
+                    vnStore->PeelOffsetsI32(&prevBase, &prevCns);
+
+                    if (prevBase == curBase)
+                    {
+                        const uint32_t delta = static_cast<uint32_t>(prevCns) - static_cast<uint32_t>(curCns);
+                        if ((delta > 0) && (delta <= static_cast<uint32_t>(INT32_MAX)))
+                        {
+                            return dropBoundsCheck(INDEBUG("a[i + c1] followed by a[i + c2] with c2 < c1"));
+                        }
+                    }
+                }
+
                 // Get the range of the previously checked index for the same array length.
                 // NOTE: we can't re-use 'assertions' since they may not be live at the point of the previous check.
-                Range rngOfPrevIdx =
-                    RangeCheck::GetRangeFromAssertions(this, curAssertion.GetOp1().GetVN(), BitVecOps::UninitVal());
+                Range rngOfPrevIdx = RangeCheck::GetRangeFromAssertions(this, vnPrevIdx, BitVecOps::UninitVal());
 
                 // We know the range of the previous index, we know the range of the current index.
                 //
@@ -6001,6 +6046,11 @@ GenTree* Compiler::optAssertionProp_BndsChk(ASSERT_VALARG_TP assertions,
         {
             return dropBoundsCheck(INDEBUG("upper bound of index is less than lower bound of length"));
         }
+    }
+
+    if (KnownBitsAnalysis(this).IsAlwaysLessUnsigned(arrBndsChkIdx, arrBndsChkLen, assertions))
+    {
+        return dropBoundsCheck(INDEBUG("known bits: idx u< len"));
     }
 
     return nullptr;
@@ -6822,11 +6872,9 @@ Compiler::fgWalkResult Compiler::optVNBasedFoldCurStmt(BasicBlock* block,
             break;
 
         case GT_MUL:
-            // Don't transform long multiplies.
-            if (tree->gtFlags & GTF_MUL_64RSLT)
-            {
-                return WALK_CONTINUE;
-            }
+#ifndef TARGET_64BIT
+        case GT_MUL_LONG:
+#endif
             break;
 
         case GT_LCL_VAR:

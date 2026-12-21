@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.Build.NoTargets">
+
+  <PropertyGroup>
+    <PackageDescription>Provides the tasks+targets, for consumption by wasi based workloads</PackageDescription>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(RepoTasksDir)WasmAppBuilder\WasmAppBuilder.csproj" />
+    <ProjectReference Include="$(RepoTasksDir)WasmBuildTasks\WasmBuildTasks.csproj" />
+    <ProjectReference Include="$(WasmProjectRoot)host\WasmAppHost.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Sdk\AutoImport.props;
+                   Sdk\Sdk.props;
+                   Sdk\Sdk.targets;
+                   $(WasiProjectRoot)build\WasiApp.props;
+                   $(WasiProjectRoot)build\WasiApp.targets;
+                   $(WasiProjectRoot)build\WasiApp.CoreCLR.targets;
+                   $(WasiProjectRoot)build\wasi-r2r-image-buffer.cpp.in;
+                   $(RepositoryEngineeringDir)wasm\WasmPInvokeModules.props;
+                   $(WasmProjectRoot)build\WasmApp.Common.props;
+                   $(WasmProjectRoot)build\WasmApp.Common.targets;
+                   $(WasiProjectRoot)build\wasi.runtimeconfig.template.json"
+          Pack="true"
+          PackagePath="Sdk/" />
+  </ItemGroup>
+
+</Project>

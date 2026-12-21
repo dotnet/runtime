@@ -70,8 +70,6 @@ namespace MonoTests.System.Configuration
         }
 
         [Fact]
-        // This test fails on Mono
-        // [Category("NotWorking")]
         public void Validators_Name1()
         {
             ConnectionStringSettings s = new ConnectionStringSettings();
