@@ -18,6 +18,7 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 
 #include "vartype.h" // For "var_types.h"
 #include "_typeinfo.h"
+#include "valuenumtype.h"
 /*****************************************************************************/
 
 // Defines VARSET_TP
@@ -522,6 +523,89 @@ enum class BasicBlockVisit
 
 // clang-format on
 
+// An ordinary local phi owns a list of (predecessor, SSA name) inputs.
+// The incoming VN can differ from the defining VN on a loop backedge.
+struct SsaPhiArg
+{
+    BasicBlock*  Pred;
+    SsaPhiArg*   Next;
+    unsigned     SsaNum;
+    ValueNumPair VNs;
+};
+
+struct SsaPhi
+{
+    BasicBlock* Block;
+    SsaPhi*     Next;
+    unsigned    LclNum;
+    unsigned    SsaNum;
+    SsaPhiArg*  Args;
+    // Other definitions can still use the VN of the original, wider merge.
+    bool HasSplitUses = false;
+
+    SsaPhiArg* FindArg(BasicBlock* pred) const
+    {
+        for (SsaPhiArg* arg = Args; arg != nullptr; arg = arg->Next)
+        {
+            if (arg->Pred == pred)
+            {
+                return arg;
+            }
+        }
+        return nullptr;
+    }
+
+    SsaPhiArg* AddArg(Compiler* comp, BasicBlock* pred, unsigned ssaNum);
+    void       ReplaceArg(Compiler* comp, SsaPhiArg* arg, unsigned ssaNum);
+};
+
+struct SsaPhiList
+{
+    SsaPhi* Head = nullptr;
+
+    // Relabel a predecessor on a split, or unlink its inputs on deletion.
+    void ReplacePred(BasicBlock* pred, BasicBlock* replacement);
+
+    SsaPhi* Find(unsigned lclNum) const
+    {
+        for (SsaPhi* phi = Head; phi != nullptr; phi = phi->Next)
+        {
+            if (phi->LclNum == lclNum)
+            {
+                return phi;
+            }
+        }
+        return nullptr;
+    }
+
+    struct Iterator
+    {
+        SsaPhi* Current;
+        SsaPhi* operator*() const
+        {
+            return Current;
+        }
+        Iterator& operator++()
+        {
+            Current = Current->Next;
+            return *this;
+        }
+        bool operator!=(Iterator other) const
+        {
+            return Current != other.Current;
+        }
+    };
+
+    Iterator begin() const
+    {
+        return {Head};
+    }
+    Iterator end() const
+    {
+        return {nullptr};
+    }
+};
+
 //-------------------------------------------------------------------------
 // FlowEdge -- control flow edge
 //
@@ -727,10 +811,10 @@ private:
 
     BBKinds bbKind; // jump (if any) at the end of this block
 
-    Statement* bbStmtList; // Head of the statement list for this block
-
     unsigned bbCatchType =
         BBCT_NONE; // catch type: class token of handler, or one of BBCT_*. Only set on first block of catch handler.
+
+    Statement* bbStmtList; // Head of the statement list for this block
 
     EntryState* bbEntryState = nullptr; // verifier tracked state of all entries in stack.
 
@@ -1310,8 +1394,7 @@ public:
         return bbWeight < (getCalledCount(comp) * BB_COLD_WEIGHT);
     }
 
-    // Returns "true" if the block is empty. Empty here means there are no statement
-    // trees *except* PHI definitions.
+    // A block with only phi definitions and no executable statements is empty.
     bool isEmpty() const;
 
     bool isValid() const;
@@ -1661,6 +1744,8 @@ public:
     VARSET_TP bbLiveIn;  // variables live on entry
     VARSET_TP bbLiveOut; // variables live on exit
 
+    SsaPhiList bbSsaPhis;
+
     // Use, def, live in/out information for the implicit memory variable.
     MemoryKindSet bbMemoryUse : MemoryKindCount; // must be set for any MemoryKinds this block references
     MemoryKindSet bbMemoryDef : MemoryKindCount; // must be set for any MemoryKinds this block mutates
@@ -1670,33 +1755,15 @@ public:
                                                    // that leaves memory in an unknown state. (E.g.,
                                                    // unanalyzed call, store through unknown pointer...)
 
-    // We want to make phi functions for the special implicit var memory.  But since this is not a real
-    // lclVar, and thus has no local #, we can't use a GenTreePhiArg.  Instead, we use this struct.
-    struct MemoryPhiArg
+    // A regular memory merge takes each predecessor's outgoing SSA name.
+    // Handler entry definitions are opaque, including on normal finally entry.
+    MemoryKindSet bbMemoryEntryDef : MemoryKindCount;
+
+    bool HasMemoryEntryDef(MemoryKind kind) const
     {
-        unsigned      m_ssaNum;  // SSA# for incoming value.
-        MemoryPhiArg* m_nextArg; // Next arg in the list, else NULL.
+        return (bbMemoryEntryDef & memoryKindSet(kind)) != 0;
+    }
 
-        unsigned GetSsaNum()
-        {
-            return m_ssaNum;
-        }
-
-        MemoryPhiArg(unsigned ssaNum, MemoryPhiArg* nextArg = nullptr)
-            : m_ssaNum(ssaNum)
-            , m_nextArg(nextArg)
-        {
-        }
-
-        void* operator new(size_t sz, class Compiler* comp);
-    };
-    static MemoryPhiArg* EmptyMemoryPhiDef; // Special value (0x1, FWIW) to represent a to-be-filled in Phi arg list
-                                            // for Heap.
-    MemoryPhiArg* bbMemorySsaPhiFunc[MemoryKindCount]; // If the "in" Heap SSA var is not a phi definition, this value
-                                                       // is NULL.
-    // Otherwise, it is either the special value EmptyMemoryPhiDefn, to indicate
-    // that Heap needs a phi definition on entry, or else it is the linked list
-    // of the phi arguments.
     unsigned bbMemorySsaNumIn[MemoryKindCount];  // The SSA # of memory on entry to the block.
     unsigned bbMemorySsaNumOut[MemoryKindCount]; // The SSA # of memory on exit from the block.
 
@@ -1775,16 +1842,7 @@ public:
         return StatementList(firstStmt());
     }
 
-    // NonPhiStatements: convenience method for enabling range-based `for` iteration over the statement list,
-    // excluding any initial PHI statements, e.g.:
-    //    for (Statement* const stmt : block->NonPhiStatements())
-    //
-    StatementList NonPhiStatements() const
-    {
-        return StatementList(FirstNonPhiDef());
-    }
-
-    // True if the block's non-phi statements/nodes can be executed on paths
+    // True if the block's statements/nodes can be executed on paths
     // where they previously were not.
     //
     bool isSafeToSpeculate() const;
@@ -1810,10 +1868,8 @@ public:
 
     bool endsWithTailCallConvertibleToLoop(Compiler* comp, GenTreeCall** tailCall) const;
 
-    // Returns the first statement in the statement list of "this" that is
-    // not an SSA definition (a lcl = phi(...) store).
-    Statement* FirstNonPhiDef() const;
-    Statement* FirstNonPhiDefOrCatchArgStore() const;
+    // Skip the handler prolog store when inserting at block entry.
+    Statement* FirstNonCatchArgStore() const;
 
     BasicBlock()
         : bbStmtList(nullptr)

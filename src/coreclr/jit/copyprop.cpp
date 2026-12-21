@@ -118,6 +118,25 @@ void Compiler::optBlockCopyPropPopStacks(BasicBlock*          block,
             tree->VisitLogicalLocalDefs(this, visitDef);
         }
     }
+
+    for (SsaPhi* phi : block->bbSsaPhis)
+    {
+        popDef(phi->LclNum, phi->SsaNum);
+    }
+
+    // Pop the handler entry opaque defs pushed for this block.
+    if ((m_handlerEntryDefs != nullptr) && block->hasHndIndex())
+    {
+        ArrayStack<HandlerEntryDef>* defs;
+        if (m_handlerEntryDefs->Lookup(block, &defs))
+        {
+            for (int i = 0; i < defs->Height(); i++)
+            {
+                const HandlerEntryDef& def = defs->BottomRef(i);
+                popDef(def.lclNum, def.ssaNum);
+            }
+        }
+    }
 }
 
 #ifdef DEBUG
@@ -139,7 +158,14 @@ void Compiler::optDumpCopyPropStack(LclNumToLiveDefsMap* curSsaName)
         if (ssaDef != nullptr)
         {
             unsigned defSsaNum = lvaGetDesc(defLclNum)->GetSsaNumForSsaDef(ssaDef);
-            JITDUMP("[%06d]:V%02u/%u ", dspTreeID(lclDefNode), defLclNum, defSsaNum);
+            if (lclDefNode == nullptr)
+            {
+                JITDUMP("[%s]:V%02u/%u ", ssaDef->GetPhi() != nullptr ? "phi" : "hndent", defLclNum, defSsaNum);
+            }
+            else
+            {
+                JITDUMP("[%06d]:V%02u/%u ", dspTreeID(lclDefNode), defLclNum, defSsaNum);
+            }
         }
         else
         {
@@ -275,8 +301,8 @@ bool Compiler::optCopyProp(BasicBlock*          block,
         // don't have tools to prove it. So we skip this case.
         if (newLclDefVN != lclDefVN)
         {
-            JITDUMP("orig [%06u] copy [%06u] VNs proved equivalent\n", dspTreeID(tree),
-                    dspTreeID(newLclDef.GetDefNode()));
+            JITDUMP("orig [%06u] copy V%02u/%u VNs differ\n", dspTreeID(tree), newLclNum,
+                    lvaGetDesc(newLclNum)->GetSsaNumForSsaDef(newLclSsaDef));
             continue;
         }
 
@@ -349,7 +375,10 @@ bool Compiler::optCopyProp(BasicBlock*          block,
             JITDUMP("VN based copy assertion for ");
             printTreeID(tree);
             printf(" V%02d " FMT_VN " by ", lclNum, lclDefVN);
-            printTreeID(newLclDef.GetDefNode());
+            if (newLclDef.GetDefNode() != nullptr)
+            {
+                printTreeID(newLclDef.GetDefNode());
+            }
             printf(" V%02d " FMT_VN ".\n", newLclNum, newLclDefVN);
             DISPNODE(tree);
         }
@@ -478,7 +507,25 @@ bool Compiler::optBlockCopyProp(BasicBlock*          block,
     TreeLifeUpdater<false> treeLifeUpdater(this);
     bool                   madeChanges = false;
 
-    // There are no definitions at the start of the block. So clear it.
+    // Push handler definitions and ordinary phis in SSA renaming order.
+    if ((m_handlerEntryDefs != nullptr) && block->hasHndIndex())
+    {
+        ArrayStack<HandlerEntryDef>* defs;
+        if (m_handlerEntryDefs->Lookup(block, &defs))
+        {
+            for (int i = 0; i < defs->Height(); i++)
+            {
+                const HandlerEntryDef& def = defs->BottomRef(i);
+                optCopyPropPushDef(nullptr, def.lclNum, def.ssaNum, curSsaName, liveDefVNCounts);
+            }
+        }
+    }
+
+    for (SsaPhi* phi : block->bbSsaPhis)
+    {
+        optCopyPropPushDef(nullptr, phi->LclNum, phi->SsaNum, curSsaName, liveDefVNCounts);
+    }
+
     compCurLifeTree = nullptr;
     VarSetOps::Assign(this, compCurLife, block->bbLiveIn);
     for (Statement* const stmt : block->Statements())

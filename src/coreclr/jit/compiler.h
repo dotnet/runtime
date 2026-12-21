@@ -229,21 +229,24 @@ class LclSsaVarDsc
     // SsaBuilder and changed to fgFirstBB during value numbering. It would be useful to
     // investigate and perhaps eliminate this rather unexpected behavior.
     BasicBlock* m_block = nullptr;
-    // The store node that generates the definition, or nullptr for definitions
-    // of uninitialized variables.
-    GenTreeLclVarCommon* m_defNode = nullptr;
-    // The SSA number associated with the previous definition for partial (GTF_USEASG) defs.
+    // A definition is either a phi or a store. Implicit,
+    // call-defined and retired names have neither.
+    union
+    {
+        GenTreeLclVarCommon* m_defNode = nullptr;
+        SsaPhi*              m_phi;
+    };
+    // SSA name read by a partial definition (GTF_VAR_USEASG).
     unsigned m_useDefSsaNum = SsaConfig::RESERVED_SSA_NUM;
-    // Number of uses of this SSA def (may be an over-estimate).
-    // May not be accurate for for promoted fields.
+    // Counts and use flags may overestimate and can miss implicit uses of
+    // promoted fields. Pack the discriminator alongside the use flags.
     unsigned short m_numUses = 0;
-    // True if there may be phi args uses of this def
-    // May not be accurate for for promoted fields.
-    // (false implies all uses are non-phi).
-    bool m_hasPhiUse = false;
-    // True if there may be uses of the def in a different block.
-    // May not be accurate for for promoted fields.
-    bool m_hasGlobalUse = false;
+    struct
+    {
+        bool hasPhiUse    : 1;
+        bool hasGlobalUse : 1;
+        bool isPhi        : 1;
+    } m_flags{};
 
 public:
     LclSsaVarDsc()
@@ -268,18 +271,39 @@ public:
 
     void SetBlock(BasicBlock* block)
     {
+        // A self-loop argument counts as a use in the header. Splitting
+        // the block can move its definition out of the header while the
+        // argument stays on the backedge.
+        if (m_flags.hasPhiUse && (block != m_block))
+        {
+            m_flags.hasGlobalUse = true;
+        }
+
         m_block = block;
     }
 
     GenTreeLclVarCommon* GetDefNode() const
     {
-        return m_defNode;
+        return m_flags.isPhi ? nullptr : m_defNode;
+    }
+
+    SsaPhi* GetPhi() const
+    {
+        return m_flags.isPhi ? m_phi : nullptr;
+    }
+
+    void SetPhi(SsaPhi* phi)
+    {
+        assert(phi->Block == m_block);
+        m_phi         = phi;
+        m_flags.isPhi = true;
     }
 
     void SetDefNode(GenTreeLclVarCommon* defNode)
     {
         assert((defNode == nullptr) || defNode->OperIsLocalStore());
-        m_defNode = defNode;
+        m_flags.isPhi = false;
+        m_defNode     = defNode;
     }
 
     unsigned GetUseDefSsaNum() const
@@ -301,7 +325,7 @@ public:
     {
         if (block != m_block)
         {
-            m_hasGlobalUse = true;
+            m_flags.hasGlobalUse = true;
         }
 
         if (m_numUses < USHRT_MAX)
@@ -312,18 +336,18 @@ public:
 
     void AddPhiUse(BasicBlock* block)
     {
-        m_hasPhiUse = true;
+        m_flags.hasPhiUse = true;
         AddUse(block);
     }
 
     bool HasPhiUse() const
     {
-        return m_hasPhiUse;
+        return m_flags.hasPhiUse;
     }
 
     bool HasGlobalUse() const
     {
-        return m_hasGlobalUse;
+        return m_flags.hasGlobalUse;
     }
 
     ValueNumPair m_vnPair;
@@ -2626,6 +2650,11 @@ public:
         return m_dfsTree;
     }
 
+    unsigned GetPreorderNum(BasicBlock* block) const
+    {
+        return m_preorderNum[block->bbPostorderNum];
+    }
+
     BasicBlock* Intersect(BasicBlock* block, BasicBlock* block2);
     bool Dominates(BasicBlock* dominator, BasicBlock* dominated);
 
@@ -2677,6 +2706,12 @@ class BlockToNaturalLoopMap
 
 public:
     FlowGraphNaturalLoop* GetLoop(BasicBlock* block);
+
+    // A missing entry or an unrecognized cycle cannot prove a block is acyclic.
+    bool IsKnownOutsideLoops(BasicBlock* block)
+    {
+        return (m_loops->ImproperLoopHeaders() == 0) && IsKnownBlock(block) && (GetLoop(block) == nullptr);
+    }
 
     bool IsInLoop(FlowGraphNaturalLoop* loop, BasicBlock* block);
 
@@ -4054,6 +4089,18 @@ public:
 
     // Create a copy of `tree`
     GenTree* gtCloneExpr(GenTree* tree);
+
+    // Clone an expression for another use in the current block. The ordinary
+    // clone operation also serves speculative copies and replacements.
+    GenTree* gtCloneExprForUse(GenTree* tree)
+    {
+        GenTree* copy = gtCloneExpr(tree);
+        if (fgSsaValid && !tree->IsInvariant())
+        {
+            optRecordSsaUses(copy, compCurBB);
+        }
+        return copy;
+    }
 
     Statement* gtCloneStmt(Statement* stmt)
     {
@@ -6133,6 +6180,35 @@ public:
     FlowGraphDominanceFrontiers* m_domFrontiers = nullptr;
     BlockReachabilitySets* m_reachabilitySets = nullptr;
 
+    // Handler entry definitions include exceptional states and have no scalar
+    // defining tree. Normal finally inputs can support a separate VN proof;
+    // they are not a complete phi and must not be exposed as one.
+    struct HandlerEntryInput
+    {
+        BasicBlock* block;
+        unsigned    ssaNum;
+    };
+    struct HandlerEntryDef
+    {
+        unsigned                       lclNum;
+        unsigned                       ssaNum;
+        ArrayStack<HandlerEntryInput>* normalInputs;
+    };
+    typedef JitHashTable<BasicBlock*, JitPtrKeyFuncs<BasicBlock>, ArrayStack<HandlerEntryDef>*> HandlerEntryDefsMap;
+    HandlerEntryDefsMap* m_handlerEntryDefs = nullptr;
+
+    // Variables defined in each lexical EH nest, indexed by its outermost clause.
+    // An unwritten variable can retain the value from normal finally inputs.
+    // Otherwise refinement must also account for the nest's definitions and entry value.
+    VARSET_TP* m_ehNestDefVars = nullptr;
+
+    bool bbIsFinallyEntry(BasicBlock* block);
+    bool fgIsHandlerEntryDef(BasicBlock* block, unsigned lclNum, unsigned ssaNum);
+    unsigned ehOutermostRegionIndex(unsigned regionIndex);
+    bool ehNestHasDef(BasicBlock* handlerBeg, unsigned varIndex);
+    bool ehBlockInNest(BasicBlock* block, unsigned rootIndex);
+    bool fgValueNumberFinallyEntryMatches(BasicBlock* blk, const HandlerEntryDef& def, const ValueNumPair& v);
+
     // Do we require loops to be in canonical form? The canonical form ensures that:
     // 1. All loops have preheaders (single entry blocks that always enter the loop)
     // 2. All loop exits where bbIsHandlerBeg(exit) is false have only loop predecessors.
@@ -6597,6 +6673,11 @@ public:
     // Performs SSA conversion.
     PhaseStatus fgSsaBuild();
 
+    void fgRefreshSsaFlow();
+    void fgClearSsaPhis(BasicBlock* block);
+    void fgRemoveSsaPhi(BasicBlock* block, unsigned lclNum);
+    void fgRetireSsaDef(GenTreeLclVarCommon* store);
+
     // Reset any data structures to the state expected by "fgSsaBuild", so it can be run again.
     void fgResetForSsa(bool deepClean);
 
@@ -6635,6 +6716,7 @@ public:
 
     void fgValueNumberArrayElemStore(GenTree* storeNode, VNFuncApp* addrFunc, ValueSize storeSize, ValueNum value);
 
+    void fgRefineEntryLoad(BasicBlock* block, BasicBlock* pred);
     void fgValueNumberFieldLoad(GenTree* loadTree, GenTree* baseAddr, FieldSeq* fieldSeq, ssize_t offset);
 
     void fgValueNumberFieldStore(
@@ -6661,7 +6743,8 @@ public:
     void fgValueNumberBlock(BasicBlock* blk);
 
     // Value number a phi definition
-    void fgValueNumberPhiDef(GenTreeLclVar* newSsaDef, BasicBlock* block, bool isUpdate = false);
+    void fgGetSsaInputs(BasicBlock* block, ArrayStack<FlowEdge*>& inputs);
+    void fgValueNumberPhiDef(SsaPhi* phi, bool isUpdate = false);
 
     // Requires that "entryBlock" is the header block of "loop" and that "loop" is the
     // innermost loop of which "entryBlock" is the entry.  Returns the value number that should be
@@ -6676,18 +6759,14 @@ public:
     // mutated.
     void fgMutateAddressExposedLocal(GenTree* tree DEBUGARG(const char* msg));
 
-    // For a GC heap store at curTree, record the new curMemoryVN's and update curTree's MemorySsaMap.
+    // For a GC heap store at curTree, record the new current memory VN.
     // As GcHeap is a subset of ByrefExposed, this will also record the ByrefExposed store.
     void recordGcHeapStore(GenTree* curTree, ValueNum gcHeapVN DEBUGARG(const char* msg));
 
-    // For a store to an address-exposed local at curTree, record the new curMemoryVN and update curTree's MemorySsaMap.
+    // For a store to an address-exposed local at curTree, record the new current memory VN.
     void recordAddressExposedLocalStore(GenTree* curTree, ValueNum memoryVN DEBUGARG(const char* msg));
 
     void fgSetCurrentMemoryVN(MemoryKind memoryKind, ValueNum newMemoryVN);
-
-    // Tree caused an update in the current memory VN.  If "tree" has an associated heap SSA #, record that
-    // value in that SSA #.
-    void fgValueNumberRecordMemorySsa(MemoryKind memoryKind, GenTree* tree);
 
     // The input 'tree' is a leaf node that is a constant
     // Assign the proper value number to the tree
@@ -6889,7 +6968,7 @@ public:
     void SplitTreesRemoveCommas();
 
     template <bool (Compiler::*ExpansionFunction)(BasicBlock**, Statement*, GenTreeCall*)>
-    PhaseStatus fgExpandHelper(bool skipRarelyRunBlocks);
+    PhaseStatus fgExpandHelper(bool skipRarelyRunBlocks, bool maintainSsa = false);
 
     template <bool (Compiler::*ExpansionFunction)(BasicBlock**, Statement*, GenTreeCall*)>
     bool fgExpandHelperForBlock(BasicBlock** pBlock);
@@ -6939,7 +7018,7 @@ public:
 
     void fgRemoveEhfSuccessor(FlowEdge* succEdge);
 
-    void fgReplaceJumpTarget(BasicBlock* block, BasicBlock* oldTarget, BasicBlock* newTarget);
+    void fgReplaceJumpTarget(BasicBlock* block, BasicBlock* oldTarget, BasicBlock* newTarget, FlowEdge* forward = nullptr);
 
     void fgReplacePred(FlowEdge* edge, BasicBlock* const newPred);
 
@@ -6951,7 +7030,7 @@ private:
     FlowEdge** fgGetPredInsertPoint(BasicBlock* blockPred, BasicBlock* newTarget);
 
 public:
-    void fgRedirectEdge(FlowEdge*& edgeRef, BasicBlock* newTarget);
+    void fgRedirectEdge(FlowEdge*& edgeRef, BasicBlock* newTarget, FlowEdge* forward = nullptr);
 
     void fgFindBasicBlocks();
 
@@ -7551,7 +7630,7 @@ public:
         return !opts.MinOpts() || m_regAlloc->willEnregisterLocalVars();
     }
 
-    void fgSsaLiveness();
+    void fgSsaLiveness(ArrayStack<BasicBlock*>* changed = nullptr);
     void fgAsyncLiveness();
     void fgPostLowerLiveness();
     PhaseStatus fgEarlyLiveness();
@@ -8537,20 +8616,24 @@ public:
         NeedsPhiUseCheck,
     };
 
-    PhaseStatus           optRedundantBranches();
-    bool                  optRedundantRelop(BasicBlock* const block);
-    bool                  optRedundantDominatingBranch(BasicBlock* const block, int* pReachabilityBudget);
-    bool                  optRedundantBranch(BasicBlock* const block);
-    bool                  optJumpThreadDom(BasicBlock* const block,
-                                           BasicBlock* const domBlock,
-                                           bool              domIsSameRelop,
-                                           ValueNum          domCmpExcVN,
-                                           ValueNum          treeExcVN);
+    PhaseStatus optRedundantBranches();
+    bool        optRedundantRelop(BasicBlock* const block);
+    bool        optRedundantDominatingBranch(BasicBlock* const block, int* pReachabilityBudget);
+    bool        optRedundantBranch(BasicBlock* const block);
+    bool        optJumpThreadDom(BasicBlock* const block,
+                                 BasicBlock* const domBlock,
+                                 bool              domIsSameRelop,
+                                 ValueNum          domCmpExcVN,
+                                 ValueNum          treeExcVN);
+    SsaPhi*     optGetSsaPhi(BasicBlock* block, ValueNum vn);
+    ValueNum    optEvaluateRelopOnEdge(
+           FlowEdge* edge, var_types type, const VNFuncApp& cmp, SsaPhi* const phis[2], ValueNumKind kind);
     bool                  optJumpThreadPhi(BasicBlock* const block, GenTree* tree, ValueNum treeNormVN);
     JumpThreadCheckResult optJumpThreadCheck(BasicBlock* const block, BasicBlock* const domBlock);
-    bool optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, GenTreeLclVar* phiDef, JumpThreadInfo& jti);
-    bool optPhiUsesAllowThreading(JumpThreadInfo& jti);
-    bool optJumpThreadCore(JumpThreadInfo& jti);
+    bool                  optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, SsaPhi* phiDef, JumpThreadInfo& jti);
+    bool                  optPhiUsesAllowThreading(JumpThreadInfo& jti);
+    bool                  optJumpThreadCore(JumpThreadInfo& jti);
+    void                  optFoldRedundantBranch(BasicBlock* block, Statement* stmt);
 
     enum class ReachabilityResult
     {
@@ -8566,7 +8649,7 @@ public:
 
     BitVecTraits* optReachableBitVecTraits;
     BitVec        optReachableBitVec;
-    bool          optRboNeedsSsaRebuild = false; // RBO must rebuild SSA and VNs (set by jump threading)
+    bool          optRboJumpThreaded = false;
     void          optRelopImpliesRelop(RelopImplicationInfo* rii);
     bool          optRelopTryInferWithOneEqualOperand(const VNFuncApp&      domApp,
                                                       const VNFuncApp&      treeApp,
@@ -12917,30 +13000,6 @@ public:
         return compRoot->m_fieldSeqStore;
     }
 
-    NodeToUnsignedMap* m_memorySsaMap[MemoryKindCount];
-
-    // In some cases, we want to assign intermediate SSA #'s to memory states, and know what nodes create those memory
-    // states. (We do this for try blocks, where, if the try block doesn't do a call that loses track of the memory
-    // state, all the possible memory states are possible initial states of the corresponding catch block(s).)
-    NodeToUnsignedMap* GetMemorySsaMap(MemoryKind memoryKind)
-    {
-        if (memoryKind == GcHeap && byrefStatesMatchGcHeapStates)
-        {
-            // Use the same map for GCHeap and ByrefExposed when their states match.
-            memoryKind = ByrefExposed;
-        }
-
-        assert(memoryKind < MemoryKindCount);
-        Compiler* compRoot = impInlineRoot();
-        if (compRoot->m_memorySsaMap[memoryKind] == nullptr)
-        {
-            // Create a CompAllocator that labels sub-structure with CMK_MemorySsaMap, and use that for allocation.
-            CompAllocator ialloc(getAllocator(CMK_MemorySsaMap));
-            compRoot->m_memorySsaMap[memoryKind] = new (ialloc) NodeToUnsignedMap(ialloc);
-        }
-        return compRoot->m_memorySsaMap[memoryKind];
-    }
-
     // The Refany type is the only struct type whose structure is implicitly assumed by IL.  We need its fields.
     CORINFO_CLASS_HANDLE m_refAnyClass = NO_CLASS_HANDLE;
     CORINFO_FIELD_HANDLE GetRefanyDataField()
@@ -13301,17 +13360,6 @@ public:
 
             switch (node->OperGet())
             {
-                case GT_PHI:
-                    for (GenTreePhi::Use& use : node->AsPhi()->Uses())
-                    {
-                        result = WalkTree(&use.NodeRef(), node);
-                        if (result == fgWalkResult::WALK_ABORT)
-                        {
-                            return result;
-                        }
-                    }
-                    break;
-
                 case GT_FIELD_LIST:
                     for (GenTreeFieldList::Use& use : node->AsFieldList()->Uses())
                     {

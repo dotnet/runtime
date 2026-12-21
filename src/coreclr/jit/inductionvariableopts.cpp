@@ -157,7 +157,7 @@ PerLoopInfo::LoopInfo* PerLoopInfo::GetOrCreateInfo(FlowGraphNaturalLoop* loop)
             return BasicBlockVisit::Continue;
         }
 
-        for (Statement* stmt : block->NonPhiStatements())
+        for (Statement* stmt : block->Statements())
         {
             for (GenTree* node : stmt->TreeList())
             {
@@ -533,15 +533,12 @@ bool Compiler::optIsIVWideningProfitable(
         if (otherLoop == loop)
             continue;
 
-        for (Statement* stmt : otherLoop->GetHeader()->Statements())
+        for (SsaPhi* phi : otherLoop->GetHeader()->bbSsaPhis)
         {
-            if (!stmt->IsPhiDefnStmt())
-                break;
-
-            if (stmt->GetRootNode()->AsLclVarCommon()->GetLclNum() == lclNum)
+            if (phi->LclNum == lclNum)
             {
-                JITDUMP("  V%02u has a phi [%06u] in " FMT_LP "'s header " FMT_BB "\n", lclNum,
-                        dspTreeID(stmt->GetRootNode()), otherLoop->GetIndex(), otherLoop->GetHeader()->bbNum);
+                JITDUMP("  V%02u has a phi in " FMT_LP "'s header " FMT_BB "\n", lclNum, otherLoop->GetIndex(),
+                        otherLoop->GetHeader()->bbNum);
                 // TODO-CQ: We can legally widen these cases, but LSRA is
                 // unhappy about some of the lifetimes we create when we do
                 // this. This particularly affects cloned loops.
@@ -655,6 +652,9 @@ void Compiler::optSinkWidenedIV(unsigned lclNum, unsigned newLclNum, FlowGraphNa
             return BasicBlockVisit::Continue;
         }
 
+        // This new definition of the original local can reach uses beyond
+        // the loop. We do not rename those uses or insert new merges here.
+        fgSsaValid           = false;
         GenTree*   narrowing = gtNewCastNode(TYP_INT, gtNewLclvNode(newLclNum, TYP_LONG), false, TYP_INT);
         GenTree*   store     = gtNewStoreLclVarNode(lclNum, narrowing);
         Statement* newStmt   = fgNewStmtFromTree(store);
@@ -734,6 +734,7 @@ void Compiler::optReplaceWidenedIV(unsigned lclNum, unsigned ssaNum, unsigned ne
                         break;
                     case GT_STORE_LCL_VAR:
                     {
+                        m_compiler->fgRetireSsaDef(node->AsLclVarCommon());
                         node->AsLclVarCommon()->SetLclNum(m_newLclNum);
                         node->gtType = TYP_LONG;
                         node->AsLclVarCommon()->Data() =
@@ -833,17 +834,9 @@ bool Compiler::optWidenIVs(ScalarEvolutionContext& scevContext, FlowGraphNatural
     JITDUMP("Considering primary IVs of " FMT_LP " for widening\n", loop->GetIndex());
 
     unsigned numWidened = 0;
-    for (Statement* stmt : loop->GetHeader()->Statements())
+    for (SsaPhi* phi : loop->GetHeader()->bbSsaPhis)
     {
-        if (!stmt->IsPhiDefnStmt())
-        {
-            break;
-        }
-
-        JITDUMP("\n");
-        DISPSTMT(stmt);
-
-        Scev* scev = scevContext.Analyze(loop->GetHeader(), stmt->GetRootNode()->AsLclVarCommon()->Data());
+        Scev* scev = scevContext.Analyze(phi);
         if (scev == nullptr)
         {
             JITDUMP("  Could not analyze header PHI\n");
@@ -861,7 +854,7 @@ bool Compiler::optWidenIVs(ScalarEvolutionContext& scevContext, FlowGraphNatural
 
         ScevAddRec* addRec = (ScevAddRec*)scev;
 
-        unsigned   lclNum = stmt->GetRootNode()->AsLclVarCommon()->GetLclNum();
+        unsigned   lclNum = phi->LclNum;
         LclVarDsc* lclDsc = lvaGetDesc(lclNum);
         JITDUMP("  V%02u is a primary induction variable in " FMT_LP "\n", lclNum, loop->GetIndex());
 
@@ -945,8 +938,7 @@ bool Compiler::optWidenPrimaryIV(FlowGraphNaturalLoop* loop, unsigned lclNum, Sc
     // Prefer to initialize the widened IV in the same block as the reaching def
     // of the narrow IV, but only if the reaching def is not a phi. RBO's jump threading
     // can leave stale SSA with the once-containing block being unreachable.
-    if ((startSsaDsc->GetBlock() != nullptr) && (startSsaDsc->GetDefNode() != nullptr) &&
-        !startSsaDsc->GetDefNode()->IsPhiDefn())
+    if ((startSsaDsc->GetBlock() != nullptr) && (startSsaDsc->GetDefNode() != nullptr))
     {
         initBlock = startSsaDsc->GetBlock();
     }
@@ -979,14 +971,6 @@ bool Compiler::optWidenPrimaryIV(FlowGraphNaturalLoop* loop, unsigned lclNum, Sc
         }
 
         assert(insertInitAfter != nullptr);
-
-        if (insertInitAfter->IsPhiDefnStmt())
-        {
-            while ((insertInitAfter->GetNextStmt() != nullptr) && insertInitAfter->GetNextStmt()->IsPhiDefnStmt())
-            {
-                insertInitAfter = insertInitAfter->GetNextStmt();
-            }
-        }
     }
 
     Statement* initStmt  = nullptr;
@@ -1011,7 +995,13 @@ bool Compiler::optWidenPrimaryIV(FlowGraphNaturalLoop* loop, unsigned lclNum, Sc
     }
     else
     {
-        initVal = gtNewCastNode(TYP_LONG, gtNewLclvNode(lclNum, TYP_INT), true, TYP_LONG);
+        GenTreeLclVar* const start = gtNewLclvNode(lclNum, TYP_INT);
+        if (fgSsaValid)
+        {
+            start->SetSsaNum(startLocal->SsaNum);
+            startSsaDsc->AddUse(initBlock);
+        }
+        initVal = gtNewCastNode(TYP_LONG, start, true, TYP_LONG);
     }
 
     GenTree* widenStore = gtNewTempStore(newLclNum, initVal);
@@ -1159,14 +1149,9 @@ bool Compiler::optMakeExitTestDownwardsCounted(ScalarEvolutionContext& scevConte
     // now.
     ArrayStack<unsigned> removableLocals(getAllocator(CMK_LoopOpt));
 
-    for (Statement* stmt : loop->GetHeader()->Statements())
+    for (SsaPhi* phi : loop->GetHeader()->bbSsaPhis)
     {
-        if (!stmt->IsPhiDefnStmt())
-        {
-            break;
-        }
-
-        unsigned candidateLclNum = stmt->GetRootNode()->AsLclVarCommon()->GetLclNum();
+        unsigned candidateLclNum = phi->LclNum;
 
         if (optLocalHasNonLoopUses(candidateLclNum, loop, loopInfo))
         {
@@ -1236,7 +1221,7 @@ bool Compiler::optMakeExitTestDownwardsCounted(ScalarEvolutionContext& scevConte
     // wraparound we have the right behavior).
     Scev* tripCount = scevContext.Simplify(
         scevContext.NewBinop(ScevOper::Add, backedgeCount, scevContext.NewConstant(backedgeCount->Type, 1)));
-    GenTree* tripCountNode = scevContext.Materialize(tripCount);
+    GenTree* tripCountNode = scevContext.Materialize(tripCount, preheader);
     if (tripCountNode == nullptr)
     {
         JITDUMP("  Could not materialize trip count into IR\n");
@@ -1463,7 +1448,7 @@ class StrengthReductionContext
     ArrayStack<CursorInfo>    m_intermediateIVStores;
 
     void        InitializeSimplificationAssumptions();
-    bool        InitializeCursors(GenTreeLclVarCommon* primaryIVLcl, ScevAddRec* primaryIV);
+    bool        InitializeCursors(SsaPhi* primaryIVLcl, ScevAddRec* primaryIV);
     bool        IsUseExpectedToBeRemoved(BasicBlock* block, Statement* stmt, unsigned primaryIVLclNum);
     void        AdvanceCursors(ArrayStack<CursorInfo>* cursors, ArrayStack<CursorInfo>* nextCursors);
     void        ExpandStoredCursors(ArrayStack<CursorInfo>* cursors, ArrayStack<CursorInfo>* otherCursors);
@@ -1547,17 +1532,9 @@ bool StrengthReductionContext::TryStrengthReduce()
     // we can strength reduce.
 
     bool strengthReducedAny = false;
-    for (Statement* stmt : m_loop->GetHeader()->Statements())
+    for (SsaPhi* primaryIVLcl : m_loop->GetHeader()->bbSsaPhis)
     {
-        if (!stmt->IsPhiDefnStmt())
-        {
-            break;
-        }
-
-        DISPSTMT(stmt);
-
-        GenTreeLclVarCommon* primaryIVLcl = stmt->GetRootNode()->AsLclVarCommon();
-        Scev*                candidate    = m_scevContext.Analyze(m_loop->GetHeader(), primaryIVLcl->Data());
+        Scev* candidate = m_scevContext.Analyze(primaryIVLcl);
         if (candidate == nullptr)
         {
             JITDUMP("  Could not analyze header PHI\n");
@@ -1576,7 +1553,7 @@ bool StrengthReductionContext::TryStrengthReduce()
             continue;
         }
 
-        if (m_compiler->optLocalHasNonLoopUses(primaryIVLcl->GetLclNum(), m_loop, &m_loopInfo))
+        if (m_compiler->optLocalHasNonLoopUses(primaryIVLcl->LclNum, m_loop, &m_loopInfo))
         {
             // We won't be able to remove this primary IV
             JITDUMP("  Has non-loop uses\n");
@@ -1644,7 +1621,7 @@ bool StrengthReductionContext::TryStrengthReduce()
             continue;
         }
 
-        JITDUMP("  All uses of primary IV V%02u are used to compute a %d-derived IV ", primaryIVLcl->GetLclNum(),
+        JITDUMP("  All uses of primary IV V%02u are used to compute a %d-derived IV ", primaryIVLcl->LclNum,
                 derivedLevel);
         DBEXEC(VERBOSE, currentIV->Dump(m_compiler));
         JITDUMP("\n");
@@ -1740,14 +1717,14 @@ void StrengthReductionContext::InitializeSimplificationAssumptions()
 //   not doing so (e.g. because a cursor was not created by this function),
 //   then we may just end up with extra primary IVs in the loop.
 //
-bool StrengthReductionContext::InitializeCursors(GenTreeLclVarCommon* primaryIVLcl, ScevAddRec* primaryIV)
+bool StrengthReductionContext::InitializeCursors(SsaPhi* primaryIVLcl, ScevAddRec* primaryIV)
 {
     m_cursors1.Reset();
     m_cursors2.Reset();
     m_intermediateIVStores.Reset();
 
     auto visitor = [=](BasicBlock* block, Statement* stmt, GenTree* tree) {
-        if (IsUseExpectedToBeRemoved(block, stmt, primaryIVLcl->GetLclNum()))
+        if (IsUseExpectedToBeRemoved(block, stmt, primaryIVLcl->LclNum))
         {
             // If we do strength reduction we expect to be able to remove this
             // use; do not create a cursor for it.
@@ -1759,7 +1736,7 @@ bool StrengthReductionContext::InitializeCursors(GenTreeLclVarCommon* primaryIVL
             return false;
         }
 
-        if (tree->AsLclVar()->GetSsaNum() != primaryIVLcl->GetSsaNum())
+        if (tree->AsLclVar()->GetSsaNum() != primaryIVLcl->SsaNum)
         {
             // Most likely a post-incremented use of the primary IV; we
             // could replace these as well, but currently we only handle
@@ -1786,7 +1763,7 @@ bool StrengthReductionContext::InitializeCursors(GenTreeLclVarCommon* primaryIVL
         return true;
     };
 
-    if (!m_loopInfo.VisitOccurrences(m_loop, primaryIVLcl->GetLclNum(), visitor) || (m_cursors1.Height() <= 0))
+    if (!m_loopInfo.VisitOccurrences(m_loop, primaryIVLcl->LclNum, visitor) || (m_cursors1.Height() <= 0))
     {
         JITDUMP("  Could not create cursors for all loop uses of primary IV\n");
         return false;
@@ -1794,7 +1771,7 @@ bool StrengthReductionContext::InitializeCursors(GenTreeLclVarCommon* primaryIVL
 
     ExpandStoredCursors(&m_cursors1, &m_cursors2);
 
-    JITDUMP("  Found %d cursors using primary IV V%02u\n", m_cursors1.Height(), primaryIVLcl->GetLclNum());
+    JITDUMP("  Found %d cursors using primary IV V%02u\n", m_cursors1.Height(), primaryIVLcl->LclNum);
 
 #ifdef DEBUG
     if (m_compiler->verbose)
@@ -2494,7 +2471,7 @@ bool StrengthReductionContext::TryReplaceUsesWithNewPrimaryIV(ArrayStack<CursorI
     }
 
     BasicBlock* preheader = m_loop->EntryEdge(0)->getSourceBlock();
-    GenTree*    initValue = m_scevContext.Materialize(iv->Start);
+    GenTree*    initValue = m_scevContext.Materialize(iv->Start, preheader);
     if (initValue == nullptr)
     {
         JITDUMP("    Skipping: init value could not be materialized\n");
@@ -2503,7 +2480,7 @@ bool StrengthReductionContext::TryReplaceUsesWithNewPrimaryIV(ArrayStack<CursorI
 
     JITDUMP("    Strength reducing\n");
 
-    GenTree* stepValue = m_scevContext.Materialize(iv->Step);
+    GenTree* stepValue = m_scevContext.Materialize(iv->Step, insertionPoint);
     assert(stepValue != nullptr);
 
     unsigned   newPrimaryIV = m_compiler->lvaGrabTemp(false DEBUGARG("Strength reduced derived IV"));
@@ -2785,14 +2762,9 @@ bool Compiler::optRemoveUnusedIVs(FlowGraphNaturalLoop* loop, PerLoopInfo* loopI
     JITDUMP("  Now looking for unnecessary primary IVs\n");
 
     unsigned numRemoved = 0;
-    for (Statement* stmt : loop->GetHeader()->Statements())
+    for (SsaPhi* phi : loop->GetHeader()->bbSsaPhis)
     {
-        if (!stmt->IsPhiDefnStmt())
-        {
-            break;
-        }
-
-        unsigned lclNum = stmt->GetRootNode()->AsLclVarCommon()->GetLclNum();
+        unsigned lclNum = phi->LclNum;
         JITDUMP("  V%02u", lclNum);
         if (optLocalHasNonLoopUses(lclNum, loop, loopInfo))
         {
@@ -2813,11 +2785,21 @@ bool Compiler::optRemoveUnusedIVs(FlowGraphNaturalLoop* loop, PerLoopInfo* loopI
         JITDUMP(" has no essential uses and will be removed\n");
         auto remove = [=](BasicBlock* block, Statement* stmt) {
             JITDUMP("  Removing " FMT_STMT "\n", stmt->GetID());
+            fgRetireSsaDef(stmt->GetRootNode()->AsLclVarCommon());
             fgRemoveStmt(block, stmt);
             return true;
         };
 
         loopInfo->VisitStatementsWithOccurrences(loop, lclNum, remove);
+        if (fgSsaValid)
+        {
+            // The occurrence map excludes phis. Drop the dead phis too,
+            // including any inner joins that consume the deleted updates.
+            loop->VisitLoopBlocks([=](BasicBlock* block) {
+                fgRemoveSsaPhi(block, lclNum);
+                return BasicBlockVisit::Continue;
+            });
+        }
         numRemoved++;
         loopInfo->Invalidate(loop);
     }
@@ -2904,7 +2886,9 @@ PhaseStatus Compiler::optInductionVariables()
 
     if (m_loops == nullptr)
     {
-        m_loops = FlowGraphNaturalLoops::Find(m_dfsTree);
+        // Earlier CFG edits may have invalidated canonical form.
+        m_loops           = FlowGraphNaturalLoops::Find(m_dfsTree);
+        optLoopsCanonical = false;
     }
 
     PerLoopInfo loopInfo(m_loops);
@@ -2956,8 +2940,6 @@ PhaseStatus Compiler::optInductionVariables()
             changed = true;
         }
     }
-
-    fgInvalidateDfsTree();
 
     return changed ? PhaseStatus::MODIFIED_EVERYTHING : PhaseStatus::MODIFIED_NOTHING;
 }

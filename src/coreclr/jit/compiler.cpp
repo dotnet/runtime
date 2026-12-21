@@ -383,11 +383,6 @@ Compiler::Compiler(ArenaAllocator*       arena,
 #endif // MEASURE_NODE_SIZE
     }
 
-    for (MemoryKind memoryKind : allMemoryKinds())
-    {
-        m_memorySsaMap[memoryKind] = nullptr;
-    }
-
 #ifdef DEBUG
     if (!compIsForInlining())
     {
@@ -4782,23 +4777,11 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
                 // Optimize redundant branches
                 //
                 DoPhase(this, PHASE_OPTIMIZE_BRANCHES, &Compiler::optRedundantBranches);
-
-                // Jump threading invalidates SSA and value numbers, so rebuild them.
-                //
-                if (optRboNeedsSsaRebuild)
-                {
-                    DoPhase(this, PHASE_BUILD_SSA, &Compiler::fgSsaBuild);
-                    DoPhase(this, PHASE_VALUE_NUMBER, &Compiler::fgValueNumber);
-                }
             }
             else
             {
                 fgInvalidateDfsTree();
             }
-
-            // Later phases do not maintain SSA.
-            //
-            fgSsaValid = false;
 
             if (doCse)
             {
@@ -4832,12 +4815,8 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
                 DoPhase(this, PHASE_OPTIMIZE_INDUCTION_VARIABLES, &Compiler::optInductionVariables);
             }
 
-            fgInvalidateDfsTree();
-
             if (doVNBasedDeadStoreRemoval)
             {
-                // Note: this invalidates SSA and value numbers on tree nodes.
-                //
                 DoPhase(this, PHASE_VN_BASED_DEAD_STORE_REMOVAL, &Compiler::optVNBasedDeadStoreRemoval);
             }
 
@@ -4854,6 +4833,8 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
                 //
                 DoPhase(this, PHASE_VN_BASED_INTRINSIC_EXPAND, &Compiler::fgVNBasedIntrinsicExpansion);
             }
+
+            fgInvalidateDfsTree();
 
             // Conservatively mark all VNs as stale
             vnStore = nullptr;
@@ -4880,7 +4861,7 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
             // Iterate if requested, resetting annotations first.
             if (opts.optRepeatIteration == opts.optRepeatCount)
             {
-                // If we're done optimizing, just remove the PHIs
+                // Drop the phis after optimization.
                 //
                 fgResetForSsa(/* deepClean */ false);
                 break;
@@ -5497,7 +5478,7 @@ void Compiler::SplitTreesRandomly()
 
     for (BasicBlock* block : Blocks())
     {
-        for (Statement* stmt : block->NonPhiStatements())
+        for (Statement* stmt : block->Statements())
         {
             if ((splitLimit >= 0) && (numSplit >= splitLimit))
             {
@@ -5569,7 +5550,7 @@ void Compiler::SplitTreesRemoveCommas()
 
     for (BasicBlock* block : Blocks())
     {
-        Statement* stmt = block->FirstNonPhiDef();
+        Statement* stmt = block->firstStmt();
         while (stmt != nullptr)
         {
             Statement* nextStmt = stmt->GetNextStmt();
@@ -5632,7 +5613,7 @@ void Compiler::SplitTreesRemoveCommas()
 
     for (BasicBlock* block : Blocks())
     {
-        for (Statement* stmt : block->NonPhiStatements())
+        for (Statement* stmt : block->Statements())
         {
             for (GenTree* tree : stmt->TreeList())
             {
@@ -8005,7 +7986,7 @@ Compiler::NodeToIntMap* Compiler::FindReachableNodesInNodeTestData()
 
     for (BasicBlock* const block : Blocks())
     {
-        for (Statement* const stmt : block->NonPhiStatements())
+        for (Statement* const stmt : block->Statements())
         {
             for (GenTree* const tree : stmt->TreeList())
             {

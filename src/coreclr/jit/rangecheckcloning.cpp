@@ -3,6 +3,7 @@
 
 #include "jitpch.h"
 #include "rangecheckcloning.h"
+#include "ssabuilder.h"
 
 // This file contains the definition of the "Range check cloning" phase.
 //
@@ -165,14 +166,13 @@ static void RemoveBoundsChk(Compiler* comp, GenTree** treeUse, Statement* stmt)
 //    block       - The block to clone
 //    bndChkStack - The stack of bounds checks to clone
 //    lastStmt    - The last statement in the block (the block is split after this statement)
+//    maintainSsa - whether local SSA is still maintained after cloning
 //
 // Return Value:
 //    The next block to visit after the cloning.
 //
-static BasicBlock* optRangeCheckCloning_DoClone(Compiler*             comp,
-                                                BasicBlock*           block,
-                                                BoundsCheckInfoStack* bndChkStack,
-                                                Statement*            lastStmt)
+static BasicBlock* optRangeCheckCloning_DoClone(
+    Compiler* comp, BasicBlock* block, BoundsCheckInfoStack* bndChkStack, Statement* lastStmt, bool* maintainSsa)
 {
     assert(block != nullptr);
     assert(bndChkStack->Height() > 0);
@@ -375,6 +375,10 @@ static BasicBlock* optRangeCheckCloning_DoClone(Compiler*             comp,
     assert(BasicBlock::sameEHRegion(prevBb, fallbackBb));
     assert(isReturnBlock || BasicBlock::sameEHRegion(prevBb, lastBb));
 
+    if (*maintainSsa)
+    {
+        *maintainSsa = SsaBuilder::RepairClonedBlock(comp, prevBb, fastpathBb, fallbackBb, lastBb);
+    }
     return fastpathBb;
 }
 
@@ -508,7 +512,8 @@ PhaseStatus Compiler::optRangeCheckCloning()
         return PhaseStatus::MODIFIED_NOTHING;
     }
 
-    bool modified = false;
+    bool maintainSsa = fgSsaValid;
+    bool modified    = false;
 
     // An array to keep all the bounds checks in the block
     // Strictly speaking, we don't need this array and can group the bounds checks
@@ -661,7 +666,12 @@ PhaseStatus Compiler::optRangeCheckCloning()
         JITDUMP("Cloning bounds checks in " FMT_BB " from " FMT_STMT " to " FMT_STMT "\n", block->bbNum,
                 firstGroup->Bottom().stmt->GetID(), lastStmt->GetID());
 
-        BasicBlock* nextBbToVisit = optRangeCheckCloning_DoClone(this, block, firstGroup, lastStmt);
+        if (!modified)
+        {
+            fgInvalidateDfsTree();
+        }
+
+        BasicBlock* nextBbToVisit = optRangeCheckCloning_DoClone(this, block, firstGroup, lastStmt, &maintainSsa);
         assert(nextBbToVisit != nullptr);
         // optRangeCheckCloning_DoClone wants us to visit nextBbToVisit next
         block = nextBbToVisit->Prev();
@@ -671,6 +681,12 @@ PhaseStatus Compiler::optRangeCheckCloning()
 
     if (modified)
     {
+        if (maintainSsa)
+        {
+            // Refresh control-flow information once after all clones.
+            fgRefreshSsaFlow();
+            JITDUMP("Preserved local SSA after range check cloning\n");
+        }
         return PhaseStatus::MODIFIED_EVERYTHING;
     }
 

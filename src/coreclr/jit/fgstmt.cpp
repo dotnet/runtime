@@ -59,49 +59,18 @@ bool Compiler::fgBlockContainsStatementBounded(BasicBlock* block,
 //   stmt  - the statement to be inserted.
 //
 // Notes:
-//    We always insert phi statements at the beginning. In other cases, if
-//    there are any phi stores and/or a store of the GT_CATCH_ARG, we insert
-//    after those.
+//    Leave the catch argument store first.
 //
 void Compiler::fgInsertStmtAtBeg(BasicBlock* block, Statement* stmt)
 {
-    Statement* firstStmt = block->firstStmt();
-
-    if (stmt->IsPhiDefnStmt())
+    Statement* insertBeforeStmt = block->FirstNonCatchArgStore();
+    if (insertBeforeStmt != nullptr)
     {
-        // The new tree will now be the first one of the block.
-        block->SetFirstStmt(stmt);
-        stmt->SetNextStmt(firstStmt);
-
-        // Are there any statements in the block?
-        if (firstStmt != nullptr)
-        {
-            // There is at least one statement already.
-            Statement* lastStmt = firstStmt->GetPrevStmt();
-            noway_assert(lastStmt != nullptr && lastStmt->GetNextStmt() == nullptr);
-
-            // Insert the statement in front of the first one.
-            firstStmt->SetPrevStmt(stmt);
-            stmt->SetPrevStmt(lastStmt);
-        }
-        else
-        {
-            // The block was completely empty.
-            stmt->SetPrevStmt(stmt);
-        }
+        fgInsertStmtBefore(block, insertBeforeStmt, stmt);
     }
     else
     {
-        Statement* insertBeforeStmt = block->FirstNonPhiDefOrCatchArgStore();
-        if (insertBeforeStmt != nullptr)
-        {
-            fgInsertStmtBefore(block, insertBeforeStmt, stmt);
-        }
-        else
-        {
-            // There were no non-phi/non-catch arg statements, insert `stmt` at the end.
-            fgInsertStmtAtEnd(block, stmt);
-        }
+        fgInsertStmtAtEnd(block, stmt);
     }
 }
 

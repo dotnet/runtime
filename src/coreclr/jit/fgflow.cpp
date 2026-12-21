@@ -234,6 +234,10 @@ void Compiler::fgRemoveRefPred(FlowEdge* edge)
         FlowEdge*  pred = fgGetPredForBlock(succBlock, predBlock, &ptrToPred);
         assert(pred == edge);
         *ptrToPred = pred->getNextPredEdge();
+        if (succBlock->bbSsaPhis.Head != nullptr)
+        {
+            succBlock->bbSsaPhis.ReplacePred(predBlock, nullptr);
+        }
 
         // Any changes to the flow graph invalidate the dominator sets.
         fgModified = true;
@@ -273,6 +277,10 @@ FlowEdge* Compiler::fgRemoveAllRefPreds(BasicBlock* block, BasicBlock* blockPred
 
     // Now splice out the predecessor edge.
     *ptrToPred = pred->getNextPredEdge();
+    if (block->bbSsaPhis.Head != nullptr)
+    {
+        block->bbSsaPhis.ReplacePred(blockPred, nullptr);
+    }
 
     // Any changes to the flow graph invalidate the dominator sets.
     fgModified = true;
@@ -368,6 +376,54 @@ FlowEdge** Compiler::fgGetPredInsertPoint(BasicBlock* blockPred, BasicBlock* new
 }
 
 //------------------------------------------------------------------------
+// ReplacePred: Keep phi inputs in sync with the regular predecessor list.
+// Removing one of several switch cases leaves the predecessor intact.
+//
+void SsaPhiList::ReplacePred(BasicBlock* pred, BasicBlock* replacement)
+{
+    for (SsaPhi* phi : *this)
+    {
+        for (SsaPhiArg** link = &phi->Args; *link != nullptr; link = &(*link)->Next)
+        {
+            SsaPhiArg* const arg = *link;
+            if (arg->Pred == pred)
+            {
+                if (replacement != nullptr)
+                {
+                    assert(phi->FindArg(replacement) == nullptr);
+                    arg->Pred = replacement;
+                }
+                else
+                {
+                    *link = arg->Next;
+                }
+                break;
+            }
+        }
+    }
+}
+
+//------------------------------------------------------------------------
+// ThreadedPhiInput: Compose the phi inputs of P -> B and B -> T on P -> T.
+// A use of a phi in B is replaced by the corresponding input from P.
+// Keep the input's edge VN, which may be unknown on a backedge.
+//
+static const SsaPhiArg* ThreadedPhiInput(Compiler* comp, SsaPhi* phi, FlowEdge* incoming, FlowEdge* outgoing)
+{
+    assert(incoming->getDestinationBlock() == outgoing->getSourceBlock());
+    assert(phi->Block == outgoing->getDestinationBlock());
+    const SsaPhiArg* arg = phi->FindArg(outgoing->getSourceBlock());
+    assert(arg != nullptr);
+    SsaPhi* const through = comp->lvaGetDesc(phi->LclNum)->GetPerSsaData(arg->SsaNum)->GetPhi();
+    if ((through != nullptr) && (through->Block == incoming->getDestinationBlock()))
+    {
+        arg = through->FindArg(incoming->getSourceBlock());
+        assert(arg != nullptr);
+    }
+    return arg;
+}
+
+//------------------------------------------------------------------------
 // fgRedirectEdge: Sets the given edge's target block to 'newTarget',
 // updating pred lists as needed.
 //
@@ -375,8 +431,9 @@ FlowEdge** Compiler::fgGetPredInsertPoint(BasicBlock* blockPred, BasicBlock* new
 //    edge -- The edge to update. Note that this is a reference type
 //    to support automatic updates to BasicBlock members (bbTargetEdge et al).
 //    newTarget -- The new successor of the edge.
+//    forward   -- Optional source of arguments when bypassing a block.
 //
-void Compiler::fgRedirectEdge(FlowEdge*& edge, BasicBlock* newTarget)
+void Compiler::fgRedirectEdge(FlowEdge*& edge, BasicBlock* newTarget, FlowEdge* forward)
 {
     assert(edge != nullptr);
     assert(newTarget != nullptr);
@@ -386,14 +443,32 @@ void Compiler::fgRedirectEdge(FlowEdge*& edge, BasicBlock* newTarget)
         return;
     }
 
-    BasicBlock* const block    = edge->getSourceBlock();
-    const unsigned    dupCount = edge->getDupCount();
+    BasicBlock* const block       = edge->getSourceBlock();
+    const unsigned    dupCount    = edge->getDupCount();
+    FlowEdge**        predListPtr = fgGetPredInsertPoint(block, newTarget);
+    FlowEdge* const   predEdge    = *predListPtr;
+    const bool        alreadyPred = (predEdge != nullptr) && (predEdge->getSourceBlock() == block);
+
+    // Compose P -> B -> T before unlinking P's inputs at B. A duplicate
+    // successor already has the input for P and only gains a reference.
+    if (forward != nullptr)
+    {
+        for (SsaPhi* phi : newTarget->bbSsaPhis)
+        {
+            if (alreadyPred)
+            {
+                assert(phi->FindArg(block)->SsaNum == ThreadedPhiInput(this, phi, edge, forward)->SsaNum);
+            }
+            else
+            {
+                const SsaPhiArg* const arg                 = ThreadedPhiInput(this, phi, edge, forward);
+                phi->AddArg(this, block, arg->SsaNum)->VNs = arg->VNs;
+            }
+        }
+    }
+
     fgRemoveAllRefPreds(edge->getDestinationBlock(), block);
-
-    FlowEdge** predListPtr = fgGetPredInsertPoint(block, newTarget);
-    FlowEdge*  predEdge    = *predListPtr;
-
-    if ((predEdge != nullptr) && (predEdge->getSourceBlock() == block))
+    if (alreadyPred)
     {
         edge = predEdge;
         edge->incrementDupCount(dupCount);
