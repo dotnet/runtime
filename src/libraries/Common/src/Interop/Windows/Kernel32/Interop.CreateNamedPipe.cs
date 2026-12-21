@@ -11,7 +11,7 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, EntryPoint = "CreateNamedPipeW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial SafePipeHandle CreateNamedPipe(
+        internal static unsafe partial SafePipeHandle CreateNamedPipe(
             string pipeName,
             int openMode,
             int pipeMode,

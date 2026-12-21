@@ -14,7 +14,7 @@ namespace System.IO.Tests
     public partial class File_NotifyFilter_Tests : FileSystemWatcherTest
     {
         [LibraryImport("advapi32.dll", EntryPoint = "SetNamedSecurityInfoW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-        private static partial uint SetSecurityInfoByHandle(string name, uint objectType, uint securityInformation,
+        private static unsafe partial uint SetSecurityInfoByHandle(string name, uint objectType, uint securityInformation,
             IntPtr owner, IntPtr group, IntPtr dacl, IntPtr sacl);
 
         private const uint ERROR_SUCCESS = 0;
@@ -198,13 +198,18 @@ namespace System.IO.Tests
                 Action action = () =>
                 {
                     // ACL support is not yet available, so pinvoke directly.
-                    uint result = SetSecurityInfoByHandle(file,
-                        SE_FILE_OBJECT,
-                        DACL_SECURITY_INFORMATION, // Only setting the DACL
-                        owner: IntPtr.Zero,
-                        group: IntPtr.Zero,
-                        dacl: IntPtr.Zero, // full access to everyone
-                        sacl: IntPtr.Zero);
+                    uint result;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        result = SetSecurityInfoByHandle(file,
+                            SE_FILE_OBJECT,
+                            DACL_SECURITY_INFORMATION, // Only setting the DACL
+                            owner: IntPtr.Zero,
+                            group: IntPtr.Zero,
+                            dacl: IntPtr.Zero, // full access to everyone
+                            sacl: IntPtr.Zero);
+                    }
                     Assert.Equal(ERROR_SUCCESS, result);
                 };
                 Action cleanup = () =>

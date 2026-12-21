@@ -2008,6 +2008,13 @@ bool GenTreeCall::NeedsVzeroupper(Compiler* comp)
 
         case CT_HELPER:
         {
+            // The signature describes the managed target. The dispatch stub only saves XMM
+            // registers on the slow path, regardless of the target's signature.
+            if (IsHelperCall(CORINFO_HELP_INTERFACEDISPATCH_FOR_SLOT))
+            {
+                return false;
+            }
+
             // A few special cases exist that can't be found by signature alone, so we handle
             // those explicitly here instead.
             needsVzeroupper =
@@ -10421,18 +10428,38 @@ GenTreeStoreLclVars* Compiler::gtNewStoreLclVarsNode(GenTree*                   
 // supports extracting a field from a register-sized local.
 //
 // Arguments:
-//    fromFloatReg - Whether the register is a floating-point register
-//    fieldType    - Type of the field to extract
-//    offset       - Byte offset of the field relative to the start of the register
+//    regType   - Type of the register
+//    fieldType - Type of the field to extract
+//    offset    - Byte offset of the field relative to the start of the register
 //
 // Return Value:
 //    True if the extraction is supported.
 //
-bool Compiler::gtCanExtractRegisterField(bool fromFloatReg, var_types fieldType, unsigned offset)
+bool Compiler::gtCanExtractRegisterField(var_types regType, var_types fieldType, unsigned offset)
 {
-    // TODO-CQ: Float -> !float extractions are not supported
-    // TODO-CQ: Float -> float extractions with non-zero offset is not supported
-    return !fromFloatReg || (varTypeUsesFloatReg(fieldType) && (offset == 0));
+    if (!varTypeUsesFloatReg(regType))
+    {
+        return true;
+    }
+
+    if (!varTypeIsArithmetic(fieldType) && !varTypeIsSIMD(fieldType))
+    {
+        return false;
+    }
+
+#if LOWER_DECOMPOSE_LONGS
+    // Extraction can require TYP_LONG bitcasts, which long decomposition does not support.
+    return varTypeUsesFloatReg(fieldType) && (offset == 0);
+#else
+#ifdef FEATURE_SIMD
+    if (varTypeIsSIMD(regType))
+    {
+        return varTypeIsSIMD(fieldType) ? (offset == 0) : ((offset % genTypeSize(fieldType)) == 0);
+    }
+#endif // FEATURE_SIMD
+
+    return true;
+#endif // LOWER_DECOMPOSE_LONGS
 }
 
 //------------------------------------------------------------------------
@@ -10455,10 +10482,25 @@ GenTree* Compiler::gtNewRegisterFieldExtraction(unsigned regLclNum, var_types fi
 {
     GenTree* value = gtNewLclVarNode(regLclNum);
 
-#ifdef TARGET_WASMARCH
-    if (varTypeIsSIMD(value) && !varTypeIsSIMD(fieldType))
+#ifdef FEATURE_SIMD
+    bool useSimdGetElement = varTypeIsSIMD(value) && !varTypeIsSIMD(fieldType);
+
+    // A float in the upper half of a double register. A float at offset 0 is retyped below, and a
+    // misaligned float uses the bitcast path. Wasm cannot read an f64 local as v128, so it always uses
+    // the bitcast path.
+#ifndef TARGET_WASMARCH
+    if (!useSimdGetElement && varTypeIsFloating(value) && varTypeIsFloating(fieldType) && (offset != 0) &&
+        ((offset % genTypeSize(fieldType)) == 0))
     {
-        // Unlike native targets, wasm cannot reinterpret a v128 local access as a scalar.
+        assert(value->TypeIs(TYP_DOUBLE));
+        assert(fieldType == TYP_FLOAT);
+        value->gtType     = TYP_SIMD8;
+        useSimdGetElement = true;
+    }
+#endif // !TARGET_WASMARCH
+
+    if (useSimdGetElement)
+    {
         const unsigned scalarSize = genTypeSize(fieldType);
         assert((offset % scalarSize) == 0);
 
@@ -10466,12 +10508,10 @@ GenTree* Compiler::gtNewRegisterFieldExtraction(unsigned regLclNum, var_types fi
         return gtNewSimdGetElementNode(fieldType, value, gtNewIconNode(static_cast<ssize_t>(laneIndex)), fieldType,
                                        genTypeSize(value));
     }
-#endif // TARGET_WASMARCH
+#endif // FEATURE_SIMD
 
-    if (varTypeUsesFloatReg(value))
+    if (varTypeUsesFloatReg(value) && varTypeUsesFloatReg(fieldType) && (offset == 0))
     {
-        assert(offset == 0);
-
         value->gtType = fieldType;
 
 #ifdef FEATURE_SIMD
@@ -10484,6 +10524,11 @@ GenTree* Compiler::gtNewRegisterFieldExtraction(unsigned regLclNum, var_types fi
         }
 #endif
         return value;
+    }
+
+    if (varTypeUsesFloatReg(value))
+    {
+        value = gtNewBitCastNode(genTypeSize(value) == 8 ? TYP_LONG : TYP_INT, value);
     }
 
     var_types registerType = value->TypeGet();

@@ -825,6 +825,7 @@ ReadyToRunInfo::ReadyToRunInfo(Module * pModule, LoaderAllocator* pLoaderAllocat
     : m_pModule(pModule),
     m_pHeader(pHeader),
     m_pNativeImage(pModule != NULL ? pNativeImage: NULL), // m_pNativeImage is only set for composite image components, not the composite R2R info itself
+    m_ilAssemblyRefCount((pModule != NULL && pNativeImage == NULL) ? pModule->GetMDImport()->GetCountWithTokenKind(mdtAssemblyRef) : 0),
     m_readyToRunCodeDisabled(FALSE),
     m_Crst(CrstReadyToRunEntryPointToMethodDescMap),
 #ifdef FEATURE_INLINE_TRACKING

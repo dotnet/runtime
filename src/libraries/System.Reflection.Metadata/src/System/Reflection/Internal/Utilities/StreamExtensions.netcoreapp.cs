@@ -8,6 +8,12 @@ namespace System.Reflection.Internal
     internal static partial class StreamExtensions
     {
         internal static unsafe void ReadExactly(this Stream stream, byte* buffer, int size)
-            => stream.ReadExactly(new Span<byte>(buffer, size));
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                stream.ReadExactly(new Span<byte>(buffer, size));
+            }
+        }
     }
 }

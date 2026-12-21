@@ -2954,6 +2954,14 @@ Compiler::fgWalkResult Compiler::optCanOptimizeByLoopCloning(GenTree* tree, Loop
             // Is index variable also used as the loop iter var?
             if (arrIndex.indLcls[dim] == iterInfo->IterVar)
             {
+                // The inner arrays of a jagged access may be replaced while the loop runs,
+                // so only the outermost dimension's bounds check can be removed by cloning.
+                if (dim > 0)
+                {
+                    JITDUMP("Not cloning jagged array dimension %u\n", dim);
+                    continue;
+                }
+
                 // Check the previous indices are all loop invariant.
                 for (unsigned dim2 = 0; dim2 < dim; ++dim2)
                 {

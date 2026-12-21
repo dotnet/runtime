@@ -31,6 +31,9 @@ using ILCompiler.ReadyToRun.TypeSystem;
 
 using DependencyList = ILCompiler.DependencyAnalysisFramework.DependencyNodeCore<ILCompiler.DependencyAnalysis.NodeFactory>.DependencyList;
 
+// Generated callbacks call instance methods and pass arguments the implementation may not use.
+#pragma warning disable CA1822, IDE0060
+
 namespace Internal.JitInterface
 {
     internal static class InfiniteCompileStress
@@ -985,9 +988,7 @@ namespace Internal.JitInterface
             }
         }
 
-#pragma warning disable IDE0060 // The signature is shared with the generated JIT callback.
         private bool getReadyToRunHelper(ref CORINFO_RESOLVED_TOKEN pResolvedToken, CorInfoHelpFunc id, CORINFO_METHOD_STRUCT_* callerHandle, ref CORINFO_CONST_LOOKUP pLookup)
-#pragma warning restore IDE0060
         {
             if (_compilation.NodeFactory.Target.IsWasm)
             {
@@ -1509,9 +1510,7 @@ namespace Internal.JitInterface
             return _compilation.NodeFactory.GetReadyToRunHelperCell(id);
         }
 
-#pragma warning disable IDE0060 // The signature is shared with the generated JIT callback.
         private void getFunctionEntryPoint(CORINFO_METHOD_STRUCT_* ftn, ref CORINFO_CONST_LOOKUP pResult, CORINFO_ACCESS_FLAGS accessFlags)
-#pragma warning restore IDE0060
         {
             var method = HandleToObject(ftn);
 
@@ -1587,9 +1586,7 @@ namespace Internal.JitInterface
                 isInstantiatingStub: false, isPrecodeImportRequired: true, isJumpableImportRequired: false));
         }
 
-#pragma warning disable IDE0060 // The signature is shared with the generated JIT callback.
         private CORINFO_METHOD_STRUCT_* GetDelegateCtor(CORINFO_METHOD_STRUCT_* methHnd, CORINFO_CLASS_STRUCT_* clsHnd, CORINFO_METHOD_STRUCT_* targetMethodHnd, ref DelegateCtorArgs pCtorData)
-#pragma warning restore IDE0060
         {
             // Only Wasm calls this; other targets use the dynamically composed delegate constructor helpers.
             Debug.Assert(_compilation.NodeFactory.Target.IsWasm);
@@ -1879,9 +1876,7 @@ namespace Internal.JitInterface
             _methodCodeNode.InitializeColdFrameInfos(Array.Empty<FrameInfo>());
         }
 
-#pragma warning disable CA1822, IDE0060 // The signature is shared with the generated JIT callback.
         private CorInfoHelpFunc getCastingHelper(ref CORINFO_RESOLVED_TOKEN pResolvedToken, bool fThrowing)
-#pragma warning restore CA1822, IDE0060
         {
             return fThrowing ? CorInfoHelpFunc.CORINFO_HELP_CHKCASTANY : CorInfoHelpFunc.CORINFO_HELP_ISINSTANCEOFANY;
         }
@@ -1914,9 +1909,7 @@ namespace Internal.JitInterface
             return CorInfoHelpFunc.CORINFO_HELP_NEWFAST;
         }
 
-#pragma warning disable CA1822, IDE0060 // The signature is shared with the generated JIT callback.
         private CorInfoHelpFunc getNewArrHelper(CORINFO_CLASS_STRUCT_* arrayCls)
-#pragma warning restore CA1822, IDE0060
         {
             return CorInfoHelpFunc.CORINFO_HELP_NEWARR_1_DIRECT;
         }
@@ -3393,9 +3386,7 @@ namespace Internal.JitInterface
             return _unboxingThunkFactory.GetUnboxingMethod(method);
         }
 
-#pragma warning disable IDE0060 // The signature is shared with the generated JIT callback.
         private CORINFO_METHOD_STRUCT_* embedMethodHandle(CORINFO_METHOD_STRUCT_* handle, ref void* ppIndirection)
-#pragma warning restore IDE0060
         {
             // TODO: READYTORUN FUTURE: Handle this case correctly
             MethodDesc methodDesc = HandleToObject(handle);
@@ -3675,7 +3666,7 @@ namespace Internal.JitInterface
                 return;
             }
 
-            if (fRelocType != CorInfoReloc.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32)
+            if (fRelocType is not (CorInfoReloc.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32 or CorInfoReloc.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64))
                 return;
 
             Debug.Assert(locationBlock is BlockType.ROData or BlockType.RWData);
@@ -3686,7 +3677,9 @@ namespace Internal.JitInterface
             Debug.Assert(dataBlobNode is not null);
 
             relocTarget = _compilation.NodeFactory.WasmMethodRelativeVirtualIP(_methodCodeNode);
-            relocType = RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32;
+            relocType = fRelocType == CorInfoReloc.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64
+                ? RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64
+                : RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32;
             _wasmMethodVirtualIPFixups ??= new();
             _wasmMethodVirtualIPFixups.Add((dataBlobNode, relocOffset));
 
@@ -3996,9 +3989,7 @@ namespace Internal.JitInterface
         private readonly Stack<List<ISymbolNode>> _stashedPrecodeFixups = new Stack<List<ISymbolNode>>();
         private readonly Stack<HashSet<MethodDesc>> _stashedInlinedMethods = new Stack<HashSet<MethodDesc>>();
 
-#pragma warning disable IDE0060 // The signature is shared with the generated JIT callback.
         private void beginInlining(CORINFO_METHOD_STRUCT_* inlinerHnd, CORINFO_METHOD_STRUCT_* inlineeHnd)
-#pragma warning restore IDE0060
         {
             _stashedPrecodeFixups.Push(_precodeFixups);
             _precodeFixups = null;
@@ -4009,9 +4000,7 @@ namespace Internal.JitInterface
             }
         }
 
-#pragma warning disable IDE0060 // The signature is shared with the generated JIT callback.
         private void reportInliningDecision(CORINFO_METHOD_STRUCT_* inlinerHnd, CORINFO_METHOD_STRUCT_* inlineeHnd, CorInfoInline inlineResult, byte* reason)
-#pragma warning restore IDE0060
         {
             if (inlineResult == CorInfoInline.INLINE_PASS)
             {
@@ -4138,18 +4127,13 @@ namespace Internal.JitInterface
             entryPoint = CreateConstLookupToSymbol(newEntryPoint);
         }
 
-        // These signatures are shared with the generated JIT callbacks.
-#pragma warning disable CA1822, IDE0060
         private int getExactClasses(CORINFO_CLASS_STRUCT_* baseType, int maxExactClasses, CORINFO_CLASS_STRUCT_** exactClsRet)
-#pragma warning restore CA1822, IDE0060
         {
             // Not implemented for R2R yet
             return -1;
         }
 
-#pragma warning disable IDE0060
         private bool getStaticFieldContent(CORINFO_FIELD_STRUCT_* fieldHandle, byte* buffer, int bufferSize, int valueOffset, bool ignoreMovableObjects)
-#pragma warning restore IDE0060
         {
             Debug.Assert(fieldHandle != null);
             FieldDesc field = HandleToObject(fieldHandle);
@@ -4162,59 +4146,43 @@ namespace Internal.JitInterface
             return false;
         }
 
-#pragma warning disable IDE0060
         private bool getObjectContent(CORINFO_OBJECT_STRUCT_* obj, byte* buffer, int bufferSize, int valueOffset)
-#pragma warning restore IDE0060
         {
             throw new NotSupportedException();
         }
 
-#pragma warning disable IDE0060
         private CORINFO_CLASS_STRUCT_* getObjectType(CORINFO_OBJECT_STRUCT_* objPtr)
-#pragma warning restore IDE0060
         {
             throw new NotSupportedException();
         }
 
-#pragma warning disable IDE0060
         private bool isObjectImmutable(CORINFO_OBJECT_STRUCT_* objPtr)
-#pragma warning restore IDE0060
         {
             throw new NotSupportedException();
         }
 
-#pragma warning disable CA1822, IDE0060
         private bool getStringChar(CORINFO_OBJECT_STRUCT_* strObj, int index, ushort* value)
-#pragma warning restore CA1822, IDE0060
         {
             return false;
         }
 
-#pragma warning disable CA1822, IDE0060
         private CORINFO_OBJECT_STRUCT_* getRuntimeTypePointer(CORINFO_CLASS_STRUCT_* cls)
-#pragma warning restore CA1822, IDE0060
         {
             return null;
         }
 
-#pragma warning disable CA1822, IDE0060
         private int getArrayOrStringLength(CORINFO_OBJECT_STRUCT_* objHnd)
-#pragma warning restore CA1822, IDE0060
         {
             return -1;
         }
 
-#pragma warning disable CA1822, IDE0060
         private bool getIsClassInitedFlagAddress(CORINFO_CLASS_STRUCT_* cls, ref CORINFO_CONST_LOOKUP addr, ref int offset)
-#pragma warning restore CA1822, IDE0060
         {
             // Implemented for JIT and NativeAOT only for now.
             return false;
         }
 
-#pragma warning disable CA1822, IDE0060
         private bool getStaticBaseAddress(CORINFO_CLASS_STRUCT_* cls, bool isGc, ref CORINFO_CONST_LOOKUP addr)
-#pragma warning restore CA1822, IDE0060
         {
             // Implemented for JIT and NativeAOT only for now.
             return false;
@@ -4289,16 +4257,12 @@ namespace Internal.JitInterface
             return _compilation.NodeFactory.CompilationModuleGroup.VersionsWithMethodBody(method);
         }
 
-#pragma warning disable CA1822, IDE0060 // The signature is shared with the generated JIT callback.
         private void getThreadLocalStaticInfo_NativeAOT(CORINFO_THREAD_STATIC_INFO_NATIVEAOT* pInfo)
-#pragma warning restore CA1822, IDE0060
         {
             // Implemented for NativeAOT only for now.
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void recordCallSite(uint instrOffset, CORINFO_SIG_INFO* callSig, CORINFO_METHOD_STRUCT_* methodHandle)
-#pragma warning restore CA1822 // Mark members as static
         {
             if ((callSig != null) && _compilation.NodeFactory.Target.IsWasm)
             {
@@ -4357,12 +4321,13 @@ namespace Internal.JitInterface
                     // The adapter accepts the managed instance shape
                     // (sp, this, retbuf, ..., pep). Require an indirect aggregate return,
                     // no async-continuation argument, and pointer-typed this/retbuf positions.
+                    WasmValueType pointerType = _compilation.NodeFactory.Target.PointerSize == 8 ? WasmValueType.I64 : WasmValueType.I32;
                     if (!sig.IsStatic &&
                         wasmSig.SignatureString[0] == 'S' &&
                         !wasmSig.SignatureString.Contains('a') &&
                         parameters.Length >= 4 &&
-                        parameters[1] == WasmValueType.I32 &&
-                        parameters[2] == WasmValueType.I32)
+                        parameters[1] == pointerType &&
+                        parameters[2] == pointerType)
                     {
                         AddWasmClosedStaticRetBufThunkDependencies(wasmSig);
                     }

@@ -28,6 +28,10 @@ namespace Wasm.Build.Tests
                     new object?[] { true })
                 .UnwrapItemsAsArrays();
 
+        [Fact]
+        public async Task PrebuiltHostIncludesDefaultTimezoneData()
+            => await TestInvariantTimezone(Configuration.Debug, aot: false, invariantTimezone: null, isNativeBuild: false);
+
         [Theory]
         [MemberData(nameof(InvariantTimezoneTestData), parameters: new object[] { /*aot*/ false })]
         [TestCategory("native")]
@@ -137,7 +141,12 @@ namespace Wasm.Build.Tests
 
         private async Task TestInvariantTimezone(Configuration config, bool aot, bool? invariantTimezone, bool? isNativeBuild = null)
         {
-            string extraProperties = isNativeBuild == true ? "<WasmBuildNative>true</WasmBuildNative>" : "";
+            string extraProperties = isNativeBuild switch
+            {
+                true => "<WasmBuildNative>true</WasmBuildNative>",
+                false => "<WasmBuildNative>false</WasmBuildNative>",
+                null => ""
+            };
             if (invariantTimezone != null)
             {
                 extraProperties = $"{extraProperties}<InvariantTimezone>{invariantTimezone}</InvariantTimezone>";

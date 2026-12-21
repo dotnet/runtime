@@ -12,6 +12,13 @@ namespace Microsoft.Win32.SafeHandles
 
         public override bool IsInvalid => handle is 0 or -1;
 
-        protected override bool ReleaseHandle() => Interop.Kernel32.CloseHandle(handle);
+        protected override bool ReleaseHandle()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Kernel32.CloseHandle(handle);
+            }
+        }
     }
 }

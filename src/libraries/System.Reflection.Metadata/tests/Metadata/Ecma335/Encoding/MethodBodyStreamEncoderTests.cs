@@ -233,7 +233,7 @@ namespace System.Reflection.Metadata.Ecma335.Tests
         }
 
         [Fact]
-        public unsafe void TinyBody()
+        public void TinyBody()
         {
             var streamBuilder = new BlobBuilder();
             var codeBuilder = new BlobBuilder();
@@ -281,7 +281,12 @@ namespace System.Reflection.Metadata.Ecma335.Tests
 
             fixed (byte* bodyPtr = &bodyBytes[0])
             {
-                var body = MethodBodyBlock.Create(new BlobReader(bodyPtr, bodyBytes.Length));
+                MethodBodyBlock body;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    body = MethodBodyBlock.Create(new BlobReader(bodyPtr, bodyBytes.Length));
+                }
 
                 Assert.Equal(0, body.ExceptionRegions.Length);
                 Assert.Equal(default, body.LocalSignature);
@@ -305,7 +310,7 @@ namespace System.Reflection.Metadata.Ecma335.Tests
         }
 
         [Fact]
-        public unsafe void FatBody()
+        public void FatBody()
         {
             var streamBuilder = new BlobBuilder();
             var codeBuilder = new BlobBuilder();
@@ -352,7 +357,12 @@ namespace System.Reflection.Metadata.Ecma335.Tests
 
             fixed (byte* bodyPtr = &bodyBytes[0])
             {
-                var body = MethodBodyBlock.Create(new BlobReader(bodyPtr, bodyBytes.Length));
+                MethodBodyBlock body;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    body = MethodBodyBlock.Create(new BlobReader(bodyPtr, bodyBytes.Length));
+                }
 
                 Assert.Equal(0, body.ExceptionRegions.Length);
                 Assert.Equal(default, body.LocalSignature);
@@ -376,7 +386,7 @@ namespace System.Reflection.Metadata.Ecma335.Tests
         }
 
         [Fact]
-        public unsafe void LocAlloc()
+        public void LocAlloc()
         {
             var streamBuilder = new BlobBuilder();
             var codeBuilder = new BlobBuilder();
@@ -421,7 +431,7 @@ namespace System.Reflection.Metadata.Ecma335.Tests
         }
 
         [Fact]
-        public unsafe void LocAlloc_WithInstructionEncoder()
+        public void LocAlloc_WithInstructionEncoder()
         {
             var streamBuilder = new BlobBuilder();
             var codeBuilder = new BlobBuilder();
@@ -459,7 +469,12 @@ namespace System.Reflection.Metadata.Ecma335.Tests
 
             fixed (byte* bodyPtr = &bodyBytes[0])
             {
-                var body = MethodBodyBlock.Create(new BlobReader(bodyPtr, bodyBytes.Length));
+                MethodBodyBlock body;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    body = MethodBodyBlock.Create(new BlobReader(bodyPtr, bodyBytes.Length));
+                }
 
                 Assert.Equal(0, body.ExceptionRegions.Length);
                 Assert.Equal(default, body.LocalSignature);
@@ -534,7 +549,7 @@ namespace System.Reflection.Metadata.Ecma335.Tests
         }
 
         [Fact]
-        public unsafe void AddMethodBody_MixedOpCodeAndCodeBuilderWritesAcrossChunkBoundaries()
+        public void AddMethodBody_MixedOpCodeAndCodeBuilderWritesAcrossChunkBoundaries()
         {
             // Explicitly use a 256-byte chunk capacity (the BlobBuilder default) so the test
             // remains deterministic even if BlobBuilder's default capacity ever changes.
@@ -575,7 +590,12 @@ namespace System.Reflection.Metadata.Ecma335.Tests
             byte[] ilBytes;
             fixed (byte* streamPtr = &streamBytes[0])
             {
-                var body = MethodBodyBlock.Create(new BlobReader(streamPtr, streamBytes.Length));
+                MethodBodyBlock body;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    body = MethodBodyBlock.Create(new BlobReader(streamPtr, streamBytes.Length));
+                }
                 ilBytes = body.GetILBytes()!;
             }
 
@@ -622,7 +642,7 @@ namespace System.Reflection.Metadata.Ecma335.Tests
         }
 
         [Fact]
-        public unsafe void AddMethodBody_ShortBranchOperandAtChunkBoundary()
+        public void AddMethodBody_ShortBranchOperandAtChunkBoundary()
         {
             // Force a short-branch operand to land at the very last byte of the first
             // BlobBuilder chunk (offset 255 in a 256-byte chunk).
@@ -659,7 +679,12 @@ namespace System.Reflection.Metadata.Ecma335.Tests
             byte[] ilBytes;
             fixed (byte* streamPtr = &streamBytes[0])
             {
-                var body = MethodBodyBlock.Create(new BlobReader(streamPtr, streamBytes.Length));
+                MethodBodyBlock body;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    body = MethodBodyBlock.Create(new BlobReader(streamPtr, streamBytes.Length));
+                }
                 ilBytes = body.GetILBytes()!;
             }
 
