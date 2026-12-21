@@ -137,11 +137,10 @@ public:
         this->stubManager = pStubManager;
     }
 
-    // A non-zero key limits the subscription to notifications raised with the same key.
-    void InitForTracepoint(DebuggerTracepointType tracepointType, TADDR key = 0)
+    void InitForTracepoint(DebuggerTracepointType tracepointType)
     {
         this->type = TRACE_TRACEPOINT;
-        this->address = (PCODE)key;
+        this->address = (PCODE)NULL;
         this->tracepointType = tracepointType;
         this->stubManager = NULL;
     }
@@ -151,13 +150,6 @@ public:
         LIMITED_METHOD_CONTRACT;
         _ASSERTE(type == TRACE_TRACEPOINT);
         return tracepointType;
-    }
-
-    TADDR GetTracepointKey()
-    {
-        LIMITED_METHOD_CONTRACT;
-        _ASSERTE(type == TRACE_TRACEPOINT);
-        return (TADDR)address;
     }
 
     // Nobody recognized the target address. We will not be able to step-in to it.
@@ -435,11 +427,6 @@ class PrecodeStubManager : public StubManager
 
   public:
     virtual BOOL CheckIsStub_Internal(PCODE stubStartAddress);
-
-#ifndef DACCESS_COMPILE
-    virtual BOOL HandlesTracepoint(DebuggerTracepointArgs *args);
-    virtual BOOL DoTraceTracepoint(DebuggerTracepointArgs *args, TraceDestination *trace);
-#endif // !DACCESS_COMPILE
 
     virtual BOOL DoTraceStub(PCODE stubStartAddress, TraceDestination *trace);
 #ifndef DACCESS_COMPILE

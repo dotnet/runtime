@@ -61,23 +61,20 @@ enum DebuggerTracepointType
     DEBUGGER_TRACEPOINT_PRE_STUB = DEBUGGER_TRACEPOINT_MIN,
     DEBUGGER_TRACEPOINT_EXTERNAL_METHOD_FIXUP,
     DEBUGGER_TRACEPOINT_MULTICAST_DELEGATE,
-    DEBUGGER_TRACEPOINT_PINVOKE_IMPORT,
     DEBUGGER_TRACEPOINT_MAX
 };
 
 struct DebuggerTracepointArgs
 {
-    DebuggerTracepointArgs(DebuggerTracepointType type, UINT_PTR key = 0) : type(type), key(key) {}
+    DebuggerTracepointArgs(DebuggerTracepointType type) : type(type) {}
     DebuggerTracepointType type;
-    // Optional key that subscriptions with a non-zero key must match.
-    UINT_PTR key;
 };
 
 template<typename T1>
 struct DebuggerTracepointArgsT1 : public DebuggerTracepointArgs
 {
-    DebuggerTracepointArgsT1(DebuggerTracepointType type, T1 arg1, UINT_PTR key = 0)
-        : DebuggerTracepointArgs(type, key), arg1(arg1) {}
+    DebuggerTracepointArgsT1(DebuggerTracepointType type, T1 arg1)
+        : DebuggerTracepointArgs(type), arg1(arg1) {}
     T1 arg1;
 };
 
@@ -104,7 +101,6 @@ public:
             case DEBUGGER_TRACEPOINT_PRE_STUB: return "DEBUGGER_TRACEPOINT_PRE_STUB";
             case DEBUGGER_TRACEPOINT_EXTERNAL_METHOD_FIXUP: return "DEBUGGER_TRACEPOINT_EXTERNAL_METHOD_FIXUP";
             case DEBUGGER_TRACEPOINT_MULTICAST_DELEGATE: return "DEBUGGER_TRACEPOINT_MULTICAST_DELEGATE";
-            case DEBUGGER_TRACEPOINT_PINVOKE_IMPORT: return "DEBUGGER_TRACEPOINT_PINVOKE_IMPORT";
             default: return "Unknown DebuggerTracepointType";
         }
     }

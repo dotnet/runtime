@@ -1128,8 +1128,9 @@ BOOL PrecodeStubManager::DoTraceStub(PCODE stubStartAddress,
 #ifdef HAS_PINVOKE_IMPORT_PRECODE
         case PRECODE_PINVOKE_IMPORT:
 #ifndef DACCESS_COMPILE
-            // Match on the MethodDesc so a nested first-time P/Invoke during resolution can't consume this subscription.
-            trace->InitForTracepoint(DEBUGGER_TRACEPOINT_PINVOKE_IMPORT, dac_cast<TADDR>(pPrecode->GetMethodDesc()));
+            // Only interop (mixed-mode) steppers, which exist only on Windows, stop in unmanaged code.
+            // Managed-only steppers step over the import thunk.
+            trace->InitForUnmanaged(GetEEFuncEntryPoint(PInvokeImportThunk));
 #else
             trace->InitForOther((PCODE)NULL);
 #endif
@@ -1196,21 +1197,6 @@ BOOL PrecodeStubManager::DoTraceStub(PCODE stubStartAddress,
 }
 
 #ifndef DACCESS_COMPILE
-BOOL PrecodeStubManager::HandlesTracepoint(DebuggerTracepointArgs *args)
-{
-    LIMITED_METHOD_CONTRACT;
-    return args->type == DEBUGGER_TRACEPOINT_PINVOKE_IMPORT;
-}
-
-BOOL PrecodeStubManager::DoTraceTracepoint(DebuggerTracepointArgs *args, TraceDestination *trace)
-{
-    LIMITED_METHOD_CONTRACT;
-    _ASSERTE(HandlesTracepoint(args));
-    DebuggerTracepointArgsT1<PCODE> *target = static_cast<DebuggerTracepointArgsT1<PCODE>*>(args);
-    trace->InitForUnmanaged(target->arg1);
-    return TRUE;
-}
-
 BOOL PrecodeStubManager::TraceManager(Thread *thread,
                             TraceDestination *trace,
                             T_CONTEXT *pContext,
@@ -1979,21 +1965,14 @@ BOOL PInvokeStubManager::DoTraceStub(PCODE stubStartAddress,
     }
 
     PInvokeMethodDesc* pNMD = reinterpret_cast<PInvokeMethodDesc*>(pMD);
+    // Note: The PInvoke target may not yet be resolved if it uses lazy binding
+    // (PRECODE_PINVOKE_IMPORT). In that case, GetPInvokeTarget() returns the
+    // precode address. There is a narrow race where the target gets resolved
+    // between this read and the debugger setting a breakpoint, but this is
+    // low priority to address.
     PCODE target = (PCODE)pNMD->GetPInvokeTarget();
     LOG((LF_CORDB, LL_INFO10000, "PISM::DoTraceStub: PInvoke target %p\n", reinterpret_cast<void*>(target)));
-#ifdef HAS_PINVOKE_IMPORT_PRECODE
-    // An unresolved target is runtime precode, not the final native destination.
-    // Follow it so import precode uses the shared tracepoint. If another thread binds
-    // the target before the call, the subscription is missed and step-in steps over.
-    if (target == (PCODE)pNMD->GetPInvokeImportThunkGlue()->GetEntryPoint())
-    {
-        trace->InitForStub(target);
-    }
-    else
-#endif // HAS_PINVOKE_IMPORT_PRECODE
-    {
-        trace->InitForUnmanaged(target);
-    }
+    trace->InitForUnmanaged(target);
 
     LOG_TRACE_DESTINATION(trace, target, "PInvokeStubManager::DoTraceStub");
 

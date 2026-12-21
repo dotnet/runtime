@@ -1133,8 +1133,7 @@ DebuggerController::DebuggerController(Thread * pThread, AppDomain * pAppDomain)
     m_deleted(false),
     m_fEnableMethodEnter(false),
     m_tracepoints{},
-    m_tracepointFPs{},
-    m_tracepointKeys{}
+    m_tracepointFPs{}
 {
     CONTRACTL
     {
@@ -2769,15 +2768,7 @@ bool DebuggerController::PatchTrace(TraceDestination *trace,
         return true;
 
     case TRACE_TRACEPOINT:
-        // The import tracepoint always resolves to native code. Without STOP_UNMANAGED, let
-        // the caller step over the call so a target resolved by another thread can't strand us.
-        if (trace->GetTracepointType() == DEBUGGER_TRACEPOINT_PINVOKE_IMPORT && !fStopInUnmanaged)
-        {
-            LOG((LF_CORDB, LL_INFO10000, "DC::PT: decided to NOT subscribe to PINVOKE_IMPORT\n"));
-            return false;
-        }
-
-        return ActivateTracepoint(trace->GetTracepointType(), fp, trace->GetTracepointKey());
+        return ActivateTracepoint(trace->GetTracepointType(), fp);
 
     case TRACE_OTHER:
         LOG((LF_CORDB, LL_INFO10000,
@@ -4318,7 +4309,7 @@ void DebuggerController::DispatchMethodEnter(void * pIP, FramePointer fp)
 
 }
 
-bool DebuggerController::ActivateTracepoint(DebuggerTracepointType type, FramePointer fp, UINT_PTR key)
+bool DebuggerController::ActivateTracepoint(DebuggerTracepointType type, FramePointer fp)
 {
     CONTRACTL
     {
@@ -4335,25 +4326,14 @@ bool DebuggerController::ActivateTracepoint(DebuggerTracepointType type, FramePo
         VolatileStoreWithoutBarrier(counter, *counter + 1);
         m_tracepoints[type] = true;
         m_tracepointFPs[type] = fp;
-        m_tracepointKeys[type] = key;
-        LOG((LF_CORDB, LL_INFO10000, "DC::ActivateTracepoint: %p enabled %s fp=%p key=%p\n",
+        LOG((LF_CORDB, LL_INFO10000, "DC::ActivateTracepoint: %p enabled %s fp=%p\n",
             this,
             DebuggerTracepointHelpers::ToString(type),
-            fp.GetSPValue(),
-            (void*)key));
+            fp.GetSPValue()));
     }
-    else
+    else if (IsCloserToLeaf(fp, m_tracepointFPs[type]))
     {
-        if (IsCloserToLeaf(fp, m_tracepointFPs[type]))
-        {
-            m_tracepointFPs[type] = fp;
-        }
-
-        // Subscriptions for different keys widen to match any notification.
-        if (m_tracepointKeys[type] != key)
-        {
-            m_tracepointKeys[type] = 0;
-        }
+        m_tracepointFPs[type] = fp;
     }
 
     return true;
@@ -4377,7 +4357,6 @@ void DebuggerController::DeactivateTracepoint(DebuggerTracepointType type)
         VolatileStoreWithoutBarrier(counter, *counter - 1);
         m_tracepoints[type] = false;
         m_tracepointFPs[type] = LEAF_MOST_FRAME;
-        m_tracepointKeys[type] = 0;
         LOG((LF_CORDB, LL_INFO10000, "DC::DeactivateTracepoint: %p disabled %s\n",
             this,
             DebuggerTracepointHelpers::ToString(type)));
@@ -4465,7 +4444,7 @@ void DebuggerController::DispatchTracepoint(DebuggerTracepointArgs *args)
     DebuggerController *p = g_controllers;
     while (p != NULL)
     {
-        if (p->IsTracepointEnabled(args->type) && p->MatchTracepointKey(args))
+        if (p->IsTracepointEnabled(args->type))
         {
             if ((p->GetThread() == NULL) || (p->GetThread() == pThread))
             {
@@ -5693,7 +5672,7 @@ DebuggerStepper::DebuggerStepper(Thread *thread,
     m_stepIn(false),
     m_reason(STEP_NORMAL),
     m_fpStepInto(LEAF_MOST_FRAME),
-    m_stepInStubAddr((PCODE)NULL),
+    m_cachedInterfaceDispatchStepInAddr((PCODE)NULL),
     m_rgfInterceptStop(interceptStop),
     m_rgfMappingStop(rgfMappingStop),
     m_range(NULL),
@@ -6238,7 +6217,7 @@ bool DebuggerStepper::TrapStepInto(ControllerStackInfo *info,
         }
 
         LOG((LF_CORDB, LL_INFO1000, "DS::TSI single-stepping into cached interface dispatch %p\n", ip));
-        m_stepInStubAddr = (PCODE)ip;
+        m_cachedInterfaceDispatchStepInAddr = (PCODE)ip;
         EnableSingleStep();
         (*pTD) = trace;
         return true;
@@ -6311,19 +6290,24 @@ bool DebuggerStepper::TrapManagerPushReturn(PTR_BYTE retAddr)
 #ifdef FEATURE_CACHED_INTERFACE_DISPATCH
 // Resolves a step-in through a cached interface dispatch helper once the single-step
 // started in TrapStepInto lands on the helper entry. Returns true if handled.
-bool DebuggerStepper::TriggerStepInStub(Thread *thread, const BYTE *ip)
+bool DebuggerStepper::TriggerCachedInterfaceDispatchStepIn(Thread *thread, const BYTE *ip)
 {
-    PCODE stubAddr = m_stepInStubAddr;
-    m_stepInStubAddr = (PCODE)NULL;
+    PCODE stubAddr = m_cachedInterfaceDispatchStepInAddr;
+    m_cachedInterfaceDispatchStepInAddr = (PCODE)NULL;
 
-    // Another thread can update the indirection cell to a different helper before the call executes.
-    if (stubAddr == (PCODE)NULL ||
-        (stubAddr != (PCODE)ip && !VirtualCallStubManager::isCachedInterfaceDispatchStub((PCODE)ip)))
+    if (stubAddr == (PCODE)NULL)
     {
         return false;
     }
 
-    LOG((LF_CORDB, LL_INFO10000, "DS::TSIS: at cached interface dispatch %p\n", ip));
+    // Another thread can update the indirection cell to a different helper before the call executes.
+    if (stubAddr != (PCODE)ip && !VirtualCallStubManager::isCachedInterfaceDispatchStub((PCODE)ip))
+    {
+        LOG((LF_CORDB, LL_INFO10000, "DS::TCIDSI: expected cached interface dispatch %p, landed at %p\n", stubAddr, ip));
+        return false;
+    }
+
+    LOG((LF_CORDB, LL_INFO10000, "DS::TCIDSI: at cached interface dispatch %p\n", ip));
 
     DisableAll();
 
@@ -6350,7 +6334,7 @@ bool DebuggerStepper::TriggerStepInStub(Thread *thread, const BYTE *ip)
     }
     else
     {
-        LOG((LF_CORDB, LL_INFO10000, "DS::TSIS: failed to trace cached interface dispatch, RetAddr: 0x%p\n", traceManagerRetAddr));
+        LOG((LF_CORDB, LL_INFO10000, "DS::TCIDSI: failed to trace cached interface dispatch, RetAddr: 0x%p\n", traceManagerRetAddr));
         if (traceManagerRetAddr == NULL)
         {
             traceManagerRetAddr = (PTR_BYTE)StubManagerHelpers::GetReturnAddress(context);
@@ -8322,7 +8306,7 @@ bool DebuggerStepper::TriggerSingleStep(Thread *thread, const BYTE *ip)
     _ASSERTE(GetDCType() != DEBUGGER_CONTROLLER_USER_BREAKPOINT);
 
 #ifdef FEATURE_CACHED_INTERFACE_DISPATCH
-    if (TriggerStepInStub(thread, ip))
+    if (TriggerCachedInterfaceDispatchStepIn(thread, ip))
     {
         return false;
     }
