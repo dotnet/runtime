@@ -6081,10 +6081,9 @@ void InterpCompiler::EmitSuspend(CorInfoType callRetType, ContinuationContextHan
         return;
     }
 
-    CORINFO_LOOKUP_KIND kindForAllocationContinuation;
-    m_compHnd->getLocationOfThisType(m_methodHnd, &kindForAllocationContinuation);
-
-    bool needsKeepAlive = kindForAllocationContinuation.needsRuntimeLookup && kindForAllocationContinuation.runtimeLookupKind != CORINFO_LOOKUP_THISOBJ;
+    unsigned genericContextFlags = m_methodInfo->options & CORINFO_GENERICS_CTXT_MASK;
+    bool needsKeepAlive = (genericContextFlags & (CORINFO_GENERICS_CTXT_FROM_METHODDESC |
+                                                  CORINFO_GENERICS_CTXT_FROM_METHODTABLE)) != 0;
 
     // Compute the number of EH clauses that overlap with this BB.
     if (m_pCBB->enclosingTryBlockCount == -1)
@@ -6373,7 +6372,9 @@ void InterpCompiler::EmitSuspend(CorInfoType callRetType, ContinuationContextHan
 
     suspendData->flags = (CorInfoContinuationFlags)flags;
 
-    suspendData->keepAliveOffset = keepAliveOffset + OFFSETOF__CORINFO_Continuation__data;
+    // Allocation helpers add this offset to RuntimeHelpers.GetRawData, which points past the MethodTable.
+    suspendData->keepAliveOffset =
+        keepAliveOffset + OFFSETOF__CORINFO_Continuation__data - SIZEOF__CORINFO_Object;
     suspendData->captureSyncContextMethod = asyncInfo.captureContinuationContextMethHnd;
     suspendData->restoreContextsOnSuspensionMethod = asyncInfo.restoreContextsOnSuspensionMethHnd;
     suspendData->resumeInfo.Resume = (size_t)m_asyncResumeFuncPtr;
@@ -6473,13 +6474,13 @@ void InterpCompiler::EmitSuspend(CorInfoType callRetType, ContinuationContextHan
     if (needsKeepAlive)
     {
         handleContinuationOpcode = INTOP_HANDLE_CONTINUATION_GENERIC;
-        switch (kindForAllocationContinuation.runtimeLookupKind)
+        switch (genericContextFlags)
         {
-        case CORINFO_LOOKUP_CLASSPARAM:
+        case CORINFO_GENERICS_CTXT_FROM_METHODTABLE:
             helperFuncForAllocatingContinuation = CORINFO_HELP_ALLOC_CONTINUATION_CLASS;
             varGenericContext = getParamArgIndex();
             break;
-        case CORINFO_LOOKUP_METHODPARAM:
+        case CORINFO_GENERICS_CTXT_FROM_METHODDESC:
         {
             helperFuncForAllocatingContinuation = CORINFO_HELP_ALLOC_CONTINUATION_METHOD;
             varGenericContext = getParamArgIndex();

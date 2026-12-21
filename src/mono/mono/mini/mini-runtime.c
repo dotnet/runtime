@@ -2478,6 +2478,17 @@ unregister_method_for_compile (MonoMethod *method)
 	unlock_compilation_data ();
 }
 
+char*
+mini_get_runtime_async_error_message (MonoMethod *method, gboolean aot)
+{
+	MonoImage *image = m_class_get_image (method->klass);
+	char *method_name = mono_method_get_full_name (method);
+	char *message = g_strdup_printf ("Mono does not support runtime-async method '%s' in assembly '%s'%s. Rebuild the assembly without runtime-async.",
+		method_name, image->assembly_name ? image->assembly_name : image->name, aot ? " (compiled with Mono AOT)" : "");
+	g_free (method_name);
+	return message;
+}
+
 static MonoJitInfo*
 create_jit_info_for_trampoline (MonoMethod *wrapper, MonoTrampInfo *info)
 {
@@ -2665,10 +2676,9 @@ compile_special (MonoMethod *method, MonoError *error)
 
 	gboolean has_header = mono_method_metadata_has_header (method);
 	if (G_UNLIKELY (!has_header)) {
-		char *member_name = NULL;
-		int accessor_kind = -1;
-		if (mono_method_get_unsafe_accessor_attr_data (method, &accessor_kind, &member_name, error)) {
-			MonoMethod *wrapper = mono_marshal_get_unsafe_accessor_wrapper (method, (MonoUnsafeAccessorKind)accessor_kind, member_name);
+		MonoMethod *wrapper = mini_replace_generated_method (method, error);
+		return_val_if_nok (error, NULL);
+		if (wrapper) {
 			gpointer compiled_wrapper = mono_jit_compile_method_jit_only (wrapper, error);
 			return_val_if_nok (error, NULL);
 			code = mono_get_addr_from_ftnptr (compiled_wrapper);

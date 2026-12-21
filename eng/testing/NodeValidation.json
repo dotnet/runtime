@@ -33,5 +33,24 @@
     "manifestPackage": "Microsoft.NET.Workload.Emscripten.Current.Manifest-11.0.100",
     "manifestVersion": "11.0.102",
     "manifestJsonSha256": "9b6ade1c7c971dc468749059ca38669640ef65cad3492fa8375f7410e8c8f56d"
+  },
+  "transport": {
+    "nodeCommit": "49702ee67296d4ac0ec9e3b0faf07e77a4ad553d",
+    "nodePackageVersion": "11.0.0-alpha.1.26614.2",
+    "node": "24.24.0",
+    "embeddedUndici": "7.30.4",
+    "npm": "11.21.3",
+    "npmUndici": "6.29.1",
+    "npmUndiciFetchSha256": "87de50ad78d119ab49563382c8571621c13ef2c23a7c3c9919e6ed33ded59b58",
+    "binaries": {
+      "linux-arm64": "900d3865f064b3de4a8ebb0a1b0b6fc74fa5304b36a8d4516fd869dd20f5b792",
+      "linux-musl-arm64": "972db46cfab261dc40ac44f853e6b8ab503820f534ef39c6cb40f75ea44e3b02",
+      "linux-musl-x64": "dfb3d589155c960285f2aff20a7e2af1cd194f669a7de828fbf030b99258639e",
+      "linux-x64": "2e05c38441ee70699c83e55018daf8f3740841ccd685b9922d50239d624825e7",
+      "osx-arm64": "c6ad6121a60368b108830d82aab45e2b2e9d5a686e21abe88f5abea8d2e57e38",
+      "osx-x64": "c55105deb089300d3b1b8ba5a733f8716fed10bf3e66dc0a13155c4a44420844",
+      "win-arm64": "8dceb501eb218b55dd54467e37e9558d3bb18e273a40b1b6b02ca00112f005b3",
+      "win-x64": "c82e80cac45305663c4c49bb20bd2745214731b2f6c139f6615773382fa0b31b"
+    }
   }
 }
