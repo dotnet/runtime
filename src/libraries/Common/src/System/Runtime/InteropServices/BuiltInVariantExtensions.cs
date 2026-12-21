@@ -36,7 +36,7 @@ namespace System.Runtime.InteropServices
                     // SAFETY: To be audited
                     unsafe
                     {
-                        variant.GetRawDataRef<IntPtr>() = IntPtr.Zero;
+                        variant.GetByRefDataRef<IntPtr>() = IntPtr.Zero;
                     }
                 }
                 return;
@@ -49,7 +49,7 @@ namespace System.Runtime.InteropServices
                 unsafe
                 {
                     Marshal.GetNativeVariantForObject(value, (IntPtr)(void*)&vArray);
-                    variant.GetRawDataRef<IntPtr>() = vArray.GetRawDataRef<IntPtr>();
+                    variant.GetByRefDataRef<IntPtr>() = vArray.GetRawDataRef<IntPtr>();
                 }
                 return;
             }
