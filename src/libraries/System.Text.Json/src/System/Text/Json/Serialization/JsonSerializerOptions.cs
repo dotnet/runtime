@@ -122,11 +122,6 @@ namespace System.Text.Json
         /// <paramref name="options"/> is <see langword="null"/>.
         /// </exception>
         public JsonSerializerOptions(JsonSerializerOptions options)
-            : this(options, trackInstance: true)
-        {
-        }
-
-        private JsonSerializerOptions(JsonSerializerOptions options, bool trackInstance)
         {
             ArgumentNullException.ThrowIfNull(options);
 
@@ -169,10 +164,7 @@ namespace System.Text.Json
             EffectiveMaxDepth = options.EffectiveMaxDepth;
             ReferenceHandlingStrategy = options.ReferenceHandlingStrategy;
 
-            if (trackInstance)
-            {
-                TrackOptionsInstance(this);
-            }
+            TrackOptionsInstance(this);
         }
 
         /// <summary>
@@ -1074,7 +1066,11 @@ namespace System.Text.Json
                     ThrowHelper.ThrowInvalidOperationException_ResolverTypeNotCompatible(type, info.Type);
                 }
 
-                if (info.Options != this)
+                if (info.Options != this
+#if NET
+                    && !IsCollectibleTypeCopyEquivalentTo(info.Options)
+#endif
+                    )
                 {
                     ThrowHelper.ThrowInvalidOperationException_ResolverTypeInfoOptionsNotCompatible();
                 }

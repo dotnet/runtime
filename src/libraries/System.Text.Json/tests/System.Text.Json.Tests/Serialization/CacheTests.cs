@@ -887,6 +887,206 @@ namespace System.Text.Json.Serialization.Tests
             }
         }
 
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public static void Net60GeneratedContext_InCollectibleLoadContext_SerializesThroughContextOptionsAndUnloads()
+        {
+            RemoteExecutor.Invoke(static () =>
+                {
+                    WeakReference loadContext = RoundtripNet60ContextFromCollectibleLoadContext();
+
+                    for (int i = 0; i < 10 && loadContext.IsAlive; i++)
+                    {
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                    }
+
+                    Assert.False(loadContext.IsAlive);
+                }, new RemoteInvokeOptions() {
+                    TimeOut = RemoteExecutor.FailWaitTimeoutMilliseconds * PlatformDetection.SlowRuntimeTimeoutModifier
+                }).Dispose();
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static WeakReference RoundtripNet60ContextFromCollectibleLoadContext()
+            {
+                const string WeatherJson = """{"Date":"0001-01-01T00:00:00+00:00","TemperatureCelsius":10,"Summary":"I am a string","DatesAvailable":["0001-01-01T00:00:00+00:00"],"TemperatureRanges":{"key":{"Low":0,"High":5}},"SummaryWords":["word1","word2"]}""";
+
+                var loadContext = new AssemblyLoadContext(nameof(Net60GeneratedContext_InCollectibleLoadContext_SerializesThroughContextOptionsAndUnloads), isCollectible: true);
+                Assembly assembly = loadContext.LoadFromAssemblyPath(typeof(CacheTests).Assembly.Location);
+                Type contextType = assembly.GetType("System.Text.Json.Tests.SourceGenRegressionTests.Net60.Net60GeneratedContext", throwOnError: true)!;
+                Type customConverterType = assembly.GetType("System.Text.Json.Tests.SourceGenRegressionTests.Net60.ClassWithCustomConverter", throwOnError: true)!;
+                Type weatherType = assembly.GetType("System.Text.Json.Tests.SourceGenRegressionTests.Net60.WeatherForecastWithPOCOs", throwOnError: true)!;
+                Assert.True(contextType.IsCollectible);
+
+                var context = (JsonSerializerContext)contextType.GetProperty("Default", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+                JsonSerializerOptions options = context.Options;
+
+                object customConverterValue = JsonSerializer.Deserialize("42", customConverterType, options)!;
+                Assert.Equal("42", JsonSerializer.Serialize(customConverterValue, customConverterType, options));
+
+                object weather = JsonSerializer.Deserialize(WeatherJson, weatherType, options)!;
+                string json = JsonSerializer.Serialize(weather, weatherType, options);
+                Assert.Contains("\"word2\"", json);
+                Assert.Contains("\"High\":5", json);
+                Assert.Equal(json, JsonSerializer.Serialize(JsonSerializer.Deserialize(json, weatherType, options), weatherType, options));
+
+                loadContext.Unload();
+                return new WeakReference(loadContext);
+            }
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public static void CustomResolverBoundToItsOwnOptions_ResolvesCollectibleTypes()
+        {
+            RemoteExecutor.Invoke(static () =>
+                {
+                    var loadContext = new AssemblyLoadContext(nameof(CustomResolverBoundToItsOwnOptions_ResolvesCollectibleTypes), isCollectible: true);
+                    Type collectibleType = LoadCollectibleCopy(loadContext, typeof(ClassLoadedIntoCollectibleContext));
+                    object value = Activator.CreateInstance(collectibleType)!;
+
+                    var resolver = new OptionsBoundTypeInfoResolver();
+                    var options = new JsonSerializerOptions { TypeInfoResolver = resolver };
+                    resolver.BoundOptions = options;
+
+                    Assert.Equal("""{"Name":null,"Number":0,"Child":null}""", JsonSerializer.Serialize(value, collectibleType, options));
+                    Assert.Equal("""{"Name":null,"Number":0,"Child":null}""", JsonSerializer.Serialize(value, collectibleType, options));
+                    GC.KeepAlive(loadContext);
+                }, new RemoteInvokeOptions() {
+                    TimeOut = RemoteExecutor.FailWaitTimeoutMilliseconds * PlatformDetection.SlowRuntimeTimeoutModifier
+                }).Dispose();
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public static void JsonSerializerOptionsUpdateHandler_ClearsCopyRetainedByCollectibleTypeMetadata()
+        {
+            RemoteExecutor.Invoke(static () =>
+                {
+                    var loadContext = new AssemblyLoadContext(nameof(JsonSerializerOptionsUpdateHandler_ClearsCopyRetainedByCollectibleTypeMetadata), isCollectible: true);
+                    Type collectibleType = LoadCollectibleCopy(loadContext, typeof(ClassLoadedIntoCollectibleContext));
+                    var options = new JsonSerializerOptions();
+                    options.MakeReadOnly(populateMissingResolver: true);
+
+                    JsonSerializerOptions copy = options.GetTypeInfo(collectibleType).Options;
+                    Assert.NotSame(options, copy);
+
+                    JsonTypeInfo before = copy.GetTypeInfo(typeof(ClassWithObjectProperty));
+                    Assert.Same(before, copy.GetTypeInfo(typeof(ClassWithObjectProperty)));
+
+                    Type updateHandler = typeof(JsonSerializerOptions).Assembly.GetType("System.Text.Json.JsonSerializerOptionsUpdateHandler", throwOnError: true, ignoreCase: false);
+                    MethodInfo clearCache = updateHandler.GetMethod("ClearCache");
+                    Assert.NotNull(clearCache);
+                    clearCache.Invoke(null, new object[] { null });
+
+                    Assert.NotSame(before, copy.GetTypeInfo(typeof(ClassWithObjectProperty)));
+                    GC.KeepAlive(loadContext);
+                    GC.KeepAlive(options);
+                }, new RemoteInvokeOptions() {
+                    TimeOut = RemoteExecutor.FailWaitTimeoutMilliseconds * PlatformDetection.SlowRuntimeTimeoutModifier
+                }).Dispose();
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public static void ReleasedCollectibleTypeContext_DoesNotKeepRetainedCopyAliveAfterRewarming()
+        {
+            RemoteExecutor.Invoke(static () =>
+                {
+                    var loadContext = new AssemblyLoadContext(nameof(ReleasedCollectibleTypeContext_DoesNotKeepRetainedCopyAliveAfterRewarming), isCollectible: true);
+                    Type firstType = LoadCollectibleCopy(loadContext, typeof(ClassLoadedIntoCollectibleContext));
+                    Type secondType = LoadCollectibleCopy(loadContext, typeof(RecursiveClassLoadedIntoCollectibleContext));
+
+                    JsonTypeInfo?[] holder = new JsonTypeInfo?[1];
+                    WeakReference options = StoreTypeInfoFromTransientOptions(holder, firstType);
+
+                    for (int i = 0; i < 10 && options.IsAlive; i++)
+                    {
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                    }
+
+                    Assert.False(options.IsAlive);
+
+                    for (int i = 0; i < 3; i++)
+                    {
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                    }
+
+                    WeakReference copy = RewarmThroughRetainedMetadata(holder, secondType);
+                    holder[0] = null;
+
+                    for (int i = 0; i < 10 && copy.IsAlive; i++)
+                    {
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                    }
+
+                    Assert.False(copy.IsAlive);
+                    GC.KeepAlive(secondType);
+                    GC.KeepAlive(loadContext);
+                }, new RemoteInvokeOptions() {
+                    TimeOut = RemoteExecutor.FailWaitTimeoutMilliseconds * PlatformDetection.SlowRuntimeTimeoutModifier
+                }).Dispose();
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static WeakReference StoreTypeInfoFromTransientOptions(JsonTypeInfo?[] holder, Type collectibleType)
+            {
+                var options = new JsonSerializerOptions { AllowTrailingCommas = true };
+                options.MakeReadOnly(populateMissingResolver: true);
+                holder[0] = options.GetTypeInfo(collectibleType);
+                return new WeakReference(options);
+            }
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static WeakReference RewarmThroughRetainedMetadata(JsonTypeInfo?[] holder, Type anotherCollectibleType)
+            {
+                JsonSerializerOptions copy = holder[0]!.Options;
+                Assert.NotNull(copy.GetTypeInfo(anotherCollectibleType));
+                return new WeakReference(copy);
+            }
+        }
+
+        [ConditionalFact(typeof(CacheTests), nameof(IsRemoteExecutorAndReflectionEmitSupported))]
+        public static void UnionWithCollectibleSubclassOfCase_DoesNotPreventUnloading()
+        {
+            RemoteExecutor.Invoke(static () =>
+                {
+                    var options = new JsonSerializerOptions();
+                    options.MakeReadOnly(populateMissingResolver: true);
+                    JsonTypeInfo unionTypeInfo = options.GetTypeInfo(typeof(UnionOverNonSealedCase));
+
+                    WeakReference dynamicType = SerializeUnionHoldingCollectibleSubclass(options);
+
+                    for (int i = 0; i < 10 && dynamicType.IsAlive; i++)
+                    {
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                    }
+
+                    Assert.False(dynamicType.IsAlive);
+                    GC.KeepAlive(unionTypeInfo);
+                    GC.KeepAlive(options);
+                }, new RemoteInvokeOptions() {
+                    TimeOut = RemoteExecutor.FailWaitTimeoutMilliseconds * PlatformDetection.SlowRuntimeTimeoutModifier
+                }).Dispose();
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static WeakReference SerializeUnionHoldingCollectibleSubclass(JsonSerializerOptions options)
+            {
+                AssemblyBuilder assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("CollectibleUnionCaseAssembly"), AssemblyBuilderAccess.RunAndCollect);
+                TypeBuilder typeBuilder = assembly.DefineDynamicModule("CollectibleUnionCaseAssembly").DefineType("CollectibleCaseSubclass", TypeAttributes.Public | TypeAttributes.Class, typeof(NonSealedUnionCase));
+                typeBuilder.DefineDefaultConstructor(MethodAttributes.Public);
+                Type dynamicType = typeBuilder.CreateType();
+                Assert.True(dynamicType.IsCollectible);
+
+                var caseValue = (NonSealedUnionCase)Activator.CreateInstance(dynamicType)!;
+                caseValue.Id = 7;
+                var union = new UnionOverNonSealedCase(caseValue);
+
+                Assert.Equal("""{"Id":7}""", JsonSerializer.Serialize(union, options));
+                Assert.Equal("""{"Id":7}""", JsonSerializer.Serialize(union, options));
+                return new WeakReference(dynamicType);
+            }
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static WeakReference[] SerializeWithNewOptionsInstances(Type type, object value, int count)
         {
@@ -1073,6 +1273,27 @@ namespace System.Text.Json.Serialization.Tests
         public class ClassWithObjectProperty
         {
             public object? Value { get; set; }
+        }
+
+        public class OptionsBoundTypeInfoResolver : IJsonTypeInfoResolver
+        {
+            public JsonSerializerOptions? BoundOptions { get; set; }
+
+            public JsonTypeInfo? GetTypeInfo(Type type, JsonSerializerOptions options) =>
+                new DefaultJsonTypeInfoResolver().GetTypeInfo(type, BoundOptions!);
+        }
+
+        public class NonSealedUnionCase
+        {
+            public int Id { get; set; }
+        }
+
+        [Union]
+        public class UnionOverNonSealedCase
+        {
+            public UnionOverNonSealedCase(NonSealedUnionCase value) { Value = value; }
+            public UnionOverNonSealedCase(string value) { Value = value; }
+            public object? Value { get; }
         }
 #endif
 
