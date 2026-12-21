@@ -981,6 +981,30 @@ namespace System.Text.Json.Serialization.Tests
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public static void EquivalentOptionsSharingAContext_DoNotLendBoundMetadataToCollectibleTypes()
+        {
+            RemoteExecutor.Invoke(static () =>
+                {
+                    var loadContext = new AssemblyLoadContext(nameof(EquivalentOptionsSharingAContext_DoNotLendBoundMetadataToCollectibleTypes), isCollectible: true);
+                    Type collectibleType = LoadCollectibleCopy(loadContext, typeof(EmptyClassLoadedIntoCollectibleContext));
+
+                    var resolver = new OptionsBoundTypeInfoResolver();
+                    var first = new JsonSerializerOptions { TypeInfoResolver = resolver };
+                    var second = new JsonSerializerOptions { TypeInfoResolver = resolver };
+                    resolver.BoundOptions = second;
+                    first.MakeReadOnly();
+                    second.MakeReadOnly();
+
+                    Assert.Throws<InvalidOperationException>(() => first.GetTypeInfo(typeof(ClassWithObjectProperty)));
+                    Assert.Throws<InvalidOperationException>(() => second.GetTypeInfo(typeof(ClassWithObjectProperty)));
+                    Assert.Throws<InvalidOperationException>(() => first.GetTypeInfo(collectibleType));
+                    GC.KeepAlive(loadContext);
+                }, new RemoteInvokeOptions() {
+                    TimeOut = RemoteExecutor.FailWaitTimeoutMilliseconds * PlatformDetection.SlowRuntimeTimeoutModifier
+                }).Dispose();
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         public static void JsonSerializerOptionsUpdateHandler_ClearsCopyRetainedByCollectibleTypeMetadata()
         {
             RemoteExecutor.Invoke(static () =>
@@ -1271,6 +1295,10 @@ namespace System.Text.Json.Serialization.Tests
             Type collectibleType = assembly.GetType(type.FullName!, throwOnError: true)!;
             Assert.NotSame(type, collectibleType);
             return collectibleType;
+        }
+
+        public class EmptyClassLoadedIntoCollectibleContext
+        {
         }
 
         public class ClassLoadedIntoCollectibleContext
