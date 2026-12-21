@@ -738,6 +738,8 @@ namespace System.Text.Json.Serialization.Tests
                         GC.WaitForPendingFinalizers();
                     }
 
+                    Assert.All(options, o => Assert.False(o.IsAlive));
+
                     FieldInfo cacheField = typeof(JsonSerializerOptions).GetField("_cachingContext", BindingFlags.NonPublic | BindingFlags.Instance);
                     Assert.NotNull(cacheField);
 
@@ -767,6 +769,7 @@ namespace System.Text.Json.Serialization.Tests
                     JsonTypeInfo typeInfo = options.GetTypeInfo(collectibleType);
 
                     Assert.Same(typeInfo, options.GetTypeInfo(collectibleType));
+                    Assert.NotSame(options, typeInfo.Options);
                     Assert.True(typeInfo.Options.IsReadOnly);
                     Assert.True(typeInfo.Options.WriteIndented);
                     Assert.Same(JsonNamingPolicy.CamelCase, typeInfo.Options.PropertyNamingPolicy);
@@ -949,6 +952,28 @@ namespace System.Text.Json.Serialization.Tests
 
                     Assert.Equal("""{"Name":null,"Number":0,"Child":null}""", JsonSerializer.Serialize(value, collectibleType, options));
                     Assert.Equal("""{"Name":null,"Number":0,"Child":null}""", JsonSerializer.Serialize(value, collectibleType, options));
+                    GC.KeepAlive(loadContext);
+                }, new RemoteInvokeOptions() {
+                    TimeOut = RemoteExecutor.FailWaitTimeoutMilliseconds * PlatformDetection.SlowRuntimeTimeoutModifier
+                }).Dispose();
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public static void ResolverReturningMetadataOfUnrelatedOptions_IsStillRejectedForCollectibleTypes()
+        {
+            RemoteExecutor.Invoke(static () =>
+                {
+                    var loadContext = new AssemblyLoadContext(nameof(ResolverReturningMetadataOfUnrelatedOptions_IsStillRejectedForCollectibleTypes), isCollectible: true);
+                    Type collectibleType = LoadCollectibleCopy(loadContext, typeof(ClassLoadedIntoCollectibleContext));
+                    object value = Activator.CreateInstance(collectibleType)!;
+
+                    Assert.Equal("""{"Name":null,"Number":0,"Child":null}""", JsonSerializer.Serialize(value, collectibleType, JsonSerializerOptions.Default));
+                    Assert.NotNull(JsonSerializerOptions.Default.GetTypeInfo(collectibleType));
+
+                    var options = new JsonSerializerOptions { TypeInfoResolver = new DefaultOptionsForwardingTypeInfoResolver() };
+
+                    Assert.Throws<InvalidOperationException>(() => options.GetTypeInfo(collectibleType));
+                    Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(value, collectibleType, options));
                     GC.KeepAlive(loadContext);
                 }, new RemoteInvokeOptions() {
                     TimeOut = RemoteExecutor.FailWaitTimeoutMilliseconds * PlatformDetection.SlowRuntimeTimeoutModifier
@@ -1273,6 +1298,12 @@ namespace System.Text.Json.Serialization.Tests
         public class ClassWithObjectProperty
         {
             public object? Value { get; set; }
+        }
+
+        public class DefaultOptionsForwardingTypeInfoResolver : IJsonTypeInfoResolver
+        {
+            public JsonTypeInfo? GetTypeInfo(Type type, JsonSerializerOptions options) =>
+                JsonSerializerOptions.Default.GetTypeInfo(type);
         }
 
         public class OptionsBoundTypeInfoResolver : IJsonTypeInfoResolver

@@ -236,9 +236,11 @@ namespace System.Text.Json
         }
 
 #if NET
-        internal bool IsCollectibleTypeCopyEquivalentTo(JsonSerializerOptions options)
+        internal bool IsCollectibleTypeCopyInFamilyOf(JsonSerializerOptions options)
         {
-            return _cachingContext is { IsCollectibleTypeContext: true } && EqualityComparer.HaveEqualSettings(this, options);
+            return _cachingContext is { IsCollectibleTypeContext: true } context
+                && options._cachingContext is { } other
+                && other.ConfigurationLock == context.ConfigurationLock;
         }
 
         private JsonSerializerOptions CreateCopyForCollectibleTypes(CachingContext context)
@@ -286,14 +288,16 @@ namespace System.Text.Json
             {
                 Options = options;
                 HashCode = hashCode;
+                ConfigurationLock = new object();
 #if !NET
                 _cacheEntryFactory = type => CreateCacheEntry(type, this);
 #endif
             }
 
 #if NET
-            private CachingContext(JsonSerializerOptions sourceOptions)
+            private CachingContext(JsonSerializerOptions sourceOptions, object configurationLock)
             {
+                ConfigurationLock = configurationLock;
                 _collectibleTypeCache = new();
                 Options = sourceOptions.CreateCopyForCollectibleTypes(this);
                 HashCode = -1;
@@ -304,6 +308,7 @@ namespace System.Text.Json
 
             public JsonSerializerOptions Options { get; }
             public int HashCode { get; }
+            public object ConfigurationLock { get; }
             // Property only accessed by reflection in testing -- do not remove.
             // If changing please ensure that src/ILLink.Descriptors.LibraryBuild.xml is up-to-date.
             public int Count
@@ -458,7 +463,7 @@ namespace System.Text.Json
 
                 CachingContext Create()
                 {
-                    var candidate = new CollectibleTypeContextReleaser(new CachingContext(Options));
+                    var candidate = new CollectibleTypeContextReleaser(new CachingContext(Options, ConfigurationLock));
                     if (Interlocked.CompareExchange(ref _collectibleTypeContextReleaser, candidate, null) is { } existing)
                     {
                         GC.SuppressFinalize(candidate);
@@ -722,11 +727,6 @@ namespace System.Text.Json
             {
                 Debug.Assert(left is not null && right is not null);
 
-                return left._typeInfoResolver == right._typeInfoResolver && HaveEqualSettings(left, right);
-            }
-
-            internal static bool HaveEqualSettings(JsonSerializerOptions left, JsonSerializerOptions right)
-            {
                 return
                     left._dictionaryKeyPolicy == right._dictionaryKeyPolicy &&
                     left._jsonPropertyNamingPolicy == right._jsonPropertyNamingPolicy &&
@@ -753,6 +753,7 @@ namespace System.Text.Json
                     left._writeIndented == right._writeIndented &&
                     left._indentCharacter == right._indentCharacter &&
                     left._indentSize == right._indentSize &&
+                    left._typeInfoResolver == right._typeInfoResolver &&
                     left._allowDuplicateProperties == right._allowDuplicateProperties &&
                     left._inferClosedTypePolymorphism == right._inferClosedTypePolymorphism &&
                     CompareLists(left._converters, right._converters) &&

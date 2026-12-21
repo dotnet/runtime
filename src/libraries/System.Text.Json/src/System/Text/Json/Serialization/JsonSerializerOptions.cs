@@ -1068,7 +1068,7 @@ namespace System.Text.Json
 
                 if (info.Options != this
 #if NET
-                    && !IsCollectibleTypeCopyEquivalentTo(info.Options)
+                    && !IsCollectibleTypeCopyInFamilyOf(info.Options)
 #endif
                     )
                 {

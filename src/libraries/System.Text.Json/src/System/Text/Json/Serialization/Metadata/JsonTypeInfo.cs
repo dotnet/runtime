@@ -952,7 +952,7 @@ namespace System.Text.Json.Serialization.Metadata
 
                 _cachedConfigureError?.Throw();
 
-                lock (Options.CacheContext)
+                lock (Options.CacheContext.ConfigurationLock)
                 {
                     if (_configurationState != ConfigurationState.NotConfigured)
                     {
