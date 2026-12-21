@@ -950,6 +950,80 @@ export function callWithCallback(outer) {
     return received;
 }
 
+// Nullable, array and Task children in Tasks and delegates
+
+export async function awaitTask(promise) {
+    return await promise;
+}
+
+export async function awaitCallbackResult(callback) {
+    return await callback();
+}
+
+// what the promise of a C# async callback resolves to, as a type name
+export async function describeAsyncCallbackResult(callback) {
+    return typeof (await callback());
+}
+
+export function callWithNullables(callback) {
+    callback(5);
+    callback(null);
+    callback(undefined);
+}
+
+// null maps to 7, 7 to null, anything else to the value minus one
+export function getBigIntMapper() {
+    return value => value === null ? 7n : value === 7n ? null : value - 1n;
+}
+
+export function getStringMapper() {
+    return values => values.map(value => value === null ? null : value + "!");
+}
+
+export function callWithNullElementArray(callback) {
+    callback([{ name: "first" }, null]);
+}
+
+let lastArray;
+
+export function getArrayRecorder() {
+    return values => { lastArray = values; };
+}
+
+export function describeLastArray() {
+    return lastArray.map(value => value === null ? "null" : typeof value === "object" ? value.name : String(value)).join(",");
+}
+
+let actionCalls = 0;
+
+export function promiseOfAction(isNull) {
+    return Promise.resolve(isNull ? null : () => { actionCalls++; });
+}
+
+export function getActionCalls() {
+    return actionCalls;
+}
+
+export async function awaitAndCallPlainAction(promise) {
+    const action = await promise;
+    if (action === null) {
+        return "null";
+    }
+    action();
+    return "called";
+}
+
+let lastTaskOutcome;
+
+// a function that takes a promise and remembers what it settles to
+export function getTaskObserver() {
+    return promise => { lastTaskOutcome = promise.then(() => "resolved", error => `rejected:${error.message}`); };
+}
+
+export function getLastTaskOutcome() {
+    return lastTaskOutcome;
+}
+
 // ArraySegment inside a Task or delegate
 
 // awaits the segment, runs a compacting GC in C#, doubles the bytes in place and returns the same segment
