@@ -94,13 +94,23 @@ namespace JSImportGenerator.Unit.Tests
         }
 
         [Theory]
-        [InlineData(false, false)]
-        [InlineData(false, true)]
-        [InlineData(true, false)]
-        [InlineData(true, true)]
-        public void GeneratedSourcesUseValueEquality(bool changeSignature, bool useCallbacks)
+        [InlineData(false, nameof(CodeSnippets.IncrementalGeneration))]
+        [InlineData(false, nameof(CodeSnippets.TaskAndDelegateSignatures))]
+        [InlineData(false, nameof(CodeSnippets.NestedTaskAndDelegateSignatures))]
+        [InlineData(true, nameof(CodeSnippets.IncrementalGeneration))]
+        [InlineData(true, nameof(CodeSnippets.TaskAndDelegateSignatures))]
+        [InlineData(true, nameof(CodeSnippets.NestedTaskAndDelegateSignatures))]
+        public void GeneratedSourcesUseValueEquality(bool changeSignature, string snippet)
         {
-            string source = useCallbacks ? CodeSnippets.TaskAndDelegateSignatures : CodeSnippets.IncrementalGeneration;
+            // the source, a method body and its replacement, and the number of import and export stubs
+            (string source, string body, string updatedBody, int[] stubs) = snippet switch
+            {
+                nameof(CodeSnippets.IncrementalGeneration) => (CodeSnippets.IncrementalGeneration, "=> value;", "=> value + 1;", new[] { 1, 1 }),
+                nameof(CodeSnippets.TaskAndDelegateSignatures) => (CodeSnippets.TaskAndDelegateSignatures, "=> value;", "=> value ?? throw new System.InvalidOperationException();", new[] { 4, 4 }),
+                // the nested annotations are trees, so this checks that equal trees compare equal
+                nameof(CodeSnippets.NestedTaskAndDelegateSignatures) => (CodeSnippets.NestedTaskAndDelegateSignatures, "=> throw null;", "=> throw new System.NotImplementedException();", new[] { 5, 4 }),
+                _ => throw new ArgumentOutOfRangeException(nameof(snippet)),
+            };
             Compilation compilation = TestUtils.CreateCompilation(source);
             GeneratorDriver driver = CreateTrackedDriver(compilation);
             driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out Compilation generatedCompilation, out var diagnostics);
@@ -110,7 +120,7 @@ namespace JSImportGenerator.Unit.Tests
 
             string updatedSource = changeSignature
                 ? source.Replace("value", "renamed", StringComparison.Ordinal)
-                : source.Replace("=> value;", useCallbacks ? "=> value ?? throw new System.InvalidOperationException();" : "=> value + 1;", StringComparison.Ordinal);
+                : source.Replace(body, updatedBody, StringComparison.Ordinal);
             SyntaxTree originalTree = compilation.SyntaxTrees.Single();
             compilation = compilation.ReplaceSyntaxTree(originalTree, CSharpSyntaxTree.ParseText(updatedSource, (CSharpParseOptions)originalTree.Options));
             driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out generatedCompilation, out diagnostics);
@@ -123,7 +133,7 @@ namespace JSImportGenerator.Unit.Tests
             {
                 GeneratorRunResult generated = updatedResult.Results[i];
                 var outputs = generated.TrackedSteps["GenerateSingleStub"].SelectMany(static step => step.Outputs).ToArray();
-                Assert.Equal(useCallbacks ? 4 : 1, outputs.Length);
+                Assert.Equal(stubs[i], outputs.Length);
                 foreach (var output in outputs)
                 {
                     if (i == 0)
@@ -165,10 +175,22 @@ namespace JSImportGenerator.Unit.Tests
             }
         }
 
-        [Fact]
-        public void ChangingMarshallingTypeArgumentsRegeneratesAffectedSources()
+        [Theory]
+        // a type argument of a delegate's annotation: two of the four stubs of each generator
+        [InlineData(nameof(CodeSnippets.TaskAndDelegateSignatures), 4, 2, 4, 2)]
+        // only the innermost JSType of a nested annotation, with the managed type and the outer annotation unchanged:
+        // Promise<Function<Number, BigInt>> of ImportTaskOfAction and Function<Number, Promise<BigInt>> of ExportFuncOfTask
+        [InlineData(nameof(CodeSnippets.NestedTaskAndDelegateSignatures), 5, 1, 4, 1)]
+        public void ChangingMarshallingTypeArgumentsRegeneratesAffectedSources(string snippet, int importStubs, int importsModified, int exportStubs, int exportsModified)
         {
-            string source = CodeSnippets.TaskAndDelegateSignatures;
+            string source = snippet switch
+            {
+                nameof(CodeSnippets.TaskAndDelegateSignatures) => CodeSnippets.TaskAndDelegateSignatures,
+                nameof(CodeSnippets.NestedTaskAndDelegateSignatures) => CodeSnippets.NestedTaskAndDelegateSignatures,
+                _ => throw new ArgumentOutOfRangeException(nameof(snippet)),
+            };
+            int[] stubs = [importStubs, exportStubs];
+            int[] modified = [importsModified, exportsModified];
             Compilation compilation = TestUtils.CreateCompilation(source);
             GeneratorDriver driver = CreateTrackedDriver(compilation);
             driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out Compilation generatedCompilation, out var diagnostics);
@@ -189,9 +211,9 @@ namespace JSImportGenerator.Unit.Tests
             {
                 GeneratorRunResult generated = updatedResult.Results[i];
                 var outputs = generated.TrackedSteps["GenerateSingleStub"].SelectMany(static step => step.Outputs).ToArray();
-                Assert.Equal(4, outputs.Length);
-                Assert.Equal(2, outputs.Count(static output => output.Reason == IncrementalStepRunReason.Modified));
-                Assert.Equal(2, outputs.Count(static output => output.Reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged));
+                Assert.Equal(stubs[i], outputs.Length);
+                Assert.Equal(modified[i], outputs.Count(static output => output.Reason == IncrementalStepRunReason.Modified));
+                Assert.Equal(stubs[i] - modified[i], outputs.Count(static output => output.Reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged));
                 Assert.NotEqual(
                     Assert.Single(originalResult.Results[i].GeneratedSources).SourceText.ToString(),
                     Assert.Single(generated.GeneratedSources).SourceText.ToString());
