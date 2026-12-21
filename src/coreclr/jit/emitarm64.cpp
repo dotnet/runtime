@@ -14011,7 +14011,9 @@ void emitter::emitDispInsHelp(
             }
             else
             {
-                emitDispAddrRRExt(id->idReg2(), id->idReg3(), id->idInsOpt(), id->idReg3Scaled(), size);
+                // The index scale follows the memory access width, even for a load into a wider register.
+                emitDispAddrRRExt(id->idReg2(), id->idReg3(), id->idInsOpt(), id->idReg3Scaled(),
+                                  emitInsLoadStoreSize(id));
             }
             break;
 

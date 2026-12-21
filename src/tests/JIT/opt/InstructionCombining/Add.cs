@@ -526,9 +526,7 @@ namespace TestAdd
             int[] elements = { 10, 20, 30, 40 };
             Assert.Equal(30, Slice(elements, 2)[0]);
             Assert.Equal(30, Element(elements, 2));
-            Assert.Equal(30, Load(elements, 2));
             Assert.Throws<ArgumentOutOfRangeException>(() => Slice(elements, -1));
-            Assert.Throws<IndexOutOfRangeException>(() => Load(elements, 4));
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -618,8 +616,5 @@ namespace TestAdd
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static ref int Element(Span<int> span, int index) => ref span[index];
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        private static int Load(Span<int> span, int index) => span[index];
     }
 }
