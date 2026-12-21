@@ -1196,3 +1196,5 @@ else()
     enable_language(ASM)
 
 endif(CLR_CMAKE_HOST_WIN32)
+
+include(${CMAKE_CURRENT_LIST_DIR}/configurepartiallink.cmake)

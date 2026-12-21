@@ -444,88 +444,12 @@ else()
   endif()
 endif()
 
-# On these platforms, each runtime archive contains a single object produced by a partial (relocatable) link.
-# With Clang and LLD, the runtime is compiled to LLVM bitcode in optimized configurations, and the partial link
-# performs link-time optimization. The shipped archives then contain native code instead of bitcode, which the
-# LLVM version used to link the app might not be able to read.
-set(NATIVEAOT_PARTIAL_LINK_RUNTIME OFF)
-if(CLR_CMAKE_TARGET_UNIX AND NOT CLR_CMAKE_TARGET_APPLE)
-  set(NATIVEAOT_PARTIAL_LINK_RUNTIME ON)
-endif()
-
-set(NATIVEAOT_USE_LTO OFF)
-set(NATIVEAOT_RUNTIME_LTO_OPTIONS "")
-if(NATIVEAOT_PARTIAL_LINK_RUNTIME)
-  if(CLR_CMAKE_TARGET_HAIKU AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    # Clang's Haiku driver unconditionally passes -shared even with -r.
-    set(NATIVEAOT_PARTIAL_LINK_COMMAND "${CMAKE_LINKER}" -r)
-  else()
-    set(NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS "")
-    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-      if(CMAKE_CXX_COMPILER_TARGET AND NOT CLR_CMAKE_TARGET_BROWSER)
-        list(APPEND NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS "--target=${CMAKE_CXX_COMPILER_TARGET}")
-      endif()
-      if(CLR_CMAKE_TARGET_OPENHARMONY)
-        # Match eng/native/configurecompiler.cmake so Clang does not enable emulated TLS during LTO.
-        list(APPEND NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS -fno-emulated-tls)
-      endif()
-
-      if(NOT CLR_CMAKE_TARGET_BROWSER)
-        # Select the same linker as the rest of the native build without passing final-link options
-        # (e.g. sanitizer runtimes or --gc-sections) to the partial link.
-        separate_arguments(NATIVEAOT_CONFIGURED_LINKER_FLAGS UNIX_COMMAND "${CMAKE_SHARED_LINKER_FLAGS}")
-        foreach(flag IN LISTS NATIVEAOT_CONFIGURED_LINKER_FLAGS)
-          if(flag MATCHES "^(-fuse-ld=|--ld-path=)")
-            list(APPEND NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS "${flag}")
-          endif()
-        endforeach()
-      endif()
-
-      if(CLR_CMAKE_TARGET_WASI)
-        # The linker probe can see the SDK's default wasip1 linker. Select wasm-ld
-        # explicitly because the wasip2 default, wasm-component-ld, cannot link with -r.
-        list(APPEND NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS -fuse-ld=lld)
-        set(NATIVEAOT_HAS_LLVM_LINKER ON)
-      elseif(CLR_CMAKE_TARGET_BROWSER OR LD_LLVM)
-        set(NATIVEAOT_HAS_LLVM_LINKER ON)
-      else()
-        set(NATIVEAOT_HAS_LLVM_LINKER OFF)
-        if(CMAKE_CXX_COMPILER_EXTERNAL_TOOLCHAIN AND CMAKE_CXX_COMPILE_OPTIONS_EXTERNAL_TOOLCHAIN)
-          list(APPEND NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS
-            "${CMAKE_CXX_COMPILE_OPTIONS_EXTERNAL_TOOLCHAIN}${CMAKE_CXX_COMPILER_EXTERNAL_TOOLCHAIN}")
-        endif()
-      endif()
-
-      # Disable LTO when sanitizers are enabled: merging multiple -fsanitize=address bitcode objects
-      # with -r renames internal asan.module_ctor symbols without updating their section COMDAT group,
-      # causing final links to fail with relocations to discarded .text.asan.module_ctor.* sections.
-      if(NATIVEAOT_HAS_LLVM_LINKER AND NOT CLR_CMAKE_ENABLE_SANITIZERS)
-        set(NATIVEAOT_USE_LTO ON)
-      elseif(NOT NATIVEAOT_HAS_LLVM_LINKER)
-        message(STATUS "Skipping LTO for NativeAOT runtime (LLVM linker not available)")
-      endif()
-    endif()
-
-    set(NATIVEAOT_PARTIAL_LINK_COMMAND "${CMAKE_CXX_COMPILER}" ${NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS} -nostdlib -r)
-    if(NATIVEAOT_USE_LTO)
-      set(NATIVEAOT_LTO_LEVEL $<IF:$<CONFIG:Release>,${CLR_CMAKE_RELEASE_OPTIMIZATION_LEVEL},2>)
-      if(NOT CLR_CMAKE_TARGET_BROWSER)
-        # Passing -flto with -r to emcc emits LLVM bitcode via llvm-link instead of native WebAssembly via wasm-ld.
-        list(APPEND NATIVEAOT_PARTIAL_LINK_COMMAND $<$<NOT:$<CONFIG:Debug,Checked>>:-flto>)
-      endif()
-      # Pass --lto-O directly to the linker; on Browser, passing -O to emcc runs whole-module optimizations.
-      list(APPEND NATIVEAOT_PARTIAL_LINK_COMMAND $<$<NOT:$<CONFIG:Debug,Checked>>:-Wl,--lto-O${NATIVEAOT_LTO_LEVEL}>)
-      set(NATIVEAOT_RUNTIME_LTO_OPTIONS $<$<AND:$<NOT:$<CONFIG:Debug,Checked>>,$<COMPILE_LANGUAGE:C,CXX>>:-flto>)
-    endif()
-  endif()
-endif()
-
 if(NATIVEAOT_PRIVATE_LIBUNWIND_SOURCES)
   add_library(Runtime.PrivateLibunwind OBJECT ${NATIVEAOT_PRIVATE_LIBUNWIND_SOURCES})
-  target_compile_options(Runtime.PrivateLibunwind PRIVATE ${NATIVEAOT_RUNTIME_LTO_OPTIONS})
+  target_compile_options(Runtime.PrivateLibunwind PRIVATE ${CLR_PARTIAL_LINK_LTO_COMPILE_OPTIONS})
 
-  set(NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/Runtime.PrivateLibunwind.localize")
-  set(NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS_UNSORTED "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/Runtime.PrivateLibunwind.localize.unsorted")
+  set(NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS "${CMAKE_CURRENT_BINARY_DIR}/Runtime.PrivateLibunwind.localize")
+  set(NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS_UNSORTED "${CMAKE_CURRENT_BINARY_DIR}/Runtime.PrivateLibunwind.localize.unsorted")
   # The runtime objects that reference libunwind are part of the same partial link, so their
   # references are resolved before localization. The localize list is generated only from the
   # bundled libunwind source objects.
@@ -533,7 +457,6 @@ if(NATIVEAOT_PRIVATE_LIBUNWIND_SOURCES)
 
   add_custom_command(
     OUTPUT "${NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS}"
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>"
     COMMAND "${CMAKE_COMMAND}" -E rm -f
             "${NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS_UNSORTED}"
     COMMAND sh -c "nm_tool=\"$1\" && shift && \"$nm_tool\" --extern-only --defined-only --format=just-symbols \"$@\" > \"$0\""
@@ -552,76 +475,27 @@ if(NATIVEAOT_PRIVATE_LIBUNWIND_SOURCES)
     COMMAND_EXPAND_LISTS
     VERBATIM
   )
+  add_custom_target(Runtime.PrivateLibunwind.Symbols DEPENDS "${NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS}")
 endif()
 
 # add_nativeaot_runtime_library(targetName SOURCES ... [OBJECT_LIBRARIES ...] [COMPILE_DEFINITIONS ...])
 function(add_nativeaot_runtime_library targetName)
   cmake_parse_arguments(RUNTIME_LIBRARY "" "" "SOURCES;OBJECT_LIBRARIES;COMPILE_DEFINITIONS" ${ARGN})
 
-  if(NATIVEAOT_PARTIAL_LINK_RUNTIME)
-    set(sourcesTarget ${targetName}.Objects)
-    add_library(${sourcesTarget} OBJECT ${RUNTIME_LIBRARY_SOURCES})
-    target_compile_options(${sourcesTarget} PRIVATE ${NATIVEAOT_RUNTIME_LTO_OPTIONS})
-  else()
-    set(sourcesTarget ${targetName})
-    add_library(${sourcesTarget} STATIC ${RUNTIME_LIBRARY_SOURCES})
-  endif()
-
+  add_library(${targetName} STATIC ${RUNTIME_LIBRARY_SOURCES})
   if(FEATURE_PERFTRACING)
-    add_dependencies(${sourcesTarget} aot_eventing_headers)
+    add_dependencies(${targetName} aot_eventing_headers)
   endif()
-  target_compile_definitions(${sourcesTarget} PRIVATE ${RUNTIME_LIBRARY_COMPILE_DEFINITIONS})
-  # Object libraries linked into a static library are archived with it. Linking them into the
-  # object library above only provides their usage requirements.
-  target_link_libraries(${sourcesTarget} PRIVATE aotminipal ${RUNTIME_LIBRARY_OBJECT_LIBRARIES})
+  target_compile_definitions(${targetName} PRIVATE ${RUNTIME_LIBRARY_COMPILE_DEFINITIONS})
+  # Object libraries linked into a static library are archived with it.
+  target_link_libraries(${targetName} PRIVATE aotminipal ${RUNTIME_LIBRARY_OBJECT_LIBRARIES})
 
-  if(NOT NATIVEAOT_PARTIAL_LINK_RUNTIME)
-    return()
+  if(NATIVEAOT_PRIVATE_LIBUNWIND_SOURCES)
+    add_dependencies(${targetName} Runtime.PrivateLibunwind.Symbols)
+    partially_link_static_library(${targetName} LOCALIZE_SYMBOLS "${NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS}")
+  else()
+    partially_link_static_library(${targetName})
   endif()
-
-  set(objectLibraries ${sourcesTarget} ${RUNTIME_LIBRARY_OBJECT_LIBRARIES})
-  set(objectFiles "")
-  set(responseFileContent "")
-  foreach(objectLibrary IN LISTS objectLibraries)
-    list(APPEND objectFiles $<TARGET_OBJECTS:${objectLibrary}>)
-    string(APPEND responseFileContent "\"$<JOIN:$<TARGET_OBJECTS:${objectLibrary}>,\"\n\">\"\n")
-  endforeach()
-
-  set(linkInputs ${objectFiles})
-  set(responseFile "")
-  if(CMAKE_HOST_WIN32)
-    # The object list can exceed the command line length limit of Windows hosts.
-    set(responseFile "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/${targetName}.objects.rsp")
-    file(GENERATE OUTPUT "${responseFile}" CONTENT "${responseFileContent}")
-    set(linkInputs "@${responseFile}")
-  endif()
-
-  set(partialLinkObject "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/${targetName}.o")
-  set(localizeCommand "")
-  set(localizeDependencies "")
-  if(NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS)
-    set(localizeCommand COMMAND "${CMAKE_OBJCOPY}" "--localize-symbols=${NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS}" "${partialLinkObject}")
-    set(localizeDependencies "${NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS}")
-  endif()
-
-  add_custom_command(
-    OUTPUT "${partialLinkObject}"
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>"
-    COMMAND "${CMAKE_COMMAND}" -E rm -f "${partialLinkObject}"
-    COMMAND ${NATIVEAOT_PARTIAL_LINK_COMMAND} -o "${partialLinkObject}" ${linkInputs}
-    ${localizeCommand}
-    DEPENDS
-      ${objectLibraries}
-      ${objectFiles}
-      ${responseFile}
-      ${localizeDependencies}
-    COMMENT "Partially linking ${targetName}"
-    COMMAND_EXPAND_LISTS
-    VERBATIM
-  )
-  add_library(${targetName} STATIC "${partialLinkObject}")
-  set_target_properties(${targetName} PROPERTIES LINKER_LANGUAGE CXX)
-  target_link_libraries(${targetName} PRIVATE aotminipal)
 endfunction()
 
 get_compile_definitions(DEFINITIONS)
@@ -658,7 +532,7 @@ if(NOT FEATURE_PORTABLE_HELPERS)
 endif()
 
 add_library(Runtime.GC.Workstation OBJECT ${GC_WKS_SVR_SOURCES})
-target_compile_options(Runtime.GC.Workstation PRIVATE ${NATIVEAOT_RUNTIME_LTO_OPTIONS})
+target_compile_options(Runtime.GC.Workstation PRIVATE ${CLR_PARTIAL_LINK_LTO_COMPILE_OPTIONS})
 if(FEATURE_PERFTRACING)
   add_dependencies(Runtime.GC.Workstation aot_eventing_headers)
 endif()
@@ -687,7 +561,7 @@ install_static_library(Runtime.WorkstationGC aotsdk nativeaot)
 
 if(FEATURE_MULTITHREADING AND NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
   add_library(Runtime.GC.Server OBJECT ${GC_WKS_SVR_SOURCES})
-  target_compile_options(Runtime.GC.Server PRIVATE ${NATIVEAOT_RUNTIME_LTO_OPTIONS})
+  target_compile_options(Runtime.GC.Server PRIVATE ${CLR_PARTIAL_LINK_LTO_COMPILE_OPTIONS})
   if(FEATURE_PERFTRACING)
     add_dependencies(Runtime.GC.Server aot_eventing_headers)
   endif()
