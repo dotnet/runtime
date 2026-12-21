@@ -55,7 +55,7 @@ namespace Wasm.Build.Tests
             const Configuration config = Configuration.Release;
             ProjectInfo info = CopyTestAsset(config, false, TestAsset.WasmBasicTestApp, "NonzeroExitCode",
                 extraProperties: "<WasmBuildNative>false</WasmBuildNative><PublishReadyToRun>false</PublishReadyToRun>");
-            UpdateFile(Path.Combine("Common", "Program.cs"), $"System.Environment.ExitCode = {exitCode};");
+            ReplaceFile(Path.Combine("Common", "Program.cs"), Path.Combine(BuildEnvironment.TestAssetsPath, "EntryPoints", "NonzeroExitCode.cs"));
             PublishProject(info, config, new PublishOptions(AssertAppBundle: false));
 
             int[]? notifications = null;

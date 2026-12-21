@@ -49,26 +49,11 @@ public class ModuleConfigTests : WasmTemplateTestsBase
         const Configuration config = Configuration.Release;
         ProjectInfo info = CopyTestAsset(config, false, TestAsset.WasmBasicTestApp, "ReadyCallbackRejects",
             extraProperties: "<WasmBuildNative>false</WasmBuildNative><PublishReadyToRun>false</PublishReadyToRun>");
-        UpdateFile(Path.Combine("wwwroot", "main.js"), $$"""
-            import { dotnet } from "./_framework/dotnet.js";
-
-            const notifications = [];
-            dotnet.withConfig({ logExitCode: true })
-                .withModuleConfig({ onExit: code => notifications.push(code) })
-                .withDotnetReady(() => Promise.reject({{reason}}));
-            try {
-                await dotnet.create();
-                throw new Error("Expected dotnet.create() to reject");
-            } catch (error) {
-                if (error?.status !== 1) {
-                    throw error;
-                }
-                globalThis.exitNotifications = notifications;
-            }
-            """);
+        ReplaceFile(Path.Combine("wwwroot", "main.js"), Path.Combine(BuildEnvironment.TestAssetsPath, "EntryPoints", "ReadyCallbackRejectsWithoutReason.js"));
         PublishProject(info, config, new PublishOptions(AssertAppBundle: false));
 
-        await RunForPublishWithWebServer(new BrowserRunOptions(config, ExpectedExitCode: 1)
+        await RunForPublishWithWebServer(new BrowserRunOptions(config, ExpectedExitCode: 1,
+            BrowserQueryString: new NameValueCollection { { "reason", reason } })
         {
             ExecuteAfterLoaded = async (_, page) =>
             {
