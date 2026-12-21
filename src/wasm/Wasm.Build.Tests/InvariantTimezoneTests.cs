@@ -5,6 +5,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Xunit;
 using Xunit.Abstractions;
@@ -28,6 +29,10 @@ namespace Wasm.Build.Tests
                     new object?[] { true })
                 .UnwrapItemsAsArrays();
 
+        [Fact]
+        public async Task PrebuiltHostIncludesDefaultTimezoneData()
+            => await TestInvariantTimezone(Configuration.Debug, aot: false, invariantTimezone: null, isNativeBuild: false);
+
         [Theory]
         [MemberData(nameof(InvariantTimezoneTestData), parameters: new object[] { /*aot*/ false })]
         [TestCategory("native")]
@@ -40,16 +45,25 @@ namespace Wasm.Build.Tests
         {
             Configuration config = Configuration.Debug;
             ProjectInfo info = CopyTestAsset(config, false, TestAsset.WasmBasicTestApp, "custom_timezone",
+                extraItems: """<NativeFileReference Include="timezone-data.c" />""",
                 extraProperties: "<WasmCustomTimezoneDataDirectory>custom timezone data</WasmCustomTimezoneDataDirectory>");
             ReplaceFile(Path.Combine("Common", "Program.cs"), Path.Combine(BuildEnvironment.TestAssetsPath, "EntryPoints", "CustomTimezone.cs"));
+            File.WriteAllText(Path.Combine(_projectDir, "timezone-data.c"), "int native_timezone_test(void) { return 73; }");
             string directory = Path.Combine(_projectDir, "custom timezone data");
             WriteTimezoneData(directory, 123);
 
             BuildProject(info, config, new BuildOptions(UseCache: false), isNativeBuild: true);
+            using (JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(GetObjDir(config), "staticwebassets.build.endpoints.json"))))
+            {
+                var endpoints = manifest.RootElement.GetProperty("Endpoints").EnumerateArray();
+                Assert.NotEmpty(endpoints);
+                Assert.DoesNotContain(endpoints, endpoint => endpoint.GetProperty("Route").GetString()!.Contains("timezone-data.o", StringComparison.Ordinal));
+            }
             await CheckCustomTimezone("02:03:00", isPublish: false);
 
             var options = new PublishOptions(UseCache: false);
             PublishProject(info, config, options, isNativeBuild: true);
+            AssertTimezoneObjectNotPublished(config);
             await CheckCustomTimezone("02:03:00");
 
             WriteTimezoneData(directory, -234);
@@ -89,6 +103,7 @@ namespace Wasm.Build.Tests
             {
                 var runOptions = new BrowserRunOptions(config, TestScenario: "DotnetRun", ExpectedExitCode: 42);
                 RunResult result = isPublish ? await RunForPublishWithWebServer(runOptions) : await RunForBuildWithDotnetRun(runOptions);
+                Assert.Contains("Native timezone test: 73", result.TestOutput);
                 Assert.Contains($"Custom/Test: {offset}", result.TestOutput);
                 Assert.Contains("Enumerated Custom/Test: True", result.TestOutput);
                 Assert.Contains($"Enumerated Custom/Added: {addedOffset is not null}", result.TestOutput);
@@ -151,7 +166,12 @@ namespace Wasm.Build.Tests
 
         private async Task TestInvariantTimezone(Configuration config, bool aot, bool? invariantTimezone, bool? isNativeBuild = null)
         {
-            string extraProperties = isNativeBuild == true ? "<WasmBuildNative>true</WasmBuildNative>" : "";
+            string extraProperties = isNativeBuild switch
+            {
+                true => "<WasmBuildNative>true</WasmBuildNative>",
+                false => "<WasmBuildNative>false</WasmBuildNative>",
+                null => ""
+            };
             if (invariantTimezone != null)
             {
                 extraProperties = $"{extraProperties}<InvariantTimezone>{invariantTimezone}</InvariantTimezone>";
@@ -168,6 +188,7 @@ namespace Wasm.Build.Tests
             ProjectInfo info = CopyTestAsset(config, aot, TestAsset.WasmBasicTestApp, prefix, extraProperties: extraProperties);
             ReplaceFile(Path.Combine("Common", "Program.cs"), Path.Combine(BuildEnvironment.TestAssetsPath, "EntryPoints", "InvariantTimezone.cs"));
             PublishProject(info, config, isNativeBuild: isNativeBuild);
+            AssertTimezoneObjectNotPublished(config);
 
             RunResult output = await RunForPublishWithWebServer(new BrowserRunOptions(config, TestScenario: "DotnetRun", ExpectedExitCode: 42));
             Assert.Contains(output.TestOutput, m => m.Contains("UTC BaseUtcOffset is 0"));
@@ -179,6 +200,12 @@ namespace Wasm.Build.Tests
             {
                 Assert.Contains(output.TestOutput, m => m.Contains("Asia/Tokyo BaseUtcOffset is 09:00:00"));
             }
+        }
+
+        private void AssertTimezoneObjectNotPublished(Configuration config)
+        {
+            string publishDir = Path.Combine(GetBuildPaths(config, forPublish: true).BinDir, "publish");
+            Assert.Empty(Directory.EnumerateFiles(publishDir, "timezone-data.o*", SearchOption.AllDirectories));
         }
     }
 }

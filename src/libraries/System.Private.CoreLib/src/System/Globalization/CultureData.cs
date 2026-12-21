@@ -1340,7 +1340,18 @@ namespace System.Globalization
         /// list Separator
         /// (user can override)
         /// </summary>
-        internal string ListSeparator => _sListSeparator ??= ShouldUseUserOverrideNlsData ? NlsGetLocaleInfo(LocaleStringData.ListSeparator) : IcuGetListSeparator(_sWindowsName);
+        internal string ListSeparator
+        {
+            get
+            {
+                if (_sListSeparator is null && !GlobalizationMode.Invariant)
+                {
+                    _sListSeparator = ShouldUseUserOverrideNlsData ? NlsGetLocaleInfo(LocaleStringData.ListSeparator) : IcuGetListSeparator(_sWindowsName);
+                }
+
+                return _sListSeparator!;
+            }
+        }
 
         /// <summary>
         /// AM designator

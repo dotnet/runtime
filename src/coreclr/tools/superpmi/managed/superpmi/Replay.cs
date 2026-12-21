@@ -38,7 +38,7 @@ internal static class Replay
             return (int)SpmiResult.GeneralFailure;
 
         if (o.parallel)
-            return ParallelReplay.Run(o, args[0]);
+            return ParallelReplay.Run(o);
 
         if (o.streamFile != null)
             return StreamingReplay.Run(o);

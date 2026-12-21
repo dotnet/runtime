@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -12,6 +13,8 @@ namespace SuperPmi;
 public sealed class MCList
 {
     private const long MAXMCLFILESIZE = 0xffffff;
+
+    private static readonly SearchValues<char> s_rangeListCharacters = SearchValues.Create("0123456789-,");
 
     private FileStream hMCLFile;
 
@@ -36,7 +39,7 @@ public sealed class MCList
         list = null;
         error = null;
 
-        if (input.AsSpan().ContainsAnyExcept("0123456789-,"))
+        if (input.AsSpan().ContainsAnyExcept(s_rangeListCharacters))
         {
             if (!input.EndsWith(".mcl", StringComparison.OrdinalIgnoreCase) || !getLineData(input, out list, out error))
                 return false;

@@ -281,7 +281,7 @@ To replace the bundled database for a browser application, set `WasmCustomTimezo
 
 Relative paths are resolved against the project directory. Install the [wasm-tools workload](#wasm-tools-workload) before building or publishing. This property requires native relinking and enables it automatically; it cannot be combined with `WasmBuildNative=false` or `InvariantTimezone=true`. The directory replaces the entire database, so include every time zone the application needs and list enumerable zones in `zone.tab`. The build requires `zone.tab` and at least one file with a TZif header. IANA source files and Android's combined `tzdata` file are not supported inputs.
 
-The files are embedded at build time, not read from the filesystem at runtime. Changing the directory or its contents requires rebuilding. Removing the property restores the bundled database. This property does not change WASI's `TZDIR` support.
+The files are embedded in a WebAssembly object at build time, not read from the filesystem at runtime. Changing the directory or its contents requires rebuilding. Removing the property restores the same database linked into the prebuilt browser host. This property does not change WASI's `TZDIR` support.
 
 ## Resources consumed on the target device
 When you deploy a .NET application to the browser, many necessary components and databases are included:
