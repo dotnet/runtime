@@ -922,6 +922,21 @@ GenTree* Lowering::LowerSwitch(GenTree* node)
 #ifdef TARGET_WASMARCH
     // Wasm's br_table maps exactly to GT_SWITCH
     //
+#ifdef TARGET_64BIT
+    // IL can switch on a native int, but br_table always takes an i32 index. Narrow it with a
+    // saturating conversion so out-of-range (including negative) indices still reach the default
+    // case: the conversion to double is exact in the u32 range, and float-to-int casts saturate.
+    GenTree* index = node->AsOp()->gtOp1;
+    if (genActualType(index) == TYP_LONG)
+    {
+        GenTree* indexAsDouble = m_compiler->gtNewCastNode(TYP_DOUBLE, index, /* fromUnsigned */ true, TYP_DOUBLE);
+        GenTree* indexAsUInt   = m_compiler->gtNewCastNode(TYP_INT, indexAsDouble, /* fromUnsigned */ false, TYP_UINT);
+        node->AsOp()->gtOp1    = indexAsUInt;
+        switchBBRange.InsertBefore(node, indexAsDouble, indexAsUInt);
+        LowerNode(indexAsDouble);
+        LowerNode(indexAsUInt);
+    }
+#endif // TARGET_64BIT
     return node->gtNext;
 #endif // TARGET_WASMARCH
 
@@ -5234,6 +5249,29 @@ struct LowerFieldListRegisterInfo
     }
 };
 
+#if defined(TARGET_XARCH) && defined(FEATURE_HW_INTRINSICS)
+static bool IsFloatPairFieldListRegister(GenTreeFieldList::Use* use,
+                                         unsigned               regStart,
+                                         unsigned               regEnd,
+                                         var_types              regType)
+{
+    if ((regType != TYP_DOUBLE) || (use->GetType() != TYP_FLOAT) || (use->GetOffset() != regStart))
+    {
+        return false;
+    }
+
+    GenTreeFieldList::Use* secondUse = use->GetNext();
+    if ((secondUse == nullptr) || (secondUse->GetType() != TYP_FLOAT) ||
+        (secondUse->GetOffset() != regStart + genTypeSize(TYP_FLOAT)))
+    {
+        return false;
+    }
+
+    GenTreeFieldList::Use* nextUse = secondUse->GetNext();
+    return (nextUse == nullptr) || (nextUse->GetOffset() >= regEnd);
+}
+#endif // TARGET_XARCH && FEATURE_HW_INTRINSICS
+
 //----------------------------------------------------------------------------------------------
 // LowerRetFieldList:
 //   Lower a returned FIELD_LIST node.
@@ -5407,6 +5445,14 @@ bool Lowering::IsFieldListCompatibleWithRegisters(GenTreeFieldList*   fieldList,
             return false;
         }
 
+#if defined(TARGET_XARCH) && defined(FEATURE_HW_INTRINSICS)
+        if (IsFloatPairFieldListRegister(use, regStart, regEnd, regType))
+        {
+            use = use->GetNext()->GetNext();
+            continue;
+        }
+#endif // TARGET_XARCH && FEATURE_HW_INTRINSICS
+
         do
         {
             unsigned fieldStart = use->GetOffset();
@@ -5499,6 +5545,28 @@ void Lowering::LowerFieldListToFieldListOfRegisters(GenTreeFieldList*   fieldLis
 
         GenTree* fieldListPrev = fieldList->gtPrev;
 
+#if defined(TARGET_XARCH) && defined(FEATURE_HW_INTRINSICS)
+        if (IsFloatPairFieldListRegister(use, regStart, regEnd, regType))
+        {
+            GenTreeFieldList::Use* secondUse = use->GetNext();
+            GenTree* firstVector = InsertNewSimdCreateScalarUnsafeNode(TYP_SIMD16, use->GetNode(), TYP_FLOAT, 16);
+            GenTree* secondVector =
+                InsertNewSimdCreateScalarUnsafeNode(TYP_SIMD16, secondUse->GetNode(), TYP_FLOAT, 16);
+
+            GenTree* value = m_compiler->gtNewSimdHWIntrinsicNode(TYP_SIMD16, firstVector, secondVector,
+                                                                  NI_X86Base_UnpackLow, TYP_FLOAT, 16);
+            BlockRange().InsertBefore(fieldList, value);
+
+            regEntry->SetNode(value);
+            regEntry->SetType(TYP_SIMD16);
+            regEntry->SetNext(secondUse->GetNext());
+            use = regEntry->GetNext();
+
+            LowerNode(value);
+
+            continue;
+        }
+#endif // TARGET_XARCH && FEATURE_HW_INTRINSICS
         do
         {
             unsigned fieldStart = use->GetOffset();
@@ -6410,7 +6478,7 @@ GenTreeStoreLclVars* Lowering::TryLowerStoreLclVarsByExtraction(GenTreeStoreLclV
                 break;
             }
 
-            if (!Compiler::gtCanExtractRegisterField(varTypeUsesFloatReg(regType), type, dest.Offset - regOffset))
+            if (!Compiler::gtCanExtractRegisterField(regType, type, dest.Offset - regOffset))
             {
                 break;
             }
@@ -6707,14 +6775,6 @@ GenTree* Lowering::LowerDirectCall(GenTreeCall* call)
             // For JIT helper based tailcall (only used on x86) the target
             // address is passed as an arg to the helper so we want a node for
             // it.
-#ifdef TARGET_WASMARCH
-            if (m_compiler->IsReadyToRun())
-            {
-                // IAT_VALUE identifies a directly callable symbol rather than a portable entrypoint cell.
-                call->gtDirectCallAddress = addr;
-                break;
-            }
-#endif
             if (!IsCallTargetInRange(addr) || call->IsTailCallViaJitHelper())
             {
                 result = AddrGen(addr);
@@ -7878,8 +7938,8 @@ GenTree* Lowering::LowerVirtualStubCall(GenTreeCall* call)
 
         CORINFO_CONST_LOOKUP helperLookup = m_compiler->compGetHelperFtn(CORINFO_HELP_INTERFACEDISPATCH_FOR_SLOT);
         assert(helperLookup.accessType == IAT_VALUE);
-        call->gtCallType          = CT_USER_FUNC;
-        call->gtCallMethHnd       = nullptr;
+        call->gtCallType          = CT_HELPER;
+        call->gtCallMethHnd       = Compiler::eeFindHelper(CORINFO_HELP_INTERFACEDISPATCH_FOR_SLOT);
         call->gtDirectCallAddress = helperLookup.addr;
         call->gtFlags &= ~GTF_CALL_VIRT_STUB;
         call->gtCallMoreFlags &= ~GTF_CALL_M_VIRTSTUB_REL_INDIRECT;
@@ -8579,6 +8639,21 @@ bool Lowering::TryLowerConstIntUDivOrUMod(GenTreeOp* divMod)
         {
             divMod->ChangeOper(GT_GE);
             divMod->SetUnsigned();
+#if defined(TARGET_WASMARCH) && defined(TARGET_64BIT)
+            // Wasm compares produce an i32, so keep the relop TYP_INT and zero-extend its result.
+            if (type == TYP_LONG)
+            {
+                divMod->gtType = TYP_INT;
+
+                LIR::Use use;
+                if (BlockRange().TryGetUse(divMod, &use))
+                {
+                    GenTree* cast = m_compiler->gtNewCastNode(TYP_LONG, divMod, /* fromUnsigned */ true, TYP_LONG);
+                    BlockRange().InsertAfter(divMod, cast);
+                    use.ReplaceWith(cast);
+                }
+            }
+#endif
             LowerNode(divMod);
             return true;
         }

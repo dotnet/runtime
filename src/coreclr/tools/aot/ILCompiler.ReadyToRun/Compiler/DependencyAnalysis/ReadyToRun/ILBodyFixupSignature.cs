@@ -70,6 +70,12 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 return false;
             }
 
+            // The product CoreLib is self-contained. A custom system module may still reference other types.
+            if (method.MetadataReader.AssemblyReferences.Count == 0 && method.MetadataReader.AssemblyFiles.Count == 0)
+            {
+                return true;
+            }
+
             var metadata = ReadyToRunStandaloneMethodMetadata.Compute(method);
             foreach (TypeDesc type in metadata.TypeRefs)
             {

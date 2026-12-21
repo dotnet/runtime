@@ -793,7 +793,9 @@ namespace System.Runtime.InteropServices
                     return new System.InvalidCastException();
                 case HResults.COR_E_INVALIDFILTERCRITERIA:
                     return new System.Reflection.InvalidFilterCriteriaException();
-#if FEATURE_COMINTEROP
+#if TARGET_WINDOWS
+                case HResults.COR_E_INVALIDCOMOBJECT:
+                    return new System.Runtime.InteropServices.InvalidComObjectException();
                 case HResults.COR_E_INVALIDOLEVARIANTTYPE:
                     return new System.Runtime.InteropServices.InvalidOleVariantTypeException();
 #endif

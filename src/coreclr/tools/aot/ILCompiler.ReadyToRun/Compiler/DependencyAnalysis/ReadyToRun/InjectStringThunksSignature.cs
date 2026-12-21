@@ -23,6 +23,9 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public override int ClassCode => 1493287651;
 
+        // The fixup describes strings and relocated code addresses, not metadata references.
+        internal override bool ValidateForCoreLib(NodeFactory factory, CoreLibFixupValidator validator) => true;
+
         public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
         {
             ObjectDataSignatureBuilder builder = new ObjectDataSignatureBuilder(factory, relocsOnly);
@@ -43,7 +46,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
                     // Emit a 4-byte relocation to the stub code.
                     // On WASM, this is a table index; on other platforms, an RVA.
-                    RelocType relocType = factory.Target.Architecture == TargetArchitecture.Wasm32
+                    RelocType relocType = factory.Target.IsWasm
                         ? RelocType.WASM_TABLE_INDEX_REL_I32
                         : RelocType.IMAGE_REL_BASED_ADDR32NB;
                     builder.EmitReloc(stub, relocType, delta: factory.Target.CodeDelta);

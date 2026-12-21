@@ -5,20 +5,24 @@ using System.Buffers;
 
 namespace System.IO.MemoryMappedFiles
 {
-    internal sealed unsafe class MemoryMappedFileMemoryManager : MemoryManager<byte>
+    internal sealed class MemoryMappedFileMemoryManager : MemoryManager<byte>
     {
-        private byte* _pointer;
+        private unsafe byte* _pointer;
         private int _length;
         private MemoryMappedFile _mappedFile;
         private MemoryMappedViewAccessor _accessor;
 
-        public MemoryMappedFileMemoryManager(
+        public unsafe MemoryMappedFileMemoryManager(
             byte* pointer,
             int length,
             MemoryMappedFile mappedFile,
             MemoryMappedViewAccessor accessor)
         {
-            _pointer = pointer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _pointer = pointer;
+            }
             _length = length;
             _mappedFile = mappedFile;
             _accessor = accessor;
@@ -47,9 +51,13 @@ namespace System.IO.MemoryMappedFiles
             try
             {
                 accessor = mapped.CreateViewAccessor(0, length, access);
-                accessor.SafeMemoryMappedViewHandle.AcquirePointer(ref pointer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    accessor.SafeMemoryMappedViewHandle.AcquirePointer(ref pointer);
 
-                return new MemoryMappedFileMemoryManager(pointer, length, mapped, accessor);
+                    return new MemoryMappedFileMemoryManager(pointer, length, mapped, accessor);
+                }
             }
             catch (Exception)
             {
@@ -66,7 +74,11 @@ namespace System.IO.MemoryMappedFiles
 
         protected override void Dispose(bool disposing)
         {
-            _pointer = null;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _pointer = null;
+            }
             _length = -1;
             _accessor?.SafeMemoryMappedViewHandle.ReleasePointer();
             _accessor?.Dispose();
@@ -78,7 +90,11 @@ namespace System.IO.MemoryMappedFiles
         public override Span<byte> GetSpan()
         {
             ThrowIfDisposed();
-            return new Span<byte>(_pointer, _length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new Span<byte>(_pointer, _length);
+            }
         }
 
         public override MemoryHandle Pin(int elementIndex = 0)
