@@ -222,6 +222,8 @@
     <!-- These properties must be initialized before Subsets.props selects host tool projects. -->
     <BuildHostTools Condition="'$(DotNetBuildFromVMR)' == 'true' and '$(TargetRid)' != '$(NETCoreSdkRuntimeIdentifier)'">true</BuildHostTools>
     <BuildHostILTools Condition="'$(BuildHostTools)' == 'true' and $([MSBuild]::IsOsPlatform(Windows))">true</BuildHostILTools>
+    <!-- Browser workload tests need host compiler packages, but not host ILAsm or ILDasm. -->
+    <BuildHostTools Condition="'$(TargetOS)' == 'browser'">true</BuildHostTools>
   </PropertyGroup>
 
   <Import Project="$(RepositoryEngineeringDir)Subsets.props" />

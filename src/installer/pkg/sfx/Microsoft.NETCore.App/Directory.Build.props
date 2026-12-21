@@ -88,6 +88,7 @@
     <PlatformManifestFileEntry Include="libSystem.Native.so" IsNative="true" />
     <PlatformManifestFileEntry Include="libSystem.Native.TimeZoneData.a" IsNative="true" />
     <PlatformManifestFileEntry Include="libSystem.Native.TimeZoneData.Invariant.a" IsNative="true" />
+    <PlatformManifestFileEntry Include="timezone-data.o" IsNative="true" />
     <PlatformManifestFileEntry Include="libSystem.Net.Http.Native.a" IsNative="true" />
     <PlatformManifestFileEntry Include="libSystem.Net.Http.Native.dylib" IsNative="true" />
     <PlatformManifestFileEntry Include="libSystem.Net.Http.Native.so" IsNative="true" />
@@ -204,9 +205,6 @@
     <PlatformManifestFileEntry Include="icudt_optimal_no_CJK.dat" IsNative="true" />
     <PlatformManifestFileEntry Include="package.json" IsNative="true" />
     <!-- CoreCLR WASM-specific files -->
-    <!-- Headers included by the CoreCLR native relink generated sources -->
-    <PlatformManifestFileEntry Include="callhelpers.hpp" IsNative="true" />
-    <PlatformManifestFileEntry Include="entrypoints.h" IsNative="true" />
     <PlatformManifestFileEntry Include="utils.h" IsNative="true" />
     <PlatformManifestFileEntry Include="pal_datetime_time_zone_data.c" IsNative="true" />
     <PlatformManifestFileEntry Include="pal_datetime.h" IsNative="true" />

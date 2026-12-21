@@ -3081,7 +3081,7 @@ namespace System.Numerics.Tests
 
         // A test to make sure these types are blittable directly into GPU buffer memory layouts
         [Fact]
-        public unsafe void Matrix4x4SizeofTest()
+        public void Matrix4x4SizeofTest()
         {
             Assert.Equal(64, sizeof(Matrix4x4));
             Assert.Equal(128, sizeof(Matrix4x4_2x));
@@ -3112,7 +3112,7 @@ namespace System.Numerics.Tests
 
         // A test to make sure the fields are laid out how we expect
         [Fact]
-        public unsafe void Matrix4x4FieldOffsetTest()
+        public void Matrix4x4FieldOffsetTest()
         {
             Matrix4x4 mat = new Matrix4x4();
 

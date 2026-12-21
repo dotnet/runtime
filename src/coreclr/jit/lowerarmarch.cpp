@@ -428,7 +428,7 @@ bool Lowering::IsContainableUnaryOrBinaryOp(GenTree* parentNode, GenTree* childN
             assert(childNode->gtGetOp2()->IsCnsIntOrI());
 
             ssize_t shift = childNode->gtGetOp2()->AsIntCon()->IconValue();
-            if ((shift < 0) || (shift > 4))
+            if (!emitter::isValidExtendShift(shift))
             {
                 return false;
             }

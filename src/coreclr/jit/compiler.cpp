@@ -770,6 +770,11 @@ var_types Compiler::getReturnTypeForStruct(CORINFO_CLASS_HANDLE     clsHnd,
     {
         howToReturnStruct = SPK_PrimitiveType;
         useType           = WasmClassifier::ToJitType(abiType);
+        if ((useType == TYP_I_IMPL) && (structSize == TARGET_POINTER_SIZE))
+        {
+            // This pointer-sized return may be a GC reference or byref, so refine the type.
+            useType = getPrimitiveTypeForStruct(structSize, clsHnd);
+        }
     }
 
     if (wbReturnStruct != nullptr)
@@ -9654,10 +9659,6 @@ JITDBGAPI void __cdecl cTreeFlags(Compiler* comp, GenTree* tree)
             case GT_MUL_LONG:
 #endif
 
-                if (tree->gtFlags & GTF_MUL_64RSLT)
-                {
-                    chars += printf("[64RSLT]");
-                }
                 if (tree->gtFlags & GTF_ADDRMODE_NO_CSE)
                 {
                     chars += printf("[ADDRMODE_NO_CSE]");

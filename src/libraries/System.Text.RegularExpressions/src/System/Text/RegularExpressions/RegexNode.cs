@@ -1565,7 +1565,7 @@ namespace System.Text.RegularExpressions
         /// <remarks>
         /// This method is used to determine if an alternation can be optimized using a switch on the first character.
         /// </remarks>
-        public unsafe bool TryGetAlternationStartingChars([NotNullWhen(true)] out HashSet<char>? seenChars)
+        public bool TryGetAlternationStartingChars([NotNullWhen(true)] out HashSet<char>? seenChars)
         {
             Debug.Assert(Kind is RegexNodeKind.Alternate);
             Debug.Assert((Options & RegexOptions.RightToLeft) == 0);
@@ -1666,7 +1666,7 @@ namespace System.Text.RegularExpressions
         /// A tuple of data about the literal: only one of the Char/String/SetChars fields is relevant.
         /// The Negated value indicates whether the Char/SetChars should be considered exclusionary.
         /// </returns>
-        public unsafe StartingLiteralData? FindStartingLiteral()
+        public StartingLiteralData? FindStartingLiteral()
         {
             if (FindStartingLiteralNode() is RegexNode node)
             {
@@ -3098,7 +3098,7 @@ namespace System.Text.RegularExpressions
         /// characters the group's content matches at that position.
         /// </param>
         /// <returns>true if a sequence was found; otherwise, false.</returns>
-        public unsafe bool TryGetOrdinalCaseInsensitiveString(int childIndex, int exclusiveChildBound, out int nodesConsumed, [NotNullWhen(true)] out string? caseInsensitiveString, bool consumeZeroWidthNodes = false, bool forPrefixAnalysis = false)
+        public bool TryGetOrdinalCaseInsensitiveString(int childIndex, int exclusiveChildBound, out int nodesConsumed, [NotNullWhen(true)] out string? caseInsensitiveString, bool consumeZeroWidthNodes = false, bool forPrefixAnalysis = false)
         {
             Debug.Assert(Kind == RegexNodeKind.Concatenate, $"Expected Concatenate, got {Kind}");
 
@@ -3535,7 +3535,11 @@ namespace System.Text.RegularExpressions
                 case RegexNodeKind.Setloop:
                 case RegexNodeKind.Setloopatomic:
                 case RegexNodeKind.Setlazy:
-                    sb.Append(' ').Append(RegexCharClass.DescribeSet(Str!));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        sb.Append(' ').Append(RegexCharClass.DescribeSet(Str!));
+                    }
                     break;
             }
 

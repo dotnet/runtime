@@ -30,17 +30,23 @@ internal static partial class Interop
             int cbInput,
             CngPropertyOptions dwFlags);
 
-        internal static unsafe ErrorCode NCryptGetByteProperty(SafeNCryptHandle hObject, string pszProperty, ref byte result, CngPropertyOptions options = CngPropertyOptions.None)
+        internal static ErrorCode NCryptGetByteProperty(SafeNCryptHandle hObject, string pszProperty, ref byte result, CngPropertyOptions options = CngPropertyOptions.None)
         {
             fixed (byte* pResult = &result)
             {
-                ErrorCode errorCode = Interop.NCrypt.NCryptGetProperty(
-                    hObject,
-                    pszProperty,
-                    pResult,
-                    sizeof(byte),
-                    out int cbResult,
-                    options);
+                int cbResult;
+                ErrorCode errorCode;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = Interop.NCrypt.NCryptGetProperty(
+                        hObject,
+                        pszProperty,
+                        pResult,
+                        sizeof(byte),
+                        out cbResult,
+                        options);
+                }
 
                 if (errorCode == ErrorCode.ERROR_SUCCESS)
                 {
@@ -51,17 +57,23 @@ internal static partial class Interop
             }
         }
 
-        internal static unsafe ErrorCode NCryptGetIntProperty(SafeNCryptHandle hObject, string pszProperty, ref int result)
+        internal static ErrorCode NCryptGetIntProperty(SafeNCryptHandle hObject, string pszProperty, ref int result)
         {
             fixed (int* pResult = &result)
             {
-                ErrorCode errorCode = Interop.NCrypt.NCryptGetProperty(
-                    hObject,
-                    pszProperty,
-                    pResult,
-                    sizeof(int),
-                    out int cbResult,
-                    CngPropertyOptions.None);
+                int cbResult;
+                ErrorCode errorCode;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = Interop.NCrypt.NCryptGetProperty(
+                        hObject,
+                        pszProperty,
+                        pResult,
+                        sizeof(int),
+                        out cbResult,
+                        CngPropertyOptions.None);
+                }
 
                 if (errorCode == ErrorCode.ERROR_SUCCESS)
                 {

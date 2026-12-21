@@ -187,6 +187,12 @@ public class WasmTemplateTestsBase : BuildTestBase
                     <KnownCrossgen2Pack Update="@(KnownCrossgen2Pack)">
                         <Crossgen2PackVersion Condition="'%(KnownCrossgen2Pack.TargetFramework)' == '{{targetFramework}}'">{{runtimePackVersion}}</Crossgen2PackVersion>
                     </KnownCrossgen2Pack>
+                    <KnownILCompilerPack Update="@(KnownILCompilerPack)">
+                        <ILCompilerPackVersion Condition="'%(KnownILCompilerPack.TargetFramework)' == '{{targetFramework}}'">{{runtimePackVersion}}</ILCompilerPackVersion>
+                    </KnownILCompilerPack>
+                    <KnownRuntimePack Update="@(KnownRuntimePack)">
+                        <LatestRuntimeFrameworkVersion Condition="'%(KnownRuntimePack.TargetFramework)' == '{{targetFramework}}' and '%(KnownRuntimePack.RuntimePackLabels)' == 'NativeAOT'">{{runtimePackVersion}}</LatestRuntimeFrameworkVersion>
+                    </KnownRuntimePack>
                     </ItemGroup>
                 </Target>
             """;
@@ -541,7 +547,8 @@ public class WasmTemplateTestsBase : BuildTestBase
             onConsoleMessage: OnConsoleMessage,
             onServerMessage: OnServerMessage,
             onError: OnErrorMessage,
-            modifyBrowserUrl: browserUrl => new Uri(new Uri(browserUrl), runOptions.BrowserPath + queryString).ToString());
+            modifyBrowserUrl: browserUrl => new Uri(new Uri(browserUrl), runOptions.BrowserPath + queryString).ToString(),
+            timezoneId: runOptions.TimezoneId);
 
         _testOutput.WriteLine("Waiting for page to load");
         await page.WaitForLoadStateAsync(LoadState.DOMContentLoaded, new() { Timeout = 1 * 60 * 1000 });
