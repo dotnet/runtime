@@ -17,7 +17,7 @@ The WebAssembly version of .NET exposes a number of MSBuild properties that can 
 
 For a support matrix of WebAssembly features see [https://webassembly.org/roadmap/](https://webassembly.org/roadmap/). †
 
-For the full set of MSBuild properties that configure a client application's use of these features, see the top of [BrowserWasmApp.CoreCLR.targets](../../src/mono/browser/build/BrowserWasmApp.CoreCLR.targets). All of these properties must be placed in your application's `.csproj` file (inside of a `PropertyGroup`) to have any effect.
+For the full set of MSBuild properties that configure a client application's use of these features, see the top of [BrowserWasmApp.CoreCLR.targets](../../src/wasm/browser/build/BrowserWasmApp.CoreCLR.targets). All of these properties must be placed in your application's `.csproj` file (inside of a `PropertyGroup`) to have any effect.
 
 Some of these properties require a unique build of the runtime, which means that changing them will produce a different set of `.wasm` and `.js` files for your application. Some of these properties also require you to install the [wasm-tools workload](#wasm-tools-workload).
 
@@ -116,7 +116,7 @@ To add custom C source files into the runtime at compilation time, include nativ
 This requires that you have the [wasm-tools workload](#wasm-tools-workload) installed.
 
 ## JavaScript host API
-When the .NET runtime is hosted inside of a browser or other JavaScript environment, we expose a JavaScript API that can be used to configure and communicate with the runtime. It is documented in [dotnet.d.ts](../../src/mono/browser/runtime/dotnet.d.ts) and you can see some examples of its use in our [samples](../../src/mono/sample/wasm/).
+When the .NET runtime is hosted inside of a browser or other JavaScript environment, we expose a JavaScript API that can be used to configure and communicate with the runtime. It is documented in [dotnet.d.ts](../../src/native/libs/Common/JavaScript/loader/dotnet.d.ts) and you can see some examples of its use in our [samples](../../src/samples/wasm/).
 
 ### Browser application template
 You can create a simple WebAssembly application by running `dotnet new wasmbrowser`. Then to run it, use `dotnet run` and open the URL which it wrote to the console inside your browser of choice. For example `http://localhost:5292/index.html`
@@ -280,7 +280,7 @@ To replace the bundled database for a browser application, set `WasmCustomTimezo
 
 Relative paths are resolved against the project directory. Install the [wasm-tools workload](#wasm-tools-workload) before building or publishing. This property requires native relinking and enables it automatically; it cannot be combined with `WasmBuildNative=false` or `InvariantTimezone=true`. The directory replaces the entire database, so include every time zone the application needs and list enumerable zones in `zone.tab`. The build requires `zone.tab` and at least one file with a TZif header. IANA source files and Android's combined `tzdata` file are not supported inputs.
 
-The files are embedded at build time, not read from the filesystem at runtime. Changing the directory or its contents requires rebuilding. Removing the property restores the bundled database. This property does not change WASI's `TZDIR` support.
+The files are embedded in a WebAssembly object at build time, not read from the filesystem at runtime. Changing the directory or its contents requires rebuilding. Removing the property restores the same database linked into the prebuilt browser host. This property does not change WASI's `TZDIR` support.
 
 ## Resources consumed on the target device
 When you deploy a .NET application to the browser, many necessary components and databases are included:
@@ -359,9 +359,8 @@ You can add following elements in your .csproj
 </PropertyGroup>
 ```
 
-See also DWARF [WASM debugging](https://developer.chrome.com/blog/wasm-debugging-2020/) in Chrome.
-For more details see also [the browser debugger documentation](../../src/mono/browser/debugger/README.md) and
-[WebAssembly debugging](debugging/wasm-debugging.md).
+See also DWARF [WASM debugging](https://developer.chrome.com/blog/wasm-debugging-2020/) in Chrome and
+[WebAssembly native debugging](debugging/wasm-debugging.md).
 
 ### CoreCLR runtime logging and tracing
 
@@ -387,6 +386,9 @@ For more details see also [the browser debugger documentation](../../src/mono/br
   <WasmPerformanceInstrumentation>N:Sample</WasmPerformanceInstrumentation>
   <!-- alternatively all methods -->
   <WasmPerformanceInstrumentation>all</WasmPerformanceInstrumentation>
+
+  <!-- WasmDevToolsInstrumentation=true records a performance.measure entry per JS interop call (browser dev tools Performance tab). Off by default. -->
+  <WasmDevToolsInstrumentation>true</WasmDevToolsInstrumentation>
 
   <!-- enables metrics https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.metrics -->
   <!-- this is existing switch also on other targets -->

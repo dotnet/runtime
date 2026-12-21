@@ -34,28 +34,4 @@
         ret
     NESTED_END RhpPInvoke
 
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;
-;; RhpPInvokeReturn
-;;
-;; IN: x0: address of pinvoke frame
-;;
-;; TRASHES: x9, x10
-;;
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-    LEAF_ENTRY RhpPInvokeReturn, _TEXT
-        ldr     x9, [x0, #OFFSETOF__PInvokeTransitionFrame__m_pThread]
-        mov     x10, 0
-        str     x10, [x9, #OFFSETOF__Thread__m_pTransitionFrame]
-
-        ldr     x9, =RhpTrapThreads
-        ldr     w9, [x9]
-        cbnz    w9, %ft0 ;; TrapThreadsFlags_None = 0
-        ret
-0
-        ;; passing transition frame pointer in x0
-        b       RhpWaitForGC2
-    LEAF_END RhpPInvokeReturn
-
     end

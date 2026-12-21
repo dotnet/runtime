@@ -350,7 +350,7 @@ namespace System.Reflection.Emit.Tests
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
-        public unsafe void AssemblyWithInstanceBasedFunctionPointer(bool useExplicitThis)
+        public void AssemblyWithInstanceBasedFunctionPointer(bool useExplicitThis)
         {
             byte[] assemblyData = GenerateMethodInPersistedAssembly(useExplicitThis);
 
@@ -378,7 +378,7 @@ namespace System.Reflection.Emit.Tests
                 testAssemblyLoadContext.Unload();
             }
 
-            static unsafe byte[] GenerateMethodInPersistedAssembly(bool useExplicitThis)
+            static byte[] GenerateMethodInPersistedAssembly(bool useExplicitThis)
             {
                 AssemblyName assemblyName = new("MyAssembly");
                 PersistedAssemblyBuilder ab = new(assemblyName, typeof(object).Assembly);

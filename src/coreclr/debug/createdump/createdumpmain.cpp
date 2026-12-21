@@ -65,6 +65,15 @@ int createdump_main(const int argc, const char* argv[])
         return exitCode;
     }
 
+#ifdef __APPLE__
+    CLRConfigNoCache trimSharedCache = CLRConfigNoCache::Get("CreateDumpTrimSharedCache", /*noprefix*/ false, &getenv);
+    DWORD trimValue = 0;
+    if (trimSharedCache.IsSet() && trimSharedCache.TryAsInteger(10, trimValue) && trimValue == 1)
+    {
+        options.TrimSharedCache = true;
+    }
+#endif
+
     g_ticksPerMS = minipal_hires_tick_frequency() / 1000UL;
     g_startTime = minipal_hires_ticks();
     TRACE("TickFrequency: %" PRIu64 " ticks per ms\n", g_ticksPerMS);

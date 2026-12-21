@@ -341,6 +341,7 @@
   <!-- Linux implementation, selected at runtime in the unix flavor -->
   <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'unix'">
     <Compile Include="System\Diagnostics\Process.Linux.cs" />
+    <Compile Include="System\Diagnostics\ProcessInfo.Linux.cs" />
     <Compile Include="System\Diagnostics\ProcessManager.Linux.cs" />
     <Compile Include="System\Diagnostics\ProcessThread.Linux.cs" />
     <Compile Include="$(CommonPath)Interop\Unix\System.Native\Interop.ReadDir.cs"

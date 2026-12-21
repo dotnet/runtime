@@ -276,6 +276,10 @@ BasicBlock* Compiler::fgCreateGCPoll(GCPollType pollType, BasicBlock* block)
         noway_assert((originalFlags & (BBF_SPLIT_NONEXIST & ~BBF_RETLESS_CALL)) == 0);
         top->SetFlagsRaw(originalFlags & (~(BBF_SPLIT_LOST | BBF_RETLESS_CALL) | BBF_GC_SAFE_POINT));
         bottom->SetFlags(originalFlags & (BBF_SPLIT_GAINED | BBF_IMPORTED | BBF_GC_SAFE_POINT | BBF_RETLESS_CALL));
+        if (bottom->KindIs(BBJ_EHFILTERRET))
+        {
+            bottom->SetFlags(BBF_DONT_REMOVE);
+        }
         bottom->inheritWeight(top);
         poll->SetFlags(originalFlags & (BBF_SPLIT_GAINED | BBF_IMPORTED | BBF_GC_SAFE_POINT));
 
@@ -5578,12 +5582,12 @@ bool FlowGraphNaturalLoop::VisitDefs(TFunc func)
 //   Does not support promoted struct locals, but does support fields of
 //   promoted structs.
 //
-GenTreeLclVarCommon* FlowGraphNaturalLoop::FindDef(unsigned lclNum)
+GenTree* FlowGraphNaturalLoop::FindDef(unsigned lclNum)
 {
     LclVarDsc* dsc = m_dfsTree->GetCompiler()->lvaGetDesc(lclNum);
     assert(!dsc->lvPromoted);
 
-    GenTreeLclVarCommon* result = nullptr;
+    GenTree* result = nullptr;
     VisitDefs([&result, lclNum](const auto& def) {
         if (def.GetLclNum() == lclNum)
         {
@@ -5937,7 +5941,7 @@ bool FlowGraphNaturalLoop::MatchLimit(unsigned iterVar, GenTree* test, NaturalLo
             return false;
         }
 
-        GenTreeLclVarCommon* def = FindDef(limitOp->AsLclVarCommon()->GetLclNum());
+        GenTree* def = FindDef(limitOp->AsLclVarCommon()->GetLclNum());
         if (def != nullptr)
         {
             JITDUMP("    Limit var V%02u modified by [%06u]\n", limitOp->AsLclVarCommon()->GetLclNum(),
@@ -5966,7 +5970,7 @@ bool FlowGraphNaturalLoop::MatchLimit(unsigned iterVar, GenTree* test, NaturalLo
             return false;
         }
 
-        GenTreeLclVarCommon* def = FindDef(array->AsLclVarCommon()->GetLclNum());
+        GenTree* def = FindDef(array->AsLclVarCommon()->GetLclNum());
         if (def != nullptr)
         {
             JITDUMP("    Array limit var V%02u modified by [%06u]\n", array->AsLclVarCommon()->GetLclNum(),
@@ -5997,7 +6001,7 @@ bool FlowGraphNaturalLoop::MatchLimit(unsigned iterVar, GenTree* test, NaturalLo
             return false;
         }
 
-        GenTreeLclVarCommon* def = FindDef(array->AsLclVarCommon()->GetLclNum());
+        GenTree* def = FindDef(array->AsLclVarCommon()->GetLclNum());
         if (def != nullptr)
         {
             JITDUMP("    MD array limit var V%02u modified by [%06u]\n", array->AsLclVarCommon()->GetLclNum(),
@@ -6122,7 +6126,7 @@ bool FlowGraphNaturalLoop::TryMatchMDArrayUpperBoundLimit(GenTree* limitOp, Natu
         return false;
     }
 
-    GenTreeLclVarCommon* def = FindDef(arrLcl);
+    GenTree* def = FindDef(arrLcl);
     if (def != nullptr)
     {
         return false;
@@ -7317,36 +7321,24 @@ void NaturalLoopIterInfo::MDArrayLengthLimit(unsigned* arrLcl, unsigned* dim, un
 // loop condition is "i RELOP arr.len".
 //
 // Parameters:
-//   comp  - Compiler instance
 //   index - [out] Array index information
 //
-// Returns:
-//   True if the array length was extracted.
-//
 // Remarks:
-//   Only valid if HasArrayLengthLimit is true.
+//   Only valid if HasArrayLengthLimit is true, which implies the array is a local.
 //
-bool NaturalLoopIterInfo::ArrLenLimit(Compiler* comp, ArrIndex* index)
+void NaturalLoopIterInfo::ArrLenLimit(ArrIndex* index)
 {
     assert(HasArrayLengthLimit);
 
     GenTree* limit = LimitBase();
     assert(limit->OperIs(GT_ARR_LENGTH));
 
-    // Check if we have a.length or a[i][j].length
-    if (limit->AsArrLen()->ArrRef()->OperIs(GT_LCL_VAR))
-    {
-        index->arrLcl  = limit->AsArrLen()->ArrRef()->AsLclVarCommon()->GetLclNum();
-        index->arrType = limit->AsArrLen()->ArrRef()->TypeGet();
-        index->rank    = 0;
-        return true;
-    }
-    // We have a[i].length, extract a[i] pattern.
-    else if (limit->AsArrLen()->ArrRef()->OperIs(GT_COMMA))
-    {
-        return comp->optReconstructArrIndex(limit->AsArrLen()->ArrRef(), index);
-    }
-    return false;
+    GenTree* const arr = limit->AsArrLen()->ArrRef();
+    assert(arr->OperIs(GT_LCL_VAR));
+
+    index->arrLcl  = arr->AsLclVarCommon()->GetLclNum();
+    index->arrType = arr->TypeGet();
+    index->rank    = 0;
 }
 
 //------------------------------------------------------------------------

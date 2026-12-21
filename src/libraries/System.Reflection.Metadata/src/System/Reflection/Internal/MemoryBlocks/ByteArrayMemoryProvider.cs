@@ -49,7 +49,11 @@ namespace System.Reflection.Internal
                     }
                 }
 
-                return _pinned.Pointer;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _pinned.Pointer;
+                }
             }
         }
     }

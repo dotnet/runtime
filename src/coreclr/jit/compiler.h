@@ -36,7 +36,6 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #include "instr.h"
 #include "regalloc.h"
 #include "sm.h"
-#include "cycletimer.h"
 #include "arraystack.h"
 #include "priorityqueue.h"
 #include "hashbv.h"
@@ -2165,7 +2164,7 @@ struct NaturalLoopIterInfo
     GenTree* LimitBase();
     int ConstLimit();
     unsigned VarLimit();
-    bool ArrLenLimit(Compiler* comp, ArrIndex* index);
+    void ArrLenLimit(ArrIndex* index);
 
     // For HasMDArrayLengthLimit: extract the per-dim array length limit info.
     // Returns the loop-invariant array local, the dimension, and the rank.
@@ -2246,7 +2245,7 @@ class FlowGraphNaturalLoop
     template<typename TFunc>
     bool VisitDefs(TFunc func);
 
-    GenTreeLclVarCommon* FindDef(unsigned lclNum);
+    GenTree* FindDef(unsigned lclNum);
 
     bool MatchLimit(unsigned iterVar, GenTree* test, NaturalLoopIterInfo* info);
     bool TryMatchMDArrayUpperBoundLimit(GenTree* limitOp, NaturalLoopIterInfo* info);
@@ -3492,6 +3491,13 @@ public:
     GenTree* gtNewConWithPattern(var_types type, uint8_t pattern);
 
     GenTreeLclVar* gtNewStoreLclVarNode(unsigned lclNum, GenTree* value);
+    GenTreeStoreLclVars* gtNewStoreLclVarsNode(GenTree* source, unsigned count);
+    GenTreeStoreLclVars* gtNewStoreLclVarsNode(GenTree*                          source,
+                                               GenTreeStoreLclVars::Destination* destinations,
+                                               unsigned                          count);
+
+    static bool gtCanExtractRegisterField(var_types regType, var_types fieldType, unsigned offset);
+    GenTree*    gtNewRegisterFieldExtraction(unsigned regLclNum, var_types fieldType, unsigned offset);
 
     GenTreeLclFld* gtNewStoreLclFldNode(
         unsigned lclNum, var_types type, ClassLayout* layout, unsigned offset, GenTree* value);
@@ -4294,6 +4300,7 @@ public:
     void gtDispConst(GenTree* tree);
     void gtDispLeaf(GenTree* tree, IndentStack* indentStack);
     void gtDispLocal(GenTreeLclVarCommon* tree, IndentStack* indentStack);
+    void gtDispStoreLclVarsDestinations(GenTreeStoreLclVars* store, IndentStack* indentStack);
     void gtDispNodeName(GenTree* tree);
     unsigned gtDispMultiRegCount(GenTree* tree);
     void gtDispRegVal(GenTree* tree);
@@ -7206,6 +7213,7 @@ public:
     void fgDebugCheckBlockLinks();
     void fgDebugCheckInitBB();
     void fgDebugCheckLinks();
+    void fgDebugCheckTerminator(const BasicBlock* block, const GenTree* node, bool isLastNode);
     void fgDebugCheckStmtsList(BasicBlock* block);
     void fgDebugCheckNodeLinks(BasicBlock* block, Statement* stmt);
     void fgDebugCheckLinkedLocals();
@@ -7215,6 +7223,7 @@ public:
 
     void fgDebugCheckType(GenTree* node);
     void fgDebugCheckFlagsAndTypes(GenTree* tree, BasicBlock* block);
+    void fgDebugCheckStoreLclVarsDisjoint(GenTreeStoreLclVars* store);
     void fgDebugCheckDispFlags(GenTree* tree, GenTreeFlags dispFlags);
     void fgDebugCheckFlagsHelper(GenTree* tree, GenTreeFlags actualFlags, GenTreeFlags expectedFlags);
     void fgDebugCheckTryFinallyExits();
@@ -7302,6 +7311,7 @@ protected:
     Instrumentor* fgCountInstrumentor = nullptr;
     Instrumentor* fgHistogramInstrumentor = nullptr;
     Instrumentor* fgValueInstrumentor = nullptr;
+    bool          fgR2RCastProfiling = false;
 
     PhaseStatus fgPrepareToInstrumentMethod();
     PhaseStatus fgInstrumentMethod();
@@ -7311,6 +7321,7 @@ protected:
     bool        fgIncorporateEdgeCounts();
 
 public:
+    bool compR2RPgoInstrumentation() const;
 #ifdef DEBUG
     bool fgShouldWriteSynthesizedCounts() const;
 #endif
@@ -7398,8 +7409,7 @@ private:
 
 #if !defined(TARGET_64BIT)
     //                  Recognize and morph a long multiplication with 32 bit operands.
-    GenTreeOp* fgRecognizeAndMorphLongMul(GenTreeOp* mul);
-    GenTreeOp* fgMorphLongMul(GenTreeOp* mul);
+    GenTree* fgRecognizeAndMorphLongMul(GenTreeOp* mul);
 #endif
 
     //-------- Determine the order in which the trees will be evaluated -------
@@ -8235,7 +8245,7 @@ public:
                                    LclNumToLiveDefsMap* curSsaName,
                                    VNToLiveDefCountMap* liveDefVNCounts);
     bool optBlockCopyProp(BasicBlock* block, LclNumToLiveDefsMap* curSsaName, VNToLiveDefCountMap* liveDefVNCounts);
-    void optCopyPropPushDef(GenTreeLclVarCommon* lclNode,
+    void optCopyPropPushDef(GenTree*             lclNode,
                             unsigned             lclNum,
                             unsigned             ssaNum,
                             LclNumToLiveDefsMap* curSsaName,
@@ -8419,6 +8429,7 @@ public:
                                              unsigned                likelihood,
                                              const CORINFO_LOOKUP*   instParamLookup,
                                              CORINFO_METHOD_HANDLE   originalMethodHandle,
+                                             CORINFO_METHOD_HANDLE   guardedBaseMethodHandle,
                                              CORINFO_RESOLVED_TOKEN* pResolvedToken,
                                              CORINFO_RESOLVED_TOKEN* pUnboxedResolvedToken);
 
@@ -9612,12 +9623,10 @@ public:
 
     bool optIsStackLocalInvariant(FlowGraphNaturalLoop* loop, unsigned lclNum);
     bool optCloningHeuristic(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
-    bool optExtractArrIndex(GenTree* tree, ArrIndex* result, unsigned lhsNum, bool* topLevelIsFinal);
+    bool optExtractArrIndex(GenTree* tree, ArrIndex* result);
     bool optExtractSpanIndex(GenTree* tree, SpanIndex* result);
     bool optExtractMdArrayPerDimBndsChk(
         GenTree* tree, unsigned* arrLcl, unsigned* origIdx, unsigned* dim, unsigned* rank);
-    bool         optReconstructArrIndexHelp(GenTree* tree, ArrIndex* result, unsigned lhsNum, bool* topLevelIsFinal);
-    bool         optReconstructArrIndex(GenTree* tree, ArrIndex* result);
     bool         optIdentifyLoopOptInfo(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
     fgWalkResult optCanOptimizeByLoopCloning(GenTree* tree, LoopCloneVisitorInfo* info);
     bool         optObtainLoopCloningOpts(LoopCloneContext* context);
@@ -9632,7 +9641,7 @@ public:
 #endif
     void optPerformStaticOptimizations(FlowGraphNaturalLoop* loop, LoopCloneContext* context DEBUGARG(bool fastPath));
     void optUnshareMdEffectiveIndices(LoopCloneContext* context);
-    bool optComputeDerefConditions(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
+    void optComputeDerefConditions(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
     bool optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
     BasicBlock* optInsertLoopChoiceConditions(LoopCloneContext*     context,
                                               FlowGraphNaturalLoop* loop,
@@ -10831,10 +10840,18 @@ private:
 #endif // FEATURE_SIMD
 
 public:
+    // Widest integer type usable for unrolled loads and stores. Some targets (e.g. Wasm)
+    // have native 64-bit integers even though pointers are 32 bits.
+#if !LOWER_DECOMPOSE_LONGS
+    static constexpr unsigned MAX_GPR_SIZE_BYTES = 8;
+#else
+    static constexpr unsigned MAX_GPR_SIZE_BYTES = 4;
+#endif
+
     // Similar to roundUpSIMDSize, but for General Purpose Registers (GPR)
     unsigned roundUpGPRSize(unsigned size)
     {
-        if (size > 4 && (REGSIZE_BYTES == 8))
+        if (size > 4 && (MAX_GPR_SIZE_BYTES == 8))
         {
             return 8;
         }
@@ -10874,7 +10891,7 @@ public:
         }
 #endif
         int nearestPow2 = 1 << BitOperations::Log2((unsigned)size);
-        switch (min(nearestPow2, REGSIZE_BYTES))
+        switch (min((unsigned)nearestPow2, MAX_GPR_SIZE_BYTES))
         {
             case 1:
                 return TYP_UBYTE;
@@ -10883,7 +10900,7 @@ public:
             case 4:
                 return TYP_INT;
             case 8:
-                assert(REGSIZE_BYTES == 8);
+                assert(MAX_GPR_SIZE_BYTES == 8);
                 return TYP_LONG;
             default:
                 unreached();

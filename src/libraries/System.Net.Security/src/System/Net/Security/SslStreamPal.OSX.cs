@@ -293,12 +293,14 @@ namespace System.Net.Security
 
         public static ChannelBinding? QueryContextChannelBinding(
             SafeDeleteContext securityContext,
-            ChannelBindingKind attribute)
+            ChannelBindingKind attribute,
+            bool isServer,
+            X509Certificate2? serverCertificate)
         {
             switch (attribute)
             {
                 case ChannelBindingKind.Endpoint:
-                    return EndpointChannelBindingToken.Build(securityContext);
+                    return EndpointChannelBindingToken.Build(securityContext, isServer, serverCertificate);
             }
 
             // SecureTransport doesn't expose the Finished messages, so a Unique binding token
@@ -500,8 +502,7 @@ namespace System.Net.Security
         private static bool ShouldUseNetworkFramework(
             SslAuthenticationOptions sslAuthenticationOptions)
         {
-            // Transparently fall back to legacy SecureTransport for any configuration
-            // Network Framework cannot satisfy, instead of throwing PlatformNotSupportedException.
+            // Preserve SecureTransport for configurations requiring its legacy capabilities.
 #pragma warning disable SYSLIB0040 // NoEncryption and AllowNoEncryption are obsolete
             bool encryptionPolicyOk =
                 sslAuthenticationOptions.EncryptionPolicy == EncryptionPolicy.RequireEncryption ||
@@ -520,6 +521,12 @@ namespace System.Net.Security
                 (sslAuthenticationOptions.EnabledSslProtocols == SslProtocols.None ||
                    sslAuthenticationOptions.EnabledSslProtocols == SslProtocols.Tls13 ||
                    sslAuthenticationOptions.EnabledSslProtocols == (SslProtocols.Tls12 | SslProtocols.Tls13));
+
+            if (useNetworkFramework && sslAuthenticationOptions.CipherSuitesPolicy is not null)
+            {
+                // Apple's append API does not restrict TLS 1.3 to the supplied cipher suites.
+                throw new PlatformNotSupportedException(SR.net_ssl_ciphersuites_policy_not_supported);
+            }
 
             return useNetworkFramework;
         }
