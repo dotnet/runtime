@@ -269,6 +269,7 @@ namespace System.Security.Cryptography.Cose
             protectedHeaderAsBstr = reader.ReadByteString();
             if (protectedHeaderAsBstr.Length == 0)
             {
+                headerParameters.IsReadOnly = true;
                 return;
             }
 
