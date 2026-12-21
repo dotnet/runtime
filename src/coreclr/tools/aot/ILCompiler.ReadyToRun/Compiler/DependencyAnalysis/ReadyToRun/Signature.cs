@@ -9,7 +9,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
     {
         internal bool RequireCoreLibOnly { get; set; }
 
-        internal virtual bool ValidateForCoreLib(NodeFactory factory, CoreLibFixupValidator validator) => true;
+        internal abstract bool ValidateForCoreLib(NodeFactory factory, CoreLibFixupValidator validator);
 
         public override ObjectNodeSection GetSection(NodeFactory factory) => ObjectNodeSection.DataSection;
         public override bool IsShareable => true;

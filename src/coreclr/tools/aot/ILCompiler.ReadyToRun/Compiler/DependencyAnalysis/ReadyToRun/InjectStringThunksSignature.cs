@@ -23,6 +23,9 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public override int ClassCode => 1493287651;
 
+        // The fixup describes strings and relocated code addresses, not metadata references.
+        internal override bool ValidateForCoreLib(NodeFactory factory, CoreLibFixupValidator validator) => true;
+
         public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
         {
             ObjectDataSignatureBuilder builder = new ObjectDataSignatureBuilder(factory, relocsOnly);
