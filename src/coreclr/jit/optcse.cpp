@@ -5349,6 +5349,21 @@ void CSE_HeuristicCommon::PerformCSE(CSE_Candidate* successfulCandidate)
         defUses.Emplace(blk, stmt, cseLclVar);
     }
 
+    // VNs are not available in later phases, so record if every def is never negative.
+    if (varTypeIsIntegral(cseLclVarTyp) && !defUses.Empty())
+    {
+        bool allDefsNeverNegative = true;
+        for (const UseDefLocation& defUse : defUses.BottomUpOrder())
+        {
+            if (!m_compiler->vnStore->IsVNNeverNegative(defUse.Tree->gtVNPair.GetConservative()))
+            {
+                allDefsNeverNegative = false;
+                break;
+            }
+        }
+        lclDsc->SetIsNeverNegative(allDefsNeverNegative);
+    }
+
     bool insertIntoSsa = ssaBuilder.FinalizeDefs();
 
     // Start out by inserting all the uses we created as part of defs into SSA.

@@ -1444,10 +1444,8 @@ namespace Internal.JitInterface
             MethodDesc calleeMethod = HandleToObject(calleeHnd);
 
 #if !READYTORUN
-            // Some thunks, like DIM instantiation thunks, are compiled as async but are not
-            // async in the type system. They do not support the suspension points that
-            // inlining an async callee would introduce.
-            if (calleeMethod.IsAsyncCall() && !MethodBeingCompiled.IsAsyncCall())
+            // Inlining an async callee can introduce suspension points in the root method.
+            if (calleeMethod.IsAsyncCall() && !MethodBeingCompiled.CanHaveAsyncSuspensionPoints())
             {
                 return CorInfoInline.INLINE_FAIL;
             }
@@ -1491,7 +1489,7 @@ namespace Internal.JitInterface
 #if READYTORUN
             // R2R/interpreter transitions do not preserve tail calls, and explicit tail calls that cannot be
             // fast are demoted to regular calls. Leave methods with explicit tail calls to the interpreter.
-            if (fIsTailPrefix && MethodBeingCompiled.Context.Target.Architecture == TargetArchitecture.Wasm32)
+            if (fIsTailPrefix && MethodBeingCompiled.Context.Target.IsWasm)
             {
                 throw new RequiresRuntimeJitException(nameof(reportTailCallDecision));
             }
@@ -4950,6 +4948,8 @@ namespace Internal.JitInterface
                     return (uint)CorInfoArch.CORINFO_ARCH_RISCV64;
                 case TargetArchitecture.Wasm32:
                     return (uint)CorInfoArch.CORINFO_ARCH_WASM32;
+                case TargetArchitecture.Wasm64:
+                    return (uint)CorInfoArch.CORINFO_ARCH_WASM64;
                 default:
                     throw new NotImplementedException("Expected target architecture is not supported");
             }
@@ -5091,12 +5091,7 @@ namespace Internal.JitInterface
                 flags.Set(CorJitFlag.CORJIT_FLAG_SOFTFP_ABI);
             }
 
-            if (this.MethodBeingCompiled.IsAsyncCall()
-#if !READYTORUN
-                || (_compilation.TypeSystemContext.IsSpecialUnboxingThunk(this.MethodBeingCompiled) && _compilation.TypeSystemContext.GetTargetOfSpecialUnboxingThunk(this.MethodBeingCompiled).IsAsyncCall())
-                || (_compilation.TypeSystemContext.IsDefaultInterfaceMethodImplementationInstantiationThunk(this.MethodBeingCompiled) && _compilation.TypeSystemContext.GetTargetOfDefaultInterfaceMethodImplementationInstantiationThunk(this.MethodBeingCompiled).IsAsyncCall())
-#endif
-                )
+            if (this.MethodBeingCompiled.IsAsyncCall())
             {
                 flags.Set(CorJitFlag.CORJIT_FLAG_ASYNC);
 
@@ -5105,7 +5100,7 @@ namespace Internal.JitInterface
             }
 
 #if READYTORUN
-            if (this.MethodBeingCompiled.Context.Target.Architecture == TargetArchitecture.Wasm32)
+            if (this.MethodBeingCompiled.Context.Target.IsWasm)
             {
                 flags.Set(CorJitFlag.CORJIT_FLAG_PORTABLE_ENTRY_POINTS);
                 if (_methodCodeNode.IsJitHelper)

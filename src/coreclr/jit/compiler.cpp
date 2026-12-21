@@ -772,7 +772,7 @@ var_types Compiler::getReturnTypeForStruct(CORINFO_CLASS_HANDLE     clsHnd,
         useType           = WasmClassifier::ToJitType(abiType);
         if ((useType == TYP_I_IMPL) && (structSize == TARGET_POINTER_SIZE))
         {
-            // Wasm uses the same ABI representation for integer pointers and managed references.
+            // This pointer-sized return may be a GC reference or byref, so refine the type.
             useType = getPrimitiveTypeForStruct(structSize, clsHnd);
         }
     }
