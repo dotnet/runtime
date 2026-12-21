@@ -240,6 +240,7 @@ namespace System.Text.Json
         {
             return _cachingContext is { IsCollectibleTypeContext: true } context
                 && options._cachingContext is { } other
+                && other.Options == options
                 && other.ConfigurationLock == context.ConfigurationLock;
         }
 
