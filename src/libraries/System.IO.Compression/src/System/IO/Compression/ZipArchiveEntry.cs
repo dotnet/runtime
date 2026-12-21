@@ -1142,20 +1142,23 @@ namespace System.IO.Compression
             throw new NotSupportedException(SR.UnsupportedEncryptionMethod);
         }
 
-        private Stream GetDataDecompressor(Stream compressedStreamToRead)
+        // maxDecompressedSize caps the uncompressed output (-1 means uncapped).
+        private Stream GetDataDecompressor(Stream compressedStreamToRead, long maxDecompressedSize)
         {
             Stream? uncompressedStream;
             switch (CompressionMethod)
             {
                 case ZipCompressionMethod.Deflate:
-                    uncompressedStream = new DeflateStream(compressedStreamToRead, CompressionMode.Decompress, _uncompressedSize);
+                    uncompressedStream = new DeflateStream(compressedStreamToRead, CompressionMode.Decompress, maxDecompressedSize);
                     break;
                 case ZipCompressionMethod.Deflate64:
-                    uncompressedStream = new DeflateManagedStream(compressedStreamToRead, ZipCompressionMethod.Deflate64, _uncompressedSize);
+                    uncompressedStream = new DeflateManagedStream(compressedStreamToRead, ZipCompressionMethod.Deflate64, maxDecompressedSize);
                     break;
                 case ZipCompressionMethod.Stored:
                     // Stored data has no decompressor to enforce the uncompressed size.
-                    uncompressedStream = new SubReadStream(compressedStreamToRead, 0, _uncompressedSize, disposeSuperStream: true);
+                    uncompressedStream = maxDecompressedSize < 0
+                        ? compressedStreamToRead
+                        : new SubReadStream(compressedStreamToRead, 0, maxDecompressedSize, disposeSuperStream: true);
                     break;
                 default:
                     // We should not get here with Aes as CompressionMethod anymore
@@ -1171,7 +1174,7 @@ namespace System.IO.Compression
             return uncompressedStream;
         }
 
-        private Stream OpenInReadMode(bool checkOpenable, ReadOnlySpan<char> password = default)
+        private CrcAndLengthValidatingStream OpenInReadMode(bool checkOpenable, ReadOnlySpan<char> password = default)
         {
             if (checkOpenable)
             {
@@ -1180,7 +1183,7 @@ namespace System.IO.Compression
             return OpenInReadModeGetDataCompressor(GetOffsetOfCompressedData(), password);
         }
 
-        private Stream OpenInReadModeGetDataCompressor(long offsetOfCompressedData, ReadOnlySpan<char> password = default)
+        private CrcAndLengthValidatingStream OpenInReadModeGetDataCompressor(long offsetOfCompressedData, ReadOnlySpan<char> password = default)
         {
             Stream compressedStream = new SubReadStream(_archive.ArchiveStream, offsetOfCompressedData, _compressedSize);
             Stream streamToDecompress;
@@ -1201,18 +1204,18 @@ namespace System.IO.Compression
         /// Wraps a (possibly decrypted) stream with decompression and CRC validation.
         /// Shared by both sync and async read paths.
         /// </summary>
-        private Stream BuildDecompressionPipeline(Stream streamToDecompress)
+        private CrcAndLengthValidatingStream BuildDecompressionPipeline(Stream streamToDecompress)
         {
-            Stream decompressedStream = GetDataDecompressor(streamToDecompress);
+            // AE-2 encrypted entries store CRC as 0, so only the CRC comparison is skipped for those;
+            // the declared uncompressed length is still enforced. AE-1 entries store a valid CRC.
+            // Without a CRC, capping the decompressor at the declared size would silently truncate the output
+            // to whatever size the (unauthenticated) header claims, so AE-2 entries are decompressed uncapped and
+            // the length check below rejects any mismatch, throwing as soon as the declared size is exceeded.
+            bool isAe2 = IsAesEncrypted && _aeVersion == 2;
+            Stream decompressedStream = GetDataDecompressor(streamToDecompress, isAe2 ? -1 : _uncompressedSize);
+            uint? expectedCrc = isAe2 ? null : _crc32;
 
-            // AE-2 encrypted entries store CRC as 0 so skip CRC validation for those.
-            // AE-1 version entries store a valid CRC.
-            if (IsAesEncrypted && _aeVersion == 2)
-            {
-                return decompressedStream;
-            }
-
-            return new CrcValidatingReadStream(decompressedStream, _crc32, _uncompressedSize);
+            return new CrcAndLengthValidatingStream(decompressedStream, expectedCrc, _uncompressedSize);
         }
 
         private WrappedStream OpenInWriteMode()

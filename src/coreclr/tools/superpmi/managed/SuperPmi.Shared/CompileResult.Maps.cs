@@ -34,6 +34,8 @@ public partial class CompileResult
         new MapInfo(21, "CrSigInstHandleMap", PacketId.CR_CrSigInstHandleMap, static () => new DenseLightWeightMap<ulong>()),
     ];
 
+    internal static readonly MapInfo[] s_mapByPacket = MethodContext.BuildPacketTable(s_maps);
+
     private readonly LightWeightMapBuffer[] _maps = new LightWeightMapBuffer[s_maps.Length];
 
     public LightWeightMap<uint, Agnostic_AllocGCInfo> AllocGCInfo { get => (LightWeightMap<uint, Agnostic_AllocGCInfo>)_maps[0]; set => _maps[0] = value; }
@@ -64,24 +66,24 @@ public partial class CompileResult
         MapDumper.Dump(nameof(AllocGCInfo), AllocGCInfo, (k, v) => dmpAllocGCInfo(k, v));
         MapDumper.Dump(nameof(AllocMem), AllocMem, (k, v) => dmpAllocMem(k, v));
         MapDumper.Dump(nameof(AllocUnwindInfo), AllocUnwindInfo, (k, v) => dmpAllocUnwindInfo(k, v));
-        MapDumper.Dump(nameof(AssertLog), AssertLog, (k, v) => dmpAssertLog(k, v));
-        MapDumper.Dump(nameof(CallLog), CallLog, (k, v) => dmpCallLog(k, v));
+        MapDumper.Dump(nameof(AssertLog), AssertLog, dmpAssertLog);
+        MapDumper.Dump(nameof(CallLog), CallLog, dmpCallLog);
         MapDumper.Dump(nameof(CompileMethod), CompileMethod, (k, v) => dmpCompileMethod(k, v));
-        MapDumper.Dump(nameof(MessageLog), MessageLog, (k, v) => dmpMessageLog(k, v));
-        MapDumper.Dump(nameof(ProcessName), ProcessName, (k, v) => dmpProcessName(k, v));
+        MapDumper.Dump(nameof(MessageLog), MessageLog, dmpMessageLog);
+        MapDumper.Dump(nameof(ProcessName), ProcessName, dmpProcessName);
         MapDumper.Dump(nameof(RecordCallSiteWithSignature), RecordCallSiteWithSignature, (k, v) => dmpRecordCallSiteWithSignature(k, v));
-        MapDumper.Dump(nameof(RecordCallSiteWithoutSignature), RecordCallSiteWithoutSignature, (k, v) => dmpRecordCallSiteWithoutSignature(k, v));
+        MapDumper.Dump(nameof(RecordCallSiteWithoutSignature), RecordCallSiteWithoutSignature, dmpRecordCallSiteWithoutSignature);
         MapDumper.Dump(nameof(RecordRelocation), RecordRelocation, (k, v) => dmpRecordRelocation(k, v));
-        MapDumper.Dump(nameof(ReportFatalError), ReportFatalError, (k, v) => dmpReportFatalError(k, v));
+        MapDumper.Dump(nameof(ReportFatalError), ReportFatalError, dmpReportFatalError);
         MapDumper.Dump(nameof(ReportInliningDecision), ReportInliningDecision, (k, v) => dmpReportInliningDecision(k, v));
         MapDumper.Dump(nameof(ReportTailCallDecision), ReportTailCallDecision, (k, v) => dmpReportTailCallDecision(k, v));
         MapDumper.Dump(nameof(ReserveUnwindInfo), ReserveUnwindInfo, (k, v) => dmpReserveUnwindInfo(k, v));
         MapDumper.Dump(nameof(SetBoundaries), SetBoundaries, (k, v) => dmpSetBoundaries(k, v));
-        MapDumper.Dump(nameof(SetEHcount), SetEHcount, (k, v) => dmpSetEHcount(k, v));
+        MapDumper.Dump(nameof(SetEHcount), SetEHcount, dmpSetEHcount);
         MapDumper.Dump(nameof(SetEHinfo), SetEHinfo, (k, v) => dmpSetEHinfo(k, v));
-        MapDumper.Dump(nameof(SetMethodAttribs), SetMethodAttribs, (k, v) => dmpSetMethodAttribs(k, v));
+        MapDumper.Dump(nameof(SetMethodAttribs), SetMethodAttribs, dmpSetMethodAttribs);
         MapDumper.Dump(nameof(SetVars), SetVars, (k, v) => dmpSetVars(k, v));
         MapDumper.Dump(nameof(SetPatchpointInfo), SetPatchpointInfo, (k, v) => dmpSetPatchpointInfo(k, v));
-        MapDumper.Dump(nameof(CrSigInstHandleMap), CrSigInstHandleMap, (k, v) => dmpCrSigInstHandleMap(k, v));
+        MapDumper.Dump(nameof(CrSigInstHandleMap), CrSigInstHandleMap, dmpCrSigInstHandleMap);
     }
 }

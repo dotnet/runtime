@@ -31,7 +31,7 @@ namespace System.Text.RegularExpressions
         /// the constructor takes a RegexNode which is a concatenation
         /// of constant strings and backreferences.
         /// </summary>
-        public unsafe RegexReplacement(string rep, RegexNode concat, Hashtable _caps)
+        public RegexReplacement(string rep, RegexNode concat, Hashtable _caps)
         {
             Debug.Assert(concat.Kind == RegexNodeKind.Concatenate, $"Expected Concatenate, got {concat.Kind}");
 
@@ -223,7 +223,7 @@ namespace System.Text.RegularExpressions
             }
         }
 
-        private static unsafe string ReplaceSimpleText(Regex regex, string input, string replacement, int count, int startat)
+        private static string ReplaceSimpleText(Regex regex, string input, string replacement, int count, int startat)
         {
             // As the replacement text is the same for every match, for every match we can simply store the offset/count for the match.
             // As we only split the input when there's a replacement, we know that there's then replacement text to be inserted between
@@ -271,18 +271,22 @@ namespace System.Text.RegularExpressions
                 ReadOnlySpan<int> tmpSpan = span; // avoid address exposing the span and impacting the other code in the method that uses it
                 result = string.Create(length, ((IntPtr)(&tmpSpan), input, replacement), static (dest, state) =>
                 {
-                    ReadOnlySpan<int> span = *(ReadOnlySpan<int>*)state.Item1;
-                    for (int i = 0; i < span.Length; i += 2)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        if (i != 0)
+                        ReadOnlySpan<int> span = *(ReadOnlySpan<int>*)state.Item1;
+                        for (int i = 0; i < span.Length; i += 2)
                         {
-                            state.replacement.CopyTo(dest);
-                            dest = dest.Slice(state.replacement.Length);
-                        }
+                            if (i != 0)
+                            {
+                                state.replacement.CopyTo(dest);
+                                dest = dest.Slice(state.replacement.Length);
+                            }
 
-                        (int offset, int count) = (span[i], span[i + 1]);
-                        state.input.AsSpan(offset, count).CopyTo(dest);
-                        dest = dest.Slice(count);
+                            (int offset, int count) = (span[i], span[i + 1]);
+                            state.input.AsSpan(offset, count).CopyTo(dest);
+                            dest = dest.Slice(count);
+                        }
                     }
                 });
             }

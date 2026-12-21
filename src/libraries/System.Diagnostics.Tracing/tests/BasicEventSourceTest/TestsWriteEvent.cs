@@ -700,12 +700,18 @@ namespace BasicEventSourceTests
         { WriteEvent(1, blob, n); }
 
         [NonEvent]
-        public unsafe void NonEventCallingEventWithBytePtrArg(byte[] blob, int start, uint size, int n)
+        public void NonEventCallingEventWithBytePtrArg(byte[] blob, int start, uint size, int n)
         {
             if (blob == null || start + size > blob.Length)
                 throw new ArgumentException("start + size must be smaller than blob.Length");
             fixed (byte* p = blob)
-                EventWithBytePtrArg(size, p + start, n);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    EventWithBytePtrArg(size, p + start, n);
+                }
+            }
         }
 
         [Event(2, Level = EventLevel.Informational, Message = "Int arg after byte ptr: {2}")]
@@ -715,13 +721,17 @@ namespace BasicEventSourceTests
             {
                 {
                     EventSource.EventData* descrs = stackalloc EventSource.EventData[3];
-                    descrs[0].DataPointer = (IntPtr)(&blobSize);
-                    descrs[0].Size = 4;
-                    descrs[1].DataPointer = (IntPtr)blob;
-                    descrs[1].Size = (int)blobSize;
-                    descrs[2].Size = 4;
-                    descrs[2].DataPointer = (IntPtr)(&n);
-                    WriteEventCore(2, 3, descrs);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        descrs[0].DataPointer = (IntPtr)(&blobSize);
+                        descrs[0].Size = 4;
+                        descrs[1].DataPointer = (IntPtr)blob;
+                        descrs[1].Size = (int)blobSize;
+                        descrs[2].Size = 4;
+                        descrs[2].DataPointer = (IntPtr)(&n);
+                        WriteEventCore(2, 3, descrs);
+                    }
                 }
             }
         }

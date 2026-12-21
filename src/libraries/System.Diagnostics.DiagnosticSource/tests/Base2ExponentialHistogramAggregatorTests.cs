@@ -447,9 +447,13 @@ namespace System.Diagnostics.Metrics
             var histogram = new Base2ExponentialHistogramAggregator(maxBuckets: 2, scale: 0);
 
             histogram.Update(double.NaN); // NaN (language/runtime native)
-            histogram.Update(IEEE754Double.FromString("0 11111111111 0000000000000000000000000000000000000000000000000001").DoubleValue); // sNaN on x86/64 and ARM
-            histogram.Update(IEEE754Double.FromString("0 11111111111 1000000000000000000000000000000000000000000000000001").DoubleValue); // qNaN on x86/64 and ARM
-            histogram.Update(IEEE754Double.FromString("0 11111111111 1111111111111111111111111111111111111111111111111111").DoubleValue); // NaN (alternative encoding)
+            // SAFETY: To be audited
+            unsafe
+            {
+                histogram.Update(IEEE754Double.FromString("0 11111111111 0000000000000000000000000000000000000000000000000001").DoubleValue); // sNaN on x86/64 and ARM
+                histogram.Update(IEEE754Double.FromString("0 11111111111 1000000000000000000000000000000000000000000000000001").DoubleValue); // qNaN on x86/64 and ARM
+                histogram.Update(IEEE754Double.FromString("0 11111111111 1111111111111111111111111111111111111111111111111111").DoubleValue); // NaN (alternative encoding)
+            }
 
             Assert.Equal(0, histogram.ZeroCount + histogram.PositiveBuckets.Size);
         }
@@ -459,8 +463,12 @@ namespace System.Diagnostics.Metrics
         {
             var histogram = new Base2ExponentialHistogramAggregator(maxBuckets: 2, scale: 0);
 
-            histogram.Update(IEEE754Double.FromString("0 00000000000 0000000000000000000000000000000000000000000000000000").DoubleValue); // +0
-            histogram.Update(IEEE754Double.FromString("1 00000000000 0000000000000000000000000000000000000000000000000000").DoubleValue); // -0
+            // SAFETY: To be audited
+            unsafe
+            {
+                histogram.Update(IEEE754Double.FromString("0 00000000000 0000000000000000000000000000000000000000000000000000").DoubleValue); // +0
+                histogram.Update(IEEE754Double.FromString("1 00000000000 0000000000000000000000000000000000000000000000000000").DoubleValue); // -0
+            }
 
             Assert.Equal(2, histogram.ZeroCount);
         }
@@ -734,17 +742,21 @@ namespace System.Diagnostics.Metrics
     internal struct IEEE754Double
     {
         [FieldOffset(0)]
-        public double DoubleValue = 0;
+        public unsafe double DoubleValue = 0;
 
         [FieldOffset(0)]
-        public long LongValue = 0;
+        public unsafe long LongValue = 0;
 
         [FieldOffset(0)]
-        public ulong ULongValue = 0;
+        public unsafe ulong ULongValue = 0;
 
         public IEEE754Double(double value)
         {
-            DoubleValue = value;
+            // SAFETY: To be audited
+            unsafe
+            {
+                DoubleValue = value;
+            }
         }
 
         public static implicit operator double(IEEE754Double value)
@@ -764,18 +776,30 @@ namespace System.Diagnostics.Metrics
 
         public static double ToDouble(IEEE754Double value)
         {
-            return value.DoubleValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return value.DoubleValue;
+            }
         }
 
         public static IEEE754Double Increment(IEEE754Double value)
         {
-            value.ULongValue++;
+            // SAFETY: To be audited
+            unsafe
+            {
+                value.ULongValue++;
+            }
             return value;
         }
 
         public static IEEE754Double Decrement(IEEE754Double value)
         {
-            value.ULongValue--;
+            // SAFETY: To be audited
+            unsafe
+            {
+                value.ULongValue--;
+            }
             return value;
         }
 
@@ -786,12 +810,20 @@ namespace System.Diagnostics.Metrics
 
         public static IEEE754Double FromLong(long value)
         {
-            return new IEEE754Double { LongValue = value };
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new IEEE754Double { LongValue = value };
+            }
         }
 
         public static IEEE754Double FromULong(ulong value)
         {
-            return new IEEE754Double { ULongValue = value };
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new IEEE754Double { ULongValue = value };
+            }
         }
 
         public static IEEE754Double FromString(string value)
@@ -807,7 +839,12 @@ namespace System.Diagnostics.Metrics
         {
             Span<char> chars = stackalloc char[66];
 
-            var bits = this.ULongValue;
+            ulong bits;
+            // SAFETY: To be audited
+            unsafe
+            {
+                bits = this.ULongValue;
+            }
             var index = chars.Length - 1;
 
             for (int i = 0; i < 52; i++)
