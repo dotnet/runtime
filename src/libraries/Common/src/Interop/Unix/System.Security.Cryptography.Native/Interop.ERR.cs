@@ -17,7 +17,7 @@ internal static partial class Interop
         internal static safe partial void ErrClearError();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_ErrGetExceptionError")]
-        private static partial ulong ErrGetExceptionError([MarshalAs(UnmanagedType.Bool)] out bool isAllocFailure);
+        private static unsafe partial ulong ErrGetExceptionError([MarshalAs(UnmanagedType.Bool)] out bool isAllocFailure);
 
         // SAFETY: Reads the thread's OpenSSL error queue.
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_ErrPeekError")]
@@ -33,14 +33,18 @@ internal static partial class Interop
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_ErrErrorStringN")]
         private static unsafe partial void ErrErrorStringN(ulong e, byte* buf, int len);
 
-        private static unsafe string ErrErrorStringN(ulong error)
+        private static string ErrErrorStringN(ulong error)
         {
             byte[] buffer = ArrayPool<byte>.Shared.Rent(1024);
             string ret;
 
             fixed (byte* buf = &buffer[0])
             {
-                ErrErrorStringN(error, buf, buffer.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ErrErrorStringN(error, buf, buffer.Length);
+                }
                 ret = Utf8StringMarshaller.ConvertToManaged(buf)!;
             }
 
@@ -66,7 +70,13 @@ internal static partial class Interop
             // Now, we call into the shim once, which is responsible for
             // maintaining the error state and informing us of the one value to report.
             // (and when fetching that error we go ahead and clear out the rest).
-            ulong error = ErrGetExceptionError(out bool isAllocFailure);
+            bool isAllocFailure;
+            ulong error;
+            // SAFETY: To be audited
+            unsafe
+            {
+                error = ErrGetExceptionError(out isAllocFailure);
+            }
 
             // If we're in an error flow which results in an Exception, but
             // no calls to ERR_set_error were made, throw the unadorned

@@ -145,6 +145,7 @@ namespace System.Net.Security
                 }
             }
 
+            // SAFETY: To be audited
             unsafe
             {
                 int rc = Interop.Ssl.BioPeekTlsFrame(_peekBio, out byte* framePtr, out int frameLen);
@@ -216,6 +217,7 @@ namespace System.Net.Security
                 return;
             }
 
+            // SAFETY: To be audited
             unsafe
             {
                 if (Interop.Ssl.BioGetReplayPrefix(_peekBio, out byte* ptr, out int len) == 1 && len > 0)
@@ -254,7 +256,13 @@ namespace System.Net.Security
                 return;
             }
 
-            int ret = Interop.Ssl.SslDoHandshake(ssl, out Interop.Ssl.SslErrorCode err, processPeer: true);
+            Interop.Ssl.SslErrorCode err;
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = Interop.Ssl.SslDoHandshake(ssl, out err, processPeer: true);
+            }
             if (ret == 1)
             {
                 OnHandshakeCompleted();
@@ -292,7 +300,13 @@ namespace System.Net.Security
             // Keep sending the request separate from processing the answer: a fast peer can
             // otherwise finish the exchange on this first call, leaving no readable data
             // for the next call to observe after flushingRequest forces NeedMoreData.
-            int ret = Interop.Ssl.SslDoHandshake(ssl, out Interop.Ssl.SslErrorCode err, processPeer: !flushingRequest);
+            Interop.Ssl.SslErrorCode err;
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = Interop.Ssl.SslDoHandshake(ssl, out err, processPeer: !flushingRequest);
+            }
             bool writeBlocked = err == Interop.Ssl.SslErrorCode.SSL_ERROR_WANT_WRITE;
             // Track a write-side stall so the next call re-enters to finish the flush even if
             // the peer sends nothing in the meantime (OpenSSL may still owe handshake bytes
@@ -313,13 +327,17 @@ namespace System.Net.Security
                 return MapSslError(err, ret, SR.net_ssl_handshake_failed_error);
             }
 
-            if (flushingRequest ||
-                !Interop.Ssl.IsSslStateOK(ssl) ||
-                Interop.Ssl.IsSslRenegotiatePending(ssl))
+            // SAFETY: To be audited
+            unsafe
             {
-                // The request has just gone out (TLS 1.3 post-handshake auth) or the
-                // renegotiation is still in flight (TLS 1.2); wait for the peer.
-                return TlsOperationStatus.NeedMoreData;
+                if (flushingRequest ||
+                    !Interop.Ssl.IsSslStateOK(ssl) ||
+                    Interop.Ssl.IsSslRenegotiatePending(ssl))
+                {
+                    // The request has just gone out (TLS 1.3 post-handshake auth) or the
+                    // renegotiation is still in flight (TLS 1.2); wait for the peer.
+                    return TlsOperationStatus.NeedMoreData;
+                }
             }
 
             _fdPostHandshakeAuthPending = false;
@@ -405,7 +423,13 @@ namespace System.Net.Security
             }
 
             SafeSslHandle ssl = (SafeSslHandle)_securityContext!;
-            int ret = Interop.Ssl.SslRead(ssl, ref MemoryMarshal.GetReference(buffer), buffer.Length, out Interop.Ssl.SslErrorCode err);
+            Interop.Ssl.SslErrorCode err;
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = Interop.Ssl.SslRead(ssl, ref MemoryMarshal.GetReference(buffer), buffer.Length, out err);
+            }
             if (ret > 0)
             {
                 bytesRead = ret;
@@ -433,7 +457,13 @@ namespace System.Net.Security
             }
 
             SafeSslHandle ssl = (SafeSslHandle)_securityContext!;
-            int ret = Interop.Ssl.SslWrite(ssl, ref MemoryMarshal.GetReference(buffer), buffer.Length, out Interop.Ssl.SslErrorCode err);
+            Interop.Ssl.SslErrorCode err;
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = Interop.Ssl.SslWrite(ssl, ref MemoryMarshal.GetReference(buffer), buffer.Length, out err);
+            }
             if (ret > 0)
             {
                 bytesWritten = ret;

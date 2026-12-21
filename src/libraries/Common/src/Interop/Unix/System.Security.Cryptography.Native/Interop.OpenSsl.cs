@@ -214,12 +214,17 @@ internal static partial class Interop
         }
 
         // This essentially wraps SSL_CTX* aka SSL_CTX_new + setting
-        internal static unsafe SafeSslContextHandle AllocateSslContext(SslAuthenticationOptions sslAuthenticationOptions, SslProtocols protocols, bool enableResume)
+        internal static SafeSslContextHandle AllocateSslContext(SslAuthenticationOptions sslAuthenticationOptions, SslProtocols protocols, bool enableResume)
         {
             // Always use SSLv23_method, regardless of protocols.  It supports negotiating to the highest
             // mutually supported version and can thus handle any of the set protocols, and we then use
             // SetProtocolOptions to ensure we only allow the ones requested.
-            SafeSslContextHandle sslCtx = Ssl.SslCtxCreate(Ssl.SslMethods.SSLv23_method);
+            SafeSslContextHandle sslCtx;
+            // SAFETY: To be audited
+            unsafe
+            {
+                sslCtx = Ssl.SslCtxCreate(Ssl.SslMethods.SSLv23_method);
+            }
             try
             {
                 if (sslCtx.IsInvalid)
@@ -227,16 +232,24 @@ internal static partial class Interop
                     throw CreateSslException(SR.net_allocate_ssl_context_failed);
                 }
 
-                Ssl.SslCtxSetCertVerifyCallback(sslCtx, &CertVerifyCallback);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Ssl.SslCtxSetCertVerifyCallback(sslCtx, &CertVerifyCallback);
 
-                Ssl.SslCtxSetProtocolOptions(sslCtx, protocols);
+                    Ssl.SslCtxSetProtocolOptions(sslCtx, protocols);
+                }
 
                 if (sslAuthenticationOptions.EncryptionPolicy != EncryptionPolicy.RequireEncryption)
                 {
                     // Sets policy and security level
-                    if (!Ssl.SetEncryptionPolicy(sslCtx, sslAuthenticationOptions.EncryptionPolicy))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw new SslException(SR.Format(SR.net_ssl_encryptionpolicy_notsupported, sslAuthenticationOptions.EncryptionPolicy));
+                        if (!Ssl.SetEncryptionPolicy(sslCtx, sslAuthenticationOptions.EncryptionPolicy))
+                        {
+                            throw new SslException(SR.Format(SR.net_ssl_encryptionpolicy_notsupported, sslAuthenticationOptions.EncryptionPolicy));
+                        }
                     }
                 }
 
@@ -249,10 +262,14 @@ internal static partial class Interop
                 fixed (byte* cipherListStr = cipherList)
                 fixed (byte* cipherSuitesStr = cipherSuites)
                 {
-                    if (!Ssl.SslCtxSetCiphers(sslCtx, cipherListStr, cipherSuitesStr))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        Crypto.ErrClearError();
-                        throw new PlatformNotSupportedException(SR.Format(SR.net_ssl_encryptionpolicy_notsupported, sslAuthenticationOptions.EncryptionPolicy));
+                        if (!Ssl.SslCtxSetCiphers(sslCtx, cipherListStr, cipherSuitesStr))
+                        {
+                            Crypto.ErrClearError();
+                            throw new PlatformNotSupportedException(SR.Format(SR.net_ssl_encryptionpolicy_notsupported, sslAuthenticationOptions.EncryptionPolicy));
+                        }
                     }
                 }
 
@@ -263,7 +280,11 @@ internal static partial class Interop
                 // If you find yourself wanting to remove this line to enable bidirectional
                 // close-notify, you'll probably need to rewrite SafeSslHandle.Disconnect().
                 // https://www.openssl.org/docs/manmaster/ssl/SSL_shutdown.html
-                Ssl.SslCtxSetQuietShutdown(sslCtx);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Ssl.SslCtxSetQuietShutdown(sslCtx);
+                }
 
                 if (enableResume)
                 {
@@ -272,24 +293,41 @@ internal static partial class Interop
                         Span<byte> contextId = stackalloc byte[32];
                         RandomNumberGenerator.Fill(contextId);
                         int cacheSize = s_cacheSizeOverride >= 0 ? s_cacheSizeOverride : DefaultTlsCacheSizeServer;
-                        Ssl.SslCtxSetCaching(sslCtx, 1, cacheSize, contextId.Length, contextId, null, null);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Ssl.SslCtxSetCaching(sslCtx, 1, cacheSize, contextId.Length, contextId, null, null);
+                        }
                     }
                     else
                     {
                         int cacheSize = s_cacheSizeOverride >= 0 ? s_cacheSizeOverride : DefaultTlsCacheSizeClient;
-                        int result = Ssl.SslCtxSetCaching(sslCtx, 1, cacheSize, 0, null, &NewSessionCallback, &RemoveSessionCallback);
+                        int result;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = Ssl.SslCtxSetCaching(sslCtx, 1, cacheSize, 0, null, &NewSessionCallback, &RemoveSessionCallback);
+                        }
                         Debug.Assert(result == 1);
                         sslCtx.EnableSessionCache();
                     }
                 }
                 else
                 {
-                    Ssl.SslCtxSetCaching(sslCtx, 0, -1, 0, null, null, null);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Ssl.SslCtxSetCaching(sslCtx, 0, -1, 0, null, null, null);
+                    }
                 }
 
                 if (sslAuthenticationOptions.IsServer && sslAuthenticationOptions.ApplicationProtocols != null && sslAuthenticationOptions.ApplicationProtocols.Count != 0)
                 {
-                    Interop.Ssl.SslCtxSetAlpnSelectCb(sslCtx, &AlpnServerSelectCallback, IntPtr.Zero);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Ssl.SslCtxSetAlpnSelectCb(sslCtx, &AlpnServerSelectCallback, IntPtr.Zero);
+                    }
                 }
 
                 if (sslAuthenticationOptions.CertificateContext != null && sslAuthenticationOptions.IsServer)
@@ -306,12 +344,20 @@ internal static partial class Interop
 
                     if (sslAuthenticationOptions.CertificateContext.OcspStaplingAvailable)
                     {
-                        Ssl.SslCtxSetDefaultOcspCallback(sslCtx);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Ssl.SslCtxSetDefaultOcspCallback(sslCtx);
+                        }
                     }
                 }
                 if (SslKeyLogger.IsEnabled)
                 {
-                    Ssl.SslCtxSetKeylogCallback(sslCtx, &KeyLogCallback);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Ssl.SslCtxSetKeylogCallback(sslCtx, &KeyLogCallback);
+                    }
                 }
             }
             catch
@@ -326,7 +372,11 @@ internal static partial class Interop
         internal static void UpdateClientCertificate(SafeSslHandle ssl, SslAuthenticationOptions sslAuthenticationOptions)
         {
             // Disable certificate selection callback. We either got certificate or we will try to proceed without it.
-            Interop.Ssl.SslSetClientCertCallback(ssl, 0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Ssl.SslSetClientCertCallback(ssl, 0);
+            }
 
             if (sslAuthenticationOptions.CertificateContext == null)
             {
@@ -336,13 +386,18 @@ internal static partial class Interop
             Debug.Assert(sslAuthenticationOptions.CertificateContext.CertificateHandle != null);
             Debug.Assert(sslAuthenticationOptions.CertificateContext.KeyHandle != null);
 
-            int retVal = Ssl.SslUseCertificate(ssl, sslAuthenticationOptions.CertificateContext.CertificateHandle);
-            if (1 != retVal)
+            int retVal;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw CreateSslException(SR.net_ssl_use_cert_failed);
-            }
+                retVal = Ssl.SslUseCertificate(ssl, sslAuthenticationOptions.CertificateContext.CertificateHandle);
+                if (1 != retVal)
+                {
+                    throw CreateSslException(SR.net_ssl_use_cert_failed);
+                }
 
-            retVal = Ssl.SslUsePrivateKey(ssl, sslAuthenticationOptions.CertificateContext.KeyHandle);
+                retVal = Ssl.SslUsePrivateKey(ssl, sslAuthenticationOptions.CertificateContext.KeyHandle);
+            }
             if (1 != retVal)
             {
                 throw CreateSslException(SR.net_ssl_use_private_key_failed);
@@ -358,7 +413,7 @@ internal static partial class Interop
         }
 
         // This essentially wraps SSL* SSL_new()
-        internal static unsafe SafeSslHandle AllocateSslHandle(SslAuthenticationOptions sslAuthenticationOptions)
+        internal static SafeSslHandle AllocateSslHandle(SslAuthenticationOptions sslAuthenticationOptions)
         {
             SafeSslHandle? sslHandle = null;
             // When a TlsContext owns a long-lived SSL_CTX (set via PreallocatedSslContext)
@@ -459,14 +514,22 @@ internal static partial class Interop
                 if (sslAuthenticationOptions.IsClient)
                 {
                     // Client side always verifies the server's certificate.
-                    Ssl.SslSetVerifyPeer(sslHandle, failIfNoPeerCert: false);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Ssl.SslSetVerifyPeer(sslHandle, failIfNoPeerCert: false);
+                    }
 
                     if (!string.IsNullOrEmpty(sslAuthenticationOptions.TargetHost) && !IPAddress.IsValid(sslAuthenticationOptions.TargetHost))
                     {
                         // Similar to windows behavior, set SNI on openssl by default for client context, ignore errors.
-                        if (!Ssl.SslSetTlsExtHostName(sslHandle, sslAuthenticationOptions.TargetHost))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            Crypto.ErrClearError();
+                            if (!Ssl.SslSetTlsExtHostName(sslHandle, sslAuthenticationOptions.TargetHost))
+                            {
+                                Crypto.ErrClearError();
+                            }
                         }
 
                         if (cacheSslContext)
@@ -481,12 +544,20 @@ internal static partial class Interop
                         sslAuthenticationOptions.ClientCertificates?.Count > 0 ||
                         sslAuthenticationOptions.CertSelectionDelegate != null)
                     {
-                        Ssl.SslSetPostHandshakeAuth(sslHandle, 1);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Ssl.SslSetPostHandshakeAuth(sslHandle, 1);
+                        }
                     }
 
                     // Set client cert callback, this will interrupt the handshake with SecurityStatusPalErrorCode.CredentialsNeeded
                     // if server actually requests a certificate.
-                    Ssl.SslSetClientCertCallback(sslHandle, 1);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Ssl.SslSetClientCertCallback(sslHandle, 1);
+                    }
                 }
                 else // sslAuthenticationOptions.IsServer
                 {
@@ -499,7 +570,11 @@ internal static partial class Interop
                         // may choose to accept connections without a client certificate,
                         // so we only set SSL_VERIFY_PEER and let managed code handle it.
                         bool failIfNoPeerCert = sslAuthenticationOptions.CertValidationDelegate is null;
-                        Ssl.SslSetVerifyPeer(sslHandle, failIfNoPeerCert);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Ssl.SslSetVerifyPeer(sslHandle, failIfNoPeerCert);
+                        }
                     }
 
                     if (sslAuthenticationOptions.CertificateContext != null)
@@ -617,7 +692,7 @@ internal static partial class Interop
             return result;
         }
 
-        internal static unsafe void ConfigureSignatureAlgorithms(SafeSslHandle sslHandle, bool enablePss, bool enablePkcs1)
+        internal static void ConfigureSignatureAlgorithms(SafeSslHandle sslHandle, bool enablePss, bool enablePkcs1)
         {
             byte[] buffer = ArrayPool<byte>.Shared.Rent(512);
             try
@@ -652,13 +727,17 @@ internal static partial class Interop
                 int ret;
                 fixed (byte* pBuffer = buffer)
                 {
-                    ret = Interop.Ssl.SslSetSigalgs(sslHandle, pBuffer);
-                    if (ret != 1)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw CreateSslException(SR.Format(SR.net_ssl_set_sigalgs_failed, "server"));
-                    }
+                        ret = Interop.Ssl.SslSetSigalgs(sslHandle, pBuffer);
+                        if (ret != 1)
+                        {
+                            throw CreateSslException(SR.Format(SR.net_ssl_set_sigalgs_failed, "server"));
+                        }
 
-                    ret = Interop.Ssl.SslSetClientSigalgs(sslHandle, pBuffer);
+                        ret = Interop.Ssl.SslSetClientSigalgs(sslHandle, pBuffer);
+                    }
                     if (ret != 1)
                     {
                         throw CreateSslException(SR.Format(SR.net_ssl_set_sigalgs_failed, "client"));
@@ -687,7 +766,13 @@ internal static partial class Interop
 
         internal static SecurityStatusPal SslRenegotiate(SafeSslHandle sslContext, out byte[]? outputBuffer)
         {
-            int ret = Interop.Ssl.SslRenegotiate(sslContext, out Ssl.SslErrorCode errorCode);
+            Ssl.SslErrorCode errorCode;
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = Interop.Ssl.SslRenegotiate(sslContext, out errorCode);
+            }
 
             outputBuffer = Array.Empty<byte>();
             if (ret != 1)
@@ -712,7 +797,7 @@ internal static partial class Interop
             return new SecurityStatusPal(SecurityStatusPalErrorCode.OK);
         }
 
-        internal static unsafe SecurityStatusPalErrorCode DoSslHandshake(SafeSslHandle context, ReadOnlySpan<byte> input, out int consumed, ref ProtocolToken token)
+        internal static SecurityStatusPalErrorCode DoSslHandshake(SafeSslHandle context, ReadOnlySpan<byte> input, out int consumed, ref ProtocolToken token)
         {
             token.Size = 0;
             consumed = 0;
@@ -742,16 +827,20 @@ internal static partial class Interop
             fixed (byte* inputPtr = input)
             fixed (byte* outputPtr = outputSpan)
             {
-                retVal = Ssl.SslHandshake(
-                    context,
-                    inputPtr,
-                    input.Length,
-                    out consumed,
-                    outputPtr,
-                    outputSpan.Length,
-                    out writtenToWindow,
-                    out spillLen,
-                    out errorCode);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    retVal = Ssl.SslHandshake(
+                        context,
+                        inputPtr,
+                        input.Length,
+                        out consumed,
+                        outputPtr,
+                        outputSpan.Length,
+                        out writtenToWindow,
+                        out spillLen,
+                        out errorCode);
+                }
             }
 
             token.Size += writtenToWindow;
@@ -796,7 +885,12 @@ internal static partial class Interop
                 Span<byte> spillDst = token.AvailableSpan;
                 fixed (byte* spillPtr = spillDst)
                 {
-                    int drained = Ssl.BioDrainSpill(context.OutputBio!, spillPtr, spillDst.Length);
+                    int drained;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        drained = Ssl.BioDrainSpill(context.OutputBio!, spillPtr, spillDst.Length);
+                    }
                     token.Size += drained;
                 }
             }
@@ -811,12 +905,17 @@ internal static partial class Interop
             // the client. Attempts to send app data in this state would result
             // in SSL_ERROR_WANT_READ from SslWrite, override the return status
             // to continue waiting for the rest of the TLS frames
-            if (context.IsServer && token.Size == 0 && errorCode == Ssl.SslErrorCode.SSL_ERROR_NONE && Ssl.IsSslRenegotiatePending(context))
-            {
-                return SecurityStatusPalErrorCode.ContinueNeeded;
-            }
 
-            bool stateOk = Ssl.IsSslStateOK(context);
+            bool stateOk;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (context.IsServer && token.Size == 0 && errorCode == Ssl.SslErrorCode.SSL_ERROR_NONE && Ssl.IsSslRenegotiatePending(context))
+                {
+                    return SecurityStatusPalErrorCode.ContinueNeeded;
+                }
+                stateOk = Ssl.IsSslStateOK(context);
+            }
             if (stateOk)
             {
                 context.MarkHandshakeCompleted();
@@ -825,7 +924,7 @@ internal static partial class Interop
             return stateOk ? SecurityStatusPalErrorCode.OK : SecurityStatusPalErrorCode.ContinueNeeded;
         }
 
-        internal static unsafe Ssl.SslErrorCode Encrypt(SafeSslHandle context, ReadOnlySpan<byte> input, ref ProtocolToken outToken)
+        internal static Ssl.SslErrorCode Encrypt(SafeSslHandle context, ReadOnlySpan<byte> input, ref ProtocolToken outToken)
         {
             // Drain any bytes that the OutputBio may have accumulated outside of an explicit
             // write window (e.g. from a prior SSL_read that emitted alerts / KeyUpdate / etc.).
@@ -855,15 +954,19 @@ internal static partial class Interop
             fixed (byte* plaintextPtr = input)
             fixed (byte* windowPtr = windowSpan)
             {
-                retVal = Ssl.SslEncrypt(
-                    context,
-                    plaintextPtr,
-                    input.Length,
-                    windowPtr,
-                    windowSpan.Length,
-                    out writtenToWindow,
-                    out spillLen,
-                    out errorCode);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    retVal = Ssl.SslEncrypt(
+                        context,
+                        plaintextPtr,
+                        input.Length,
+                        windowPtr,
+                        windowSpan.Length,
+                        out writtenToWindow,
+                        out spillLen,
+                        out errorCode);
+                }
             }
 
             if (retVal != input.Length)
@@ -892,7 +995,12 @@ internal static partial class Interop
                 Span<byte> spillDst = outToken.AvailableSpan;
                 fixed (byte* spillPtr = spillDst)
                 {
-                    int drained = Ssl.BioDrainSpill(context.OutputBio!, spillPtr, spillDst.Length);
+                    int drained;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        drained = Ssl.BioDrainSpill(context.OutputBio!, spillPtr, spillDst.Length);
+                    }
                     outToken.Size += drained;
                 }
             }
@@ -922,9 +1030,14 @@ internal static partial class Interop
             return inputLength + (records * MaxRecordOverhead);
         }
 
-        private static unsafe void DrainOutputBioSpill(SafeSslHandle context, ref ProtocolToken outToken)
+        private static void DrainOutputBioSpill(SafeSslHandle context, ref ProtocolToken outToken)
         {
-            Ssl.BioGetWriteResult(context.OutputBio!, out _, out int spillLen);
+            int spillLen;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Ssl.BioGetWriteResult(context.OutputBio!, out _, out spillLen);
+            }
             if (spillLen <= 0)
             {
                 return;
@@ -934,12 +1047,17 @@ internal static partial class Interop
             Span<byte> dst = outToken.AvailableSpan;
             fixed (byte* dstPtr = dst)
             {
-                int drained = Ssl.BioDrainSpill(context.OutputBio!, dstPtr, dst.Length);
+                int drained;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    drained = Ssl.BioDrainSpill(context.OutputBio!, dstPtr, dst.Length);
+                }
                 outToken.Size += drained;
             }
         }
 
-        internal static unsafe int Decrypt(
+        internal static int Decrypt(
             SafeSslHandle context,
             Span<byte> input,
             Span<byte> output,
@@ -952,16 +1070,20 @@ internal static partial class Interop
             fixed (byte* inputPtr = input)
             fixed (byte* outputPtr = output)
             {
-                retVal = Ssl.SslDecrypt(
-                    context,
-                    inputPtr,
-                    input.Length,
-                    out consumed,
-                    outputPtr,
-                    output.Length,
-                    out leftoverOffset,
-                    out leftoverLength,
-                    out errorCode);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    retVal = Ssl.SslDecrypt(
+                        context,
+                        inputPtr,
+                        input.Length,
+                        out consumed,
+                        outputPtr,
+                        output.Length,
+                        out leftoverOffset,
+                        out leftoverLength,
+                        out errorCode);
+                }
             }
             if (retVal + leftoverLength > 0)
             {
@@ -982,9 +1104,13 @@ internal static partial class Interop
 
                 case Ssl.SslErrorCode.SSL_ERROR_WANT_READ:
                     // update error code to renegotiate if renegotiate is pending, otherwise make it SSL_ERROR_WANT_READ
-                    errorCode = Ssl.IsSslRenegotiatePending(context)
-                        ? Ssl.SslErrorCode.SSL_ERROR_RENEGOTIATE
-                        : Ssl.SslErrorCode.SSL_ERROR_WANT_READ;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        errorCode = Ssl.IsSslRenegotiatePending(context)
+                            ? Ssl.SslErrorCode.SSL_ERROR_RENEGOTIATE
+                            : Ssl.SslErrorCode.SSL_ERROR_WANT_READ;
+                    }
                     break;
 
                 case Ssl.SslErrorCode.SSL_ERROR_WANT_X509_LOOKUP:
@@ -1003,7 +1129,11 @@ internal static partial class Interop
 
         internal static IntPtr GetPeerCertificate(SafeSslHandle context)
         {
-            return Ssl.SslGetPeerCertificate(context);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Ssl.SslGetPeerCertificate(context);
+            }
         }
 
         internal static SafeSharedX509StackHandle GetPeerCertificateChain(SafeSslHandle context)
@@ -1017,10 +1147,15 @@ internal static partial class Interop
 
         private static void QueryUniqueChannelBinding(SafeSslHandle context, SafeChannelBindingHandle bindingHandle)
         {
-            bool sessionReused = Ssl.SslSessionReused(context);
-            int certHashLength = context.IsServer ^ sessionReused ?
-                                 Ssl.SslGetPeerFinished(context, bindingHandle.CertHashPtr, bindingHandle.Length) :
-                                 Ssl.SslGetFinished(context, bindingHandle.CertHashPtr, bindingHandle.Length);
+            int certHashLength;
+            // SAFETY: To be audited
+            unsafe
+            {
+                bool sessionReused = Ssl.SslSessionReused(context);
+                certHashLength = context.IsServer ^ sessionReused ?
+                                     Ssl.SslGetPeerFinished(context, bindingHandle.CertHashPtr, bindingHandle.Length) :
+                                     Ssl.SslGetFinished(context, bindingHandle.CertHashPtr, bindingHandle.Length);
+            }
 
             if (0 == certHashLength)
             {
@@ -1037,11 +1172,16 @@ internal static partial class Interop
 
             try
             {
-                IntPtr ssl = Ssl.X509StoreCtxGetSslPtr(storeCtx);
-                IntPtr data = Ssl.SslGetData(ssl);
-                Debug.Assert(data != IntPtr.Zero, "Expected non-null data pointer from SslGetData");
-                WeakGCHandle<SslAuthenticationOptions>.FromIntPtr(data)
-                    .TryGetTarget(out SslAuthenticationOptions? options);
+                SslAuthenticationOptions? options;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    IntPtr ssl = Ssl.X509StoreCtxGetSslPtr(storeCtx);
+                    IntPtr data = Ssl.SslGetData(ssl);
+                    Debug.Assert(data != IntPtr.Zero, "Expected non-null data pointer from SslGetData");
+                    WeakGCHandle<SslAuthenticationOptions>.FromIntPtr(data)
+                        .TryGetTarget(out options);
+                }
                 Debug.Assert(options != null, "Expected to get SslAuthenticationOptions from GCHandle");
 
                 sslHandle = options!.SafeSslHandle as SafeSslHandle;
@@ -1064,7 +1204,11 @@ internal static partial class Interop
                 // this branch behind a version check (or feature probe) to opt into it.
                 if (options.RemoteCertificateValidator is null)
                 {
-                    Ssl.X509StoreCtxSetError(storeCtx, (int)Interop.Crypto.X509VerifyStatusCodeUniversal.X509_V_OK);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Ssl.X509StoreCtxSetError(storeCtx, (int)Interop.Crypto.X509VerifyStatusCodeUniversal.X509_V_OK);
+                    }
                     return 1;
                 }
 
@@ -1085,7 +1229,11 @@ internal static partial class Interop
                     Debug.Assert(validator is not null, "Expected SslAuthenticationOptions.RemoteCertificateValidator to be set by SslStream or TlsSession");
                     if (validator!(certificate, chain, options.CertificateContext?.Trust, ref alertToken, ref sslPolicyErrors, out X509ChainStatusFlags chainStatus))
                     {
-                        Ssl.X509StoreCtxSetError(storeCtx, (int)Interop.Crypto.X509VerifyStatusCodeUniversal.X509_V_OK);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Ssl.X509StoreCtxSetError(storeCtx, (int)Interop.Crypto.X509VerifyStatusCodeUniversal.X509_V_OK);
+                        }
                         return 1;
                     }
 
@@ -1126,7 +1274,11 @@ internal static partial class Interop
                         };
                     }
 
-                    Ssl.X509StoreCtxSetError(storeCtx, (int)verifyError);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Ssl.X509StoreCtxSetError(storeCtx, (int)verifyError);
+                    }
                     return 0;
                 }
                 finally
@@ -1159,7 +1311,11 @@ internal static partial class Interop
                     sslHandle.CertificateValidationException = ex;
                 }
 
-                Ssl.X509StoreCtxSetError(storeCtx, (int)Interop.Crypto.X509VerifyStatusCodeUniversal.X509_V_ERR_UNSPECIFIED);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Ssl.X509StoreCtxSetError(storeCtx, (int)Interop.Crypto.X509VerifyStatusCodeUniversal.X509_V_ERR_UNSPECIFIED);
+                }
                 return 0;
             }
 
@@ -1178,22 +1334,41 @@ internal static partial class Interop
                 {
                     if (!chainStack.IsInvalid)
                     {
-                        int count = Interop.Crypto.GetX509StackFieldCount(chainStack);
+                        int count;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            count = Interop.Crypto.GetX509StackFieldCount(chainStack);
+                        }
 
                         for (int i = 0; i < count; i++)
                         {
-                            IntPtr certPtr = Interop.Crypto.GetX509StackField(chainStack, i);
+                            IntPtr certPtr;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                certPtr = Interop.Crypto.GetX509StackField(chainStack, i);
+                            }
 
                             if (certPtr != IntPtr.Zero)
                             {
                                 // X509Certificate2(IntPtr) calls X509_dup, so the reference is appropriately tracked.
-                                X509Certificate2 chainCert = new X509Certificate2(certPtr);
+                                X509Certificate2 chainCert;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    chainCert = new X509Certificate2(certPtr);
+                                }
 
                                 if (certificate is null)
                                 {
                                     // First cert in the stack is the leaf cert.
                                     certificate = chainCert;
-                                    Interop.Ssl.SslUpdateOcspStaple(sslHandle, certificate.Handle);
+                                    // SAFETY: To be audited
+                                    unsafe
+                                    {
+                                        Interop.Ssl.SslUpdateOcspStaple(sslHandle, certificate.Handle);
+                                    }
                                 }
                                 else
                                 {
@@ -1214,17 +1389,22 @@ internal static partial class Interop
         [UnmanagedCallersOnly]
         private static unsafe int AlpnServerSelectCallback(IntPtr ssl, byte** outp, byte* outlen, byte* inp, uint inlen, IntPtr arg)
         {
-            *outp = null;
-            *outlen = 0;
-            IntPtr sslData = Ssl.SslGetData(ssl);
 
-            if (sslData == IntPtr.Zero)
+            SslAuthenticationOptions? options;
+            // SAFETY: To be audited
+            unsafe
             {
-                return Ssl.SSL_TLSEXT_ERR_ALERT_FATAL;
-            }
+                *outp = null;
+                *outlen = 0;
+                IntPtr sslData = Ssl.SslGetData(ssl);
 
-            WeakGCHandle<SslAuthenticationOptions>.FromIntPtr(sslData)
-                .TryGetTarget(out SslAuthenticationOptions? options);
+                if (sslData == IntPtr.Zero)
+                {
+                    return Ssl.SSL_TLSEXT_ERR_ALERT_FATAL;
+                }
+                WeakGCHandle<SslAuthenticationOptions>.FromIntPtr(sslData)
+                    .TryGetTarget(out options);
+            }
             Debug.Assert(options != null, "Expected to get SslAuthenticationOptions from GCHandle");
             if (!(options?.ApplicationProtocols is List<SslApplicationProtocol> protocolList))
             {
@@ -1235,19 +1415,23 @@ internal static partial class Interop
             {
                 for (int i = 0; i < protocolList.Count; i++)
                 {
-                    var clientList = new Span<byte>(inp, (int)inlen);
-                    while (clientList.Length > 0)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        byte length = clientList[0];
-                        Span<byte> clientProto = clientList.Slice(1, length);
-                        if (clientProto.SequenceEqual(protocolList[i].Protocol.Span))
+                        var clientList = new Span<byte>(inp, (int)inlen);
+                        while (clientList.Length > 0)
                         {
-                            fixed (byte* p = &MemoryMarshal.GetReference(clientProto)) *outp = p;
-                            *outlen = length;
-                            return Ssl.SSL_TLSEXT_ERR_OK;
-                        }
+                            byte length = clientList[0];
+                            Span<byte> clientProto = clientList.Slice(1, length);
+                            if (clientProto.SequenceEqual(protocolList[i].Protocol.Span))
+                            {
+                                fixed (byte* p = &MemoryMarshal.GetReference(clientProto)) *outp = p;
+                                *outlen = length;
+                                return Ssl.SSL_TLSEXT_ERR_OK;
+                            }
 
-                        clientList = clientList.Slice(1 + length);
+                            clientList = clientList.Slice(1 + length);
+                        }
                     }
                 }
             }
@@ -1265,7 +1449,7 @@ internal static partial class Interop
         // New session has refCount of 1.
         // If this function returns 0, OpenSSL will drop the refCount and discard the session.
         // If we return 1, the ownership is transferred to us and we will need to call SessionFree().
-        private static unsafe int NewSessionCallback(IntPtr ssl, IntPtr session)
+        private static int NewSessionCallback(IntPtr ssl, IntPtr session)
         {
             Debug.Assert(ssl != IntPtr.Zero);
             Debug.Assert(session != IntPtr.Zero);
@@ -1273,24 +1457,29 @@ internal static partial class Interop
             // Remember if the session used a certificate, this information is used after
             // session resumption. The pointer is not being dereferenced and the refcount
             // is not going to be manipulated.
-            IntPtr cert = Interop.Ssl.SslGetCertificate(ssl);
-
-            // In TLS 1.3, new session tickets can be issued on resumed connections.
-            // When resuming, no certificate is set on the SSL object, so inherit
-            // the cert info from the current (resuming) session.
-            if (cert == IntPtr.Zero && Interop.Ssl.SslSessionReused(ssl))
+            IntPtr ptr;
+            // SAFETY: To be audited
+            unsafe
             {
-                IntPtr currentSession = Interop.Ssl.SslGetSession(ssl);
-                if (currentSession != IntPtr.Zero)
+                IntPtr cert = Interop.Ssl.SslGetCertificate(ssl);
+
+                // In TLS 1.3, new session tickets can be issued on resumed connections.
+                // When resuming, no certificate is set on the SSL object, so inherit
+                // the cert info from the current (resuming) session.
+                if (cert == IntPtr.Zero && Interop.Ssl.SslSessionReused(ssl))
                 {
-                    cert = Interop.Ssl.SslSessionGetData(currentSession);
+                    IntPtr currentSession = Interop.Ssl.SslGetSession(ssl);
+                    if (currentSession != IntPtr.Zero)
+                    {
+                        cert = Interop.Ssl.SslSessionGetData(currentSession);
+                    }
                 }
+
+                Interop.Ssl.SslSessionSetData(session, cert);
+
+                IntPtr ctx = Ssl.SslGetSslCtx(ssl);
+                ptr = Ssl.SslCtxGetData(ctx);
             }
-
-            Interop.Ssl.SslSessionSetData(session, cert);
-
-            IntPtr ctx = Ssl.SslGetSslCtx(ssl);
-            IntPtr ptr = Ssl.SslCtxGetData(ctx);
             // while SSL_CTX is kept alive by reference from SSL, the same is not true
             // for the stored GCHandle pointing to SafeSslContextHandle. The managed
             // SafeSslContextHandle may have been disposed and its GCHandle freed, in
@@ -1298,8 +1487,14 @@ internal static partial class Interop
             // reconstructed.
             if (ptr != IntPtr.Zero)
             {
-                GCHandle gch = GCHandle.FromIntPtr(ptr);
-                byte* name = Ssl.SslGetServerName(ssl);
+                GCHandle gch;
+                byte* name;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    gch = GCHandle.FromIntPtr(ptr);
+                    name = Ssl.SslGetServerName(ssl);
+                }
                 Debug.Assert(name != null);
 
                 SafeSslContextHandle? ctxHandle = gch.Target as SafeSslContextHandle;
@@ -1308,12 +1503,16 @@ internal static partial class Interop
                 {
                     // TLS 1.3 tickets are single-use, TLS 1.2 sessions are not, and the two
                     // need opposite caching policies.
-                    ReadOnlySpan<byte> version = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(Ssl.SslGetVersion(ssl));
-
-                    if (ctxHandle.TryAddSession(name, session, version.SequenceEqual("TLSv1.3"u8)))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        // offered session was stored in our cache.
-                        return 1;
+                        ReadOnlySpan<byte> version = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(Ssl.SslGetVersion(ssl));
+
+                        if (ctxHandle.TryAddSession(name, session, version.SequenceEqual("TLSv1.3"u8)))
+                        {
+                            // offered session was stored in our cache.
+                            return 1;
+                        }
                     }
                 }
             }
@@ -1323,34 +1522,47 @@ internal static partial class Interop
         }
 
         [UnmanagedCallersOnly]
-        private static unsafe void RemoveSessionCallback(IntPtr ctx, IntPtr session)
+        private static void RemoveSessionCallback(IntPtr ctx, IntPtr session)
         {
             Debug.Assert(ctx != IntPtr.Zero && session != IntPtr.Zero);
 
-            IntPtr ptr = Ssl.SslCtxGetData(ctx);
-            if (ptr == IntPtr.Zero)
-            {
-                // Same as above, SafeSslContextHandle could be released while OpenSSL still holds reference.
-                return;
-            }
 
-            GCHandle gch = GCHandle.FromIntPtr(ptr);
+            GCHandle gch;
+            // SAFETY: To be audited
+            unsafe
+            {
+                IntPtr ptr = Ssl.SslCtxGetData(ctx);
+                if (ptr == IntPtr.Zero)
+                {
+                    // Same as above, SafeSslContextHandle could be released while OpenSSL still holds reference.
+                    return;
+                }
+                gch = GCHandle.FromIntPtr(ptr);
+            }
             SafeSslContextHandle? ctxHandle = gch.Target as SafeSslContextHandle;
             if (ctxHandle == null)
             {
                 return;
             }
 
-            byte* name = Ssl.SessionGetHostname(session);
-            Debug.Assert(name != null);
-            ctxHandle.RemoveSession(name, session);
+            // SAFETY: To be audited
+            unsafe
+            {
+                byte* name = Ssl.SessionGetHostname(session);
+                Debug.Assert(name != null);
+                ctxHandle.RemoveSession(name, session);
+            }
         }
 
         [UnmanagedCallersOnly]
         private static unsafe void KeyLogCallback(IntPtr ssl, char* line)
         {
-            ReadOnlySpan<byte> data = MemoryMarshal.CreateReadOnlySpanFromNullTerminated((byte*)line);
-            SslKeyLogger.WriteLineRaw(data);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ReadOnlySpan<byte> data = MemoryMarshal.CreateReadOnlySpanFromNullTerminated((byte*)line);
+                SslKeyLogger.WriteLineRaw(data);
+            }
         }
 
         private static int BioRead(SafeBioHandle bio, Span<byte> buffer, int count)
@@ -1368,7 +1580,12 @@ internal static partial class Interop
 
         private static void BioWrite(SafeBioHandle bio, ReadOnlySpan<byte> buffer)
         {
-            int bytes = Ssl.BioWrite(bio, ref MemoryMarshal.GetReference(buffer), buffer.Length);
+            int bytes;
+            // SAFETY: To be audited
+            unsafe
+            {
+                bytes = Ssl.BioWrite(bio, ref MemoryMarshal.GetReference(buffer), buffer.Length);
+            }
             if (bytes != buffer.Length)
             {
                 throw CreateSslException(SR.net_ssl_write_bio_failed_error);
@@ -1422,14 +1639,19 @@ internal static partial class Interop
 
         private static void SetSslCertificate(SafeSslContextHandle contextPtr, SafeX509Handle certPtr, SafeEvpPKeyHandle keyPtr)
         {
-            int retVal = Ssl.SslCtxUseCertificate(contextPtr, certPtr);
-
-            if (1 != retVal)
+            int retVal;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw CreateSslException(SR.net_ssl_use_cert_failed);
-            }
+                retVal = Ssl.SslCtxUseCertificate(contextPtr, certPtr);
 
-            retVal = Ssl.SslCtxUsePrivateKey(contextPtr, keyPtr);
+                if (1 != retVal)
+                {
+                    throw CreateSslException(SR.net_ssl_use_cert_failed);
+                }
+
+                retVal = Ssl.SslCtxUsePrivateKey(contextPtr, keyPtr);
+            }
 
             if (1 != retVal)
             {
@@ -1437,7 +1659,11 @@ internal static partial class Interop
             }
 
             //check private key
-            retVal = Ssl.SslCtxCheckPrivateKey(contextPtr);
+            // SAFETY: To be audited
+            unsafe
+            {
+                retVal = Ssl.SslCtxCheckPrivateKey(contextPtr);
+            }
 
             if (1 != retVal)
             {
@@ -1445,12 +1671,17 @@ internal static partial class Interop
             }
         }
 
-        internal static unsafe SslException CreateSslException(string message)
+        internal static SslException CreateSslException(string message)
         {
             // Capture last error to be consistent with CreateOpenSslCryptographicException
             ulong errorVal = Crypto.ErrPeekLastError();
             Crypto.ErrClearError();
-            string msg = SR.Format(message, Utf8StringMarshaller.ConvertToManaged(Crypto.ErrReasonErrorString(errorVal)));
+            string msg;
+            // SAFETY: To be audited
+            unsafe
+            {
+                msg = SR.Format(message, Utf8StringMarshaller.ConvertToManaged(Crypto.ErrReasonErrorString(errorVal)));
+            }
             return new SslException(msg, (int)errorVal);
         }
 
