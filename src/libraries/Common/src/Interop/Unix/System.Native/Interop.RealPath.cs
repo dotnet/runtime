@@ -14,6 +14,6 @@ internal static partial class Interop
         /// <param name="path">The path to the file system object</param>
         /// <returns>Returns the result string on success and null on failure</returns>
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_RealPath", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
-        internal static partial string RealPath(string path);
+        internal static unsafe partial string RealPath(string path);
     }
 }

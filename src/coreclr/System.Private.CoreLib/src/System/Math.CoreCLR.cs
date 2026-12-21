@@ -17,97 +17,97 @@ namespace System
 {
     public static partial class Math
     {
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Acos(double d);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Acosh(double d);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Asin(double d);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Asinh(double d);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Atan(double d);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Atanh(double d);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Atan2(double y, double x);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Cbrt(double d);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Ceiling(double a);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Cos(double d);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Cosh(double value);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Exp(double d);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Floor(double d);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double FusedMultiplyAdd(double x, double y, double z);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Log(double d);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Log2(double x);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Log10(double d);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Pow(double x, double y);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Sin(double a);
@@ -125,22 +125,22 @@ namespace System
             return (sin, cos);
         }
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Sinh(double value);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Sqrt(double d);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Tan(double a);
 
-        /// <safety>Implemented by the runtime as an FCall that computes a result from the argument values alone; it dereferences no caller-supplied memory.</safety>
+        // SAFETY: No memory access or side-effects.
         [Intrinsic]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe double Tanh(double value);

@@ -146,7 +146,7 @@ namespace System.Resources
             Close();
         }
 
-        private unsafe void Dispose(bool disposing)
+        private void Dispose(bool disposing)
         {
             if (_store != null)
             {
@@ -163,14 +163,22 @@ namespace System.Resources
                 _namePositions = null;
                 _nameHashes = null;
                 _ums = null;
-                _namePositionsPtr = null;
-                _nameHashesPtr = null;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _namePositionsPtr = null;
+                    _nameHashesPtr = null;
+                }
             }
         }
 
         private static unsafe int ReadUnalignedI4(int* p)
         {
-            return BinaryPrimitives.ReadInt32LittleEndian(new ReadOnlySpan<byte>(p, sizeof(int)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return BinaryPrimitives.ReadInt32LittleEndian(new ReadOnlySpan<byte>(p, sizeof(int)));
+            }
         }
 
         private void SkipString()
@@ -186,35 +194,51 @@ namespace System.Resources
             _store.BaseStream.Seek(stringLength, SeekOrigin.Current);
         }
 
-        private unsafe int GetNameHash(int index)
+        private int GetNameHash(int index)
         {
             Debug.Assert(index >= 0 && index < _numResources, $"Bad index into hash array.  index: {index}");
 
             if (_ums == null)
             {
-                Debug.Assert(_nameHashes != null && _nameHashesPtr == null, "Internal state mangled.");
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(_nameHashes != null && _nameHashesPtr == null, "Internal state mangled.");
+                }
                 return _nameHashes[index];
             }
             else
             {
-                Debug.Assert(_nameHashes == null && _nameHashesPtr != null, "Internal state mangled.");
-                return ReadUnalignedI4(&_nameHashesPtr[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(_nameHashes == null && _nameHashesPtr != null, "Internal state mangled.");
+                    return ReadUnalignedI4(&_nameHashesPtr[index]);
+                }
             }
         }
 
-        private unsafe int GetNamePosition(int index)
+        private int GetNamePosition(int index)
         {
             Debug.Assert(index >= 0 && index < _numResources, $"Bad index into name position array.  index: {index}");
             int r;
             if (_ums == null)
             {
-                Debug.Assert(_namePositions != null && _namePositionsPtr == null, "Internal state mangled.");
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(_namePositions != null && _namePositionsPtr == null, "Internal state mangled.");
+                }
                 r = _namePositions[index];
             }
             else
             {
-                Debug.Assert(_namePositions == null && _namePositionsPtr != null, "Internal state mangled.");
-                r = ReadUnalignedI4(&_namePositionsPtr[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(_namePositions == null && _namePositionsPtr != null, "Internal state mangled.");
+                    r = ReadUnalignedI4(&_namePositionsPtr[index]);
+                }
             }
 
             if (r < 0 || r > _dataSectionOffset - _nameSectionOffset)
@@ -328,7 +352,7 @@ namespace System.Resources
         // with the string you pass in.
         // Whoever calls this method should make sure that they take a lock
         // so no one else can cause us to seek in the stream.
-        private unsafe bool CompareStringEqualsName(string name)
+        private bool CompareStringEqualsName(string name)
         {
             Debug.Assert(_store != null, "ResourceReader is closed!");
             Debug.Assert(Monitor.IsEntered(this)); // uses _store
@@ -340,7 +364,12 @@ namespace System.Resources
             }
             if (_ums != null)
             {
-                byte* bytes = _ums.PositionPointer;
+                byte* bytes;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    bytes = _ums.PositionPointer;
+                }
                 // Skip over the data in the Stream, positioning ourselves right after it.
                 _ums.Seek(byteLen, SeekOrigin.Current);
                 if (_ums.Position > _ums.Length)
@@ -350,7 +379,11 @@ namespace System.Resources
 
                 // On 64-bit machines, these char*'s may be misaligned.  Use a
                 // byte-by-byte comparison instead.
-                return FastResourceComparer.CompareOrdinal(bytes, byteLen, name) == 0;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return FastResourceComparer.CompareOrdinal(bytes, byteLen, name) == 0;
+                }
             }
             else
             {
@@ -371,7 +404,7 @@ namespace System.Resources
         // This is used in the enumerator.  The enumerator iterates from 0 to n
         // of our resources and this returns the resource name for a particular
         // index.  The parameter is NOT a virtual offset.
-        private unsafe string AllocateStringForNameIndex(int index, out int dataOffset)
+        private string AllocateStringForNameIndex(int index, out int dataOffset)
         {
             Debug.Assert(_store != null, "ResourceReader is closed!");
             byte[] bytes;
@@ -393,18 +426,31 @@ namespace System.Resources
                         throw new BadImageFormatException(SR.Format(SR.BadImageFormat_ResourcesIndexTooLong, index));
 
                     string? s = null;
-                    char* charPtr = (char*)_ums.PositionPointer;
+                    char* charPtr;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        charPtr = (char*)_ums.PositionPointer;
+                    }
 
                     if (BitConverter.IsLittleEndian)
                     {
-                        s = new string(charPtr, 0, byteLen / 2);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            s = new string(charPtr, 0, byteLen / 2);
+                        }
                     }
                     else
                     {
                         char[] arr = new char[byteLen / 2];
                         for (int i = 0; i < arr.Length; i++)
                         {
-                            arr[i] = (char)BinaryPrimitives.ReverseEndianness((short)charPtr[i]);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                arr[i] = (char)BinaryPrimitives.ReverseEndianness((short)charPtr[i]);
+                            }
                         }
                         s = new string(arr);
                     }
@@ -744,10 +790,11 @@ namespace System.Resources
                             throw new BadImageFormatException(SR.Format(SR.BadImageFormat_ResourceDataLengthInvalid, len));
                         }
 
-                        // For the case that we've memory mapped in the .resources
-                        // file, just return a Stream pointing to that block of memory.
-                        unsafe
-                        {
+                    // For the case that we've memory mapped in the .resources
+                    // file, just return a Stream pointing to that block of memory.
+                    // SAFETY: To be audited
+                    unsafe
+                    {
                             return new UnmanagedMemoryStream(_ums.PositionPointer, len, len, FileAccess.Read);
                         }
                     }
@@ -897,6 +944,7 @@ namespace System.Resources
                 {
                     throw new BadImageFormatException(SR.BadImageFormat_ResourcesHeaderCorrupted);
                 }
+                // SAFETY: To be audited
                 unsafe
                 {
                     _nameHashesPtr = (int*)_ums.PositionPointer;
@@ -929,6 +977,7 @@ namespace System.Resources
                 {
                     throw new BadImageFormatException(SR.BadImageFormat_ResourcesHeaderCorrupted);
                 }
+                // SAFETY: To be audited
                 unsafe
                 {
                     _namePositionsPtr = (int*)_ums.PositionPointer;

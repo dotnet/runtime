@@ -6807,10 +6807,10 @@ void Compiler::fgValueNumberLocalStore(GenTree* storeNode, const TDef& def, Valu
     // Should not have been recorded as updating the GC heap.
     assert(!GetMemorySsaMap(GcHeap)->Lookup(storeNode));
 
-    GenTreeLclVarCommon* defNode   = def.GetDefNode();
-    unsigned             defLclNum = def.GetLclNum();
-    LclVarDsc*           defVarDsc = lvaGetDesc(defLclNum);
-    ValueNumPair         defValue  = value;
+    GenTree*     defNode   = def.GetDefNode();
+    unsigned     defLclNum = def.GetLclNum();
+    LclVarDsc*   defVarDsc = lvaGetDesc(defLclNum);
+    ValueNumPair defValue  = value;
     if (def.HasMultiDefIndex())
     {
         var_types defValueType = TYP_STRUCT;
@@ -11715,7 +11715,7 @@ const uint8_t ValueNumStore::s_vnfOpAttribs[VNF_COUNT] = {
 static genTreeOps genTreeOpsIllegalAsVNFunc[] = {GT_IND, // When we do heap memory.
                                                  GT_NULLCHECK, GT_QMARK, GT_COLON, GT_LOCKADD, GT_XADD, GT_XCHG,
                                                  GT_CMPXCHG, GT_LCLHEAP, GT_BOX, GT_XORR, GT_XAND, GT_STORE_LCL_VAR,
-                                                 GT_STORE_LCL_FLD, GT_STOREIND, GT_STORE_BLK,
+                                                 GT_STORE_LCL_FLD, GT_STORE_LCL_VARS, GT_STOREIND, GT_STORE_BLK,
                                                  // These need special semantics:
                                                  GT_COMMA, // == second argument (but with exception(s) from first).
                                                  GT_ARR_ADDR, GT_BOUNDS_CHECK,
@@ -13956,6 +13956,24 @@ void Compiler::fgValueNumberTree(GenTree* tree)
         {
             fgValueNumberCastTree(tree);
         }
+#ifndef TARGET_64BIT
+        else if (tree->OperIs(GT_MUL_LONG))
+        {
+            ValueNumPair op1vnp;
+            ValueNumPair op1Xvnp;
+            vnStore->VNPUnpackExc(tree->AsOp()->gtOp1->gtVNPair, &op1vnp, &op1Xvnp);
+
+            ValueNumPair op2vnp;
+            ValueNumPair op2Xvnp;
+            vnStore->VNPUnpackExc(tree->AsOp()->gtOp2->gtVNPair, &op2vnp, &op2Xvnp);
+            ValueNumPair excSetPair = vnStore->VNPExcSetUnion(op1Xvnp, op2Xvnp);
+
+            ValueNumPair castOp1VNP = vnStore->VNPairForCast(op1vnp, TYP_LONG, TYP_INT, tree->IsUnsigned(), false);
+            ValueNumPair castOp2VNP = vnStore->VNPairForCast(op2vnp, TYP_LONG, TYP_INT, tree->IsUnsigned(), false);
+            ValueNumPair normalPair = vnStore->VNPairForFunc(TYP_LONG, VNFunc(GT_MUL), castOp1VNP, castOp2VNP);
+            tree->gtVNPair          = vnStore->VNPWithExc(normalPair, excSetPair);
+        }
+#endif
         else if (tree->OperIs(GT_INTRINSIC))
         {
             fgValueNumberIntrinsic(tree);
@@ -14036,6 +14054,20 @@ void Compiler::fgValueNumberTree(GenTree* tree)
                     case GT_STORE_BLK:
                         fgValueNumberStore(tree);
                         break;
+
+                    case GT_STORE_LCL_VARS:
+                    {
+                        GenTree*     value  = tree->Data();
+                        ValueNumPair normal = vnStore->VNPNormalPair(value->gtVNPair);
+                        tree->VisitLogicalLocalDefs(this, [=](const auto& def) {
+                            fgValueNumberLocalStore(tree, def, normal, true);
+                            return GenTree::VisitResult::Continue;
+                        });
+                        tree->gtVNPair =
+                            vnStore->VNPWithExc(ValueNumPair(ValueNumStore::VNForVoid(), ValueNumStore::VNForVoid()),
+                                                vnStore->VNPExceptionSet(value->gtVNPair));
+                        break;
+                    }
 
                     case GT_COMMA:
                     {

@@ -31,7 +31,7 @@ public struct RelocContext
 public sealed unsafe partial class CompileResult
 {
     // Set it to true to use CallUtils.GetRecordedCallSiteInfo.
-    private static readonly bool recordCallSitesWithoutSig = false;
+    private static bool RecordCallSitesWithoutSig => false;
 
     public double secondsToCompile;
     public ulong clockCyclesToCompile;
@@ -745,7 +745,7 @@ public sealed unsafe partial class CompileResult
             // Most call site records only have methodHandle, so two separate maps give better performance and
             // smaller memory use. These maps aren't read during a normal replay.
             RecordCallSiteWithSignature = new LightWeightMap<uint, Agnostic_RecordCallSite>();
-            if (recordCallSitesWithoutSig)
+            if (RecordCallSitesWithoutSig)
                 RecordCallSiteWithoutSignature = new LightWeightMap<uint, ulong>();
         }
 
@@ -756,7 +756,7 @@ public sealed unsafe partial class CompileResult
             CrSigInstHandleMap = handleMap;
             RecordCallSiteWithSignature.Add(instrOffset, new Agnostic_RecordCallSite { callSig = sig, methodHandle = CastHandle(methodHandle) });
         }
-        else if (recordCallSitesWithoutSig)
+        else if (RecordCallSitesWithoutSig)
         {
             RecordCallSiteWithoutSignature.Add(instrOffset, CastHandle(methodHandle));
         }

@@ -11,7 +11,7 @@ using Xunit;
 
 namespace System.Text.Encodings.Web.Tests
 {
-    public unsafe class UnicodeHelpersTests
+    public class UnicodeHelpersTests
     {
         private const string UnicodeDataFileName = "UnicodeData.txt";
 

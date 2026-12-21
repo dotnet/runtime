@@ -16,6 +16,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 using SafeNwHandle = Interop.SafeNwHandle;
+using SafeNwIdentityHandle = Interop.SafeNwIdentityHandle;
 using SafeCFStringHandle = Microsoft.Win32.SafeHandles.SafeCFStringHandle;
 using NetworkFrameworkStatusUpdates = Interop.NetworkFramework.StatusUpdates;
 using NwOSStatus = Interop.AppleCrypto.OSStatus;
@@ -97,7 +98,7 @@ namespace System.Net.Security
 
         private volatile bool _disposed;
         private int _challengeCallbackCompleted;  // 0 = not called, 1 = called
-        private IntPtr _selectedClientCertificate;  // Cached result from challenge callback
+        private SafeNwIdentityHandle? _selectedClientIdentity;
         private volatile bool _transportEofWithinTlsRecord;
         private ResettableValueTaskSource _appWriteTcs = new ResettableValueTaskSource()
         {
@@ -123,8 +124,11 @@ namespace System.Net.Security
         public SafeDeleteNwContext(SslStream stream) : base(IntPtr.Zero)
         {
             _sslStream = stream;
+            using SafeNwIdentityHandle? serverIdentity = SslAuthenticationOptions.IsServer && SslAuthenticationOptions.CertificateContext is { } certificateContext
+                ? CreateIdentity(certificateContext)
+                : null;
             _thisHandle = GCHandle.Alloc(this, GCHandleType.Normal);
-            ConnectionHandle = CreateConnectionHandle(SslAuthenticationOptions, _thisHandle);
+            ConnectionHandle = CreateConnectionHandle(SslAuthenticationOptions, _thisHandle, serverIdentity);
 
             if (ConnectionHandle.IsInvalid)
             {
@@ -134,7 +138,7 @@ namespace System.Net.Security
 
         public static bool IsNetworkFrameworkAvailable => IsSwitchEnabled && s_isNetworkFrameworkAvailable.Value;
 
-        internal bool ClientCertificateRequested => _challengeCallbackCompleted == 1 && _selectedClientCertificate != IntPtr.Zero;
+        internal bool ClientCertificateRequested => _challengeCallbackCompleted == 1 && _selectedClientIdentity is { IsInvalid: false };
         internal bool IsServer => SslAuthenticationOptions.IsServer;
 
         internal void SetServerTargetHost(string targetHost)
@@ -585,7 +589,7 @@ namespace System.Net.Security
             }
         }
 
-        private static SafeNwHandle CreateConnectionHandle(SslAuthenticationOptions options, GCHandle thisHandle)
+        private static SafeNwHandle CreateConnectionHandle(SslAuthenticationOptions options, GCHandle thisHandle, SafeNwIdentityHandle? serverIdentity)
         {
             int alpnLength = GetAlpnProtocolListSerializedLength(options.ApplicationProtocols);
 
@@ -612,25 +616,13 @@ namespace System.Net.Security
                     SerializeAlpnProtocolList(options.ApplicationProtocols!, alpn.Slice(0, alpnLength));
                 }
 
-                Span<uint> ciphers = options.CipherSuitesPolicy is null
-                   ? Span<uint>.Empty
-                   : options.CipherSuitesPolicy.Pal.TlsCipherSuites;
-
                 string idnHost = TargetHostNameHelper.NormalizeHostName(options.TargetHost);
-
-                // For server-side TLS, hand the SecIdentityRef of the server certificate down to the
-                // native layer. On macOS, X509Certificate2.Handle returns the SecIdentityRef when the
-                // certificate has an associated private key.
-                IntPtr serverIdentity = options.IsServer
-                    ? options.CertificateContext?.TargetCertificate.Handle ?? IntPtr.Zero
-                    : IntPtr.Zero;
 
                 unsafe
                 {
                     fixed (byte* alpnPtr = alpn)
-                    fixed (uint* ciphersPtr = ciphers)
                     {
-                        return Interop.NetworkFramework.Tls.NwConnectionCreate(options.IsServer, GCHandle.ToIntPtr(thisHandle), idnHost, alpnPtr, alpnLength, minProtocol, maxProtocol, ciphersPtr, ciphers.Length, serverIdentity, options.IsServer && options.RemoteCertRequired);
+                        return Interop.NetworkFramework.Tls.NwConnectionCreate(options.IsServer, GCHandle.ToIntPtr(thisHandle), idnHost, alpnPtr, alpnLength, minProtocol, maxProtocol, serverIdentity?.DangerousGetHandle() ?? IntPtr.Zero, options.IsServer && options.RemoteCertRequired, options.AllowRenegotiation);
                     }
                 }
             }
@@ -787,6 +779,7 @@ namespace System.Net.Security
                 ConnectionHandle?.Dispose();
                 _framerHandle?.Dispose();
                 _peerCertChainHandle?.Dispose();
+                _selectedClientIdentity?.Dispose();
                 _handshakeReadCts?.Dispose();
                 _shutdownCts?.Dispose();
 
@@ -888,9 +881,10 @@ namespace System.Net.Security
         [UnmanagedCallersOnly]
         private static IntPtr ChallengeCallback(IntPtr thisHandle, IntPtr acceptableIssuersHandle)
         {
+            SafeDeleteNwContext? nwContext = null;
             try
             {
-                SafeDeleteNwContext nwContext = ResolveThisHandle(thisHandle);
+                nwContext = ResolveThisHandle(thisHandle);
 
                 // the callback may end up being called multiple times for some reason.
                 // check if we've already processed the challenge callback
@@ -898,9 +892,9 @@ namespace System.Net.Security
                 {
                     if (NetEventSource.Log.IsEnabled())
                     {
-                        NetEventSource.Info(nwContext, $"ChallengeCallback already processed, returning cached result: {nwContext._selectedClientCertificate}");
+                        NetEventSource.Info(nwContext, $"ChallengeCallback already processed, returning cached identity: {nwContext._selectedClientIdentity}");
                     }
-                    return nwContext._selectedClientCertificate;
+                    return nwContext._selectedClientIdentity?.DangerousGetHandle() ?? IntPtr.Zero;
                 }
 
                 nwContext._acceptableIssuers = ExtractAcceptableIssuers(acceptableIssuersHandle);
@@ -908,7 +902,11 @@ namespace System.Net.Security
 
                 byte[]? dummy = null;
                 nwContext._sslStream.AcquireClientCredentials(ref dummy, true);
-                return nwContext._selectedClientCertificate = nwContext.SslAuthenticationOptions.CertificateContext?.TargetCertificate.Handle ?? IntPtr.Zero;
+                if (nwContext.SslAuthenticationOptions.CertificateContext is { } certificateContext)
+                {
+                    nwContext._selectedClientIdentity = CreateIdentity(certificateContext);
+                }
+                return nwContext._selectedClientIdentity?.DangerousGetHandle() ?? IntPtr.Zero;
             }
             catch (Exception ex)
             {
@@ -916,8 +914,36 @@ namespace System.Net.Security
                 {
                     NetEventSource.Error(null, $"ChallengeCallback exception: {ex}");
                 }
+                nwContext?._handshakeCompletionSource.TrySetResult(ex);
+                nwContext?._appReceiveBufferTcs.TrySetException(ex);
                 return IntPtr.Zero;
             }
+        }
+
+        private static SafeNwIdentityHandle CreateIdentity(SslStreamCertificateContext context)
+        {
+            IntPtr[] intermediates = new IntPtr[context.IntermediateCertificates.Count];
+            for (int i = 0; i < intermediates.Length; i++)
+            {
+                intermediates[i] = context.IntermediateCertificates[i].Handle;
+            }
+
+            using SafeCreateHandle certificates = Interop.CoreFoundation.CFArrayCreate(intermediates);
+            if (certificates.IsInvalid)
+            {
+                throw new OutOfMemoryException();
+            }
+
+            SafeNwIdentityHandle identity = Interop.NetworkFramework.Tls.NwIdentityCreate(context.TargetCertificate.Handle, certificates);
+            if (identity.IsInvalid)
+            {
+                AuthenticationException exception = new(SR.net_ssl_nw_identity_create_failed);
+                identity.Dispose();
+                throw exception;
+            }
+
+            GC.KeepAlive(context);
+            return identity;
         }
 
         // Reads exactly one TLS record from the transport without consuming a single byte beyond

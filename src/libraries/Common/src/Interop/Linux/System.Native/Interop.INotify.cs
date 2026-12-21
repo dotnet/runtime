@@ -11,17 +11,22 @@ internal static partial class Interop
     internal static partial class Sys
     {
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_INotifyInit", SetLastError = true)]
-        internal static partial SafeFileHandle INotifyInit();
+        internal static unsafe partial SafeFileHandle INotifyInit();
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_INotifyAddWatch", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
-        internal static partial int INotifyAddWatch(SafeFileHandle fd, string pathName, uint mask);
+        internal static unsafe partial int INotifyAddWatch(SafeFileHandle fd, string pathName, uint mask);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_INotifyRemoveWatch", SetLastError = true)]
-        private static partial int INotifyRemoveWatch_private(SafeFileHandle fd, int wd);
+        private static unsafe partial int INotifyRemoveWatch_private(SafeFileHandle fd, int wd);
 
         internal static int INotifyRemoveWatch(SafeFileHandle fd, int wd)
         {
-            int result = INotifyRemoveWatch_private(fd, wd);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = INotifyRemoveWatch_private(fd, wd);
+            }
             if (result < 0)
             {
                 Error hr = GetLastError();
