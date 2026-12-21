@@ -1754,7 +1754,9 @@ namespace ILCompiler.DependencyAnalysis
             graph.AddRoot(ModuleInitializerList, "Module initializer list is always generated");
 
             // The array interface map is referenced by name through a synthetic RVA field.
-            if (TypeSystemContext.GetWellKnownType(WellKnownType.Array, throwIfNotFound: false) != null)
+            // Only the compilation unit that owns the system module defines it; other units bind to it by name.
+            TypeDesc arrayType = TypeSystemContext.GetWellKnownType(WellKnownType.Array, throwIfNotFound: false);
+            if (arrayType != null && CompilationModuleGroup.ContainsType(arrayType))
                 graph.AddRoot(ArrayInterfaceMap, "Shared array interface map");
 
             if (_inlinedThreadStatics.IsComputed())

@@ -186,7 +186,7 @@ namespace System.Reflection.Runtime.TypeInfos
             // restrictions and known limitations compared to CoreCLR:
             // - only interface.GetMethods() reflection visible interface methods are returned
             // - all visible members of the interface must be reflection invokeable
-            // - this type and ifaceType must not be an open generic type
+            // - interfaces with methods cannot be mapped on a type that contains generic parameters
             // - if this type and the method implementing the interface method are abstract, an exception is thrown
 
             if (IsGenericParameter)

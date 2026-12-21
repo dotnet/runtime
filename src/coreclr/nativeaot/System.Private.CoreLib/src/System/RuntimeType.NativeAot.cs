@@ -430,14 +430,21 @@ namespace System
 
         private static RuntimeType MaterializeInterface(MethodTable* pEEType, MethodTable* pInterface)
         {
-            RuntimeType interfaceType = GetTypeFromMethodTable(pInterface);
             if (!pInterface->IsGenericTypeDefinition)
-                return interfaceType;
+                return GetTypeFromMethodTable(pInterface);
 
             Debug.Assert(pEEType->IsSzArray);
-            RuntimeTypeInfo elementType = GetTypeFromMethodTable(pEEType->RelatedParameterType).GetRuntimeTypeInfo();
+            MethodTable* pElementType = pEEType->RelatedParameterType;
+            if (ReflectionCoreExecution.ExecutionEnvironment.TryGetConstructedGenericTypeForComponentsNoConstraintCheck(
+                new RuntimeTypeHandle(pInterface), [new RuntimeTypeHandle(pElementType)], out RuntimeTypeHandle interfaceHandle))
+            {
+                return GetTypeFromMethodTable(interfaceHandle.ToMethodTable());
+            }
+
+            // The closed interface has no MethodTable. Describe it using metadata.
             return RuntimeConstructedGenericTypeInfo.GetRuntimeConstructedGenericTypeInfoNoConstraintCheck(
-                interfaceType.GetRuntimeTypeInfo(), [elementType]).ToType();
+                GetTypeFromMethodTable(pInterface).GetRuntimeTypeInfo(),
+                [GetTypeFromMethodTable(pElementType).GetRuntimeTypeInfo()]).ToType();
         }
 
         public override bool IsTypeDefinition
