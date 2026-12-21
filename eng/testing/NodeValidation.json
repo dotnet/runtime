@@ -1,0 +1,19 @@
+{
+  "node": "24.24.0",
+  "embeddedUndici": "7.30.4",
+  "npm": "11.21.3",
+  "npmUndici": "6.29.1",
+  "npmUndiciFetchSha256": "3e0b6aa3b09d5265f5cdebe5196376a809178776aed52eeba73788341df57a48",
+  "nodeCommit": "8e220527c9c5708fa7affed6de3a1417aa1fe446",
+  "nodePackageVersion": "12.0.0-alpha.1.26614.1",
+  "binaries": {
+    "linux-arm64": "25aae3c787ae9aaff779eb13479dea907f3ef4b44d3d4084ab95627b5c97e4a2",
+    "linux-musl-arm64": "d61d63363032f3bffadcda9b7d5954feb502b531d803ad96e2744c419eb2a026",
+    "linux-musl-x64": "4956124abebd185630a9d9d8fa461c9db213168eb43d3a4a359bb82205202f9a",
+    "linux-x64": "a155f9b1730a0406b1b3a7143495ce592a9305bc48383d36b0a43084e891652b",
+    "osx-arm64": "b08a5ca746a5a4424585ff689a97b6000ecf0e4fe7a9ec9fec6f6db181b6f171",
+    "osx-x64": "67e0aed8271f67c364d348ee71222343312e6c6ca124cf040ffa1712f62b8c6e",
+    "win-arm64": "2f7508419e9617f922df06dc2556b05695717e93fc06a5987237de5fdf6c5ce3",
+    "win-x64": "f38a18341adbda3905262a2306badbce737360b28c7822151cc3bed475143553"
+  }
+}
