@@ -41,7 +41,8 @@
     "embeddedUndici": "7.30.4",
     "npm": "11.21.3",
     "npmUndici": "6.29.1",
-    "npmUndiciFetchSha256": "87de50ad78d119ab49563382c8571621c13ef2c23a7c3c9919e6ed33ded59b58",
+    "npmUndiciFetchSha256": "3e0b6aa3b09d5265f5cdebe5196376a809178776aed52eeba73788341df57a48",
+    "npmNodeGypDownloadSha256": "87de50ad78d119ab49563382c8571621c13ef2c23a7c3c9919e6ed33ded59b58",
     "binaries": {
       "linux-arm64": "900d3865f064b3de4a8ebb0a1b0b6fc74fa5304b36a8d4516fd869dd20f5b792",
       "linux-musl-arm64": "972db46cfab261dc40ac44f853e6b8ab503820f534ef39c6cb40f75ea44e3b02",

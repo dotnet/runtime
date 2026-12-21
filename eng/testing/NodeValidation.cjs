@@ -61,6 +61,10 @@ if (mode === 'transport') {
                'The provisioned npm fetch implementation differs from the verified fix.');
   receipt.npm = npm.version;
   receipt.npmUndici = undici.version;
+  const downloader = fs.readFileSync(path.join(npmRoot, 'node_modules', 'node-gyp', 'lib', 'download.js'), 'utf8');
+  receipt.npmNodeGypDownloadSha256 = sha256(downloader.replaceAll('\r\n', '\n'));
+  assert.equal(receipt.npmNodeGypDownloadSha256, expected.npmNodeGypDownloadSha256,
+               'The provisioned node-gyp downloader differs from the verified embedded-fetch change.');
 } else {
   assert.ok(band, 'The installed workload SDK band must be provided.');
   assert.ok(expected.workload, 'No verified VMR workload identity is supplied.');
