@@ -48,6 +48,17 @@ public class MdArrayCloningDisasm
         return sum;
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int SumRow(int[,] a, int row)
+    {
+        // X64-NOT: jae
+        // X64: dword ptr [{{[a-z0-9]+}}+4*{{[a-z0-9]+}}+0x20]
+        int sum = 0;
+        for (int j = 0; j < a.GetLength(1); j++)
+            sum += a[row, j];
+        return sum;
+    }
+
     [Fact]
     public static void TestEntryPoint()
     {
@@ -55,6 +66,7 @@ public class MdArrayCloningDisasm
         var a3 = new int[2, 3, 4];
         int expected2 = 0;
         int expected3 = 0;
+        int expectedRow = 0;
         for (int i = 0; i < 3; i++)
             for (int j = 0; j < 4; j++)
             {
@@ -72,5 +84,9 @@ public class MdArrayCloningDisasm
         Assert.Equal(expected2, Sum2D(a2));
         Assert.Equal(expected2, Sum2DBoundedRange(a2));
         Assert.Equal(expected3, Sum3D(a3));
+
+        for (int j = 0; j < 4; j++)
+            expectedRow += a2[1, j];
+        Assert.Equal(expectedRow, SumRow(a2, 1));
     }
 }

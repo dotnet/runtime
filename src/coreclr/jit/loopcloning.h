@@ -288,9 +288,15 @@ struct LcMdArrayOptInfo : public LcOptInfo
     GenTree*    bndsChkComma; // Outer COMMA containing the STORE_LCL_VAR + BOUNDS_CHECK COMMA
     BasicBlock* useBlock;     // Block containing the bounds check
     Statement*  stmt;         // Statement containing the bounds check
+    unsigned    invIdxLcl;    // Loop-invariant index local, or BAD_VAR_NUM if indexed by the loop iter var
 
-    LcMdArrayOptInfo(
-        unsigned arrLcl, unsigned dim, unsigned rank, GenTree* bndsChkComma, BasicBlock* useBlock, Statement* stmt)
+    LcMdArrayOptInfo(unsigned    arrLcl,
+                     unsigned    dim,
+                     unsigned    rank,
+                     GenTree*    bndsChkComma,
+                     BasicBlock* useBlock,
+                     Statement*  stmt,
+                     unsigned    invIdxLcl = BAD_VAR_NUM)
         : LcOptInfo(LcMdArray)
         , arrLcl(arrLcl)
         , dim(dim)
@@ -298,7 +304,13 @@ struct LcMdArrayOptInfo : public LcOptInfo
         , bndsChkComma(bndsChkComma)
         , useBlock(useBlock)
         , stmt(stmt)
+        , invIdxLcl(invIdxLcl)
     {
+    }
+
+    bool HasInvariantIndex() const
+    {
+        return invIdxLcl != BAD_VAR_NUM;
     }
 };
 

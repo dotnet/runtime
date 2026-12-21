@@ -1023,9 +1023,34 @@ bool Compiler::optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCl
         switch (optInfo->GetOptType())
         {
             case LcOptInfo::LcJaggedArray:
-            case LcOptInfo::LcMdArray:
                 checkIterationBehavior = true;
                 break;
+
+            case LcOptInfo::LcMdArray:
+            {
+                LcMdArrayOptInfo* const mdArrInfo = optInfo->AsLcMdArrayOptInfo();
+                if (!mdArrInfo->HasInvariantIndex())
+                {
+                    checkIterationBehavior = true;
+                    break;
+                }
+
+                // The index does not depend on the loop iteration, so check it once:
+                // (lowerBound == 0) && ((unsigned)idx < length).
+                context->EnsureObjDerefs(loop->GetIndex())->Push(LC_Ident::CreateVar(mdArrInfo->arrLcl, TYP_REF));
+
+                LC_Ident lowerBound =
+                    CreateMdArrayIdent(this, mdArrInfo->arrLcl, mdArrInfo->dim, mdArrInfo->rank, LC_Array::LowerBound);
+                context->EnsureConditions(loop->GetIndex())
+                    ->Push(LC_Condition(GT_EQ, LC_Expr(lowerBound), LC_Expr(LC_Ident::CreateConst(0u))));
+
+                LC_Ident length =
+                    CreateMdArrayIdent(this, mdArrInfo->arrLcl, mdArrInfo->dim, mdArrInfo->rank, LC_Array::ArrLen);
+                LC_Ident index = LC_Ident::CreateVar(mdArrInfo->invIdxLcl, TYP_INT);
+                context->EnsureConditions(loop->GetIndex())
+                    ->Push(LC_Condition(GT_LT, LC_Expr(index), LC_Expr(length), /* asUnsigned */ true));
+                break;
+            }
 
             case LcOptInfo::LcSpan:
                 checkIterationBehavior = true;
@@ -1599,6 +1624,11 @@ bool Compiler::optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCl
             }
 
             LcMdArrayOptInfo* mdArrInfo = optInfo->AsLcMdArrayOptInfo();
+            if (mdArrInfo->HasInvariantIndex())
+            {
+                continue;
+            }
+
             if ((iterInfo->BoundedRangeArrLcl != mdArrInfo->arrLcl) || (iterInfo->BoundedRangeDim != mdArrInfo->dim) ||
                 (iterInfo->BoundedRangeRank != mdArrInfo->rank))
             {
@@ -1695,6 +1725,11 @@ bool Compiler::optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCl
             case LcOptInfo::LcMdArray:
             {
                 LcMdArrayOptInfo* mdArrInfo = optInfo->AsLcMdArrayOptInfo();
+                if (mdArrInfo->HasInvariantIndex())
+                {
+                    // Conditions were added above.
+                    break;
+                }
 
                 // Build a synthetic ArrIndex referring to the MD array local. The
                 // MdArray LC_Array path materializes `MDARR_LENGTH(arr, dim, rank)`
@@ -2015,11 +2050,12 @@ void Compiler::optPerformStaticOptimizations(FlowGraphNaturalLoop*     loop,
                 // With the check gone, the effective-index temp only feeds the address computation.
                 // Use its value directly so the invariant parts of the address are visible to hoisting.
                 // Cloning also checked that this dimension's lower bound is zero, unless the loop
-                // iterates the dimension's own bounded range.
+                // iterates the dimension's own bounded range with the iter var.
                 NaturalLoopIterInfo* iterInfo = context->GetLoopIterInfo(loop->GetIndex());
-                const bool           lowerBoundIsZero =
-                    !iterInfo->HasMDArrayBoundedRangeLoop || (iterInfo->BoundedRangeArrLcl != mdInfo->arrLcl) ||
-                    (iterInfo->BoundedRangeDim != mdInfo->dim) || (iterInfo->BoundedRangeRank != mdInfo->rank);
+                const bool lowerBoundIsZero   = mdInfo->HasInvariantIndex() || !iterInfo->HasMDArrayBoundedRangeLoop ||
+                                              (iterInfo->BoundedRangeArrLcl != mdInfo->arrLcl) ||
+                                              (iterInfo->BoundedRangeDim != mdInfo->dim) ||
+                                              (iterInfo->BoundedRangeRank != mdInfo->rank);
                 GenTree*     outerComma = mdInfo->bndsChkComma;
                 FindLinkData link       = gtFindLink(mdInfo->stmt, outerComma);
                 // Only fold the expected `COMMA(STORE tmp = idx - lowerBound, COMMA(NOP, tmp))` shape.
@@ -2813,6 +2849,17 @@ Compiler::fgWalkResult Compiler::optCanOptimizeByLoopCloning(GenTree* tree, Loop
                 info->context->EnsureLoopOptInfo(info->loop->GetIndex())
                     ->Push(new (this, CMK_LoopOpt)
                                LcMdArrayOptInfo(mdArrLcl, mdDim, mdRank, tree, compCurBB, info->stmt));
+            }
+            else if ((iterInfo != nullptr) && optIsStackLocalInvariant(info->loop, mdArrLcl) &&
+                     optIsStackLocalInvariant(info->loop, mdOrigIdx) && lvaGetDesc(mdOrigIdx)->TypeIs(TYP_INT))
+            {
+                // The index does not change in the loop, so the check can be done once up front.
+                JITDUMP("Loop " FMT_LP
+                        " can be cloned for MD ArrIndex V%02u[..., V%02u, ...] dim %u of rank %u (invariant index)\n",
+                        info->loop->GetIndex(), mdArrLcl, mdOrigIdx, mdDim, mdRank);
+                info->context->EnsureLoopOptInfo(info->loop->GetIndex())
+                    ->Push(new (this, CMK_LoopOpt)
+                               LcMdArrayOptInfo(mdArrLcl, mdDim, mdRank, tree, compCurBB, info->stmt, mdOrigIdx));
             }
             else if (iterInfo != nullptr)
             {

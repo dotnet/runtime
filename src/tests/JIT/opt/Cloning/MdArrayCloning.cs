@@ -533,6 +533,92 @@ public class MdArrayCloning
     }
 
     // ======================================================================
+    // Loop-invariant index in one dimension: the cloning conditions check
+    // it once (lower bound is zero and index < length), so an out-of-range
+    // index must still throw via the slow clone.
+    // ======================================================================
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    static int SumRow(int[,] a, int row, int limit)
+    {
+        int sum = 0;
+        for (int j = 0; j < limit; j++)
+            sum += a[row, j];
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    static int SumColumn(int[,] a, int col)
+    {
+        int sum = 0;
+        for (int i = 0; i < a.GetLength(0); i++)
+            sum += a[i, col];
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    static int SumRowBounded(Array a, int row)
+    {
+        int[,] md  = (int[,])a;
+        int    sum = 0;
+        for (int j = 0; j < md.GetLength(1); j++)
+            sum += md[row, j];
+        return sum;
+    }
+
+    [Theory]
+    [InlineData(4, 6, 0)]
+    [InlineData(4, 6, 3)]
+    public static void InvariantIndex_InBounds(int rows, int cols, int index)
+    {
+        var a       = Make2D(rows, cols);
+        int wantRow = 0;
+        for (int j = 0; j < cols; j++)
+            wantRow += a[index, j];
+        int wantCol = 0;
+        for (int i = 0; i < rows; i++)
+            wantCol += a[i, index];
+
+        Assert.Equal(wantRow, SumRow(a, index, cols));
+        Assert.Equal(wantCol, SumColumn(a, index));
+    }
+
+    [Theory]
+    [InlineData(4, 6, 4)]    // row == rows
+    [InlineData(4, 6, -1)]   // negative row
+    [InlineData(4, 6, int.MinValue)]
+    public static void InvariantIndex_OutOfBounds_Throws(int rows, int cols, int row)
+    {
+        var a = Make2D(rows, cols);
+        Assert.Throws<IndexOutOfRangeException>(() => SumRow(a, row, cols));
+    }
+
+    [Fact]
+    public static void InvariantIndex_ColumnOutOfBounds_Throws()
+    {
+        var a = Make2D(6, 4);
+        Assert.Throws<IndexOutOfRangeException>(() => SumColumn(a, 4));
+    }
+
+    [Fact]
+    public static void InvariantIndex_EmptyLoop_DoesNotThrow()
+    {
+        var a = Make2D(4, 6);
+        Assert.Equal(0, SumRow(a, 100, 0));
+    }
+
+    [Fact]
+    public static void InvariantIndex_NonZeroLowerBound()
+    {
+        var a = Array.CreateInstance(typeof(int), new int[] { 3, 4 }, new int[] { 10, 0 });
+        for (int j = 0; j < 4; j++)
+            a.SetValue(j + 1, 11, j);
+
+        Assert.Equal(10, SumRowBounded(a, 11));
+        Assert.Throws<IndexOutOfRangeException>(() => SumRowBounded(a, 0));
+    }
+
+    // ======================================================================
     // Bounded MD array (non-zero lower bounds): Array.CreateInstance with
     // explicit lower bounds. The morph form subtracts MDARR_LOWER_BOUND
     // (read at runtime), so cloning must remain sound even when the lower
