@@ -83,6 +83,46 @@ namespace System.Net.Http.Functional.Tests
         }
 
         [Theory]
+        [InlineData("Authorization")]
+        [InlineData("Proxy-Authorization")]
+        [SkipOnPlatform(TestPlatforms.Browser, "Credentials is not supported on Browser")]
+        public async Task AllowAutoRedirect_True_ManualAuthorizationHeader_NotForwardedToRedirectTarget(string headerName)
+        {
+            HttpClientHandler handler = CreateHttpClientHandler();
+            using (HttpClient client = CreateHttpClient(handler))
+            {
+                await LoopbackServer.CreateServerAsync(async (origServer, origUrl) =>
+                {
+                    var request = new HttpRequestMessage(HttpMethod.Get, origUrl) { Version = UseVersion };
+                    request.Headers.TryAddWithoutValidation(headerName, "Basic dTpw");
+
+                    Task<HttpResponseMessage> getResponseTask = client.SendAsync(TestAsync, request);
+
+                    await LoopbackServer.CreateServerAsync(async (redirServer, redirUrl) =>
+                    {
+                        Task<List<string>> serverTask = origServer.AcceptConnectionSendResponseAndCloseAsync(HttpStatusCode.Redirect, $"Location: {redirUrl}\r\n");
+
+                        await Task.WhenAny(getResponseTask, serverTask);
+                        Assert.False(getResponseTask.IsCompleted, $"{getResponseTask.Status}: {getResponseTask.Exception}");
+                        List<string> originRequest = await serverTask;
+
+                        serverTask = redirServer.AcceptConnectionSendResponseAndCloseAsync();
+                        await TestHelper.WhenAllCompletedOrAnyFailed(getResponseTask, serverTask);
+                        List<string> redirectedRequest = await serverTask;
+
+                        using (HttpResponseMessage response = await getResponseTask)
+                        {
+                            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                        }
+
+                        Assert.Contains(originRequest, line => line.StartsWith(headerName + ":", StringComparison.OrdinalIgnoreCase));
+                        Assert.DoesNotContain(redirectedRequest, line => line.StartsWith(headerName + ":", StringComparison.OrdinalIgnoreCase));
+                    });
+                });
+            }
+        }
+
+        [Theory]
         [InlineData(300)]
         [InlineData(301)]
         [InlineData(302)]

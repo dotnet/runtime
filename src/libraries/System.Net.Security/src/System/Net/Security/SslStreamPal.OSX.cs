@@ -256,12 +256,14 @@ namespace System.Net.Security
 
         public static ChannelBinding? QueryContextChannelBinding(
             SafeDeleteContext securityContext,
-            ChannelBindingKind attribute)
+            ChannelBindingKind attribute,
+            bool isServer,
+            X509Certificate2? serverCertificate)
         {
             switch (attribute)
             {
                 case ChannelBindingKind.Endpoint:
-                    return EndpointChannelBindingToken.Build(securityContext);
+                    return EndpointChannelBindingToken.Build(securityContext, isServer, serverCertificate);
             }
 
             // SecureTransport doesn't expose the Finished messages, so a Unique binding token

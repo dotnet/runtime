@@ -47,6 +47,24 @@ namespace System.Security.Cryptography.Cose.Tests
             Assert.Equal(PlatformDetection.IsNetCore, isReturningNormalStringHashCode);
         }
 
+        [Theory]
+        [InlineData("")]
+        [InlineData("ab")]
+        [InlineData("abcd")]
+        [InlineData("abcdef")]
+        [InlineData("abcdefgh")]
+        [InlineData("\u0130\u0131")]
+        [InlineData("\uD83D\uDE00")]
+        public void CoseHeaderLabel_GetHashCode_TrailingNull(string label)
+        {
+            var original = new CoseHeaderLabel(label);
+            var withTrailingNull = new CoseHeaderLabel(label + "\0");
+
+            Assert.NotEqual(original, withTrailingNull);
+            Assert.NotEqual(original.GetHashCode(), withTrailingNull.GetHashCode());
+            Assert.Equal(original.GetHashCode(), new CoseHeaderLabel(new string(label.ToCharArray())).GetHashCode());
+        }
+
         [Fact]
         public void CoseHeaderLabel_Equals()
         {
