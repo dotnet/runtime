@@ -26,8 +26,6 @@ export function initializeMarshalersToJs(): void {
         csToJsElementBinders.set(MarshalerKind.Array, _bindArrayToJs);
         csToJsElementBinders.set(MarshalerKind.Span, _bindSpanToJs);
         csToJsElementBinders.set(MarshalerKind.ArraySegment, _bindArraySegmentToJs);
-        // an array whose element type is known only from its slot, on the dynamic object path
-        csToJsMarshalers.set(MarshalerKind.Array, _marshalDynamicArrayToJs);
         csToJsMarshalers.set(MarshalerKind.Boolean, _marshalBoolToJs);
         csToJsMarshalers.set(MarshalerKind.Byte, _marshalByteToJs);
         csToJsMarshalers.set(MarshalerKind.Char, _marshalCharToJs);
@@ -301,11 +299,7 @@ function tryMarshalSyncTaskToJs(arg: JSMarshalerArgument, kind: MarshalerKind, r
         }
         // this will change the type to the actual type of the result
         setArgKind(arg, elementKind);
-        if (!resConverter) {
-            // when we arrived here from _marshalCsObjectToJs
-            resConverter = csToJsMarshalers.get(elementKind);
-        }
-        dotnetAssert.fastCheck(resConverter, () => `Unknown subConverter for type ${elementKind}. ${jsinteropDoc}`);
+        dotnetAssert.fastCheck(resConverter, () => `Expected the converter of the Task's result, for type ${elementKind}. ${jsinteropDoc}`);
 
         const val = resConverter(arg);
         return Promise.resolve(val);
@@ -326,11 +320,7 @@ function createTaskHolder(resConverter?: MarshalerToJs) {
                 if (kind === MarshalerKind.Void) {
                     pcs.resolve(undefined);
                 } else {
-                    if (!resConverter) {
-                        // when we arrived here from _marshalCsObjectToJs
-                        resConverter = csToJsMarshalers.get(kind);
-                    }
-                    dotnetAssert.fastCheck(resConverter, () => `Unknown subConverter for type ${kind}. ${jsinteropDoc}`);
+                    dotnetAssert.fastCheck(resConverter, () => `Expected the converter of the Task's result, for type ${kind}. ${jsinteropDoc}`);
 
                     const jsValue = resConverter!(argInner);
                     pcs.resolve(jsValue);
@@ -411,6 +401,11 @@ function _marshalCsObjectToJs(arg: JSMarshalerArgument): any {
 
     if (marshalerKind == MarshalerKind.Array) {
         return _marshalDynamicArrayToJs(arg);
+    }
+
+    if (marshalerKind == MarshalerKind.Task || marshalerKind == MarshalerKind.TaskResolved || marshalerKind == MarshalerKind.TaskRejected) {
+        // a Task<object>: its result is dynamic too
+        return marshalTaskToJs(arg, _marshalCsObjectToJs);
     }
 
     if (marshalerKind == MarshalerKind.Object) {

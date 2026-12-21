@@ -110,7 +110,7 @@ export function callDelegate(callbackGcHandle: GCHandle, arg1Js: any, arg2Js: an
     }
 }
 
-export function completeTask(holderGcHandle: GCHandle, isRejected: boolean, payload: any, resConverter?: MarshalerToCs) {
+export function completeTask(holderGcHandle: GCHandle, isRejected: boolean, payload: any, resConverter: MarshalerToCs) {
     assertRuntimeRunning();
     const sp = Module.stackSave();
     try {
@@ -124,7 +124,6 @@ export function completeTask(holderGcHandle: GCHandle, isRejected: boolean, payl
             try {
                 setArgKind(arg2, MarshalerKind.None);
                 const arg3 = getArg(args, 4);
-                dotnetAssert.check(resConverter, "resConverter missing");
                 resConverter(arg3, payload);
             } catch (e) {
                 isRejected = true;

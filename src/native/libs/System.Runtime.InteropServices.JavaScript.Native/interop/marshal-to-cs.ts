@@ -279,7 +279,8 @@ export function marshalTaskToCs(arg: JSMarshalerArgument, value: Promise<any>, r
         setArgKind(arg, MarshalerKind.Task);
     }
 
-    const holder = new PromiseHolder(value, gcHandle, resConverter || marshalCsObjectToCs);
+    dotnetAssert.check(resConverter, "Expected the converter of the Task's result");
+    const holder = new PromiseHolder(value, gcHandle, resConverter!);
     setupManagedProxy(holder, gcHandle);
 
     if (BuildConfiguration === "Debug") {
@@ -410,7 +411,8 @@ export function marshalCsObjectToCs(arg: JSMarshalerArgument, value: any): void 
             ) {
                 throw new Error("NotImplementedException: TypedArray");
             } else if (isThenable(value)) {
-                marshalTaskToCs(arg, value);
+                // a Task<object>: its result is dynamic too
+                marshalTaskToCs(arg, value, marshalCsObjectToCs);
             } else if (value instanceof Span) {
                 throw new Error("NotImplementedException: Span");
             } else if (jsType == "object") {
