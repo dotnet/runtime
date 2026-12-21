@@ -1200,7 +1200,10 @@ namespace System.IO.Packaging
                 // in a normalized manner using the ExtensionComparer.
                 PackUriHelper.ValidatedPartUri temporaryUri = PackUriHelper.ValidatePartUri(
                     new Uri(TemporaryPartNameWithoutExtension + extensionAttributeValue, UriKind.Relative));
-                _defaultDictionary.Add(temporaryUri.PartUriExtension, new ContentType(contentTypeAttributeValue!));
+                if (!_defaultDictionary.TryAdd(temporaryUri.PartUriExtension, new ContentType(contentTypeAttributeValue!)))
+            {
+                throw new XmlException(SR.DefaultTagDoesNotMatchSchema, null, ((IXmlLineInfo)reader).LineNumber, ((IXmlLineInfo)reader).LinePosition);
+            }
 
                 //Skip the EndElement for Default Tag
                 if (!reader.IsEmptyElement)
@@ -1229,7 +1232,10 @@ namespace System.IO.Packaging
 
                 // The part Uris are stored in the Override Dictionary in their original form , but they are compared
                 // in a normalized manner using PartUriComparer.
-                _overrideDictionary.Add(partUri, new ContentType(contentTypeAttributeValue!));
+                if (!_overrideDictionary.TryAdd(partUri, new ContentType(contentTypeAttributeValue!)))
+            {
+                throw new XmlException(SR.OverrideTagDoesNotMatchSchema, null, ((IXmlLineInfo)reader).LineNumber, ((IXmlLineInfo)reader).LinePosition);
+            }
 
                 //Skip the EndElement for Override Tag
                 if (!reader.IsEmptyElement)
