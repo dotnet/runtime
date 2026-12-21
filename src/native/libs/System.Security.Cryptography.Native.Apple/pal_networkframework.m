@@ -23,6 +23,9 @@
 #include <unistd.h>
 #include <errno.h>
 
+PAL_AUTOLINK_FRAMEWORK("Network");
+PAL_AUTOLINK_FRAMEWORK("Security");
+
 static WriteCallback _writeFunc;
 static StatusUpdateCallback _statusFunc;
 static ChallengeCallback _challengeFunc;
@@ -31,6 +34,70 @@ static nw_protocol_definition_t _tlsDefinition;
 static dispatch_queue_t _tlsQueue;
 static dispatch_queue_t _inputQueue;
 static nw_endpoint_t _endpoint;
+
+PALEXPORT void* AppleCryptoNative_NwIdentityCreate(void* identity, CFArrayRef intermediateCertificates)
+{
+    SecCertificateRef leaf = NULL;
+    if (identity == NULL || SecIdentityCopyCertificate((SecIdentityRef)identity, &leaf) != errSecSuccess)
+    {
+        return NULL;
+    }
+
+    CFMutableArrayRef certificates = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+    if (certificates == NULL)
+    {
+        CFRelease(leaf);
+        return NULL;
+    }
+
+    CFArrayAppendValue(certificates, leaf);
+    CFRelease(leaf);
+    CFIndex count = intermediateCertificates == NULL ? 0 : CFArrayGetCount(intermediateCertificates);
+    for (CFIndex i = 0; i < count; i++)
+    {
+        CFTypeRef item = CFArrayGetValueAtIndex(intermediateCertificates, i);
+        if (item == NULL)
+        {
+            CFRelease(certificates);
+            return NULL;
+        }
+
+        if (CFGetTypeID(item) == SecIdentityGetTypeID())
+        {
+            SecCertificateRef certificate = NULL;
+            // CFArray returns const values, while the copy API takes a non-const opaque identity.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wcast-qual"
+            OSStatus status = SecIdentityCopyCertificate((SecIdentityRef)item, &certificate);
+#pragma clang diagnostic pop
+            if (status != errSecSuccess)
+            {
+                CFRelease(certificates);
+                return NULL;
+            }
+            CFArrayAppendValue(certificates, certificate);
+            CFRelease(certificate);
+        }
+        else if (CFGetTypeID(item) == SecCertificateGetTypeID())
+        {
+            CFArrayAppendValue(certificates, item);
+        }
+        else
+        {
+            CFRelease(certificates);
+            return NULL;
+        }
+    }
+
+    sec_identity_t result = sec_identity_create_with_certificates((SecIdentityRef)identity, certificates);
+    CFRelease(certificates);
+    return result;
+}
+
+PALEXPORT void AppleCryptoNative_NwIdentityRelease(void* identity)
+{
+    sec_release((sec_identity_t)identity);
+}
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunguarded-availability-new"
@@ -214,13 +281,14 @@ static CFStringRef ExtractNetworkFrameworkError(nw_error_t error, PAL_NetworkFra
 // (connectionless semantics mean the inbound has no upstream peer to depend on).
 static nw_parameters_t BuildTlsParameters(int32_t isServer, void* context, const char* targetName, void* serverIdentity,
     const uint8_t* alpnBuffer, int alpnLength, PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol,
-    uint32_t* cipherSuites, int cipherSuitesLength, dispatch_queue_t sessionQueue, int32_t requireClientCert)
+    dispatch_queue_t sessionQueue, int32_t requireClientCert, int32_t allowRenegotiation)
 {
     nw_parameters_t parameters = nw_parameters_create_secure_udp(
         NW_PARAMETERS_DISABLE_PROTOCOL, NW_PARAMETERS_DEFAULT_CONFIGURATION);
 
     nw_protocol_options_t tls_options = nw_tls_create_options();
     sec_protocol_options_t sec_options = nw_tls_copy_sec_protocol_options(tls_options);
+    sec_protocol_options_set_tls_renegotiation_enabled(sec_options, allowRenegotiation != 0);
 
     if (!isServer && targetName != NULL)
     {
@@ -248,16 +316,7 @@ static nw_parameters_t BuildTlsParameters(int32_t isServer, void* context, const
 
     if (isServer && serverIdentity != NULL)
     {
-        sec_identity_t identity = sec_identity_create((SecIdentityRef)serverIdentity);
-        if (identity != NULL)
-        {
-            sec_protocol_options_set_local_identity(sec_options, identity);
-            sec_release(identity);
-        }
-        else
-        {
-            LOG_ERROR(context, "sec_identity_create returned NULL");
-        }
+        sec_protocol_options_set_local_identity(sec_options, (sec_identity_t)serverIdentity);
     }
 
     tls_protocol_version_t version = PalSslProtocolToTlsProtocolVersion(minTlsProtocol);
@@ -284,16 +343,6 @@ static nw_parameters_t BuildTlsParameters(int32_t isServer, void* context, const
             LOG_INFO(context, "Appending ALPN: %s", alpn);
             sec_protocol_options_add_tls_application_protocol(sec_options, alpn);
             offset += length + 2;
-        }
-    }
-
-    if (cipherSuites != NULL && cipherSuitesLength > 0)
-    {
-        for (int i = 0; i < cipherSuitesLength; i++)
-        {
-            uint16_t cipherSuite = (uint16_t)cipherSuites[i];
-            LOG_INFO(context, "Appending cipher suite: 0x%04x", cipherSuite);
-            sec_protocol_options_append_tls_ciphersuite(sec_options, (tls_ciphersuite_t)cipherSuite);
         }
     }
 
@@ -345,21 +394,8 @@ static nw_parameters_t BuildTlsParameters(int32_t isServer, void* context, const
             CFRelease(acceptableIssuers);
         }
 
-        if (identity != NULL)
-        {
-            // Convert to sec_identity_t and set it
-            SecIdentityRef secIdentityRef = (SecIdentityRef)identity;
-            sec_identity_t sec_identity = sec_identity_create(secIdentityRef);
-            if (sec_identity != NULL)
-            {
-                complete(sec_identity);
-                sec_release(sec_identity);
-            }
-
-            return;
-        }
-
-        complete(NULL);
+        // Managed code owns the identity through the connection lifetime.
+        complete((sec_identity_t)identity);
     }, sessionQueue);
 
     // we accept all certificates here and we will do validation later
@@ -395,13 +431,13 @@ static nw_parameters_t BuildTlsParameters(int32_t isServer, void* context, const
 
 // Forward declaration for server bootstrap.
 static nw_connection_t CreateServerConnection(void* context, void* serverIdentity, const uint8_t* alpnBuffer, int alpnLength, int32_t requireClientCert,
-    PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol, uint32_t* cipherSuites, int cipherSuitesLength);
+    PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol, int32_t allowRenegotiation);
 
-PALEXPORT nw_connection_t AppleCryptoNative_NwConnectionCreate(int32_t isServer, void* context, char* targetName, const uint8_t * alpnBuffer, int alpnLength, PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol, uint32_t* cipherSuites, int cipherSuitesLength, void* serverIdentity, int32_t requireClientCert)
+PALEXPORT nw_connection_t AppleCryptoNative_NwConnectionCreate(int32_t isServer, void* context, char* targetName, const uint8_t * alpnBuffer, int alpnLength, PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol, void* serverIdentity, int32_t requireClientCert, int32_t allowRenegotiation)
 {
     if (isServer != 0)
     {
-        return CreateServerConnection(context, serverIdentity, alpnBuffer, alpnLength, requireClientCert, minTlsProtocol, maxTlsProtocol, cipherSuites, cipherSuitesLength);
+        return CreateServerConnection(context, serverIdentity, alpnBuffer, alpnLength, requireClientCert, minTlsProtocol, maxTlsProtocol, allowRenegotiation);
     }
 
     // Per-session serial queue targeting the concurrent root. NW serializes all
@@ -410,7 +446,7 @@ PALEXPORT nw_connection_t AppleCryptoNative_NwConnectionCreate(int32_t isServer,
     dispatch_queue_t sessionQueue = dispatch_queue_create_with_target(
         "com.dotnet.networkframework.session", DISPATCH_QUEUE_SERIAL, _tlsQueue);
 
-    nw_parameters_t parameters = BuildTlsParameters(0, context, targetName, NULL, alpnBuffer, alpnLength, minTlsProtocol, maxTlsProtocol, cipherSuites, cipherSuitesLength, sessionQueue, 0);
+    nw_parameters_t parameters = BuildTlsParameters(0, context, targetName, NULL, alpnBuffer, alpnLength, minTlsProtocol, maxTlsProtocol, sessionQueue, 0, allowRenegotiation);
     if (parameters == NULL)
     {
         LOG_ERROR(context, "Failed to build TLS parameters");
@@ -450,7 +486,7 @@ PALEXPORT nw_connection_t AppleCryptoNative_NwConnectionCreate(int32_t isServer,
 // connection survives independently. Net cost: 1 fd per session (the inbound),
 // vs the 3 fds (listener+TCP-trigger+inbound) we held alive previously.
 static nw_connection_t CreateServerConnection(void* context, void* serverIdentity, const uint8_t* alpnBuffer, int alpnLength, int32_t requireClientCert,
-    PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol, uint32_t* cipherSuites, int cipherSuitesLength)
+    PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol, int32_t allowRenegotiation)
 {
     if (serverIdentity == NULL)
     {
@@ -464,7 +500,7 @@ static nw_connection_t CreateServerConnection(void* context, void* serverIdentit
     dispatch_queue_t sessionQueue = dispatch_queue_create_with_target(
         "com.dotnet.networkframework.session", DISPATCH_QUEUE_SERIAL, _tlsQueue);
 
-    nw_parameters_t listenerParams = BuildTlsParameters(1, context, NULL, serverIdentity, alpnBuffer, alpnLength, minTlsProtocol, maxTlsProtocol, cipherSuites, cipherSuitesLength, sessionQueue, requireClientCert);
+    nw_parameters_t listenerParams = BuildTlsParameters(1, context, NULL, serverIdentity, alpnBuffer, alpnLength, minTlsProtocol, maxTlsProtocol, sessionQueue, requireClientCert, allowRenegotiation);
     if (listenerParams == NULL)
     {
         LOG_ERROR(context, "Failed to build server TLS parameters");

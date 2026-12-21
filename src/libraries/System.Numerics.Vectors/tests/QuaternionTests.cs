@@ -985,7 +985,7 @@ namespace System.Numerics.Tests
 
         // A test to make sure these types are blittable directly into GPU buffer memory layouts
         [Fact]
-        public unsafe void QuaternionSizeofTest()
+        public void QuaternionSizeofTest()
         {
             Assert.Equal(16, sizeof(Quaternion));
             Assert.Equal(32, sizeof(Quaternion_2x));
@@ -1016,7 +1016,7 @@ namespace System.Numerics.Tests
 
         // A test to make sure the fields are laid out how we expect
         [Fact]
-        public unsafe void QuaternionFieldOffsetTest()
+        public void QuaternionFieldOffsetTest()
         {
             Quaternion quat = new Quaternion();
 

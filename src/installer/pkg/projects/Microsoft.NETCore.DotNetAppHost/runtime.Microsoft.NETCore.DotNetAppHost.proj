@@ -1,0 +1,60 @@
+<Project Sdk="Microsoft.Build.NoTargets">
+
+  <PropertyGroup>
+    <PackageTargetRuntime>$(TargetRid)</PackageTargetRuntime>
+    <PackageId>runtime.$(PackageTargetRuntime).Microsoft.NETCore.DotNetAppHost</PackageId>
+    <PackageDescription>Provides the .NET app bootstrapper intended for use in the application directory</PackageDescription>
+    <!-- IncludeBuildOutput needs to be set to true to make NuGet include the passed in debug symbol files. -->
+    <IncludeBuildOutput>true</IncludeBuildOutput>
+    <AllowedOutputExtensionsInSymbolsPackageBuildOutputFolder>$(SymbolsSuffix)</AllowedOutputExtensionsInSymbolsPackageBuildOutputFolder>
+    <TargetsForTfmSpecificDebugSymbolsInPackage>$(TargetsForTfmSpecificDebugSymbolsInPackage);AddNativeSymbolsToPackage</TargetsForTfmSpecificDebugSymbolsInPackage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <NativeBinary Include="$(DotNetHostBinDir)apphost$(ExeSuffix);
+                           $(DotNetHostBinDir)$(LibPrefix)nethost$(LibSuffix);
+                           $(DotNetHostBinDir)$(LibPrefix)nethost$(StaticLibSuffix);
+                           $(DotNetHostBinDir)coreclr_delegates.h;
+                           $(DotNetHostBinDir)hostfxr.h;
+                           $(DotNetHostBinDir)host_error_codes.h;
+                           $(DotNetHostBinDir)nethost.h" />
+    <NativeBinary Include="$(DotNetHostBinDir)singlefilehost$(ExeSuffix)" Condition="'$(TargetsLinuxBionic)' != 'true'" />
+    <NativeBinary Include="$(DotNetHostBinDir)comhost.dll;
+                           $(DotNetHostBinDir)ijwhost.dll;
+                           $(DotNetHostBinDir)ijwhost.lib;
+                           $(DotNetHostBinDir)libnethost.lib;
+                           $(DotNetHostBinDir)libhostfxr.lib"
+                  Condition="'$(TargetsWindows)' == 'true'" />
+    <NativeBinary Include="$(DotNetHostBinDir)$(LibPrefix)hostfxr$(StaticLibSuffix)" Condition="'$(TargetsWindows)' != 'true'" />
+
+    <!-- The symbol files of the static libraries are shipped to enable users to fully debug binaries that link against them. -->
+    <None Include="$(DotNetHostBinDir)PDB\libnethost.pdb;
+                   $(DotNetHostBinDir)PDB\libhostfxr.pdb"
+          Pack="true"
+          PackagePath="runtimes/$(PackageTargetRuntime)/native"
+          Condition="'$(TargetsWindows)' == 'true'" />
+    <None Include="@(NativeBinary)"
+          Pack="true"
+          PackagePath="runtimes/$(PackageTargetRuntime)/native" />
+  </ItemGroup>
+
+  <Target Name="AddNativeSymbolsToPackage">
+    <ItemGroup>
+      <!-- On Windows, the symbol files of the executables and shared libraries are in the PDB subdirectory. Elsewhere, the symbol file suffix is appended to the binary name. -->
+      <_WindowsNativeBinary Include="@(NativeBinary)" Condition="'%(Extension)' == '.dll' or '%(Extension)' == '.exe'" />
+      <_NativeSymbolFile Include="@(_WindowsNativeBinary->'%(RootDir)%(Directory)PDB\%(Filename).pdb')" Condition="'$(TargetsWindows)' == 'true'" />
+      <_NativeSymbolFile Include="@(NativeBinary->'%(Identity)$(SymbolsSuffix)')" Condition="'$(TargetsWindows)' != 'true' and '$(SkipPackagingXplatSymbols)' != 'true'" />
+      <_ExistingNativeSymbolFile Include="@(_NativeSymbolFile)" Condition="Exists('%(Identity)')" />
+
+      <TfmSpecificDebugSymbolsFile Include="@(_ExistingNativeSymbolFile)"
+                                   TargetPath="/runtimes/$(PackageTargetRuntime)/native/%(Filename)%(Extension)"
+                                   TargetFramework="$(TargetFramework)" />
+      <!-- Add a placeholder pdb when only non-Windows symbol files are packaged. -->
+      <TfmSpecificDebugSymbolsFile Include="$(InstallerProjectRoot)pkg\_.pdb"
+                                   TargetPath="/runtimes/$(PackageTargetRuntime)/native/_.pdb"
+                                   TargetFramework="$(TargetFramework)"
+                                   Condition="'$(TargetsWindows)' != 'true' and '@(_ExistingNativeSymbolFile)' != ''" />
+    </ItemGroup>
+  </Target>
+
+</Project>

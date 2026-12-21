@@ -5880,8 +5880,46 @@ MethodDesc* PInvoke::CreateCLRToNativeILStub(PInvokeStaticSigInfo* pSigInfo,
                                     pSigInfo->GetStubFlags() | dwStubFlags);
 }
 
+#ifdef TARGET_WASMARCH
+// Emitted by the portable call-helper scanner. Prebuilt runtimes need not define it.
+struct WasmPInvokeImport
+{
+    const char* Module;
+    const char* EntryPoint;
+    void* Function;
+};
+
+extern "C" const WasmPInvokeImport g_WasmPInvokeImports[] __attribute__((weak));
+#endif // TARGET_WASMARCH
+
 namespace
 {
+#ifdef TARGET_WASMARCH
+    void* ResolveWasmPInvokeImport(PInvokeMethodDesc* pMD)
+    {
+        STANDARD_VM_CONTRACT;
+
+        if (g_WasmPInvokeImports == nullptr)
+            return nullptr;
+
+        HRESULT hr = pMD->GetMDImport()->GetCustomAttributeByName(pMD->GetMemberDef(),
+            "System.Runtime.InteropServices.WasmImportLinkageAttribute", nullptr, nullptr);
+        IfFailThrow(hr);
+        if (hr != S_OK)
+            return nullptr;
+
+        for (const WasmPInvokeImport* import = g_WasmPInvokeImports; import->Module != nullptr; import++)
+        {
+            if (strcmp(import->Module, pMD->GetLibNameRaw()) == 0 &&
+                strcmp(import->EntryPoint, pMD->GetEntrypointName()) == 0)
+            {
+                return import->Function;
+            }
+        }
+        return nullptr;
+    }
+#endif // TARGET_WASMARCH
+
     LPVOID PInvokeGetEntryPoint(PInvokeMethodDesc *pMD, NATIVE_LIBRARY_HANDLE hMod)
     {
         // GetProcAddress cannot be called while preemptive GC is disabled.
@@ -5930,7 +5968,9 @@ namespace
         // linked target does not load a library or execute its initialization code.
         if (!g_fEEStarted && pMD->GetModule()->IsSystem())
         {
-            void* pvTarget = const_cast<void*>(PInvokeOverride::GetMethodImpl(pMD->GetLibNameRaw(), pMD->GetEntrypointName()));
+            void* pvTarget = ResolveWasmPInvokeImport(pMD);
+            if (pvTarget == nullptr)
+                pvTarget = const_cast<void*>(PInvokeOverride::GetMethodImpl(pMD->GetLibNameRaw(), pMD->GetEntrypointName()));
             if (pvTarget != nullptr)
             {
                 pMD->SetPInvokeTarget(pvTarget);
@@ -5941,6 +5981,15 @@ namespace
 
         // Loading unmanaged dlls can trigger dllmains which certainly count as code execution!
         pMD->EnsureActive();
+
+#ifdef TARGET_WASMARCH
+        void* wasmImport = ResolveWasmPInvokeImport(pMD);
+        if (wasmImport != nullptr)
+        {
+            pMD->SetPInvokeTarget(wasmImport);
+            return;
+        }
+#endif // TARGET_WASMARCH
 
         {
             LPVOID pvTarget = (LPVOID)PInvokeOverride::GetMethodImpl(pMD->GetLibNameRaw(), pMD->GetEntrypointName());
