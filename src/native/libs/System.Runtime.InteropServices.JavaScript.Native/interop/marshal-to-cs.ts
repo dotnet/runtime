@@ -45,7 +45,6 @@ export function initializeMarshalersToCs(): void {
         jsToCsMarshalers.set(MarshalerKind.Object, marshalCsObjectToCs);
         jsToCsMarshalers.set(MarshalerKind.Action, _marshalFunctionToCs);
         jsToCsMarshalers.set(MarshalerKind.Function, _marshalFunctionToCs);
-        jsToCsMarshalers.set(MarshalerKind.None, _marshalNullToCs);// also void
         jsToCsMarshalers.set(MarshalerKind.Discard, _marshalNullToCs);// also void
         jsToCsMarshalers.set(MarshalerKind.Void, _marshalNullToCs);// also void
         jsToCsMarshalers.set(MarshalerKind.DiscardNoWait, _marshalNullToCs);// also void
@@ -62,7 +61,7 @@ export function initializeMarshalersToCs(): void {
 }
 
 export function bindArgMarshalToCs(signature: JSFunctionSignature, type: JSMarshalerType, marshalerKind: MarshalerKind, index: number): BoundMarshalerToCs | undefined {
-    if (marshalerKind === MarshalerKind.None || marshalerKind === MarshalerKind.Void || marshalerKind === MarshalerKind.Discard || marshalerKind === MarshalerKind.DiscardNoWait) {
+    if (marshalerKind === MarshalerKind.Void || marshalerKind === MarshalerKind.Discard || marshalerKind === MarshalerKind.DiscardNoWait) {
         return undefined;
     }
     // the converter is called with the args buffer and reads its slot at the offset
@@ -374,11 +373,10 @@ export function marshalCsObjectToCs(arg: JSMarshalerArgument, value: any): void 
 }
 
 // An array, span or segment is bound by its element type, so these pick the converter once, when a method is bound.
-function _bindArrayToCs(elementKind: MarshalerKind, elementConverter: MarshalerToCs | undefined): MarshalerToCs {
+function _bindArrayToCs(elementKind: MarshalerKind, elementConverter: MarshalerToCs): MarshalerToCs {
     if (arrayElementSize(elementKind) === JavaScriptMarshalerArgSize) {
         // string, object and JSObject elements each get a slot of their own, which their own converter writes
-        dotnetAssert.check(elementConverter, "Expected an element converter");
-        return _slotArrayToCs(elementKind, elementConverter!);
+        return _slotArrayToCs(elementKind, elementConverter);
     }
     const copyArray = _copyArraysToCs.get(elementKind);
     dotnetAssert.fastCheck(copyArray, () => `Element type ${elementKind} not supported. ${jsinteropDoc}`);
