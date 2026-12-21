@@ -10920,6 +10920,52 @@ GenTree* Compiler::fgOptimizeMultiply(GenTreeOp* mul)
         }
     }
 
+    if (opts.OptimizationEnabled() && op1->OperIs(GT_LSH) && op2->IsCnsIntOrI() && !op2->IsIconHandle())
+    {
+        // MUL(LSH(a, C1), C2) => MUL(a, C2 << C1)
+        //
+        // Both forms wrap modulo 2^N, so they agree for every input. The shift goes away,
+        // and if "C2 << C1" turns out to be a power of two the multiply below becomes a
+        // single shift.
+        GenTree* shiftAmount = op1->gtGetOp2();
+
+        if (shiftAmount->IsCnsIntOrI() && !shiftAmount->IsIconHandle() && op1->TypeIs(mul->TypeGet()))
+        {
+            const bool    is64Bit = mul->TypeIs(TYP_LONG);
+            const ssize_t shift   = shiftAmount->AsIntConCommon()->IconValue() & (is64Bit ? 0x3F : 0x1F);
+            const ssize_t mult    = op2->AsIntConCommon()->IconValue();
+
+            int64_t folded;
+            if (is64Bit)
+            {
+                folded = static_cast<int64_t>(static_cast<uint64_t>(mult) << shift);
+            }
+            else
+            {
+                folded = static_cast<int32_t>(static_cast<uint32_t>(mult) << shift);
+            }
+
+            // Don't trade the shift for a constant that is more expensive to encode: on 64-bit
+            // targets a multiplier that fit in 32 bits should keep fitting, unless the result
+            // is a power of two (which becomes a shift).
+            bool profitable = !is64Bit || FitsIn<int32_t>(folded) || !FitsIn<int32_t>(mult) ||
+                              ((folded != 0) && isPow2(static_cast<uint64_t>(folded)));
+
+            if (profitable)
+            {
+                mul->gtOp1 = op1->gtGetOp1();
+                op2->AsIntConCommon()->SetValueTruncating(static_cast<ssize_t>(folded));
+                op2->AsIntConRef().SetFieldSeq(nullptr);
+                fgUpdateConstTreeValueNumber(op2);
+                gtUpdateNodeSideEffects(mul);
+
+                DEBUG_DESTROY_NODE(shiftAmount);
+                DEBUG_DESTROY_NODE(op1);
+                op1 = mul->gtOp1;
+            }
+        }
+    }
+
     if (op2->IsIntegralConst())
     {
         // We should not get here for 64-bit multiplications on 32-bit.
@@ -10958,8 +11004,10 @@ GenTree* Compiler::fgOptimizeMultiply(GenTreeOp* mul)
         // is it a power of two? (positive or negative)
         if (abs_mult == lowestBit)
         {
-            // if negative negate (min-int does not need negation)
-            if (mult < 0 && mult != SSIZE_T_MIN)
+            // if negative negate. The type's minimum value needs no negation: shifting
+            // "x" and "-x" left by (bits - 1) gives the same result.
+            bool isTypeMin = (mult == SSIZE_T_MIN) || (mul->TypeIs(TYP_INT) && (mult == INT32_MIN));
+            if ((mult < 0) && !isTypeMin)
             {
                 op1        = gtNewOperNode(GT_NEG, genActualType(op1), op1);
                 mul->gtOp1 = op1;
