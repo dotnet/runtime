@@ -1440,7 +1440,7 @@ extern "C" void QCALLTYPE AssemblyNative_ApplyUpdate(
         g_metadataUpdatesApplied = true;
     }
 #else // FEATURE_METADATA_UPDATER
-    COMPlusThrow(kInvalidOperationException, W("InvalidOperation_AssemblyNotEditable"));
+    COMPlusThrow(kPlatformNotSupportedException);
 #endif // FEATURE_METADATA_UPDATER
 
     END_QCALL;

@@ -283,8 +283,6 @@ runtime is available.
 
 The Production prelink does not support Hot Reload. `MetadataUpdaterSupport=true`
 selects Development when neither native flavor nor native diagnostics is specified.
-To use Hot Reload with native diagnostics disabled, install `wasm-tools` and set
-`WasmBuildNative=true` to relink instead of using the Production prelink.
 
 ## Upgrading Emscripten
 

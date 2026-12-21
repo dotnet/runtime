@@ -51,7 +51,7 @@ Copyright (c) .NET Foundation. All rights reserved.
            Text="WasmNativeFlavor must be Development or Production. The current value is '$(WasmNativeFlavor)'." />
     <PropertyGroup>
       <_WasmCoreClrRequiresHotReload Condition="'$(_TargetingNET120OrLater)' == 'true' and '$(PublishAot)' != 'true' and '$(MetadataUpdaterSupport)' == 'true'">true</_WasmCoreClrRequiresHotReload>
-      <_WasmCoreClrPrelinkedHotReloadConflict>MetadataUpdaterSupport=true requires the Development native prelink. Remove the setting that disables native diagnostics, or install wasm-tools and set WasmBuildNative=true to relink with Hot Reload and without native diagnostics.</_WasmCoreClrPrelinkedHotReloadConflict>
+      <_WasmCoreClrPrelinkedHotReloadConflict>MetadataUpdaterSupport=true requires the Development native prelink. Remove the setting that disables native diagnostics.</_WasmCoreClrPrelinkedHotReloadConflict>
       <_WasmRequestedDiagnostics>$(EnableDiagnostics)</_WasmRequestedDiagnostics>
       <_WasmRequestedDiagnostics Condition="'$(_WasmRequestedDiagnostics)' == '' and '$(WasmNativeFlavor)' == 'Development'">true</_WasmRequestedDiagnostics>
       <_WasmRequestedDiagnostics Condition="'$(_WasmRequestedDiagnostics)' == '' and '$(WasmNativeFlavor)' == 'Production'">false</_WasmRequestedDiagnostics>

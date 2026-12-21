@@ -255,7 +255,6 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         }
 
         Assert.Contains("MetadataUpdaterSupport=true requires the Development native prelink.", output);
-        Assert.Contains("WasmBuildNative=true", output);
     }
 
     private static void AssertPrelinkedNativeAssets(string output, string frameworkDir, bool expectDiagnostics, bool expectSymbolMap)
