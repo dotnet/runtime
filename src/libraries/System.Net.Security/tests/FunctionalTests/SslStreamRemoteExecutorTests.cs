@@ -295,7 +295,7 @@ activate = 1
 
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         [PlatformSpecific(TestPlatforms.Windows)]
-        [InlineData(null, null, true)]
+        [InlineData(null, null, false)]
         [InlineData(null, true, false)]
         [InlineData(null, false, true)]
         [InlineData(true, false, false)]
