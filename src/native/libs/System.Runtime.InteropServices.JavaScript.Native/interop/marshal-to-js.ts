@@ -303,27 +303,33 @@ function tryMarshalSyncTaskToJs(arg: JSMarshalerArgument, kind: MarshalerKind, r
 function createTaskHolder(resConverter?: MarshalerToJs) {
     const pcs = dotnetLoaderExports.createPromiseCompletionSource<any>();
     const holder = new TaskHolder(pcs.promise, (kind, jsHandle, argInner) => {
-        if (kind === MarshalerKind.TaskRejected) {
-            const reason = marshalExceptionToJs(argInner);
-            pcs.reject(reason);
-        } else if (kind === MarshalerKind.TaskResolved) {
-            const kind = getArgKind(argInner);
-            if (kind === MarshalerKind.Void) {
-                pcs.resolve(undefined);
-            } else {
-                if (!resConverter) {
-                    // when we arrived here from _marshalCsObjectToJs
-                    resConverter = csToJsMarshalers.get(kind);
-                }
-                dotnetAssert.fastCheck(resConverter, () => `Unknown subConverter for type ${kind}. ${jsinteropDoc}`);
+        // a conversion that throws rejects the promise, and the handle is released either way
+        try {
+            if (kind === MarshalerKind.TaskRejected) {
+                const reason = marshalExceptionToJs(argInner);
+                pcs.reject(reason);
+            } else if (kind === MarshalerKind.TaskResolved) {
+                const kind = getArgKind(argInner);
+                if (kind === MarshalerKind.Void) {
+                    pcs.resolve(undefined);
+                } else {
+                    if (!resConverter) {
+                        // when we arrived here from _marshalCsObjectToJs
+                        resConverter = csToJsMarshalers.get(kind);
+                    }
+                    dotnetAssert.fastCheck(resConverter, () => `Unknown subConverter for type ${kind}. ${jsinteropDoc}`);
 
-                const jsValue = resConverter!(argInner);
-                pcs.resolve(jsValue);
+                    const jsValue = resConverter!(argInner);
+                    pcs.resolve(jsValue);
+                }
+            } else {
+                dotnetAssert.fastCheck(false, () => `Unexpected type ${kind}`);
             }
-        } else {
-            dotnetAssert.fastCheck(false, () => `Unexpected type ${kind}`);
+        } catch (error) {
+            pcs.reject(error);
+        } finally {
+            releaseCSOwnedObject(jsHandle);
         }
-        releaseCSOwnedObject(jsHandle);
     });
     return holder;
 }
