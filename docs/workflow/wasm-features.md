@@ -429,7 +429,7 @@ globalThis.getDotnetRuntime(0).collectPgoTrace({durationSeconds: 30})
 
 #### CoreCLR profile-guided ReadyToRun publishing
 
-Set `PublishReadyToRunPgoInstrumentation=true` to instrument compiled CoreCLR ReadyToRun
+Set `WasmReadyToRunPgoInstrumentation=true` to instrument compiled CoreCLR ReadyToRun
 methods, including inlined bodies. This setting is independent of
 `WasmPerformanceInstrumentation`, which controls CPU sampling.
 
@@ -440,7 +440,7 @@ Configure the producer in a single-threaded Browser/CoreCLR project:
   <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
   <PublishReadyToRun>true</PublishReadyToRun>
   <EnableDiagnostics>true</EnableDiagnostics>
-  <PublishReadyToRunPgoInstrumentation>true</PublishReadyToRunPgoInstrumentation>
+  <WasmReadyToRunPgoInstrumentation>true</WasmReadyToRunPgoInstrumentation>
 </PropertyGroup>
 ```
 
@@ -501,7 +501,7 @@ Disable producer instrumentation for the consumer publish and provide the measur
 ```
 
 ```console
-dotnet publish -c Release -p:PublishReadyToRunPgoInstrumentation=false
+dotnet publish -c Release -p:WasmReadyToRunPgoInstrumentation=false
 ```
 
 Keep the same application IL and runtime-pack IL between producer and consumer.

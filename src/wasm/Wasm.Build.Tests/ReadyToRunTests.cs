@@ -713,7 +713,7 @@ namespace Wasm.Build.Tests
                     <WasmEnableThreads>false</WasmEnableThreads>
                     <PublishReadyToRun>true</PublishReadyToRun>
                     <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
-                    <PublishReadyToRunPgoInstrumentation>true</PublishReadyToRunPgoInstrumentation>
+                    <WasmReadyToRunPgoInstrumentation>true</WasmReadyToRunPgoInstrumentation>
                     """);
             const string CallerArgument = "--parallelism:1";
             string args = $"{GetR2RBuildArgs(Config)} -p:UsingBrowserRuntimeWorkload=false -p:WasmEnableHotReload=false -p:CompressionEnabled=false -p:PublishReadyToRunCrossgen2ExtraArgs={CallerArgument}";
@@ -737,14 +737,14 @@ namespace Wasm.Build.Tests
                 string instrumentation = instrument ? "true" : "false";
                 using var command = new DotNetCommand(s_buildEnv, _testOutput).WithWorkingDirectory(_projectDir)
                     .WithEnvironmentVariable("NUGET_PACKAGES", _nugetPackagesDir);
-                command.ExecuteWithCapturedOutput($"msbuild -t:Publish -p:Configuration={Config} -nr:false -bl:\"{binlog}\" {args} -p:PublishReadyToRunPgoInstrumentation={instrumentation}").EnsureSuccessful();
+                command.ExecuteWithCapturedOutput($"msbuild -t:Publish -p:Configuration={Config} -nr:false -bl:\"{binlog}\" {args} -p:WasmReadyToRunPgoInstrumentation={instrumentation}").EnsureSuccessful();
                 return GetCrossgen2ExtraCommandLineArgs(binlog, expectCompiler);
             }
         }
 
         [Theory]
-        [InlineData("-p:WasmNativeFlavor=Development -p:EnableDiagnostics=false", "PublishReadyToRunPgoInstrumentation requires EnableDiagnostics=true")]
-        [InlineData("-p:WasmEnableThreads=true", "PublishReadyToRunPgoInstrumentation supports only single-threaded")]
+        [InlineData("-p:WasmNativeFlavor=Development -p:EnableDiagnostics=false", "WasmReadyToRunPgoInstrumentation requires EnableDiagnostics=true")]
+        [InlineData("-p:WasmEnableThreads=true", "WasmReadyToRunPgoInstrumentation supports only single-threaded")]
         [TestCategory("no-workload")]
         public void PgoRejectsUnsupportedConfiguration(string extraArgs, string expectedError)
         {
@@ -753,7 +753,7 @@ namespace Wasm.Build.Tests
                     <EnableDiagnostics>true</EnableDiagnostics>
                     <WasmEnableThreads>false</WasmEnableThreads>
                     <PublishReadyToRun>true</PublishReadyToRun>
-                    <PublishReadyToRunPgoInstrumentation>true</PublishReadyToRunPgoInstrumentation>
+                    <WasmReadyToRunPgoInstrumentation>true</WasmReadyToRunPgoInstrumentation>
                     """);
             string args = $"{GetR2RBuildArgs(Configuration.Debug)} -p:UsingBrowserRuntimeWorkload=false {extraArgs}";
             (_, string output) = BlazorPublish(info, Configuration.Debug,
