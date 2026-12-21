@@ -70,6 +70,7 @@ namespace ILCompiler.DependencyAnalysis
                                                        //  on wasm64, e.g. taking the address of a C++ global.
         WASM_TABLE_INDEX_SLEB64    = 0x210,  // Wasm: a function table index encoded as a 10-byte varint64. Used for the immediate argument of an i64.const instruction
                                                        //  on wasm64, e.g. taking the address of a function.
+        WASM_METHOD_RELATIVE_VIRTUAL_IP_I64 = 0x211, // Wasm: a method virtual IP relative to the image virtual IP base, stored as an 8-byte uint64.
 
         //
         // Relocation operators related to TLS access
@@ -704,6 +705,7 @@ namespace ILCompiler.DependencyAnalysis
                     *(uint*)location = checked((uint)value);
                     return;
                 case RelocType.WASM_TABLE_INDEX_I64:
+                case RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64:
                     *(ulong*)location = checked((ulong)value);
                     return;
 
@@ -786,6 +788,7 @@ namespace ILCompiler.DependencyAnalysis
                 RelocType.WASM_TABLE_INDEX_I64 => 8,
                 RelocType.WASM_MEMORY_ADDR_SLEB64 => WASM_PADDED_RELOC_SIZE_64,
                 RelocType.WASM_TABLE_INDEX_SLEB64 => WASM_PADDED_RELOC_SIZE_64,
+                RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64 => 8,
 
                 _ => throw new NotSupportedException(),
             };
@@ -851,6 +854,7 @@ namespace ILCompiler.DependencyAnalysis
                     return *(int*)location;
                 case RelocType.IMAGE_REL_BASED_DIR64:
                 case RelocType.WASM_TABLE_INDEX_I64:
+                case RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64:
                     return *(long*)location;
                 case RelocType.IMAGE_REL_BASED_THUMB_MOV32:
                 case RelocType.IMAGE_REL_BASED_THUMB_MOV32_PCREL:

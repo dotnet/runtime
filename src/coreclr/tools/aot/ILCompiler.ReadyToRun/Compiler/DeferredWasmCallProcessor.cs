@@ -154,7 +154,7 @@ internal sealed class DeferredWasmCallProcessor
     internal bool CanUseDirectCall(MethodWithGCInfo caller, MethodDesc callee, out DeferredWasmMethodFinalizationInfo calleeFinalizationInfo)
     {
         calleeFinalizationInfo = default;
-        return NodeFactory.Target.Architecture == TargetArchitecture.Wasm32 &&
+        return NodeFactory.Target.IsWasm &&
             _finalizedMethods.TryGetValue(callee, out calleeFinalizationInfo) &&
             // Direct calls stay within the primary module, so auxiliary bodies are only reached through indirect calls.
             IsDirectCallerCandidate(caller) && !calleeFinalizationInfo.IsAuxiliary &&
