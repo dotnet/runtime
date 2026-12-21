@@ -1821,9 +1821,8 @@ bool Compiler::optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCl
 //
 // Notes:
 //     Cloning conditions like (limit <= a.len) dereference "a", so "a" must first be
-//     known to be non-null. These null checks go in their own block, ahead of the
-//     other cloning conditions, so the conditions that follow can be evaluated
-//     without short-circuiting.
+//     known to be non-null. These null checks are emitted ahead of the other cloning
+//     conditions.
 //
 void Compiler::optComputeDerefConditions(FlowGraphNaturalLoop* loop, LoopCloneContext* context)
 {

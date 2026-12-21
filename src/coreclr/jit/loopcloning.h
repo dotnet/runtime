@@ -900,8 +900,8 @@ struct LoopCloneContext
     // The array of object dereference conditions found in each loop.
     jitstd::vector<JitExpandArrayStack<LC_Ident>*> objDerefs;
 
-    // The array of block conditions for each loop: null checks that must pass, in their own
-    // block, before the cloning conditions can be evaluated. (loop x conditions)
+    // The array of block conditions for each loop: null checks that must pass before
+    // the cloning conditions are evaluated. (loop x conditions)
     jitstd::vector<JitExpandArrayStack<LC_Condition>*> blockConditions;
 
     jitstd::vector<NaturalLoopIterInfo*> iterInfo;
