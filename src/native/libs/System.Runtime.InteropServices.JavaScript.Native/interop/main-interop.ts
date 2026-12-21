@@ -10,27 +10,30 @@ import { getAssemblyExports, mainInteropExports } from "./invoke-cs";
 export function serveMainInteropMailbox(memory: WebAssembly.Memory, offset: number): void {
     if (!WasmEnableThreads) throw new Error("The runtime has no managed Main Worker.");
     const mailbox = openMainInteropMailbox(memory, offset);
-    void serve().catch(error => {
-        mailbox.close();
-        dotnetLogger.error("The .NET JSExport mailbox stopped:", error);
-    });
+    for (const slot of mailbox.slots) {
+        void serve(slot).catch(error => {
+            mailbox.close();
+            dotnetLogger.error("The .NET JSExport mailbox stopped:", error);
+        });
+    }
 
-    async function serve() {
+    // A pending managed Task owns its slot, but does not stop Main serving other slots.
+    async function serve(slot: (typeof mailbox.slots)[number]) {
         while (true) {
-            const state = mailbox.state();
+            const state = slot.state();
             if (state === MailboxState.Closed) return;
             if (state !== MailboxState.RequestReady) {
-                await mailbox.wait(state);
+                await slot.wait(state);
                 continue;
             }
-            if (!mailbox.claimRequest()) continue;
+            if (!slot.claimRequest()) continue;
 
             try {
-                const request = mailbox.readRequest();
-                mailbox.sendReply(await dispatch(request));
+                const request = slot.readRequest();
+                slot.sendReply(await dispatch(request));
             } catch (error) {
                 const message = (error instanceof Error ? error.message : String(error)).slice(0, 512);
-                mailbox.sendReply({ kind: "error", message });
+                slot.sendReply({ kind: "error", message });
             }
         }
     }

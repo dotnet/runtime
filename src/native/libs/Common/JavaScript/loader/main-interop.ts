@@ -10,7 +10,6 @@ interface ExportNamespace {
 
 export function attachMainInterop(memory: WebAssembly.Memory, offset: number) {
     const mailbox = openMainInteropMailbox(memory, offset);
-    let active = false;
     let failure: Error | undefined;
 
     return { getAssemblyExports, close };
@@ -38,36 +37,34 @@ export function attachMainInterop(memory: WebAssembly.Memory, offset: number) {
 
     async function send(request: MainInteropRequest): Promise<MainInteropReply> {
         if (failure) throw failure;
-        if (active) throw new Error("A .NET JSExport request is already pending.");
-        active = true;
-        try {
-            if (!mailbox.sendRequest(request)) {
-                throw new Error("The .NET JSExport mailbox is not available.");
-            }
-            const deadline = performance.now() + 60_000;
-            while (true) {
-                const state = mailbox.state();
-                if (state === MailboxState.ReplyReady) break;
-                if (state !== MailboxState.RequestReady && state !== MailboxState.Processing) {
-                    throw failure ?? new Error("The .NET JSExport mailbox closed.");
-                }
-                const remaining = deadline - performance.now();
-                if (remaining <= 0 || await mailbox.wait(state, remaining) === "timed-out") {
-                    close(new Error("The .NET JSExport request timed out."));
-                }
-            }
-            let reply: MainInteropReply;
-            try {
-                reply = mailbox.receiveReply();
-            } catch (error) {
-                close(error instanceof Error ? error : new Error(String(error)));
-                throw error;
-            }
-            if (reply.kind === "error") throw new Error(reply.message);
-            return reply;
-        } finally {
-            active = false;
+        if (mailbox.slots[0].state() === MailboxState.Closed) {
+            throw new Error("The .NET JSExport mailbox closed.");
         }
+        const slot = mailbox.slots.find(slot => slot.state() === MailboxState.Idle);
+        if (!slot) throw new Error("The .NET JSExport mailbox is full.");
+        if (!slot.sendRequest(request)) throw new Error("The .NET JSExport mailbox closed.");
+
+        const deadline = performance.now() + 60_000;
+        while (true) {
+            const state = slot.state();
+            if (state === MailboxState.ReplyReady) break;
+            if (state !== MailboxState.RequestReady && state !== MailboxState.Processing) {
+                throw failure ?? new Error("The .NET JSExport mailbox closed.");
+            }
+            const remaining = deadline - performance.now();
+            if (remaining <= 0 || await slot.wait(state, remaining) === "timed-out") {
+                close(new Error("The .NET JSExport request timed out."));
+            }
+        }
+        let reply: MainInteropReply;
+        try {
+            reply = slot.receiveReply();
+        } catch (error) {
+            close(error instanceof Error ? error : new Error(String(error)));
+            throw error;
+        }
+        if (reply.kind === "error") throw new Error(reply.message);
+        return reply;
     }
 
     function close(reason: Error): void {

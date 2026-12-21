@@ -9,14 +9,16 @@ export type MainInteropReply =
     | { kind: "result"; value: number }
     | { kind: "error"; message: string };
 
-export const mainInteropMailboxSize = 4096;
-const version = 2;
+const slotCount = 4;
+const slotSize = 4096;
+export const mainInteropMailboxSize = slotCount * slotSize;
+const version = 3;
 const headerWords = 3;
 const stateIndex = 1;
 const lengthIndex = 2;
 const wordBytes = Int32Array.BYTES_PER_ELEMENT;
 const headerBytes = headerWords * wordBytes;
-const payloadBytes = mainInteropMailboxSize - headerBytes;
+const payloadBytes = slotSize - headerBytes;
 
 export const enum MailboxState {
     Idle,
@@ -40,26 +42,37 @@ export function isInt32(value: unknown): value is number {
 }
 
 export function initializeMainInteropMailbox(memory: WebAssembly.Memory, offset: number): void {
-    const header = mailboxHeader(memory, offset);
-    header.fill(0);
-    Atomics.store(header, 0, version);
+    for (const header of mailboxHeaders(memory, offset)) {
+        header.fill(0);
+        Atomics.store(header, 0, version);
+    }
 }
 
-function mailboxHeader(memory: WebAssembly.Memory, offset: number): Int32Array {
+function mailboxHeaders(memory: WebAssembly.Memory, offset: number): Int32Array[] {
     const buffer = memory.buffer;
     if (!Number.isInteger(offset) || offset < 0 || offset > 0xffffffff || offset % wordBytes !== 0
         || offset > buffer.byteLength - mainInteropMailboxSize || !(buffer instanceof SharedArrayBuffer)) {
         throw new RangeError("Invalid .NET JSExport mailbox address.");
     }
-    return new Int32Array(buffer, offset, headerWords);
+    return Array.from({ length: slotCount }, (_, index) =>
+        new Int32Array(buffer, offset + index * slotSize, headerWords));
 }
 
 export function openMainInteropMailbox(memory: WebAssembly.Memory, offset: number) {
-    const header = mailboxHeader(memory, offset);
+    const slots = mailboxHeaders(memory, offset).map(header => openSlot(memory, header));
+    return { slots, close };
+
+    function close(): void {
+        for (const slot of slots) slot.close();
+    }
+}
+
+function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
     if (Atomics.load(header, 0) !== version) {
         throw new Error("Unsupported .NET JSExport mailbox.");
     }
 
+    const offset = header.byteOffset;
     const encoder = new TextEncoder();
     const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     const stringBuffer = new Uint8Array(payloadBytes);

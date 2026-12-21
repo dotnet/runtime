@@ -18,10 +18,11 @@ Obtain a fresh view after memory growth.
 
 After `runMain()` completes, `getAssemblyExports()` exposes asynchronous
 `Task<int>` exports with one `int` argument. Binding and invoking an export
-use a versioned, binary shared-memory frame with one request in flight.
-The page publishes a request, managed Main claims the frame and publishes a
-reply, and the page reclaims the frame after reading the reply. Closing the
-mailbox prevents reuse even if Main is still processing the request.
+use a mailbox with four independently owned binary frames. The page publishes
+a request, managed Main claims the frame and publishes a reply, and the page
+reclaims the frame after reading the reply. Requests can complete out of order.
+When all frames are in use, new requests are rejected. Closing the mailbox
+rejects pending requests and prevents frame reuse.
 Synchronous exports, other signatures, and `setModuleImports()` across the
 Worker boundary are not supported yet.
 
