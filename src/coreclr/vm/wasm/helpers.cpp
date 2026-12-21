@@ -11,6 +11,32 @@
 #include "cgensys.h"
 #include "readytorun.h"
 
+#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
+#include <atomic>
+#include "entrypoints.h"
+
+using BrowserMainDispatcher = bool (*)(void (*)(void*), void*);
+static std::atomic<BrowserMainDispatcher> s_browserMainDispatcher;
+static thread_local bool t_isBrowserMain;
+
+extern "C" void CoreCLR_SetBrowserMainThreadDispatcher(BrowserMainDispatcher post)
+{
+    t_isBrowserMain = true;
+    s_browserMainDispatcher.store(post, std::memory_order_release);
+}
+
+extern "C" int SystemJS_IsMainThread()
+{
+    return t_isBrowserMain;
+}
+
+extern "C" int QCALLTYPE SystemJS_PostMainThread(void (*callback)(void*), void* arg)
+{
+    auto post = s_browserMainDispatcher.load(std::memory_order_acquire);
+    return post != nullptr && post(callback, arg);
+}
+#endif
+
 #define WASM_STRINGIFY_HELPER(value) #value
 #define WASM_STRINGIFY(value) WASM_STRINGIFY_HELPER(value)
 

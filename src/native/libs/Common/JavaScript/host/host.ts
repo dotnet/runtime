@@ -1,12 +1,14 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-import type { AssetEntryInternal, CharPtrPtr, VoidPtr } from "../types";
+import type { AssetEntryInternal, CharPtr, CharPtrPtr, VoidPtr } from "../types";
 import { _ems_ } from "../ems-ambient";
 import { browserVirtualAppBase, sizeOfPtr } from "../per-module";
 import { getBundledAssemblyPaths } from "./assets";
 import { writePointer } from "./pointers";
 import Wasm64 from "consts:wasm64";
+import WasmEnableThreads from "consts:wasmEnableThreads";
+import { delay, observeRejection } from "../loader/promise-completion-source";
 
 const HOST_PROPERTY_RUNTIME_CONTRACT = "HOST_RUNTIME_CONTRACT";
 const HOST_PROPERTY_TRUSTED_PLATFORM_ASSEMBLIES = "TRUSTED_PLATFORM_ASSEMBLIES";
@@ -16,7 +18,37 @@ const HOST_PROPERTY_APP_PATHS = "APP_PATHS";
 const APP_CONTEXT_BASE_DIRECTORY = "APP_CONTEXT_BASE_DIRECTORY";
 const RUNTIME_IDENTIFIER = "RUNTIME_IDENTIFIER";
 
-export function initializeCoreCLR(): number {
+let resolveMainRequest: ((status: number) => void) | undefined;
+let mainStarted = false;
+
+export function BrowserHost_NotifyMainRequest(status: number): void {
+    const resolve = resolveMainRequest;
+    if (!resolve) {
+        throw new Error("No pending managed Main request.");
+    }
+    resolveMainRequest = undefined;
+    resolve(status);
+}
+
+function postMainRequest(operation: string, post: () => number): Promise<number> {
+    if (resolveMainRequest) {
+        throw new Error("A managed Main request is already pending.");
+    }
+    return new Promise<number>((resolve, reject) => {
+        resolveMainRequest = resolve;
+        try {
+            const status = post();
+            if (status !== 0) {
+                throw new Error(`${operation} failed with pthread error ${status}.`);
+            }
+        } catch (error) {
+            resolveMainRequest = undefined;
+            reject(error);
+        }
+    });
+}
+
+export async function initializeCoreCLR(): Promise<number> {
     const loaderConfig = _ems_.dotnetApi.getConfig();
     const hostContractPtr = _ems_._BrowserHost_CreateHostContract();
     const runtimeConfigProperties = new Map<string, string>();
@@ -61,14 +93,84 @@ export function initializeCoreCLR(): number {
         buffers.push(valuePtr as any);
     }
 
-    const res = _ems_._BrowserHost_InitializeDotnet(propertyCount, appctx_keys, appctx_values);
-    for (const buf of buffers) {
-        _ems_._free(buf as any);
+    try {
+        if (WasmEnableThreads) {
+            const status = await postMainRequest("Starting managed Main", () => _ems_._BrowserHost_StartMainThread(propertyCount, appctx_keys, appctx_values));
+            if (status !== 0) {
+                await joinMainThread();
+            }
+            return status;
+        }
+        return _ems_._BrowserHost_InitializeDotnet(propertyCount, appctx_keys, appctx_values);
+    } finally {
+        for (const buf of buffers) {
+            _ems_._free(buf);
+        }
     }
-    return res;
+}
+
+function claimMainThread(): void {
+    if (mainStarted) {
+        throw new Error("Managed Main can only be run once.");
+    }
+    mainStarted = true;
+}
+
+async function runMainOnPthread(mainAssemblyName?: string, args: string[] = []): Promise<number> {
+    mainAssemblyName ||= _ems_.dotnetApi.getConfig().mainAssemblyName!;
+    if (!mainAssemblyName.endsWith(".dll")) {
+        mainAssemblyName += ".dll";
+    }
+    const result = observeRejection(_ems_.dotnetLoaderExports.getRunMainPromise());
+    const buffers: (CharPtr | VoidPtr)[] = [];
+    try {
+        const path = _ems_.dotnetBrowserUtilsExports.stringToUTF8Ptr(mainAssemblyName);
+        buffers.push(path);
+        const argv = _ems_._malloc((args.length + 1) * sizeOfPtr);
+        if (!argv) {
+            throw new Error("Failed to allocate managed Main arguments.");
+        }
+        buffers.push(argv);
+        for (let i = 0; i < args.length; i++) {
+            const arg = _ems_.dotnetBrowserUtilsExports.stringToUTF8Ptr(args[i]);
+            buffers.push(arg);
+            _ems_.HEAPU32[(Number(argv) >>> 2) + i] = Number(arg);
+        }
+        _ems_.HEAPU32[(Number(argv) >>> 2) + args.length] = 0;
+        const status = await postMainRequest("Invoking managed Main", () => _ems_._BrowserHost_PostMainAssembly(path, args.length, argv));
+        if (status !== 0) {
+            throw new Error("Failed to execute assembly on managed Main.");
+        }
+    } finally {
+        for (const buffer of buffers) {
+            _ems_._free(buffer as unknown as VoidPtr);
+        }
+    }
+    return result;
+}
+
+async function stopMainThread(): Promise<void> {
+    if (!_ems_._BrowserHost_StopMainThread()) {
+        throw new Error("Failed to request managed Main shutdown.");
+    }
+    await joinMainThread();
+}
+
+async function joinMainThread(): Promise<void> {
+    let status: number;
+    while ((status = _ems_._BrowserHost_TryJoinMainThread()) === 1) {
+        await delay(1);
+    }
+    if (status !== 0) {
+        throw new Error(`Failed to join managed Main: pthread error ${-status}.`);
+    }
 }
 
 export async function runMain(mainAssemblyName?: string, args?: string[]): Promise<number> {
+    if (WasmEnableThreads) {
+        claimMainThread();
+        return runMainOnPthread(mainAssemblyName, args);
+    }
     try {
         const config = _ems_.dotnetApi.getConfig();
         if (!mainAssemblyName) {
@@ -121,7 +223,29 @@ export async function runMain(mainAssemblyName?: string, args?: string[]): Promi
 }
 
 export async function runMainAndExit(mainAssemblyName?: string, args?: string[]): Promise<number> {
-    const exitCode = await runMain(mainAssemblyName, args);
+    let exitCode: number;
+    if (WasmEnableThreads) {
+        claimMainThread();
+        try {
+            exitCode = await runMainOnPthread(mainAssemblyName, args);
+        } catch (error) {
+            try {
+                await stopMainThread();
+            } catch (shutdownError) {
+                error = new AggregateError([error, shutdownError], "Managed Main and its shutdown failed.");
+            }
+            _ems_.dotnetApi.exit(1, error);
+            throw error;
+        }
+        try {
+            await stopMainThread();
+        } catch (error) {
+            _ems_.dotnetApi.exit(1, error);
+            throw error;
+        }
+    } else {
+        exitCode = await runMain(mainAssemblyName, args);
+    }
     try {
         _ems_.dotnetApi.exit(exitCode, null);
     } catch (error: any) {

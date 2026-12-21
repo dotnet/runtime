@@ -145,6 +145,12 @@ namespace System
         {
             try
             {
+#if TARGET_BROWSER && FEATURE_MULTITHREADING
+                if (BrowserMainSynchronizationContext.IsCurrentThread && SynchronizationContext.Current is null)
+                {
+                    SynchronizationContext.SetSynchronizationContext(new BrowserMainSynchronizationContext());
+                }
+#endif
                 if (pArgument is not null)
                 {
                     string[]? argument = *pArgument;
@@ -175,6 +181,47 @@ namespace System
                 *pException = ex;
             }
         }
+
+#if TARGET_BROWSER && FEATURE_MULTITHREADING
+        private sealed partial class BrowserMainSynchronizationContext : SynchronizationContext
+        {
+            public override unsafe void Post(SendOrPostCallback d, object? state)
+            {
+                GCHandle handle = GCHandle.Alloc((d, state));
+                if (SystemJS_PostMainThread(&Invoke, GCHandle.ToIntPtr(handle)) == 0)
+                {
+                    handle.Free();
+                    throw new ThreadStateException(SR.ThreadState_Dead_State);
+                }
+            }
+
+            public override void Send(SendOrPostCallback d, object? state)
+            {
+                if (!IsCurrentThread)
+                {
+                    throw new PlatformNotSupportedException();
+                }
+                d(state);
+            }
+
+            [UnmanagedCallersOnly]
+            private static void Invoke(nint arg)
+            {
+                GCHandle handle = GCHandle.FromIntPtr(arg);
+                var (callback, state) = ((SendOrPostCallback, object?))handle.Target!;
+                handle.Free();
+                callback(state);
+            }
+
+            internal static bool IsCurrentThread => SystemJS_IsMainThread() != 0;
+
+            [LibraryImport(RuntimeHelpers.QCall)]
+            private static partial int SystemJS_IsMainThread();
+
+            [LibraryImport(RuntimeHelpers.QCall)]
+            private static unsafe partial int SystemJS_PostMainThread(delegate* unmanaged<nint, void> callback, nint arg);
+        }
+#endif
 
         [UnmanagedCallersOnly]
         [StackTraceHidden]

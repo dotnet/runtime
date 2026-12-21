@@ -9,12 +9,15 @@ export function SystemJS_MarkAsyncMain(): void {
 
 export function SystemJS_ResolveMainPromise(exitCode: number): void {
     if (_ems_.DOTNET.isAsyncMain) {
-        // ignore first synchronous call and keep running the event loop
-        // until AsyncHelpers.HandleAsyncEntryPoint calls it again with the real exit code
+        // Ignore the synchronous wrapper result; AsyncHelpers reports the real exit code.
         _ems_.DOTNET.isAsyncMain = false;
         return;
     }
 
+    _ems_._SystemJS_ResolveAsyncMainPromise(exitCode);
+}
+
+export function SystemJS_ResolveAsyncMainPromise(exitCode: number): void {
     if (_ems_.dotnetLoaderExports.resolveRunMainPromise) {
         _ems_.dotnetLoaderExports.resolveRunMainPromise(exitCode);
     } else {

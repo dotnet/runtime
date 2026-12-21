@@ -235,7 +235,7 @@ function throwIfExited(): void {
 
 async function initializeCoreCLR(): Promise<void> {
     dotnetAssert.check(!runtimeState.dotnetReady, "CoreCLR should be initialized just once");
-    const res = dotnetBrowserHostExports.initializeCoreCLR();
+    const res = await dotnetBrowserHostExports.initializeCoreCLR();
     if (res != 0) {
         const reason = new Error("Failed to initialize CoreCLR");
         runMainPromiseController.reject(reason);

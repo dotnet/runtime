@@ -80,3 +80,4 @@ function setupEmscripten() {
 }
 
 export { BrowserHost_ExternalAssemblyProbe } from "./assets";
+export { BrowserHost_NotifyMainRequest } from "./host";

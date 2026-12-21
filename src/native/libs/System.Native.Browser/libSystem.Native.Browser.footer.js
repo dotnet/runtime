@@ -62,6 +62,17 @@ function libDotnetFactory() {
         mergeDotnet[name] = exports[name];
     }
 
+    mergeDotnet.SystemJS_ResolveMainPromise__deps = ["SystemJS_ResolveAsyncMainPromise"];
+    if (PTHREADS) {
+        mergeDotnet.SystemJS_MarkAsyncMain__proxy = "sync";
+        mergeDotnet.SystemJS_MarkAsyncMain__sig = "v";
+        mergeDotnet.SystemJS_ResolveMainPromise__proxy = "sync";
+        mergeDotnet.SystemJS_ResolveMainPromise__sig = "vi";
+        mergeDotnet.SystemJS_ResolveAsyncMainPromise__proxy = "sync";
+        mergeDotnet.SystemJS_ResolveAsyncMainPromise__sig = "vi";
+        mergeDotnet.SystemJS_RejectMainPromise__proxy = "sync";
+    }
+
     autoAddDeps(mergeDotnet, "$DOTNET");
     addToLibrary(mergeDotnet);
 }

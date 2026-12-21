@@ -5,8 +5,14 @@
 #include <vector>
 
 #ifdef __EMSCRIPTEN_PTHREADS__
+#include <cerrno>
+#include <emscripten/eventloop.h>
+#include <emscripten/proxying.h>
 #include <map>
+#include <memory>
 #include <mutex>
+#include <new>
+#include <pthread.h>
 #include <string>
 #endif
 
@@ -206,3 +212,138 @@ extern "C" int BrowserHost_ShutdownDotnet(int exit_code)
 
     return latched_exit_code;
 }
+
+#ifdef __EMSCRIPTEN_PTHREADS__
+extern "C" void BrowserHost_NotifyMainRequest(int status);
+extern "C" void CoreCLR_SetBrowserMainThreadDispatcher(bool (*post)(void (*)(void*), void*));
+
+static pthread_t s_mainThread;
+static em_proxying_queue* s_mainQueue;
+static std::mutex s_mainDispatchLock;
+static bool s_mainStopping;
+
+static bool PostMainContinuation(void (*callback)(void*), void* arg)
+{
+    std::lock_guard lock(s_mainDispatchLock);
+    return !s_mainStopping && emscripten_proxy_async(s_mainQueue, s_mainThread, callback, arg);
+}
+
+struct MainRequest
+{
+    const char* assemblyPath;
+    int count;
+    const char** first;
+    const char** second;
+    int status;
+};
+
+static void* InitializeMainThread(void* arg)
+{
+    std::unique_ptr<MainRequest> request(static_cast<MainRequest*>(arg));
+    const int status = BrowserHost_InitializeDotnet(request->count, request->first, request->second);
+    if (status == 0)
+    {
+        CoreCLR_SetBrowserMainThreadDispatcher(&PostMainContinuation);
+        // Return to the Worker event loop without releasing this pthread.
+        emscripten_runtime_keepalive_push();
+    }
+    BrowserHost_NotifyMainRequest(status);
+    return nullptr;
+}
+
+extern "C" int BrowserHost_StartMainThread(int count, const char** keys, const char** values)
+{
+    auto request = std::unique_ptr<MainRequest>(new (std::nothrow) MainRequest{ nullptr, count, keys, values, 0 });
+    if (!request)
+        return ENOMEM;
+
+    s_mainQueue = em_proxying_queue_create();
+    if (s_mainQueue == nullptr)
+        return ENOMEM;
+
+    pthread_attr_t attributes;
+    int result = pthread_attr_init(&attributes);
+    if (result == 0)
+    {
+        // Match the native stack size previously used by Main on the owner.
+        result = pthread_attr_setstacksize(&attributes, 2 * 1024 * 1024);
+        if (result == 0)
+        {
+            MainRequest* argument = request.release();
+            result = pthread_create(&s_mainThread, &attributes, &InitializeMainThread, argument);
+            if (result != 0)
+                request.reset(argument);
+        }
+        pthread_attr_destroy(&attributes);
+    }
+
+    if (result != 0)
+    {
+        em_proxying_queue_destroy(s_mainQueue);
+        s_mainQueue = nullptr;
+    }
+    return result;
+}
+
+extern "C" int BrowserHost_PostMainAssembly(const char* path, int argc, const char** argv)
+{
+    auto* request = new (std::nothrow) MainRequest{ path, argc, argv, nullptr, 0 };
+    if (request == nullptr)
+        return ENOMEM;
+
+    if (!emscripten_proxy_callback(s_mainQueue, s_mainThread,
+        [](void* arg)
+        {
+            auto* request = static_cast<MainRequest*>(arg);
+            BrowserHost_ExecuteAssembly(request->assemblyPath, request->count, request->first);
+            request->status = executeAssemblyFailed ? -1 : 0;
+        },
+        [](void* arg)
+        {
+            std::unique_ptr<MainRequest> request(static_cast<MainRequest*>(arg));
+            BrowserHost_NotifyMainRequest(request->status);
+        },
+        [](void* arg)
+        {
+            delete static_cast<MainRequest*>(arg);
+            BrowserHost_NotifyMainRequest(-1);
+        }, request))
+    {
+        delete request;
+        return EINVAL;
+    }
+
+    return 0;
+}
+
+extern "C" bool BrowserHost_StopMainThread()
+{
+    std::lock_guard lock(s_mainDispatchLock);
+    if (s_mainStopping)
+        return false;
+    s_mainStopping = emscripten_proxy_async(s_mainQueue, s_mainThread,
+        [](void*)
+        {
+            // Unwind only after Emscripten has returned from processing its proxy queue.
+            emscripten_async_call([](void*)
+            {
+                emscripten_runtime_keepalive_pop();
+                pthread_exit(nullptr);
+            }, nullptr, 0);
+        }, nullptr);
+    return s_mainStopping;
+}
+
+extern "C" int BrowserHost_TryJoinMainThread()
+{
+    const int result = pthread_tryjoin_np(s_mainThread, nullptr);
+    if (result == EBUSY)
+        return 1;
+    if (result != 0)
+        return -result;
+
+    em_proxying_queue_destroy(s_mainQueue);
+    s_mainQueue = nullptr;
+    return 0;
+}
+#endif
