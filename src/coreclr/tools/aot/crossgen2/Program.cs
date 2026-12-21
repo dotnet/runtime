@@ -103,6 +103,21 @@ namespace ILCompiler
             {
                 throw new CommandLineException(SR.WasiR2RImageSizeMustBePositive);
             }
+            if (Get(_command.GenerateWasmDataObject) is string symbol)
+            {
+                if (targetArchitecture is not (TargetArchitecture.Wasm32 or TargetArchitecture.Wasm64) ||
+                    string.IsNullOrEmpty(symbol) || _outputFilePath is null || _generatePortableCallHelpers is not null ||
+                    _command.Result.GetValue(_command.InputFilePaths) is not { Count: 1 } inputFiles)
+                {
+                    throw new CommandLineException(SR.GenerateWasmDataObjectInvalidArguments);
+                }
+
+                foreach (string input in inputFiles.Values)
+                    WasmDataObject.Write(_outputFilePath, symbol, File.ReadAllBytes(input), new TargetDetails(targetArchitecture, targetOS, targetAbi), logger);
+
+                return 0;
+            }
+
             if (targetArchitecture == TargetArchitecture.Wasm64 && _generatePortableCallHelpers is null &&
                 (targetOS != TargetOS.Browser || Get(_command.OutputFormat) != ReadyToRunContainerFormat.Wasm))
             {
