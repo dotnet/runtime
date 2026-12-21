@@ -764,9 +764,10 @@ HRESULT EditAndContinueModule::ResumeInUpdatedFunction(
     if( newFrameSize > oldFrameSize)
     {
         DWORD frameIncrement = newFrameSize - oldFrameSize;
-        // alloca() has __attribute__((warn_unused_result)) in glibc, for which gcc 11+ issue `-Wunused-result` even with `(void)alloca(..)`,
-        // so we use additional NOT(!) operator to force unused-result suppression.
-        (void)!alloca(frameIncrement);
+        // Keep the stack reservation live so initializing the expanded method frame
+        // does not overwrite FixContextAndResume's locals.
+        volatile BYTE* pStackReserve = (BYTE*)alloca(frameIncrement);
+        *pStackReserve = 0;
     }
 
     // Ask the EECodeManager to actually fill in the context and stack for the new frame so that

@@ -483,7 +483,7 @@ namespace System.Runtime.InteropServices
         {
             if (!IsBuiltInComSupported)
             {
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
             }
 
             // Note: "throwOnError" is a vacuous parameter. Any errors due to the CLSID not being registered or the server not being found will happen
@@ -630,7 +630,7 @@ namespace System.Runtime.InteropServices
         {
             if (!IsBuiltInComSupported)
             {
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
             }
 
             ArgumentNullException.ThrowIfNull(pOuter);
@@ -648,7 +648,7 @@ namespace System.Runtime.InteropServices
         {
             if (!IsBuiltInComSupported)
             {
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
             }
 
             return CreateAggregatedObject(pOuter, (object)o);
@@ -685,7 +685,7 @@ namespace System.Runtime.InteropServices
         {
             if (!IsBuiltInComSupported)
             {
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
             }
 
             if (o is null)
@@ -714,7 +714,7 @@ namespace System.Runtime.InteropServices
         {
             if (!IsBuiltInComSupported)
             {
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
             }
 
             ArgumentNullException.ThrowIfNull(o);
@@ -736,7 +736,7 @@ namespace System.Runtime.InteropServices
         {
             if (!IsBuiltInComSupported)
             {
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
             }
 
             ArgumentNullException.ThrowIfNull(obj);
@@ -761,7 +761,7 @@ namespace System.Runtime.InteropServices
         {
             if (!IsBuiltInComSupported)
             {
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
             }
 
             ArgumentNullException.ThrowIfNull(obj);
@@ -786,7 +786,7 @@ namespace System.Runtime.InteropServices
         {
             if (!IsBuiltInComSupported)
             {
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
             }
 
             ArgumentNullException.ThrowIfNull(t);
@@ -838,7 +838,7 @@ namespace System.Runtime.InteropServices
         {
             if (!IsBuiltInComSupported)
             {
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
             }
 
             return (TWrapper)CreateWrapperOfType(o, typeof(TWrapper))!;
@@ -882,7 +882,7 @@ namespace System.Runtime.InteropServices
         {
             if (!IsBuiltInComSupported)
             {
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
             }
 
             ArgumentNullException.ThrowIfNull(pDstNativeVariant);
@@ -900,7 +900,7 @@ namespace System.Runtime.InteropServices
         {
             if (!IsBuiltInComSupported)
             {
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
             }
 
             GetNativeVariantForObject((object?)obj, pDstNativeVariant);
@@ -912,7 +912,7 @@ namespace System.Runtime.InteropServices
         {
             if (!IsBuiltInComSupported)
             {
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
             }
 
             ArgumentNullException.ThrowIfNull(pSrcNativeVariant);
@@ -932,7 +932,7 @@ namespace System.Runtime.InteropServices
         {
             if (!IsBuiltInComSupported)
             {
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
             }
 
             return (T?)GetObjectForNativeVariant(pSrcNativeVariant);
@@ -944,7 +944,7 @@ namespace System.Runtime.InteropServices
         {
             if (!IsBuiltInComSupported)
             {
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
             }
 
             ArgumentNullException.ThrowIfNull(aSrcNativeVariant);
@@ -965,7 +965,7 @@ namespace System.Runtime.InteropServices
         {
             if (!IsBuiltInComSupported)
             {
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
             }
 
             object?[] objects = GetObjectsForNativeVariants(aSrcNativeVariant, cVars);
@@ -1019,7 +1019,7 @@ namespace System.Runtime.InteropServices
         {
             if (!IsBuiltInComSupported)
             {
-                throw new NotSupportedException(SR.NotSupported_COM);
+                throw new PlatformNotSupportedException(SR.NotSupported_COM);
             }
 
             ThrowExceptionForHR(CreateBindCtx(0, out IntPtr bindctx));

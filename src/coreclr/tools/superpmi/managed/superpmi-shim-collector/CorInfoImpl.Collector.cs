@@ -9,6 +9,9 @@ using Internal.Pgo;
 using SuperPmi;
 using SuperPmi.Shim;
 
+// Generated callbacks call instance methods and pass arguments the recorder may not use.
+#pragma warning disable CA1822, IDE0060
+
 namespace Internal.JitInterface;
 
 // The recorder of the collector: records the JIT's calls of the EE, with what the EE answered, into the method context.
