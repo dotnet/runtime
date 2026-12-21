@@ -39,13 +39,7 @@ namespace ILCompiler.DependencyAnalysis
                 DefType interfaceDefinition = (DefType)runtimeInterfaces[i].GetTypeDefinition();
                 if (interfaceDefinition.HasInstantiation)
                 {
-                    // Generic context for default implementations and static virtuals would come from the
-                    // interface map entry, but that is a definition shared by all arrays.
-                    foreach (MethodDesc method in interfaceDefinition.GetAllVirtualMethods())
-                    {
-                        if (!method.IsAbstract || method.Signature.IsStatic || method.HasInstantiation)
-                            throw new NotSupportedException($"'{method}' is not supported on an interface implemented by arrays");
-                    }
+                    ValidateGenericArrayInterface(arrayOfT, (InstantiatedType)runtimeInterfaces[i]);
                 }
                 else
                 {
@@ -60,6 +54,33 @@ namespace ILCompiler.DependencyAnalysis
             Debug.Assert(_nonGenericInterfaceCount == context.GetWellKnownType(WellKnownType.Array).RuntimeInterfaces.Length);
 
             _omitsUnusedInterfaces = factory.CompilationModuleGroup.IsSingleFileCompilation;
+        }
+
+        /// <summary>
+        /// Ensures arrays never dispatch to a default implementation on <paramref name="interfaceType"/>.
+        /// Default implementations get their generic context from the interface map entry, which is a generic
+        /// definition shared by all arrays. Implementations on Array&lt;T&gt; don't need that entry.
+        /// </summary>
+        [System.Diagnostics.Conditional("DEBUG")]
+        private static void ValidateGenericArrayInterface(MetadataType arrayOfT, InstantiatedType interfaceType)
+        {
+            TypeSystemContext context = arrayOfT.Context;
+            foreach (MethodDesc methodDefinition in interfaceType.GetTypeDefinition().GetAllVirtualMethods())
+            {
+                // Generic virtual methods are resolved through a different mechanism that wasn't validated with this layout.
+                if (methodDefinition.HasInstantiation)
+                    throw new NotSupportedException($"'{methodDefinition}' is not supported on an interface implemented by arrays");
+
+                MethodDesc method = context.GetMethodForInstantiatedType(methodDefinition, interfaceType);
+                MethodDesc impl = method.Signature.IsStatic
+                    ? arrayOfT.ResolveInterfaceMethodToStaticVirtualMethodOnType(method)
+                    : arrayOfT.ResolveInterfaceMethodToVirtualMethodOnType(method);
+                if (impl is null &&
+                    arrayOfT.ResolveInterfaceMethodToDefaultImplementationOnType(method, out _) == DefaultInterfaceMethodResolution.DefaultImplementation)
+                {
+                    throw new NotSupportedException($"'{method}' needs to be implemented on '{arrayOfT}' because arrays cannot use default interface implementations");
+                }
+            }
         }
 
         public void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
