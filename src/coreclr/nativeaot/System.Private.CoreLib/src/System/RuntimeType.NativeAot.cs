@@ -442,9 +442,10 @@ namespace System
             }
 
             // The closed interface has no MethodTable. Describe it using metadata.
-            return RuntimeConstructedGenericTypeInfo.GetRuntimeConstructedGenericTypeInfoNoConstraintCheck(
+            return RuntimeConstructedGenericTypeInfo.GetRuntimeConstructedGenericTypeInfo(
                 GetTypeFromMethodTable(pInterface).GetRuntimeTypeInfo(),
-                [GetTypeFromMethodTable(pElementType).GetRuntimeTypeInfo()]).ToType();
+                [GetTypeFromMethodTable(pElementType).GetRuntimeTypeInfo()],
+                precomputedTypeHandle: default).ToType();
         }
 
         public override bool IsTypeDefinition
