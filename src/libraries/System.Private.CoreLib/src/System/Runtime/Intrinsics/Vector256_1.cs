@@ -25,13 +25,16 @@ namespace System.Runtime.Intrinsics
     /// <summary>Represents a 256-bit vector of a specified numeric type that is suitable for low-level optimization of parallel algorithms.</summary>
     /// <typeparam name="T">The type of the elements in the vector.</typeparam>
     [Intrinsic]
+    [SuppressReadyToRunCanonicalRooting]
     [DebuggerDisplay("{DisplayString,nq}")]
     [DebuggerTypeProxy(typeof(Vector256DebugView<>))]
     [StructLayout(LayoutKind.Sequential, Size = Vector256.Size)]
     public readonly unsafe struct Vector256<T> : ISimdVector<Vector256<T>, T>
     {
-        internal readonly Vector128<T> _lower;
-        internal readonly Vector128<T> _upper;
+        // SAFETY: Overlaps no other field.
+        internal readonly safe Vector128<T> _lower;
+        // SAFETY: Overlaps no other field.
+        internal readonly safe Vector128<T> _upper;
 
         /// <summary>Gets a new <see cref="Vector256{T}" /> with all bits set to 1.</summary>
         /// <exception cref="NotSupportedException">The type of the vector (<typeparamref name="T" />) is not supported.</exception>

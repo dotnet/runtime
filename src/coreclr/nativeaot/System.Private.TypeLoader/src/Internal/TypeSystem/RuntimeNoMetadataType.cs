@@ -344,7 +344,7 @@ namespace Internal.TypeSystem.NoMetadata
             else
 #endif
             {
-                name = genericDefinitionHandle.LowLevelToStringRawEETypeAddress();
+                name = "MethodTable:0x" + genericDefinitionHandle.ToIntPtr().LowLevelToString();
                 nsName = "";
                 assemblyName = "?";
             }

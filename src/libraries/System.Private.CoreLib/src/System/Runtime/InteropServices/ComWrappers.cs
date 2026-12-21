@@ -378,7 +378,7 @@ namespace System.Runtime.InteropServices
                     IntPtr handle = Interlocked.Exchange(ref HolderHandle, IntPtr.Zero);
                     if (handle != IntPtr.Zero)
                     {
-                        GCHandle.InternalFree(handle);
+                        GCHandle.FreeHandle(handle);
                     }
                     return true;
                 }
@@ -492,7 +492,7 @@ namespace System.Runtime.InteropServices
                 _wrapper = wrapper;
                 _wrappedObject = wrappedObject;
                 _releaser = new ManagedObjectWrapperReleaser(wrapper);
-                _wrapper->HolderHandle = AllocateRefCountedHandle(this);
+                _wrapper->HolderHandle = GCHandle.AllocRefCountedHandle(this);
             }
 
             public IntPtr ComIp => _wrapper->As(in ComWrappers.IID_IUnknown);
@@ -518,7 +518,7 @@ namespace System.Runtime.InteropServices
             ~ManagedObjectWrapperReleaser()
             {
                 IntPtr refCountedHandle = _wrapper->HolderHandle;
-                if (refCountedHandle != IntPtr.Zero && GCHandle.InternalGet(refCountedHandle) != null)
+                if (refCountedHandle != IntPtr.Zero && GCHandle.GetTarget(refCountedHandle) != null)
                 {
                     // The ManagedObjectWrapperHolder has not been fully collected, so it is still
                     // potentially reachable via the Conditional Weak Table.
@@ -833,6 +833,30 @@ namespace System.Runtime.InteropServices
             RegisterManagedObjectWrapperForDiagnostics(instance, managedObjectWrapper);
 
             return managedObjectWrapper.ComIp;
+        }
+
+        /// <summary>
+        /// Gets or creates a COM representation of the supplied object and queries it for the specified interface.
+        /// </summary>
+        /// <param name="instance">The managed object to expose outside the .NET runtime.</param>
+        /// <param name="flags">A bitwise combination of the enumeration values that specifies how to create the COM representation.</param>
+        /// <param name="interfaceId">The identifier of the requested COM interface.</param>
+        /// <returns>A pointer to the requested COM interface. The caller is responsible for releasing the returned reference.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="instance"/> is <see langword="null"/>.</exception>
+        /// <exception cref="InvalidCastException">The COM representation does not support <paramref name="interfaceId"/>.</exception>
+        /// <remarks>
+        /// The COM representation is cached before querying for the requested interface, even if the query fails.
+        /// The requested interface is queried on every call.
+        /// </remarks>
+        public IntPtr GetOrCreateComInterfaceForObject(object instance, CreateComInterfaceFlags flags, in Guid interfaceId)
+        {
+            IntPtr unknown = GetOrCreateComInterfaceForObject(instance, flags);
+            int hr = Marshal.QueryInterface(unknown, in interfaceId, out IntPtr result);
+            Marshal.Release(unknown);
+
+            Marshal.ThrowExceptionForHR(hr);
+
+            return result;
         }
 
         private readonly struct CreateManagedObjectWrapperState(ComWrappers comWrappers, CreateComInterfaceFlags flags)

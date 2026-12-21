@@ -31,10 +31,10 @@ namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 /// </remarks>
 [GeneratedComClass]
 public sealed unsafe partial class SOSDacImpl
-    : ICustomQueryInterface, ISOSDacInterface, ISOSDacInterface2, ISOSDacInterface3, ISOSDacInterface4, ISOSDacInterface5,
+    : ISOSDacInterface, ISOSDacInterface2, ISOSDacInterface3, ISOSDacInterface4, ISOSDacInterface5,
       ISOSDacInterface6, ISOSDacInterface7, ISOSDacInterface8, ISOSDacInterface9, ISOSDacInterface10,
       ISOSDacInterface11, ISOSDacInterface12, ISOSDacInterface13, ISOSDacInterface14, ISOSDacInterface15,
-      ISOSDacInterface16, ISOSDacInterface17
+      ISOSDacInterface16, ISOSDacInterface17, ISOSDacInterface18, ISOSDacInterface19
 {
     private const uint DefaultAppDomainId = 1;
 
@@ -103,15 +103,6 @@ public sealed unsafe partial class SOSDacImpl
         _legacyImpl13 = null;
         _legacyProcess = null;
 #endif
-    }
-
-    CustomQueryInterfaceResult ICustomQueryInterface.GetInterface(ref Guid iid, out nint ppv)
-    {
-        ppv = default;
-
-        return iid == typeof(ICLRDataEnumMemoryRegions).GUID
-            ? CustomQueryInterfaceResult.Failed
-            : CustomQueryInterfaceResult.NotHandled;
     }
 
     #region ISOSDacInterface
@@ -1239,16 +1230,16 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetFrameName(ClrDataAddress vtable, uint count, char* frameName, uint* pNeeded)
+    int ISOSDacInterface.GetFrameName(ClrDataAddress vtableAddress, uint count, char* frameName, uint* pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (vtable == 0)
+            if (vtableAddress == 0)
                 throw new ArgumentException();
             IStackWalk stackWalk = _target.Contracts.StackWalk;
-            string name = stackWalk.GetFrameName(new(vtable));
+            string name = stackWalk.GetFrameName(new(vtableAddress));
 
             if (string.IsNullOrEmpty(name))
                 throw new ArgumentException();
@@ -1275,7 +1266,7 @@ public sealed unsafe partial class SOSDacImpl
             int hrLocal;
             fixed (char* ptr = nameLocal)
             {
-                hrLocal = _legacyImpl.GetFrameName(vtable, count, ptr, &neededLocal);
+                hrLocal = _legacyImpl.GetFrameName(vtableAddress, count, ptr, &neededLocal);
             }
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
@@ -2280,17 +2271,28 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    private bool IsJumpRel64(TargetPointer pThunk)
+    private bool IsJumpAbs64(TargetPointer pThunk)
+        => 0xD5 == _target.Read<byte>(pThunk) &&
+           0x00 == _target.Read<byte>(pThunk + 1) &&
+           0xA1 == _target.Read<byte>(pThunk + 2);
+
+    private bool IsJumpMovRax64(TargetPointer pThunk)
         => 0x48 == _target.Read<byte>(pThunk) &&
            0xB8 == _target.Read<byte>(pThunk + 1) &&
            0xFF == _target.Read<byte>(pThunk + 10) &&
            0xE0 == _target.Read<byte>(pThunk + 11);
 
+    private bool IsJumpRel64(TargetPointer pThunk)
+        => IsJumpAbs64(pThunk) || IsJumpMovRax64(pThunk);
+
     private TargetPointer DecodeJump64(TargetPointer pThunk)
     {
         Debug.Assert(IsJumpRel64(pThunk), "Expected a jump thunk");
 
-        return _target.ReadPointer(pThunk + 2);
+        // The immediate follows the 3-byte jmpabs opcode or the 2-byte mov rax opcode.
+        return IsJumpAbs64(pThunk)
+            ? _target.ReadPointer(pThunk + 3)
+            : _target.ReadPointer(pThunk + 2);
     }
 
     int ISOSDacInterface.GetJumpThunkTarget(void* ctx, ClrDataAddress* targetIP, ClrDataAddress* targetMD)
@@ -2361,7 +2363,7 @@ public sealed unsafe partial class SOSDacImpl
             Contracts.IRuntimeTypeSystem rtsContract = _target.Contracts.RuntimeTypeSystem;
 
             TargetPointer methodDesc = addr.ToTargetPointer(_target);
-            Contracts.MethodDescHandle methodDescHandle = rtsContract.GetMethodDescHandle(methodDesc);
+            Contracts.MethodDescHandle methodDescHandle = GetValidatedMethodDescHandle(rtsContract, methodDesc);
             Contracts.ICodeVersions nativeCodeContract = _target.Contracts.CodeVersions;
             Contracts.IReJIT rejitContract = _target.Contracts.ReJIT;
 
@@ -2397,7 +2399,7 @@ public sealed unsafe partial class SOSDacImpl
             if (nativeCodeAddr != TargetCodePointer.Null)
             {
                 data->bHasNativeCode = 1;
-                data->NativeCodeAddr = _target.Contracts.PrecodeStubs.GetInterpreterCodeFromInterpreterPrecodeIfPresent(nativeCodeAddr).ToAddress(_target).ToClrDataAddress(_target);
+                data->NativeCodeAddr = _target.Contracts.ExecutionManager.GetDiagnosticCodeStartFromEntryPoint(nativeCodeAddr).ToAddress(_target).ToClrDataAddress(_target);
             }
             else
             {
@@ -2609,7 +2611,7 @@ public sealed unsafe partial class SOSDacImpl
         ILCodeVersionHandle ilCodeVersion = cv.GetILCodeVersion(nativeCodeVersion);
 
         TargetCodePointer nativeCode = cv.GetNativeCode(nativeCodeVersion);
-        pReJitData->NativeCodeAddr = _target.Contracts.PrecodeStubs.GetInterpreterCodeFromInterpreterPrecodeIfPresent(nativeCode).Value;
+        pReJitData->NativeCodeAddr = _target.Contracts.ExecutionManager.GetDiagnosticCodeStartFromEntryPoint(nativeCode).Value;
         if (cv.GetSource(ilCodeVersion) != CodeVersionSource.ReJIT)
         {
             pReJitData->rejitID = 0;
@@ -2636,6 +2638,8 @@ public sealed unsafe partial class SOSDacImpl
                 // kStateActive
                 case RejitState.Active:
                     flags = DacpReJitData.Flags.kActive;
+                    break;
+                case RejitState.Unknown:
                     break;
                 default:
                     Debug.Fail("Unknown RejitState. cDAC should be updated to understand this new state.");
@@ -2797,7 +2801,7 @@ public sealed unsafe partial class SOSDacImpl
             if (methodDescPtr == TargetPointer.Null)
                 throw new ArgumentException();
 
-            _target.Contracts.RuntimeTypeSystem.GetMethodDescHandle(methodDescPtr); // validation
+            GetValidatedMethodDescHandle(_target.Contracts.RuntimeTypeSystem, methodDescPtr); // validation
             *ppMD = methodDescPtr.ToClrDataAddress(_target);
         }
         catch (System.Exception ex)
@@ -2882,7 +2886,7 @@ public sealed unsafe partial class SOSDacImpl
                 throw new ArgumentException();
 
             // Called for validation
-            _target.Contracts.RuntimeTypeSystem.GetMethodDescHandle(methodDesc.ToTargetPointer(_target));
+            GetValidatedMethodDescHandle(_target.Contracts.RuntimeTypeSystem, methodDesc.ToTargetPointer(_target));
 
             // Zero memory
             *data = default;
@@ -2904,7 +2908,7 @@ public sealed unsafe partial class SOSDacImpl
             if (mt == 0 || data == null)
                 throw new ArgumentException();
             Contracts.IRuntimeTypeSystem contract = _target.Contracts.RuntimeTypeSystem;
-            ITypeHandle methodTable = contract.GetTypeHandle(mt.ToTargetPointer(_target));
+            ITypeHandle methodTable = GetValidatedTypeHandle(contract, mt.ToTargetPointer(_target));
 
             DacpMethodTableData result = default;
             result.baseSize = contract.GetBaseSize(methodTable);
@@ -2978,7 +2982,7 @@ public sealed unsafe partial class SOSDacImpl
 
             TargetPointer mtAddress = mt.ToTargetPointer(_target);
             Contracts.IRuntimeTypeSystem rtsContract = _target.Contracts.RuntimeTypeSystem;
-            ITypeHandle typeHandle = rtsContract.GetTypeHandle(mtAddress);
+            ITypeHandle typeHandle = GetValidatedTypeHandle(rtsContract, mtAddress);
             data->FirstField = rtsContract.GetFieldDescList(typeHandle).FirstOrDefault().ToClrDataAddress(_target);
             data->wNumInstanceFields = rtsContract.GetNumInstanceFields(typeHandle);
             data->wNumStaticFields = rtsContract.GetNumStaticFields(typeHandle);
@@ -3019,7 +3023,7 @@ public sealed unsafe partial class SOSDacImpl
             if (eeClassReallyCanonMT == 0 || value == null)
                 throw new ArgumentException();
             Contracts.IRuntimeTypeSystem contract = _target.Contracts.RuntimeTypeSystem;
-            ITypeHandle methodTableHandle = contract.GetTypeHandle(eeClassReallyCanonMT.ToTargetPointer(_target));
+            ITypeHandle methodTableHandle = GetValidatedTypeHandle(contract, eeClassReallyCanonMT.ToTargetPointer(_target));
             *value = methodTableHandle.Address.ToClrDataAddress(_target);
         }
         catch (global::System.Exception ex)
@@ -3050,7 +3054,7 @@ public sealed unsafe partial class SOSDacImpl
                 throw new ArgumentException();
             Contracts.IRuntimeTypeSystem typeSystemContract = _target.Contracts.RuntimeTypeSystem;
             Contracts.ILoader loader = _target.Contracts.Loader;
-            ITypeHandle methodTableHandle = typeSystemContract.GetTypeHandle(mt.ToTargetPointer(_target, overrideCheck: true));
+            ITypeHandle methodTableHandle = GetValidatedTypeHandle(typeSystemContract, mt.ToTargetPointer(_target, overrideCheck: true));
             if (typeSystemContract.IsFreeObjectMethodTable(methodTableHandle))
             {
                 OutputBufferHelpers.CopyStringToBuffer(mtName, count, pNeeded, "Free");
@@ -3123,7 +3127,7 @@ public sealed unsafe partial class SOSDacImpl
                 throw new ArgumentException();
 
             TargetPointer methodTable = mt.ToTargetPointer(_target);
-            ITypeHandle methodTableHandle = rts.GetTypeHandle(methodTable); // validate MT
+            ITypeHandle methodTableHandle = GetValidatedTypeHandle(rts, methodTable); // validate MT
 
             ushort vtableSlots = rts.GetNumVtableSlots(methodTableHandle);
 
@@ -3191,7 +3195,7 @@ public sealed unsafe partial class SOSDacImpl
                 throw new ArgumentException();
 
             // Called for validation
-            _target.Contracts.RuntimeTypeSystem.GetTypeHandle(mt.ToTargetPointer(_target));
+            GetValidatedTypeHandle(_target.Contracts.RuntimeTypeSystem, mt.ToTargetPointer(_target));
 
             // Zero memory
             *data = default;
@@ -3371,7 +3375,7 @@ public sealed unsafe partial class SOSDacImpl
             Contracts.ILoader loader = _target.Contracts.Loader;
 
             TargetPointer mt = objectContract.GetMethodTableAddress(obj.ToTargetPointer(_target));
-            ITypeHandle typeHandle = rts.GetTypeHandle(mt);
+            ITypeHandle typeHandle = GetValidatedTypeHandle(rts, mt);
 
             TargetPointer modulePointer = rts.GetModule(typeHandle);
             if (modulePointer == TargetPointer.Null)
@@ -3444,7 +3448,7 @@ public sealed unsafe partial class SOSDacImpl
 
             TargetPointer objPtr = objAddr.ToTargetPointer(_target);
             TargetPointer mt = objectContract.GetMethodTableAddress(objPtr);
-            ITypeHandle handle = runtimeTypeSystemContract.GetTypeHandle(mt);
+            ITypeHandle handle = GetValidatedTypeHandle(runtimeTypeSystemContract, mt);
 
             data->MethodTable = mt.ToClrDataAddress(_target);
             data->Size = runtimeTypeSystemContract.GetBaseSize(handle);
@@ -3486,14 +3490,14 @@ public sealed unsafe partial class SOSDacImpl
                 data->Size += numComponents * data->dwComponentSize;
 
                 // Get the type of the array elements
-                ITypeHandle element = runtimeTypeSystemContract.GetTypeParam(handle);
+                ITypeHandle element = GetValidatedTypeParam(runtimeTypeSystemContract, handle);
                 data->ElementTypeHandle = element.Address.Value;
                 data->ElementType = (uint)runtimeTypeSystemContract.GetSignatureCorElementType(element);
 
                 // Validate the element type handles for arrays of arrays
                 while (runtimeTypeSystemContract.IsArray(element, out _))
                 {
-                    element = runtimeTypeSystemContract.GetTypeParam(element);
+                    element = GetValidatedTypeParam(runtimeTypeSystemContract, element);
                 }
             }
             else
@@ -5485,7 +5489,7 @@ public sealed unsafe partial class SOSDacImpl
             int count = 0;
             foreach (NativeCodeVersionHandle nativeCodeVersionHandle in codeVersions.GetNativeCodeVersions(methodDescPtr, ilCodeVersionHandle))
             {
-                TargetCodePointer nativeCode = _target.Contracts.PrecodeStubs.GetInterpreterCodeFromInterpreterPrecodeIfPresent(codeVersions.GetNativeCode(nativeCodeVersionHandle));
+                TargetCodePointer nativeCode = _target.Contracts.ExecutionManager.GetDiagnosticCodeStartFromEntryPoint(codeVersions.GetNativeCode(nativeCodeVersionHandle));
                 TargetPointer nativeCodeAddr = nativeCode.ToAddress(_target);
                 nativeCodeAddrs[count].nativeCodeAddr = nativeCodeAddr.ToClrDataAddress(_target);
                 nativeCodeAddrs[count].nativeCodeVersionNodePtr = nativeCodeVersionHandle.CodeVersionNodeAddress.ToClrDataAddress(_target);
@@ -5587,7 +5591,7 @@ public sealed unsafe partial class SOSDacImpl
 
             Contracts.IRuntimeTypeSystem rtsContract = _target.Contracts.RuntimeTypeSystem;
             ILoader loaderContract = _target.Contracts.Loader;
-            ITypeHandle typeHandle = rtsContract.GetTypeHandle(mt.ToTargetPointer(_target));
+            ITypeHandle typeHandle = GetValidatedTypeHandle(rtsContract, mt.ToTargetPointer(_target));
 
             bool isCollectible = rtsContract.IsCollectible(typeHandle);
             if (isCollectible)
@@ -5695,8 +5699,11 @@ public sealed unsafe partial class SOSDacImpl
                     case RejitState.Active:
                         pRejitData->flags = DacpReJitData2.Flags.kActive;
                         break;
+                    case RejitState.Unknown:
+                        pRejitData->flags = DacpReJitData2.Flags.kUnknown;
+                        break;
                     default:
-                        Debug.Assert(true, "Unknown SharedRejitInfo state.  cDAC should be updated to understand this new state.");
+                        Debug.Fail("Unknown SharedRejitInfo state.  cDAC should be updated to understand this new state.");
                         pRejitData->flags = DacpReJitData2.Flags.kUnknown;
                         break;
                 }
@@ -6470,7 +6477,7 @@ public sealed unsafe partial class SOSDacImpl
                 throw new ArgumentException();
 
             Contracts.IRuntimeTypeSystem rtsContract = _target.Contracts.RuntimeTypeSystem;
-            ITypeHandle mtHandle = rtsContract.GetTypeHandle(mt);
+            ITypeHandle mtHandle = GetValidatedTypeHandle(rtsContract, mt);
             if (rtsContract.IsTrackedReferenceWithFinalizer(mtHandle))
                 *isTrackedType = Interop.BOOL.TRUE;
 
@@ -6924,7 +6931,7 @@ public sealed unsafe partial class SOSDacImpl
                 throw new ArgumentException();
 
             Contracts.IRuntimeTypeSystem rtsContract = _target.Contracts.RuntimeTypeSystem;
-            ITypeHandle typeHandle = rtsContract.GetTypeHandle(methodTable.ToTargetPointer(_target));
+            ITypeHandle typeHandle = GetValidatedTypeHandle(rtsContract, methodTable.ToTargetPointer(_target));
             if (GCStaticsAddress != null)
                 *GCStaticsAddress = rtsContract.GetGCStaticsBasePointer(typeHandle).ToClrDataAddress(_target);
             if (nonGCStaticsAddress != null)
@@ -6966,7 +6973,7 @@ public sealed unsafe partial class SOSDacImpl
             Contracts.IRuntimeTypeSystem rtsContract = _target.Contracts.RuntimeTypeSystem;
             TargetPointer methodTablePtr = methodTable.ToTargetPointer(_target);
             TargetPointer threadPtr = thread.ToTargetPointer(_target);
-            ITypeHandle typeHandle = rtsContract.GetTypeHandle(methodTablePtr);
+            ITypeHandle typeHandle = GetValidatedTypeHandle(rtsContract, methodTablePtr);
             ushort numThreadStaticFields = rtsContract.GetNumThreadStaticFields(typeHandle);
             if (numThreadStaticFields == 0)
             {
@@ -7020,7 +7027,7 @@ public sealed unsafe partial class SOSDacImpl
                 throw new NullReferenceException();
 
             Contracts.IRuntimeTypeSystem rtsContract = _target.Contracts.RuntimeTypeSystem;
-            ITypeHandle methodTableHandle = rtsContract.GetTypeHandle(methodTable.ToTargetPointer(_target));
+            ITypeHandle methodTableHandle = GetValidatedTypeHandle(rtsContract, methodTable.ToTargetPointer(_target));
             *initializationStatus = (MethodTableInitializationFlags)0;
             if (rtsContract.IsClassInited(methodTableHandle))
                 *initializationStatus = MethodTableInitializationFlags.MethodTableInitialized;
@@ -7247,7 +7254,7 @@ public sealed unsafe partial class SOSDacImpl
                 throw new ArgumentException();
 
             IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
-            ITypeHandle methodTableHandle = rts.GetTypeHandle(mt.ToTargetPointer(_target));
+            ITypeHandle methodTableHandle = GetValidatedTypeHandle(rts, mt.ToTargetPointer(_target));
 
             ISOSMethodEnum? legacyMethodEnum = null;
 #if DEBUG
@@ -7599,4 +7606,363 @@ public sealed unsafe partial class SOSDacImpl
     }
 
     #endregion ISOSDacInterface17
+
+    int ISOSDacInterface18.GetGCInfoHeader(ClrDataAddress ip, SOSGCInfoHeader* header)
+    {
+        using Lock.Scope scope = _apiLock.EnterScope();
+        int hr = HResults.S_OK;
+        try
+        {
+            if (header is null)
+                return HResults.E_POINTER;
+            if (header->SizeOf < (uint)sizeof(SOSGCInfoHeader))
+                return HResults.E_INVALIDARG;
+
+            *header = new SOSGCInfoHeader { SizeOf = (uint)sizeof(SOSGCInfoHeader) };
+            (IGCInfo gcInfo, IGCInfoHandle handle) = GetGCInfoForAddress(ip);
+            GCInfoHeader info = gcInfo.GetHeader(handle);
+            if (info.PSPSym is { Base: not SpecialSlotBase.CallerStackPointer }
+                || info.GenericsInstContext is { Base: not SpecialSlotBase.CallerStackPointer })
+                return HResults.E_NOTIMPL;
+
+            // Interface18 special slots are caller-SP-relative; other GS cookie bases are reported through Interface19.
+            SpecialSlot? gsCookie = info.GSCookie is { Base: SpecialSlotBase.CallerStackPointer } ? info.GSCookie : null;
+            *header = new SOSGCInfoHeader
+            {
+                SizeOf = (uint)sizeof(SOSGCInfoHeader),
+                GcInfoVersion = info.Version,
+                CodeSize = info.CodeSize,
+                PrologSize = info.PrologSize,
+                StackBaseRegister = info.StackBaseRegister,
+                SizeOfStackParameterArea = info.SizeOfStackParameterArea,
+                IsVarArg = info.IsVarArg ? 1 : 0,
+                WantsReportOnlyLeaf = info.WantsReportOnlyLeaf ? 1 : 0,
+                HasTailCalls = info.HasTailCalls ? 1 : 0,
+                GSCookieIsPresent = gsCookie.HasValue ? 1 : 0,
+                GSCookieStackSlot = gsCookie?.SpOffset ?? 0,
+                GSCookieValidRangeStart = gsCookie.HasValue ? info.GSCookieValidRangeStart : 0,
+                GSCookieValidRangeEnd = gsCookie.HasValue ? info.GSCookieValidRangeEnd : 0,
+                PSPSymIsPresent = info.PSPSym.HasValue ? 1 : 0,
+                PSPSymStackSlot = info.PSPSym?.SpOffset ?? 0,
+                GenericsInstContextIsPresent = info.GenericsInstContext.HasValue ? 1 : 0,
+                GenericsInstContextStackSlot = info.GenericsInstContext?.SpOffset ?? 0,
+                GenericsInstContextKind = info.GenericsInstContextKind switch
+                {
+                    GenericsContextKind.MethodDesc => 1,
+                    GenericsContextKind.MethodHandle => 2,
+                    _ => 0,
+                },
+            };
+        }
+        catch (System.Exception ex)
+        {
+            hr = ex.HResult;
+        }
+
+        return hr;
+    }
+
+    int ISOSDacInterface18.GetGCInfoInterruptibleRanges(
+        ClrDataAddress ip, uint count, SOSCodeRange[]? ranges, uint* pNeeded)
+    {
+        using Lock.Scope scope = _apiLock.EnterScope();
+        int hr = HResults.S_OK;
+        try
+        {
+            if (pNeeded is null)
+                return HResults.E_POINTER;
+            *pNeeded = 0;
+            if (count > (uint)(ranges?.Length ?? 0))
+                return HResults.E_INVALIDARG;
+
+            (IGCInfo gcInfo, IGCInfoHandle handle) = GetGCInfoForAddress(ip);
+            IReadOnlyList<InterruptibleRange> info = gcInfo.GetInterruptibleRanges(handle);
+            // The X86 contract also exposes call-site ranges for stack walking.
+            // Interface18 has a separate safe-point table; those are not interruptible regions.
+            if (handle is Contracts.GCInfoHelpers.X86.X86GCInfo { Header.Interruptible: false })
+                info = Array.Empty<InterruptibleRange>();
+            *pNeeded = (uint)info.Count;
+            if (count < *pNeeded)
+                return HResults.S_FALSE;
+
+            Span<SOSCodeRange> output = ranges.AsSpan();
+            for (int i = 0; i < info.Count; i++)
+            {
+                InterruptibleRange range = info[i];
+                output[i] = new SOSCodeRange
+                {
+                    BeginOffset = range.StartOffset,
+                    EndOffset = range.EndOffset,
+                };
+            }
+        }
+        catch (System.Exception ex)
+        {
+            hr = ex.HResult;
+        }
+
+        return hr;
+    }
+
+    int ISOSDacInterface18.GetGCInfoSafePoints(
+        ClrDataAddress ip, uint count, uint[]? offsets, uint* pNeeded)
+    {
+        using Lock.Scope scope = _apiLock.EnterScope();
+        int hr = HResults.S_OK;
+        try
+        {
+            if (pNeeded is null)
+                return HResults.E_POINTER;
+            *pNeeded = 0;
+            if (count > (uint)(offsets?.Length ?? 0))
+                return HResults.E_INVALIDARG;
+
+            (IGCInfo gcInfo, IGCInfoHandle handle) = GetGCInfoForAddress(ip);
+            IReadOnlyList<uint> info = gcInfo.GetSafePoints(handle);
+            *pNeeded = (uint)info.Count;
+            if (count < *pNeeded)
+                return HResults.S_FALSE;
+
+            Span<uint> output = offsets.AsSpan();
+            for (int i = 0; i < info.Count; i++)
+            {
+                output[i] = info[i];
+            }
+        }
+        catch (System.Exception ex)
+        {
+            hr = ex.HResult;
+        }
+
+        return hr;
+    }
+
+    int ISOSDacInterface18.GetGCInfoSlotLifetimes(
+        ClrDataAddress ip, uint count, SOSGCSlotLifetime[]? lifetimes, uint* pNeeded)
+    {
+        using Lock.Scope scope = _apiLock.EnterScope();
+        int hr = HResults.S_OK;
+        try
+        {
+            if (pNeeded is null)
+                return HResults.E_POINTER;
+            *pNeeded = 0;
+            if (count > (uint)(lifetimes?.Length ?? 0))
+                return HResults.E_INVALIDARG;
+
+            (IGCInfo gcInfo, IGCInfoHandle handle) = GetGCInfoForAddress(ip);
+            IReadOnlyList<GCSlotLifetime> info = gcInfo.GetSlotLifetimes(handle);
+            *pNeeded = (uint)info.Count;
+            if (count < *pNeeded)
+                return HResults.S_FALSE;
+
+            Span<SOSGCSlotLifetime> output = lifetimes.AsSpan();
+            for (int i = 0; i < info.Count; i++)
+            {
+                GCSlotLifetime slot = info[i];
+                output[i] = new SOSGCSlotLifetime
+                {
+                    BeginOffset = slot.BeginOffset,
+                    EndOffset = slot.EndOffset,
+                    IsRegister = slot.IsRegister ? 1 : 0,
+                    RegisterNumber = slot.RegisterNumber,
+                    SpOffset = slot.SpOffset,
+                    // Contract caller-SP/SP/frame bases (0/1/2) map to Interface18's 2/0/1.
+                    BaseRegister = slot.IsRegister ? 0u : slot.BaseRegister switch
+                    {
+                        0 => 2u,
+                        1 => 0u,
+                        2 => 1u,
+                        _ => throw new InvalidOperationException($"Unexpected GC stack slot base {slot.BaseRegister}."),
+                    },
+                    GcFlags = slot.GcFlags,
+                };
+            }
+        }
+        catch (System.Exception ex)
+        {
+            hr = ex.HResult;
+        }
+
+        return hr;
+    }
+
+    int ISOSDacInterface19.GetGCInfoX86Header(ClrDataAddress ip, SOSGCInfoX86Header* header)
+    {
+        using Lock.Scope scope = _apiLock.EnterScope();
+        try
+        {
+            if (header is null)
+                return HResults.E_POINTER;
+            if (header->SizeOf < (uint)sizeof(SOSGCInfoX86Header))
+                return HResults.E_INVALIDARG;
+            *header = new() { SizeOf = (uint)sizeof(SOSGCInfoX86Header) };
+            (IGCInfo gcInfo, IGCInfoHandle handle) = GetGCInfoForAddress(ip);
+            X86GCInfoHeader info = gcInfo.GetX86Header(handle);
+            GCInfoHeader commonInfo = gcInfo.GetHeader(handle);
+            SpecialSlot? gsCookie = commonInfo.GSCookie;
+            *header = new()
+            {
+                SizeOf = (uint)sizeof(SOSGCInfoX86Header),
+                EpilogSize = info.EpilogSize,
+                EpilogCount = info.EpilogCount,
+                SavedRegisters = info.SavedRegisters,
+                Flags = info.Flags,
+                ArgumentSize = info.ArgumentSize,
+                FrameSize = info.FrameSize,
+                UntrackedCount = info.UntrackedCount,
+                VarPtrTableSize = info.VarPtrTableSize,
+                SyncStartOffset = info.SyncStartOffset,
+                SyncEndOffset = info.SyncEndOffset,
+                NoGCRegionCount = info.NoGCRegionCount,
+                ArgumentTableOffset = info.ArgumentTableOffset,
+                ReturnKind = info.ReturnKind,
+                ReversePInvokeOffset = info.ReversePInvokeOffset,
+                GSCookieBase = gsCookie?.Base switch
+                {
+                    null => 0u,
+                    SpecialSlotBase.CallerStackPointer => 1u,
+                    SpecialSlotBase.InitialStackPointer => 2u,
+                    SpecialSlotBase slotBase => throw new InvalidOperationException($"Unexpected GS cookie base {slotBase}."),
+                },
+                GSCookieOffset = gsCookie?.SpOffset ?? 0,
+                GSCookieValidRangeStart = gsCookie.HasValue ? commonInfo.GSCookieValidRangeStart : 0,
+                GSCookieValidRangeEnd = gsCookie.HasValue ? commonInfo.GSCookieValidRangeEnd : 0,
+            };
+            return HResults.S_OK;
+        }
+        catch (PlatformNotSupportedException)
+        {
+            return HResults.E_NOTIMPL;
+        }
+        catch (System.Exception ex)
+        {
+            return ex.HResult;
+        }
+    }
+
+    int ISOSDacInterface19.GetGCInfoX86Epilogs(ClrDataAddress ip, uint count, uint[]? offsets, uint* pNeeded)
+    {
+        using Lock.Scope scope = _apiLock.EnterScope();
+        try
+        {
+            if (pNeeded is null)
+                return HResults.E_POINTER;
+            *pNeeded = 0;
+            if (count > (uint)(offsets?.Length ?? 0))
+                return HResults.E_INVALIDARG;
+            (IGCInfo gcInfo, IGCInfoHandle handle) = GetGCInfoForAddress(ip);
+            IReadOnlyList<uint> info = gcInfo.GetX86Epilogs(handle);
+            *pNeeded = (uint)info.Count;
+            if (count < *pNeeded)
+                return HResults.S_FALSE;
+            Span<uint> output = offsets.AsSpan();
+            for (int i = 0; i < info.Count; i++)
+                output[i] = info[i];
+            return HResults.S_OK;
+        }
+        catch (PlatformNotSupportedException)
+        {
+            return HResults.E_NOTIMPL;
+        }
+        catch (System.Exception ex)
+        {
+            return ex.HResult;
+        }
+    }
+
+    int ISOSDacInterface19.GetGCInfoX86Transitions(
+        ClrDataAddress ip, uint count, SOSGCInfoX86Transition[]? transitions, uint* pNeeded)
+    {
+        using Lock.Scope scope = _apiLock.EnterScope();
+        try
+        {
+            if (pNeeded is null)
+                return HResults.E_POINTER;
+            *pNeeded = 0;
+            if (count > (uint)(transitions?.Length ?? 0))
+                return HResults.E_INVALIDARG;
+            (IGCInfo gcInfo, IGCInfoHandle handle) = GetGCInfoForAddress(ip);
+            IReadOnlyList<X86GCTransition> info = gcInfo.GetX86Transitions(handle);
+            *pNeeded = (uint)info.Count;
+            if (count < *pNeeded)
+                return HResults.S_FALSE;
+            Span<SOSGCInfoX86Transition> output = transitions.AsSpan();
+            for (int i = 0; i < info.Count; i++)
+            {
+                X86GCTransition transition = info[i];
+                output[i] = new()
+                {
+                    CodeOffset = transition.CodeOffset,
+                    Kind = (uint)transition.Kind,
+                    StackDepthChange = transition.StackDepthChange,
+                    RegisterNumber = transition.RegisterNumber,
+                    ArgumentOffset = transition.ArgumentOffset,
+                    Count = transition.Count,
+                    Flags = transition.Flags,
+                };
+            }
+            return HResults.S_OK;
+        }
+        catch (PlatformNotSupportedException)
+        {
+            return HResults.E_NOTIMPL;
+        }
+        catch (System.Exception ex)
+        {
+            return ex.HResult;
+        }
+    }
+
+    private (IGCInfo Contract, IGCInfoHandle Handle) GetGCInfoForAddress(ClrDataAddress ip)
+    {
+        IExecutionManager executionManager = _target.Contracts.ExecutionManager;
+        TargetCodePointer codePointer = ip.ToTargetCodePointer(_target);
+        if (ip == 0 || executionManager.GetCodeBlockHandle(codePointer) is not CodeBlockHandle codeBlock)
+            throw new ArgumentException("The instruction pointer must refer to managed code.", nameof(ip));
+
+        executionManager.GetGCInfo(codeBlock, out TargetPointer address, out uint version);
+        IGCInfo gcInfo = _target.Contracts.GCInfo;
+        IGCInfoHandle handle = executionManager.GetCodeKind(codePointer) == Contracts.CodeKind.Interpreter
+            ? gcInfo.DecodeInterpreterGCInfo(address, version)
+            : gcInfo.DecodePlatformSpecificGCInfo(address, version);
+
+        return (gcInfo, handle);
+    }
+
+    private static ITypeHandle GetValidatedTypeHandle(IRuntimeTypeSystem rts, TargetPointer address)
+    {
+        try
+        {
+            return rts.GetTypeHandle(address);
+        }
+        catch (VirtualReadException ex)
+        {
+            throw new ArgumentException("Invalid type handle pointer", nameof(address), ex);
+        }
+    }
+
+    private static ITypeHandle GetValidatedTypeParam(IRuntimeTypeSystem rts, ITypeHandle typeHandle)
+    {
+        try
+        {
+            return rts.GetTypeParam(typeHandle);
+        }
+        catch (VirtualReadException ex)
+        {
+            throw new ArgumentException("Invalid type param pointer", nameof(typeHandle), ex);
+        }
+    }
+
+    private static MethodDescHandle GetValidatedMethodDescHandle(IRuntimeTypeSystem rts, TargetPointer address)
+    {
+        try
+        {
+            return rts.GetMethodDescHandle(address);
+        }
+        catch (VirtualReadException ex)
+        {
+            throw new ArgumentException("Invalid method desc pointer", nameof(address), ex);
+        }
+    }
 }

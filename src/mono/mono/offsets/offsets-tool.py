@@ -117,7 +117,7 @@ class OffsetsTool:
 		if "wasm" in args.abi:
 			if args.wasi_path != None:
 				require_sysroot (args)
-				self.sys_includes += [args.wasi_path + "/share/wasi-sysroot/include", args.mono_path + "/wasi/mono-include"]
+				self.sys_includes += [args.wasi_path + "/share/wasi-sysroot/include"]
 				self.target = Target ("TARGET_WASI", None, ["TARGET_WASM"] + WASI_DEFINES)
 				self.target_args += ["-target", args.abi]
 				self.target_args += ["--sysroot", args.sysroot]
@@ -186,13 +186,13 @@ class OffsetsTool:
 		elif "x86_64-apple-maccatalyst" == args.abi:
 			require_sysroot (args)
 			self.target = Target ("TARGET_AMD64", "TARGET_MACCAT", IOS_DEFINES)
-			self.target_args += ["-target", "x86_64-apple-ios15.2-macabi"]
+			self.target_args += ["-target", "x86_64-apple-ios17.0-macabi"]
 			self.target_args += ["-isysroot", args.sysroot]
 
 		elif "aarch64-apple-maccatalyst" == args.abi:
 			require_sysroot (args)
 			self.target = Target ("TARGET_ARM64", "TARGET_MACCAT", IOS_DEFINES)
-			self.target_args += ["-target", "arm64-apple-ios15.2-macabi"]
+			self.target_args += ["-target", "arm64-apple-ios17.0-macabi"]
 			self.target_args += ["-isysroot", args.sysroot]
 
 		# watchOS

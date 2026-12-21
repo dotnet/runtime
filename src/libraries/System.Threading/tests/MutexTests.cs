@@ -59,6 +59,41 @@ namespace System.Threading.Tests
             Assert.Throws<ApplicationException>(() => m.ReleaseMutex());
         }
 
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsCoreCLR), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void SingleThreadedNamedHandlesShareOwnershipAndLifetime(bool initiallyOwned)
+        {
+            string name = Guid.NewGuid().ToString("N");
+            using Mutex original = new(initiallyOwned, name, out bool createdNew);
+            Assert.True(createdNew);
+            if (!initiallyOwned)
+            {
+                Assert.True(original.WaitOne(0));
+            }
+
+            using Mutex alias = new(initiallyOwned: true, name, out createdNew);
+            Assert.False(createdNew);
+            Assert.Throws<DuplicateWaitObjectException>(() => WaitHandle.WaitAll([original, alias], 0));
+            Assert.Equal(0, WaitHandle.WaitAny([original, alias], 0));
+            alias.ReleaseMutex();
+            original.Dispose();
+
+            alias.ReleaseMutex();
+            Assert.Throws<ApplicationException>(() => alias.ReleaseMutex());
+            using Mutex opened = Mutex.OpenExisting(name);
+            alias.Dispose();
+            Assert.True(opened.WaitOne(0));
+            opened.ReleaseMutex();
+            opened.Dispose();
+            Assert.False(Mutex.TryOpenExisting(name, out _));
+
+            using Mutex recreated = new(initiallyOwned: true, name, out createdNew);
+            Assert.True(createdNew);
+            recreated.ReleaseMutex();
+            Assert.Throws<ApplicationException>(() => recreated.ReleaseMutex());
+        }
+
         [Fact]
         public void WaitTest()
         {
@@ -280,10 +315,14 @@ namespace System.Threading.Tests
 
                 using var m = new Mutex(initiallyCreatedName, options);
 
-                if (!ImpersonateAnonymousToken(GetCurrentThread()))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // Impersonation is not allowed in the current context, this test is inappropriate in such a case
-                    return;
+                    if (!ImpersonateAnonymousToken(GetCurrentThread()))
+                    {
+                        // Impersonation is not allowed in the current context, this test is inappropriate in such a case
+                        return;
+                    }
                 }
 
                 bool reverted;
@@ -298,7 +337,11 @@ namespace System.Threading.Tests
                 }
                 finally
                 {
-                    reverted = RevertToSelf();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        reverted = RevertToSelf();
+                    }
                 }
 
                 Assert.True(reverted);
@@ -394,6 +437,7 @@ namespace System.Threading.Tests
             string name = Guid.NewGuid().ToString("N");
             string prefixedName = namePrefix + name;
             bool currentSessionOnly = namePrefix != @"Global\";
+            bool currentUserOnly = !PlatformDetection.IsWindows;
 
             using (var m = new Mutex(initiallyOwned: false, prefixedName, out bool createdNew))
             {
@@ -402,18 +446,18 @@ namespace System.Threading.Tests
                 new Mutex(
                     initiallyOwned: false,
                     name,
-                    new() { CurrentUserOnly = false, CurrentSessionOnly = currentSessionOnly },
+                    new() { CurrentUserOnly = currentUserOnly, CurrentSessionOnly = currentSessionOnly },
                     out createdNew).Dispose();
                 Assert.False(createdNew);
 
                 Mutex.OpenExisting(
                     name,
-                    new() { CurrentUserOnly = false, CurrentSessionOnly = currentSessionOnly }).Dispose();
+                    new() { CurrentUserOnly = currentUserOnly, CurrentSessionOnly = currentSessionOnly }).Dispose();
 
                 Assert.True(
                     Mutex.TryOpenExisting(
                         name,
-                        new() { CurrentUserOnly = false, CurrentSessionOnly = currentSessionOnly },
+                        new() { CurrentUserOnly = currentUserOnly, CurrentSessionOnly = currentSessionOnly },
                         out Mutex m2));
                 m2.Dispose();
             }
@@ -422,7 +466,7 @@ namespace System.Threading.Tests
                 new Mutex(
                     initiallyOwned: false,
                     name,
-                    new() { CurrentUserOnly = false, CurrentSessionOnly = currentSessionOnly },
+                    new() { CurrentUserOnly = currentUserOnly, CurrentSessionOnly = currentSessionOnly },
                     out bool createdNew))
             {
                 Assert.True(createdNew);
@@ -1095,6 +1139,169 @@ namespace System.Threading.Tests
             | UnixFileMode.OtherRead
             | UnixFileMode.OtherWrite
             | UnixFileMode.OtherExecute;
+        private const UnixFileMode OwnerUserRwx =
+            UnixFileMode.UserRead
+            | UnixFileMode.UserWrite
+            | UnixFileMode.UserExecute;
+
+        [ConditionalTheory(nameof(IsRemoteExecutorAndCrossProcessNamedMutexSupported))]
+        [InlineData(OwnerUserRwx)]
+        [InlineData(AllUsersRwx)]
+        [PlatformSpecific(TestPlatforms.Linux)]
+        [UnsupportedOSPlatform("windows")]
+        public void NamedMutex_ExistingSharedMemoryDirectories_PermissionsAreUnchanged(UnixFileMode directoryMode)
+        {
+            string userRuntimeDirectory = GetTestFilePath();
+            Directory.CreateDirectory(userRuntimeDirectory);
+
+            RemoteInvokeOptions remoteInvokeOptions = new();
+            remoteInvokeOptions.StartInfo.EnvironmentVariables["XDG_RUNTIME_DIR"] = userRuntimeDirectory;
+
+            RemoteExecutor.Invoke(
+                (userRuntimeDirectory, mode) =>
+                {
+                    UnixFileMode directoryMode = Enum.Parse<UnixFileMode>(mode);
+                    string[] directories =
+                    {
+                        userRuntimeDirectory,
+                        Path.Combine(userRuntimeDirectory, ".dotnet"),
+                        Path.Combine(userRuntimeDirectory, ".dotnet", "shm"),
+                        Path.Combine(userRuntimeDirectory, ".dotnet", "shm", "global")
+                    };
+                    foreach (string directory in directories)
+                    {
+                        Directory.CreateDirectory(directory);
+                        File.SetUnixFileMode(directory, directoryMode);
+                    }
+
+                    string name = $"Global\\{Guid.NewGuid():N}";
+                    using Mutex mutex = new(false, name, out bool createdNew);
+                    Assert.True(createdNew);
+                    using Mutex openedMutex = Mutex.OpenExisting(name);
+                    Assert.True(Mutex.TryOpenExisting(name, out Mutex existingMutex));
+                    existingMutex.Dispose();
+
+                    foreach (string directory in directories)
+                    {
+                        Assert.Equal(directoryMode, File.GetUnixFileMode(directory));
+                    }
+                },
+                userRuntimeDirectory,
+                directoryMode.ToString(),
+                remoteInvokeOptions).Dispose();
+        }
+
+        [ConditionalTheory(nameof(IsRemoteExecutorAndCrossProcessNamedMutexSupported))]
+        [InlineData(null)]
+        [InlineData(false)]
+        [InlineData(true)]
+        [PlatformSpecific(TestPlatforms.Linux)]
+        public void NamedMutex_DefaultScope_UsesExpectedSharedMemoryPath(bool? unsafeDefaultMutexScopeGlobal)
+        {
+            string userRuntimeDirectory = GetTestFilePath();
+            Directory.CreateDirectory(userRuntimeDirectory);
+
+            RemoteInvokeOptions remoteInvokeOptions = new();
+            remoteInvokeOptions.StartInfo.EnvironmentVariables["XDG_RUNTIME_DIR"] = userRuntimeDirectory;
+            if (unsafeDefaultMutexScopeGlobal.HasValue)
+            {
+                remoteInvokeOptions.RuntimeConfigurationOptions["System.Threading.Mutex.UnsafeDefaultMutexScopeGlobal"] =
+                    unsafeDefaultMutexScopeGlobal.Value;
+            }
+
+            RemoteExecutor.Invoke(
+                (userRuntimeDirectory, useGlobalScope) =>
+                {
+                    string name = Guid.NewGuid().ToString("N");
+                    string mutexName = $"Global\\{name}";
+                    string userPath = Path.Combine(userRuntimeDirectory, ".dotnet", "shm", "global", name);
+                    string globalPath = Path.Combine(GlobalSharedMemoryDirectory, name);
+                    bool isGlobalScope = bool.Parse(useGlobalScope);
+
+                    using Mutex mutex = new(false, mutexName, out bool createdNew);
+                    Assert.True(createdNew);
+                    Assert.Equal(!isGlobalScope, File.Exists(userPath));
+                    Assert.Equal(isGlobalScope, File.Exists(globalPath));
+
+                    using Mutex openedMutex = Mutex.OpenExisting(mutexName);
+                    Assert.True(Mutex.TryOpenExisting(mutexName, out Mutex existingMutex));
+                    existingMutex.Dispose();
+                },
+                userRuntimeDirectory,
+                (unsafeDefaultMutexScopeGlobal == true).ToString(),
+                remoteInvokeOptions).Dispose();
+        }
+
+        [ConditionalFact(nameof(IsRemoteExecutorAndCrossProcessNamedMutexSupported))]
+        [PlatformSpecific(TestPlatforms.Linux)]
+        [UnsupportedOSPlatform("windows")]
+        public void NamedMutex_UserScopedSharedMemoryFallbackPathIsCreated()
+        {
+            string homeDirectory = GetTestFilePath();
+            Directory.CreateDirectory(homeDirectory);
+
+            RemoteInvokeOptions remoteInvokeOptions = new();
+            remoteInvokeOptions.StartInfo.EnvironmentVariables["HOME"] = homeDirectory;
+            remoteInvokeOptions.StartInfo.EnvironmentVariables["XDG_RUNTIME_DIR"] = string.Empty;
+
+            RemoteExecutor.Invoke(
+                homeDirectory =>
+                {
+                    string sharedMemoryBaseDirectory = Path.Combine(
+                        homeDirectory,
+                        ".dotnet",
+                        "corefx",
+                        "Runtime",
+                        "SharedMemory");
+                    string name = Guid.NewGuid().ToString("N");
+                    string sharedMemoryDirectory = Path.Combine(sharedMemoryBaseDirectory, ".dotnet", "shm", "global");
+                    NamedWaitHandleOptions options =
+                        new() { CurrentUserOnly = true, CurrentSessionOnly = false };
+                    using Mutex mutex = new($"Global\\{name}", options);
+                    Assert.True(File.Exists(Path.Combine(sharedMemoryDirectory, name)));
+                    Assert.Equal(OwnerUserRwx, File.GetUnixFileMode(Path.Combine(sharedMemoryBaseDirectory, ".dotnet")));
+                    Assert.Equal(OwnerUserRwx, File.GetUnixFileMode(Path.Combine(sharedMemoryBaseDirectory, ".dotnet", "shm")));
+                    Assert.Equal(OwnerUserRwx, File.GetUnixFileMode(sharedMemoryDirectory));
+                },
+                homeDirectory,
+                remoteInvokeOptions).Dispose();
+        }
+
+        [ConditionalFact(nameof(IsRemoteExecutorAndCrossProcessNamedMutexSupported))]
+        [PlatformSpecific(TestPlatforms.Linux)]
+        [UnsupportedOSPlatform("windows")]
+        public void NamedMutex_SharedMemoryDirectoryReplacementDoesNotRedirectFileAccess()
+        {
+            string userRuntimeDirectory = GetTestFilePath();
+            Directory.CreateDirectory(userRuntimeDirectory);
+
+            RemoteInvokeOptions remoteInvokeOptions = new();
+            remoteInvokeOptions.StartInfo.EnvironmentVariables["XDG_RUNTIME_DIR"] = userRuntimeDirectory;
+
+            RemoteExecutor.Invoke(
+                userRuntimeDirectory =>
+                {
+                    NamedWaitHandleOptions options =
+                        new() { CurrentUserOnly = true, CurrentSessionOnly = false };
+                    string firstName = Guid.NewGuid().ToString("N");
+
+                    using Mutex firstMutex = new($"Global\\{firstName}", options);
+
+                    string runtimeDirectory = Path.Combine(userRuntimeDirectory, ".dotnet");
+                    string sharedMemoryDirectory = Path.Combine(runtimeDirectory, "shm");
+                    string originalSharedMemoryDirectory = Path.Combine(runtimeDirectory, "shm-original");
+                    Directory.Move(sharedMemoryDirectory, originalSharedMemoryDirectory);
+                    Directory.CreateDirectory(Path.Combine(sharedMemoryDirectory, "global"), OwnerUserRwx);
+
+                    string secondName = Guid.NewGuid().ToString("N");
+                    using Mutex secondMutex = new($"Global\\{secondName}", options);
+
+                    Assert.True(File.Exists(Path.Combine(originalSharedMemoryDirectory, "global", secondName)));
+                    Assert.False(File.Exists(Path.Combine(sharedMemoryDirectory, "global", secondName)));
+                },
+                userRuntimeDirectory,
+                remoteInvokeOptions).Dispose();
+        }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMobile))]
         [PlatformSpecific(TestPlatforms.AnyUnix)]
@@ -1228,14 +1435,14 @@ namespace System.Threading.Tests
         }
 
         [DllImport("kernel32.dll")]
-        private static extern IntPtr GetCurrentThread();
+        private static extern unsafe IntPtr GetCurrentThread();
 
         [DllImport("advapi32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool ImpersonateAnonymousToken(IntPtr threadHandle);
+        private static extern unsafe bool ImpersonateAnonymousToken(IntPtr threadHandle);
 
         [DllImport("advapi32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool RevertToSelf();
+        private static extern unsafe bool RevertToSelf();
     }
 }

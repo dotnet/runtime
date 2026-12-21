@@ -116,6 +116,7 @@
 //     boxing this describes this feature.
 
 #include "common.h"
+#include <minipal/thread.h>
 #include "CLREventBase.h"
 
 #include "vars.hpp"
@@ -145,6 +146,7 @@
 #include "cordbpriv.h"
 #include "comdelegate.h"
 #include "appdomain.hpp"
+#include "externalmemoryhandle.h"
 #include "eventtrace.h"
 #include "corhost.h"
 #include "binder.h"
@@ -163,8 +165,14 @@
 #include "pgo.h"
 #include "pendingload.h"
 #include "cdacplatformmetadata.hpp"
+#include "minipal/cpucount.h"
 #include "minipal/time.h"
 #include "minipal/random.h"
+#include <minipal.h>
+
+#ifdef TARGET_UNIX
+#include "processdescriptor.h"
+#endif // TARGET_UNIX
 
 #ifdef FEATURE_INTERPRETER
 #include "callstubgenerator.h"
@@ -177,7 +185,7 @@
 #include "stringarraylist.h"
 #include "stubhelpers.h"
 #include "pregeneratedstringthunks.h"
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 #include "wasm/helpers.hpp"
 #endif
 
@@ -197,7 +205,7 @@
 
 #include "perfmap.h"
 
-#include "diagnosticserveradapter.h"
+#include <eventpipe/eventpipe-interface.h>
 #include "eventpipeadapter.h"
 
 #ifndef TARGET_UNIX
@@ -252,8 +260,10 @@ HRESULT g_EEStartupStatus = S_OK;
 // checking this flag.
 Volatile<BOOL> g_fEEStarted = FALSE;
 
+Volatile<BOOL> g_fDefaultDomainInitialized = FALSE;
+
 // The OS thread ID of the thread currently performing EE startup, or 0 if there is no such thread.
-DWORD   g_dwStartupThreadId = 0;
+size_t  g_startupThreadId = 0;
 
 // Event to synchronize EE shutdown.
 static CLREvent * g_pEEShutDownEvent;
@@ -297,7 +307,7 @@ HRESULT EnsureEEStarted()
         BOOL bStarted=FALSE;
 
         {
-            DangerousNonHostedSpinLockHolder lockHolder(&g_EEStartupLock);
+            DangerousNonHostedSpinLockHolder lockHolder = g_EEStartupLock.TakeLock();
 
             // Now that we've acquired the lock, check again to make sure we aren't in
             // the process of starting the CLR or that it hasn't already been fully started.
@@ -305,13 +315,13 @@ HRESULT EnsureEEStarted()
             // And if EEStartup already failed before, we don't do it again.
             if (!g_fEEStarted && !g_fEEInit && SUCCEEDED (g_EEStartupStatus))
             {
-                g_dwStartupThreadId = GetCurrentThreadId();
+                g_startupThreadId = minipal_get_current_thread_id();
 
                 EEStartup();
                 bStarted=g_fEEStarted;
                 hr = g_EEStartupStatus;
 
-                g_dwStartupThreadId = 0;
+                g_startupThreadId = 0;
             }
             else
             {
@@ -347,9 +357,9 @@ HRESULT EnsureEEStarted()
         // is already affinitized by the code above.  So if we get that particular OS thread ID, we know for sure
         // we are really the startup thread.
         //
-        if (g_EEStartupLock.IsHeld() && g_dwStartupThreadId != GetCurrentThreadId())
+        if (g_EEStartupLock.IsHeld() && g_startupThreadId != minipal_get_current_thread_id())
         {
-            DangerousNonHostedSpinLockHolder lockHolder(&g_EEStartupLock);
+            DangerousNonHostedSpinLockHolder lockHolder = g_EEStartupLock.TakeLock();
         }
 
         hr = g_EEStartupStatus;
@@ -406,6 +416,10 @@ PGETXSTATEFEATURESMASK g_pfnGetXStateFeaturesMask = NULL;
 typedef BOOL(WINAPI* PSETXSTATEFEATURESMASK)(PCONTEXT Context, DWORD64 FeatureMask);
 PSETXSTATEFEATURESMASK g_pfnSetXStateFeaturesMask = NULL;
 #endif // TARGET_ARM64
+
+// See comments at code:EEShutDown for details on how and why this gets set.  Use
+// code:IsAtProcessExit to read this.
+static bool g_fProcessDetach;
 
 static BOOLEAN WINAPI RtlDllShutdownInProgressFallback()
 {
@@ -476,33 +490,34 @@ void InitGSCookie()
     volatile GSCookie * pGSCookiePtr = GetProcessGSCookiePtr();
 
 #ifdef FEATURE_READONLY_GS_COOKIE
-    // The GS cookie is stored in a read only data segment
+#ifdef TARGET_WINDOWS
     DWORD oldProtection;
-    if(!ClrVirtualProtect((LPVOID)pGSCookiePtr, sizeof(GSCookie), PAGE_READWRITE, &oldProtection))
+    if (!VirtualProtect((LPVOID)pGSCookiePtr, sizeof(GSCookie), PAGE_READWRITE, &oldProtection))
     {
         ThrowLastError();
     }
 
-#ifdef TARGET_UNIX
-    // PAL layer is unable to extract old protection for regions that were not allocated using VirtualAlloc
-    oldProtection = PAGE_READONLY;
-#endif // TARGET_UNIX
-#endif // FEATURE_READONLY_GS_COOKIE
-
-#ifndef TARGET_UNIX
     // The GSCookie cannot be in a writeable page
     assert(((oldProtection & (PAGE_READWRITE|PAGE_WRITECOPY|PAGE_EXECUTE_READWRITE|
                               PAGE_EXECUTE_WRITECOPY|PAGE_WRITECOMBINE)) == 0));
+#else // TARGET_WINDOWS
+    if (!VMToOSInterface::ProtectMemory((LPVOID)pGSCookiePtr, sizeof(GSCookie), VMToOSInterface::MemoryProtection::ReadWrite))
+    {
+        ThrowHR(VMToOSInterface::GetLastMemoryMappingError());
+    }
+#endif // TARGET_WINDOWS
+#endif // FEATURE_READONLY_GS_COOKIE
 
+#ifdef TARGET_WINDOWS
     // Forces VC cookie to be initialized.
     void * pf = &__security_check_cookie;
     pf = NULL;
 
     GSCookie val = (GSCookie)(__security_cookie ^ minipal_hires_ticks());
-#else // !TARGET_UNIX
+#else // TARGET_WINDOWS
     GSCookie val;
     minipal_get_non_cryptographically_secure_random_bytes((uint8_t*)&val, sizeof(val));
-#endif // !TARGET_UNIX
+#endif // TARGET_WINDOWS
 
 #ifdef _DEBUG
     // In _DEBUG, always use the same value to make it easier to search for the cookie
@@ -515,10 +530,18 @@ void InitGSCookie()
     *pGSCookiePtr = val;
 
 #ifdef FEATURE_READONLY_GS_COOKIE
-    if(!ClrVirtualProtect((LPVOID)pGSCookiePtr, sizeof(GSCookie), oldProtection, &oldProtection))
+#ifdef TARGET_WINDOWS
+    DWORD currentProtection;
+    if (!VirtualProtect((LPVOID)pGSCookiePtr, sizeof(GSCookie), oldProtection, &currentProtection))
     {
         ThrowLastError();
     }
+#else // TARGET_WINDOWS
+    if (!VMToOSInterface::ProtectMemory((LPVOID)pGSCookiePtr, sizeof(GSCookie), VMToOSInterface::MemoryProtection::ReadOnly))
+    {
+        ThrowHR(VMToOSInterface::GetLastMemoryMappingError());
+    }
+#endif // TARGET_WINDOWS
 #endif // FEATURE_READONLY_GS_COOKIE
 }
 
@@ -594,7 +617,7 @@ void EESocketCleanupHelper(bool isExecutingOnAltStack)
 
     // Close the diagnostic server socket.
 #ifdef FEATURE_PERFTRACING
-    DiagnosticServerAdapter::Shutdown();
+    DiagnosticServer_Shutdown();
 #endif // FEATURE_PERFTRACING
 }
 #endif // TARGET_UNIX
@@ -628,7 +651,12 @@ void EEStartupHelper()
 
 
         // We cache the SystemInfo for anyone to use throughout the life of the EE.
+#ifdef TARGET_UNIX
+        g_SystemInfo.dwNumberOfProcessors = minipal_get_cpu_affinity_count();
+        g_SystemInfo.dwAllocationGranularity = (DWORD)minipal_getpagesize();
+#else
         GetSystemInfo(&g_SystemInfo);
+#endif
         CDacPlatformMetadata::Init();
 
 #ifndef TARGET_UNIX
@@ -660,6 +688,14 @@ void EEStartupHelper()
 
         PendingTypeLoadTable::Init();
 
+#if defined(TARGET_UNIX) && defined(FEATURE_DYNAMIC_CODE_COMPILED)
+        if (!VMToOSInterface::InitializeExecutableMemoryAllocator(
+                CLRConfig::GetConfigValue(CLRConfig::INTERNAL_InitialExecMemoryPercent)))
+        {
+            IfFailGo(E_OUTOFMEMORY);
+        }
+#endif // TARGET_UNIX && FEATURE_DYNAMIC_CODE_COMPILED
+
         IfFailGo(ExecutableAllocator::StaticInitialize(FatalErrorHandler));
 
         if (g_pConfig != NULL)
@@ -669,11 +705,13 @@ void EEStartupHelper()
 
         Thread::StaticInitialize();
 
-#if defined(FEATURE_INTERPRETER) && !defined(TARGET_WASM)
+#if defined(FEATURE_INTERPRETER) && !defined(TARGET_WASMARCH)
         InitCallStubGenerator();
 #endif // FEATURE_INTERPRETER
 
+#ifdef FEATURE_INLINE_TRACKING
         JITInlineTrackingMap::StaticInitialize();
+#endif // FEATURE_INLINE_TRACKING
         MethodDescBackpatchInfoTracker::StaticInitialize();
 
 #ifdef FEATURE_CODE_VERSIONING
@@ -694,9 +732,9 @@ void EEStartupHelper()
         InitializePendingThunkResolutionLock();
 #endif // FEATURE_PORTABLE_ENTRYPOINTS
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         InitializeWasmThunkCaches();
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 #ifdef TARGET_UNIX
         ExecutableAllocator::InitPreferredRange();
@@ -718,9 +756,15 @@ void EEStartupHelper()
         InitThreadStateKey();
 #endif
 
+#ifdef TARGET_UNIX
+        // The diagnostic server and debugger transport create IPC files in the application group container, if any.
+        // Fail before registering the socket cleanup callback, which requires an initialized diagnostic server.
+        IfFailGo(HRESULT_FROM_WIN32(ProcessDescriptor::InitializeApplicationGroupId()));
+#endif // TARGET_UNIX
+
 #ifdef FEATURE_PERFTRACING
         // Initialize the event pipe.
-        EventPipeAdapter::Initialize();
+        EventPipe_Initialize();
 #endif // FEATURE_PERFTRACING
 
 #ifdef TARGET_UNIX
@@ -752,8 +796,8 @@ void EEStartupHelper()
 #endif
 
 #ifdef FEATURE_PERFTRACING
-        DiagnosticServerAdapter::Initialize();
-        DiagnosticServerAdapter::PauseForDiagnosticsMonitor();
+        DiagnosticServer_Initialize();
+        DiagnosticServer_PauseForDiagnosticsMonitor();
 #endif // FEATURE_PERFTRACING
 
 #ifdef FEATURE_GDBJIT
@@ -854,6 +898,8 @@ void EEStartupHelper()
         g_pEEShutDownEvent = new CLREvent();
         g_pEEShutDownEvent->CreateManualEvent(FALSE);
 
+        ExecutionManager::Init();
+
         VirtualCallStubManager::InitStatic();
 
         // Setup the domains. Threads are started in a default domain.
@@ -862,8 +908,6 @@ void EEStartupHelper()
         SystemDomain::Attach();
 
         COMDelegate::Init();
-
-        ExecutionManager::Init();
 
 #ifdef FEATURE_PERFMAP
         PerfMap::SignalDependenciesReady();
@@ -882,7 +926,7 @@ void EEStartupHelper()
         // Initialize the debugging services. This must be done before any
         // EE thread objects are created, and before any classes or
         // modules are loaded.
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
         InitializeDebugger(); // throws on error
 #endif
 #endif // DEBUGGING_SUPPORTED
@@ -918,6 +962,8 @@ void EEStartupHelper()
 
         // Set up the sync block
         SyncBlockCache::Start();
+
+        ExternalMemoryHandle::Init();
 
         // This isn't done as part of InitializeGarbageCollector() above because it
         // requires write barriers to have been set up on x86, which happens as part
@@ -976,9 +1022,11 @@ void EEStartupHelper()
         // Finish setting up rest of EventPipe - specifically enable SampleProfiler if it was requested at startup.
         // SampleProfiler needs to cooperate with the GC which hasn't fully finished setting up in the first part of the
         // EventPipe initialization, so this is done after the GC has been fully initialized.
-        EventPipeAdapter::FinishInitialize();
+        EventPipe_FinishInitialize();
 #endif // FEATURE_PERFTRACING
+#ifdef FEATURE_GCGENANALYSIS
         GenAnalysis::Initialize();
+#endif // FEATURE_GCGENANALYSIS
 
         // Now we really have fully initialized the garbage collector
         SetGarbageCollectorFullyInitialized();
@@ -1019,7 +1067,18 @@ void EEStartupHelper()
 
         SystemDomain::System()->DefaultDomain()->SetupSharedStatics();
 
+#ifdef FEATURE_MULTITHREADING
         InitializeThreadStaticData();
+#else
+        {
+            // There is only one thread, so publish its managed Thread object for Thread.CurrentThread.
+            GCX_COOP();
+            g_pThreadClass->CheckRunClassInitThrowing();
+            FieldDesc* pCurrentThreadField = CoreLibBinder::GetField(FIELD__THREAD__CURRENT_THREAD);
+            OBJECTREF exposedThread = GetThread()->GetExposedObject();
+            pCurrentThreadField->SetStaticOBJECTREF(exposedThread);
+        }
+#endif // FEATURE_MULTITHREADING
 
 #ifdef FEATURE_MINIMETADATA_IN_TRIAGEDUMPS
         // retrieve configured max size for the mini-metadata buffer (defaults to 64KB)
@@ -1030,8 +1089,8 @@ void EEStartupHelper()
         // contribute to the process' working set. it is needed only as a "shadow" for a mini-metadata
         // buffer that will be set up and reported / updated in the Watson process (the
         // DacStreamsManager class coordinates this)
-        g_MiniMetaDataBuffAddress = (TADDR) ClrVirtualAlloc(NULL,
-                                                g_MiniMetaDataBuffMaxSize, MEM_COMMIT, PAGE_READWRITE);
+        g_MiniMetaDataBuffAddress = (TADDR) VMToOSInterface::AllocateMemory(NULL,
+                                                g_MiniMetaDataBuffMaxSize, VMToOSInterface::MemoryProtection::ReadWrite);
 #endif // FEATURE_MINIMETADATA_IN_TRIAGEDUMPS
 
         g_fEEStarted = TRUE;
@@ -1229,8 +1288,8 @@ void STDMETHODCALLTYPE EEShutDownHelper(BOOL fIsDllUnloading)
         ETW::EnumerationLog::ProcessShutdown();
 
 #ifdef FEATURE_PERFTRACING
-        EventPipeAdapter::Shutdown();
-        DiagnosticServerAdapter::Shutdown();
+        EventPipe_Shutdown();
+        DiagnosticServer_Shutdown();
 #endif // FEATURE_PERFTRACING
     }
 
@@ -1634,7 +1693,9 @@ BOOL STDMETHODCALLTYPE EEDllMain( // TRUE on success, FALSE on error.
                 // Since nobody should ever be calling FreeLibrary on mscorwks.dll, lpReserved
                 // should always be non NULL.
                 _ASSERTE(pParam->lpReserved || !g_fEEStarted);
+#ifdef TARGET_WINDOWS
                 g_fProcessDetach = TRUE;
+#endif // TARGET_WINDOWS
 
                 if (g_fEEStarted)
                 {
@@ -1692,11 +1753,13 @@ static void RuntimeThreadShutdown(void* thread)
 #endif // TARGET_UNIX
         pThread->DetachThread(TRUE);
     }
+#ifdef FEATURE_MULTITHREADING
     else
     {
         // Since we don't actually cleanup the TLS data along this path, verify that it is already cleaned up
         AssertThreadStaticDataFreed();
     }
+#endif // FEATURE_MULTITHREADING
 
     ThreadDetaching();
 }

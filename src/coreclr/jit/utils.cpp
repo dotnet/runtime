@@ -24,6 +24,9 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #include "opcode.h"
 #include "jitstd/algorithm.h"
 #include "minipal/time.h"
+#include "minipal/utf8.h"
+
+#include <time.h> // For CLOCK_THREAD_CPUTIME_ID
 
 /*****************************************************************************/
 
@@ -482,17 +485,20 @@ void dumpILBytes(const BYTE* const codeAddr,
 //
 // Arguments:
 //    codeAddr  - Base pointer to a stream of IL instructions.
+//    codeSize  - Size of the IL instruction stream, in bytes.
 //    offs      - Offset from codeAddr of the IL instruction to display.
 //    prefix    - Optional string to prefix the IL instruction with (if nullptr, no prefix is output).
 //
 // Return Value:
 //    Size of the displayed IL instruction in the instruction stream, in bytes. (Add this to 'offs' to
-//    get to the next instruction.)
+//    get to the next instruction.) If truncated, consumes the remaining bytes in the stream.
 //
-unsigned dumpSingleInstr(const BYTE* const codeAddr, IL_OFFSET offs, const char* prefix)
+unsigned dumpSingleInstr(const BYTE* const codeAddr, unsigned codeSize, IL_OFFSET offs, const char* prefix)
 {
+    assert(offs <= codeSize);
     const BYTE*    opcodePtr      = codeAddr + offs;
     const BYTE*    startOpcodePtr = opcodePtr;
+    const BYTE*    codeEnd        = codeAddr + codeSize;
     const unsigned ALIGN_WIDTH    = 3 * 6; // assume 3 characters * (1 byte opcode + 4 bytes data + 1 prefix byte) for
                                            // most things
 
@@ -501,6 +507,17 @@ unsigned dumpSingleInstr(const BYTE* const codeAddr, IL_OFFSET offs, const char*
         printf("%s", prefix);
     }
 
+#define CHECK_IL_SIZE(count, size)                                                                                     \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        if ((count) > static_cast<size_t>(codeEnd - opcodePtr) / (size))                                               \
+        {                                                                                                              \
+            printf("(truncated)\n");                                                                                   \
+            return codeSize - offs;                                                                                    \
+        }                                                                                                              \
+    } while (0)
+
+    CHECK_IL_SIZE(1, sizeof(int8_t));
     OPCODE opcode = (OPCODE)getU1LittleEndian(opcodePtr);
     opcodePtr += sizeof(int8_t);
 
@@ -522,6 +539,7 @@ DECODE_OPCODE:
     switch (opcode)
     {
         case CEE_PREFIX1:
+            CHECK_IL_SIZE(1, sizeof(int8_t));
             opcode = OPCODE(getU1LittleEndian(opcodePtr) + 256);
             opcodePtr += sizeof(int8_t);
             goto DECODE_OPCODE;
@@ -533,6 +551,7 @@ DECODE_OPCODE:
             int     jOp;
             DWORD   jOp2;
 
+            CHECK_IL_SIZE(sz, 1);
             switch (argKind)
             {
                 case InlineNone:
@@ -593,16 +612,20 @@ DECODE_OPCODE:
                     break;
 
                 case InlineSwitch:
+                    CHECK_IL_SIZE(1, sizeof(uint32_t));
                     jOp2 = getU4LittleEndian(opcodePtr);
                     opcodePtr += 4;
+                    CHECK_IL_SIZE(jOp2, sizeof(uint32_t));
                     opcodePtr += jOp2 * 4; // Jump over the table
                     dumpILBytes(startOpcodePtr, (unsigned)(opcodePtr - startOpcodePtr), ALIGN_WIDTH);
                     printf(" %-12s", opcodeNames[opcode]);
                     break;
 
                 case InlinePhi:
+                    CHECK_IL_SIZE(1, sizeof(uint8_t));
                     jOp2 = getU1LittleEndian(opcodePtr);
                     opcodePtr += 1;
+                    CHECK_IL_SIZE(jOp2, sizeof(uint16_t));
                     opcodePtr += jOp2 * 2; // Jump over the table
                     dumpILBytes(startOpcodePtr, (unsigned)(opcodePtr - startOpcodePtr), ALIGN_WIDTH);
                     printf(" %-12s", opcodeNames[opcode]);
@@ -616,6 +639,8 @@ DECODE_OPCODE:
             break;
         }
     }
+
+#undef CHECK_IL_SIZE
 
     printf("\n");
     return (IL_OFFSET)(opcodePtr - startOpcodePtr);
@@ -634,7 +659,7 @@ void dumpILRange(const BYTE* const codeAddr, unsigned codeSize) // in bytes
     {
         char prefix[100];
         sprintf_s(prefix, ArrLen(prefix), "IL_%04x ", offs);
-        unsigned codeBytesDumped = dumpSingleInstr(codeAddr, offs, prefix);
+        unsigned codeBytesDumped = dumpSingleInstr(codeAddr, codeSize, offs, prefix);
         offs += codeBytesDumped;
     }
 }
@@ -1332,7 +1357,7 @@ UINT FixedBitVect::bitVectGetNext(UINT bitNumPrev)
 
         if (bitChunk != 0)
         {
-            BitScanForward((ULONG*)&bitNum, bitChunk);
+            minipal_bit_scan_forward(&bitNum, bitChunk);
             break;
         }
 
@@ -1365,7 +1390,7 @@ UINT FixedBitVect::bitVectGetNextAndClear()
     {
         if (bitVect[i] != 0)
         {
-            BitScanForward((ULONG*)&bitNum, bitVect[i]);
+            minipal_bit_scan_forward(&bitNum, bitVect[i]);
             break;
         }
     }
@@ -1539,8 +1564,13 @@ void HelperCallProperties::init()
 
             case CORINFO_HELP_RUNTIMEHANDLE_METHOD:
             case CORINFO_HELP_RUNTIMEHANDLE_CLASS:
-            case CORINFO_HELP_READYTORUN_GENERIC_HANDLE:
                 // logging helpers are not technically pure but can be optimized away
+                isPure        = true;
+                exceptions    = ExceptionSetFlags::None;
+                nonNullReturn = true;
+                break;
+
+            case CORINFO_HELP_READYTORUN_GENERIC_HANDLE:
                 isPure        = true;
                 exceptions    = ExceptionSetFlags::None;
                 nonNullReturn = true;
@@ -1552,11 +1582,17 @@ void HelperCallProperties::init()
             case CORINFO_HELP_ISINSTANCEOFCLASS:
             case CORINFO_HELP_ISINSTANCEOFANY:
             case CORINFO_HELP_READYTORUN_ISINSTANCEOF:
-            case CORINFO_HELP_TYPEHANDLE_TO_RUNTIMETYPE:
             case CORINFO_HELP_TYPEHANDLE_TO_RUNTIMETYPEHANDLE:
 
                 isPure     = true;
                 exceptions = ExceptionSetFlags::None; // These return null for a failing cast
+                break;
+
+            case CORINFO_HELP_TYPEHANDLE_TO_RUNTIMETYPE:
+                // Public default-handle null handling bypasses this internal, non-null-returning helper.
+                isPure        = true;
+                exceptions    = ExceptionSetFlags::None;
+                nonNullReturn = true;
                 break;
 
             case CORINFO_HELP_GETCURRENTMANAGEDTHREADID:
@@ -1589,11 +1625,14 @@ void HelperCallProperties::init()
             case CORINFO_HELP_MEMZERO:
             case CORINFO_HELP_MEMSET:
             case CORINFO_HELP_NATIVE_MEMSET:
-                isNoEscape = true;
+                isNoEscape  = true;
+                mutatesHeap = true;
                 break;
 
             case CORINFO_HELP_LDELEMA_REF:
-                isPure = true;
+                // The returned slot address cannot be null; the object stored there can be.
+                isPure        = true;
+                nonNullReturn = true;
                 break;
 
             // GETREFANY is pure up to the value of the struct argument. We
@@ -1602,7 +1641,7 @@ void HelperCallProperties::init()
             // byref on win-x64 and on wasm (the wasm ABI passes any struct
             // without a single scalar lowering by reference).
             case CORINFO_HELP_GETREFANY:
-#if !defined(WINDOWS_AMD64_ABI) && !defined(TARGET_WASM)
+#if !defined(WINDOWS_AMD64_ABI) && !defined(TARGET_WASMARCH)
                 isPure = true;
 #endif
                 break;
@@ -1628,6 +1667,8 @@ void HelperCallProperties::init()
             case CORINFO_HELP_GET_NONGCTHREADSTATIC_BASE:
             case CORINFO_HELP_GETDYNAMIC_GCTHREADSTATIC_BASE:
             case CORINFO_HELP_GETDYNAMIC_NONGCTHREADSTATIC_BASE:
+            case CORINFO_HELP_GETDYNAMIC_GCTHREADSTATIC_BASE_OPTIMIZED:
+            case CORINFO_HELP_GETDYNAMIC_NONGCTHREADSTATIC_BASE_OPTIMIZED:
             case CORINFO_HELP_GETSTATICFIELDADDR_TLS:
             case CORINFO_HELP_READYTORUN_GCSTATIC_BASE:
             case CORINFO_HELP_READYTORUN_NONGCSTATIC_BASE:
@@ -1740,13 +1781,23 @@ void HelperCallProperties::init()
                 FALLTHROUGH;
             case CORINFO_HELP_DBG_IS_JUST_MY_CODE:
             case CORINFO_HELP_POLL_GC:
-            case CORINFO_HELP_MON_ENTER:
-            case CORINFO_HELP_MON_EXIT:
             case CORINFO_HELP_JIT_REVERSE_PINVOKE_EXIT:
             case CORINFO_HELP_JIT_PINVOKE_BEGIN:
             case CORINFO_HELP_JIT_PINVOKE_END:
             case CORINFO_HELP_JIT_RESUME_AFTER_CATCH:
                 exceptions = ExceptionSetFlags::None;
+                break;
+
+            case CORINFO_HELP_WASM_PROF_SAMPLEPOINT:
+                isNoGC     = true;
+                exceptions = ExceptionSetFlags::None;
+                break;
+
+            // Monitor enter/exit are full memory barriers and write *lockTaken.
+            case CORINFO_HELP_MON_ENTER:
+            case CORINFO_HELP_MON_EXIT:
+                exceptions  = ExceptionSetFlags::None;
+                mutatesHeap = true;
                 break;
 
             case CORINFO_HELP_TAILCALL: // Never present on stack at the time of GC.
@@ -1762,6 +1813,7 @@ void HelperCallProperties::init()
 
             case CORINFO_HELP_VIRTUAL_FUNC_PTR:
             case CORINFO_HELP_GVMLOOKUP_FOR_SLOT:
+            case CORINFO_HELP_INTERFACELOOKUP_FOR_SLOT:
             case CORINFO_HELP_READYTORUN_VIRTUAL_FUNC_PTR:
                 mutatesHeap = false;
                 isPure      = true;
@@ -2067,6 +2119,59 @@ bool MethodSet::IsActiveMethod(const char* methodName, int methodHash)
     return false;
 }
 
+bool CycleTimer::GetThreadCyclesS(uint64_t* cycles)
+{
+#ifdef HOST_UNIX
+#ifdef CLOCK_THREAD_CPUTIME_ID
+    struct timespec ts;
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) != 0)
+    {
+        return false;
+    }
+
+    *cycles = (uint64_t)ts.tv_sec * 1000000000 + (uint64_t)ts.tv_nsec;
+    return true;
+#else  // CLOCK_THREAD_CPUTIME_ID
+    return false;
+#endif // CLOCK_THREAD_CPUTIME_ID
+#else  // HOST_UNIX
+    return QueryThreadCycleTime(GetCurrentThread(), cycles) != FALSE;
+#endif // HOST_UNIX
+}
+
+double CycleTimer::CyclesPerSecond()
+{
+    // Windows does not provide a way of converting cycles to time -- reasonably enough,
+    // since the frequency of a machine may vary, due, e.g., to power management.
+    // Windows *does* allow you to translate QueryPerformanceCounter counts into time,
+    // however. So we'll assume that the clock speed stayed constant, and measure both the
+    // QPC counts and cycles of a short loop, to get a conversion factor.
+    const int sampleLoopSize = 1000000;
+    int64_t   lpFrequency    = minipal_hires_tick_frequency();
+    int64_t   qpcStart       = minipal_hires_ticks();
+    uint64_t  cycleStart;
+    if (!GetThreadCyclesS(&cycleStart))
+    {
+        return 0.0;
+    }
+    volatile int sum = 0;
+    for (int k = 0; k < sampleLoopSize; k++)
+    {
+        sum += k;
+    }
+    int64_t  qpcEnd = minipal_hires_ticks();
+    uint64_t cycleEnd;
+    if (!GetThreadCyclesS(&cycleEnd))
+    {
+        return 0.0;
+    }
+
+    double qpcTicks = ((double)qpcEnd) - ((double)qpcStart);
+    double secs     = (qpcTicks / ((double)lpFrequency));
+    double cycles   = ((double)cycleEnd) - ((double)cycleStart);
+    return cycles / secs;
+}
+
 //------------------------------------------------------------------------
 // CachedCyclesPerSecond - Return the cached value of CycleTimer::CyclesPerSecond().
 //
@@ -2369,21 +2474,6 @@ double FloatingPointUtils::infinite_double()
 }
 
 //------------------------------------------------------------------------
-// infinite_float: return an infinite float value
-//
-// Returns:
-//    Infinite float value.
-//
-// Notes:
-//    This is the predefined constant HUGE_VALF on many platforms.
-//
-float FloatingPointUtils::infinite_float()
-{
-    int32_t bits = 0x7F800000;
-    return *reinterpret_cast<float*>(&bits);
-}
-
-//------------------------------------------------------------------------
 // hasPreciseReciprocal: check double for precise reciprocal. E.g. 2.0 <--> 0.5
 //
 // Arguments:
@@ -2619,70 +2709,6 @@ double FloatingPointUtils::maximum(double val1, double val2)
 }
 
 //------------------------------------------------------------------------
-// maximumMagnitude: This matches the IEEE 754:2019 `maximumMagnitude` function
-//
-// It propagates NaN inputs back to the caller and
-// otherwise returns the input with a greater magnitude.
-// It treats +0 as greater than -0 as per the specification.
-//
-// Arguments:
-//    x - left operand
-//    y - right operand
-//
-// Return Value:
-//    Either x or y
-//
-double FloatingPointUtils::maximumMagnitude(double x, double y)
-{
-    double ax = fabs(x);
-    double ay = fabs(y);
-
-    if ((ax > ay) || isNaN(ax))
-    {
-        return x;
-    }
-
-    if (ax == ay)
-    {
-        return isNegative(x) ? y : x;
-    }
-
-    return y;
-}
-
-//------------------------------------------------------------------------
-// maximumMagnitudeNumber: // This matches the IEEE 754:2019 `maximumMagnitudeNumber` function
-//
-// It does not propagate NaN inputs back to the caller and
-// otherwise returns the input with a larger magnitude.
-// It treats +0 as larger than -0 as per the specification.
-//
-// Arguments:
-//    x - left operand
-//    y - right operand
-//
-// Return Value:
-//    Either x or y
-//
-double FloatingPointUtils::maximumMagnitudeNumber(double x, double y)
-{
-    double ax = fabs(x);
-    double ay = fabs(y);
-
-    if ((ax > ay) || isNaN(ay))
-    {
-        return x;
-    }
-
-    if (ax == ay)
-    {
-        return isNegative(x) ? y : x;
-    }
-
-    return y;
-}
-
-//------------------------------------------------------------------------
 // maximumNumber: This matches the IEEE 754:2019 `maximumNumber` function
 //
 // It does not propagate NaN inputs back to the caller and
@@ -2738,70 +2764,6 @@ float FloatingPointUtils::maximum(float val1, float val2)
     }
 
     return isNegative(val2) ? val1 : val2;
-}
-
-//------------------------------------------------------------------------
-// maximumMagnitude: This matches the IEEE 754:2019 `maximumMagnitude` function
-//
-// It propagates NaN inputs back to the caller and
-// otherwise returns the input with a greater magnitude.
-// It treats +0 as greater than -0 as per the specification.
-//
-// Arguments:
-//    x - left operand
-//    y - right operand
-//
-// Return Value:
-//    Either x or y
-//
-float FloatingPointUtils::maximumMagnitude(float x, float y)
-{
-    float ax = fabsf(x);
-    float ay = fabsf(y);
-
-    if ((ax > ay) || isNaN(ax))
-    {
-        return x;
-    }
-
-    if (ax == ay)
-    {
-        return isNegative(x) ? y : x;
-    }
-
-    return y;
-}
-
-//------------------------------------------------------------------------
-// maximumMagnitudeNumber: This matches the IEEE 754:2019 `maximumMagnitudeNumber` function
-//
-// It does not propagate NaN inputs back to the caller and
-// otherwise returns the input with a larger magnitude.
-// It treats +0 as larger than -0 as per the specification.
-//
-// Arguments:
-//    x - left operand
-//    y - right operand
-//
-// Return Value:
-//    Either x or y
-//
-float FloatingPointUtils::maximumMagnitudeNumber(float x, float y)
-{
-    float ax = fabsf(x);
-    float ay = fabsf(y);
-
-    if ((ax > ay) || isNaN(ay))
-    {
-        return x;
-    }
-
-    if (ax == ay)
-    {
-        return isNegative(x) ? y : x;
-    }
-
-    return y;
 }
 
 //------------------------------------------------------------------------
@@ -2863,70 +2825,6 @@ double FloatingPointUtils::minimum(double val1, double val2)
 }
 
 //------------------------------------------------------------------------
-// minimumMagnitude: This matches the IEEE 754:2019 `minimumMagnitude` function
-//
-// It propagates NaN inputs back to the caller and
-// otherwise returns the input with a lesser magnitude.
-// It treats +0 as greater than -0 as per the specification.
-//
-// Arguments:
-//    x - left operand
-//    y - right operand
-//
-// Return Value:
-//    Either x or y
-//
-double FloatingPointUtils::minimumMagnitude(double x, double y)
-{
-    double ax = fabs(x);
-    double ay = fabs(y);
-
-    if ((ax < ay) || isNaN(ax))
-    {
-        return x;
-    }
-
-    if (ax == ay)
-    {
-        return isNegative(x) ? x : y;
-    }
-
-    return y;
-}
-
-//------------------------------------------------------------------------
-// minimumMagnitudeNumber: This matches the IEEE 754:2019 `minimumMagnitudeNumber` function
-//
-// It does not propagate NaN inputs back to the caller and
-// otherwise returns the input with a larger magnitude.
-// It treats +0 as larger than -0 as per the specification.
-//
-// Arguments:
-//    x - left operand
-//    y - right operand
-//
-// Return Value:
-//    Either x or y
-//
-double FloatingPointUtils::minimumMagnitudeNumber(double x, double y)
-{
-    double ax = fabs(x);
-    double ay = fabs(y);
-
-    if ((ax < ay) || isNaN(ay))
-    {
-        return x;
-    }
-
-    if (ax == ay)
-    {
-        return isNegative(x) ? x : y;
-    }
-
-    return y;
-}
-
-//------------------------------------------------------------------------
 // minimumNumber: This matches the IEEE 754:2019 `minimumNumber` function
 //
 // It does not propagate NaN inputs back to the caller and
@@ -2982,70 +2880,6 @@ float FloatingPointUtils::minimum(float val1, float val2)
     }
 
     return isNegative(val1) ? val1 : val2;
-}
-
-//------------------------------------------------------------------------
-// minimumMagnitude: This matches the IEEE 754:2019 `minimumMagnitude` function
-//
-// It propagates NaN inputs back to the caller and
-// otherwise returns the input with a lesser magnitude.
-// It treats +0 as greater than -0 as per the specification.
-//
-// Arguments:
-//    x - left operand
-//    y - right operand
-//
-// Return Value:
-//    Either x or y
-//
-float FloatingPointUtils::minimumMagnitude(float x, float y)
-{
-    float ax = fabsf(x);
-    float ay = fabsf(y);
-
-    if ((ax < ay) || isNaN(ax))
-    {
-        return x;
-    }
-
-    if (ax == ay)
-    {
-        return isNegative(x) ? x : y;
-    }
-
-    return y;
-}
-
-//------------------------------------------------------------------------
-// minimumMagnitudeNumber: This matches the IEEE 754:2019 `minimumMagnitudeNumber` function
-//
-// It does not propagate NaN inputs back to the caller and
-// otherwise returns the input with a larger magnitude.
-// It treats +0 as larger than -0 as per the specification.
-//
-// Arguments:
-//    x - left operand
-//    y - right operand
-//
-// Return Value:
-//    Either x or y
-//
-float FloatingPointUtils::minimumMagnitudeNumber(float x, float y)
-{
-    float ax = fabsf(x);
-    float ay = fabsf(y);
-
-    if ((ax < ay) || isNaN(ay))
-    {
-        return x;
-    }
-
-    if (ax == ay)
-    {
-        return isNegative(x) ? x : y;
-    }
-
-    return y;
 }
 
 //------------------------------------------------------------------------
@@ -4183,37 +4017,29 @@ private:
 public:
     Utf16String(const char* str)
     {
-        int strBufferSize = MultiByteToWideChar(CP_UTF8, 0, str, -1, nullptr, 0);
-        if (strBufferSize == 0)
-        {
-            return;
-        }
+        size_t strLength     = strlen(str) + 1;
+        size_t strBufferSize = minipal_get_length_utf8_to_utf16(str, strLength, 0);
 
-        if (static_cast<size_t>(strBufferSize) > bufferSize)
+        if (strBufferSize > bufferSize)
         {
-            m_pBuffer = new WCHAR[strBufferSize];
+            m_pBuffer = HostAllocator::getHostAllocator().allocate<WCHAR>(strBufferSize);
         }
         else
         {
             m_pBuffer = m_bufferUnsafe;
         }
 
-        if (MultiByteToWideChar(CP_UTF8, 0, str, -1, m_pBuffer, strBufferSize) == 0)
+        if (m_pBuffer != nullptr)
         {
-            if (m_pBuffer != m_bufferUnsafe)
-            {
-                delete[] m_pBuffer;
-            }
-
-            m_pBuffer = nullptr;
+            minipal_convert_utf8_to_utf16(str, strLength, (CHAR16_T*)m_pBuffer, strBufferSize, 0);
         }
     }
 
     ~Utf16String()
     {
-        if (m_pBuffer != m_bufferUnsafe)
+        if ((m_pBuffer != nullptr) && (m_pBuffer != m_bufferUnsafe))
         {
-            delete[] m_pBuffer;
+            HostAllocator::getHostAllocator().deallocate(m_pBuffer);
             m_pBuffer = nullptr;
         }
     }

@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 namespace System.Runtime.CompilerServices
 {
@@ -11,14 +12,6 @@ namespace System.Runtime.CompilerServices
     [DebuggerStepThrough]
     internal static unsafe partial class StaticsHelpers
     {
-        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall)]
-        private static partial void GetThreadStaticsByIndex(ByteRefOnStack result, int index, [MarshalAs(UnmanagedType.Bool)] bool gcStatics);
-
-        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall)]
-        private static partial void GetThreadStaticsByMethodTable(ByteRefOnStack result, MethodTable* pMT, [MarshalAs(UnmanagedType.Bool)] bool gcStatics);
-
         [Intrinsic]
         private static ref byte VolatileReadAsByref(ref IntPtr address) => ref VolatileReadAsByref(ref address);
 
@@ -82,7 +75,37 @@ namespace System.Runtime.CompilerServices
                 return ref gcStaticBase;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct StaticFieldAddressArgs
+        {
+            public delegate*<IntPtr, ref byte> staticBaseHelper; // Function pointer to get the static base address
+            public IntPtr arg0; // Argument to pass to the staticBaseHelper function
+            public nint offset; // Offset from the static base address
+        }
+
+        [DebuggerHidden]
+        private static unsafe ref byte StaticFieldAddress_Dynamic(StaticFieldAddressArgs* pArgs)
+        {
+            return ref Unsafe.Add(ref pArgs->staticBaseHelper(pArgs->arg0), pArgs->offset);
+        }
+
+        [DebuggerHidden]
+        private static unsafe ref byte StaticFieldAddressUnbox_Dynamic(StaticFieldAddressArgs* pArgs)
+        {
+            object boxedObject = Unsafe.As<byte, object>(ref Unsafe.Add(ref pArgs->staticBaseHelper(pArgs->arg0), pArgs->offset));
+            return ref boxedObject.GetRawData();
+        }
+
+#if FEATURE_MULTITHREADING
         // Thread static helpers
+
+        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
+        [LibraryImport(RuntimeHelpers.QCall)]
+        private static partial void GetThreadStaticsByIndex(ByteRefOnStack result, int index, [MarshalAs(UnmanagedType.Bool)] bool gcStatics);
+
+        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
+        [LibraryImport(RuntimeHelpers.QCall)]
+        private static partial void GetThreadStaticsByMethodTable(ByteRefOnStack result, MethodTable* pMT, [MarshalAs(UnmanagedType.Bool)] bool gcStatics);
 
         /// <summary>
         /// Return beginning of the object as a reference to byte
@@ -205,7 +228,7 @@ namespace System.Runtime.CompilerServices
                     IntPtr objHandle = *pCollectibleTlsArrayData;
                     if (objHandle != IntPtr.Zero)
                     {
-                        object? threadStaticObject = GCHandle.InternalGet(objHandle);
+                        object? threadStaticObject = GCHandle.GetTarget(objHandle);
                         if (threadStaticObject != null)
                         {
                             return ref GetObjectAsRefByte(threadStaticObject);
@@ -223,7 +246,8 @@ namespace System.Runtime.CompilerServices
         [DebuggerHidden]
         private static ref byte GetNonGCThreadStaticBase(MethodTable* mt)
         {
-            int index = mt->AuxiliaryData->GetThreadStaticsInfo()._nonGCTlsIndex;
+            // The index is published after the corresponding thread statics map entry.
+            int index = Volatile.Read(ref mt->AuxiliaryData->GetThreadStaticsInfo()._nonGCTlsIndex);
             if (IsIndexAllocated(index))
                 return ref GetThreadLocalStaticBaseByIndex(index, false);
             else
@@ -233,7 +257,7 @@ namespace System.Runtime.CompilerServices
         [DebuggerHidden]
         private static ref byte GetGCThreadStaticBase(MethodTable* mt)
         {
-            int index = mt->AuxiliaryData->GetThreadStaticsInfo()._gcTlsIndex;
+            int index = Volatile.Read(ref mt->AuxiliaryData->GetThreadStaticsInfo()._gcTlsIndex);
             if (IsIndexAllocated(index))
                 return ref GetThreadLocalStaticBaseByIndex(index, true);
             else
@@ -243,7 +267,7 @@ namespace System.Runtime.CompilerServices
         [DebuggerHidden]
         private static ref byte GetDynamicNonGCThreadStaticBase(ThreadStaticsInfo* threadStaticsInfo)
         {
-            int index = threadStaticsInfo->_nonGCTlsIndex;
+            int index = Volatile.Read(ref threadStaticsInfo->_nonGCTlsIndex);
             if (IsIndexAllocated(index))
                 return ref GetThreadLocalStaticBaseByIndex(index, false);
             else
@@ -253,7 +277,7 @@ namespace System.Runtime.CompilerServices
         [DebuggerHidden]
         private static ref byte GetDynamicGCThreadStaticBase(ThreadStaticsInfo* threadStaticsInfo)
         {
-            int index = threadStaticsInfo->_gcTlsIndex;
+            int index = Volatile.Read(ref threadStaticsInfo->_gcTlsIndex);
             if (IsIndexAllocated(index))
                 return ref GetThreadLocalStaticBaseByIndex(index, true);
             else
@@ -271,26 +295,6 @@ namespace System.Runtime.CompilerServices
         {
             return ref GetThreadLocalStaticBaseByIndex(index, true);
         }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct StaticFieldAddressArgs
-        {
-            public delegate*<IntPtr, ref byte> staticBaseHelper; // Function pointer to get the static base address
-            public IntPtr arg0; // Argument to pass to the staticBaseHelper function
-            public nint offset; // Offset from the static base address
-        }
-
-        [DebuggerHidden]
-        private static unsafe ref byte StaticFieldAddress_Dynamic(StaticFieldAddressArgs* pArgs)
-        {
-            return ref Unsafe.Add(ref pArgs->staticBaseHelper(pArgs->arg0), pArgs->offset);
-        }
-
-        [DebuggerHidden]
-        private static unsafe ref byte StaticFieldAddressUnbox_Dynamic(StaticFieldAddressArgs* pArgs)
-        {
-            object boxedObject = Unsafe.As<byte, object>(ref Unsafe.Add(ref pArgs->staticBaseHelper(pArgs->arg0), pArgs->offset));
-            return ref boxedObject.GetRawData();
-        }
+#endif // FEATURE_MULTITHREADING
     }
 }

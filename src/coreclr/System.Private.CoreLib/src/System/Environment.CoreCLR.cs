@@ -19,16 +19,16 @@ namespace System
         }
 
         // Terminates this process with the given exit code.
-        /// <safety>QCall that passes the integer exit code to the runtime to terminate the process; it accesses no caller-supplied memory.</safety>
+        // SAFETY: Terminates the process.
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Environment_Exit")]
         [DoesNotReturn]
-        private static safe partial void _Exit(int exitCode);
+        private static safe partial void ExitInternal(int exitCode);
 
         [DoesNotReturn]
-        public static void Exit(int exitCode) => _Exit(exitCode);
+        public static void Exit(int exitCode) => ExitInternal(exitCode);
 
-        /// <safety>Runtime FCall get/set of the process-wide exit code (an int); it accesses no caller-supplied memory.</safety>
+        // SAFETY: Reads/writes global variable; any value is valid.
         public static extern safe int ExitCode
         {
             [MethodImpl(MethodImplOptions.InternalCall)]
@@ -120,7 +120,7 @@ namespace System
             }
         }
 
-        /// <safety>QCall that returns the available processor count as an int; it accesses no caller-supplied memory.</safety>
+        // SAFETY: Reads configuration set during runtime initialization.
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Environment_GetProcessorCount")]
         internal static safe partial int GetProcessorCount();

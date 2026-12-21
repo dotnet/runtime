@@ -200,11 +200,11 @@ public:
                 return TYP_USHORT;
             case 4:
                 return TYP_INT;
-#if defined(TARGET_64BIT) || defined(TARGET_WASM)
+#if defined(TARGET_64BIT) || defined(TARGET_WASMARCH)
             case 8:
                 return TYP_LONG;
 #endif
-#if defined(FEATURE_SIMD) && !defined(TARGET_WASM)
+#ifdef FEATURE_SIMD
             // TODO: check TYP_SIMD12 profitability,
             // it will need additional support in `BuildStoreLoc`.
             case 16:

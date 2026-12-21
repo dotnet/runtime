@@ -88,7 +88,11 @@ namespace System.Security.Cryptography.Cng.Tests
             IntPtr fakeKeyPtr = Marshal.AllocHGlobal(512);
             try
             {
-                Marshal.WriteInt32(fakeKeyPtr, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.WriteInt32(fakeKeyPtr, 0);
+                }
 
                 using (SafeHandle parentHandle = new StateInformingSafeHandle())
                 {
@@ -109,7 +113,11 @@ namespace System.Security.Cryptography.Cng.Tests
             }
             finally
             {
-                Marshal.FreeHGlobal(fakeKeyPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(fakeKeyPtr);
+                }
             }
         }
 
@@ -122,7 +130,11 @@ namespace System.Security.Cryptography.Cng.Tests
             IntPtr fakeKeyPtr = Marshal.AllocHGlobal(512);
             try
             {
-                Marshal.WriteInt32(fakeKeyPtr, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.WriteInt32(fakeKeyPtr, 0);
+                }
 
                 using (SafeHandle parentHandle = new StateInformingSafeHandle())
                 {
@@ -136,7 +148,11 @@ namespace System.Security.Cryptography.Cng.Tests
             }
             finally
             {
-                Marshal.FreeHGlobal(fakeKeyPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(fakeKeyPtr);
+                }
             }
         }
 
