@@ -10,7 +10,7 @@ namespace System.Reflection.Metadata.Tests
     public class DocumentNameTests
     {
         [Fact]
-        public unsafe void GetString1()
+        public void GetString1()
         {
             var blobHeapData = new byte[]
             {
@@ -33,7 +33,12 @@ namespace System.Reflection.Metadata.Tests
 
             fixed (byte* ptr = blobHeapData)
             {
-                var blobHeap = new BlobHeap(new MemoryBlock(ptr, blobHeapData.Length), MetadataKind.Ecma335);
+                BlobHeap blobHeap;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    blobHeap = new BlobHeap(new MemoryBlock(ptr, blobHeapData.Length), MetadataKind.Ecma335);
+                }
 
                 var handle = DocumentNameBlobHandle.FromOffset(8);
 
@@ -56,7 +61,7 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void GetString_EmptyParts()
+        public void GetString_EmptyParts()
         {
             var blobHeapData = new byte[]
             {
@@ -76,7 +81,12 @@ namespace System.Reflection.Metadata.Tests
 
             fixed (byte* ptr = blobHeapData)
             {
-                var blobHeap = new BlobHeap(new MemoryBlock(ptr, blobHeapData.Length), MetadataKind.Ecma335);
+                BlobHeap blobHeap;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    blobHeap = new BlobHeap(new MemoryBlock(ptr, blobHeapData.Length), MetadataKind.Ecma335);
+                }
 
                 var handle = DocumentNameBlobHandle.FromOffset(3);
 
@@ -98,7 +108,7 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void GetString_EmptySeparator()
+        public void GetString_EmptySeparator()
         {
             var blobHeapData = new byte[]
             {
@@ -118,7 +128,12 @@ namespace System.Reflection.Metadata.Tests
 
             fixed (byte* ptr = blobHeapData)
             {
-                var blobHeap = new BlobHeap(new MemoryBlock(ptr, blobHeapData.Length), MetadataKind.Ecma335);
+                BlobHeap blobHeap;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    blobHeap = new BlobHeap(new MemoryBlock(ptr, blobHeapData.Length), MetadataKind.Ecma335);
+                }
 
                 var handle = DocumentNameBlobHandle.FromOffset(3);
 
@@ -134,7 +149,7 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void GetString_Empty()
+        public void GetString_Empty()
         {
             var blobHeapData = new byte[]
             {
@@ -154,7 +169,12 @@ namespace System.Reflection.Metadata.Tests
 
             fixed (byte* ptr = blobHeapData)
             {
-                var blobHeap = new BlobHeap(new MemoryBlock(ptr, blobHeapData.Length), MetadataKind.Ecma335);
+                BlobHeap blobHeap;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    blobHeap = new BlobHeap(new MemoryBlock(ptr, blobHeapData.Length), MetadataKind.Ecma335);
+                }
 
                 var handle = DocumentNameBlobHandle.FromOffset(3);
 
@@ -167,7 +187,7 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void GetString_IgnoreSeparatorCase()
+        public void GetString_IgnoreSeparatorCase()
         {
             var blobHeapData = new byte[]
             {
@@ -184,7 +204,12 @@ namespace System.Reflection.Metadata.Tests
 
             fixed (byte* ptr = blobHeapData)
             {
-                var blobHeap = new BlobHeap(new MemoryBlock(ptr, blobHeapData.Length), MetadataKind.Ecma335);
+                BlobHeap blobHeap;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    blobHeap = new BlobHeap(new MemoryBlock(ptr, blobHeapData.Length), MetadataKind.Ecma335);
+                }
 
                 var handle = DocumentNameBlobHandle.FromOffset(3);
 
@@ -204,7 +229,7 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void GetString_NonAscii()
+        public void GetString_NonAscii()
         {
             var blobHeapData = new byte[]
             {
@@ -227,7 +252,12 @@ namespace System.Reflection.Metadata.Tests
 
             fixed (byte* ptr = blobHeapData)
             {
-                var blobHeap = new BlobHeap(new MemoryBlock(ptr, blobHeapData.Length), MetadataKind.Ecma335);
+                BlobHeap blobHeap;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    blobHeap = new BlobHeap(new MemoryBlock(ptr, blobHeapData.Length), MetadataKind.Ecma335);
+                }
 
                 var handle = DocumentNameBlobHandle.FromOffset(7);
 
@@ -244,7 +274,7 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void GetString_Errors()
+        public void GetString_Errors()
         {
             var blobHeapData = new byte[]
             {
@@ -257,7 +287,12 @@ namespace System.Reflection.Metadata.Tests
 
             fixed (byte* ptr = blobHeapData)
             {
-                var blobHeap = new BlobHeap(new MemoryBlock(ptr, blobHeapData.Length), MetadataKind.Ecma335);
+                BlobHeap blobHeap;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    blobHeap = new BlobHeap(new MemoryBlock(ptr, blobHeapData.Length), MetadataKind.Ecma335);
+                }
 
                 var handle = DocumentNameBlobHandle.FromOffset(1);
 

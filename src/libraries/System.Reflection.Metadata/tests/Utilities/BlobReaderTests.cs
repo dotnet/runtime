@@ -10,43 +10,60 @@ namespace System.Reflection.Metadata.Tests
     public class BlobReaderTests
     {
         [Fact]
-        public unsafe void Properties()
+        public void Properties()
         {
             byte[] buffer = new byte[] { 0, 1, 0, 2, 5, 6 };
 
             fixed (byte* bufferPtr = buffer)
             {
-                var reader = new BlobReader(bufferPtr, 4);
-                Assert.True(reader.StartPointer == bufferPtr);
-                Assert.True(reader.CurrentPointer == bufferPtr);
-                Assert.Equal(0, reader.Offset);
-                Assert.Equal(4, reader.RemainingBytes);
-                Assert.Equal(4, reader.Length);
+                BlobReader reader;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    reader = new BlobReader(bufferPtr, 4);
+                    Assert.True(reader.StartPointer == bufferPtr);
+                    Assert.True(reader.CurrentPointer == bufferPtr);
+                    Assert.Equal(0, reader.Offset);
+                    Assert.Equal(4, reader.RemainingBytes);
+                    Assert.Equal(4, reader.Length);
 
-                Assert.Equal(0, reader.ReadByte());
-                Assert.True(reader.StartPointer == bufferPtr);
-                Assert.True(reader.CurrentPointer == bufferPtr + 1);
+                    Assert.Equal(0, reader.ReadByte());
+                    Assert.True(reader.StartPointer == bufferPtr);
+                    Assert.True(reader.CurrentPointer == bufferPtr + 1);
+                }
                 Assert.Equal(1, reader.Offset);
                 Assert.Equal(3, reader.RemainingBytes);
                 Assert.Equal(4, reader.Length);
 
                 Assert.Equal(1, reader.ReadInt16());
-                Assert.True(reader.StartPointer == bufferPtr);
-                Assert.True(reader.CurrentPointer == bufferPtr + 3);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(reader.StartPointer == bufferPtr);
+                    Assert.True(reader.CurrentPointer == bufferPtr + 3);
+                }
                 Assert.Equal(3, reader.Offset);
                 Assert.Equal(1, reader.RemainingBytes);
                 Assert.Equal(4, reader.Length);
 
                 Assert.Throws<BadImageFormatException>(() => reader.ReadInt16());
-                Assert.True(reader.StartPointer == bufferPtr);
-                Assert.True(reader.CurrentPointer == bufferPtr + 3);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(reader.StartPointer == bufferPtr);
+                    Assert.True(reader.CurrentPointer == bufferPtr + 3);
+                }
                 Assert.Equal(3, reader.Offset);
                 Assert.Equal(1, reader.RemainingBytes);
                 Assert.Equal(4, reader.Length);
 
                 Assert.Equal(2, reader.ReadByte());
-                Assert.True(reader.StartPointer == bufferPtr);
-                Assert.True(reader.CurrentPointer == bufferPtr + 4);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(reader.StartPointer == bufferPtr);
+                    Assert.True(reader.CurrentPointer == bufferPtr + 4);
+                }
                 Assert.Equal(4, reader.Offset);
                 Assert.Equal(0, reader.RemainingBytes);
                 Assert.Equal(4, reader.Length);
@@ -54,49 +71,82 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void Offset()
+        public void Offset()
         {
             byte[] buffer = new byte[] { 0, 1, 0, 2, 5, 6 };
 
             fixed (byte* bufferPtr = buffer)
             {
-                var reader = new BlobReader(bufferPtr, 4);
+                BlobReader reader;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    reader = new BlobReader(bufferPtr, 4);
+                }
                 Assert.Equal(0, reader.Offset);
 
                 reader.Offset = 0;
                 Assert.Equal(0, reader.Offset);
                 Assert.Equal(4, reader.RemainingBytes);
-                Assert.True(reader.CurrentPointer == bufferPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(reader.CurrentPointer == bufferPtr);
+                }
 
                 reader.Offset = 3;
                 Assert.Equal(3, reader.Offset);
                 Assert.Equal(1, reader.RemainingBytes);
-                Assert.True(reader.CurrentPointer == bufferPtr + 3);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(reader.CurrentPointer == bufferPtr + 3);
+                }
 
                 reader.Offset = 1;
                 Assert.Equal(1, reader.Offset);
                 Assert.Equal(3, reader.RemainingBytes);
-                Assert.True(reader.CurrentPointer == bufferPtr + 1);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(reader.CurrentPointer == bufferPtr + 1);
+                }
 
                 Assert.Equal(1, reader.ReadByte());
                 Assert.Equal(2, reader.Offset);
                 Assert.Equal(2, reader.RemainingBytes);
-                Assert.True(reader.CurrentPointer == bufferPtr + 2);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(reader.CurrentPointer == bufferPtr + 2);
+                }
 
                 reader.Offset = 4;
                 Assert.Equal(4, reader.Offset);
                 Assert.Equal(0, reader.RemainingBytes);
-                Assert.True(reader.CurrentPointer == bufferPtr + 4);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(reader.CurrentPointer == bufferPtr + 4);
+                }
 
                 Assert.Throws<BadImageFormatException>(() => reader.Offset = 5);
                 Assert.Equal(4, reader.Offset);
                 Assert.Equal(0, reader.RemainingBytes);
-                Assert.True(reader.CurrentPointer == bufferPtr + 4);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(reader.CurrentPointer == bufferPtr + 4);
+                }
 
                 Assert.Throws<BadImageFormatException>(() => reader.Offset = -1);
                 Assert.Equal(4, reader.Offset);
                 Assert.Equal(0, reader.RemainingBytes);
-                Assert.True(reader.CurrentPointer == bufferPtr + 4);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(reader.CurrentPointer == bufferPtr + 4);
+                }
 
                 Assert.Throws<BadImageFormatException>(() => reader.Offset = int.MaxValue);
                 Assert.Throws<BadImageFormatException>(() => reader.Offset = int.MinValue);
@@ -104,7 +154,7 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void PublicBlobReaderCtorValidatesArgs()
+        public void PublicBlobReaderCtorValidatesArgs()
         {
             byte* bufferPtrForLambda;
             byte[] buffer = new byte[4] { 0, 1, 0, 2 };
@@ -112,23 +162,57 @@ namespace System.Reflection.Metadata.Tests
             fixed (byte* bufferPtr = buffer)
             {
                 bufferPtrForLambda = bufferPtr;
-                Assert.Throws<ArgumentOutOfRangeException>(() => new BlobReader(bufferPtrForLambda, -1));
+                Assert.Throws<ArgumentOutOfRangeException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return new BlobReader(bufferPtrForLambda, -1);
+                    }
+                });
             }
 
-            Assert.Throws<ArgumentNullException>(() => new BlobReader(null, 1));
+            Assert.Throws<ArgumentNullException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new BlobReader(null, 1);
+                }
+            });
 
-            Assert.Equal(0, new BlobReader(null, 0).Length); // this is valid
-            Assert.Throws<BadImageFormatException>(() => new BlobReader(null, 0).ReadByte()); // but can't read anything non-empty from it...
-            Assert.Same(string.Empty, new BlobReader(null, 0).ReadUtf8NullTerminated()); // can read empty string.
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, new BlobReader(null, 0).Length); // this is valid
+            }
+            Assert.Throws<BadImageFormatException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new BlobReader(null, 0).ReadByte();
+                }
+            }); // but can't read anything non-empty from it...
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Same(string.Empty, new BlobReader(null, 0).ReadUtf8NullTerminated()); // can read empty string.
+            }
         }
 
         [Fact]
-        public unsafe void ReadBoolean1()
+        public void ReadBoolean1()
         {
             byte[] buffer = new byte[] { 1, 0xff, 0, 2 };
             fixed (byte* bufferPtr = buffer)
             {
-                var reader = new BlobReader(new MemoryBlock(bufferPtr, buffer.Length));
+                BlobReader reader;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    reader = new BlobReader(new MemoryBlock(bufferPtr, buffer.Length));
+                }
 
                 Assert.True(reader.ReadBoolean());
                 Assert.True(reader.ReadBoolean());
@@ -138,12 +222,17 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void ReadFromMemoryReader()
+        public void ReadFromMemoryReader()
         {
             byte[] buffer = new byte[4] { 0, 1, 0, 2 };
             fixed (byte* bufferPtr = buffer)
             {
-                var reader = new BlobReader(new MemoryBlock(bufferPtr, buffer.Length));
+                BlobReader reader;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    reader = new BlobReader(new MemoryBlock(bufferPtr, buffer.Length));
+                }
 
                 Assert.Equal(0, reader.Offset);
                 Assert.Throws<BadImageFormatException>(() => reader.ReadUInt64());
@@ -296,7 +385,12 @@ namespace System.Reflection.Metadata.Tests
             byte[] buffer2 = new byte[8] { 1, 2, 3, 4, 5, 6, 7, 8 };
             fixed (byte* bufferPtr2 = buffer2)
             {
-                var reader = new BlobReader(new MemoryBlock(bufferPtr2, buffer2.Length));
+                BlobReader reader;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    reader = new BlobReader(new MemoryBlock(bufferPtr2, buffer2.Length));
+                }
                 Assert.Equal(0, reader.Offset);
                 Assert.Equal(0x0807060504030201UL, reader.ReadUInt64());
                 Assert.Equal(8, reader.Offset);
@@ -312,12 +406,17 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void ValidatePeekReferenceSize()
+        public void ValidatePeekReferenceSize()
         {
             byte[] buffer = new byte[8] { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01 };
             fixed (byte* bufferPtr = buffer)
             {
-                var block = new MemoryBlock(bufferPtr, buffer.Length);
+                MemoryBlock block;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    block = new MemoryBlock(bufferPtr, buffer.Length);
+                }
 
                 // small ref size always fits in 16 bits
                 Assert.Equal(0xFFFF, block.PeekReference(0, smallRefSize: true));
@@ -341,12 +440,17 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void ReadFromMemoryBlock()
+        public void ReadFromMemoryBlock()
         {
             byte[] buffer = new byte[4] { 0, 1, 0, 2 };
             fixed (byte* bufferPtr = buffer)
             {
-                var block = new MemoryBlock(bufferPtr, buffer.Length);
+                MemoryBlock block;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    block = new MemoryBlock(bufferPtr, buffer.Length);
+                }
 
                 Assert.Throws<BadImageFormatException>(() => block.PeekUInt32(int.MaxValue));
                 Assert.Throws<BadImageFormatException>(() => block.PeekUInt32(-1));
@@ -403,7 +507,7 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void IndexOf()
+        public void IndexOf()
         {
             byte[] buffer = new byte[]
             {
@@ -412,7 +516,12 @@ namespace System.Reflection.Metadata.Tests
 
             fixed (byte* bufferPtr = buffer)
             {
-                var reader = new BlobReader(bufferPtr, buffer.Length);
+                BlobReader reader;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    reader = new BlobReader(bufferPtr, buffer.Length);
+                }
 
                 Assert.Equal(0, reader.IndexOf(0xF0));
                 Assert.Equal(1, reader.IndexOf(0x90));

@@ -302,11 +302,10 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
 
         private static HttpListener OpenListener(out string uriPrefix)
         {
-            // Starting in Apple OS 26.7, trustd enforces SSRF port filtering (only ports 80 and 8080
-            // are allowed) and literal IP blocking; it also keys failed OCSP fetch backoff by host,
-            // not port. Apply this uniformly on Apple platforms in case enforcement is backported to
-            // earlier OS versions.
-            if (PlatformDetection.IsApplePlatform)
+            // Unique .localhost names require Apple OS 26 or later. They avoid trustd's host-based
+            // OCSP timeout backoff; newer trustd also restricts HTTP fetches to ports 80 and 8080.
+            // Older Apple OSes need literal loopback addresses on separate ports.
+            if (PlatformDetection.IsApplePlatform26OrLater)
             {
                 const int AllowedApplePort = 8080;
                 const int FallbackAllowedApplePort = 80;

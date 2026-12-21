@@ -3466,7 +3466,7 @@ public:
                                                GenTreeStoreLclVars::Destination* destinations,
                                                unsigned                          count);
 
-    static bool gtCanExtractRegisterField(bool fromFloatReg, var_types fieldType, unsigned offset);
+    static bool gtCanExtractRegisterField(var_types regType, var_types fieldType, unsigned offset);
     GenTree*    gtNewRegisterFieldExtraction(unsigned regLclNum, var_types fieldType, unsigned offset);
 
     GenTreeLclFld* gtNewStoreLclFldNode(
