@@ -222,6 +222,12 @@ namespace System.Threading
 
             for (short spinIndex = 0; ;)
             {
+                if (spinIndex == SpinSleep0Threshold)
+                {
+                    // About to yield on a contended lock; expose any deferred thread pool work immediately.
+                    ThreadPoolWorkQueue.NotifyThreadBlocking();
+                }
+
                 LowLevelSpinWaiter.Wait(spinIndex, SpinSleep0Threshold, isSingleProcessor: false);
 
                 if (++spinIndex >= spinCount)
