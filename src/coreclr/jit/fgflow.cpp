@@ -368,6 +368,61 @@ FlowEdge** Compiler::fgGetPredInsertPoint(BasicBlock* blockPred, BasicBlock* new
 }
 
 //------------------------------------------------------------------------
+// ResizeArguments: Allocate a row during SSA renaming, or append slots for
+// incremental SSA. Previously assigned slots keep their values.
+//
+void FlowEdge::ResizeArguments(Compiler* comp, unsigned count)
+{
+    assert(count > 0);
+    CompAllocator alloc = comp->getAllocator(CMK_SSA);
+    if (m_arguments == nullptr)
+    {
+        m_arguments = new (alloc) Arguments{};
+    }
+
+    assert(count >= m_arguments->count);
+    if (count > m_arguments->capacity)
+    {
+        const unsigned     capacity = max(count, 2 * m_arguments->capacity);
+        SsaArgument* const values   = alloc.allocate<SsaArgument>(capacity);
+        for (unsigned i = 0; i < m_arguments->count; i++)
+        {
+            new (&values[i], jitstd::placement_t()) SsaArgument(m_arguments->values[i]);
+        }
+        m_arguments->values   = values;
+        m_arguments->capacity = capacity;
+    }
+
+    for (unsigned i = m_arguments->count; i < count; i++)
+    {
+        new (&m_arguments->values[i], jitstd::placement_t()) SsaArgument();
+    }
+    m_arguments->count = count;
+}
+
+//------------------------------------------------------------------------
+// ThreadedArgument: Compose the arguments of P -> B and B -> T on P -> T.
+// A use of a parameter of B is replaced by the corresponding input from P.
+// Keep the input's edge VN, which may be unknown on a backedge.
+//
+static const SsaArgument* ThreadedArgument(Compiler*       comp,
+                                           BlockParameter* param,
+                                           FlowEdge*       incoming,
+                                           FlowEdge*       outgoing)
+{
+    assert(incoming->getDestinationBlock() == outgoing->getSourceBlock());
+    const SsaArgument* arg = outgoing->Argument(param);
+    assert(arg != nullptr);
+    BlockParameter* const through = comp->lvaGetDesc(param->LclNum)->GetPerSsaData(arg->ssaNum)->GetParameter();
+    if ((through != nullptr) && (through->Block == incoming->getDestinationBlock()))
+    {
+        arg = incoming->Argument(through);
+        assert(arg != nullptr);
+    }
+    return arg;
+}
+
+//------------------------------------------------------------------------
 // fgRedirectEdge: Sets the given edge's target block to 'newTarget',
 // updating pred lists as needed.
 //
@@ -375,8 +430,9 @@ FlowEdge** Compiler::fgGetPredInsertPoint(BasicBlock* blockPred, BasicBlock* new
 //    edge -- The edge to update. Note that this is a reference type
 //    to support automatic updates to BasicBlock members (bbTargetEdge et al).
 //    newTarget -- The new successor of the edge.
+//    forward   -- Optional source of arguments when bypassing a block.
 //
-void Compiler::fgRedirectEdge(FlowEdge*& edge, BasicBlock* newTarget)
+void Compiler::fgRedirectEdge(FlowEdge*& edge, BasicBlock* newTarget, FlowEdge* forward)
 {
     assert(edge != nullptr);
     assert(newTarget != nullptr);
@@ -395,6 +451,16 @@ void Compiler::fgRedirectEdge(FlowEdge*& edge, BasicBlock* newTarget)
 
     if ((predEdge != nullptr) && (predEdge->getSourceBlock() == block))
     {
+        // The existing edge already carries the source's outgoing names.
+#ifdef DEBUG
+        if (forward != nullptr)
+        {
+            for (BlockParameter* param : newTarget->bbParams)
+            {
+                assert(predEdge->Argument(param)->ssaNum == ThreadedArgument(this, param, edge, forward)->ssaNum);
+            }
+        }
+#endif
         edge = predEdge;
         edge->incrementDupCount(dupCount);
     }
@@ -402,7 +468,22 @@ void Compiler::fgRedirectEdge(FlowEdge*& edge, BasicBlock* newTarget)
     {
         edge->setNextPredEdge(predEdge);
         *predListPtr = edge;
-        edge->setDestinationBlock(newTarget);
+        if ((forward != nullptr) && (forward->ArgumentCount() != 0))
+        {
+            FlowEdge shortcut(block, newTarget, nullptr);
+            for (BlockParameter* param : newTarget->bbParams)
+            {
+                const SsaArgument* const arg = ThreadedArgument(this, param, edge, forward);
+                shortcut.InitArgument(this, param, arg->ssaNum);
+                shortcut.SetArgumentVN(param, arg->vn);
+            }
+            edge->setDestinationBlock(newTarget);
+            shortcut.MoveArgumentsTo(edge);
+        }
+        else
+        {
+            edge->setDestinationBlock(newTarget);
+        }
     }
 
     newTarget->bbRefs += dupCount;

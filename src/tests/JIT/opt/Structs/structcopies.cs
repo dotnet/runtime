@@ -17,6 +17,40 @@ namespace TestStructFields
 {
     public class Program
     {
+        private struct ThreeInts
+        {
+            public int A, B, C;
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static void PartialWriteLiveness(bool overwrite)
+        {
+            ThreeInts s = WriteAcrossFields(0x11111111, 0x22222222, 0x33333333, overwrite);
+            int a = overwrite ? 0x44444444 : 0x11111111;
+            int b = overwrite ? 0x44444444 : 0x22222222;
+            int mask = BitConverter.IsLittleEndian ? 0xFFFF : ~0xFFFF;
+            Assert.Equal((a & mask) | (0x55555555 & ~mask), s.A);
+            Assert.Equal((b & ~mask) | (0x55555555 & mask), s.B);
+            Assert.Equal(0x33333333, s.C);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static ThreeInts WriteAcrossFields(int a, int b, int c, bool overwrite)
+        {
+            ThreeInts s = new ThreeInts { A = a, B = b, C = c };
+            if (overwrite)
+            {
+                // Both A and B are fully defined. C must survive the store.
+                Unsafe.WriteUnaligned(ref Unsafe.As<ThreeInts, byte>(ref s), 0x4444444444444444L);
+            }
+
+            // Overwrite half of A and half of B, preserving the rest from the selected path.
+            Unsafe.WriteUnaligned(ref Unsafe.Add(ref Unsafe.As<ThreeInts, byte>(ref s), 2), 0x55555555);
+            return s;
+        }
+
         [Theory]
         [InlineData(0)]
         [InlineData(1)]

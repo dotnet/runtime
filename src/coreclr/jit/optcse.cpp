@@ -880,7 +880,7 @@ bool Compiler::optValnumCSE_Locate(CSE_HeuristicCommon* heuristic)
         compCurBB = block;
 
         /* Walk the statement trees in this basic block */
-        for (Statement* const stmt : block->NonPhiStatements())
+        for (Statement* const stmt : block->Statements())
         {
             const bool isReturn = stmt->GetRootNode()->OperIs(GT_RETURN);
 
@@ -1687,7 +1687,7 @@ void Compiler::optValnumCSE_Availability()
 
         // Walk the statement trees in this basic block
 
-        for (Statement* const stmt : block->NonPhiStatements())
+        for (Statement* const stmt : block->Statements())
         {
             // We walk the tree in the forwards direction (bottom up)
 
@@ -6115,7 +6115,7 @@ void Compiler::optCleanupCSEs()
     for (BasicBlock* const block : Blocks())
     {
         // Walk the statement trees in this basic block.
-        for (Statement* const stmt : block->NonPhiStatements())
+        for (Statement* const stmt : block->Statements())
         {
             // We must clear the gtCSEnum field.
             for (GenTree* tree = stmt->GetRootNode(); tree; tree = tree->gtPrev)
@@ -6188,7 +6188,7 @@ void Compiler::optEnsureClearCSEInfo()
 {
     for (BasicBlock* const block : Blocks())
     {
-        for (Statement* const stmt : block->NonPhiStatements())
+        for (Statement* const stmt : block->Statements())
         {
             for (GenTree* tree = stmt->GetRootNode(); tree; tree = tree->gtPrev)
             {

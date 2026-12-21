@@ -406,6 +406,7 @@ void Compiler::fgRemoveEhfSuccessor(FlowEdge* succEdge)
 //    block     - the block in which a jump target will be replaced.
 //    newTarget - the new branch target of the block.
 //    oldTarget - the old branch target of the block.
+//    forward   - optional outgoing edge whose arguments also reach the new target.
 //
 // Notes:
 // 1. Only branches are changed: BBJ_ALWAYS, BBJ_COND, BBJ_SWITCH, etc.
@@ -414,7 +415,7 @@ void Compiler::fgRemoveEhfSuccessor(FlowEdge* succEdge)
 //    to reach 'oldTarget' (e.g., multiple arms of a switch), all of them are changed.
 // 3. The predecessor lists are updated.
 //
-void Compiler::fgReplaceJumpTarget(BasicBlock* block, BasicBlock* oldTarget, BasicBlock* newTarget)
+void Compiler::fgReplaceJumpTarget(BasicBlock* block, BasicBlock* oldTarget, BasicBlock* newTarget, FlowEdge* forward)
 {
     assert(block != nullptr);
     assert(fgPredsComputed);
@@ -429,18 +430,18 @@ void Compiler::fgReplaceJumpTarget(BasicBlock* block, BasicBlock* oldTarget, Bas
         case BBJ_EHFILTERRET:
         case BBJ_LEAVE: // This function can be called before import, so we still have BBJ_LEAVE
             assert(block->TargetIs(oldTarget));
-            fgRedirectEdge(block->TargetEdgeRef(), newTarget);
+            fgRedirectEdge(block->TargetEdgeRef(), newTarget, forward);
             break;
 
         case BBJ_COND:
             if (block->TrueTargetIs(oldTarget))
             {
-                fgRedirectEdge(block->TrueEdgeRef(), newTarget);
+                fgRedirectEdge(block->TrueEdgeRef(), newTarget, forward);
             }
             else
             {
                 assert(block->FalseTargetIs(oldTarget));
-                fgRedirectEdge(block->FalseEdgeRef(), newTarget);
+                fgRedirectEdge(block->FalseEdgeRef(), newTarget, forward);
             }
 
             if (block->TrueEdgeIs(block->GetFalseEdge()))
@@ -489,7 +490,7 @@ void Compiler::fgReplaceJumpTarget(BasicBlock* block, BasicBlock* oldTarget, Bas
                     assert(oldEdge == nullptr);
                     assert(newEdge == nullptr);
                     oldEdge = jumpTab[i];
-                    fgRedirectEdge(jumpTab[i], newTarget);
+                    fgRedirectEdge(jumpTab[i], newTarget, forward);
                     newEdge = jumpTab[i];
                     changed = true;
                 }
@@ -5020,7 +5021,8 @@ BasicBlock* Compiler::fgSplitEdge(BasicBlock* curr, BasicBlock* succ)
 {
     assert(curr->KindIs(BBJ_COND, BBJ_SWITCH, BBJ_ALWAYS, BBJ_CALLFINALLYRET));
     assert(fgPredsComputed);
-    assert(fgGetPredForBlock(succ, curr) != nullptr);
+    FlowEdge* const oldEdge = fgGetPredForBlock(succ, curr);
+    assert(oldEdge != nullptr);
 
     BasicBlock* newBlock;
     if (curr->NextIs(succ))
@@ -5045,12 +5047,20 @@ BasicBlock* Compiler::fgSplitEdge(BasicBlock* curr, BasicBlock* succ)
     JITDUMP("Splitting edge from " FMT_BB " to " FMT_BB "; adding " FMT_BB "\n", curr->bbNum, succ->bbNum,
             newBlock->bbNum);
 
-    // newBlock replaces succ as curr's successor.
-    fgReplaceJumpTarget(curr, succ, newBlock);
-
-    // And 'succ' has 'newBlock' as a new predecessor.
+    // The empty block forwards the same values. Move the arguments before
+    // redirecting the old edge, which clears its destination-specific slots.
     FlowEdge* const newSuccEdge = fgAddRefPred(succ, newBlock);
     newBlock->SetTargetEdge(newSuccEdge);
+    oldEdge->MoveArgumentsTo(newSuccEdge);
+    if (fgSsaValid)
+    {
+        // The new edge now obtains its memory arguments from the empty block.
+        for (MemoryKind kind : allMemoryKinds())
+        {
+            newBlock->bbMemorySsaNumIn[kind] = newBlock->bbMemorySsaNumOut[kind] = curr->bbMemorySsaNumOut[kind];
+        }
+    }
+    fgReplaceJumpTarget(curr, succ, newBlock);
 
     // Set weight for newBlock
     //

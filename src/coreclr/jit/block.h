@@ -18,6 +18,8 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 
 #include "vartype.h" // For "var_types.h"
 #include "_typeinfo.h"
+#include "valuenumtype.h"
+#include "ssaconfig.h"
 /*****************************************************************************/
 
 // Defines VARSET_TP
@@ -522,9 +524,76 @@ enum class BasicBlockVisit
 
 // clang-format on
 
+// A block parameter defines one local SSA name at block entry. Its slot
+// identifies the incoming argument on every regular predecessor edge.
+// Addresses and slot numbers stay stable as parameters are added or removed.
+struct BlockParameter
+{
+    BasicBlock*     Block;
+    BlockParameter* Next;
+    unsigned        LclNum;
+    unsigned        SsaNum;
+    unsigned        Slot;
+    // Other definitions can still use the VN of the original, wider merge.
+    bool HasSplitUses = false;
+};
+
+struct BlockParameterList
+{
+    BlockParameter* Head = nullptr;
+
+    BlockParameter* Find(unsigned lclNum) const
+    {
+        for (BlockParameter* param = Head; param != nullptr; param = param->Next)
+        {
+            if (param->LclNum == lclNum)
+            {
+                return param;
+            }
+        }
+        return nullptr;
+    }
+
+    struct Iterator
+    {
+        BlockParameter* Current;
+        BlockParameter* operator*() const
+        {
+            return Current;
+        }
+        Iterator& operator++()
+        {
+            Current = Current->Next;
+            return *this;
+        }
+        bool operator!=(Iterator other) const
+        {
+            return Current != other.Current;
+        }
+    };
+
+    Iterator begin() const
+    {
+        return {Head};
+    }
+    Iterator end() const
+    {
+        return {nullptr};
+    }
+};
+
 //-------------------------------------------------------------------------
 // FlowEdge -- control flow edge
 //
+// Slots are assigned by the destination. The local number and type are
+// implicit in the parameter. The edge VN can differ from the defining VN
+// on a loop backedge until VN has proved that the value is invariant.
+struct SsaArgument
+{
+    unsigned     ssaNum = SsaConfig::RESERVED_SSA_NUM;
+    ValueNumPair vn;
+};
+
 // In compiler terminology the control flow between two BasicBlocks
 // is typically referred to as an "edge".  Most well known are the
 // backward branches for loops, which are often called "back-edges".
@@ -552,6 +621,17 @@ enum class BasicBlockVisit
 struct FlowEdge
 {
 private:
+    struct Arguments
+    {
+        SsaArgument* values;
+        unsigned     count;
+        unsigned     capacity;
+    };
+
+    Arguments* m_arguments = nullptr;
+
+    void ResizeArguments(Compiler* comp, unsigned count);
+
     // The next predecessor edge in the list, nullptr for end of list.
     FlowEdge* m_nextPredEdge;
 
@@ -629,6 +709,64 @@ public:
     {
         assert(newBlock != nullptr);
         m_destBlock = newBlock;
+        ClearArguments();
+    }
+
+    void ClearArguments()
+    {
+        m_arguments = nullptr;
+    }
+
+    unsigned ArgumentCount() const
+    {
+        return m_arguments == nullptr ? 0 : m_arguments->count;
+    }
+
+    // Optimizations after SSA can introduce predecessors without arguments.
+    // Missing slots must make consumers abandon the corresponding proof.
+    const SsaArgument* Argument(const BlockParameter* parameter) const
+    {
+        if ((parameter->Block != m_destBlock) || (parameter->Slot >= ArgumentCount()))
+        {
+            return nullptr;
+        }
+
+        const SsaArgument* arg = &m_arguments->values[parameter->Slot];
+        return arg->ssaNum == SsaConfig::RESERVED_SSA_NUM ? nullptr : arg;
+    }
+
+    void InitArgument(Compiler* comp, const BlockParameter* parameter, unsigned ssaNum);
+
+    // A deleted parameter leaves a hole. Keep all other slot numbers stable
+    // and let a later insertion reuse slots at the end of the row.
+    void RemoveArgument(const BlockParameter* parameter)
+    {
+        assert(parameter->Block == m_destBlock);
+        if (parameter->Slot < ArgumentCount())
+        {
+            m_arguments->values[parameter->Slot] = SsaArgument{};
+            while ((m_arguments->count > 0) &&
+                   (m_arguments->values[m_arguments->count - 1].ssaNum == SsaConfig::RESERVED_SSA_NUM))
+            {
+                m_arguments->count--;
+            }
+        }
+    }
+
+    void ReplaceArgument(Compiler* comp, const BlockParameter* parameter, unsigned ssaNum);
+
+    void SetArgumentVN(const BlockParameter* parameter, const ValueNumPair& vn)
+    {
+        assert(Argument(parameter) != nullptr);
+        m_arguments->values[parameter->Slot].vn = vn;
+    }
+
+    void MoveArgumentsTo(FlowEdge* to)
+    {
+        assert(to->m_destBlock == m_destBlock);
+        assert(to->m_arguments == nullptr);
+        to->m_arguments = m_arguments;
+        ClearArguments();
     }
 
     weight_t getLikelihood() const
@@ -727,10 +865,10 @@ private:
 
     BBKinds bbKind; // jump (if any) at the end of this block
 
-    Statement* bbStmtList; // Head of the statement list for this block
-
     unsigned bbCatchType =
         BBCT_NONE; // catch type: class token of handler, or one of BBCT_*. Only set on first block of catch handler.
+
+    Statement* bbStmtList; // Head of the statement list for this block
 
     EntryState* bbEntryState = nullptr; // verifier tracked state of all entries in stack.
 
@@ -1310,8 +1448,7 @@ public:
         return bbWeight < (getCalledCount(comp) * BB_COLD_WEIGHT);
     }
 
-    // Returns "true" if the block is empty. Empty here means there are no statement
-    // trees *except* PHI definitions.
+    // A block with only parameters and no executable statements is empty.
     bool isEmpty() const;
 
     bool isValid() const;
@@ -1588,6 +1725,9 @@ public:
     bool hasEHBoundaryIn() const;
     bool hasEHBoundaryOut() const;
 
+    // Local SSA definitions at entry, in descending slot order.
+    BlockParameterList bbParams;
+
     // Basic block predecessor lists. Predecessor lists are created by fgLinkBasicBlocks(), stored
     // in 'bbPreds', and then maintained throughout compilation. 'fgPredsComputed' will be 'true' after the
     // predecessor lists are created.
@@ -1670,33 +1810,15 @@ public:
                                                    // that leaves memory in an unknown state. (E.g.,
                                                    // unanalyzed call, store through unknown pointer...)
 
-    // We want to make phi functions for the special implicit var memory.  But since this is not a real
-    // lclVar, and thus has no local #, we can't use a GenTreePhiArg.  Instead, we use this struct.
-    struct MemoryPhiArg
+    // A regular memory merge takes each predecessor's outgoing SSA name.
+    // Handler entry definitions are opaque, including on normal finally entry.
+    MemoryKindSet bbMemoryEntryDef : MemoryKindCount;
+
+    bool HasMemoryEntryDef(MemoryKind kind) const
     {
-        unsigned      m_ssaNum;  // SSA# for incoming value.
-        MemoryPhiArg* m_nextArg; // Next arg in the list, else NULL.
+        return (bbMemoryEntryDef & memoryKindSet(kind)) != 0;
+    }
 
-        unsigned GetSsaNum()
-        {
-            return m_ssaNum;
-        }
-
-        MemoryPhiArg(unsigned ssaNum, MemoryPhiArg* nextArg = nullptr)
-            : m_ssaNum(ssaNum)
-            , m_nextArg(nextArg)
-        {
-        }
-
-        void* operator new(size_t sz, class Compiler* comp);
-    };
-    static MemoryPhiArg* EmptyMemoryPhiDef; // Special value (0x1, FWIW) to represent a to-be-filled in Phi arg list
-                                            // for Heap.
-    MemoryPhiArg* bbMemorySsaPhiFunc[MemoryKindCount]; // If the "in" Heap SSA var is not a phi definition, this value
-                                                       // is NULL.
-    // Otherwise, it is either the special value EmptyMemoryPhiDefn, to indicate
-    // that Heap needs a phi definition on entry, or else it is the linked list
-    // of the phi arguments.
     unsigned bbMemorySsaNumIn[MemoryKindCount];  // The SSA # of memory on entry to the block.
     unsigned bbMemorySsaNumOut[MemoryKindCount]; // The SSA # of memory on exit from the block.
 
@@ -1775,16 +1897,7 @@ public:
         return StatementList(firstStmt());
     }
 
-    // NonPhiStatements: convenience method for enabling range-based `for` iteration over the statement list,
-    // excluding any initial PHI statements, e.g.:
-    //    for (Statement* const stmt : block->NonPhiStatements())
-    //
-    StatementList NonPhiStatements() const
-    {
-        return StatementList(FirstNonPhiDef());
-    }
-
-    // True if the block's non-phi statements/nodes can be executed on paths
+    // True if the block's statements/nodes can be executed on paths
     // where they previously were not.
     //
     bool isSafeToSpeculate() const;
@@ -1810,10 +1923,8 @@ public:
 
     bool endsWithTailCallConvertibleToLoop(Compiler* comp, GenTreeCall** tailCall) const;
 
-    // Returns the first statement in the statement list of "this" that is
-    // not an SSA definition (a lcl = phi(...) store).
-    Statement* FirstNonPhiDef() const;
-    Statement* FirstNonPhiDefOrCatchArgStore() const;
+    // Skip the handler prolog store when inserting at block entry.
+    Statement* FirstNonCatchArgStore() const;
 
     BasicBlock()
         : bbStmtList(nullptr)

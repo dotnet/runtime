@@ -204,7 +204,22 @@ FlowEdge* Compiler::BlockPredsWithEH(BasicBlock* blk)
         return res;
     }
 
-    res               = blk->bbPreds;
+    res = blk->bbPreds;
+#ifdef DEBUG
+    const unsigned hash = SsaStressHashHelper();
+    if (hash != 0)
+    {
+        // ShuffleHelper relinks edges in place. Copy the regular predecessors
+        // so shuffling cannot splice EH edges into the CFG.
+        FlowEdge** tail = &res;
+        for (FlowEdge* const pred : blk->PredEdges())
+        {
+            *tail = new (this, CMK_FlowEdge) FlowEdge(*pred);
+            tail  = (*tail)->getNextPredEdgeRef();
+        }
+    }
+#endif
+
     unsigned tryIndex = blk->getHndIndex();
     // Add all blocks handled by this handler (except for second blocks of BBJ_CALLFINALLY/BBJ_CALLFINALLYRET pairs;
     // these cannot cause transfer to the handler...)
@@ -253,9 +268,18 @@ FlowEdge* Compiler::BlockPredsWithEH(BasicBlock* blk)
     }
 
 #ifdef DEBUG
-    unsigned hash = SsaStressHashHelper();
     if (hash != 0)
     {
+        // Two nonempty predecessor lists share an edge iff they share their last edge.
+        auto lastEdge = [](FlowEdge* edge) {
+            while (edge->getNextPredEdge() != nullptr)
+            {
+                edge = edge->getNextPredEdge();
+            }
+            return edge;
+        };
+        assert((blk->bbPreds == nullptr) || (lastEdge(res) != lastEdge(blk->bbPreds)));
+
         res = ShuffleHelper(hash, res);
     }
 #endif // DEBUG
@@ -796,12 +820,6 @@ const char* BasicBlock::dspToString(int blockNumPadding /* = 0 */) const
 
 #endif // DEBUG
 
-// Allocation function for MemoryPhiArg.
-void* BasicBlock::MemoryPhiArg::operator new(size_t sz, Compiler* comp)
-{
-    return comp->getAllocator(CMK_MemoryPhiArg).allocate<char>(sz);
-}
-
 //------------------------------------------------------------------------
 // CloneBlockState: Try to populate `to` block with a copy of `from` block's statements, replacing
 //                  uses of local `varNum` with IntCns `varVal`.
@@ -999,9 +1017,6 @@ BasicBlock* BasicBlock::GetUniqueSucc() const
     return KindIs(BBJ_ALWAYS) ? GetTarget() : nullptr;
 }
 
-// Static vars.
-BasicBlock::MemoryPhiArg* BasicBlock::EmptyMemoryPhiDef = (BasicBlock::MemoryPhiArg*)0x1;
-
 unsigned JitPtrKeyFuncs<BasicBlock>::GetHashCode(const BasicBlock* ptr)
 {
 #ifdef DEBUG
@@ -1018,14 +1033,13 @@ unsigned JitPtrKeyFuncs<BasicBlock>::GetHashCode(const BasicBlock* ptr)
 // isEmpty: check if block is empty or contains only ignorable statements
 //
 // Return Value:
-//    True if block is empty, or contains only PHI stores,
-//    or contains zero or more PHI stores followed by NOPs.
+//    True if the block has no statements or contains only NOPs.
 //
 bool BasicBlock::isEmpty() const
 {
     if (!IsLIR())
     {
-        for (Statement* const stmt : NonPhiStatements())
+        for (Statement* const stmt : Statements())
         {
             if (!stmt->GetRootNode()->OperIs(GT_NOP))
             {
@@ -1052,7 +1066,7 @@ bool BasicBlock::isEmpty() const
 //   it previously was not.
 //
 // Returns:
-//   True if no non-phi statement or node in the block has side effects or
+//   True if no statement or node in the block has side effects or
 //   ordering side effects.
 //
 // Notes:
@@ -1066,7 +1080,7 @@ bool BasicBlock::isSafeToSpeculate() const
 
     if (!IsLIR())
     {
-        for (Statement* const stmt : NonPhiStatements())
+        for (Statement* const stmt : Statements())
         {
             if ((stmt->GetRootNode()->gtFlags & unsafeFlags) != 0)
             {
@@ -1109,20 +1123,9 @@ bool BasicBlock::isValid() const
     }
 }
 
-Statement* BasicBlock::FirstNonPhiDef() const
+Statement* BasicBlock::FirstNonCatchArgStore() const
 {
     Statement* stmt = firstStmt();
-    while ((stmt != nullptr) && stmt->IsPhiDefnStmt())
-    {
-        stmt = stmt->GetNextStmt();
-    }
-
-    return stmt;
-}
-
-Statement* BasicBlock::FirstNonPhiDefOrCatchArgStore() const
-{
-    Statement* stmt = FirstNonPhiDef();
     if (stmt == nullptr)
     {
         return nullptr;
@@ -1468,16 +1471,16 @@ BasicBlock* BasicBlock::New(Compiler* compiler)
         VarSetOps::AssignNoCopy(compiler, block->bbLiveOut, VarSetOps::UninitVal());
     }
 
-    block->bbMemoryUse     = emptyMemoryKindSet;
-    block->bbMemoryDef     = emptyMemoryKindSet;
-    block->bbMemoryLiveIn  = emptyMemoryKindSet;
-    block->bbMemoryLiveOut = emptyMemoryKindSet;
+    block->bbMemoryUse      = emptyMemoryKindSet;
+    block->bbMemoryDef      = emptyMemoryKindSet;
+    block->bbMemoryLiveIn   = emptyMemoryKindSet;
+    block->bbMemoryLiveOut  = emptyMemoryKindSet;
+    block->bbMemoryEntryDef = emptyMemoryKindSet;
 
     for (MemoryKind memoryKind : allMemoryKinds())
     {
-        block->bbMemorySsaPhiFunc[memoryKind] = nullptr;
-        block->bbMemorySsaNumIn[memoryKind]   = 0;
-        block->bbMemorySsaNumOut[memoryKind]  = 0;
+        block->bbMemorySsaNumIn[memoryKind]  = 0;
+        block->bbMemorySsaNumOut[memoryKind] = 0;
     }
 
     block->bbPreorderNum  = 0;

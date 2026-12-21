@@ -9723,11 +9723,6 @@ void Lowering::CheckNode(Compiler* compiler, GenTree* node)
             break;
         }
 
-        case GT_PHI:
-        case GT_PHI_ARG:
-            assert(!"Should not see phi nodes after rationalize");
-            break;
-
         case GT_LCL_FLD:
         case GT_STORE_LCL_FLD:
         {
