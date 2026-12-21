@@ -157,7 +157,7 @@ function _marshalDatetimeToJs(arg: JSMarshalerArgument): Date | null {
     return getArgDate(arg);
 }
 
-// NOTE: at the moment, this can't dispatch async calls (with Task/Promise return type). Therefore we don't have to worry about pre-created Task.
+// JS calls the C# delegate synchronously; a Task result is marshaled like any other Task value.
 function _marshalDelegateToJs(arg: JSMarshalerArgument, _?: MarshalerKind, resConverter?: MarshalerToJs, arg1Converter?: MarshalerToCs, arg2Converter?: MarshalerToCs, arg3Converter?: MarshalerToCs): Function | null {
     const kind = getArgKind(arg);
     if (kind === MarshalerKind.None) {
