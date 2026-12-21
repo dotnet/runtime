@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -21,11 +22,18 @@ namespace Microsoft.Extensions.Logging.Generators
         public static class StepNames
         {
             public const string LoggerMessageTransform = nameof(LoggerMessageTransform);
+            public const string LoggerMessageDistinctClasses = nameof(LoggerMessageDistinctClasses);
+            public const string LoggerMessageParse = nameof(LoggerMessageParse);
         }
 
         public void Initialize(IncrementalGeneratorInitializationContext context)
         {
-            IncrementalValuesProvider<(LoggerClassSpec? LoggerClassSpec, ImmutableArray<Diagnostic> Diagnostics, bool HasStringCreate)> loggerClasses = context.SyntaxProvider
+            // Stage 1: for each attributed method, produce a cheap equatable identity of the
+            // containing class declaration. No parsing happens here: this transform runs once
+            // per attributed method, so parsing the whole class inside it made generator time
+            // grow with the square of the number of [LoggerMessage] methods in one declaration
+            // (https://github.com/dotnet/runtime/issues/139213).
+            IncrementalValuesProvider<LoggerClassIdentity> classIdentities = context.SyntaxProvider
                 .ForAttributeWithMetadataName(
 #if !ROSLYN4_4_OR_GREATER
                     context,
@@ -34,101 +42,160 @@ namespace Microsoft.Extensions.Logging.Generators
                     (node, _) => node is MethodDeclarationSyntax,
                     (context, cancellationToken) =>
                     {
-                        var classDeclaration = context.TargetNode.Parent as ClassDeclarationSyntax;
-                        if (classDeclaration == null)
-                        {
-                            return default;
-                        }
-
-                        SemanticModel semanticModel = context.SemanticModel;
-                        Compilation compilation = semanticModel.Compilation;
-
-                        // Get well-known symbols
-                        INamedTypeSymbol? loggerMessageAttribute = compilation.GetBestTypeByMetadataName(Parser.LoggerMessageAttribute);
-                        INamedTypeSymbol? loggerSymbol = compilation.GetBestTypeByMetadataName("Microsoft.Extensions.Logging.ILogger");
-                        INamedTypeSymbol? logLevelSymbol = compilation.GetBestTypeByMetadataName("Microsoft.Extensions.Logging.LogLevel");
-                        INamedTypeSymbol? exceptionSymbol = compilation.GetBestTypeByMetadataName("System.Exception");
-                        INamedTypeSymbol? enumerableSymbol = compilation.GetSpecialType(SpecialType.System_Collections_IEnumerable);
-                        INamedTypeSymbol? stringSymbol = compilation.GetSpecialType(SpecialType.System_String);
-
-                        // Check if String.Create exists
-                        bool hasStringCreate = stringSymbol?.GetMembers("Create").OfType<IMethodSymbol>()
-                            .Any(m => m.IsStatic &&
-                                      m.Parameters.Length == 2 &&
-                                      m.Parameters[0].Type.Name == "IFormatProvider" &&
-                                      m.Parameters[1].RefKind == RefKind.Ref) ?? false;
-
-                        if (loggerMessageAttribute == null || loggerSymbol == null || logLevelSymbol == null)
-                        {
-                            // Required types aren't available
-                            return default;
-                        }
-
-                        if (exceptionSymbol == null)
-                        {
-                            var diagnostics = ImmutableArray.Create(Diagnostic.Create(DiagnosticDescriptors.MissingRequiredType, null, new object?[] { "System.Exception" }));
-                            return (null, diagnostics, false);
-                        }
-
-                        if (enumerableSymbol == null || stringSymbol == null)
-                        {
-                            // Required types aren't available
-                            return default;
-                        }
-
-                        // Parse the logger class immediately to extract value-based data
-                        var parser = new Parser(
-                            loggerMessageAttribute,
-                            loggerSymbol,
-                            logLevelSymbol,
-                            exceptionSymbol,
-                            enumerableSymbol,
-                            stringSymbol,
-                            null, // Don't report diagnostics in transform; they're collected and reported in Execute
-                            cancellationToken);
-
-                        IReadOnlyList<LoggerClass> logClasses = parser.GetLogClasses(new[] { classDeclaration }, semanticModel);
-
-                        // Convert to immutable spec for incremental caching
-                        LoggerClassSpec? loggerClassSpec = logClasses.Count > 0 ? logClasses[0].ToSpec() : null;
-
-                        return (loggerClassSpec, parser.Diagnostics.ToImmutableArray(), hasStringCreate);
+                        return context.TargetNode.Parent is ClassDeclarationSyntax classDeclaration
+                            ? LoggerClassIdentity.From(classDeclaration)
+                            : default;
                     })
 #if ROSLYN4_4_OR_GREATER
                 .WithTrackingName(StepNames.LoggerMessageTransform)
 #endif
                 ;
 
-            // Single collect for all per-method results, then aggregate into an equatable source
-            // model (using ImmutableEquatableArray for deep value equality) plus flat diagnostics.
-            // Diagnostics are deduplicated here because each attributed method triggers parsing of
-            // the entire class, producing duplicate diagnostics.
-            IncrementalValueProvider<(ImmutableEquatableArray<(LoggerClassSpec LoggerClassSpec, bool HasStringCreate)> Specs, ImmutableArray<Diagnostic> Diagnostics)> collected =
-                loggerClasses.Collect().Select(static (items, _) =>
+            // Stage 2: dedupe the identities so each class declaration is handled exactly once,
+            // no matter how many of its methods carry the attribute.
+            IncrementalValueProvider<ImmutableEquatableArray<LoggerClassIdentity>> distinctClasses =
+                classIdentities.Collect().Select(static (items, _) =>
                 {
+                    var seen = new HashSet<LoggerClassIdentity>();
+                    ImmutableArray<LoggerClassIdentity>.Builder? builder = null;
+                    foreach (LoggerClassIdentity identity in items)
+                    {
+                        if (!identity.IsDefault && seen.Add(identity))
+                        {
+                            (builder ??= ImmutableArray.CreateBuilder<LoggerClassIdentity>()).Add(identity);
+                        }
+                    }
+
+                    return builder?.ToImmutableEquatableArray() ?? ImmutableEquatableArray<LoggerClassIdentity>.Empty;
+                })
+#if ROSLYN4_4_OR_GREATER
+                .WithTrackingName(StepNames.LoggerMessageDistinctClasses)
+#endif
+                ;
+
+            // Stage 3: parse each distinct class declaration once per compilation, restoring the
+            // pre-11.0 behavior of collecting the distinct class declarations and parsing each
+            // one once. Diagnostics are deduplicated defensively, preserving the previous
+            // output where repeated per-method parses produced duplicate diagnostics.
+            IncrementalValueProvider<(ImmutableEquatableArray<(LoggerClassSpec LoggerClassSpec, bool HasStringCreate)> Specs, ImmutableArray<Diagnostic> Diagnostics)> collected =
+                distinctClasses.Combine(context.CompilationProvider).Select(static (pair, cancellationToken) =>
+                {
+                    Compilation compilation = pair.Right;
+                    ImmutableEquatableArray<LoggerClassIdentity> identities = pair.Left;
+
+                    // Get well-known symbols
+                    INamedTypeSymbol? loggerMessageAttribute = compilation.GetBestTypeByMetadataName(Parser.LoggerMessageAttribute);
+                    INamedTypeSymbol? loggerSymbol = compilation.GetBestTypeByMetadataName("Microsoft.Extensions.Logging.ILogger");
+                    INamedTypeSymbol? logLevelSymbol = compilation.GetBestTypeByMetadataName("Microsoft.Extensions.Logging.LogLevel");
+                    INamedTypeSymbol? exceptionSymbol = compilation.GetBestTypeByMetadataName("System.Exception");
+                    INamedTypeSymbol? enumerableSymbol = compilation.GetSpecialType(SpecialType.System_Collections_IEnumerable);
+                    INamedTypeSymbol? stringSymbol = compilation.GetSpecialType(SpecialType.System_String);
+
                     ImmutableArray<(LoggerClassSpec, bool)>.Builder? specs = null;
                     ImmutableArray<Diagnostic>.Builder? diagnostics = null;
-                    HashSet<(string Id, TextSpan? Span, string? FilePath, string Message)>? seen = null;
 
-                    foreach (var item in items)
+                    if (loggerMessageAttribute != null && loggerSymbol != null && logLevelSymbol != null)
                     {
-                        if (item.LoggerClassSpec is not null)
+                        if (exceptionSymbol == null)
                         {
-                            (specs ??= ImmutableArray.CreateBuilder<(LoggerClassSpec, bool)>()).Add((item.LoggerClassSpec, item.HasStringCreate));
+                            diagnostics = ImmutableArray.CreateBuilder<Diagnostic>();
+                            diagnostics.Add(Diagnostic.Create(DiagnosticDescriptors.MissingRequiredType, null, new object?[] { "System.Exception" }));
                         }
-                        foreach (Diagnostic diagnostic in item.Diagnostics)
+                        else if (enumerableSymbol != null && stringSymbol != null)
                         {
-                            if ((seen ??= new()).Add((diagnostic.Id, diagnostic.Location?.SourceSpan, diagnostic.Location?.SourceTree?.FilePath, diagnostic.GetMessage())))
+                            // Check if String.Create exists
+                            bool hasStringCreate = stringSymbol.GetMembers("Create").OfType<IMethodSymbol>()
+                                .Any(static m => m.IsStatic &&
+                                          m.Parameters.Length == 2 &&
+                                          m.Parameters[0].Type.Name == "IFormatProvider" &&
+                                          m.Parameters[1].RefKind == RefKind.Ref);
+
+                            var parser = new Parser(
+                                loggerMessageAttribute,
+                                loggerSymbol,
+                                logLevelSymbol,
+                                exceptionSymbol,
+                                enumerableSymbol,
+                                stringSymbol,
+                                null, // Don't report diagnostics in transform; they're collected and reported in Execute
+                                cancellationToken);
+
+                            // Group by syntax tree so a semantic model is only created once per tree.
+                            var models = new Dictionary<SyntaxTree, SemanticModel>();
+
+                            foreach (LoggerClassIdentity identity in identities)
                             {
-                                (diagnostics ??= ImmutableArray.CreateBuilder<Diagnostic>()).Add(diagnostic);
+                                cancellationToken.ThrowIfCancellationRequested();
+
+                                SyntaxTree? tree = null;
+                                foreach (SyntaxTree candidate in compilation.SyntaxTrees)
+                                {
+                                    if (string.Equals(candidate.FilePath, identity.FilePath, StringComparison.Ordinal))
+                                    {
+                                        tree = candidate;
+                                        break;
+                                    }
+                                }
+
+                                if (tree == null)
+                                {
+                                    continue;
+                                }
+
+                                if (!models.TryGetValue(tree, out SemanticModel? semanticModel))
+                                {
+                                    semanticModel = compilation.GetSemanticModel(tree);
+                                    models.Add(tree, semanticModel);
+                                }
+
+                                ClassDeclarationSyntax? classDeclaration = tree.GetRoot(cancellationToken).FindNode(identity.Span) as ClassDeclarationSyntax;
+                                if (classDeclaration == null)
+                                {
+                                    continue;
+                                }
+
+                                IReadOnlyList<LoggerClass> logClasses = parser.GetLogClasses(new[] { classDeclaration }, semanticModel);
+
+                                // Convert to immutable spec for incremental caching
+                                if (logClasses.Count > 0)
+                                {
+                                    (specs ??= ImmutableArray.CreateBuilder<(LoggerClassSpec, bool)>()).Add((logClasses[0].ToSpec(), hasStringCreate));
+                                }
+
+                                foreach (Diagnostic diagnostic in parser.Diagnostics)
+                                {
+                                    (diagnostics ??= ImmutableArray.CreateBuilder<Diagnostic>()).Add(diagnostic);
+                                }
                             }
                         }
+                    }
+
+                    // Deduplicate diagnostics (defensive; a single parse per class makes
+                    // duplicates unlikely) while preserving first-occurrence order.
+                    if (diagnostics != null)
+                    {
+                        var seen = new HashSet<(string Id, TextSpan Span, string? FilePath, string Message)>();
+                        ImmutableArray<Diagnostic>.Builder? deduplicated = null;
+                        foreach (Diagnostic diagnostic in diagnostics)
+                        {
+                            Location? location = diagnostic.Location;
+                            if (seen.Add((diagnostic.Id, location?.SourceSpan ?? default, location?.SourceTree?.FilePath, diagnostic.GetMessage())))
+                            {
+                                (deduplicated ??= ImmutableArray.CreateBuilder<Diagnostic>()).Add(diagnostic);
+                            }
+                        }
+
+                        diagnostics = deduplicated;
                     }
 
                     return (
                         specs?.ToImmutableEquatableArray() ?? ImmutableEquatableArray<(LoggerClassSpec, bool)>.Empty,
                         diagnostics?.ToImmutable() ?? ImmutableArray<Diagnostic>.Empty);
-                });
+                })
+#if ROSLYN4_4_OR_GREATER
+                .WithTrackingName(StepNames.LoggerMessageParse)
+#endif
+                ;
 
             // Project to just the equatable source model, discarding diagnostics.
             // ImmutableEquatableArray provides deep value equality, so Roslyn's Select operator
@@ -308,5 +375,35 @@ namespace Microsoft.Extensions.Logging.Generators
 
             return lc;
         }
+    }
+
+    /// <summary>
+    /// A cheap, equatable identity of a class declaration containing attributed methods.
+    /// Lets the pipeline deduplicate classes and parse each one exactly once per compilation.
+    /// </summary>
+    internal readonly struct LoggerClassIdentity : IEquatable<LoggerClassIdentity>
+    {
+        public string? FilePath { get; }
+
+        public TextSpan Span { get; }
+
+        public bool IsDefault => FilePath is null;
+
+        private LoggerClassIdentity(string filePath, TextSpan span)
+        {
+            FilePath = filePath;
+            Span = span;
+        }
+
+        public static LoggerClassIdentity From(ClassDeclarationSyntax classDeclaration) =>
+            new(classDeclaration.SyntaxTree.FilePath, classDeclaration.Span);
+
+        public bool Equals(LoggerClassIdentity other) =>
+            Span.Equals(other.Span) && string.Equals(FilePath, other.FilePath, StringComparison.Ordinal);
+
+        public override bool Equals(object? obj) => obj is LoggerClassIdentity other && Equals(other);
+
+        public override int GetHashCode() =>
+            unchecked(((FilePath is null ? 0 : StringComparer.Ordinal.GetHashCode(FilePath)) * 397) ^ Span.GetHashCode());
     }
 }
