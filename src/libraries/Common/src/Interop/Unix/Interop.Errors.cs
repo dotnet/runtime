@@ -157,13 +157,10 @@ internal static partial class Interop
             return Interop.Sys.StrError(RawErrno);
         }
 
-#if !NATIVEAOT
-        // Formatting Error requires Enum stringification, which is costly to keep in NativeAOT.
         public override string ToString()
         {
             return $"RawErrno: {RawErrno} Error: {Error} GetErrorMessage: {GetErrorMessage()}"; // No localization required; text is member names used for debugging purposes
         }
-#endif
     }
 
     internal static partial class Sys
