@@ -1190,7 +1190,7 @@ In section II.10.1, `extended` is added as a possible value for `ClassAttr`.
 
 In section II.10.1.2, `extended` is added as a type layout attribute, and the following entry is added in the list of layout attributes:
 
-- **extended**: The CLI shal lay out the files based on the rules indicated by the first parameter to a custom attribute of type `System.Runtime.InteropServices.ExtendedLayoutAttribute` on the type.
+- **extended**: The CLI shall lay out the fields based on the rules indicated by the first parameter to a custom attribute of type `System.Runtime.InteropServices.ExtendedLayoutAttribute` on the type.
 
 In section II.10.7, the following clause is appended:
 
