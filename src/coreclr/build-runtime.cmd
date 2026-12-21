@@ -197,6 +197,7 @@ if %__TargetArchRiscV64%==1     set __TargetArch=riscv64
 if %__TargetArchWasm%==1        set __TargetArch=wasm
 if %__TargetArchWasm64%==1      set __TargetArch=wasm64
 if "%__HostArch%" == "" set __HostArch=%__TargetArch%
+if "%__HostOS%" == "" set __HostOS=%__TargetOS%
 
 set /A __TotalSpecifiedBuildType=__BuildTypeDebug + __BuildTypeChecked + __BuildTypeRelease
 if %__TotalSpecifiedBuildType% GTR 1 (
@@ -408,6 +409,12 @@ if %__BuildNative% EQU 1 (
     )
     @if defined _echo @echo on
 
+    REM A relink still needs the wasm64 cache when skipping configuration.
+    if /i "%__HostArch%" == "wasm64" if /i "%__HostOS%" == "browser" (
+        set "EM_FROZEN_CACHE=0"
+        set "EM_CACHE=%__RepoRootDir%\artifacts\obj\emscripten-cache-wasm64"
+    )
+
     if defined __SkipConfigure goto SkipConfigure
 
     echo %__MsgPrefix%Regenerating the Visual Studio solution
@@ -431,10 +438,6 @@ if %__BuildNative% EQU 1 (
         )
         set /p __DotNetDir=<"%__RepoRootDir%\artifacts\toolset\sdk.txt"
         set __ExtraCmakeArgs=!__ExtraCmakeArgs! "-DCLR_DOTNET_HOST_PATH=!__DotNetDir!\dotnet.exe"
-    )
-
-    if "%__HostOS%" == "" (
-        set "__HostOS=!__TargetOS!"
     )
 
     set __ExtraCmakeArgs=!__ExtraCmakeArgs! %__CMakeArgs%
