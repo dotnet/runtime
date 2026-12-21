@@ -16,15 +16,12 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #ifdef DEBUG
 
 //--------------------------------------------------------------------------------------------------
-// ArrIndex::Print - debug print an ArrIndex struct in form: `V01[V02][V03]`.
+// ArrIndex::Print - debug print an ArrIndex struct in form: `V01[V02]`.
 //
-// Arguments:
-//      dim     (Optional) Print up to but not including this dimension. Default: print all dimensions.
-//
-void ArrIndex::Print(unsigned dim /* = -1 */)
+void ArrIndex::Print()
 {
     printf("V%02d", arrLcl);
-    for (unsigned i = 0; i < ((dim == (unsigned)-1) ? rank : dim); ++i)
+    for (unsigned i = 0; i < rank; ++i)
     {
         printf("[V%02d]", indLcls.Get(i));
     }
@@ -32,14 +29,11 @@ void ArrIndex::Print(unsigned dim /* = -1 */)
 
 //--------------------------------------------------------------------------------------------------
 // ArrIndex::PrintBoundsCheckNodes - debug print an ArrIndex struct bounds check node tree ids in
-// form: `[000125][000113]`.
+// form: `[000125]`.
 //
-// Arguments:
-//      dim     (Optional) Print up to but not including this dimension. Default: print all dimensions.
-//
-void ArrIndex::PrintBoundsCheckNodes(unsigned dim /* = -1 */)
+void ArrIndex::PrintBoundsCheckNodes()
 {
-    for (unsigned i = 0; i < ((dim == (unsigned)-1) ? rank : dim); ++i)
+    for (unsigned i = 0; i < rank; ++i)
     {
         Compiler::printTreeID(bndsChks.Get(i));
     }
@@ -74,54 +68,26 @@ void SpanIndex::PrintBoundsCheckNode()
 //      Returns the gen tree representation for arrLen or MD Array node as defined by
 //      the "type" member
 //
-// Notes:
-//      This tree produces a GT_IND(GT_INDEX_ADDR) node, the caller is supposed to morph it.
-//
 GenTree* LC_Array::ToGenTree(Compiler* comp, BasicBlock* bb)
 {
     // If jagged array
     if (type == Jagged)
     {
-        // Create a a[i][j][k].length type node.
-        GenTree* arr  = comp->gtNewLclvNode(arrIndex->arrLcl, comp->lvaTable[arrIndex->arrLcl].lvType);
-        int      rank = GetDimRank();
-        for (int i = 0; i < rank; ++i)
-        {
-            GenTree* idx     = comp->gtNewLclvNode(arrIndex->indLcls[i], comp->lvaTable[arrIndex->indLcls[i]].lvType);
-            GenTree* arrAddr = comp->gtNewArrayIndexAddr(arr, idx, TYP_REF, NO_CLASS_HANDLE);
+        // Create an a.length node.
+        assert(oper == ArrLen);
+        GenTree* arr    = comp->gtNewLclvNode(arrIndex->arrLcl, comp->lvaTable[arrIndex->arrLcl].lvType);
+        GenTree* arrLen = comp->gtNewArrLen(TYP_INT, arr, OFFSETOF__CORINFO_Array__length);
 
-            // Clear the range check flag and mark the index as non-faulting: we guarantee that all necessary range
-            // checking has already been done by the time this array index expression is invoked.
-            arrAddr->gtFlags &= ~GTF_INX_RNGCHK;
-            arrAddr->gtFlags |= GTF_INX_ADDR_NONNULL;
-
-            arr = comp->gtNewIndexIndir(arrAddr->AsIndexAddr());
-
-            // We don't really need to call morph here if we import arr[i] directly
-            // without gtNewArrayIndexAddr (but it's a bit of verbose).
-            arr = comp->fgMorphTree(arr);
-        }
-        // If asked for arrlen invoke arr length operator.
-        if (oper == ArrLen)
-        {
-            GenTree* arrLen = comp->gtNewArrLen(TYP_INT, arr, OFFSETOF__CORINFO_Array__length);
-
-            // We already guaranteed (by a sequence of preceding checks) that the array length operator will not
-            // throw an exception because we null checked the base array.
-            // So, we should be able to do the following:
-            //     arrLen->gtFlags &= ~GTF_EXCEPT;
-            //     arrLen->gtFlags |= GTF_IND_NONFAULTING;
-            // However, we then end up with a mix of non-faulting array length operators as well as normal faulting
-            // array length operators in the slow-path of the cloned loops. CSE doesn't keep these separate, so bails
-            // out on creating CSEs on this very useful type of CSE, leading to CQ losses in the cloned loop fast path.
-            // TODO-CQ: fix this.
-            return arrLen;
-        }
-        else
-        {
-            assert(oper == None);
-            return arr;
-        }
+        // We already guaranteed (by a sequence of preceding checks) that the array length operator will not
+        // throw an exception because we null checked the base array.
+        // So, we should be able to do the following:
+        //     arrLen->gtFlags &= ~GTF_EXCEPT;
+        //     arrLen->gtFlags |= GTF_IND_NONFAULTING;
+        // However, we then end up with a mix of non-faulting array length operators as well as normal faulting
+        // array length operators in the slow-path of the cloned loops. CSE doesn't keep these separate, so bails
+        // out on creating CSEs on this very useful type of CSE, leading to CQ losses in the cloned loop fast path.
+        // TODO-CQ: fix this.
+        return arrLen;
     }
     else
     {
@@ -483,35 +449,22 @@ JitExpandArrayStack<LC_Ident>* LoopCloneContext::EnsureObjDerefs(unsigned loopNu
 }
 
 //--------------------------------------------------------------------------------------------------
-// HasBlockConditions - Check if there are block level conditions for the loop.
+// HasBlockConditions - Check if there are block conditions for the loop.
 //
 // Arguments:
 //      loopNum     the loop index.
 //
 // Return Values:
-//      Return true if there are any block level conditions.
+//      Return true if there are any block conditions.
 //
 bool LoopCloneContext::HasBlockConditions(unsigned loopNum)
 {
-    JitExpandArrayStack<JitExpandArrayStack<LC_Condition>*>* levelCond = blockConditions[loopNum];
-    if (levelCond == nullptr)
-    {
-        return false;
-    }
-
-    // Walk through each block to check if any of them has conditions.
-    for (unsigned i = 0; i < levelCond->Size(); ++i)
-    {
-        if ((*levelCond)[i]->Size() > 0)
-        {
-            return true;
-        }
-    }
-    return false;
+    JitExpandArrayStack<LC_Condition>* const conds = blockConditions[loopNum];
+    return (conds != nullptr) && (conds->Size() > 0);
 }
 
 //--------------------------------------------------------------------------------------------------
-// GetBlockConditions - Return block level conditions for the loop.
+// GetBlockConditions - Return block conditions for the loop.
 //
 // Arguments:
 //      loopNum     the loop index.
@@ -519,70 +472,51 @@ bool LoopCloneContext::HasBlockConditions(unsigned loopNum)
 // Return Values:
 //      Return block conditions.
 //
-JitExpandArrayStack<JitExpandArrayStack<LC_Condition>*>* LoopCloneContext::GetBlockConditions(unsigned loopNum)
+JitExpandArrayStack<LC_Condition>* LoopCloneContext::GetBlockConditions(unsigned loopNum)
 {
     assert(HasBlockConditions(loopNum));
     return blockConditions[loopNum];
 }
 
 //--------------------------------------------------------------------------------------------------
-// EnsureBlockConditions - Allocate block level conditions for the loop if not exists.
+// EnsureBlockConditions - Allocate block conditions for the loop if not exists.
 //
 // Arguments:
 //      loopNum     the loop index.
-//      condBlocks  the number of block-level conditions for each loop, corresponding to the blocks
-//                  created.
 //
 // Return Values:
 //      Return block conditions.
 //
-JitExpandArrayStack<JitExpandArrayStack<LC_Condition>*>* LoopCloneContext::EnsureBlockConditions(unsigned loopNum,
-                                                                                                 unsigned condBlocks)
+JitExpandArrayStack<LC_Condition>* LoopCloneContext::EnsureBlockConditions(unsigned loopNum)
 {
     if (blockConditions[loopNum] == nullptr)
     {
-        blockConditions[loopNum] = new (alloc) JitExpandArrayStack<JitExpandArrayStack<LC_Condition>*>(alloc);
+        blockConditions[loopNum] = new (alloc) JitExpandArrayStack<LC_Condition>(alloc);
     }
 
-    JitExpandArrayStack<JitExpandArrayStack<LC_Condition>*>* levelCond = blockConditions[loopNum];
-    // Iterate backwards to make sure the expand array stack reallocs just once here.
-    unsigned prevSize = levelCond->Size();
-    for (unsigned i = condBlocks; i > prevSize; i--)
-    {
-        levelCond->Set(i - 1, new (alloc) JitExpandArrayStack<LC_Condition>(alloc));
-    }
-
-    return levelCond;
+    return blockConditions[loopNum];
 }
 
 #ifdef DEBUG
 void LoopCloneContext::PrintBlockConditions(unsigned loopNum)
 {
-    printf("Block conditions:\n");
+    printf("Block conditions: ");
 
-    JitExpandArrayStack<JitExpandArrayStack<LC_Condition>*>* blockConds = blockConditions[loopNum];
-    if (blockConds == nullptr || blockConds->Size() == 0)
+    JitExpandArrayStack<LC_Condition>* const conds = blockConditions[loopNum];
+    if ((conds == nullptr) || (conds->Size() == 0))
     {
-        printf("No block conditions\n");
+        printf("none\n");
         return;
     }
 
-    for (unsigned i = 0; i < blockConds->Size(); ++i)
+    for (unsigned i = 0; i < conds->Size(); ++i)
     {
-        PrintBlockLevelConditions(i, (*blockConds)[i]);
-    }
-}
-void LoopCloneContext::PrintBlockLevelConditions(unsigned level, JitExpandArrayStack<LC_Condition>* levelCond)
-{
-    printf("%d = ", level);
-    for (unsigned j = 0; j < levelCond->Size(); ++j)
-    {
-        if (j != 0)
+        if (i != 0)
         {
             printf(" && ");
         }
         printf("(");
-        (*levelCond)[j].Print();
+        (*conds)[i].Print();
         printf(")");
     }
     printf("\n");
@@ -738,13 +672,13 @@ void LoopCloneContext::OptimizeConditions(JitExpandArrayStack<LC_Condition>& con
 }
 
 //--------------------------------------------------------------------------------------------------
-// OptimizeBlockConditions - Optimize block level conditions.
+// OptimizeBlockConditions - Optimize block conditions.
 //
 // Arguments:
 //      loopNum     the loop index.
 //
 // Operation:
-//       Calls OptimizeConditions helper on block level conditions.
+//       Calls OptimizeConditions helper on block conditions.
 //
 // Return Values:
 //      None.
@@ -755,11 +689,7 @@ void LoopCloneContext::OptimizeBlockConditions(unsigned loopNum DEBUGARG(bool ve
     {
         return;
     }
-    JitExpandArrayStack<JitExpandArrayStack<LC_Condition>*>* levelCond = blockConditions[loopNum];
-    for (unsigned i = 0; i < levelCond->Size(); ++i)
-    {
-        OptimizeConditions(*((*levelCond)[i]));
-    }
+    OptimizeConditions(*blockConditions[loopNum]);
 #ifdef DEBUG
     if (verbose)
     {
@@ -960,152 +890,6 @@ BasicBlock* LoopCloneContext::CondToStmtInBlock(Compiler*                       
     return insertAfter;
 }
 
-//--------------------------------------------------------------------------------------------------
-// Lcl - the current node's local variable.
-//
-// Arguments:
-//      None.
-//
-// Operation:
-//      If level is 0, then just return the array base. Else return the index variable on dim 'level'
-//
-// Return Values:
-//      The local variable in the node's level.
-//
-unsigned LC_ArrayDeref::Lcl()
-{
-    unsigned lvl = level;
-    if (lvl == 0)
-    {
-        return array.arrIndex->arrLcl;
-    }
-    lvl--;
-    return array.arrIndex->indLcls[lvl];
-}
-
-//--------------------------------------------------------------------------------------------------
-// HasChildren - Check if there are children to 'this' node.
-//
-// Arguments:
-//      None.
-//
-// Return Values:
-//      Return true if children are present.
-//
-bool LC_ArrayDeref::HasChildren()
-{
-    return children != nullptr && children->Size() > 0;
-}
-
-//--------------------------------------------------------------------------------------------------
-// DeriveLevelConditions - Generate conditions for each level of the tree.
-//
-// Arguments:
-//      conds       An array of conditions for each level i.e., (level x conditions). This array will
-//                  contain the conditions for the tree at the end of the method.
-//
-// Operation:
-//      level0 yields only (a != null) condition. All other levels yield two conditions:
-//      (level < a[...].length && a[...][level] != null)
-//
-// Return Values:
-//      None
-//
-void LC_ArrayDeref::DeriveLevelConditions(JitExpandArrayStack<JitExpandArrayStack<LC_Condition>*>* conds)
-{
-    if (level == 0)
-    {
-        // For level 0, just push (a != null).
-        (*conds)[level]->Push(LC_Condition(GT_NE, LC_Expr(LC_Ident::CreateVar(Lcl(), array.arrIndex->arrType)),
-                                           LC_Expr(LC_Ident::CreateNull(array.arrIndex->arrType))));
-    }
-    else
-    {
-        // Adjust for level0 having just 1 condition and push conditions (i >= 0) && (i < a.len).
-        // We fold the two compares into one using unsigned compare, since we know a.len is non-negative.
-        //
-        LC_Array arrLen = array;
-        arrLen.oper     = LC_Array::ArrLen;
-        arrLen.dim      = level - 1;
-        (*conds)[level * 2 - 1]->Push(LC_Condition(GT_LT, LC_Expr(LC_Ident::CreateVar(Lcl(), TYP_INT)),
-                                                   LC_Expr(LC_Ident::CreateArrAccess(arrLen)), /*unsigned*/ true));
-
-        // Push condition (a[i] != null)
-        LC_Array arrTmp = array;
-        arrTmp.dim      = level;
-        (*conds)[level * 2]->Push(
-            LC_Condition(GT_NE, LC_Expr(LC_Ident::CreateArrAccess(arrTmp)), LC_Expr(LC_Ident::CreateNull())));
-    }
-
-    // Invoke on the children recursively.
-    if (HasChildren())
-    {
-        for (unsigned i = 0; i < children->Size(); ++i)
-        {
-            (*children)[i]->DeriveLevelConditions(conds);
-        }
-    }
-}
-
-//--------------------------------------------------------------------------------------------------
-// EnsureChildren - Create an array of child nodes if nullptr.
-//
-// Arguments:
-//      alloc   CompAllocator instance
-//
-// Return Values:
-//      None
-//
-void LC_ArrayDeref::EnsureChildren(CompAllocator alloc)
-{
-    if (children == nullptr)
-    {
-        children = new (alloc) JitExpandArrayStack<LC_ArrayDeref*>(alloc);
-    }
-}
-
-//--------------------------------------------------------------------------------------------------
-// Find - Find the node representing the local variable in child nodes of the 'this' node.
-//
-// Arguments:
-//      lcl     the local to find in the children array
-//
-// Return Values:
-//      The child node if found or nullptr.
-//
-LC_ArrayDeref* LC_ArrayDeref::Find(unsigned lcl)
-{
-    return Find(children, lcl);
-}
-
-//--------------------------------------------------------------------------------------------------
-// Find - Find the node representing the local variable in a list of nodes.
-//
-// Arguments:
-//      lcl          the local to find.
-//      children     the list of nodes to find the node representing the lcl.
-//
-// Return Values:
-//      The node if found or nullptr.
-//
-
-// static
-LC_ArrayDeref* LC_ArrayDeref::Find(JitExpandArrayStack<LC_ArrayDeref*>* children, unsigned lcl)
-{
-    if (children == nullptr)
-    {
-        return nullptr;
-    }
-    for (unsigned i = 0; i < children->Size(); ++i)
-    {
-        if ((*children)[i]->Lcl() == lcl)
-        {
-            return (*children)[i];
-        }
-    }
-    return nullptr;
-}
-
 //------------------------------------------------------------------------
 // optDeriveLoopCloningConditions: Derive loop cloning conditions.
 //
@@ -1254,11 +1038,7 @@ bool Compiler::optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCl
     if (iterInfo->HasArrayLengthLimit)
     {
         limitArrIndex = new (getAllocator(CMK_LoopClone)) ArrIndex(getAllocator(CMK_LoopClone));
-        if (!iterInfo->ArrLenLimit(this, limitArrIndex))
-        {
-            JITDUMP("> ArrLen not matching\n");
-            return false;
-        }
+        iterInfo->ArrLenLimit(limitArrIndex);
 
         LC_Array array(LC_Array::Jagged, limitArrIndex, LC_Array::None);
         context->EnsureArrayDerefs(loop->GetIndex())->Push(array);
@@ -1657,13 +1437,13 @@ bool Compiler::optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCl
             case LcOptInfo::LcJaggedArray:
             {
                 LcJaggedArrayOptInfo* arrIndexInfo = optInfo->AsLcJaggedArrayOptInfo();
-                LC_Array     arrLen(LC_Array::Jagged, &arrIndexInfo->arrIndex, arrIndexInfo->dim, LC_Array::ArrLen);
-                LC_Ident     arrLenIdent = LC_Ident::CreateArrAccess(arrLen);
-                LC_Condition cond(opLimitCondition, LC_Expr(ident), LC_Expr(arrLenIdent));
+                LC_Array              arrLen(LC_Array::Jagged, &arrIndexInfo->arrIndex, LC_Array::ArrLen);
+                LC_Ident              arrLenIdent = LC_Ident::CreateArrAccess(arrLen);
+                LC_Condition          cond(opLimitCondition, LC_Expr(ident), LC_Expr(arrLenIdent));
                 context->EnsureConditions(loop->GetIndex())->Push(cond);
 
                 // Ensure that this array must be dereference-able, before executing the actual condition.
-                LC_Array array(LC_Array::Jagged, &arrIndexInfo->arrIndex, arrIndexInfo->dim, LC_Array::None);
+                LC_Array array(LC_Array::Jagged, &arrIndexInfo->arrIndex, LC_Array::None);
                 context->EnsureArrayDerefs(loop->GetIndex())->Push(array);
             }
             break;
@@ -1757,212 +1537,51 @@ bool Compiler::optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCl
 }
 
 //------------------------------------------------------------------------------------
-// optComputeDerefConditions: Derive loop cloning conditions for dereferencing arrays.
+// optComputeDerefConditions: Derive loop cloning conditions for dereferencing arrays
+//    and objects.
 //
 // Arguments:
 //     loop    - the current loop for which conditions are derived.
 //     context - data structure where all loop cloning info is kept.
 //
-// Return Value:
-//     "false" if conditions cannot be obtained. "true" otherwise.
-//     The deref conditions are updated in the "derefConditions"[loopNum] field
-//     of the "context" parameter.
+// Notes:
+//     Cloning conditions like (limit <= a.len) dereference "a", so "a" must first be
+//     known to be non-null. These null checks go in their own block, ahead of the
+//     other cloning conditions, so the conditions that follow can be evaluated
+//     without short-circuiting.
 //
-// Definition of Deref Conditions:
-//     To be able to check for the loop cloning condition that (limitVar <= a.len)
-//     we should first be able to dereference "a". i.e., "a" is non-null.
-//
-//     Example:
-//
-//     for (i in 0..n)
-//       for (j in 0..n)
-//         for (k in 0..n)      // Inner most loop is being cloned. Cloning needs to check if
-//                              // (n <= a[i][j].len) and other safer conditions to take the fast path
-//           a[i][j][k] = 0
-//
-//     Now, we want to deref a[i][j] to invoke length operator on it to perform the cloning fast path check.
-//     This involves deref of (a), (a[i]), (a[i][j]), therefore, the following should first
-//     be true to do the deref.
-//
-//     (a != null) && (i < a.len) && (a[i] != null) && (j < a[i].len) && (a[i][j] != null) --> condition set (1)
-//
-//     Note the short circuiting AND. Implication: these conditions should be performed in separate
-//     blocks each of which will branch to slow path if the condition evaluates to false.
-//
-//     Now, imagine a situation where, in the inner loop above, in addition to "a[i][j][k] = 0" we
-//     also have:
-//        a[x][y][k] = 20
-//     where x and y are parameters, then our conditions will have to include:
-//        (x < a.len) &&
-//        (y < a[x].len)
-//     in addition to the above conditions (1) to get rid of bounds check on index 'k'
-//
-//     But these conditions can be checked together with conditions
-//     (i < a.len) without a need for a separate block. In summary, the conditions will be:
-//
-//     (a != null) &&
-//     ((i < a.len) & (x < a.len)) &&      <-- Note the bitwise AND here.
-//     (a[i] != null & a[x] != null) &&    <-- Note the bitwise AND here.
-//     (j < a[i].len & y < a[x].len) &&    <-- Note the bitwise AND here.
-//     (a[i][j] != null & a[x][y] != null) <-- Note the bitwise AND here.
-//
-//     This naturally yields a tree style pattern, where the nodes of the tree are
-//     the array and indices respectively.
-//
-//     Example:
-//         a => {
-//             i => {
-//                 j => {
-//                     k => {}
-//                 }
-//             },
-//             x => {
-//                 y => {
-//                     k => {}
-//                 }
-//             }
-//         }
-//
-//         Notice that the variables in the same levels can have their conditions combined in the
-//         same block with a bitwise AND. Whereas, the conditions in consecutive levels will be
-//         combined with a short-circuiting AND (i.e., different basic blocks).
-//
-//  Operation:
-//      Construct a tree of array indices and the array which will generate the optimal
-//      conditions for loop cloning.
-//
-//      a[i][j][k], b[i] and a[i][y][k] are the occurrences in the loop. Then, the tree should be:
-//
-//      a => {
-//          i => {
-//              j => {
-//                  k => {}
-//              },
-//              y => {
-//                  k => {}
-//              },
-//          }
-//      },
-//      b => {
-//          i => {}
-//      }
-//
-//      In this method, we will construct such a tree by descending depth first into the array
-//      index operation and forming a tree structure as we encounter the array or the index variables.
-//
-//      This tree structure will then be used to generate conditions like below:
-//      (a != null) & (b != null) &&       // from the first level of the tree.
-//
-//      (i < a.len) & (i < b.len) &&       // from the second level of the tree. Levels can be combined.
-//      (a[i] != null) & (b[i] != null) && // from the second level of the tree.
-//
-//      (j < a[i].len) & (y < a[i].len) &&       // from the third level.
-//      (a[i][j] != null) & (a[i][y] != null) && // from the third level.
-//
-//      and so on.
-//
-bool Compiler::optComputeDerefConditions(FlowGraphNaturalLoop* loop, LoopCloneContext* context)
+void Compiler::optComputeDerefConditions(FlowGraphNaturalLoop* loop, LoopCloneContext* context)
 {
     // Get the dereference-able arrays and objects.
     JitExpandArrayStack<LC_Array>* const arrayDeref = context->EnsureArrayDerefs(loop->GetIndex());
     JitExpandArrayStack<LC_Ident>* const objDeref   = context->EnsureObjDerefs(loop->GetIndex());
 
-    // Generate the array dereference checks.
-    //
-    // For each array in the dereference list, construct a tree,
-    // where the arrayDerefNodes are array and index variables and an edge 'u-v'
-    // exists if a node 'v' indexes node 'u' directly as in u[v] or an edge
-    // 'u-v-w' transitively if u[v][w] occurs.
-    //
-    JitExpandArrayStack<LC_ArrayDeref*> arrayDerefNodes(getAllocator(CMK_LoopClone));
-    int                                 maxRank = -1;
-
-    for (unsigned i = 0; i < arrayDeref->Size(); ++i)
-    {
-        LC_Array& array = (*arrayDeref)[i];
-
-        // First populate the array base variable.
-        LC_ArrayDeref* node = LC_ArrayDeref::Find(&arrayDerefNodes, array.arrIndex->arrLcl);
-        if (node == nullptr)
-        {
-            node = new (getAllocator(CMK_LoopClone)) LC_ArrayDeref(array, 0 /*level*/);
-            arrayDerefNodes.Push(node);
-        }
-
-        // For each dimension (level) for the array, populate the tree with the variable
-        // from that dimension.
-        unsigned rank = (unsigned)array.GetDimRank();
-        for (unsigned i = 0; i < rank; ++i)
-        {
-            node->EnsureChildren(getAllocator(CMK_LoopClone));
-            LC_ArrayDeref* tmp = node->Find(array.arrIndex->indLcls[i]);
-            if (tmp == nullptr)
-            {
-                tmp = new (getAllocator(CMK_LoopClone)) LC_ArrayDeref(array, node->level + 1);
-                node->children->Push(tmp);
-            }
-
-            // Descend one level down.
-            node = tmp;
-        }
-
-        // Keep the maxRank of all array dereferences.
-        maxRank = max((int)rank, maxRank);
-    }
-
-#ifdef DEBUG
-    if (verbose)
-    {
-        if (arrayDerefNodes.Size() > 0)
-        {
-            printf("Array deref condition tree:\n");
-            for (unsigned i = 0; i < arrayDerefNodes.Size(); ++i)
-            {
-                arrayDerefNodes[i]->Print();
-                printf("\n");
-            }
-        }
-        else
-        {
-            printf("No array deref conditions\n");
-        }
-    }
-#endif
-
     if (arrayDeref->Size() > 0)
     {
-        // If we have array derefs we should have set maxRank.
-        //
-        assert(maxRank != -1);
+        JitExpandArrayStack<LC_Condition>* const conds = context->EnsureBlockConditions(loop->GetIndex());
 
-        // First level will always yield the null-check, since it is made of the array base variables.
-        // All other levels (dimensions) will yield two conditions ex: ((unsigned) i < a.length && a[i] != null)
-        // So add 1 after rank * 2.
-        const unsigned condBlocks = (unsigned)maxRank * 2 + 1;
-
-        // Heuristic to not create too many blocks. Defining as 3 allows, effectively, loop cloning on
-        // doubly-nested loops.
-        // REVIEW: make this based on a COMPlus configuration, at least for debug?
-        const unsigned maxAllowedCondBlocks = 3;
-        if (condBlocks > maxAllowedCondBlocks)
+        for (unsigned i = 0; i < arrayDeref->Size(); ++i)
         {
-            JITDUMP("> Too many condition blocks (%u > %u)\n", condBlocks, maxAllowedCondBlocks);
-            return false;
-        }
+            const ArrIndex* const arrIndex = (*arrayDeref)[i].arrIndex;
 
-        // Derive conditions into an 'array of level x array of conditions' i.e., levelCond[levels][conds]
-        JitExpandArrayStack<JitExpandArrayStack<LC_Condition>*>* levelCond =
-            context->EnsureBlockConditions(loop->GetIndex(), condBlocks);
-        for (unsigned i = 0; i < arrayDerefNodes.Size(); ++i)
-        {
-            arrayDerefNodes[i]->DeriveLevelConditions(levelCond);
+            // Only add one null check per array.
+            bool isDuplicate = false;
+            for (unsigned j = 0; (j < conds->Size()) && !isDuplicate; ++j)
+            {
+                isDuplicate = ((*conds)[j].op1.ident.LclNum() == arrIndex->arrLcl);
+            }
+
+            if (!isDuplicate)
+            {
+                conds->Push(LC_Condition(GT_NE, LC_Expr(LC_Ident::CreateVar(arrIndex->arrLcl, arrIndex->arrType)),
+                                         LC_Expr(LC_Ident::CreateNull(arrIndex->arrType))));
+            }
         }
     }
 
     if (objDeref->Size() > 0)
     {
-        JitExpandArrayStack<JitExpandArrayStack<LC_Condition>*>* levelCond =
-            context->EnsureBlockConditions(loop->GetIndex(), 1);
+        JitExpandArrayStack<LC_Condition>* const conds = context->EnsureBlockConditions(loop->GetIndex());
 
         for (unsigned i = 0; i < objDeref->Size(); ++i)
         {
@@ -1970,14 +1589,11 @@ bool Compiler::optComputeDerefConditions(FlowGraphNaturalLoop* loop, LoopCloneCo
             //
             LC_Ident& mtIndirIdent = (*objDeref)[i];
             LC_Ident  ident        = LC_Ident::CreateVar(mtIndirIdent.LclNum(), mtIndirIdent.lclType);
-            (*levelCond)[0]->Push(
-                LC_Condition(GT_NE, LC_Expr(ident), LC_Expr(LC_Ident::CreateNull(mtIndirIdent.lclType))));
+            conds->Push(LC_Condition(GT_NE, LC_Expr(ident), LC_Expr(LC_Ident::CreateNull(mtIndirIdent.lclType))));
         }
     }
 
     DBEXEC(verbose, context->PrintBlockConditions(loop->GetIndex()));
-
-    return true;
 }
 
 #ifdef DEBUG
@@ -2038,51 +1654,31 @@ void Compiler::optPerformStaticOptimizations(FlowGraphNaturalLoop*     loop,
             {
                 LcJaggedArrayOptInfo* arrIndexInfo = optInfo->AsLcJaggedArrayOptInfo();
                 compCurBB                          = arrIndexInfo->arrIndex.useBlock;
-
-                // Remove all bounds checks for this array up to (and including) `arrIndexInfo->dim`. So, if that is 1,
-                // Remove rank 0 and 1 bounds checks.
-
-                for (unsigned dim = 0; dim <= arrIndexInfo->dim; dim++)
-                {
-                    GenTree* bndsChkNode = arrIndexInfo->arrIndex.bndsChks[dim];
+                GenTree* bndsChkNode               = arrIndexInfo->arrIndex.bndsChks[0];
 
 #ifdef DEBUG
-                    if (verbose)
-                    {
-                        printf("Remove bounds check ");
-                        printTreeID(bndsChkNode->gtGetOp1());
-                        printf(" for " FMT_STMT ", dim% d, ", arrIndexInfo->stmt->GetID(), dim);
-                        arrIndexInfo->arrIndex.Print();
-                        printf(", bounds check nodes: ");
-                        arrIndexInfo->arrIndex.PrintBoundsCheckNodes();
-                        printf("\n");
-                    }
+                if (verbose)
+                {
+                    printf("Remove bounds check ");
+                    printTreeID(bndsChkNode->gtGetOp1());
+                    printf(" for " FMT_STMT ", ", arrIndexInfo->stmt->GetID());
+                    arrIndexInfo->arrIndex.Print();
+                    printf(", bounds check nodes: ");
+                    arrIndexInfo->arrIndex.PrintBoundsCheckNodes();
+                    printf("\n");
+                }
 #endif // DEBUG
 
-                    if (bndsChkNode->gtGetOp1()->OperIs(GT_BOUNDS_CHECK))
-                    {
-                        // This COMMA node will only represent a bounds check if we've haven't already removed this
-                        // bounds check in some other nesting cloned loop. For example, consider:
-                        //   for (i = 0; i < x; i++)
-                        //      for (j = 0; j < y; j++)
-                        //         a[i][j] = i + j;
-                        // If the outer loop is cloned first, it will remove the a[i] bounds check from the optimized
-                        // path. Later, when the inner loop is cloned, we want to remove the a[i][j] bounds check. If
-                        // we clone the inner loop, we know that the a[i] bounds check isn't required because we'll add
-                        // it to the loop cloning conditions. On the other hand, we can clone a loop where we get rid of
-                        // the nested bounds check but nobody has gotten rid of the outer bounds check. As before, we
-                        // know the outer bounds check is not needed because it's been added to the cloning conditions,
-                        // so we can get rid of the bounds check here.
-                        //
-                        optRemoveCommaBasedRangeCheck(bndsChkNode, arrIndexInfo->stmt);
-                    }
-                    else
-                    {
-                        JITDUMP("  Bounds check already removed\n");
+                if (bndsChkNode->gtGetOp1()->OperIs(GT_BOUNDS_CHECK))
+                {
+                    optRemoveCommaBasedRangeCheck(bndsChkNode, arrIndexInfo->stmt);
+                }
+                else
+                {
+                    JITDUMP("  Bounds check already removed\n");
 
-                        // If the bounds check node isn't there, it better have been converted to a GT_NOP.
-                        assert(bndsChkNode->gtGetOp1()->OperIs(GT_NOP));
-                    }
+                    // If the bounds check node isn't there, it better have been converted to a GT_NOP.
+                    assert(bndsChkNode->gtGetOp1()->OperIs(GT_NOP));
                 }
 
                 DBEXEC(dynamicPath, optDebugLogLoopCloning(arrIndexInfo->arrIndex.useBlock, arrIndexInfo->stmt));
@@ -2297,27 +1893,18 @@ BasicBlock* Compiler::optInsertLoopChoiceConditions(LoopCloneContext*     contex
     unsigned totalCondsInChain = 0;
     if (context->HasBlockConditions(loop->GetIndex()))
     {
-        JitExpandArrayStack<JitExpandArrayStack<LC_Condition>*>* const levelCond =
-            context->GetBlockConditions(loop->GetIndex());
-        for (unsigned i = 0; i < levelCond->Size(); ++i)
-        {
-            totalCondsInChain += (*levelCond)[i]->Size();
-        }
+        totalCondsInChain += context->GetBlockConditions(loop->GetIndex())->Size();
     }
     totalCondsInChain += context->GetConditions(loop->GetIndex())->Size();
     assert(totalCondsInChain > 0);
 
+    // Insert the deref (null check) conditions first, as the cloning conditions depend on them.
     if (context->HasBlockConditions(loop->GetIndex()))
     {
-        JitExpandArrayStack<JitExpandArrayStack<LC_Condition>*>* levelCond =
-            context->GetBlockConditions(loop->GetIndex());
-        for (unsigned i = 0; i < levelCond->Size(); ++i)
-        {
-            JITDUMP("Adding loop " FMT_LP " level %u block conditions\n    ", loop->GetIndex(), i);
-            DBEXEC(verbose, context->PrintBlockLevelConditions(i, (*levelCond)[i]));
-            insertAfter =
-                context->CondToStmtInBlock(this, *((*levelCond)[i]), slowPreheader, insertAfter, totalCondsInChain);
-        }
+        JITDUMP("Adding loop " FMT_LP " block conditions\n    ", loop->GetIndex());
+        DBEXEC(verbose, context->PrintBlockConditions(loop->GetIndex()));
+        insertAfter = context->CondToStmtInBlock(this, *(context->GetBlockConditions(loop->GetIndex())), slowPreheader,
+                                                 insertAfter, totalCondsInChain);
     }
 
     // Finally insert cloning conditions after all deref conditions have been inserted.
@@ -2555,13 +2142,10 @@ bool Compiler::optIsStackLocalInvariant(FlowGraphNaturalLoop* loop, unsigned lcl
 //  Arguments:
 //      tree             the tree to be checked if it is the array [] operation.
 //      result           the extracted GT_INDEX_ADDR information is updated in result.
-//      lhsNum           for the root level (function is recursive) callers should pass BAD_VAR_NUM.
-//      topLevelIsFinal  OUT: set to `true` if see a non-TYP_REF element type array.
 //
 //  Return Value:
 //      Returns true if array index can be extracted, else, return false. See assumption about
-//      what will be extracted. The "result" variable's rank parameter is advanced for every
-//      dimension of [] encountered.
+//      what will be extracted.
 //
 //  Operation:
 //      Given a "tree" extract the GT_INDEX_ADDR node in "result" as ArrIndex. In morph
@@ -2574,8 +2158,12 @@ bool Compiler::optIsStackLocalInvariant(FlowGraphNaturalLoop* loop, unsigned lcl
 //      check makes sense. We could verify that the bounds check is against the same array base/index
 //      but it isn't necessary.
 //
+//      Only a single level of indexing is extracted. For a jagged access a[i][j] morph spills
+//      a[i] to a temp, so the walk finds a[i] when it visits the temp's definition, and tmp[j]
+//      separately. Since tmp is defined in the loop, only a[i] can be a cloning candidate.
+//
 //  Assumption:
-//      The method extracts only if the array base and indices are GT_LCL_VAR.
+//      The method extracts only if the array base and index are GT_LCL_VAR.
 //
 //  TODO-CQ: CLONE: After morph make sure this method extracts values before morph.
 //
@@ -2617,7 +2205,7 @@ bool Compiler::optIsStackLocalInvariant(FlowGraphNaturalLoop* loop, unsigned lcl
 // used as an index expression, or array base var is used as the array base. This saves us from parsing
 // all the forms that morph can create, especially for arrays of structs.
 //
-bool Compiler::optExtractArrIndex(GenTree* tree, ArrIndex* result, unsigned lhsNum, bool* topLevelIsFinal)
+bool Compiler::optExtractArrIndex(GenTree* tree, ArrIndex* result)
 {
     if (!tree->OperIs(GT_COMMA))
     {
@@ -2644,12 +2232,6 @@ bool Compiler::optExtractArrIndex(GenTree* tree, ArrIndex* result, unsigned lhsN
     {
         return false;
     }
-    unsigned arrLcl = arrBndsChk->GetArrayLength()->gtGetOp1()->AsLclVarCommon()->GetLclNum();
-    if (lhsNum != BAD_VAR_NUM && arrLcl != lhsNum)
-    {
-        return false;
-    }
-
     unsigned indLcl = arrBndsChk->GetIndex()->AsLclVarCommon()->GetLclNum();
 
     // The index may be a narrowed use of a wider local; the guards recreate the full local.
@@ -2658,20 +2240,12 @@ bool Compiler::optExtractArrIndex(GenTree* tree, ArrIndex* result, unsigned lhsN
         return false;
     }
 
-    if (lhsNum == BAD_VAR_NUM)
-    {
-        result->arrLcl  = arrLcl;
-        result->arrType = arrBndsChk->GetArrayLength()->gtGetOp1()->TypeGet();
-    }
+    result->arrLcl  = arrBndsChk->GetArrayLength()->gtGetOp1()->AsLclVarCommon()->GetLclNum();
+    result->arrType = arrBndsChk->GetArrayLength()->gtGetOp1()->TypeGet();
     result->indLcls.Push(indLcl);
     result->bndsChks.Push(tree);
     result->useBlock = compCurBB;
-    result->rank++;
-
-    // If the array element type (saved from the GT_INDEX_ADDR node during morphing) is anything but
-    // TYP_REF, then it must the final level of jagged array.
-    assert(arrBndsChk->gtInxType != TYP_VOID);
-    *topLevelIsFinal = (arrBndsChk->gtInxType != TYP_REF);
+    result->rank     = 1;
 
     return true;
 }
@@ -2720,181 +2294,6 @@ bool Compiler::optExtractSpanIndex(GenTree* tree, SpanIndex* result)
     return true;
 }
 
-//---------------------------------------------------------------------------------------------------------------
-//  optReconstructArrIndexHelp: Helper function for optReconstructArrIndex. See that function for more details.
-//
-//  Arguments:
-//      tree             the tree to be checked if it is an array [][][] operation.
-//      result           OUT: the extracted GT_INDEX_ADDR information.
-//      lhsNum           var number of array object we're looking for.
-//      topLevelIsFinal  OUT: set to `true` if we reached a non-TYP_REF element type array.
-//
-//  Return Value:
-//      Returns true if array index can be extracted, else, return false. "rank" field in
-//      "result" contains the array access depth. The "indLcls" field contains the indices.
-//
-bool Compiler::optReconstructArrIndexHelp(GenTree* tree, ArrIndex* result, unsigned lhsNum, bool* topLevelIsFinal)
-{
-    // If we can extract "tree" (which is a top level comma) return.
-    if (optExtractArrIndex(tree, result, lhsNum, topLevelIsFinal))
-    {
-        return true;
-    }
-    // We have a comma (check if array base expr is computed in "before"), descend further.
-    else if (tree->OperIs(GT_COMMA))
-    {
-        GenTree* before = tree->gtGetOp1();
-
-        // "before" should evaluate an array base for the "after" indexing.
-        if (!before->OperIs(GT_STORE_LCL_VAR) ||
-            !optReconstructArrIndexHelp(before->AsLclVar()->Data(), result, lhsNum, topLevelIsFinal))
-        {
-            return false;
-        }
-
-        // If rhs represents an array of elements other than arrays (e.g., an array of structs),
-        // then we can't go any farther.
-        if (*topLevelIsFinal)
-        {
-            return false;
-        }
-
-        unsigned lclNum = before->AsLclVar()->GetLclNum();
-        GenTree* after  = tree->gtGetOp2();
-        // Pass the "lclNum", so we can verify if indeed it is used as the array base.
-        return optExtractArrIndex(after, result, lclNum, topLevelIsFinal);
-    }
-    return false;
-}
-
-//---------------------------------------------------------------------------------------------------------------
-//  optReconstructArrIndex: Reconstruct array index from a post-morph tree.
-//
-//  Arguments:
-//      tree        the tree to be checked if it is an array [][][] operation.
-//      result      OUT: the extracted GT_INDEX_ADDR information.
-//
-//  Return Value:
-//      Returns true if array index can be extracted, else, return false. "rank" field in
-//      "result" contains the array access depth. The "indLcls" field contains the indices.
-//
-//  Operation:
-//      Recursively look for a list of array indices. For example, if the tree is
-//          V03 = (V05 = V00[V01]), V05[V02]
-//      that corresponds to access of V00[V01][V02]. The return value would then be:
-//      ArrIndex result { arrLcl: V00, indLcls: [V01, V02], rank: 2 }
-//
-//      Note that the array expression is implied by the array bounds check under the COMMA, and the array bounds
-//      checks is what is parsed from the morphed tree; the array addressing expression is not parsed.
-//      However, the array bounds checks are not quite sufficient because of the way "morph" alters the trees.
-//      Specifically, we normally see a COMMA node with a LHS of the morphed array INDEX_ADDR expression and RHS
-//      of the bounds check. E.g., for int[][], a[i][j] we have a pre-morph tree:
-//
-// \--*  IND       int
-//    \--*  INDEX_ADDR byref int[]
-//       +--*  IND       ref
-//       |  \--*  INDEX_ADDR byref ref[]
-//       |     +--*  LCL_VAR   ref    V00 arg0
-//       |     \--*  LCL_VAR   int    V01 arg1
-//       \--*  LCL_VAR   int    V02 arg2
-//
-//      and post-morph tree:
-//
-// \--*  COMMA     int
-//    +--*  STORE_LCL_VAR   ref    V04 tmp1
-//    |  \--*  COMMA     ref
-//    |     +--*  BOUNDS_CHECK_Rng void
-//    |     |  +--*  LCL_VAR   int    V01 arg1
-//    |     |  \--*  ARR_LENGTH int
-//    |     |     \--*  LCL_VAR   ref    V00 arg0
-//    |     \--*  IND       ref
-//    |        \--*  ARR_ADDR  byref ref[]
-//    |           \--*  ADD       byref
-//    |              +--*  LCL_VAR   ref    V00 arg0
-//    |              \--*  ADD       long
-//    |                 +--*  LSH       long
-//    |                 |  +--*  CAST      long <- uint
-//    |                 |  |  \--*  LCL_VAR   int    V01 arg1
-//    |                 |  \--*  CNS_INT   long   3
-//    |                 \--*  CNS_INT   long   16
-//    \--*  COMMA     int
-//       +--*  BOUNDS_CHECK_Rng void
-//       |  +--*  LCL_VAR   int    V02 arg2
-//       |  \--*  ARR_LENGTH int
-//       |     \--*  LCL_VAR   ref    V04 tmp1
-//       \--*  IND       int
-//          \--*  ARR_ADDR  byref int[]
-//             \--*  ADD       byref
-//                +--*  LCL_VAR   ref    V04 tmp1
-//                \--*  ADD       long
-//                   +--*  LSH       long
-//                   |  +--*  CAST      long <- uint
-//                   |  |  \--*  LCL_VAR   int    V02 arg2
-//                   |  \--*  CNS_INT   long   2
-//                   \--*  CNS_INT   long   16
-//
-//      However, for an array of structs that contains an array field, e.g. ValueTuple<int[], int>[], expression
-//      a[i].Item1[j],
-//
-// \--*  IND       int
-//    \--*  INDEX_ADDR byref int[]
-//       +--*  FIELD     ref    Item1
-//       |  \--*  INDEX_ADDR byref System.ValueTuple`2[System.Int32[],System.Int32][]
-//       |     +--*  LCL_VAR   ref    V00 arg0
-//       |     \--*  LCL_VAR   int    V01 arg1
-//       \--*  LCL_VAR   int    V02 arg2
-//
-//      Morph "hoists" the bounds check above the struct field access:
-//
-// \--*  COMMA     int
-//    +--*  STORE_LCL_VAR   ref    V04 tmp1
-//    |  \--*  COMMA     ref
-//    |     +--*  BOUNDS_CHECK_Rng void
-//    |     |  +--*  LCL_VAR   int    V01 arg1
-//    |     |  \--*  ARR_LENGTH int
-//    |     |     \--*  LCL_VAR   ref    V00 arg0
-//    |     \--*  IND       ref
-//    |        \--*  ARR_ADDR  byref System.ValueTuple`2[System.Int32[],System.Int32][] Zero Fseq[Item1]
-//    |           \--*  ADD       byref
-//    |              +--*  LCL_VAR   ref    V00 arg0
-//    |              \--*  ADD       long
-//    |                 +--*  LSH       long
-//    |                 |  +--*  CAST      long <- uint
-//    |                 |  |  \--*  LCL_VAR   int    V01 arg1
-//    |                 |  \--*  CNS_INT   long   4
-//    |                 \--*  CNS_INT   long   16
-//    \--*  COMMA     int
-//       +--*  BOUNDS_CHECK_Rng void
-//       |  +--*  LCL_VAR   int    V02 arg2
-//       |  \--*  ARR_LENGTH int
-//       |     \--*  LCL_VAR   ref    V04 tmp1
-//       \--*  IND       int
-//          \--*  ARR_ADDR  byref int[]
-//             \--*  ADD       byref
-//                +--*  LCL_VAR   ref    V04 tmp1
-//                \--*  ADD       long
-//                   +--*  LSH       long
-//                   |  +--*  CAST      long <- uint
-//                   |  |  \--*  LCL_VAR   int    V02 arg2
-//                   |  \--*  CNS_INT   long   2
-//                   \--*  CNS_INT   long   16
-//
-//      This should not be parsed as a jagged array (e.g., a[i][j]). To ensure that it is not, the type of the
-//      GT_INDEX_ADDR node is stashed in the GT_BOUNDS_CHECK node during morph. If we see a bounds check node
-//      where the GT_INDEX_ADDR was not TYP_REF, then it must be the outermost jagged array level. E.g., if it is
-//      TYP_STRUCT, then we have an array of structs, and any further bounds checks must be of one of its fields.
-//
-//      It would be much better if we didn't need to parse these trees at all, and did all this work pre-morph.
-//
-//  Assumption:
-//      The method extracts only if the array base and indices are GT_LCL_VAR.
-//
-bool Compiler::optReconstructArrIndex(GenTree* tree, ArrIndex* result)
-{
-    bool topLevelIsFinal = false;
-    return optReconstructArrIndexHelp(tree, result, BAD_VAR_NUM, &topLevelIsFinal);
-}
-
 //----------------------------------------------------------------------------------------------
 //  optCanOptimizeByLoopCloning: Check if the tree can be optimized by loop cloning and if so,
 //      identify as potential candidate and update the loop context.
@@ -2906,9 +2305,8 @@ bool Compiler::optReconstructArrIndex(GenTree* tree, ArrIndex* result)
 //                   candidates. Also supplies loopNum.
 //
 //  Operation:
-//      If array index can be reconstructed, check if the iteration var of the loop matches the
-//      array index var in some dimension. Also ensure other index vars before the identified
-//      dimension are loop invariant.
+//      If an array index can be extracted, check if the iteration var of the loop is the index
+//      and the array is loop invariant.
 //
 //      If the loop has invariant type tests, check if they will succeed often enough that
 //      they should inspire cloning (on their own, or in conjunction with array bounds checks).
@@ -2922,7 +2320,7 @@ Compiler::fgWalkResult Compiler::optCanOptimizeByLoopCloning(GenTree* tree, Loop
 
     // Check if array index can be optimized.
     //
-    if (info->cloneForArrayBounds && optReconstructArrIndex(tree, &arrIndex))
+    if (info->cloneForArrayBounds && optExtractArrIndex(tree, &arrIndex))
     {
         assert(tree->OperIs(GT_COMMA));
 
@@ -2940,6 +2338,11 @@ Compiler::fgWalkResult Compiler::optCanOptimizeByLoopCloning(GenTree* tree, Loop
 #endif
 
         // Check that the array object local variable is invariant within the loop body.
+        //
+        // This also keeps us from cloning for the inner dimensions of a jagged access a[i][j]:
+        // the row a[i] is reloaded into a temp in the loop, and since other threads or calls in
+        // the loop may replace it, its bounds cannot be checked up front.
+        //
         if (!optIsStackLocalInvariant(info->loop, arrIndex.arrLcl))
         {
             JITDUMP("V%02d is not loop invariant\n", arrIndex.arrLcl);
@@ -2948,45 +2351,24 @@ Compiler::fgWalkResult Compiler::optCanOptimizeByLoopCloning(GenTree* tree, Loop
 
         NaturalLoopIterInfo* iterInfo = info->context->GetLoopIterInfo(info->loop->GetIndex());
 
-        // Walk the dimensions and see if iterVar of the loop is used as index.
-        for (unsigned dim = 0; dim < arrIndex.rank; ++dim)
+        // Is index variable also used as the loop iter var?
+        if (arrIndex.indLcls[0] == iterInfo->IterVar)
         {
-            // Is index variable also used as the loop iter var?
-            if (arrIndex.indLcls[dim] == iterInfo->IterVar)
-            {
-                // The inner arrays of a jagged access may be replaced while the loop runs,
-                // so only the outermost dimension's bounds check can be removed by cloning.
-                if (dim > 0)
-                {
-                    JITDUMP("Not cloning jagged array dimension %u\n", dim);
-                    continue;
-                }
-
-                // Check the previous indices are all loop invariant.
-                for (unsigned dim2 = 0; dim2 < dim; ++dim2)
-                {
-                    if (!optIsStackLocalInvariant(info->loop, arrIndex.indLcls[dim2]))
-                    {
-                        JITDUMP("V%02d is assigned in loop\n", arrIndex.indLcls[dim2]);
-                        return WALK_SKIP_SUBTREES;
-                    }
-                }
 #ifdef DEBUG
-                if (verbose)
-                {
-                    printf("Loop " FMT_LP " can be cloned for ArrIndex ", info->loop->GetIndex());
-                    arrIndex.Print();
-                    printf(" on dim %d\n", dim);
-                }
-#endif
-                // Update the loop context.
-                info->context->EnsureLoopOptInfo(info->loop->GetIndex())
-                    ->Push(new (this, CMK_LoopOpt) LcJaggedArrayOptInfo(arrIndex, dim, info->stmt));
-            }
-            else
+            if (verbose)
             {
-                JITDUMP("Induction V%02d is not used as index on dim %d\n", iterInfo->IterVar, dim);
+                printf("Loop " FMT_LP " can be cloned for ArrIndex ", info->loop->GetIndex());
+                arrIndex.Print();
+                printf("\n");
             }
+#endif
+            // Update the loop context.
+            info->context->EnsureLoopOptInfo(info->loop->GetIndex())
+                ->Push(new (this, CMK_LoopOpt) LcJaggedArrayOptInfo(arrIndex, info->stmt));
+        }
+        else
+        {
+            JITDUMP("Induction V%02d is not used as index\n", iterInfo->IterVar);
         }
         return WALK_SKIP_SUBTREES;
     }
@@ -3578,13 +2960,15 @@ PhaseStatus Compiler::optCloneLoops()
             continue;
         }
 
-        if (!optDeriveLoopCloningConditions(loop, &context) || !optComputeDerefConditions(loop, &context))
+        if (!optDeriveLoopCloningConditions(loop, &context))
         {
             JITDUMP("> Conditions could not be obtained\n");
             context.CancelLoopOptInfo(loop->GetIndex());
         }
         else
         {
+            optComputeDerefConditions(loop, &context);
+
             bool      allTrue   = false;
             bool      anyFalse  = false;
             const int sizeLimit = JitConfig.JitCloneLoopsSizeLimit();
