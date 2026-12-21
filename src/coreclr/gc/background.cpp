@@ -1494,7 +1494,7 @@ BOOL gc_heap::commit_mark_array_bgc_init()
                 }
             }
 
-            seg = heap_segment_in_range (seg);
+            seg = heap_segment_next_in_range (seg);
         }
     }
 
