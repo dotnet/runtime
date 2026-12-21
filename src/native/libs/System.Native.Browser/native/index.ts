@@ -6,6 +6,7 @@ import { InternalExchangeIndex } from "../types";
 
 import { _ems_ } from "../../Common/JavaScript/ems-ambient";
 import GitHash from "consts:gitHash";
+import WasmEnableThreads from "consts:wasmEnableThreads";
 
 export { SystemJS_RandomBytes } from "./crypto";
 export { SystemJS_GetLocaleInfo } from "./globalization-locale";
@@ -15,6 +16,7 @@ export { ds_rt_websocket_close, ds_rt_websocket_create, ds_rt_websocket_poll, ds
 
 
 export const gitHash = GitHash;
+export const wasmEnableThreads = WasmEnableThreads;
 export function dotnetInitializeModule(internals: InternalExchange): void {
     if (!Array.isArray(internals)) throw new Error("Expected internals to be an array");
 

@@ -47,6 +47,7 @@ export type EmscriptenModuleInternal = EmscriptenModule & {
     print(message: string): void;
     printErr(message: string): void;
     instantiateWasm?: InstantiateWasmCallBack;
+    pthreadPoolInitialSize?: number;
     onAbort?: (reason: any, extraJson?: string) => void;
     onExit?: (code: number) => void;
     preInit?: (() => any)[] | (() => any);

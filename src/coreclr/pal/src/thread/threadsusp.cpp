@@ -59,6 +59,17 @@ CThreadSuspensionInfo::InternalSuspendNewThreadFromData(
     CPalThread *pThread
     )
 {
+#ifdef TARGET_BROWSER
+    // A worker cannot use the main thread's filesystem while its creator is waiting for it.
+    __atomic_store_n(&m_startSuspended, 1, __ATOMIC_RELAXED);
+    pThread->SetStartStatus(TRUE);
+    while (__atomic_load_n(&m_startSuspended, __ATOMIC_ACQUIRE) != 0)
+    {
+        __builtin_wasm_memory_atomic_wait32(&m_startSuspended, 1, -1);
+    }
+
+    return NO_ERROR;
+#else
     PAL_ERROR palError = NO_ERROR;
 
     AcquireSuspensionLock(pThread);
@@ -118,6 +129,7 @@ CThreadSuspensionInfo::InternalSuspendNewThreadFromData(
     close(pipe_descs[1]);
 
     return palError;
+#endif
 }
 #endif // FEATURE_MULTITHREADING
 
@@ -237,7 +249,9 @@ CThreadSuspensionInfo::InternalResumeThreadFromData(
 {
     PAL_ERROR palError = NO_ERROR;
 
+#if !defined(TARGET_BROWSER) || !defined(FEATURE_MULTITHREADING)
     int nWrittenBytes = -1;
+#endif
 
     // Acquire suspension mutex
     AcquireSuspensionLocks(pthrResumer, pthrTarget);
@@ -252,6 +266,18 @@ CThreadSuspensionInfo::InternalResumeThreadFromData(
         goto InternalResumeThreadFromDataExit;
     }
 
+#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
+    if (__atomic_exchange_n(&pthrTarget->suspensionInfo.m_startSuspended, 0, __ATOMIC_RELEASE) != 0)
+    {
+        __builtin_wasm_memory_atomic_notify(&pthrTarget->suspensionInfo.m_startSuspended, 1);
+    }
+    else
+    {
+        *pdwSuspendCount = 0;
+        palError = ERROR_BAD_COMMAND;
+    }
+    ReleaseSuspensionLocks(pthrResumer, pthrTarget);
+#else
     // If this is a dummy thread, then it represents a process that was created with CREATE_SUSPENDED
     // and it should have a blocking pipe set. If GetBlockingPipe returns -1 for a dummy thread, then
     // something is wrong - either CREATE_SUSPENDED wasn't used or the process was already resumed.
@@ -310,6 +336,7 @@ CThreadSuspensionInfo::InternalResumeThreadFromData(
         *pdwSuspendCount = 0;
         palError = ERROR_BAD_COMMAND;
     }
+#endif
 
 InternalResumeThreadFromDataExit:
 

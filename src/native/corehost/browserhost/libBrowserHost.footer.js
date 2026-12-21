@@ -27,6 +27,9 @@ function libBrowserHostFactory() {
         "BrowserHost_ExecuteAssembly",
         "BrowserHost_ShutdownDotnet",
     ];
+    if (PTHREADS) {
+        explicitDeps.push("BrowserHost_RegisterAssembly");
+    }
     let commonDeps = [
         "$DOTNET",
         "$ENV",
@@ -56,7 +59,7 @@ function libBrowserHostFactory() {
     let explicitImportsBuilder = "";
     for (const exportName of Reflect.ownKeys(exports)) {
         const name = String(exportName);
-        if (name === "dotnetInitializeModule") continue;
+        if (name === "dotnetInitializeModule" || (PTHREADS && name === "BrowserHost_ExternalAssemblyProbe")) continue;
         // On memory64 Emscripten converts the BigInt pointer arguments inside the library function it
         // generates for a __sig, so replacing that function at runtime would drop the conversion. Keep
         // the generated function and forward to the implementation instead. The property is quoted so

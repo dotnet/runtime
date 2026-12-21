@@ -172,8 +172,8 @@ if ((NOT CLR_CMAKE_TARGET_BROWSER AND NOT CLR_CMAKE_TARGET_WASI) OR CLR_CROSS_CO
   add_subdirectory(tools/aot/jitinterface)
 endif ()
 
-# NativeAOT does not support wasm64.
-if(NOT CLR_CROSS_COMPONENTS_BUILD AND NOT CLR_CMAKE_TARGET_ARCH_WASM64)
+# NativeAOT does not support wasm64 or the threaded Browser prototype.
+if(NOT CLR_CROSS_COMPONENTS_BUILD AND NOT CLR_CMAKE_TARGET_ARCH_WASM64 AND NOT (CLR_CMAKE_TARGET_BROWSER AND CLR_CMAKE_WASM_ENABLE_THREADS))
   add_subdirectory(nativeaot)
 endif()
 

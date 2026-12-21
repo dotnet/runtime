@@ -36,6 +36,7 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     _BrowserHost_InitializeDotnet: (propertiesCount: number, propertyKeys: CharPtrPtr, propertyValues: CharPtrPtr) => number;
     _BrowserHost_ExecuteAssembly: (mainAssemblyNamePtr: number, argsLength: number, argsPtr: number) => number;
     _BrowserHost_ShutdownDotnet: (exitCode: number) => number;
+    _BrowserHost_RegisterAssembly: (path: VoidPtr, data: number, size: number) => void;
     _wasm_load_icu_data: (dataPtr: VoidPtr) => number;
     _SystemInteropJS_GetManagedStackTrace: (args: JSMarshalerArguments) => void;
     _SystemInteropJS_CallDelegate: (args: JSMarshalerArguments) => void;
@@ -52,6 +53,7 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     ENV: any;
 
     DOTNET: {
+        wasmEnableThreads: boolean;
         lastScheduledTimerId?: number;
         lastScheduledThreadPoolId?: number;
         backgroundJobChannel?: MessageChannel | null;

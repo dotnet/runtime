@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 import type { JsModuleExports, EmscriptenModuleInternal, JsAsset, PromiseCompletionSource } from "./types";
+import WasmEnableThreads from "consts:wasmEnableThreads";
 
 import { dotnetAssert, dotnetInternals, dotnetBrowserHostExports, Module } from "./cross-module";
 import { exit, isExited, runtimeState } from "./exit";
@@ -13,6 +14,7 @@ import { initPolyfillsLoader } from "./polyfills";
 import { validateEngineFeatures } from "./bootstrap";
 import { loaderCallbacks } from "./callbacks";
 import { getAppSettingsAssets } from "../appsettings";
+import { ENVIRONMENT_IS_NODE, ENVIRONMENT_IS_SHELL } from "./per-module";
 
 const runMainPromiseController = createPromiseCompletionSource<number>();
 
@@ -196,6 +198,16 @@ async function prepareNativeAndCore(
     // createRuntime may already have exited because a sibling download failed; don't keep starting up.
     const nativeModule = await nativeModulePromise;
     throwIfExited();
+    if (WasmEnableThreads) {
+        if (!ENVIRONMENT_IS_NODE && !ENVIRONMENT_IS_SHELL && !globalThis.crossOriginIsolated) {
+            throw new Error("The multithreaded .NET runtime requires cross-origin isolation.");
+        }
+        const poolSize = loaderConfig.pthreadPoolInitialSize ?? 4;
+        if (!Number.isSafeInteger(poolSize) || poolSize < 1) {
+            throw new Error("pthreadPoolInitialSize must be a positive integer.");
+        }
+        Module.pthreadPoolInitialSize = poolSize;
+    }
     const modulePromise = nativeModule.dotnetInitializeModule<EmscriptenModuleInternal>(dotnetInternals);
     nativeModulePromiseController.propagateFrom(modulePromise);
 

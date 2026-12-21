@@ -529,6 +529,11 @@ if(NOT CLR_CMAKE_TARGET_BROWSER AND NOT CLR_CMAKE_TARGET_WASI)
 
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 else()
+    if(CLR_CMAKE_TARGET_BROWSER AND CLR_CMAKE_WASM_ENABLE_THREADS AND NOT CLR_CROSS_COMPONENTS_BUILD)
+        add_compile_options(-pthread)
+        add_link_options(-pthread)
+    endif()
+
     if(CLR_CMAKE_HOST_BROWSER AND CLR_CMAKE_HOST_ARCH_WASM64)
         # Exported for builds outside CMake that must produce compatible objects (the corerun test kit).
         set(CLR_CMAKE_WASM_POINTER_WIDTH_OPTIONS -m64)
@@ -546,7 +551,7 @@ else()
             add_link_options(-Wno-unused-command-line-argument)
             add_link_options(-Wl,--error-limit=0)
 
-            if(NOT CLR_CMAKE_TARGET_ARCH_WASM64)
+            if(NOT CLR_CMAKE_TARGET_ARCH_WASM64 AND NOT CLR_CMAKE_WASM_ENABLE_THREADS)
                 add_link_options(-nostdlib)
                 add_link_options(-lstubs)
                 add_link_options(-lc)

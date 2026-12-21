@@ -4,6 +4,12 @@
 #include <cstdio>
 #include <vector>
 
+#ifdef __EMSCRIPTEN_PTHREADS__
+#include <map>
+#include <mutex>
+#include <string>
+#endif
+
 #include <pal.h>
 #include <minipal/utils.h>
 #include <host_runtime_contract.h>
@@ -52,8 +58,53 @@ extern "C"
     const void* CompressionResolveDllImport(const char* name);
 #endif // not GEN_PINVOKE
 
+#ifndef __EMSCRIPTEN_PTHREADS__
     bool BrowserHost_ExternalAssemblyProbe(const char* pathPtr, /*out*/ void **outDataStartPtr, /*out*/ int64_t* outSize);
+#endif
 }
+
+#ifdef __EMSCRIPTEN_PTHREADS__
+struct RegisteredAssembly
+{
+    void* data;
+    uint32_t size;
+};
+
+// The binder can probe from any pthread, independently of the JavaScript realm that loaded the image.
+static std::mutex s_loadedAssembliesLock;
+static std::map<std::string, RegisteredAssembly, std::less<>> s_loadedAssemblies;
+
+extern "C" void BrowserHost_RegisterAssembly(const char* path, void* data, uint32_t size)
+{
+    std::lock_guard lock(s_loadedAssembliesLock);
+    s_loadedAssemblies.insert_or_assign(path, RegisteredAssembly{ data, size });
+}
+
+static bool BrowserHost_ExternalAssemblyProbe(const char* path, void** data, int64_t* size)
+{
+    std::lock_guard lock(s_loadedAssembliesLock);
+    auto assembly = s_loadedAssemblies.find(path);
+    if (assembly == s_loadedAssemblies.end())
+    {
+        const char* lastSlash = strrchr(path, '/');
+        if (lastSlash != nullptr)
+        {
+            assembly = s_loadedAssemblies.find(lastSlash + 1);
+        }
+    }
+
+    if (assembly == s_loadedAssemblies.end())
+    {
+        *data = nullptr;
+        *size = 0;
+        return false;
+    }
+
+    *data = assembly->second.data;
+    *size = assembly->second.size;
+    return true;
+}
+#endif
 
 // The current CoreCLR instance details.
 static void* CurrentClrInstance;
