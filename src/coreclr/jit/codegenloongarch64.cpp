@@ -1020,7 +1020,7 @@ void CodeGen::genCodeForMulHi(GenTreeOp* treeNode)
     genProduceReg(treeNode);
 }
 
-// Generate code for ADD, SUB, MUL, AND, AND_NOT, OR, OR_NOT and XOR
+// Generate code for ADD, SUB, MUL, AND, AND_NOT, OR, OR_NOT, NOR and XOR
 // This method is expected to have called genConsumeOperands() before calling it.
 void CodeGen::genCodeForBinary(GenTreeOp* treeNode)
 {
@@ -1028,7 +1028,7 @@ void CodeGen::genCodeForBinary(GenTreeOp* treeNode)
     regNumber        targetReg = treeNode->GetRegNum();
     emitter*         emit      = GetEmitter();
 
-    assert(treeNode->OperIs(GT_ADD, GT_SUB, GT_MUL, GT_AND, GT_AND_NOT, GT_OR, GT_OR_NOT, GT_XOR));
+    assert(treeNode->OperIs(GT_ADD, GT_SUB, GT_MUL, GT_AND, GT_AND_NOT, GT_OR, GT_OR_NOT, GT_NOR, GT_XOR));
 
     GenTree*    op1 = treeNode->gtGetOp1();
     GenTree*    op2 = treeNode->gtGetOp2();
@@ -2319,6 +2319,11 @@ instruction CodeGen::genGetInsForOper(GenTree* treeNode)
             case GT_OR_NOT:
                 assert(!isImmed(treeNode));
                 ins = INS_orn;
+                break;
+
+            case GT_NOR:
+                assert(!isImmed(treeNode));
+                ins = INS_nor;
                 break;
 
             case GT_LSH:
@@ -3940,6 +3945,7 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
         case GT_ADD:
         case GT_SUB:
         case GT_MUL:
+        case GT_NOR:
             genConsumeOperands(treeNode->AsOp());
             genCodeForBinary(treeNode->AsOp());
             break;

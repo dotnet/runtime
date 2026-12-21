@@ -487,6 +487,9 @@ GenTree* Lowering::LowerNode(GenTree* node)
 #ifdef TARGET_ARM64
             ContainCheckNot(node->AsOp());
 #endif
+#ifdef TARGET_LOONGARCH64
+            TryLowerNotToNor(node->AsOp());
+#endif
             break;
         case GT_SELECT:
             return LowerSelect(node->AsConditional());

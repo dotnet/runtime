@@ -775,6 +775,43 @@ void Lowering::ContainCheckBoundsChk(GenTreeBoundsChk* node)
     }
 }
 
+//------------------------------------------------------------------------
+// TryLowerNotToNor : Lower NOT(OR) node to a NOR node.
+//
+// Arguments:
+//    tree - pointer to the node
+//
+// Return Value:
+//    false if no changes were made
+//
+bool Lowering::TryLowerNotToNor(GenTreeOp* tree)
+{
+    if (m_compiler->opts.OptimizationDisabled())
+    {
+        return false;
+    }
+
+    GenTree* op = tree->gtGetOp1();
+
+    if(!op->OperIs(GT_OR))
+    {
+        return false;
+    }
+
+    GenTreeOp* orNode = op->AsOp();
+    if(orNode->gtGetOp1()->isContained() ||
+       orNode->gtGetOp2()->isContained())
+    {
+        return false;
+    }
+
+    tree->gtOp1 = orNode->gtGetOp1();
+    tree->gtOp2 = orNode->gtGetOp2();
+    tree->ChangeOper(GT_NOR);
+    BlockRange().Remove(orNode);
+    return true;
+}
+
 #ifdef FEATURE_HW_INTRINSICS
 //----------------------------------------------------------------------------------------------
 // ContainCheckHWIntrinsic: Perform containment analysis for a hardware intrinsic node.
