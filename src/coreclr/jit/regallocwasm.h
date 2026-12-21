@@ -185,9 +185,10 @@ class WasmRegAlloc : public RegAllocInterface
 
     struct ColorState
     {
-        ColorState(Compiler* comp, unsigned indexBase)
+        ColorState(Compiler* comp, unsigned indexBase, bool hasCandidates)
         {
-            if (comp->lvaTrackedCount == 0)
+            m_willColor = hasCandidates;
+            if (!hasCandidates)
             {
                 return;
             }
@@ -210,31 +211,37 @@ class WasmRegAlloc : public RegAllocInterface
 
         bool HasColor(unsigned trackedI) const
         {
+            assert(m_willColor);
             return m_colorAssignments[trackedI] != Color::Invalid;
         }
 
         void SetColor(unsigned trackedI, Color color)
         {
+            assert(m_willColor);
             m_colorAssignments[trackedI] = color;
         }
 
         void SetColorParamIdx(WasmValueType type, Color color, unsigned trackedI)
         {
+            assert(m_willColor);
             m_colorToParamIdxMapping[static_cast<size_t>(type)][static_cast<unsigned>(color)] = trackedI;
         }
 
         unsigned GetColorParamIdx(WasmValueType type, Color color) const
         {
+            assert(m_willColor);
             return m_colorToParamIdxMapping[static_cast<size_t>(type)][static_cast<unsigned>(color)];
         }
 
         ColorBank& Bank(WasmValueType type)
         {
+            assert(m_willColor);
             return m_colors[static_cast<size_t>(type)];
         }
 
         void ColorParam(WasmValueType type, unsigned trackedI)
         {
+            assert(m_willColor);
             ColorBank& colorBank  = m_colors[static_cast<size_t>(type)];
             Color      colorIndex = colorBank.NextColor();
             colorBank.SetABISegmentEnd(colorIndex);
@@ -242,6 +249,7 @@ class WasmRegAlloc : public RegAllocInterface
             SetColorParamIdx(type, colorIndex, trackedI);
         }
 
+        bool           m_willColor = false;
         Color*         m_colorAssignments = nullptr;
         WasmValueType* m_typeAssignments  = nullptr;
         unsigned*      m_colorToParamIdxMapping[static_cast<size_t>(WasmValueType::Count)]{};
@@ -254,17 +262,24 @@ class WasmRegAlloc : public RegAllocInterface
     //
     struct PerFuncletData
     {
-        PerFuncletData(Compiler* comp, bool willEnregister)
+        PerFuncletData(Compiler* comp)
             : m_physicalRegAssignments(comp->lvaTrackedCount, REG_STK, comp->getAllocator(CMK_LSRA))
             , m_needingReg(VarSetOps::MakeEmpty(comp))
             , m_allocatedRegs(VarSetOps::MakeEmpty(comp))
-            , m_willEnregister(willEnregister)
         {
-            if (willEnregister)
-            {
-                m_interferenceGraph =
-                    new (comp->getAllocator(CMK_LSRA_Interval)) InterferenceGraph(comp, comp->lvaTrackedCount);
-            }
+        }
+
+        void AllocateInterferenceGraph(Compiler* comp)
+        {
+            assert(m_interferenceGraph == nullptr);
+            m_interferenceGraph =
+                new (comp->getAllocator(CMK_LSRA_Interval)) InterferenceGraph(comp, comp->lvaTrackedCount);
+        }
+
+        bool WillEnregister(Compiler* comp)
+        { 
+            return m_candidateSet != VarSetOps::UninitVal() &&
+                !VarSetOps::IsEmpty(comp, m_candidateSet);
         }
 
         // The meaning of these fields is borrowed (partially) from the C ABI for WASM. We define "the SP" to be the
@@ -290,7 +305,6 @@ class WasmRegAlloc : public RegAllocInterface
         VARSET_TP          m_needingReg        = VarSetOps::UninitVal();
         VARSET_TP          m_candidateSet      = VarSetOps::UninitVal();
         VARSET_TP          m_allocatedRegs     = VarSetOps::UninitVal();
-        bool               m_willEnregister    = false;
         unsigned           m_indexBase         = 0;
     };
 

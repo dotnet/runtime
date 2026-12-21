@@ -29,8 +29,7 @@ PhaseStatus WasmRegAlloc::doRegisterAllocation()
 {
     for (unsigned i = 0; i < m_compiler->compFuncCount(); i++)
     {
-        m_perFuncletData[i] =
-            new (m_compiler->getAllocator(CMK_LSRA)) PerFuncletData(m_compiler, willEnregisterLocalVars());
+        m_perFuncletData[i] = new (m_compiler->getAllocator(CMK_LSRA)) PerFuncletData(m_compiler);
     }
 
     IdentifyCandidates();
@@ -1088,9 +1087,14 @@ void WasmRegAlloc::DumpInterferenceGraph()
     for (FuncInfoDsc* const funcInfo : m_compiler->Funcs())
     {
         unsigned const           funcIdx = funcInfo->GetFuncletIdx(m_compiler);
-        InterferenceGraph* const graph   = m_perFuncletData[funcIdx]->m_interferenceGraph;
-
         printf("Funclet %u:\n", funcIdx);
+        if (!m_perFuncletData[funcIdx]->WillEnregister(m_compiler))
+        {
+            printf("  <empty>\n");
+        }
+
+        InterferenceGraph* const graph   = m_perFuncletData[funcIdx]->m_interferenceGraph;
+        assert(graph != nullptr);
 
         unsigned degreeSum = 0;
         for (unsigned i = 0; i < m_compiler->lvaTrackedCount; i++)
@@ -1177,6 +1181,7 @@ void WasmRegAlloc::BuildParamInterference(FuncInfoDsc* funcInfo, PerFuncletData*
 
     VARSET_TP          paramLocals       = VarSetOps::MakeEmpty(m_compiler);
     InterferenceGraph* interferenceGraph = funcletData->m_interferenceGraph;
+    assert(interferenceGraph != nullptr);
 
     for (unsigned lclNum = 0; lclNum < m_compiler->lvaTrackedCount; lclNum++)
     {
@@ -1212,6 +1217,14 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
     JITDUMP(" live=");                                                                                                 \
     JITDUMPEXEC(dumpConvertedVarSet((comp), (curLive)));
 
+    if (!funcletData->WillEnregister(m_compiler))
+    {
+        JITDUMP("No candidates in funclet, skipping interference graph build\n");
+        return;
+    }
+
+    funcletData->AllocateInterferenceGraph(m_compiler);
+
     // First, build parameter interference.
     BuildParamInterference(funcInfo, funcletData);
 
@@ -1230,9 +1243,12 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
         }
     };
 
+    VARSET_TP curLive = VarSetOps::MakeEmpty(m_compiler);
+
     for (BasicBlock* const block : funcInfo->Blocks(m_compiler))
     {
-        VARSET_TP curLive = VarSetOps::Intersection(m_compiler, block->bbLiveOut, funcletData->m_candidateSet);
+        VarSetOps::Assign(m_compiler, curLive, block->bbLiveOut);
+        VarSetOps::IntersectionD(m_compiler, curLive, funcletData->m_candidateSet);
 
         JITDUMP("BB%02u ", block->bbNum);
         JITDUMP("liveOut=");
@@ -1434,7 +1450,7 @@ void WasmRegAlloc::AssignABIRegisters(PhysicalRegBank* physRegMap,
                 if (canReuseAbiReg(virtReg, abiReg))
                 {
                     physReg = abiReg;
-                    if (varDsc->lvIsRegCandidate() && perFuncletData->m_willEnregister)
+                    if (varDsc->lvIsRegCandidate() && perFuncletData->WillEnregister(m_compiler))
                     {
                         colorState.ColorParam(WasmRegToType(virtReg), varDsc->lvVarIndex);
                     }
@@ -1450,7 +1466,7 @@ void WasmRegAlloc::AssignABIRegisters(PhysicalRegBank* physRegMap,
                 if (canReuseAbiReg(virtReg, abiReg))
                 {
                     physReg = abiReg;
-                    if (varDsc->lvIsRegCandidate() && perFuncletData->m_willEnregister)
+                    if (varDsc->lvIsRegCandidate() && perFuncletData->WillEnregister(m_compiler))
                     {
                         colorState.ColorParam(WasmRegToType(virtReg), varDsc->lvVarIndex);
                     }
@@ -1546,7 +1562,7 @@ void WasmRegAlloc::AssignABIRegisters(PhysicalRegBank* physRegMap,
 
 void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* perFuncletData, ColorState& colorState)
 {
-    if (!perFuncletData->m_willEnregister)
+    if (!perFuncletData->WillEnregister(m_compiler))
     {
         return;
     }
@@ -2167,7 +2183,7 @@ void WasmRegAlloc::CoalesceAndResolveReferences()
         unsigned              indexBase = ComputeIndexBase(funcInfo, spVirtReg, fpVirtReg);
         data->m_indexBase               = indexBase;
 
-        ColorState colorState(m_compiler, indexBase);
+        ColorState colorState(m_compiler, indexBase, data->WillEnregister(m_compiler));
 
         AssignABIRegisters(physRegMap, funcInfo, data, spVirtReg, fpVirtReg, colorState);
 
