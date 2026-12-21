@@ -160,8 +160,8 @@ export const enum JSBindingHeaderOffsets {
     ModuleNameOffset = 24,
     ModuleNameLength = 28,
 }
-export const JSTypeEntrySize = 12;
 // keep in sync with JSFunctionBinding.JSTypeEntry
+export const JSTypeEntrySize = 10;
 export const enum JSTypeEntryOffsets {
     Kind = 0,
     Result = 2,
