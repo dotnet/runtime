@@ -123,6 +123,16 @@ available through managed VFS access on the template's target framework.
 locally built current runtime, not a released runtime from an older template.
 Managed JSON parsing remains the consumer's responsibility.
 
+## Worker-hosted CoreCLR threading
+
+`MainThreadExportTests` requires the matching
+`Microsoft.NETCore.App.Runtime.multithread.browser-wasm` package in the local
+feed. `Prebuilt` uses the no-workload lane and publishes without trimming or
+native relinking. `RelinkedAndTrimmed` uses the workload lane and publishes
+with both enabled. The tests verify the app's restored package and deployed
+native Wasm, then exercise concurrent async exports and closure in Chromium
+with cross-origin isolation enabled.
+
 ## How to add tests
 
 Blazor specific tests should be located in `Blazor` directory. New test classes are picked up automatically - the per-class Helix work item list is generated from the built test assembly, so there is no list to update. Tests run against CoreCLR, so no runtime category is needed for new tests. The remaining `[TestCategory("coreclr-excluded")]` tests are retained only for tracked CoreCLR coverage gaps or cases that still need individual disposition. If you are adding a new test to an existing class, make sure it does not prolong the execution time significantly. Tests run on parallel on CI and having one class running much longer than the average prolongs the total execution time.

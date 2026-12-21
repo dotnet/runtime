@@ -1,0 +1,104 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Xunit;
+using Xunit.Abstractions;
+
+#nullable enable
+
+namespace Wasm.Build.Tests;
+
+public class MainThreadExportTests : WasmTemplateTestsBase
+{
+    private const string RuntimePackName = "Microsoft.NETCore.App.Runtime.multithread.browser-wasm";
+    private const string Success = "Concurrent managed Main exports passed";
+
+    public static bool HasThreadedRuntimePack => File.Exists(Path.Combine(s_buildEnv.BuiltNuGetsPath,
+        $"{RuntimePackName}.{s_buildEnv.GetRuntimePackVersion(DefaultTargetFramework)}.nupkg"));
+
+    public MainThreadExportTests(ITestOutputHelper output, SharedBuildPerTestClassFixture buildContext)
+        : base(output, buildContext)
+    {
+    }
+
+    [ConditionalFact(nameof(HasThreadedRuntimePack))]
+    [TestCategory("no-workload")]
+    public Task Prebuilt() => PublishAndRun(relink: false);
+
+    [ConditionalFact(nameof(HasThreadedRuntimePack))]
+    public Task RelinkedAndTrimmed() => PublishAndRun(relink: true);
+
+    private async Task PublishAndRun(bool relink)
+    {
+        const Configuration Config = Configuration.Release;
+        const string Scenario = "MainThreadExportTest";
+        ProjectInfo project = CopyTestAsset(Config, aot: false, TestAsset.WasmBasicTestApp, Scenario,
+            extraProperties: "<WasmEnableThreads>true</WasmEnableThreads>");
+        UpdateFile(Path.Combine("wwwroot", "index.html"), new Dictionary<string, string>
+        {
+            ["./main.js"] = "./main-thread-export-test.js",
+        });
+        string buildArgs = relink
+            ? "-p:WasmBuildNative=true -p:PublishTrimmed=true"
+            : "-p:WasmBuildNative=false -p:PublishTrimmed=false";
+        PublishProject(project, Config, new PublishOptions(
+            RuntimeType: RuntimeVariant.MultiThreaded,
+            ExtraMSBuildArgs: buildArgs,
+            AssertAppBundle: false), isNativeBuild: relink);
+        string version = s_buildEnv.GetRuntimePackVersion(DefaultTargetFramework);
+        string packagePath = AssertAppRestoredThreadedPack(project, version);
+
+        string framework = GetBinFrameworkDir(Config, forPublish: true);
+        string obj = GetObjDir(Config);
+        string linkedApp = Path.Combine(obj, "linked", "WasmBasicTestApp.dll");
+        Assert.Equal(relink, File.Exists(linkedApp));
+        string deployedWasm = Assert.Single(Directory.GetFiles(framework, "dotnet.native*.wasm"));
+        const string NativeWasmFile = "dotnet.native.wasm";
+        if (relink)
+        {
+            TestUtils.AssertSameFile(Path.Combine(obj, "wasm", "for-publish", NativeWasmFile), deployedWasm);
+        }
+        else
+        {
+            using ZipArchive package = ZipFile.OpenRead(packagePath);
+            RuntimePackAssets expectedPack = new(packagePath, package);
+            byte[] expected = expectedPack.ReadBytes(RuntimePackAssets.GetNativePath(NativeWasmFile));
+            using FileStream actual = File.OpenRead(deployedWasm);
+            Assert.Equal(SHA256.HashData(expected), SHA256.HashData(actual));
+        }
+
+        await RunForPublishWithWebServer(new BrowserRunOptions(Config, TestScenario: Scenario, ExtraArgs: "--web-server-use-cop")
+        {
+            ExecuteAfterLoaded = async (_, page) =>
+            {
+                await page.WaitForFunctionAsync("document.body.dataset.mainThreadExports !== undefined");
+                Assert.Equal(Success, await page.Locator("body").GetAttributeAsync("data-main-thread-exports"));
+            }
+        });
+    }
+
+    private static string AssertAppRestoredThreadedPack(ProjectInfo project, string version)
+    {
+        string assetsPath = Path.Combine(Path.GetDirectoryName(project.ProjectFilePath)!, "obj", "project.assets.json");
+        using FileStream stream = File.OpenRead(assetsPath);
+        using JsonDocument assets = JsonDocument.Parse(stream);
+        JsonElement dependencies = assets.RootElement.GetProperty("project").GetProperty("frameworks")
+            .GetProperty(DefaultTargetFramework).GetProperty("downloadDependencies");
+        JsonElement pack = Assert.Single(dependencies.EnumerateArray(), entry =>
+            entry.GetProperty("name").GetString()?.StartsWith("Microsoft.NETCore.App.Runtime.", StringComparison.Ordinal) == true);
+        Assert.Equal(RuntimePackName, pack.GetProperty("name").GetString());
+        Assert.Equal($"[{version}, {version}]", pack.GetProperty("version").GetString());
+
+        string packagePath = Path.Combine(s_buildEnv.BuiltNuGetsPath, $"{RuntimePackName}.{version}.nupkg");
+        string packageId = RuntimePackName.ToLowerInvariant();
+        TestUtils.AssertSameFile(packagePath, Path.Combine(project.NugetDir, packageId, version, $"{packageId}.{version}.nupkg"));
+        return packagePath;
+    }
+}
