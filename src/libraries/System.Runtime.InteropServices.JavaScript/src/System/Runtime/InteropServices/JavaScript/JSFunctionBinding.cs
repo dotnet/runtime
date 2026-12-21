@@ -66,8 +66,9 @@ namespace System.Runtime.InteropServices.JavaScript
         }
 
         // One node of the type tree. The children are references into the same table, and always point backwards.
-        // keep in sync with JSTypeEntryOffsets in types.ts
-        [StructLayout(LayoutKind.Explicit, Pack = 2, Size = 12)]
+        // No field is wider than 16 bits, so the entries need only 2-byte alignment, which also keeps the UTF-16 names after the table aligned.
+        // keep in sync with JSTypeEntryOffsets and JSTypeEntrySize in types.ts
+        [StructLayout(LayoutKind.Explicit, Pack = 2, Size = 10)]
         internal struct JSTypeEntry
         {
             [FieldOffset(0)]
