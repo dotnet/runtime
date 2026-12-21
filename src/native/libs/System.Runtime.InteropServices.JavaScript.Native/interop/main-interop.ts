@@ -19,18 +19,18 @@ export function serveMainInteropMailbox(memory: WebAssembly.Memory, offset: numb
         while (true) {
             const state = mailbox.state();
             if (state === MailboxState.Closed) return;
-            if (state !== MailboxState.Request) {
+            if (state !== MailboxState.RequestReady) {
                 await mailbox.wait(state);
                 continue;
             }
+            if (!mailbox.claimRequest()) continue;
 
             try {
-                const request = mailbox.read<MainInteropRequest>();
-                const reply = await dispatch(request);
-                mailbox.publish(MailboxState.Request, MailboxState.Reply, reply);
+                const request = mailbox.readRequest();
+                mailbox.sendReply(await dispatch(request));
             } catch (error) {
                 const message = (error instanceof Error ? error.message : String(error)).slice(0, 512);
-                mailbox.publish(MailboxState.Request, MailboxState.Reply, { kind: "error", message });
+                mailbox.sendReply({ kind: "error", message });
             }
         }
     }
@@ -44,7 +44,6 @@ async function dispatch(request: MainInteropRequest): Promise<MainInteropReply> 
         if (paths.length === 0) throw new Error("No Task<int> JSExports with one int argument were found.");
         return { kind: "bound", paths };
     }
-    if (request.kind !== "invoke" || !isInt32(request.argument)) throw new Error("Invalid .NET JSExport request.");
     let entry: unknown = exports;
     for (const part of request.path) {
         if (typeof entry !== "object" || entry === null || !Object.hasOwn(entry, part)) {

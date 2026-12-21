@@ -18,9 +18,12 @@ Obtain a fresh view after memory growth.
 
 After `runMain()` completes, `getAssemblyExports()` exposes asynchronous
 `Task<int>` exports with one `int` argument. Binding and invoking an export
-use a shared-memory mailbox with one request in flight. Synchronous exports,
-other signatures, and `setModuleImports()` across the Worker boundary are
-not supported yet.
+use a versioned, binary shared-memory frame with one request in flight.
+The page publishes a request, managed Main claims the frame and publishes a
+reply, and the page reclaims the frame after reading the reply. Closing the
+mailbox prevents reuse even if Main is still processing the request.
+Synchronous exports, other signatures, and `setModuleImports()` across the
+Worker boundary are not supported yet.
 
 ## Building sample apps
 

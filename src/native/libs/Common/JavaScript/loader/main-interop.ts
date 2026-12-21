@@ -41,19 +41,28 @@ export function attachMainInterop(memory: WebAssembly.Memory, offset: number) {
         if (active) throw new Error("A .NET JSExport request is already pending.");
         active = true;
         try {
-            if (!mailbox.publish(MailboxState.Idle, MailboxState.Request, request)) {
+            if (!mailbox.sendRequest(request)) {
                 throw new Error("The .NET JSExport mailbox is not available.");
             }
-            while (mailbox.state() === MailboxState.Request) {
-                if (await mailbox.wait(MailboxState.Request, 60_000) === "timed-out") {
+            const deadline = performance.now() + 60_000;
+            while (true) {
+                const state = mailbox.state();
+                if (state === MailboxState.ReplyReady) break;
+                if (state !== MailboxState.RequestReady && state !== MailboxState.Processing) {
+                    throw failure ?? new Error("The .NET JSExport mailbox closed.");
+                }
+                const remaining = deadline - performance.now();
+                if (remaining <= 0 || await mailbox.wait(state, remaining) === "timed-out") {
                     close(new Error("The .NET JSExport request timed out."));
                 }
             }
-            if (mailbox.state() !== MailboxState.Reply) {
-                throw failure ?? new Error("The .NET JSExport mailbox closed.");
+            let reply: MainInteropReply;
+            try {
+                reply = mailbox.receiveReply();
+            } catch (error) {
+                close(error instanceof Error ? error : new Error(String(error)));
+                throw error;
             }
-            const reply = mailbox.read<MainInteropReply>();
-            mailbox.transition(MailboxState.Reply, MailboxState.Idle);
             if (reply.kind === "error") throw new Error(reply.message);
             return reply;
         } finally {
