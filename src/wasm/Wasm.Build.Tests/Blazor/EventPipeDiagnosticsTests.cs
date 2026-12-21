@@ -5,14 +5,20 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using ILCompiler.Reflection.ReadyToRun;
+using Internal.Runtime;
 using Microsoft.Diagnostics.Tracing;
 using Microsoft.Diagnostics.Tracing.Etlx;
 using Microsoft.NET.Sdk.WebAssembly;
+using Microsoft.NET.WebAssembly.Webcil;
 using Microsoft.Playwright;
 using Xunit;
 using Xunit.Abstractions;
@@ -184,6 +190,131 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
     }
 
     [Fact]
+    [TestCategory("no-workload")]
+    public async Task BlazorInterpretedRundownReadyToRun()
+    {
+        const Configuration Config = Configuration.Release;
+        const string TraceFileName = "rundown.nettrace";
+        const string MethodName = "LogIncrement";
+        const string TimeFilterWarning = "interpreted code-range records outside the selected time window";
+        ProjectInfo info = CopyTestAsset(Config, aot: false, TestAsset.BlazorBasicTestApp, "blazor_rundown_r2r",
+            extraProperties: """
+                <EnableDiagnostics>true</EnableDiagnostics>
+                <WasmDebugLevel>0</WasmDebugLevel>
+                <PublishReadyToRun>false</PublishReadyToRun>
+                <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
+                <PublishTrimmed>false</PublishTrimmed>
+                <WasmEnableThreads>false</WasmEnableThreads>
+                """,
+            extraItems: """
+                <PublishReadyToRunPgoFiles Include="$(WasmBuildTestReadyToRunProfile)" Condition="'$(WasmBuildTestReadyToRunProfile)' != ''" />
+                """);
+
+        UpdateCounterPage();
+        (_, string buildOutput) = BlazorPublish(info, Config, new PublishOptions(AssertAppBundle: false));
+        Guid producerMvid = GetMvid(GetPublishedAppImage());
+        string trace = Path.Combine(info.LogPath, TraceFileName);
+        await RunForPublishWithWebServer(new BlazorRunOptions(Config, CheckCounter: false, TimeoutSeconds: 60,
+            Test: async page =>
+            {
+                Assert.Equal("", await page.EvaluateAsync<string>(
+                    "globalThis.getDotnetRuntime(0).getConfig().environmentVariables.DOTNET_InterpPGO ?? ''"));
+                await SetupCounterPage(page, TraceFileName, "collectPgoTrace", uploadTrace: false);
+                // Prepare the method before collecting so startup/compile events cannot supply this root.
+                await page.GetByRole(AriaRole.Button, new() { Name = "Click me" }).ClickAsync();
+                await Assertions.Expect(page.Locator("p[role='status']")).ToHaveTextAsync("Current count: 1");
+                await ClickAndCollect(page, trace);
+                await Assertions.Expect(page.Locator("p[role='status']")).ToHaveTextAsync("Current count: 6");
+            }));
+
+        string referenceDir = Path.Combine(_projectDir, "bin", Config.ToString(), DefaultTargetFrameworkForBlazor);
+        string runtimePack = Assert.IsType<string>(ProjectProviderBase.TryGetRuntimePackDirFromBuildOutput(buildOutput));
+        string runtimeLibraryRoot = Path.Combine(runtimePack, "runtimes", "browser-wasm", "lib");
+        string runtimeReferenceDir = Assert.Single(Directory.GetDirectories(runtimeLibraryRoot));
+        string runtimeReferences = Path.Combine(runtimeReferenceDir, "*.dll");
+        string references = $"--reference \"{Path.Combine(referenceDir, "*.dll")}\" --reference \"{runtimeReferences}\"";
+        string ordinary = Path.Combine(info.LogPath, "ordinary.mibc");
+        string enriched = Path.Combine(info.LogPath, "rundown.mibc");
+        string filtered = Path.Combine(info.LogPath, "filtered.mibc");
+
+        RunPgoTool($"create-mibc --trace \"{trace}\" {references} --output \"{ordinary}\"").EnsureSuccessful();
+        Assert.False(DumpContainsMethod(ordinary));
+        Assert.Contains("requires the original .nettrace", RunPgoTool(
+            $"create-mibc --include-interpreted-rundown --trace \"{Path.ChangeExtension(trace, ".etlx")}\" --output \"{filtered}\"")
+            .EnsureFailed().Output);
+        Assert.DoesNotContain(TimeFilterWarning, CreateRundownMibc(enriched).Output);
+        Assert.True(DumpContainsMethod(enriched));
+        Assert.Contains(TimeFilterWarning, CreateRundownMibc(filtered, "--exclude-events-after 0").Output);
+        Assert.False(DumpContainsMethod(filtered));
+
+        Assert.False(PublishAndFindEntryPoint(ordinary, "ordinary"));
+        Assert.True(PublishAndFindEntryPoint(enriched, "rundown"));
+        await RunForPublishWithWebServer(new BlazorRunOptions(Config));
+
+        CommandResult CreateRundownMibc(string profile, string options = "") =>
+            RunPgoTool($"create-mibc --include-interpreted-rundown {options} --trace \"{trace}\" {references} --output \"{profile}\"")
+                .EnsureSuccessful();
+
+        bool DumpContainsMethod(string profile)
+        {
+            string dumpPath = Path.ChangeExtension(profile, ".json");
+            RunPgoTool($"dump --input \"{profile}\" --output \"{dumpPath}\"").EnsureSuccessful();
+            using JsonDocument dump = JsonDocument.Parse(File.ReadAllText(dumpPath));
+            JsonElement[] methods = dump.RootElement.GetProperty("Methods").EnumerateArray()
+                .Where(method => method.GetProperty("Method").GetString()!
+                    .Contains($"BlazorBasicTestApp.CounterTracing.{MethodName}(", StringComparison.Ordinal))
+                .ToArray();
+            if (methods.Length == 0)
+                return false;
+
+            JsonElement entry = Assert.Single(methods);
+            Assert.False(entry.TryGetProperty("InstrumentationData", out _), entry.ToString());
+            Assert.False(entry.TryGetProperty("ExclusiveWeight", out _), entry.ToString());
+            Assert.False(entry.TryGetProperty("CallWeights", out _), entry.ToString());
+            return true;
+        }
+
+        bool PublishAndFindEntryPoint(string profile, string label)
+        {
+            BlazorPublish(info, Config, new PublishOptions(UseCache: false, AssertAppBundle: false, Label: label,
+                ExtraMSBuildArgs: $"{GetR2RBuildArgs(Config)} -p:PublishReadyToRun=true -p:WasmBuildTestReadyToRunProfile=\"{profile}\""));
+            string imagePath = GetPublishedAppImage();
+            Assert.Equal(producerMvid, GetMvid(imagePath));
+            using FileStream stream = File.OpenRead(imagePath);
+            Assert.True(WebcilReader.TryReadWebcilInWasmSizes(stream, out _, out int tableSize, out string? failureReason), failureReason);
+            if (tableSize == 0)
+                return false;
+
+            var image = new ReadyToRunReader(assemblyResolver: null, imagePath);
+            if (!image.ReadyToRunHeader.Sections.TryGetValue(ReadyToRunSectionType.MethodDefEntryPoints, out ReadyToRunSection section))
+                return false;
+
+            MetadataReader metadata = image.GetGlobalMetadata().MetadataReader;
+            MethodDefinitionHandle method = Assert.Single(metadata.MethodDefinitions,
+                handle => metadata.GetString(metadata.GetMethodDefinition(handle).Name) == MethodName);
+            var entries = new NativeArray(image.ImageReader, checked((uint)image.GetOffset(section.RelativeVirtualAddress)));
+            int offset = 0;
+            return entries.TryGetAt(checked((uint)(MetadataTokens.GetRowNumber(method) - 1)), ref offset);
+        }
+
+        string GetPublishedAppImage()
+        {
+            string frameworkDir = GetBlazorBinFrameworkDir(Config, forPublish: true);
+            AssetsData assets = Assert.IsType<AssetsData>(_provider.GetBootJson(_provider.GetBootConfigPath(frameworkDir)).resources);
+            WebcilAsset app = Assert.Single(assets.coreAssembly.Concat(assets.assembly),
+                asset => asset.name.StartsWith("BlazorBasicTestApp.", StringComparison.Ordinal));
+            return Path.Combine(frameworkDir, app.name);
+        }
+
+        static Guid GetMvid(string imagePath)
+        {
+            using var reader = new WebcilReader(File.OpenRead(imagePath));
+            MetadataReader metadata = reader.GetMetadataReader();
+            return metadata.GetGuid(metadata.GetModuleDefinition().Mvid);
+        }
+    }
+
+    [Fact]
     public async Task BlazorEventPipeTestWithMetrics()
     {
         string extraProperties = @"
@@ -309,30 +440,27 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
         string referenceDir = Path.Combine(_projectDir, "bin", config.ToString(), DefaultTargetFrameworkForBlazor);
         Assert.True(Directory.Exists(referenceDir), $"Reference assembly directory {referenceDir} was not found");
 
-        // dotnet-pgo is deployed next to the test by the _AddDotnetPgoToTestPayload target.
-        string pgoTool = Path.Combine(AppContext.BaseDirectory, "dotnet-pgo", "dotnet-pgo.dll");
-        Assert.True(File.Exists(pgoTool), $"dotnet-pgo was not found at {pgoTool}");
-
         string mibcPath = Path.Combine(info.LogPath, "pgo.mibc");
-
-        using (var createCmd = new DotNetCommand(s_buildEnv, _testOutput, useDefaultArgs: false).WithWorkingDirectory(_projectDir))
-        {
-            createCmd.ExecuteWithCapturedOutput(
-                $"exec \"{pgoTool}\" create-mibc --trace \"{tracePath}\" --reference \"{Path.Combine(referenceDir, "*.dll")}\" --output \"{mibcPath}\"")
-                .EnsureSuccessful();
-        }
+        RunPgoTool($"create-mibc --trace \"{tracePath}\" --reference \"{Path.Combine(referenceDir, "*.dll")}\" --output \"{mibcPath}\"")
+            .EnsureSuccessful();
         Assert.True(File.Exists(mibcPath), $"dotnet-pgo did not produce {mibcPath}");
 
         string dumpPath = Path.Combine(info.LogPath, "pgo.dump.txt");
-        using (var dumpCmd = new DotNetCommand(s_buildEnv, _testOutput, useDefaultArgs: false).WithWorkingDirectory(_projectDir))
-        {
-            dumpCmd.ExecuteWithCapturedOutput($"exec \"{pgoTool}\" dump --input \"{mibcPath}\" --output \"{dumpPath}\"").EnsureSuccessful();
-        }
+        RunPgoTool($"dump --input \"{mibcPath}\" --output \"{dumpPath}\"").EnsureSuccessful();
         string dumpText = File.ReadAllText(dumpPath);
         Assert.Contains(expectedMethod, dumpText);
         // The method list alone can be populated by Jit method-start events; require actual block-count
         // instrumentation so the test fails if no INTOP_PGO_COUNT probe ran or the counters weren't flushed.
         Assert.Contains("BasicBlockIntCount", dumpText);
+    }
+
+    private CommandResult RunPgoTool(string args)
+    {
+        // dotnet-pgo is deployed next to the test by the _AddDotnetPgoToTestPayload target.
+        string tool = Path.Combine(AppContext.BaseDirectory, "dotnet-pgo", "dotnet-pgo.dll");
+        Assert.True(File.Exists(tool), $"Missing dotnet-pgo payload: {tool}");
+        using var command = new DotNetCommand(s_buildEnv, _testOutput, useDefaultArgs: false).WithWorkingDirectory(_projectDir);
+        return command.ExecuteWithCapturedOutput($"exec \"{tool}\" {args}");
     }
 
     private string ConvertTrace(ProjectInfo info, string fileName)
