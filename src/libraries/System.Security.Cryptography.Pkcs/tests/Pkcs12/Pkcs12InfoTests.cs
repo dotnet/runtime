@@ -340,86 +340,208 @@ namespace System.Security.Cryptography.Pkcs.Tests.Pkcs12
             Pkcs12SafeContents newContents = new Pkcs12SafeContents();
             // Assert.NoThrow
             newContents.AddNestedContents(deepContents);
+        }
 
-            static byte[] BuildPfx(int depth, int errorDepth)
+        [Fact]
+        public static void DecodeDeeplyNestedPfx_AllocationsDoNotGrowWithDepthSquared()
+        {
+            const int ShallowDepth = 333;
+            const int DeepDepth = ShallowDepth * 10;
+
+            byte[] shallowPfx = BuildPfx(ShallowDepth, errorDepth: -1);
+            byte[] deepPfx = BuildPfx(DeepDepth, errorDepth: -1);
+
+            long shallowAllocated = MeasureDecodeAllocations(shallowPfx, ShallowDepth);
+            long deepAllocated = MeasureDecodeAllocations(deepPfx, DeepDepth);
+
+            long perLevelBytes = (deepAllocated - shallowAllocated) / (DeepDepth - ShallowDepth);
+
+            Assert.True(
+                perLevelBytes < 4096,
+                $"Depth {DeepDepth} allocated {deepAllocated:N0} bytes, depth {ShallowDepth} allocated " +
+                $"{shallowAllocated:N0} bytes, so a level of nesting costs {perLevelBytes:N0} bytes");
+
+            Assert.True(
+                deepAllocated < shallowAllocated * 20 && deepAllocated < deepPfx.Length * 64L,
+                $"Decoding a {deepPfx.Length:N0}-byte PFX allocated {deepAllocated:N0} bytes, while depth " +
+                $"{ShallowDepth} ({shallowPfx.Length:N0} bytes) allocated {shallowAllocated:N0} bytes");
+        }
+
+        [Fact]
+        public static void DecodePfxWithUnparseableNestedContents()
+        {
+            const int Count = 64;
+            byte[] pfx = BuildPfxWithNestedBagSiblings(Count);
+            ReadOnlySpan<byte> expectedBagValue = [0x30, 0x03, 0x01, 0x01, 0xFF]; // SEQUENCE { BOOLEAN TRUE }
+
+            Pkcs12Info info = Pkcs12Info.Decode(pfx, out _, skipCopy: true);
+            Pkcs12SafeContents contents = Assert.Single(info.AuthenticatedSafe);
+            List<Pkcs12SafeBag> bags = contents.GetBags().ToList();
+
+            Assert.Equal(Count, bags.Count);
+
+            foreach (Pkcs12SafeBag bag in bags)
             {
-                // If depth is 0, the output is 80 bytes.
-                // Each nested bag adds a 13 byte OID, and 3 CONSTRUCTED values each with a 1-byte tag.
-                // As the depth increases, the length-length increases for the CONSTRUCTED values, up
-                // to 3 length-value bytes for the worst case (assuming we don't pass a big enough depth
-                // to exceed 16.7MB).
-                // So, call each nested bag 13 + 3 * (1 + 1 + 3) = 28 bytes.
-                // The 80 bytes of overhead can be ignored, because of the over-counting for the low iteration count.
-                // For 3333 the estimate is 93,324, and the actual output is 85,520.
-                AsnWriter builder = new AsnWriter(AsnEncodingRules.DER, checked(28 * depth));
-                Asn1Tag context0 = new Asn1Tag(TagClass.ContextSpecific, 0);
-                const string Pkcs7Data = "1.2.840.113549.1.7.1";
-                const string Pkcs12SafeContents = "1.2.840.113549.1.12.10.1.6";
+                Assert.IsNotType<Pkcs12SafeContentsBag>(bag);
+                Assert.Equal("1.2.840.113549.1.12.10.1.6", bag.GetBagId().Value);
+                AssertExtensions.SequenceEqual(expectedBagValue, bag.EncodedBagValue.Span);
+            }
+        }
+
+        private static long MeasureDecodeAllocations(byte[] pfx, int depth)
+        {
+            long best = long.MaxValue;
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                long before = GC.GetTotalAllocatedBytes(precise: true);
+                Pkcs12Info info = Pkcs12Info.Decode(pfx, out _, skipCopy: true);
+                long allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
+
+                Pkcs12SafeContents contents = Assert.Single(info.AuthenticatedSafe);
+
+                for (int level = 0; level < depth; level++)
+                {
+                    Pkcs12SafeContentsBag bag =
+                        Assert.IsType<Pkcs12SafeContentsBag>(Assert.Single(contents.GetBags()));
+
+                    contents = bag.SafeContents;
+                }
+
+                Assert.IsType<Pkcs12SecretBag>(Assert.Single(contents.GetBags()));
+
+                best = Math.Min(best, allocated);
+            }
+
+            return best;
+        }
+
+        private static byte[] BuildPfx(int depth, int errorDepth)
+        {
+            // If depth is 0, the output is 80 bytes.
+            // Each nested bag adds a 13 byte OID, and 3 CONSTRUCTED values each with a 1-byte tag.
+            // As the depth increases, the length-length increases for the CONSTRUCTED values, up
+            // to 3 length-value bytes for the worst case (assuming we don't pass a big enough depth
+            // to exceed 16.7MB).
+            // So, call each nested bag 13 + 3 * (1 + 1 + 3) = 28 bytes.
+            // The 80 bytes of overhead can be ignored, because of the over-counting for the low iteration count.
+            // For 3333 the estimate is 93,324, and the actual output is 85,520.
+            AsnWriter builder = new AsnWriter(AsnEncodingRules.DER, checked(28 * depth));
+            Asn1Tag context0 = new Asn1Tag(TagClass.ContextSpecific, 0);
+            const string Pkcs7Data = "1.2.840.113549.1.7.1";
+            const string Pkcs12SafeContents = "1.2.840.113549.1.12.10.1.6";
+
+            using (builder.PushSequence())
+            {
+                builder.WriteInteger(3);
 
                 using (builder.PushSequence())
                 {
-                    builder.WriteInteger(3);
+                    builder.WriteObjectIdentifier(Pkcs7Data);
 
+                    using (builder.PushSequence(context0))
+                    using (builder.PushOctetString())
                     using (builder.PushSequence())
                     {
-                        builder.WriteObjectIdentifier(Pkcs7Data);
-
-                        using (builder.PushSequence(context0))
-                        using (builder.PushOctetString())
                         using (builder.PushSequence())
                         {
+                            builder.WriteObjectIdentifier(Pkcs7Data);
+
+                            using (builder.PushSequence(context0))
+                            using (builder.PushOctetString())
                             using (builder.PushSequence())
                             {
-                                builder.WriteObjectIdentifier(Pkcs7Data);
-
-                                using (builder.PushSequence(context0))
-                                using (builder.PushOctetString())
-                                using (builder.PushSequence())
+                                for (int i = 0; i < depth; i++)
                                 {
-                                    for (int i = 0; i < depth; i++)
+                                    builder.PushSequence();
+                                    builder.WriteObjectIdentifier(Pkcs12SafeContents);
+                                    builder.PushSequence(context0);
+
+                                    if (i == errorDepth)
                                     {
-                                        builder.PushSequence();
-                                        builder.WriteObjectIdentifier(Pkcs12SafeContents);
-                                        builder.PushSequence(context0);
-
-                                        if (i == errorDepth)
-                                        {
-                                            builder.WriteBoolean(true);
-                                        }
-
-                                        builder.PushSequence();
+                                        builder.WriteBoolean(true);
                                     }
 
+                                    builder.PushSequence();
+                                }
+
+                                using (builder.PushSequence())
+                                {
+                                    builder.WriteObjectIdentifier("1.2.840.113549.1.12.10.1.5");
+
+                                    using (builder.PushSequence(context0))
                                     using (builder.PushSequence())
                                     {
-                                        builder.WriteObjectIdentifier("1.2.840.113549.1.12.10.1.5");
+                                        builder.WriteObjectIdentifier("1.2.840.113549.1.9.21");
+
+                                        using (builder.PushSequence(context0))
+                                        {
+                                            builder.WriteOctetString([0x01, 0x02, 0x03]);
+                                        }
+                                    }
+                                }
+
+                                for (int i = 0; i < depth; i++)
+                                {
+                                    builder.PopSequence();
+                                    builder.PopSequence(context0);
+                                    builder.PopSequence();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            return builder.Encode();
+        }
+
+        private static byte[] BuildPfxWithNestedBagSiblings(int count)
+        {
+            AsnWriter builder = new AsnWriter(AsnEncodingRules.DER);
+            Asn1Tag context0 = new Asn1Tag(TagClass.ContextSpecific, 0);
+            const string Pkcs7Data = "1.2.840.113549.1.7.1";
+            const string Pkcs12SafeContents = "1.2.840.113549.1.12.10.1.6";
+
+            using (builder.PushSequence())
+            {
+                builder.WriteInteger(3);
+
+                using (builder.PushSequence())
+                {
+                    builder.WriteObjectIdentifier(Pkcs7Data);
+
+                    using (builder.PushSequence(context0))
+                    using (builder.PushOctetString())
+                    using (builder.PushSequence())
+                    {
+                        using (builder.PushSequence())
+                        {
+                            builder.WriteObjectIdentifier(Pkcs7Data);
+
+                            using (builder.PushSequence(context0))
+                            using (builder.PushOctetString())
+                            using (builder.PushSequence())
+                            {
+                                for (int i = 0; i < count; i++)
+                                {
+                                    using (builder.PushSequence())
+                                    {
+                                        builder.WriteObjectIdentifier(Pkcs12SafeContents);
 
                                         using (builder.PushSequence(context0))
                                         using (builder.PushSequence())
                                         {
-                                            builder.WriteObjectIdentifier("1.2.840.113549.1.9.21");
-
-                                            using (builder.PushSequence(context0))
-                                            {
-                                                builder.WriteOctetString([0x01, 0x02, 0x03]);
-                                            }
+                                            builder.WriteBoolean(true);
                                         }
-                                    }
-
-                                    for (int i = 0; i < depth; i++)
-                                    {
-                                        builder.PopSequence();
-                                        builder.PopSequence(context0);
-                                        builder.PopSequence();
                                     }
                                 }
                             }
                         }
                     }
                 }
-
-                return builder.Encode();
             }
+
+            return builder.Encode();
         }
 
         public static IEnumerable<object[]> DecodeWithHighPbeIterationsData
