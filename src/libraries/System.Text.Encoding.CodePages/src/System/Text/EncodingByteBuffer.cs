@@ -24,40 +24,48 @@ namespace System.Text
             _enc = inEncoding;
             _encoder = inEncoder;
 
-            _charStart = inCharStart;
-            _chars = inCharStart;
-            _charEnd = inCharStart + inCharCount;
-
-            _bytes = inByteStart;
-            _byteStart = inByteStart;
-            _byteEnd = inByteStart + inByteCount;
-
-            if (_encoder == null)
-                fallbackBuffer = _enc.EncoderFallback.CreateFallbackBuffer();
-            else
+            // SAFETY: To be audited
+            unsafe
             {
-                fallbackBuffer = _encoder.FallbackBuffer;
-                // If we're not converting we must not have data in our fallback buffer
-                if (_encoder.m_throwOnOverflow && _encoder.InternalHasFallbackBuffer && fallbackBuffer.Remaining > 0)
-                    throw new ArgumentException(SR.Format(SR.Argument_EncoderFallbackNotEmpty, _encoder.Encoding.EncodingName, _encoder.Fallback.GetType()));
+                _charStart = inCharStart;
+                _chars = inCharStart;
+                _charEnd = inCharStart + inCharCount;
+
+                _bytes = inByteStart;
+                _byteStart = inByteStart;
+                _byteEnd = inByteStart + inByteCount;
+
+                if (_encoder == null)
+                    fallbackBuffer = _enc.EncoderFallback.CreateFallbackBuffer();
+                else
+                {
+                    fallbackBuffer = _encoder.FallbackBuffer;
+                    // If we're not converting we must not have data in our fallback buffer
+                    if (_encoder.m_throwOnOverflow && _encoder.InternalHasFallbackBuffer && fallbackBuffer.Remaining > 0)
+                        throw new ArgumentException(SR.Format(SR.Argument_EncoderFallbackNotEmpty, _encoder.Encoding.EncodingName, _encoder.Fallback.GetType()));
+                }
+                fallbackBufferHelper = new EncoderFallbackBufferHelper(fallbackBuffer);
+                fallbackBufferHelper.InternalInitialize(_chars, _charEnd, _encoder, _bytes != null);
             }
-            fallbackBufferHelper = new EncoderFallbackBufferHelper(fallbackBuffer);
-            fallbackBufferHelper.InternalInitialize(_chars, _charEnd, _encoder, _bytes != null);
         }
 
-        internal unsafe bool AddByte(byte b, int moreBytesExpected)
+        internal bool AddByte(byte b, int moreBytesExpected)
         {
             Debug.Assert(moreBytesExpected >= 0, "[EncodingByteBuffer.AddByte]expected non-negative moreBytesExpected");
-            if (_bytes != null)
+            // SAFETY: To be audited
+            unsafe
             {
-                if (_bytes >= _byteEnd - moreBytesExpected)
+                if (_bytes != null)
                 {
-                    // Throw maybe.  Check which buffer to back up (only matters if Converting)
-                    MovePrevious(true);            // Throw if necessary
-                    return false;                       // No throw, but no store either
-                }
+                    if (_bytes >= _byteEnd - moreBytesExpected)
+                    {
+                        // Throw maybe.  Check which buffer to back up (only matters if Converting)
+                        MovePrevious(true);            // Throw if necessary
+                        return false;                       // No throw, but no store either
+                    }
 
-                *(_bytes++) = b;
+                    *(_bytes++) = b;
+                }
             }
             _byteCountResult++;
             return true;
@@ -98,38 +106,56 @@ namespace System.Text
                     AddByte(b4, 0));
         }
 
-        internal unsafe void MovePrevious(bool bThrow)
+        internal void MovePrevious(bool bThrow)
         {
             if (fallbackBufferHelper.bFallingBack)
                 fallbackBuffer.MovePrevious();                      // don't use last fallback
             else
             {
-                Debug.Assert(_chars > _charStart || (bThrow && (_bytes == _byteStart)),
-                    "[EncodingByteBuffer.MovePrevious]expected previous data or throw");
-                if (_chars > _charStart)
-                    _chars--;                                        // don't use last char
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(_chars > _charStart || (bThrow && (_bytes == _byteStart)),
+                        "[EncodingByteBuffer.MovePrevious]expected previous data or throw");
+                    if (_chars > _charStart)
+                        _chars--;                                        // don't use last char
+                }
             }
 
             if (bThrow)
-                _enc.ThrowBytesOverflow(_encoder, _bytes == _byteStart);    // Throw? (and reset fallback if not converting)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _enc.ThrowBytesOverflow(_encoder, _bytes == _byteStart);    // Throw? (and reset fallback if not converting)
+                }
+            }
         }
 
-        internal unsafe bool Fallback(char charFallback)
+        internal bool Fallback(char charFallback)
         {
             // Do the fallback
-            return fallbackBufferHelper.InternalFallback(charFallback, ref _chars);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return fallbackBufferHelper.InternalFallback(charFallback, ref _chars);
+            }
         }
 
-        internal unsafe bool MoreData
+        internal bool MoreData
         {
             get
             {
                 // See if fallbackBuffer is not empty or if there's data left in chars buffer.
-                return ((fallbackBuffer.Remaining > 0) || (_chars < _charEnd));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ((fallbackBuffer.Remaining > 0) || (_chars < _charEnd));
+                }
             }
         }
 
-        internal unsafe char GetNextChar()
+        internal char GetNextChar()
         {
             // See if there's something in our fallback buffer
             char cReturn = fallbackBufferHelper.InternalGetNextChar();
@@ -137,18 +163,26 @@ namespace System.Text
             // Nothing in the fallback buffer, return our normal data.
             if (cReturn == 0)
             {
-                if (_chars < _charEnd)
-                    cReturn = *(_chars++);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (_chars < _charEnd)
+                        cReturn = *(_chars++);
+                }
             }
 
             return cReturn;
         }
 
-        internal unsafe int CharsUsed
+        internal int CharsUsed
         {
             get
             {
-                return (int)(_chars - _charStart);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (int)(_chars - _charStart);
+                }
             }
         }
 

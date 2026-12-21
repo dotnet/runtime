@@ -316,11 +316,15 @@ namespace System.Security.Cryptography.Tests
                 SP800108HmacCounterKdf.DeriveBytes(s_kdk, HashAlgorithmName.SHA256, "\uD800", Context, 42));
         }
 
-        private unsafe static Span<byte> GetOversizedSpan()
+        private static Span<byte> GetOversizedSpan()
         {
             // This creates an very large span over some address space. The memory in this span should never be read
             // or written to; it should only be used for length checking of the span for argument validation.
-            return new Span<byte>((void*)0, 0x20000000);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new Span<byte>((void*)0, 0x20000000);
+            }
         }
     }
 }

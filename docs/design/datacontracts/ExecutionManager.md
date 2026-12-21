@@ -28,6 +28,9 @@ public struct CodeBlockHandle
     void GetMethodRegionInfo(CodeBlockHandle codeInfoHandle, out uint hotSize, out TargetPointer coldStart, out uint coldSize);
     // Attempt to get the method desc of an entrypoint
     TargetPointer NonVirtualEntry2MethodDesc(TargetCodePointer entrypoint);
+    // Map a method entry point to the code start that diagnostics report and that resolves through
+    // GetCodeBlockHandle. Other addresses are returned unchanged.
+    TargetCodePointer GetDiagnosticCodeStartFromEntryPoint(TargetCodePointer entryPoint);
 
     // Gets the unwind info of the code block at the specified code pointer
     TargetPointer GetUnwindInfo(CodeBlockHandle codeInfoHandle);
@@ -193,7 +196,7 @@ virtual-IP ranges bypass native thunk classification.
 | `Bucket` | `Keys` | `pointer` | Array of keys of `HashMapSlotsPerBucket` length |
 | `Bucket` | `Values` | `pointer` | Array of values of `HashMapSlotsPerBucket` length |
 | `CodeHeap` | `HeapType` | `uint8` | `uint8` discriminant identifying the concrete heap type |
-| `CodeHeapListNode` | `CLRPersonalityRoutine` | `pointer` | Address of the CLR personality routine; when non-null, this is the module base for a Windows dynamic function table |
+| `CodeHeapListNode` | `CLRPersonalityRoutine` | `pointer` | Optional; present only on 64-bit non-WebAssembly targets. When non-null, this is the module base for a Windows dynamic function table; otherwise use `MapBase` |
 | `CodeHeapListNode` | `EndAddress` | `pointer` | End address of the used portion of the code heap |
 | `CodeHeapListNode` | `HeaderMap` | `pointer` | Bit array used to find the start of methods - relative to `MapBase` |
 | `CodeHeapListNode` | `Heap` | `pointer` | Pointer to the `CodeHeap` object managed by this node |
@@ -216,6 +219,10 @@ virtual-IP ranges bypass native thunk classification.
 | `ExceptionLookupTableEntry` | *(type size)* | `uint32` | Size of an exception lookup table entry in bytes |
 | `ExceptionLookupTableEntry` | `ExceptionInfoRVA` | `uint32` | RVA of the exception clause data |
 | `ExceptionLookupTableEntry` | `MethodStartRVA` | `uint32` | RVA of the method start |
+| `FunctionTableIndexRangeSection` | `MinFunctionTableIndex` | `uint32` | First runtime-global shared function-table index owned by the R2R module |
+| `FunctionTableIndexRangeSection` | `Next` | `pointer` | Pointer to the next registered WASM R2R function-table range |
+| `FunctionTableIndexRangeSection` | `NumRuntimeFunctions` | `uint32` | Number of consecutive RUNTIME_FUNCTION entries owned by the R2R module |
+| `FunctionTableIndexRangeSection` | `R2RModule` | `pointer` | Pointer to the Module that owns this function-table range |
 | `HashMap` | `Buckets` | `pointer` | Pointer to the buckets of a `HashMap` |
 | `HostCodeHeap` | `BaseAddress` | `pointer` | Pointer to the base of the committed memory region |
 | `HostCodeHeap` | `CurrentAddress` | `pointer` | Pointer to the last available committed byte in the region |
@@ -226,7 +233,12 @@ virtual-IP ranges bypass native thunk classification.
 | `InterpreterRealCodeHeader` | `JitEHInfo` | `pointer` | Pointer to the `EE_ILEXCEPTION` containing exception clauses for interpreter code |
 | `InterpreterRealCodeHeader` | `MethodDesc` | `pointer` | Pointer to the corresponding `MethodDesc` for interpreter code |
 | `LoaderCodeHeap` | `LoaderHeap` | `pointer` | Offset of the embedded `ExplicitControlLoaderHeap` within the `LoaderCodeHeap` object; adding this to the object's base address yields the loader heap address |
+| `MethodDesc` | `CodeData` | `pointer` | Pointer to per-method code data containing entry-point and code-versioning state |
+| `MethodDesc` | `InterpreterCode` | `pointer` | Pointer to the method's `InterpByteCodeStart`, or the poison value 1 if the method will never be interpreted (only defined if `FEATURE_INTERPRETER` is enabled) |
+| `MethodDescCodeData` | `TemporaryEntryPoint` | `CodePointer` | Temporary code entry point used before the method has a stable entry point |
 | `Module` | `ReadyToRunInfo` | `pointer` | Pointer to the module's ReadyToRun information |
+| `PortableEntryPoint` | `ActualCode` | `pointer` | Native code for the entrypoint; on WebAssembly R2R code this is a function-table index (only defined if `FeaturePortableEntrypoints` is enabled) |
+| `PortableEntryPoint` | `Flags` | `int32` | Portable entrypoint flags; `0x4` means the interpreter entrypoint is preferred over `ActualCode` (only defined if `FeaturePortableEntrypoints` is enabled) |
 | `PortableEntryPoint` | `MethodDesc` | `pointer` | Method desc of portable entrypoint (only defined if `FeaturePortableEntrypoints` is enabled) |
 | `R2RExceptionClause` | *(type size)* | `uint32` | Size of a ReadyToRun exception clause in bytes |
 | `R2RExceptionClause` | `ClassToken` | `uint32` | Union field: ClassToken or FilterOffset |
@@ -257,11 +269,12 @@ virtual-IP ranges bypass native thunk classification.
 | `ReadyToRunInfo` | `DebugInfoSection` | `pointer` | Pointer to an `ImageDataDirectory` for the debug info |
 | `ReadyToRunInfo` | `DelayLoadMethodCallThunks` | `pointer` | Pointer to an `ImageDataDirectory` for the delay load method call thunks; absent on WebAssembly |
 | `ReadyToRunInfo` | `EntryPointToMethodDescMap` | `HashMap` | `HashMap` of entry point addresses to `MethodDesc` pointers |
+| `ReadyToRunInfo` | `GCInfoBase` | `pointer` | WebAssembly-only base of the WasmGCInfo section containing unwind and GC data |
 | `ReadyToRunInfo` | `HotColdMap` | `pointer` | Pointer to an array of 32-bit integers; present only with `FEATURE_COLD_R2R_CODE` - [see R2R format](../coreclr/botr/readytorun-format.md#readytorunsectiontypehotcoldmap-v80) |
-| `ReadyToRunInfo` | `LoadedImageBase` | `pointer` | Base address of the loaded R2R image |
+| `ReadyToRunInfo` | `LoadedImageBase` | `pointer` | Base address of the loaded R2R image; unset for component assemblies of a composite image, so it is read from the `CompositeInfo` |
 | `ReadyToRunInfo` | `MinVirtualIP` | `pointer` | Base virtual IP assigned to the ReadyToRun module on WebAssembly |
 | `ReadyToRunInfo` | `NumHotColdMap` | `uint32` | Number of entries in the `HotColdMap`; absent without `FEATURE_COLD_R2R_CODE`, meaning no hot/cold mapping |
-| `ReadyToRunInfo` | `NumRuntimeFunctions` | `uint32` | Number of `RuntimeFunctions` |
+| `ReadyToRunInfo` | `NumRuntimeFunctions` | `uint32` | Number of logical `RuntimeFunctions`, including WebAssembly padding entries |
 | `ReadyToRunInfo` | `ReadyToRunHeader` | `pointer` | Pointer to the ReadyToRunHeader |
 | `ReadyToRunInfo` | `RuntimeFunctions` | `pointer` | Pointer to an array of `RuntimeFunctions` - [see R2R format](../coreclr/botr/readytorun-format.md#readytorunsectiontyperuntimefunctions) |
 | `ReadyToRunSection` | *(type size)* | `uint32` | Size of a ReadyToRun section entry in bytes |
@@ -274,12 +287,19 @@ virtual-IP ranges bypass native thunk classification.
 | `RealCodeHeader` | `NumUnwindInfos` | `uint32` | Number of Unwind Infos |
 | `RealCodeHeader` | `UnwindInfos` | `pointer` | Start address of Unwind Infos |
 | `RuntimeFunction` | *(type size)* | `uint32` | Size of a runtime function entry in bytes |
-| `RuntimeFunction` | `BeginAddress` | `uint32` | Begin address of the function. On ARM32, bit 0 is the Thumb bit; on WebAssembly, bit 31 marks a funclet and is excluded from address arithmetic. |
+| `RuntimeFunction` | `BeginAddress` | `uint32` | Begin address of a flat runtime function; on ARM32, bit 0 is the Thumb bit. Absent on WebAssembly. |
 | `RuntimeFunction` | `EndAddress` | `uint32` | End address of the function. Only exists on some platforms |
-| `RuntimeFunction` | `UnwindData` | `uint32` | Pointer to the unwind info for the function |
+| `RuntimeFunction` | `UnwindData` | `uint32` | Offset to unwind info for a flat runtime function; absent on WebAssembly |
 | `UnwindInfo` | `FunctionLength` | `uint32` | Length of the associated function in bytes. Only exists on some platforms |
 | `VirtualIPRangeSection` | `Next` | `pointer` | Pointer to the next registered WebAssembly ReadyToRun virtual-IP range |
 | `VirtualIPRangeSection` | `RangeSection` | `pointer` | Address of the embedded synthetic `RangeSection` describing the virtual-IP range |
+| `WasmRuntimeFunctionGroup` | *(type size)* | `uint32` | Size of a 32-entry WebAssembly runtime-function group (128 bytes) |
+| `WasmRuntimeFunctionGroup` | `HighBitsOfUnwindOffset` | `uint8[]` | Packed upper unwind-offset nibbles, two entries per byte; 0xf denotes a shared-upper-bits escape |
+| `WasmRuntimeFunctionGroup` | `IsFuncletBits` | `uint32` | Bit mask identifying funclet entries in the group |
+| `WasmRuntimeFunctionGroup` | `LowBitsOfUnwindOffset` | `uint8[]` | Low byte of each unwind offset; skipped slot 31 supplies escape bits 16-23 |
+| `WasmRuntimeFunctionGroup` | `MidBitsOfUnwindOffset` | `uint8[]` | Middle byte of each unwind offset; skipped slot 31 supplies escape bits 24-31 |
+| `WasmRuntimeFunctionGroup` | `VirtualIPBase` | `uint32` | Base added to each virtual-IP residual and slot offset |
+| `WasmRuntimeFunctionGroup` | `VirtualIPOffsets` | `uint8[]` | Per-entry virtual-IP residuals; 0xff marks a padding slot |
 
 ### Global variables used
 
@@ -287,6 +307,7 @@ virtual-IP ranges bypass native thunk classification.
 | --- | --- | --- |
 | `EEJitManagerAddress` | `pointer` | Address of the global pointer to the EEJitManager instance (read a TargetPointer from this address to obtain the instance address) |
 | `ExecutionManagerCodeRangeMapAddress` | `pointer` | Pointer to the global RangeSectionMap |
+| `FunctionTableIndexRangeList` | `pointer` | Pointer to the head pointer of the registered WASM R2R function-table range list |
 | `GCInfoVersion` | `uint32` | JITted code GCInfo version |
 | `HashMapSlotsPerBucket` | `uint32` | Number of slots in each bucket of a `HashMap` |
 | `HashMapValueMask` | `uint64` | Bitmask used when storing values in a `HashMap` |
@@ -368,7 +389,7 @@ bool GetMethodInfo(TargetPointer rangeSection, TargetCodePointer jittedCodeAddre
 }
 ```
 
-The R2R JitManager `GetMethodInfo` finds the runtime function corresponding to an address and maps its entry point pack to a method:
+The R2R JitManager `GetMethodInfo` finds the runtime function corresponding to an address and maps its entry point back to a method. On WebAssembly, runtime functions are 128-byte-aligned groups of 32 logical four-byte entries. For an entry address, align down to its group and use `(address & 127) / 4` as its slot. A virtual-IP residual of `0xff` marks padding; otherwise its begin address is `VirtualIPBase + VirtualIPOffsets[slot] + 4 * slot`, and `IsFuncletBits` supplies the funclet flag. The unwind offset is formed from the corresponding packed high nibble and middle and low bytes. A high nibble of `0xf` instead takes its upper 16 bits from the middle and low bytes of skipped slot 31; an escape without that skipped slot is invalid. The address lookup and backwards method lookup skip padding without changing logical indices.
 
 ```csharp
 bool GetMethodInfo(TargetPointer rangeSection, TargetCodePointer jittedCodeAddress, [NotNullWhen(true)] out CodeBlock? info)
@@ -385,7 +406,7 @@ bool GetMethodInfo(TargetPointer rangeSection, TargetCodePointer jittedCodeAddre
     // Find the relative address that we are looking for
     TargetCodePointer addr = /* code pointer from jittedCodeAddress using PlatformMetadata.GetCodePointerFlags */
     TargetPointer codeBase = /* RangeSection.RangeBegin, or ReadyToRunInfo.MinVirtualIP on WebAssembly */;
-    TargetPointer loadedImageBase = /* ReadyToRunInfo.LoadedImageBase on WebAssembly, otherwise codeBase */;
+    TargetPointer loadedImageBase = /* LoadedImageBase of r2rInfo.CompositeInfo on WebAssembly, otherwise codeBase */;
     TargetPointer relativeAddr = addr - codeBase;
 
     TargetPointer runtimeFunctions = Target.ReadPointer(r2rInfo + /* ReadyToRunInfo::RuntimeFunctions offset */);
@@ -393,24 +414,29 @@ bool GetMethodInfo(TargetPointer rangeSection, TargetCodePointer jittedCodeAddre
     if (index < 0)
         return false;
 
-    bool featureEHFunclets = Target.ReadGlobal<byte>("FeatureEHFunclets") != 0;
-    if (featureEHFunclets)
-    {
-        index = // look up hot part index in the hot/cold map
-    }
-
-    TargetPointer function = runtimeFunctions + (ulong)(index * /* size of RuntimeFunction */);
-
-    uint beginAddress = /* RuntimeFunction.BeginAddress with platform flags removed */;
-    TargetPointer startAddress = codeBase + beginAddress;
-    TargetPointer entryPoint = /* code pointer from startAddress using PlatformMetadata.GetCodePointerFlags */
+    index = // look up hot part index in the hot/cold map
 
     TargetPointer mapAddress = r2rInfo + /* ReadyToRunInfo::EntryPointToMethodDescMap offset */;
-    TargetPointer methodDesc = /* look up entryPoint in HashMap at mapAddress */;
-    while (featureEHFunclets && methodDesc == TargetPointer.Null)
+    TargetPointer function, startAddress, methodDesc;
+    while (true)
     {
+        function = runtimeFunctions + (ulong)(index * /* size of RuntimeFunction */);
+        if (/* WebAssembly padding entry */)
+        {
+            if (index == 0)
+                return false;
+            index--;
+            continue;
+        }
+        uint beginAddress = /* flat or grouped RuntimeFunction begin address */;
+        startAddress = codeBase + beginAddress;
+        TargetPointer entryPoint = /* code pointer from startAddress using PlatformMetadata.GetCodePointerFlags */;
+        methodDesc = /* look up entryPoint in HashMap at mapAddress */;
+        if (methodDesc != TargetPointer.Null)
+            break;
+        if (index == 0)
+            return false;
         index--;
-        methodDesc = /* re-compute entryPoint based on updated index and look up in HashMap at mapAddress */
     }
 
     TargetNUInt relativeOffset = new TargetNUInt(code - startAddress);
@@ -491,6 +517,68 @@ TargetPointer IExecutionManager.NonVirtualEntry2MethodDesc(TargetCodePointer ent
 ```
 
 
+`GetDiagnosticCodeStartFromEntryPoint` mirrors the native `GetDiagnosticCodeStartFromEntryPoint` (`src/coreclr/vm/precode.cpp`). Without portable entrypoints it maps an interpreter precode to its bytecode through `PrecodeStubs.GetInterpreterCodeFromInterpreterPrecodeIfPresent`. With portable entrypoints (WebAssembly), an entry point is a `PortableEntryPoint` rather than code: an interpreted method maps to its `InterpByteCodeStart`, and a native ReadyToRun method maps its function-table index to the synthetic virtual IP registered in the virtual-IP range list, so that the result resolves through `GetCodeBlockHandle`.
+
+```csharp
+// Constants from native code
+const int PortableEntryPointPrefersInterpreterEntryPoint = 0x4; // PortableEntryPoint::kPrefersInterpreterEntryPoint
+const ulong InterpreterCodePoison = 1;                          // INTERPRETER_CODE_POISON
+
+TargetCodePointer IExecutionManager.GetDiagnosticCodeStartFromEntryPoint(TargetCodePointer entryPoint)
+{
+    if (entryPoint == TargetCodePointer.Null)
+        return entryPoint;
+
+    if (!FeatureFlags.IsEnabled(RuntimeFeature.PortableEntrypoints))
+        return PrecodeStubs.GetInterpreterCodeFromInterpreterPrecodeIfPresent(entryPoint);
+
+    // On any read failure, entryPoint is returned unchanged.
+    // An address in a code range (including a Wasm R2R virtual IP) is already a code start.
+    if (/* range section found for entryPoint - see RangeSectionMap and the virtual-IP range list */)
+        return entryPoint;
+
+    Data.PortableEntryPoint pep = // read PortableEntryPoint at entryPoint
+    if (pep.MethodDesc == TargetPointer.Null)
+        return entryPoint;
+
+    Data.MethodDesc md = // read MethodDesc at pep.MethodDesc
+    if (md.InterpreterCode is TargetPointer interpreterCode && interpreterCode != TargetPointer.Null && interpreterCode != InterpreterCodePoison)
+        return new TargetCodePointer(interpreterCode);
+
+    // Native R2R portable entry points store a Wasm function-table index in ActualCode. As in native code,
+    // this applies only to the method's own portable entry point, which is currently its temporary entry point.
+    if (pep.ActualCode == TargetPointer.Null
+        || (pep.Flags & PortableEntryPointPrefersInterpreterEntryPoint) != 0
+        || md.CodeData == TargetPointer.Null
+        || /* MethodDescCodeData.TemporaryEntryPoint at md.CodeData */ != entryPoint)
+    {
+        return entryPoint;
+    }
+
+    return TryGetWasmVirtualIPFromFunctionTableIndex((uint)pep.ActualCode, out ulong virtualIP)
+        ? new TargetCodePointer(virtualIP)
+        : entryPoint;
+}
+
+// Mirrors ExecutionManager::GetWasmVirtualIPFromFunctionTableIndex. Also used by the WebAssembly stack walk.
+bool TryGetWasmVirtualIPFromFunctionTableIndex(uint functionTableIndex, out ulong virtualIP)
+{
+    // Walk the FunctionTableIndexRangeSection list headed by *FunctionTableIndexRangeList (with cycle
+    // detection) to the section where MinFunctionTableIndex <= functionTableIndex < MinFunctionTableIndex + NumRuntimeFunctions.
+    // Starting at RuntimeFunctions[functionTableIndex - MinFunctionTableIndex] of the section's
+    // R2RModule's ReadyToRunInfo, reject a padding entry. Step back past funclets and padding to
+    // the controlling function, then virtualIP = ReadyToRunInfo.MinVirtualIP + its grouped begin address.
+}
+
+// Mirrors ExecutionManager::GetWasmVirtualIPFromCoreLibRuntimeFunctionIndex.
+bool TryGetWasmVirtualIPFromCoreLibRuntimeFunctionIndex(uint runtimeFunctionIndex, out ulong virtualIP)
+{
+    // Find the R2R module whose ReadyToRunInfo.MinVirtualIP is the reserved initial WebAssembly
+    // virtual IP, 0x80000001. Reject an out-of-range, padding, or funclet entry, then compute
+    // virtualIP = ReadyToRunInfo.MinVirtualIP + the entry's grouped begin address.
+}
+```
+
 The `CodeBlock` encapsulates the `MethodDesc` data from the target runtime together with the start of the jitted method
 
 ```csharp
@@ -535,7 +623,7 @@ The `GetMethodDesc`, `GetStartAddress`, and `GetRelativeOffset` APIs extract fie
     }
 ```
 
-`IExecutionManager.GetUnwindInfo` gets the Windows style unwind data in the form of `RUNTIME_FUNCTION` which has a platform dependent implementation. The ExecutionManager delegates to the JitManager implementations as the unwind infos (`RUNTIME_FUNCTION`) are stored differently on jitted and R2R code.
+`IExecutionManager.GetUnwindInfo` gets the platform-dependent `RUNTIME_FUNCTION` for an existing `CodeBlockHandle`. The ExecutionManager delegates to the JitManager implementations as the unwind infos are stored differently on jitted and R2R code.
 
 * For jitted code (`EEJitManager`) a list of sorted `RUNTIME_FUNCTION` are stored on the `RealCodeHeader` which is accessed in the same was as `GetMethodInfo` described above. The correct `RUNTIME_FUNCTION` is found by binary searching the list based on IP.
 
@@ -543,14 +631,14 @@ The `GetMethodDesc`, `GetStartAddress`, and `GetRelativeOffset` APIs extract fie
 
 * For interpreted code (`InterpreterJitManager`), there is no native unwind info. `GetUnwindInfo` returns null.
 
-Unwind info (`RUNTIME_FUNCTION`) uses relative addressing. For managed code, these values are relative to the beginning of a `CodeHeap` for jitted code or the loaded-image base for ReadyToRun code. On WebAssembly, ReadyToRun entrypoint identity remains relative to `MinVirtualIP`, while unwind, debug, GC, and exception data RVAs are resolved from `LoadedImageBase`.
+Unwind info (`RUNTIME_FUNCTION`) uses relative addressing. For managed code, these values are relative to the beginning of a `CodeHeap` for jitted code or the loaded-image base for ReadyToRun code. On WebAssembly, ReadyToRun entrypoint identity is relative to `MinVirtualIP`, unwind and GC data offsets are relative to `ReadyToRunInfo.GCInfoBase`, and debug and exception data RVAs remain relative to `LoadedImageBase`.
 `GetUnwindInfoBaseAddress` finds this base address for a given `CodeBlockHandle`.
 
 `IExecutionManager.GetDebugInfo` gets a pointer to the relevant DebugInfo for a `CodeBlockHandle`. The ExecutionManager delegates to the JitManager implementations as the DebugInfo is stored in different ways on jitted and R2R code.
 
 * For Jitted code (`EEJitManager`) a pointer to the `DebugInfo` is stored on the `RealCodeHeader` which is accessed in the same way as `GetMethodInfo` described above. `hasFlagByte` is `true` if either the global `FeatureOnStackReplacement` is `true` or `StoreRichDebugInfo` is `true` on the `EEJitManager`.
 
-* For R2R code (`ReadyToRunJitManager`) the `DebugInfo` is stored as part of the R2R image. The relevant `ReadyToRunInfo` stores a pointer to the an `ImageDataDirectory` representing the `DebugInfo` directory. Read the `VirtualAddress` of this data directory as a `NativeArray` containing the `DebugInfos`. To find the specific `DebugInfo`, index into the array using the `index` of the beginning of the R2R function as found like in `GetMethodInfo` above. This yields an offset `offset` value relative to the image base. Read the first variable length uint at `imageBase + offset`, `lookBack`. If `lookBack != 0`, return `imageBase + offset - lookback`. Otherwise return `offset + size of reading lookback`.
+* For R2R code (`ReadyToRunJitManager`) the `DebugInfo` is stored as part of the R2R image. The relevant `ReadyToRunInfo` stores a pointer to the an `ImageDataDirectory` representing the `DebugInfo` directory. If this pointer is null (the image was compiled without debug info, e.g. with `--strip-debug-info`), return `TargetPointer.Null`. Otherwise, read the `VirtualAddress` of this data directory as a `NativeArray` containing the `DebugInfos`. To find the specific `DebugInfo`, index into the array using the `index` of the beginning of the R2R function as found like in `GetMethodInfo` above. This yields an offset `offset` value relative to the image base. Read the first variable length uint at `imageBase + offset`, `lookBack`. If `lookBack != 0`, return `imageBase + offset - lookback`. Otherwise return `offset + size of reading lookback`.
 For R2R images, `hasFlagByte` is always `false`.
 
 * For interpreted code (`InterpreterJitManager`), a pointer to the `DebugInfo` is stored on the `InterpreterRealCodeHeader` which is accessed in the same way as the EE JitManager's `GetMethodInfo` (nibble map lookup followed by code header read). `hasFlagByte` is always `false`.

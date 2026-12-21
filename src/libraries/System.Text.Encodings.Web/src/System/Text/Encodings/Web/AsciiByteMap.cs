@@ -10,10 +10,20 @@ namespace System.Text.Encodings.Web
     /// A lookup map that maps individual ASCII chars to a single byte.
     /// Storing a 0 byte indicates that no mapping exists for this input.
     /// </summary>
-    internal unsafe struct AsciiByteMap
+    internal struct AsciiByteMap
     {
         private const int BufferSize = 128;
+#if NET
+        private ByteBuffer Buffer;
+
+        [InlineArray(BufferSize)]
+        private struct ByteBuffer
+        {
+            private byte _element0;
+        }
+#else
         private fixed byte Buffer[BufferSize];
+#endif
 
         internal void InsertAsciiChar(char key, byte value)
         {
@@ -22,7 +32,11 @@ namespace System.Text.Encodings.Web
 
             if (key < BufferSize)
             {
-                Buffer[key] = value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Buffer[key] = value;
+                }
             }
         }
 
@@ -35,7 +49,12 @@ namespace System.Text.Encodings.Web
         {
             if (key.IsAscii)
             {
-                byte entry = Buffer[(uint)key.Value];
+                byte entry;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    entry = Buffer[key.Value];
+                }
                 if (entry != 0)
                 {
                     value = entry;

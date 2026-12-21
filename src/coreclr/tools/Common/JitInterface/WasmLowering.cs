@@ -15,6 +15,9 @@ namespace Internal.JitInterface
 {
     public static partial class WasmLowering
     {
+        private const int MaxParametersPerArgument = 4;
+        private const int MaxHiddenParameters = 6;
+
         public static MethodSignature GetClosedStaticDelegateTargetSignature(MethodSignature signature)
         {
             Debug.Assert(!signature.IsStatic && !signature.IsExplicitThis);
@@ -443,7 +446,7 @@ namespace Internal.JitInterface
             _ => $"an unrecognized element '{c}'"
         };
 
-        private static int ParseStructSize(string sig, ref int pos)
+        internal static int ParseStructSize(string sig, ref int pos)
         {
             Debug.Assert(sig[pos] is 'S' or 'A');
             pos++; // skip 'S'/'A'
@@ -454,6 +457,19 @@ namespace Internal.JitInterface
             }
 
             return int.Parse(sig.AsSpan(start, pos - start));
+        }
+
+        /// <summary>
+        /// Returns true when the Wasm signature has a hidden generic context followed by an async continuation.
+        /// </summary>
+        public static bool HasGenericContextBeforeAsync(WasmSignature wasmSignature, TypeSystemContext context)
+        {
+            string sig = wasmSignature.SignatureString;
+            int asyncIndex = sig.IndexOf('a');
+            char hiddenParamChar = (context.Target.PointerSize == 4) ? 'i' : 'l';
+
+            // Index 0 is the return type, not a generic context.
+            return (asyncIndex > 1) && (sig[asyncIndex - 1] == hiddenParamChar);
         }
 
         public static MethodSignature RaiseSignature(WasmSignature wasmSignature, TypeSystemContext context)
@@ -483,7 +499,6 @@ namespace Internal.JitInterface
             List<TypeDesc> parameters = new List<TypeDesc>();
             bool hasThis = false;
             bool isAsyncCall = false;
-            bool hasGenericContextBeforeAsync = false;
 
             if (pos < sig.Length && sig[pos] == 'T')
             {
@@ -491,12 +506,12 @@ namespace Internal.JitInterface
                 pos++;
             }
 
-            // A generic context precedes the async marker in the Wasm ABI; it is encoded with the
+            // A generic context precedes the async continuation; it is encoded with the
             // hidden-pointer char (matching the encode side), i32 on wasm32 and i64 on wasm64.
             char hiddenParamChar = (context.Target.PointerSize == 4) ? 'i' : 'l';
-            if ((pos + 1 < sig.Length) && (sig[pos] == hiddenParamChar) && (sig[pos + 1] == 'a'))
+            bool hasGenericContextBeforeAsync = HasGenericContextBeforeAsync(wasmSignature, context);
+            if (hasGenericContextBeforeAsync)
             {
-                hasGenericContextBeforeAsync = true;
                 parameters.Add(RaiseSigChar(sig[pos], context));
                 pos++;
             }
@@ -571,6 +586,14 @@ namespace Internal.JitInterface
                 $"RaiseSignature roundtrip failed: input='{wasmSignature.SignatureString}', roundtripped='{roundtrippedStr}'");
 
             return result;
+        }
+
+        /// <summary>
+        /// Gets an upper bound on the number of WebAssembly parameters without lowering the signature.
+        /// </summary>
+        public static int GetConservativeParameterCount(MethodSignature signature)
+        {
+            return checked(signature.Length * MaxParametersPerArgument + MaxHiddenParameters);
         }
 
         /// <summary>
@@ -668,7 +691,7 @@ namespace Internal.JitInterface
 
         public static WasmSignature GetSignature(MethodSignature signature, LoweringFlags flags)
         {
-            if (!flags.HasFlag(LoweringFlags.IsUnmanagedCallersOnly) && signature.Flags.HasFlag(MethodSignatureFlags.UnmanagedCallingConvention))
+            if ((signature.Flags & MethodSignatureFlags.UnmanagedCallingConventionMask) is not 0 and not MethodSignatureFlags.CallingConventionVarargs)
             {
                 flags |= LoweringFlags.IsUnmanagedCallersOnly;
             }
@@ -727,7 +750,7 @@ namespace Internal.JitInterface
 
             // Reserve space for potential implicit this, stack pointer parameter, portable entrypoint parameter,
             // generic context, async continuation, and return buffer
-            ArrayBuilder<WasmValueType> result = new(signature.Length + 6);
+            ArrayBuilder<WasmValueType> result = new(signature.Length + MaxHiddenParameters);
 
             if (!signature.IsStatic)
             {
@@ -774,8 +797,10 @@ namespace Internal.JitInterface
                 sigBuilder.Append('a');
             }
 
+            int hiddenParameterCount = result.Count;
             for (int i = explicitThis ? 1 : 0; i < signature.Length; i++)
             {
+                int parameterStart = result.Count;
                 TypeDesc paramType = signature[i];
                 TypeDesc loweredParamType = LowerToAbiType(paramType);
 
@@ -823,6 +848,8 @@ namespace Internal.JitInterface
                     sigBuilder.Append(WasmValueTypeToSigChar(paramWasmType));
                     result.Add(paramWasmType);
                 }
+
+                Debug.Assert(result.Count - parameterStart <= MaxParametersPerArgument);
             }
 
 #if READYTORUN
@@ -830,8 +857,12 @@ namespace Internal.JitInterface
             {
                 result.Add(pointerType); // PE entrypoint parameter (encoded via 'p' suffix)
                 sigBuilder.Append('p');
+                hiddenParameterCount++;
             }
 #endif
+
+            Debug.Assert(hiddenParameterCount <= MaxHiddenParameters);
+            Debug.Assert(result.Count <= GetConservativeParameterCount(signature));
 
             WasmResultType ps = new(result.ToArray());
             WasmResultType ret = returnIsVoid ? new(Array.Empty<WasmValueType>())

@@ -5,13 +5,10 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Numerics;
 using System.Text;
 using ILCompiler.DependencyAnalysis;
-using ILCompiler.DependencyAnalysisFramework;
 using Internal.Text;
 using Internal.TypeSystem;
 using static ILCompiler.DependencyAnalysis.RelocType;
@@ -143,7 +140,7 @@ namespace ILCompiler.ObjectWriter
             segmentSize = 0;
             foreach (MachSection section in _sections)
             {
-                uint alignment = 1u << (int)section.Log2Alignment;
+                uint alignment = section.Alignment;
 
                 fileOffset = (fileOffset + alignment - 1) & ~(alignment - 1);
                 virtualAddress = (virtualAddress + alignment - 1) & ~(alignment - 1);
@@ -202,7 +199,14 @@ namespace ILCompiler.ObjectWriter
 
             // We added the compact unwinding section, debug sections, and relocations,
             // so re-run the layout and this time calculate with the correct file offsets.
-            uint fileOffset = (uint)MachHeader64.HeaderSize + loadCommandsSize;
+            // Align the segment so section padding is the same on disk and in memory.
+            uint segmentAlignment = 1;
+            foreach (MachSection section in _sections)
+            {
+                segmentAlignment = Math.Max(segmentAlignment, section.Alignment);
+            }
+
+            uint fileOffset = (uint)(MachHeader64.HeaderSize + loadCommandsSize).AlignUp(segmentAlignment);
             LayoutSections(
                 recordFinalLayout: true,
                 ref fileOffset,
@@ -267,12 +271,12 @@ namespace ILCompiler.ObjectWriter
             {
                 case TargetOS.OSX:
                     buildVersion.Platform = PLATFORM_MACOS;
-                    buildVersion.MinimumPlatformVersion = 0x0C_00_00; // 12.0.0
+                    buildVersion.MinimumPlatformVersion = 0x0E_00_00; // 14.0.0
                     break;
 
                 case TargetOS.MacCatalyst:
                     buildVersion.Platform = PLATFORM_MACCATALYST;
-                    buildVersion.MinimumPlatformVersion = 0x0F_02_00; // 15.2.0
+                    buildVersion.MinimumPlatformVersion = 0x11_00_00; // 17.0.0
                     break;
 
                 case TargetOS.iOS:
@@ -287,7 +291,7 @@ namespace ILCompiler.ObjectWriter
                         TargetOS.tvOSSimulator => PLATFORM_TVOSSIMULATOR,
                         _ => 0,
                     };
-                    buildVersion.MinimumPlatformVersion = 0x0D_00_00; // 13.0.0
+                    buildVersion.MinimumPlatformVersion = 0x0F_00_00; // 15.0.0
                     break;
             }
             buildVersion.Write(outputFileStream);
@@ -345,13 +349,16 @@ namespace ILCompiler.ObjectWriter
                 "rdata" => "__const",
                 "bss" => "__bss",
                 ".eh_frame" => "__eh_frame",
+                ".debug_addr" => "__debug_addr",
                 ".debug_info" => "__debug_info",
                 ".debug_abbrev" => "__debug_abbrev",
                 ".debug_ranges" => "__debug_ranges",
+                ".debug_rnglists" => "__debug_rnglists",
                 ".debug_aranges" => "__debug_aranges",
                 ".debug_str" => "__debug_str",
                 ".debug_line" => "__debug_line",
                 ".debug_loc" => "__debug_loc",
+                ".debug_loclists" => "__debug_loclists",
                 _ => section.Name
             };
 
@@ -638,7 +645,9 @@ namespace ILCompiler.ObjectWriter
         }
 
 #if READYTORUN
-        private bool IsEhFrameSection(int sectionIndex) => false;
+#pragma warning disable IDE0060 // The shared call sites also use the NativeAOT implementation.
+        private static bool IsEhFrameSection(int sectionIndex) => false;
+#pragma warning restore IDE0060
 #endif
 
         // Apple ld-prime stores the addend of SUBTRACTOR/UNSIGNED relocations in a
@@ -1095,6 +1104,7 @@ namespace ILCompiler.ObjectWriter
             public ulong Size => (ulong)dataStream.Length;
             public uint FileOffset { get; set; }
             public uint Log2Alignment { get; set; }
+            public uint Alignment => 1u << (int)Log2Alignment;
             public uint RelocationOffset { get; set; }
             public uint NumberOfRelocationEntries => relocationCollection is null ? 0u : (uint)relocationCollection.Count;
             public uint Flags { get; set; }

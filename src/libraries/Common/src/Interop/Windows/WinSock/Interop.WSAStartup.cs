@@ -18,10 +18,15 @@ internal static partial class Interop
             if (!s_initialized)
                 Initialize();
 
-            static unsafe void Initialize()
+            static void Initialize()
             {
                 WSAData d;
-                SocketError errorCode = WSAStartup(0x0202 /* 2.2 */, &d);
+                SocketError errorCode;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode = WSAStartup(0x0202 /* 2.2 */, &d);
+                }
 
                 if (errorCode != SocketError.Success)
                 {
@@ -33,7 +38,11 @@ internal static partial class Interop
                 {
                     // Keep the winsock initialization count balanced if other thread beats us to finish the initialization.
                     // This cleanup is just for good hygiene. A few extra startups would not matter.
-                    errorCode = WSACleanup();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        errorCode = WSACleanup();
+                    }
                     Debug.Assert(errorCode == SocketError.Success);
                 }
             }
@@ -45,7 +54,7 @@ internal static partial class Interop
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Ws2_32)]
-        private static partial SocketError WSACleanup();
+        private static unsafe partial SocketError WSACleanup();
 
         [StructLayout(LayoutKind.Sequential, Size = 408)]
         private struct WSAData

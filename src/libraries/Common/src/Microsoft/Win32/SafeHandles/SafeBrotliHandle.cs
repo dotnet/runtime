@@ -12,7 +12,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            Interop.Brotli.BrotliEncoderDestroyInstance(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Brotli.BrotliEncoderDestroyInstance(handle);
+            }
             return true;
         }
 
@@ -25,7 +29,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            Interop.Brotli.BrotliDecoderDestroyInstance(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Brotli.BrotliDecoderDestroyInstance(handle);
+            }
             return true;
         }
 

@@ -149,9 +149,11 @@ inline void FATAL_GC_ERROR()
 //    https://github.com/dotnet/runtime/issues/104211
 // Apple non-macOS platforms (such as iOS, tvOS, and Mac Catalyst) disallow
 // the large virtual address space reservations that GC regions require.
-#if defined (HOST_64BIT) && !defined (BUILD_AS_STANDALONE) && !defined(__sun) && (!defined(HOST_APPLE) || defined(HOST_OSX))
+// WebAssembly has no reserve-only memory: a reservation grows linear memory,
+// which can never be returned, so wasm64 uses segments like wasm32.
+#if defined (HOST_64BIT) && !defined (BUILD_AS_STANDALONE) && !defined(__sun) && (!defined(HOST_APPLE) || defined(HOST_OSX)) && !defined(HOST_WASMARCH)
 #define USE_REGIONS
-#endif //HOST_64BIT && !BUILD_AS_STANDALONE && !__sun && (!HOST_APPLE || HOST_OSX)
+#endif //HOST_64BIT && !BUILD_AS_STANDALONE && !__sun && (!HOST_APPLE || HOST_OSX) && !HOST_WASMARCH
 
 //#define SPINLOCK_HISTORY
 //#define RECORD_LOH_STATE
@@ -193,9 +195,9 @@ inline void FATAL_GC_ERROR()
 #define FEATURE_PREMORTEM_FINALIZATION
 #define GC_HISTORY
 
-#ifndef TARGET_WASM
+#ifdef FEATURE_MULTITHREADING
 #define BACKGROUND_GC   //concurrent background GC (requires WRITE_WATCH)
-#endif //!TARGET_WASM
+#endif //FEATURE_MULTITHREADING
 
 // We need the lower 3 bits in the MT to do our bookkeeping so doubly linked free list is only for 64-bit
 #if defined(BACKGROUND_GC) && defined(HOST_64BIT)
@@ -872,11 +874,11 @@ public:
         // others are mapped to buckets 0, 1, 2 respectively
         size = (size >> first_bucket_bits) | 1;
 
-        DWORD highest_set_bit_index;
+        uint32_t highest_set_bit_index;
     #ifdef HOST_64BIT
-        BitScanReverse64(&highest_set_bit_index, size);
+        minipal_bit_scan_reverse64(&highest_set_bit_index, size);
     #else
-        BitScanReverse(&highest_set_bit_index, size);
+        minipal_bit_scan_reverse(&highest_set_bit_index, size);
     #endif
 
         return min ((unsigned int)highest_set_bit_index, (num_buckets - 1));
@@ -936,7 +938,7 @@ public:
 #if !defined(TARGET_AMD64) && !defined(TARGET_X86)
             // ensure that the write to the tail is seen by
             // the allocating thread *before* the write to the head
-            MemoryBarrier();
+            minipal_memory_barrier();
 #endif
             alloc_list_head_of(i) = al->alloc_list_head();
         }
@@ -1664,8 +1666,6 @@ private:
 
     PER_HEAP_ISOLATED_METHOD void fire_committed_usage_event();
 
-    PER_HEAP_ISOLATED_METHOD void walk_read_only_segment(heap_segment *seg, void *pvContext, object_callback_func pfnMethodTable, object_callback_func pfnObjRef);
-
     PER_HEAP_ISOLATED_METHOD int get_plan_gen_num (int gen_number);
 
     // region is only needed for regions and gen is only needed otherwise for these
@@ -1794,8 +1794,6 @@ private:
                                                      , int number_of_heaps
 #endif //MULTIPLE_HEAPS
         );
-
-    PER_HEAP_ISOLATED_METHOD void shutdown_gc();
 
     PER_HEAP_ISOLATED_METHOD void suspend_EE ();
     PER_HEAP_ISOLATED_METHOD void restart_EE ();
@@ -2251,11 +2249,7 @@ private:
                                                         uint64_t loh_size,
                                                         BOOL disallow_full_blocking);
 
-    PER_HEAP_METHOD BOOL loh_allocated_for_no_gc();
-
     PER_HEAP_ISOLATED_METHOD void release_no_gc_loh_segments();
-
-    PER_HEAP_ISOLATED_METHOD void thread_no_gc_loh_segments();
 
     PER_HEAP_METHOD void check_and_set_no_gc_oom();
 
@@ -2429,6 +2423,8 @@ private:
     PER_HEAP_ISOLATED_METHOD void destroy_semi_shared();
     PER_HEAP_METHOD void repair_allocation_contexts (BOOL repair_p);
     PER_HEAP_METHOD void fix_allocation_contexts (BOOL for_gc_p);
+    PER_HEAP_METHOD void retire_allocation_context (alloc_context* acontext);
+    PER_HEAP_ISOLATED_METHOD void retire_allocation (gc_alloc_context* acontext, void*);
 #ifdef MULTIPLE_HEAPS
     PER_HEAP_ISOLATED_METHOD void fix_allocation_contexts_heaps ();
     PER_HEAP_ISOLATED_METHOD void fix_allocation_context_heaps (gc_alloc_context* acontext, void*);
@@ -2511,7 +2507,6 @@ private:
     PER_HEAP_ISOLATED_METHOD void reset_write_watch_for_gc_heap(void* base_address, size_t region_size);
     PER_HEAP_ISOLATED_METHOD void get_write_watch_for_gc_heap(bool reset, void *base_address, size_t region_size, void** dirty_pages, uintptr_t* dirty_page_count_ref, bool is_runtime_suspended);
     PER_HEAP_METHOD void switch_one_quantum();
-    PER_HEAP_METHOD void reset_ww_by_chunk (uint8_t* start_address, size_t total_reset_size);
     PER_HEAP_METHOD void switch_on_reset (BOOL concurrent_p, size_t* current_total_reset_size, size_t last_reset_size);
     PER_HEAP_METHOD void reset_write_watch (BOOL concurrent_p);
 #endif //BACKGROUND_GC
@@ -5383,7 +5378,11 @@ private:
     // Set unconditionally on WASM and whenever use_large_pages_p is set (large pages
     // are pre-committed and cannot be decommitted). Code that wants to skip a
     // decommit-related path should test this flag rather than use_large_pages_p.
+#ifdef HOST_WASMARCH
+    static constexpr bool never_decommit_p = true;
+#else // HOST_WASMARCH
     PER_HEAP_ISOLATED_FIELD_INIT_ONLY bool never_decommit_p;
+#endif // HOST_WASMARCH
 
 #ifdef MULTIPLE_HEAPS
     // Init-ed in gc_heap::initialize_gc

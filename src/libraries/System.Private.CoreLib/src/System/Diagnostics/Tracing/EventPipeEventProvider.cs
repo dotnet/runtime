@@ -9,6 +9,8 @@ namespace System.Diagnostics.Tracing
 {
     internal sealed class EventPipeEventProvider : EventProviderImpl
     {
+        private const int DisabledProviderHandle = -1;
+
         private readonly WeakReference<EventProvider> _eventProvider;
         private IntPtr _provHandle;
         private GCHandle<EventPipeEventProvider> _gcHandle;
@@ -70,18 +72,27 @@ namespace System.Diagnostics.Tracing
             }
         }
 
+        internal bool IsRegistered => _provHandle != IntPtr.Zero;
+
         // Register an event provider.
         internal override unsafe void Register(Guid id, string name)
         {
             Debug.Assert(!_gcHandle.IsAllocated);
             _gcHandle = new GCHandle<EventPipeEventProvider>(this);
 
-            _provHandle = EventPipeInternal.CreateProvider(name, &Callback, (void*)GCHandle<EventPipeEventProvider>.ToIntPtr(_gcHandle));
-            if (_provHandle == 0)
+            try
             {
-                // Unable to create the provider.
-                _gcHandle.Dispose();
-                throw new OutOfMemoryException();
+                IntPtr handle = EventPipeInternal.CreateProvider(name, &Callback, (void*)GCHandle<EventPipeEventProvider>.ToIntPtr(_gcHandle));
+                if (handle == IntPtr.Zero)
+                    throw new OutOfMemoryException();
+
+                if (handle != DisabledProviderHandle)
+                    _provHandle = handle;
+            }
+            finally
+            {
+                if (!IsRegistered)
+                    _gcHandle.Dispose();
             }
         }
 
@@ -131,17 +142,13 @@ namespace System.Diagnostics.Tracing
             return EventProvider.WriteEventErrorCode.NoError;
         }
 
-        // Get or set the per-thread activity ID.
-        internal override int ActivityIdControl(Interop.Advapi32.ActivityControl controlCode, ref Guid activityId)
-        {
-            return EventActivityIdControl(controlCode, ref activityId);
-        }
-
         // Define an EventPipeEvent handle.
         internal override unsafe IntPtr DefineEventHandle(uint eventID, string eventName, long keywords, uint eventVersion, uint level,
             byte* pMetadata, uint metadataLength)
         {
-            return EventPipeInternal.DefineEvent(_provHandle, eventID, keywords, eventVersion, level, pMetadata, metadataLength);
+            return IsRegistered
+                ? EventPipeInternal.DefineEvent(_provHandle, eventID, keywords, eventVersion, level, pMetadata, metadataLength)
+                : IntPtr.Zero;
         }
 
         // Get or set the per-thread activity ID.

@@ -159,7 +159,11 @@ namespace System.Text.Json
                 byte length = _partialStringDataLength;
                 Debug.Assert(length is 2 or 0);
 
-                return MemoryMarshal.Cast<byte, char>(partialStringDataBytes.Slice(0, length));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return MemoryMarshal.Cast<byte, char>(partialStringDataBytes.Slice(0, length));
+                }
             }
             set
             {
@@ -167,7 +171,11 @@ namespace System.Text.Json
 
                 Span<byte> partialStringDataBytes = PartialStringDataRaw;
 
-                value.CopyTo(MemoryMarshal.Cast<byte, char>(partialStringDataBytes));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value.CopyTo(MemoryMarshal.Cast<byte, char>(partialStringDataBytes));
+                }
                 _partialStringDataLength = (byte)(2 * value.Length);
             }
         }
@@ -299,10 +307,7 @@ namespace System.Text.Json
         {
             CheckNotDisposed();
 
-            if (utf8Json is null)
-            {
-                throw new ArgumentNullException(nameof(utf8Json));
-            }
+            ArgumentNullException.ThrowIfNull(utf8Json);
 
             if (!utf8Json.CanWrite)
             {
@@ -362,7 +367,9 @@ namespace System.Text.Json
         {
             CheckNotDisposed();
 
-            _output = bufferWriter ?? throw new ArgumentNullException(nameof(bufferWriter));
+            ArgumentNullException.ThrowIfNull(bufferWriter);
+
+            _output = bufferWriter;
             _stream = null;
             _arrayBufferWriter = null;
 
@@ -856,7 +863,7 @@ namespace System.Text.Json
             }
         }
 
-        private unsafe void WriteStartEscapeProperty(ReadOnlySpan<byte> utf8PropertyName, byte token, int firstEscapeIndexProp)
+        private void WriteStartEscapeProperty(ReadOnlySpan<byte> utf8PropertyName, byte token, int firstEscapeIndexProp)
         {
             Debug.Assert(int.MaxValue / JsonConstants.MaxExpansionFactorWhileEscaping >= utf8PropertyName.Length);
             Debug.Assert(firstEscapeIndexProp >= 0 && firstEscapeIndexProp < utf8PropertyName.Length);
@@ -1005,7 +1012,7 @@ namespace System.Text.Json
             }
         }
 
-        private unsafe void WriteStartEscapeProperty(ReadOnlySpan<char> propertyName, byte token, int firstEscapeIndexProp)
+        private void WriteStartEscapeProperty(ReadOnlySpan<char> propertyName, byte token, int firstEscapeIndexProp)
         {
             Debug.Assert(int.MaxValue / JsonConstants.MaxExpansionFactorWhileEscaping >= propertyName.Length);
             Debug.Assert(firstEscapeIndexProp >= 0 && firstEscapeIndexProp < propertyName.Length);

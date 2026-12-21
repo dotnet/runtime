@@ -6,7 +6,7 @@
 // calls out to it to obtain the composite R2R webcil image and the per-assembly stubs.
 //
 // The in-tree WASI R2R composer populates the image when publishing. The host must be linked with the
-// flags that supply a composite's imports -- see WasiEnableCompositeR2R in WasiApp.CoreCLR.targets.
+// flags that supply a composite's imports (see WasiApp.CoreCLR.targets).
 // Without them this probe compiles but can never be satisfied.
 //
 // Requires corerun.hpp to be included first (for pal::try_map_file_readonly). Include exactly once per
@@ -23,6 +23,8 @@
 #include <cstdio>
 #include <sys/mman.h>
 
+extern "C" uint32_t wasi_r2r_image_cap(void);
+
 namespace wasi_r2r
 {
 // A crossgen2-produced R2R webcil image is merged into the host module post-link (its native
@@ -31,15 +33,14 @@ namespace wasi_r2r
 // composite image's imageBase). The runtime then finds the R2R webcil via this probe, exactly the way
 // the browser host does via BrowserHost_ExternalAssemblyProbe.
 //
-// The buffer is defined outside this header: a ReadyToRun publish builds a strong definition sized
-// exactly to the composite, while the host archive carries a 64-byte weak fallback for non-R2R apps.
-extern "C" uint8_t g_wasi_r2r_image[];
-extern "C" uint32_t g_wasi_r2r_image_cap;
+// The image is an optional weak symbol: a ReadyToRun publish supplies a strong definition sized
+// exactly to the composite, while a non-R2R app leaves it undefined.
+extern "C" __attribute__((weak)) uint8_t g_wasi_r2r_image[];
 
 // The table index at which the composite's functions are installed. Under the reservation model the
 // host is linked with `-Wl,--table-base=<N+1>`, which moves the host's own address-taken functions up
 // to start at N+1 and leaves slots 1..N free, so the composite always sits at base 1 regardless of
-// its size. This MUST match the `__table_base` global supplied to the merge (see docs/design/mono/webcil.md);
+// its size. This MUST match the `__table_base` global supplied to the merge (see docs/design/features/webcil.md);
 // the two are a coupled constant, which the composer validates against the host's exported value.
 #ifndef WASI_R2R_TABLE_BASE
 #define WASI_R2R_TABLE_BASE (1u)
@@ -48,11 +49,23 @@ extern "C" uint32_t g_wasi_r2r_image_cap;
 #define WEBCIL_SECTION_HEADER_SIZE  (16u)
 #define WEBCIL_VERSION_MAJOR_OFFSET (4u)
 
-// The composite native image's bundle-relative file name (the ownerCompositeExecutable named by each
-// per-assembly stub). The runtime asks for this via NativeImage::Open -> external_assembly_probe.
-#ifndef WASI_R2R_COMPOSITE_NAME
-#define WASI_R2R_COMPOSITE_NAME "composite-r2r.wasm"
+// The composite native image's file name (the ownerCompositeExecutable recorded in each per-assembly
+// stub). The runtime asks for this via NativeImage::Open -> external_assembly_probe. crossgen2's output
+// name is the single authority: the composer writes that NUL-terminated name here with an active data
+// segment, alongside the payload, so a host that was never composed matches no name at all.
+#ifndef WASI_R2R_COMPOSITE_NAME_CAP
+#define WASI_R2R_COMPOSITE_NAME_CAP (256u)
 #endif
+extern "C"
+{
+    char g_wasi_r2r_composite_name[WASI_R2R_COMPOSITE_NAME_CAP] = {};
+}
+
+static bool WasiIsCompositeName(const char* name)
+{
+    return g_wasi_r2r_composite_name[0] != '\0'
+        && strncmp(name, g_wasi_r2r_composite_name, WASI_R2R_COMPOSITE_NAME_CAP) == 0;
+}
 
 static bool WasiIsWebcilV1(const uint8_t* p, size_t len)
 {
@@ -140,10 +153,14 @@ static bool WasiStaticR2RProbe(const char* name, const char* const* dirs, size_t
 {
     // The composite native image itself: return the merged composite payload at imageBase. Its size is
     // read from the self-describing WbIL header (no baked constant), and validated against the buffer cap.
-    if (strcmp(name, WASI_R2R_COMPOSITE_NAME) == 0)
+    if (WasiIsCompositeName(name))
     {
-        int64_t payloadSize = WasiWebcilPayloadSize(&g_wasi_r2r_image[0], g_wasi_r2r_image_cap);
-        if (payloadSize <= 0 || static_cast<size_t>(payloadSize) > g_wasi_r2r_image_cap)
+        if (&g_wasi_r2r_image == nullptr)
+            return false;
+
+        uint32_t imageCapacity = wasi_r2r_image_cap();
+        int64_t payloadSize = WasiWebcilPayloadSize(&g_wasi_r2r_image[0], imageCapacity);
+        if (payloadSize <= 0 || static_cast<size_t>(payloadSize) > imageCapacity)
             return false; // buffer not populated, or composite payload exceeds the cap
 
         // NOTE: the cap test above cannot protect this buffer -- the engine installs the segment before any
@@ -157,7 +174,7 @@ static bool WasiStaticR2RProbe(const char* name, const char* const* dirs, size_t
 
     // A managed assembly: return its per-assembly stub payload (extracted from <base>.wasm on disk).
     // The stub carries the assembly metadata + the R2R header naming the composite, which drives the
-    // runtime to then request WASI_R2R_COMPOSITE_NAME above.
+    // runtime to then request the composite name above.
     size_t nlen = strlen(name);
     if (nlen > 4 && strcmp(name + nlen - 4, ".dll") == 0)
     {
@@ -198,15 +215,28 @@ extern "C" __attribute__((export_name("wasi_r2r_image_base"))) uint32_t wasi_r2r
 // values; the WASI R2R composer reads them out of the linked binary and validates the composite
 // against them, so a mismatch is a build-time error instead of a wrong-function dispatch at runtime.
 // The capacity accessor is weak because a ReadyToRun publish supplies a strong definition alongside
-// the sized buffer.
+// the sized buffer; without that buffer, the weak accessor reports zero capacity.
 extern "C" __attribute__((weak, export_name("wasi_r2r_image_cap"))) uint32_t wasi_r2r_image_cap(void)
 {
-    return wasi_r2r::g_wasi_r2r_image_cap;
+    return 0;
 }
 
 extern "C" __attribute__((export_name("wasi_r2r_table_base"))) uint32_t wasi_r2r_table_base(void)
 {
     return (uint32_t)WASI_R2R_TABLE_BASE;
+}
+
+// The composite name buffer's address and capacity, so the composer can write the composite's file name
+// into it without a host rebuild. This is what lets one prebuilt host serve whatever name crossgen2 gave
+// the composite.
+extern "C" __attribute__((export_name("wasi_r2r_composite_name_base"))) uint32_t wasi_r2r_composite_name_base(void)
+{
+    return (uint32_t)(uintptr_t)&wasi_r2r::g_wasi_r2r_composite_name[0];
+}
+
+extern "C" __attribute__((export_name("wasi_r2r_composite_name_cap"))) uint32_t wasi_r2r_composite_name_cap(void)
+{
+    return (uint32_t)WASI_R2R_COMPOSITE_NAME_CAP;
 }
 
 #endif // TARGET_WASI

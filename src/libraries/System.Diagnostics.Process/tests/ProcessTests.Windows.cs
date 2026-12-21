@@ -4,11 +4,13 @@
 using System;
 using System.ComponentModel;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.DotNet.RemoteExecutor;
 using Microsoft.DotNet.XUnitExtensions;
+using Microsoft.Win32.SafeHandles;
 using Xunit;
 
 namespace System.Diagnostics.Tests
@@ -123,6 +125,11 @@ namespace System.Diagnostics.Tests
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         public void Kill_EntireProcessTree_MinimalExceptions()
+        {
+            RemoteExecutor.Invoke(KillEntireProcessTreeMinimalExceptions).Dispose();
+        }
+
+        private static void KillEntireProcessTreeMinimalExceptions()
         {
             // This test validates that Kill(true) doesn't throw excessive exceptions internally
             // during process enumeration, which causes severe performance degradation with debugger attached.

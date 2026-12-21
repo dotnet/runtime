@@ -478,23 +478,51 @@ The OS unwinder uses the `RUNTIME_FUNCTION` extents to determine which function 
 
 # Profiler Hooks
 
-If the JIT gets passed `CORJIT_FLG_PROF_ENTERLEAVE`, then the JIT might need to insert native entry/exit/tail call probes. To determine for sure, the JIT must call GetProfilingHandle. This API returns as out parameters, the true dynamic boolean indicating if the JIT should actually insert the probes and a parameter to pass to the callbacks (typed as void*), with an optional indirection (used for NGEN). This parameter is always the first argument to all of the call-outs (thus placed in the usual first argument register `RCX` (AMD64) or `R0` (ARM, ARM64)).
+If the JIT gets passed `CORJIT_FLG_PROF_ENTERLEAVE`, then the JIT might need to insert native entry/exit/tail call probes. To determine for sure, the JIT must call GetProfilingHandle. This API returns as out parameters, the true dynamic boolean indicating if the JIT should actually insert the probes and a parameter to pass to the callbacks (typed as void*). This parameter, and on most targets the caller's stack pointer, are passed to the call-outs in these registers:
+
+| Target | Enter | Leave and Tailcall |
+| --- | --- | --- |
+| Windows x64 | `RCX` (parameter), `RDX` (caller's SP) | `RCX`, `RDX` |
+| Unix x64 | `R14` (parameter), `R15` (caller's SP) | `RDI`, `RSI` |
+| ARM64 | `X10` (parameter), `X11` (caller's SP) | `X10`, `X11` |
+| ARM | `R0` (parameter) | `R0` |
+| LoongArch64 | `T1` (parameter), `T2` (caller's SP) | `T1`, `T2` |
+| RISC-V 64 | `T0` (parameter), `T1` (caller's SP) | `T0`, `T1` |
+
+On Unix x64 the Enter call-out does not use the first argument register, because the method's own incoming arguments are still live in the argument registers at that point. On x86 the JIT pushes the parameter on the stack before each call-out, and the call-out is responsible for removing it from the stack.
 
 Outside of the prolog (in a GC interruptible location), the JIT injects a call to `CORINFO_HELP_PROF_FCN_ENTER`. For AMD64,  on Windows all argument registers will be homed into their caller-allocated stack locations (similar to varargs), on Unix all argument registers will be stored in the inner structure. For ARM and ARM64, all arguments are prespilled (again similar to varargs).
 
 After computing the return value and storing it in the correct register, but before any epilog code (including before a possible GS cookie check), the JIT injects a call to `CORINFO_HELP_PROF_FCN_LEAVE`. For AMD64 this call must preserve the return register: `RAX` or `XMM0` on Windows and `RAX` and `RDX` or `XMM0` and `XMM1` on Unix. For ARM, the return value will be moved from `R0` to `R2` (if it was in `R0`), `R1`, `R2`, and `S0/D0` must be preserved by the callee (longs will be `R2`, `R1` - note the unusual ordering of the registers, floats in `S0`, doubles in `D0`, smaller integrals in `R2`).
 
-TODO: describe ARM64 profile leave conventions.
+For ARM64, the JIT leaves register return values in place. The Leave call-out must preserve the integer and floating-point argument registers and the return buffer register, which include the return registers `X0`, `X1` and `V0` through `V3`.
 
-Before the argument setup (but after any argument side-effects) for any tail calls or jump calls, the JIT injects a call to `CORINFO_HELP_PROF_FCN_TAILCALL`. Note that it is NOT called for self-recursive tail calls turned into loops.
+For any tail calls or jump calls (made by the IL `jmp` instruction), the JIT injects a call to `CORINFO_HELP_PROF_FCN_TAILCALL` after any argument side-effects. The outgoing arguments may already be set up at that point, so the call-out must follow the register rules below in either case. Note that it is NOT called for self-recursive tail calls turned into loops.
 
-For ARM tail calls, the JIT actually loads the outgoing arguments first, and then just before the profiler call-out, spills the argument in `R0` to another non-volatile register, makes the call (passing the callback parameter in `R0`), and then restores `R0`.
+On ARM, the JIT does not make fast tail calls in a method that has profiler hooks; it makes those calls as ordinary calls, directly or through the tail call helpers, so only jump calls get the Tailcall call-out. The JIT spills the register arguments before that call-out, so `R0` is free for the callback parameter.
 
-For AMD64, all probes receive a second parameter (passed in `RDX` according to the default argument rules) which is the address of the start of the arguments' home location (equivalent to the value of the caller's stack pointer).
+For AMD64, all probes receive a second parameter, the caller's stack pointer (on Windows, this is also the address of the start of the arguments' home location). It is passed in `RDX` on Windows, and on Unix in `R15` for Enter and `RSI` for Leave and Tailcall (see the table above).
 
-TODO: describe ARM64 tail call convention.
+For ARM64 tail calls and jump calls, the call-out receives its parameter in `X10` and the caller's stack pointer in `X11`, as Enter and Leave do, and may modify the same registers.
 
-On Linux/x86 the profiling hooks are declared with the ```__cdecl``` attribute.  In cdecl (which stands for C declaration), subroutine arguments are passed on the stack. Integer values and memory addresses are returned in the EAX register, floating point values in the ST0 x87 register. Registers EAX, ECX, and EDX are caller-saved, and the rest are callee-saved. The x87 floating point registers ST0 to ST7 must be empty (popped or freed) when calling a new function, and ST1 to ST7 must be empty on exiting a function. ST0 must also be empty when not used for returning a value. Returned values of managed-code are formed before the leave/tailcall profiling hooks, so they should be saved in these hooks and restored on returning from them. The instruction ```ret``` for assembler implementations of profiling hooks should be without a parameter.
+## Registers the call-outs may modify
+
+A call-out may modify only the registers listed below. It must preserve all other registers, including, for Leave, the registers that hold the return value.
+
+| Target | Enter may modify | Leave and Tailcall may modify |
+| --- | --- | --- |
+| Windows x64 | all volatile registers | volatile registers except `RAX` and `XMM0` |
+| Unix x64 | volatile registers except the integer and floating-point argument registers | volatile registers except `RAX`, `RDX`, `XMM0` and `XMM1` |
+| ARM64 | volatile registers except the integer and floating-point argument registers and the return buffer register | the same set as Enter |
+| ARM | none | none |
+| x86 | none | Leave: none; Tailcall: volatile registers except the argument registers `ECX` and `EDX` |
+| LoongArch64 | `T0` through `T8` | the same set as Enter |
+| RISC-V 64 | volatile registers except the integer and floating-point argument registers | the same set as Enter |
+
+Who has to honour this depends on how the profiler registered its hooks:
+
+- With `SetEnterLeaveFunctionHooks3WithInfo`, `SetEnterLeaveFunctionHooks2` or `SetEnterLeaveFunctionHooks`, the call-outs are the runtime's `ProfileEnterNaked`, `ProfileLeaveNaked` and `ProfileTailcallNaked` stubs. They save the state the JIT relies on, then call a runtime helper that calls the profiler's hook as an ordinary function. The profiler's hook does not need to preserve volatile registers.
+- With `SetEnterLeaveFunctionHooks3`, jitted code calls the profiler's hooks directly. Each hook must follow the argument-passing and register preservation conventions described above. For example, on Unix x64 the Enter hook receives its parameter in `R14` and must preserve the method's incoming argument registers. A C or C++ compiler does not guarantee these conventions for an ordinary function.
 
 JIT32 only generates one epilog (and causes all returns to branch to it) when there are profiler hooks.
 
@@ -618,7 +646,7 @@ The general rules outlined in the System V x86_64 ABI documentation are followed
 
 # Calling convention specifics for x86
 
-Unlike the other architectures that RyuJIT supports, the managed x86 calling convention is different than the default native calling convention. This is true for both Windows and Unix x86.
+Unlike the other architectures that RyuJIT supports, the managed x86 calling convention is different than the default native calling convention.
 
 The standard managed calling convention is a variation on the Windows x86 fastcall convention. It differs primarily in the order in which arguments are pushed on the stack.
 
@@ -787,11 +815,17 @@ For a main R2R method, the fixed frame begins at `$fp`. If the method does not u
 
 | Offset from `$fp` | Contents |
 |---:|---|
-| `0` | R2R function table entry index for the main method body |
+| `0` | Frame identity |
 | `TARGET_POINTER_SIZE` | Function-local virtual IP divided by 2 |
 | `2 * TARGET_POINTER_SIZE` and above | Other frame locals and spills |
 
-The main method prolog stores the function table entry index at `$fp[0]`. The JIT updates the virtual IP slot at block boundaries that can be observed by GC or EH. For the main method this update is a store to the special virtual-IP local, which is allocated at `$fp + TARGET_POINTER_SIZE`.
+An ordinary managed method stores its incoming portable entrypoint (PEP) at `$fp[0]`. Managed JIT helper methods instead store a constant negative odd identity, `-(2 * runtimeFunctionIndex + 1)`, because helper callers can pass zero for the PEP argument. The index is the helper's entry in the runtime-functions table of the first R2R image, which must represent CoreLib (including a composite image containing CoreLib). The object writer resolves this constant after runtime-function layout and encodes it using minimal signed LEB128.
+
+Reverse-P/Invoke methods have no PEP argument. They store a positive odd identity, `2 * functionTableIndex + 1`, using their runtime function-table index. Registered function-table indices must be nonzero and below `2^30`, so these identities remain positive and do not overlap the negative helper identities or the sentinel `1`.
+
+PEPs are pointer-aligned. Funclets store their pointer-aligned establishing frame pointer plus `2`, reserving low bits `10`. This distinguishes them from PEPs (low bits `00`) and odd index identities without constraining the linear-memory address range. Stack processing recognizes the exact sentinel values `0` and `1` before decoding identities.
+
+The JIT updates the virtual IP slot at block boundaries that can be observed by GC or EH. For the main method this update is a store to the special virtual-IP local, which is allocated at `$fp + TARGET_POINTER_SIZE`.
 
 Frames with `localloc` use the same fixed-frame unwind data. When a nonzero `localloc` moves `$sp` below `$fp`, the JIT reserves one aligned slot below the allocation and writes `0` at `$sp[0]` and the fixed frame pointer at `$sp + TARGET_POINTER_SIZE`.
 
@@ -800,7 +834,7 @@ Frames with `localloc` use the same fixed-frame unwind data. When a nonzero `loc
 | caller frame | caller's frame |
 | `$fp + 2 * TARGET_POINTER_SIZE` and above | other fixed frame locals and spills |
 | `$fp + TARGET_POINTER_SIZE` | function-local virtual IP divided by 2 |
-| `$fp` | R2R function table entry index |
+| `$fp` | Frame identity |
 | below `$fp` | dynamic `localloc` allocation |
 | `$sp + TARGET_POINTER_SIZE` | saved `$fp` |
 | `$sp` | `0` marker |
@@ -809,10 +843,12 @@ Funclets are separate Wasm functions. A funclet is called with the current manag
 
 | Offset from funclet `$sp` after prolog | Contents |
 |---:|---|
-| `0` | R2R function table entry index for the funclet |
+| `0` | Establishing frame pointer plus `2` |
 | `TARGET_POINTER_SIZE` | Function-local virtual IP divided by 2 |
 
-The funclet updates its virtual IP slot by storing through its current `$sp`, not through the parent `$fp`. The stored virtual IP value is still relative to the controlling main method's virtual-IP base; when the frame's function table index names a funclet, the runtime uses the controlling main method's runtime-function entry as the virtual-IP base before adding the stored offset. A frame whose first word is `0` means the current `$sp` is not the R2R frame base, and the next word holds the saved `$fp`. A frame whose first word is `TERMINATE_R2R_STACK_WALK` terminates R2R stack walking.
+The funclet updates its virtual IP slot by storing through its current `$sp`, not through the parent `$fp`. The stored virtual IP value is still relative to the controlling main method's virtual-IP base. Stack processing follows the tagged establishing frame pointer and resolves that frame's identity before adding the physical funclet frame's local offset. It also recovers the logical method frame pointer directly from this tag, without unwinding through the funclet's callers. The funclet prolog does not load the establishing frame's identity or receive an additional PEP parameter.
+
+A frame whose first word is `0` means the current `$sp` is not the R2R frame base, and the next word holds the saved `$fp`. A frame whose first word is `TERMINATE_R2R_STACK_WALK` terminates R2R stack walking.
 
 One step of R2R stack walking is:
 
@@ -840,13 +876,22 @@ bool WalkOneR2RFrame(uint32_t currentSp, out uint32_t nextSp, out uint32_t curre
     if (frameBase == 0)
         return false;
 
-    uint32_t functionIndex = read32(frameBase);
+    uint32_t identity = read32(frameBase);
     uint32_t localVirtualIP = 2 * read32(frameBase + TARGET_POINTER_SIZE);
 
-    RuntimeFunction function = RuntimeFunctionFor(functionIndex);
-    RuntimeFunction baseFunction = function.IsFunclet ? ControllingMainFunction(function) : function;
-    currentVirtualIP = baseFunction.VirtualIPBase + localVirtualIP;
+    while ((identity & 3) == 2)
+        identity = read32(identity - 2);
 
+    uint32_t methodVirtualIP;
+    if ((identity & 1) == 0)
+        methodVirtualIP = VirtualIPForFunctionTableIndex(ActualCodeForPEP(identity));
+    else if ((int32_t)identity < 0)
+        methodVirtualIP = CoreLibRuntimeFunction((~identity) >> 1).VirtualIPBase;
+    else
+        methodVirtualIP = VirtualIPForFunctionTableIndex(identity >> 1);
+
+    currentVirtualIP = methodVirtualIP + localVirtualIP;
+    RuntimeFunction function = RuntimeFunctionForVirtualIP(currentVirtualIP);
     uint32_t frameSize = ReadFrameSizeFromWasmUnwindBlob(function);
     nextSp = frameBase + frameSize;
     return true;

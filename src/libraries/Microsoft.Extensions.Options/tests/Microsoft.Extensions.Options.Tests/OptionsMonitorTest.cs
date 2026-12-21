@@ -472,7 +472,6 @@ namespace Microsoft.Extensions.Options.Tests
         /// Tests the fix for https://github.com/dotnet/runtime/issues/61086
         /// </summary>
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/67611", TestRuntimes.Mono)]
         public void TestCurrentValueDoesNotAllocateOnceValueIsCached()
         {
             var monitor = new OptionsMonitor<FakeOptions>(
@@ -491,7 +490,7 @@ namespace Microsoft.Extensions.Options.Tests
         /// Replicates https://github.com/dotnet/runtime/issues/79529
         /// </summary>
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser, "Synchronous wait is not supported on browser")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi, "Synchronous wait is not supported on browser and WASI")]
         public void InstantiatesOnlyOneOptionsInstance()
         {
             using AutoResetEvent @event = new(initialState: false);

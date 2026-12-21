@@ -241,7 +241,7 @@ namespace System.Runtime.CompilerServices
         /// If a hash code has been assigned to the object, it is returned. Otherwise zero is
         /// returned.
         /// </summary>
-        /// <safety>Runtime FCall that reads the object's existing hash from its header and returns it as an int; it dereferences no raw pointer and touches no caller-chosen memory.</safety>
+        // SAFETY: Reads the object header.
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern safe int TryGetHashCode(object? o);
 
@@ -293,9 +293,8 @@ namespace System.Runtime.CompilerServices
             return ContentEquals(o1, o2);
         }
 
-        /// <safety>Runtime FCall that compares the field contents of two same-typed managed value objects and returns a bool; it works through type-checked object references and dereferences no raw pointer.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern safe bool ContentEquals(object o1, object o2);
+        private static extern bool ContentEquals(object o1, object o2);
 
         [Obsolete("OffsetToStringData has been deprecated. Use string.GetPinnableReference() instead.")]
         public static int OffsetToStringData
@@ -333,7 +332,7 @@ namespace System.Runtime.CompilerServices
         // This method ensures that there is sufficient stack to execute the average Framework function.
         // If there is not enough stack, then it return false.
         // Note: this method is not to be confused with ProbeForSufficientStack.
-        /// <safety>Runtime FCall that only checks the current thread's remaining stack space; it takes no arguments and dereferences no caller-supplied memory.</safety>
+        // SAFETY: Only checks the current thread's stack limit.
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe bool TryEnsureSufficientExecutionStack();
 
@@ -550,7 +549,7 @@ namespace System.Runtime.CompilerServices
         private static extern unsafe TailCallArgBuffer* GetTailCallArgBuffer();
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(QCall, EntryPoint = "TailCallHelp_AllocTailCallArgBufferInternal")]
+        [LibraryImport(QCall, EntryPoint = "TailCallHelp_AllocTailCallArgBuffer")]
         private static unsafe partial TailCallArgBuffer* AllocTailCallArgBufferInternal(int size);
 
         private const int TAILCALLARGBUFFER_ACTIVE = 0;
@@ -829,7 +828,7 @@ namespace System.Runtime.CompilerServices
         /// generic dictionary is described in the DictionaryLayout of the associated canonical MethodTable.
         /// </summary>
         [FieldOffset(ElementTypeOffset)]
-        public MethodTable*** PerInstInfo;
+        public TypeHandle** PerInstInfo;
 
         /// <summary>
         /// This interface map used to list out the set of interfaces. Only meaningful if InterfaceCount is non-zero.
@@ -987,6 +986,18 @@ namespace System.Runtime.CompilerServices
 
         public bool IsNullable { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return (Flags & enum_flag_Category_Mask) == enum_flag_Category_Nullable; } }
 
+        public TypeHandle NullableType
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get
+            {
+                Debug.Assert(IsNullable);
+
+                // Nullable<T> has one generic argument in its first dictionary.
+                return **PerInstInfo;
+            }
+        }
+
         public bool IsByRefLike => (Flags & (enum_flag_HasComponentSize | enum_flag_IsByRefLike)) == enum_flag_IsByRefLike;
 
         // Warning! UNLIKE the similarly named Reflection api, this method also returns "true" for Enums.
@@ -1047,9 +1058,6 @@ namespace System.Runtime.CompilerServices
         /// </summary>
         [MethodImpl(MethodImplOptions.InternalCall)]
         public extern MethodTable* GetMethodTableMatchingParentClass(MethodTable* parent);
-
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        public extern MethodTable* InstantiationArg0();
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public uint GetNullableNumInstanceFieldBytes()

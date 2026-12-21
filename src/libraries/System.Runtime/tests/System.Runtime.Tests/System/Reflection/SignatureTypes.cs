@@ -419,7 +419,6 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/90308", TestRuntimes.Mono)]
         public static void MakeFunctionPointerSignatureType_MatchesGetModifiedFieldType_NestedFunctionPointer()
         {
             Type expected = typeof(ClassWithFunctionPointers).GetField("Func4").GetModifiedFieldType();
