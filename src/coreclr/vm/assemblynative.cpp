@@ -1415,13 +1415,13 @@ extern "C" void QCALLTYPE AssemblyNative_ApplyUpdate(
 
     BEGIN_QCALL;
 
+#ifdef FEATURE_METADATA_UPDATER
     _ASSERTE(assembly != nullptr);
     _ASSERTE(metadataDelta != nullptr);
     _ASSERTE(metadataDeltaLength > 0);
     _ASSERTE(ilDelta != nullptr);
     _ASSERTE(ilDeltaLength > 0);
 
-#ifdef FEATURE_METADATA_UPDATER
     {
         if (CORDebuggerAttached())
         {
@@ -1439,9 +1439,9 @@ extern "C" void QCALLTYPE AssemblyNative_ApplyUpdate(
         }
         g_metadataUpdatesApplied = true;
     }
-#else
-    COMPlusThrow(kNotImplementedException);
-#endif
+#else // FEATURE_METADATA_UPDATER
+    COMPlusThrow(kInvalidOperationException, W("InvalidOperation_AssemblyNotEditable"));
+#endif // FEATURE_METADATA_UPDATER
 
     END_QCALL;
 }

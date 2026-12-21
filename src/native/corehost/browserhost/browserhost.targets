@@ -30,6 +30,10 @@
       <_BrowserHostNativeFile Include="@(RuntimeFiles->WithMetadataValue('IsNative', 'true'));@(LibrariesRuntimeFiles->WithMetadataValue('IsNative', 'true'))"
                               Exclude="$(LibrariesSharedFrameworkDir)dotnet.native.js;$(LibrariesSharedFrameworkDir)native-flavors\**\*"
                               Condition="'%(Extension)' == '.a' or '%(Extension)' == '.js' or '%(Filename)%(Extension)' == 'timezone-data.o'" />
+      <_BrowserHostNativeFile Remove="$(CoreCLRSharedFrameworkDir)libcoreclr_static.a"
+                              Condition="'$(BrowserHostNativeFlavor)' == 'production'" />
+      <_BrowserHostNativeFile Include="$(CoreCLRArtifactsPath)browser-production\sharedFramework\libcoreclr_static.a"
+                              Condition="'$(BrowserHostNativeFlavor)' == 'production'" />
     </ItemGroup>
     <Copy SourceFiles="@(_BrowserHostNativeFile->Distinct())"
           DestinationFolder="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)"

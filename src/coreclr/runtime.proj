@@ -87,19 +87,19 @@
     </ItemGroup>
 
     <ItemGroup Condition="'$(ClrFullNativeBuild)' != 'true'">
-      <_CoreClrBuildArg Condition="'$(ClrHostsSubset)' == 'true'" Include="-component hosts" />
-      <_CoreClrBuildArg Condition="'$(ClrRuntimeSubset)' == 'true'" Include="-component runtime" />
-      <_CoreClrBuildArg Condition="'$(ClrJitSubset)' == 'true'" Include="-component jit" />
-      <_CoreClrBuildArg Condition="'$(ClrWasmJitSubset)' == 'true'" Include="-component wasmjit" />
-      <_CoreClrBuildArg Condition="'$(ClrPalTestsSubset)' == 'true'" Include="-component paltests" />
-      <_CoreClrBuildArg Condition="'$(ClrAllJitsSubset)' == 'true'" Include="-component alljits" />
-      <_CoreClrBuildArg Condition="'$(ClrAllJitsCommunitySubset)' == 'true'" Include="-component alljits;-cmakeargs &quot;-DCLR_CMAKE_BUILD_COMMUNITY_ALTJITS=1&quot;" />
-      <_CoreClrBuildArg Condition="'$(ClrILToolsSubset)' == 'true'" Include="-component iltools" />
-      <_CoreClrBuildArg Condition="'$(ClrNativeAotSubset)' == 'true'" Include="-component nativeaot" />
-      <_CoreClrBuildArg Condition="'$(ClrSpmiSubset)' == 'true'" Include="-component spmi" />
-      <_CoreClrBuildArg Condition="'$(ClrCrossComponentsSubset)' == 'true'" Include="-component crosscomponents" />
-      <_CoreClrBuildArg Condition="'$(ClrDebugSubset)' == 'true'" Include="-component debug" />
-      <_CoreClrBuildArg Condition="'$(ClrCdacSubset)' == 'true'" Include= "-component cdac" />
+      <_CoreClrBuildComponentArg Condition="'$(ClrHostsSubset)' == 'true'" Include="-component hosts" />
+      <_CoreClrBuildComponentArg Condition="'$(ClrRuntimeSubset)' == 'true'" Include="-component runtime" />
+      <_CoreClrBuildComponentArg Condition="'$(ClrJitSubset)' == 'true'" Include="-component jit" />
+      <_CoreClrBuildComponentArg Condition="'$(ClrWasmJitSubset)' == 'true'" Include="-component wasmjit" />
+      <_CoreClrBuildComponentArg Condition="'$(ClrPalTestsSubset)' == 'true'" Include="-component paltests" />
+      <_CoreClrBuildComponentArg Condition="'$(ClrAllJitsSubset)' == 'true'" Include="-component alljits" />
+      <_CoreClrBuildComponentArg Condition="'$(ClrAllJitsCommunitySubset)' == 'true'" Include="-component alljits;-cmakeargs &quot;-DCLR_CMAKE_BUILD_COMMUNITY_ALTJITS=1&quot;" />
+      <_CoreClrBuildComponentArg Condition="'$(ClrILToolsSubset)' == 'true'" Include="-component iltools" />
+      <_CoreClrBuildComponentArg Condition="'$(ClrNativeAotSubset)' == 'true'" Include="-component nativeaot" />
+      <_CoreClrBuildComponentArg Condition="'$(ClrSpmiSubset)' == 'true'" Include="-component spmi" />
+      <_CoreClrBuildComponentArg Condition="'$(ClrCrossComponentsSubset)' == 'true'" Include="-component crosscomponents" />
+      <_CoreClrBuildComponentArg Condition="'$(ClrDebugSubset)' == 'true'" Include="-component debug" />
+      <_CoreClrBuildComponentArg Condition="'$(ClrCdacSubset)' == 'true'" Include="-component cdac" />
     </ItemGroup>
 
     <PropertyGroup Condition="('$(TargetsAndroid)' == 'true' or '$(TargetsLinuxBionic)' == 'true') and '$(HostCrossOS)' == '' and '$(ANDROID_NDK_ROOT)' != ''">
@@ -128,7 +128,9 @@
     <PropertyGroup>
       <_CoreClrBuildScript Condition="$([MSBuild]::IsOsPlatform(Windows))">build-runtime.cmd</_CoreClrBuildScript>
       <_CoreClrBuildScript Condition="!$([MSBuild]::IsOsPlatform(Windows))">build-runtime.sh</_CoreClrBuildScript>
-      <_CoreClrBuildCommand>&quot;$(MSBuildThisFileDirectory)$(_CoreClrBuildScript)&quot; @(_CoreClrBuildArg, ' ') @(NativeCMakeArg, ' ')</_CoreClrBuildCommand>
+      <_CoreClrBuildCommand>&quot;$(MSBuildThisFileDirectory)$(_CoreClrBuildScript)&quot; @(_CoreClrBuildArg, ' ') @(_CoreClrBuildComponentArg, ' ') @(NativeCMakeArg, ' ')</_CoreClrBuildCommand>
+      <!-- Keep the Hot Reload-capable archive in its existing location for Development and app relinking. -->
+      <_CoreClrBrowserProductionBuildCommand Condition="'$(TargetsBrowser)' == 'true' and '$(ClrCrossComponentsBuild)' != 'true' and '$(BuildSubdirectory)' == '' and ('$(ClrRuntimeSubset)' == 'true' or '$(ClrFullNativeBuild)' == 'true')">&quot;$(MSBuildThisFileDirectory)$(_CoreClrBuildScript)&quot; -cmakeargs &quot;-DFEATURE_METADATA_UPDATER=0&quot; @(_CoreClrBuildArg, ' ') -subdir browser-production -component runtime @(NativeCMakeArg, ' ')</_CoreClrBrowserProductionBuildCommand>
       <_CoreClrBuildEnvironmentVariables>EMSDK_PATH=$(EMSDK_PATH)</_CoreClrBuildEnvironmentVariables>
       <!-- Use the SDK resolved by AcquireWasiSdk rather than a preinstalled $(WASI_SDK_PATH) of a different version. -->
       <_CoreClrBuildEnvironmentVariables Condition="'$(TargetsWasi)' == 'true'">$(_CoreClrBuildEnvironmentVariables);WASI_SDK_PATH=$(RuntimeBuildWasiSdkPath)</_CoreClrBuildEnvironmentVariables>
@@ -140,6 +142,11 @@
           IgnoreStandardErrorWarningFormat="true"
           EnvironmentVariables="$(_CoreClrBuildEnvironmentVariables)"
           />
+    <Message Condition="'$(_CoreClrBrowserProductionBuildCommand)' != ''" Text="Executing $(_CoreClrBrowserProductionBuildCommand)" Importance="High" />
+    <Exec Condition="'$(_CoreClrBrowserProductionBuildCommand)' != ''"
+          Command="$(_CoreClrBrowserProductionBuildCommand)"
+          IgnoreStandardErrorWarningFormat="true"
+          EnvironmentVariables="$(_CoreClrBuildEnvironmentVariables)" />
   </Target>
 
   <Target Name="CreateNativeAotBreadcrumbs"
