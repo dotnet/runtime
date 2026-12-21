@@ -685,8 +685,15 @@ internal static partial class Interop
             }
         }
 
-        internal static SecurityStatusPal SslRenegotiate(SafeSslHandle sslContext, out byte[]? outputBuffer)
+        internal static unsafe SecurityStatusPal SslRenegotiate(SafeSslHandle sslContext, out byte[]? outputBuffer)
         {
+            if (Ssl.SslPending(sslContext) > 0)
+            {
+                // Reject before scheduling a request: the caller can drain the existing data
+                // and retry without confusing it with application data received during PHA.
+                throw new InvalidOperationException(SR.net_ssl_renegotiate_buffer);
+            }
+
             int ret = Interop.Ssl.SslRenegotiate(sslContext, out Ssl.SslErrorCode errorCode);
 
             outputBuffer = Array.Empty<byte>();
@@ -709,6 +716,11 @@ internal static partial class Interop
 
                 return new SecurityStatusPal(palErrorCode, ex);
             }
+            if (MemoryMarshal.CreateReadOnlySpanFromNullTerminated((byte*)Ssl.SslGetVersion(sslContext)).SequenceEqual("TLSv1.3"u8))
+            {
+                sslContext.BeginPostHandshakeAuthentication();
+            }
+
             return new SecurityStatusPal(SecurityStatusPalErrorCode.OK);
         }
 
@@ -755,6 +767,16 @@ internal static partial class Interop
             }
 
             token.Size += writtenToWindow;
+
+            // SSL_peek can process Finished and then close_notify in the same call.
+            // Validate the completed handshake before exposing that shutdown to normal reads.
+            if (errorCode == Ssl.SslErrorCode.SSL_ERROR_ZERO_RETURN &&
+                Ssl.IsSslStateOK(context) &&
+                !Ssl.IsSslRenegotiatePending(context) &&
+                !context.IsPostHandshakeAuthenticationPending())
+            {
+                retVal = 1;
+            }
 
             if (retVal != 1)
             {
@@ -806,11 +828,14 @@ internal static partial class Interop
                 ExceptionDispatchInfo.Throw(handshakeException);
             }
 
-            // in case of TLS 1.3 post-handshake authentication, SslDoHandhaske
-            // may return SSL_ERROR_NONE while still expecting more data from
-            // the client. Attempts to send app data in this state would result
-            // in SSL_ERROR_WANT_READ from SslWrite, override the return status
-            // to continue waiting for the rest of the TLS frames
+            // Sending CertificateRequest does not complete post-handshake authentication.
+            // A KeyUpdate may also produce output without completing the certificate flight.
+            if (context.IsPostHandshakeAuthenticationPending())
+            {
+                return SecurityStatusPalErrorCode.ContinueNeeded;
+            }
+
+            // OpenSSL can also report success before a TLS 1.2 renegotiation finishes.
             if (context.IsServer && token.Size == 0 && errorCode == Ssl.SslErrorCode.SSL_ERROR_NONE && Ssl.IsSslRenegotiatePending(context))
             {
                 return SecurityStatusPalErrorCode.ContinueNeeded;

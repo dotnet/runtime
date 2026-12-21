@@ -54,9 +54,13 @@ namespace System.Net.Security
 
         /// <summary>Server-side only. Requests a client certificate on the socket: a <c>CertificateRequest</c> for TLS 1.3 post-handshake authentication, or a renegotiation on TLS 1.2.</summary>
         /// <remarks>
+        /// Application data must be drained before calling this method, and the peer must not send
+        /// application data while the post-handshake authentication is in progress.
+        /// <para>
         /// If the TLS 1.3 client did not offer post-handshake authentication, no request is sent:
         /// the method returns <see cref="TlsOperationStatus.Complete"/>, the handshake stays complete, no client
         /// certificate is received, and the session remains usable.
+        /// </para>
         /// </remarks>
         public TlsOperationStatus RequestClientCertificate() => RequestClientCertificateSocketCore();
     }

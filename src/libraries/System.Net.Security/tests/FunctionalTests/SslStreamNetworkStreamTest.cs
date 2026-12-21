@@ -596,18 +596,33 @@ namespace System.Net.Security.Tests
         }
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.SupportsTls13))]
-        [InlineData(true)]
-        [InlineData(false)]
+        [InlineData(true, false, false)]
+        [InlineData(false, false, false)]
+        [InlineData(true, true, false)]
+        [InlineData(false, true, false)]
+        [InlineData(true, false, true)]
+        [InlineData(false, false, true)]
         [SkipOnPlatform(TestPlatforms.Android, "SslStream Renegotiate is not supported in SslStream on Android")]
-        public async Task SslStream_NegotiateClientCertificateAsyncTls13_Succeeds(bool sendClientCertificate)
+        public async Task SslStream_NegotiateClientCertificateAsyncTls13_Succeeds(bool sendClientCertificate, bool coalesceApplicationData, bool sendKeyUpdate)
         {
+            if (sendKeyUpdate && (!OperatingSystem.IsLinux() || PlatformDetection.IsNativeAot))
+            {
+                throw new SkipTestException("Emitting a KeyUpdate requires the OpenSSL handle and libssl on Linux.");
+            }
+
             bool negotiateClientCertificateCalled = false;
+            int validationCalls = 0;
             using CancellationTokenSource cts = new CancellationTokenSource();
             cts.CancelAfter(TestConfiguration.PassingTestTimeout);
 
-            (SslStream client, SslStream server) = TestHelper.GetConnectedSslStreams();
-            using (client)
-            using (server)
+            (Stream clientStream, Stream serverStream) = TestHelper.GetConnectedStreams();
+            using (clientStream)
+            using (serverStream)
+            using (ManualChunkingStream chunkingStream = new(clientStream, false))
+            using (DelegateDelegatingStream transport = new(chunkingStream))
+            using (DelegateDelegatingStream serverTransport = new(serverStream))
+            using (SslStream client = new(transport))
+            using (SslStream server = new(serverTransport))
             using (X509Certificate2 serverCertificate = Configuration.Certificates.GetServerCertificate())
             using (X509Certificate2 clientCertificate = Configuration.Certificates.GetClientCertificate())
             {
@@ -625,6 +640,11 @@ namespace System.Net.Security.Tests
                 SslServerAuthenticationOptions serverOptions = new SslServerAuthenticationOptions() { ServerCertificate = serverCertificate };
                 serverOptions.RemoteCertificateValidationCallback = (sender, certificate, chain, sslPolicyErrors) =>
                 {
+                    if (negotiateClientCertificateCalled)
+                    {
+                        validationCalls++;
+                    }
+
                     if (negotiateClientCertificateCalled && sendClientCertificate)
                     {
                         Assert.Equal(clientCertificate.GetCertHash(), certificate?.GetCertHash());
@@ -644,12 +664,59 @@ namespace System.Net.Security.Tests
                 await TestHelper.PingPong(client, server);
                 Assert.Null(server.RemoteCertificate);
 
-                // Client needs to be reading for renegotiation to happen.
-                byte[] buffer = new byte[TestHelper.s_ping.Length];
-                ValueTask<int> t = client.ReadAsync(buffer, cts.Token);
+                TaskCompletionSource flightBuffered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                transport.ReadAsyncMemoryFunc = (memory, token) =>
+                {
+                    if (chunkingStream.PendingWriteLength > 0)
+                    {
+                        flightBuffered.TrySetResult();
+                    }
+
+                    return chunkingStream.ReadAsync(memory, token);
+                };
+                chunkingStream.SetWriteChunking(coalesceApplicationData);
+
+                byte[]? keyUpdate = null;
+                TaskCompletionSource waitingForCertificate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                if (sendKeyUpdate)
+                {
+                    keyUpdate = TestHelper.CreateKeyUpdate(client);
+                    int received = 0;
+                    serverTransport.ReadAsyncMemoryFunc = async (memory, token) =>
+                    {
+                        if (received >= keyUpdate.Length)
+                        {
+                            waitingForCertificate.TrySetResult();
+                        }
+                        int count = await serverStream.ReadAsync(memory, token);
+                        received += count;
+                        return count;
+                    };
+                }
 
                 negotiateClientCertificateCalled = true;
-                await server.NegotiateClientCertificateAsync(cts.Token);
+                Task negotiation = server.NegotiateClientCertificateAsync(cts.Token);
+                if (keyUpdate is not null)
+                {
+                    await clientStream.WriteAsync(keyUpdate, cts.Token);
+                    await Task.WhenAny(waitingForCertificate.Task, negotiation).WaitAsync(cts.Token);
+                    Assert.False(negotiation.IsCompleted);
+                    Assert.Equal(0, validationCalls);
+                }
+
+                // Withhold the certificate flight until the KeyUpdate has been processed.
+                byte[] buffer = new byte[TestHelper.s_ping.Length];
+                ValueTask<int> t = client.ReadAsync(buffer, cts.Token);
+                if (coalesceApplicationData)
+                {
+                    await flightBuffered.Task.WaitAsync(cts.Token);
+                    await client.WriteAsync(TestHelper.s_ping, cts.Token);
+                    await chunkingStream.CommitWriteAsync(chunkingStream.PendingWriteLength);
+                    chunkingStream.SetWriteChunking(false);
+                }
+
+                await negotiation;
+                Assert.Equal(1, validationCalls);
                 if (sendClientCertificate)
                 {
                     Assert.NotNull(server.RemoteCertificate);
@@ -658,6 +725,13 @@ namespace System.Net.Security.Tests
                 {
                     Assert.Null(server.RemoteCertificate);
                 }
+                if (coalesceApplicationData)
+                {
+                    byte[] received = new byte[TestHelper.s_ping.Length];
+                    await server.ReadExactlyAsync(received, cts.Token);
+                    Assert.Equal(TestHelper.s_ping, received);
+                }
+
                 // Finish the client's read
                 await server.WriteAsync(TestHelper.s_ping, cts.Token);
                 await t;
@@ -666,6 +740,87 @@ namespace System.Net.Security.Tests
                 await TestHelper.PingPong(server, client, cts.Token);
 
                 server.RemoteCertificate?.Dispose();
+            }
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.SupportsTls13))]
+        [InlineData(SslProtocols.Tls13, false)]
+        [InlineData(SslProtocols.Tls13, true)]
+        [InlineData(SslProtocols.Tls12, true)]
+        [PlatformSpecific(TestPlatforms.Windows | TestPlatforms.Linux)]
+        public async Task SslStream_NegotiateClientCertificateAsync_Interrupted_Throws(SslProtocols protocol, bool closeConnection)
+        {
+            using CancellationTokenSource cts = new(TestConfiguration.PassingTestTimeout);
+            using X509Certificate2 serverCertificate = Configuration.Certificates.GetServerCertificate();
+            using X509Certificate2 clientCertificate = Configuration.Certificates.GetClientCertificate();
+
+            (Stream clientStream, Stream serverStream) = TestHelper.GetConnectedStreams();
+            using (DelegateDelegatingStream clientTransport = new(clientStream))
+            using (DelegateDelegatingStream serverTransport = new(serverStream))
+            using (SslStream client = new(clientTransport))
+            using (SslStream server = new(serverTransport))
+            {
+                await TestConfiguration.WhenAllOrAnyFailedWithTimeout(
+                    client.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                    {
+                        TargetHost = Guid.NewGuid().ToString("N"),
+                        EnabledSslProtocols = protocol,
+                        LocalCertificateSelectionCallback = (sender, host, certificates, remote, issuers) => clientCertificate,
+                        RemoteCertificateValidationCallback = TestHelper.AllowAnyServerCertificate
+                    }, cts.Token),
+                    server.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+                    {
+                        ServerCertificate = serverCertificate,
+                        EnabledSslProtocols = protocol,
+                        RemoteCertificateValidationCallback = (sender, certificate, chain, errors) => true
+                    }, cts.Token));
+                await TestHelper.PingPong(client, server, cts.Token);
+                Assert.Null(server.RemoteCertificate);
+
+                TaskCompletionSource waitingForCertificate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                if (OperatingSystem.IsWindows() && !closeConnection)
+                {
+                    int sent = 0;
+                    int received = 0;
+                    clientTransport.WriteAsyncMemoryFunc = (memory, token) =>
+                    {
+                        Interlocked.Add(ref sent, memory.Length);
+                        return clientStream.WriteAsync(memory, token);
+                    };
+                    serverTransport.ReadAsyncMemoryFunc = async (memory, token) =>
+                    {
+                        if (received > 0 && received >= Volatile.Read(ref sent))
+                        {
+                            waitingForCertificate.TrySetResult();
+                        }
+                        int count = await serverStream.ReadAsync(memory, token);
+                        received += count;
+                        return count;
+                    };
+                }
+
+                Task negotiation = server.NegotiateClientCertificateAsync(cts.Token);
+                if (closeConnection)
+                {
+                    await client.ShutdownAsync().WaitAsync(cts.Token);
+                }
+                else
+                {
+                    await client.WriteAsync(new byte[] { 42 }, cts.Token);
+                    if (OperatingSystem.IsWindows())
+                    {
+                        // Schannel leaves authentication pending on application data.
+                        // Interrupt it with shutdown after it has consumed the record.
+                        await Task.WhenAny(waitingForCertificate.Task, negotiation).WaitAsync(cts.Token);
+                        Assert.False(negotiation.IsCompleted);
+                        await client.ShutdownAsync().WaitAsync(cts.Token);
+                    }
+                }
+
+                await Assert.ThrowsAsync<AuthenticationException>(() => negotiation);
+                Assert.False(server.IsAuthenticated);
+                await Assert.ThrowsAsync<AuthenticationException>(() => server.ReadAsync(new byte[1], cts.Token).AsTask());
+                await Assert.ThrowsAsync<AuthenticationException>(() => server.WriteAsync(new byte[1], cts.Token).AsTask());
             }
         }
 
