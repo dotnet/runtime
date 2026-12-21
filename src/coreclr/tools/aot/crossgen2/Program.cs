@@ -487,7 +487,7 @@ namespace ILCompiler
                     if (webcilComponentBundle is not null)
                     {
                         if (!composite || format != ReadyToRunContainerFormat.Wasm || _singleFileCompilation ||
-                            typeSystemContext.Target.Architecture != TargetArchitecture.Wasm32)
+                            !typeSystemContext.Target.IsWasm)
                         {
                             throw new CommandLineException(SR.ErrorWebcilComponentBundleRequiresWasmComposite);
                         }
