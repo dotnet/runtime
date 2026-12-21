@@ -217,6 +217,17 @@ namespace ILCompiler
                 RootMethod(method, skipCanonicalInstantiation);
             }
 
+            protected override MethodDesc GetMethod(TypeDesc type, string signature)
+            {
+                foreach (MethodDesc method in type.GetAllMethods())
+                {
+                    if (signature == GetMethodSignature(method, false))
+                        return method;
+                }
+
+                return null;
+            }
+
             private static TypePreserve GetTypePreserve(XPathNavigator nav)
             {
                 string attribute = GetAttribute(nav, _preserve);

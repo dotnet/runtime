@@ -70,7 +70,7 @@ internal static partial class Interop
                 return errorMessage;
             }
 
-            private static unsafe string? GetGssApiDisplayStatus(Status status, bool isMinor)
+            private static string? GetGssApiDisplayStatus(Status status, bool isMinor)
             {
                 if (!System.Net.NegotiateAuthenticationPal.HasSystemNetSecurityNative)
                 {
@@ -83,10 +83,14 @@ internal static partial class Interop
                 try
                 {
                     Interop.NetSecurityNative.Status minStat;
-                    Interop.NetSecurityNative.Status displayCallStatus = isMinor ?
-                        DisplayMinorStatus(out minStat, status, ref displayBuffer) :
-                        DisplayMajorStatus(out minStat, status, ref displayBuffer);
-                    return (Status.GSS_S_COMPLETE != displayCallStatus) ? null : Utf8StringMarshaller.ConvertToManaged(displayBuffer._data);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.NetSecurityNative.Status displayCallStatus = isMinor ?
+                            DisplayMinorStatus(out minStat, status, ref displayBuffer) :
+                            DisplayMajorStatus(out minStat, status, ref displayBuffer);
+                        return (Status.GSS_S_COMPLETE != displayCallStatus) ? null : Utf8StringMarshaller.ConvertToManaged(displayBuffer._data);
+                    }
                 }
                 finally
                 {
