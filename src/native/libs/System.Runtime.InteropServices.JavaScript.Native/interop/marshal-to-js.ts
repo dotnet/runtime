@@ -8,7 +8,7 @@ import { dotnetBrowserUtilsExports, dotnetLoaderExports, dotnetApi, dotnetAssert
 import type { BoundMarshalerToJs, JSHandle, JSFunctionSignature, JSMarshalerArgument, JSMarshalerArguments, JSMarshalerType, MarshalerToCs, MarshalerToJs, TypedArray } from "./types";
 import { GCHandleNull, JavaScriptMarshalerArgSize, MarshalerKind } from "./types";
 import {
-    arrayElementSize, csToJsElementBinders, csToJsMarshalers, jsinteropDoc,
+    arrayElementSize, csToJsElementBinders, csToJsMarshalers, csToJsTaskBinders, jsinteropDoc,
     getArg, getArgBool, getArgDate, getArgElementKind, getArgF32, getArgF64, getArgGcHandle, getArgI16, getArgI32, getArgI52, getArgI64Big, getArgIntptr,
     getArgJsHandle, getArgLength, getArgKind, getArgU16, getArgU8,
     bindConverterToJs, nullableToJs,
@@ -26,6 +26,8 @@ export function initializeMarshalersToJs(): void {
         csToJsElementBinders.set(MarshalerKind.Array, _bindArrayToJs);
         csToJsElementBinders.set(MarshalerKind.Span, _bindSpanToJs);
         csToJsElementBinders.set(MarshalerKind.ArraySegment, _bindArraySegmentToJs);
+        csToJsTaskBinders.set(MarshalerKind.Task, _bindTaskToJs);
+        csToJsTaskBinders.set(MarshalerKind.TaskPreCreated, bindPreCreatedTaskToJs);
         csToJsMarshalers.set(MarshalerKind.Boolean, _marshalBoolToJs);
         csToJsMarshalers.set(MarshalerKind.Byte, _marshalByteToJs);
         csToJsMarshalers.set(MarshalerKind.Char, _marshalCharToJs);
@@ -43,14 +45,10 @@ export function initializeMarshalersToJs(): void {
         csToJsMarshalers.set(MarshalerKind.Object, _marshalCsObjectToJs);
         csToJsMarshalers.set(MarshalerKind.DateTime, _marshalDatetimeToJs);
         csToJsMarshalers.set(MarshalerKind.DateTimeOffset, _marshalDatetimeToJs);
-        csToJsMarshalers.set(MarshalerKind.Task, marshalTaskToJs);
-        csToJsMarshalers.set(MarshalerKind.TaskRejected, marshalTaskToJs);
-        csToJsMarshalers.set(MarshalerKind.TaskResolved, marshalTaskToJs);
-        csToJsMarshalers.set(MarshalerKind.TaskPreCreated, beginMarshalTaskToJs);
         csToJsMarshalers.set(MarshalerKind.Action, _marshalDelegateToJs);
         csToJsMarshalers.set(MarshalerKind.Function, _marshalDelegateToJs);
         csToJsMarshalers.set(MarshalerKind.None, _marshalNullToJs);
-        csToJsMarshalers.set(MarshalerKind.Void, _marshalNullToJs);
+        csToJsMarshalers.set(MarshalerKind.Void, _marshalVoidToJs);
         csToJsMarshalers.set(MarshalerKind.Discard, _marshalNullToJs);
         csToJsMarshalers.set(MarshalerKind.DiscardNoWait, _marshalNullToJs);
 
@@ -120,6 +118,10 @@ function _marshalNullToJs(): null {
     return null;
 }
 
+function _marshalVoidToJs(): void {
+    // the result of a plain Task: its promise resolves to undefined
+}
+
 function _marshalDatetimeToJs(arg: JSMarshalerArgument): Date {
     return getArgDate(arg);
 }
@@ -156,40 +158,45 @@ export class TaskHolder {
     }
 }
 
-export function marshalTaskToJs(arg: JSMarshalerArgument, resConverter?: MarshalerToJs): Promise<any> {
-    const kind = getArgKind(arg);
-    // this path is used only when Task is passed as argument to JSImport and virtual JSHandle would be used
-    dotnetAssert.check(kind != MarshalerKind.TaskPreCreated, "Unexpected Task type: TaskPreCreated");
+// A Task is bound by its result type: the converter is made once, with the result's converter, when a method is bound.
+function _bindTaskToJs(resConverter: MarshalerToJs): MarshalerToJs {
+    return (arg: JSMarshalerArgument): Promise<any> => {
+        const kind = getArgKind(arg);
+        // this path is used only when Task is passed as argument to JSImport and virtual JSHandle would be used
+        dotnetAssert.check(kind != MarshalerKind.TaskPreCreated, "Unexpected Task type: TaskPreCreated");
 
-    // if there is synchronous result, return it
-    const promise = tryMarshalSyncTaskToJs(arg, kind, resConverter);
-    if (promise !== false) {
-        return promise;
-    }
+        // if there is synchronous result, return it
+        const promise = tryMarshalSyncTaskToJs(arg, kind, resConverter);
+        if (promise !== false) {
+            return promise;
+        }
 
-    const jsvHandle = getArgJsHandle(arg);
-    const holder = createTaskHolder(resConverter);
-    registerWithJsvHandle(holder, jsvHandle);
-    if (BuildConfiguration === "Debug") {
-        (holder as any)[proxyDebugSymbol] = `TaskHolder with JSVHandle ${jsvHandle}`;
-    }
+        const jsvHandle = getArgJsHandle(arg);
+        const holder = createTaskHolder(resConverter);
+        registerWithJsvHandle(holder, jsvHandle);
+        if (BuildConfiguration === "Debug") {
+            (holder as any)[proxyDebugSymbol] = `TaskHolder with JSVHandle ${jsvHandle}`;
+        }
 
-    return holder.promise;
+        return holder.promise;
+    };
 }
 
-export function beginMarshalTaskToJs(arg: JSMarshalerArgument, resConverter?: MarshalerToJs): Promise<any> | null {
-    // this path is used when Task is returned from JSExport/call_entry_point
-    const holder = createTaskHolder(resConverter);
-    const jsHandle = getJsHandleFromJSObject(holder);
-    if (BuildConfiguration === "Debug") {
-        (holder as any)[proxyDebugSymbol] = `TaskHolder with JSHandle ${jsHandle}`;
-    }
-    setJsHandle(arg, jsHandle);
-    setArgKind(arg, MarshalerKind.TaskPreCreated);
-    // the caller only gets the promise back, so it needs a way to find the handle again.
-    // storing the number rather than the holder keeps the promise from retaining it.
-    (holder.promise as any)[eagerTaskHandleSymbol] = jsHandle;
-    return holder.promise;
+export function bindPreCreatedTaskToJs(resConverter: MarshalerToJs): MarshalerToJs {
+    return (arg: JSMarshalerArgument): Promise<any> => {
+        // this path is used when Task is returned from JSExport/call_entry_point
+        const holder = createTaskHolder(resConverter);
+        const jsHandle = getJsHandleFromJSObject(holder);
+        if (BuildConfiguration === "Debug") {
+            (holder as any)[proxyDebugSymbol] = `TaskHolder with JSHandle ${jsHandle}`;
+        }
+        setJsHandle(arg, jsHandle);
+        setArgKind(arg, MarshalerKind.TaskPreCreated);
+        // the caller only gets the promise back, so it needs a way to find the handle again.
+        // storing the number rather than the holder keeps the promise from retaining it.
+        (holder.promise as any)[eagerTaskHandleSymbol] = jsHandle;
+        return holder.promise;
+    };
 }
 
 // the eagerly created Promise was never handed to managed code, drop its proxy
@@ -234,28 +241,21 @@ export function endMarshalTaskToJs(args: JSMarshalerArguments, eagerPromise: Pro
     return eagerPromise;
 }
 
-function tryMarshalSyncTaskToJs(arg: JSMarshalerArgument, kind: MarshalerKind, resConverter?: MarshalerToJs): Promise<any> | false {
+function tryMarshalSyncTaskToJs(arg: JSMarshalerArgument, kind: MarshalerKind, resConverter: MarshalerToJs): Promise<any> | false {
     if (kind === MarshalerKind.TaskRejected) {
         // the completed-Task shortcut moved the exception kind into ElementKind
         setArgKind(arg, getArgElementKind(arg));
         return Promise.reject(marshalExceptionToJs(arg));
     }
     if (kind === MarshalerKind.TaskResolved) {
-        const elementKind = getArgElementKind(arg);
-        if (elementKind === MarshalerKind.Void) {
-            return Promise.resolve();
-        }
         // this will change the type to the actual type of the result
-        setArgKind(arg, elementKind);
-        dotnetAssert.fastCheck(resConverter, () => `Expected the converter of the Task's result, for type ${elementKind}. ${jsinteropDoc}`);
-
-        const val = resConverter(arg);
-        return Promise.resolve(val);
+        setArgKind(arg, getArgElementKind(arg));
+        return Promise.resolve(resConverter(arg));
     }
     return false;
 }
 
-function createTaskHolder(resConverter?: MarshalerToJs) {
+function createTaskHolder(resConverter: MarshalerToJs) {
     const pcs = dotnetLoaderExports.createPromiseCompletionSource<any>();
     const holder = new TaskHolder(pcs.promise, (kind, jsHandle, argInner) => {
         // a conversion that throws rejects the promise, and the handle is released either way
@@ -264,15 +264,7 @@ function createTaskHolder(resConverter?: MarshalerToJs) {
                 const reason = marshalExceptionToJs(argInner);
                 pcs.reject(reason);
             } else if (kind === MarshalerKind.TaskResolved) {
-                const kind = getArgKind(argInner);
-                if (kind === MarshalerKind.Void) {
-                    pcs.resolve(undefined);
-                } else {
-                    dotnetAssert.fastCheck(resConverter, () => `Expected the converter of the Task's result, for type ${kind}. ${jsinteropDoc}`);
-
-                    const jsValue = resConverter!(argInner);
-                    pcs.resolve(jsValue);
-                }
+                pcs.resolve(resConverter(argInner));
             } else {
                 dotnetAssert.fastCheck(false, () => `Unexpected type ${kind}`);
             }
@@ -287,6 +279,7 @@ function createTaskHolder(resConverter?: MarshalerToJs) {
 
 export const nullableStringToJs = nullableToJs(marshalStringToJs);
 const _nullableCsObjectToJs = nullableToJs(_marshalCsObjectToJs);
+const _dynamicTaskToJs = _bindTaskToJs(_nullableCsObjectToJs);
 
 export function marshalStringToJs(arg: JSMarshalerArgument): string {
     const buffer = getArgIntptr(arg);
@@ -342,7 +335,7 @@ function _marshalCsObjectToJs(arg: JSMarshalerArgument): any {
 
     if (marshalerKind == MarshalerKind.Task || marshalerKind == MarshalerKind.TaskResolved || marshalerKind == MarshalerKind.TaskRejected) {
         // a Task<object>: its result is dynamic too
-        return marshalTaskToJs(arg, _nullableCsObjectToJs);
+        return _dynamicTaskToJs(arg);
     }
 
     if (marshalerKind == MarshalerKind.Object) {

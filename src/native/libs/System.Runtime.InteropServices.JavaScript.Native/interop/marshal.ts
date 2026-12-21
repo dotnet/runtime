@@ -3,7 +3,7 @@
 
 import { dotnetBrowserUtilsExports, dotnetApi, dotnetAssert, Module } from "./cross-module";
 
-import type { ElementBinderToCs, ElementBinderToJs, GCHandle, JSFunctionSignature, JSHandle, JSMarshalerType, JSMarshalerArgument, JSMarshalerArguments, MarshalerToCs, MarshalerToJs, VoidPtr, PThreadPtr } from "./types";
+import type { ElementBinderToCs, ElementBinderToJs, GCHandle, JSFunctionSignature, JSHandle, JSMarshalerType, JSMarshalerArgument, JSMarshalerArguments, MarshalerToCs, MarshalerToJs, TaskBinderToCs, TaskBinderToJs, VoidPtr, PThreadPtr } from "./types";
 import Wasm64 from "consts:wasm64";
 import { JavaScriptMarshalerArgSize, JSBindingHeaderOffsets, JSMarshalerArgumentOffsets, JSMarshalerSignatureHeaderSize, JSTypeEntryOffsets, JSTypeEntrySize, MarshalerKind } from "./types";
 
@@ -36,10 +36,13 @@ export const jsToCsMarshalers = new Map<MarshalerKind, MarshalerToCs>();
 // Array, Span and ArraySegment, which are bound by their element type
 export const csToJsElementBinders = new Map<MarshalerKind, ElementBinderToJs>();
 export const jsToCsElementBinders = new Map<MarshalerKind, ElementBinderToCs>();
+// Task, and TaskPreCreated from C# to JS, which are bound by their result type
+export const csToJsTaskBinders = new Map<MarshalerKind, TaskBinderToJs>();
+export const jsToCsTaskBinders = new Map<MarshalerKind, TaskBinderToCs>();
 export const jsinteropDoc = "For more information see https://aka.ms/dotnet-wasm-jsinterop";
 
 export function getMarshalerToCsByKind(marshalerKind: MarshalerKind): MarshalerToCs | undefined {
-    if (marshalerKind === MarshalerKind.None || marshalerKind === MarshalerKind.Void) {
+    if (marshalerKind === MarshalerKind.None) {
         return undefined;
     }
     const converter = jsToCsMarshalers.get(marshalerKind);
@@ -48,7 +51,7 @@ export function getMarshalerToCsByKind(marshalerKind: MarshalerKind): MarshalerT
 }
 
 export function getMarshalerToJsByKind(marshalerKind: MarshalerKind): MarshalerToJs | undefined {
-    if (marshalerKind === MarshalerKind.None || marshalerKind === MarshalerKind.Void) {
+    if (marshalerKind === MarshalerKind.None) {
         return undefined;
     }
     const converter = csToJsMarshalers.get(marshalerKind);
@@ -101,7 +104,7 @@ function isReferenceKind(kind: MarshalerKind): boolean {
 // Binds the C# -> JS converter for a type, with its children already bound, so that nested types get their own converters,
 // and is the one place in this direction that decides the null node.
 // A Task result and a delegate result go the same way as their parent; delegate arguments go the other way.
-// An array, span or segment is bound by its element type, which goes the same way as the array.
+// An array, span or segment is bound by its element type, which goes the same way as the array, and a Task by its result type.
 // kind is the type's own, or the top level's choice for its position, such as TaskPreCreated, which gets no node.
 // offset is the slot's offset in the arguments at the top level, and 0 for a child: it goes into the one closure
 // in front of the converter, so the top level adds no call of its own.
@@ -117,6 +120,13 @@ export function bindConverterToJs(signature: JSFunctionSignature, type: JSMarsha
         const converter = elementBinder(getTypeKind(elementType), bindTypeToJs(signature, elementType));
         // an array is a reference type; a span or a segment is a value type with a default of its own
         return kind === MarshalerKind.Array ? nullableToJs(converter, offset) : _atOffsetToJs(converter, offset);
+    }
+    const taskBinder = csToJsTaskBinders.get(kind);
+    if (taskBinder) {
+        const resConverter = bindTypeToJs(signature, getSignatureResType(signature, type));
+        dotnetAssert.fastCheck(resConverter, () => "Expected the result type of a Task");
+        const converter = taskBinder(resConverter);
+        return isReferenceKind(kind) ? nullableToJs(converter, offset) : _atOffsetToJs(converter, offset);
     }
     const converter = getMarshalerToJsByKind(kind);
     if (!converter) {
@@ -142,12 +152,6 @@ function bindTypeToJs(signature: JSFunctionSignature, type: JSMarshalerType): Ma
     return bindConverterToJs(signature, type, getTypeKind(type), 0);
 }
 
-// A Task without a result type gets the null marshaler: C# never reads the value its promise resolves to, and the dynamic marshaler would marshal it.
-function bindResultToCs(signature: JSFunctionSignature, type: JSMarshalerType, kind: MarshalerKind): MarshalerToCs | undefined {
-    const resConverter = bindTypeToCs(signature, getSignatureResType(signature, type));
-    return resConverter || (kind === MarshalerKind.Task ? jsToCsMarshalers.get(MarshalerKind.Void) : undefined);
-}
-
 // The JS -> C# mirror of bindConverterToJs. JS has no non-nullable values, so null can reach every type,
 // and every type gets the node except ArraySegment and Span, value types with a default of their own.
 export function bindConverterToCs(signature: JSFunctionSignature, type: JSMarshalerType, kind: MarshalerKind, offset: number): MarshalerToCs | undefined {
@@ -163,11 +167,17 @@ export function bindConverterToCs(signature: JSFunctionSignature, type: JSMarsha
         const converter = elementBinder(getTypeKind(elementType), bindTypeToCs(signature, elementType));
         return kind === MarshalerKind.Array ? nullableToCs(converter, offset) : _atOffsetToCs(converter, offset);
     }
+    const taskBinder = jsToCsTaskBinders.get(kind);
+    if (taskBinder) {
+        const resConverter = bindTypeToCs(signature, getSignatureResType(signature, type));
+        dotnetAssert.fastCheck(resConverter, () => "Expected the result type of a Task");
+        return nullableToCs(taskBinder(resConverter), offset);
+    }
     const converter = getMarshalerToCsByKind(kind);
     if (!converter) {
         return undefined;
     }
-    const resConverter = bindResultToCs(signature, type, kind);
+    const resConverter = bindTypeToCs(signature, getSignatureResType(signature, type));
     const isDelegate = kind === MarshalerKind.Action || kind === MarshalerKind.Function;
     const arg1Converter = isDelegate ? bindTypeToJs(signature, getSignatureArg1Type(signature, type)) : undefined;
     const arg2Converter = isDelegate ? bindTypeToJs(signature, getSignatureArg2Type(signature, type)) : undefined;

@@ -1461,6 +1461,24 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             await JavaScriptTestHelper.ResolveVoidTaskWith(kind);
         }
 
+        // C# completes a Task without a result with Void, which JS resolves to undefined: bound, and through object
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task JsImportTaskWithoutResultResolvesToUndefined(bool completed)
+        {
+            var tcs = new TaskCompletionSource();
+            if (completed)
+            {
+                tcs.SetResult();
+            }
+            Task<string> bound = JavaScriptTestHelper.describeTaskResult(tcs.Task);
+            Task<string> dynamic = JavaScriptTestHelper.describeFirstTaskResult(new object[] { tcs.Task });
+            tcs.TrySetResult();
+            Assert.Equal("undefined", await bound);
+            Assert.Equal("undefined", await dynamic);
+        }
+
         // the manual API can also say that the result of the Task is void
         [Fact]
         public async Task JsImportTaskOfVoidResultIgnoresResolvedValue()

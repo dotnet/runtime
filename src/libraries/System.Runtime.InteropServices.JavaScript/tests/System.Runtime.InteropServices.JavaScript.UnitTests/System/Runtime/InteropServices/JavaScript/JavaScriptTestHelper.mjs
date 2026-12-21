@@ -500,6 +500,16 @@ export async function awaitvoid(arg1) {
     // console.log("awaitvoid done");
 }
 
+// what a Task from C# resolves to: "undefined", "null" or the typeof of the value
+export async function describeTaskResult(task) {
+    const value = await task;
+    return value === undefined ? "undefined" : value === null ? "null" : typeof value;
+}
+
+export function describeFirstTaskResult(tasks) {
+    return describeTaskResult(tasks[0]);
+}
+
 export function thenvoid(arg1) {
     //console.log("thenvoid:" + typeof arg1);
     arg1.then(() => {

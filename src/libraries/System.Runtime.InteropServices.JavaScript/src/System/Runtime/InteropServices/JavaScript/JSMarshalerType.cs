@@ -162,7 +162,8 @@ namespace System.Runtime.InteropServices.JavaScript
             return new JSMarshalerType(MarshalerKind.Nullable, result: primitive);
         }
 
-        private static JSMarshalerType _task { get; } = new JSMarshalerType(MarshalerKind.Task);
+        // a plain Task has the result type Void, so JS binds its result like that of any other Task
+        private static JSMarshalerType _task { get; } = new JSMarshalerType(MarshalerKind.Task, result: Void);
 
         /// <summary>
         /// Marshal as JavaScript <see href="https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Promise">Promise</see>.
