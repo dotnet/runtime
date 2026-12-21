@@ -32,10 +32,13 @@ internal static partial class Interop
             [MarshalAs(UnmanagedType.LPUTF8Str)] string? targetHost,
             IntPtr keyManagers);
         internal static SafeSslHandle SSLStreamCreate(
-            SslStream.JavaProxy sslStreamProxy,
+            WeakGCHandle<SslStream.JavaProxy> sslStreamProxyHandle,
             string? targetHost,
             IntPtr keyManagers = 0)
-            => SSLStreamCreate(sslStreamProxy.Handle, targetHost, keyManagers);
+        {
+            IntPtr javaProxyPtr = WeakGCHandle<SslStream.JavaProxy>.ToIntPtr(sslStreamProxyHandle);
+            return SSLStreamCreate(javaProxyPtr, targetHost, keyManagers);
+        }
 
         [LibraryImport(Interop.Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_SSLStreamCreateKeyManagers")]
         private static partial IntPtr SSLStreamCreateKeyManagersImpl(
@@ -316,15 +319,25 @@ namespace System.Net
 {
     internal sealed class SafeSslHandle : SafeHandle
     {
+        // Keep the callback handle valid until ReleaseHandle has waited for all outstanding P/Invokes.
+        private WeakGCHandle<SslStream.JavaProxy> _sslStreamProxyHandle;
+
         public SafeSslHandle()
             : base(IntPtr.Zero, ownsHandle: true)
         {
+        }
+
+        internal void SetSslStreamProxyHandle(WeakGCHandle<SslStream.JavaProxy> handle)
+        {
+            System.Diagnostics.Debug.Assert(!_sslStreamProxyHandle.IsAllocated);
+            _sslStreamProxyHandle = handle;
         }
 
         protected override bool ReleaseHandle()
         {
             Interop.AndroidCrypto.SSLStreamRelease(handle);
             SetHandle(IntPtr.Zero);
+            _sslStreamProxyHandle.Dispose();
             return true;
         }
 
