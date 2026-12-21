@@ -565,9 +565,13 @@ namespace System.Collections.Frozen
             {
                 ref readonly TValue valueRef = ref GetValueRefOrNullRef(key);
 
-                if (Unsafe.IsNullRef(ref Unsafe.AsRef(in valueRef)))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    ThrowHelper.ThrowKeyNotFoundException(key);
+                    if (Unsafe.IsNullRef(ref Unsafe.AsRef(in valueRef)))
+                    {
+                        ThrowHelper.ThrowKeyNotFoundException(key);
+                    }
                 }
 
                 return ref valueRef;
@@ -588,8 +592,14 @@ namespace System.Collections.Frozen
         /// <summary>Determines whether the dictionary contains the specified key.</summary>
         /// <param name="key">The key to locate in the dictionary.</param>
         /// <returns><see langword="true"/> if the dictionary contains an element with the specified key; otherwise, <see langword="false"/>.</returns>
-        public bool ContainsKey(TKey key) =>
-            !Unsafe.IsNullRef(ref Unsafe.AsRef(in GetValueRefOrNullRef(key)));
+        public bool ContainsKey(TKey key)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return !Unsafe.IsNullRef(ref Unsafe.AsRef(in GetValueRefOrNullRef(key)));
+            }
+        }
 
         /// <inheritdoc />
         bool IDictionary.Contains(object key)
@@ -614,10 +624,14 @@ namespace System.Collections.Frozen
         {
             ref readonly TValue valueRef = ref GetValueRefOrNullRef(key);
 
-            if (!Unsafe.IsNullRef(ref Unsafe.AsRef(in valueRef)))
+            // SAFETY: To be audited
+            unsafe
             {
-                value = valueRef;
-                return true;
+                if (!Unsafe.IsNullRef(ref Unsafe.AsRef(in valueRef)))
+                {
+                    value = valueRef;
+                    return true;
+                }
             }
 
             value = default;

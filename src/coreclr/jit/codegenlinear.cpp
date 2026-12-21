@@ -539,9 +539,11 @@ void CodeGen::genCodeForBlock(BasicBlock* block)
 
             if (m_compiler->opts.dspCode && m_compiler->opts.dspInstrs && ilOffset->gtStmtLastILoffs != BAD_IL_OFFSET)
             {
-                while (genCurDispOffset <= ilOffset->gtStmtLastILoffs)
+                while ((genCurDispOffset <= ilOffset->gtStmtLastILoffs) &&
+                       (genCurDispOffset < m_compiler->info.compILCodeSize))
                 {
-                    genCurDispOffset += dumpSingleInstr(m_compiler->info.compCode, genCurDispOffset, ">    ");
+                    genCurDispOffset += dumpSingleInstr(m_compiler->info.compCode, m_compiler->info.compILCodeSize,
+                                                        genCurDispOffset, ">    ");
                 }
             }
 
@@ -902,6 +904,15 @@ void CodeGen::genEmitEndBlock(BasicBlock* block)
                 removedJmp = true;
                 break;
             }
+#if defined(TARGET_WASMARCH)
+            // The end of an if/else then part reaches the join via `else`.
+            //
+            if (genWasmFallsIntoElse(block))
+            {
+                removedJmp = true;
+                break;
+            }
+#endif // TARGET_WASMARCH
 #ifdef TARGET_XARCH
             // Do not remove a jump between hot and cold regions, or a jump that is the only
             // instruction of a block a catch returns to.

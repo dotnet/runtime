@@ -24,9 +24,13 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            Interop.EventStream.FSEventStreamStop(handle);
-            Interop.EventStream.FSEventStreamInvalidate(handle);
-            Interop.EventStream.FSEventStreamRelease(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.EventStream.FSEventStreamStop(handle);
+                Interop.EventStream.FSEventStreamInvalidate(handle);
+                Interop.EventStream.FSEventStreamRelease(handle);
+            }
 
             return true;
         }

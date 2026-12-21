@@ -108,10 +108,16 @@ namespace System.Security.Cryptography.Tests
                 return false;
             }
 
-            ErrorCode error = Interop.NCrypt.NCryptOpenStorageProvider(
-                out SafeNCryptProviderHandle provider,
-                CngProvider.MicrosoftSoftwareKeyStorageProvider.Provider,
-                0);
+            SafeNCryptProviderHandle provider;
+            ErrorCode error;
+            // SAFETY: To be audited
+            unsafe
+            {
+                error = Interop.NCrypt.NCryptOpenStorageProvider(
+                    out provider,
+                    CngProvider.MicrosoftSoftwareKeyStorageProvider.Provider,
+                    0);
+            }
 
             using (provider)
             {
@@ -120,7 +126,11 @@ namespace System.Security.Cryptography.Tests
                     throw error.ToCryptographicException();
                 }
 
-                error = NCryptIsAlgSupported(provider, CngAlgorithm.CompositeMLDsa.Algorithm, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    error = NCryptIsAlgSupported(provider, CngAlgorithm.CompositeMLDsa.Algorithm, 0);
+                }
 
                 return error switch
                 {
@@ -133,6 +143,6 @@ namespace System.Security.Cryptography.Tests
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.NCrypt, StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial ErrorCode NCryptIsAlgSupported(SafeNCryptProviderHandle hProvider, string pszAlgId, int dwFlags);
+        internal static unsafe partial ErrorCode NCryptIsAlgSupported(SafeNCryptProviderHandle hProvider, string pszAlgId, int dwFlags);
     }
 }

@@ -50,6 +50,15 @@ steps:
           throw "Roslyn compiler cache pruning failed or reported errors."
         }
 
+        # Roslyn names these directories after compiler outputs. Exclude non-ASCII names from
+        # the post-job archive until Windows tar can handle them (https://github.com/dotnet/dnceng/issues/6783).
+        $nonAsciiDirectories = @(Get-ChildItem -LiteralPath $env:ROSLYN_CACHE_PATH -Directory -Force |
+          Where-Object { $_.Name -match '[^\x00-\x7F]' })
+        foreach ($directory in $nonAsciiDirectories) {
+          Remove-Item -LiteralPath $directory.FullName -Recurse -Force
+        }
+        Write-Host "Removed $($nonAsciiDirectories.Count) Roslyn compiler cache directories with non-ASCII names."
+
         [long]$cacheSize = (Get-ChildItem -LiteralPath $env:ROSLYN_CACHE_PATH -Recurse -File | Measure-Object -Property Length -Sum).Sum
         Write-Host "Roslyn compiler cache after pruning: $cacheSize bytes"
         $drive = [System.IO.DriveInfo]::new([System.IO.Path]::GetPathRoot($env:ROSLYN_CACHE_PATH))

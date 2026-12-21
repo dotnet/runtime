@@ -16,17 +16,26 @@ namespace System.IO.Pipes.Tests
         [DllImport("libc", SetLastError = true)]
         private static extern unsafe int gethostname(byte* name, int len);
 
-        internal static unsafe bool TryGetHostName(out string hostName)
+        internal static bool TryGetHostName(out string hostName)
         {
             const int HOST_NAME_MAX = 255; // man gethostname
             const int ArrLength = HOST_NAME_MAX + 1;
 
             byte* name = stackalloc byte[ArrLength];
-            int result = gethostname(name, ArrLength);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = gethostname(name, ArrLength);
+            }
 
             if (result == 0)
             {
-                hostName = Marshal.PtrToStringUTF8((IntPtr)name);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    hostName = Marshal.PtrToStringUTF8((IntPtr)name);
+                }
                 return true;
             }
 

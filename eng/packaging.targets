@@ -307,6 +307,41 @@
     </ItemGroup>
   </Target>
 
+  <!--
+    Opt-in: Generate a runtime.json file that maps each RID in @(BuildRID) to the corresponding
+    'runtime.<rid>.$(PackageId)' package and include it in the package.
+  -->
+  <PropertyGroup Condition="'$(IncludeRuntimeJson)' == 'true'">
+    <BeforePack>$(BeforePack);GenerateRuntimeJson</BeforePack>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IncludeRuntimeJson)' == 'true'">
+    <None Include="$(IntermediateOutputPath)runtime.json" Pack="true" PackagePath="/" />
+    <!-- Make sure that the local task assembly is built first, including in graph builds. -->
+    <ProjectReference Include="$(RepoTasksDir)installer.tasks\installer.tasks.csproj"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <!-- Pack depends on Build which builds the project references. -->
+  <ItemGroup Condition="'$(IncludeRuntimeJson)' == 'true' and '$(IsGraphBuild)' == 'true'">
+    <ProjectReferenceTargets Include="Pack" Targets="$(ProjectReferenceTargetsForBuild)" />
+  </ItemGroup>
+
+  <UsingTask TaskName="GenerateRuntimeDependencies"
+             AssemblyFile="$(InstallerTasksAssemblyPath)"
+             Runtime="NET"
+             TaskFactory="TaskHostFactory"
+             Condition="'$(IncludeRuntimeJson)' == 'true'" />
+
+  <Target Name="GenerateRuntimeJson"
+          Condition="'$(IncludeRuntimeJson)' == 'true'">
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <GenerateRuntimeDependencies RuntimeIdentifiers="@(BuildRID)"
+                                 PackageId="$(PackageId)"
+                                 PackageVersion="$(PackageVersion)"
+                                 OutputPath="$(IntermediateOutputPath)runtime.json" />
+  </Target>
+
   <Target Name="ValidatePackageReadmeExists"
           Condition="'$(PackageReadmeFilePath)' != '' and
                      !Exists('$(PackageReadmeFilePath)')">

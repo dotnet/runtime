@@ -37,7 +37,7 @@ GTNODE(LCL_ADDR         , GenTreeLclFld      ,0,0,GTK_LEAF)             // local
 //   - Destinations are defined in gtDestinations order.
 //   - A later definition of the same local overwrites an earlier one.
 // After lowering:
-//   - The source is a register-producing call or multi-register node.
+//   - The source is a multi-register node.
 //   - gtCount is the source's register count.
 //   - Destination i is defined from source register i.
 //   - Each destination's Offset equals its source register's offset within the source.
@@ -233,7 +233,7 @@ GTNODE(MULHI            , GenTreeOp          ,1,0,GTK_BINOP|DBK_NOTHIR)
 // part of the result, whereas GT_MUL_LONG keeps both parts of the result.
 // MUL_LONG is also used on ARM64, where 64 bit multiplication is more expensive.
 #if !defined(TARGET_64BIT)
-GTNODE(MUL_LONG         , GenTreeMultiRegOp  ,1,0,GTK_BINOP|DBK_NOTHIR)
+GTNODE(MUL_LONG         , GenTreeMultiRegOp  ,1,0,GTK_BINOP)
 #elif defined(TARGET_ARM64)
 GTNODE(MUL_LONG         , GenTreeOp          ,1,0,GTK_BINOP|DBK_NOTHIR)
 #endif

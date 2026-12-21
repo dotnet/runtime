@@ -19,11 +19,14 @@
     <ProjectReferenceTargets Include="Pack" Targets="GetNativeManifest" OuterBuild="true" SkipNonexistentTargets="true" />
   </ItemGroup>
 
-  <!-- Referenced projects return the files to package with their package folder in the TargetPath metadata. -->
+  <!-- Referenced projects return the files to package with their package folder in the TargetPath metadata.
+       Query the same project instances that ResolveProjectReferences builds, e.g. task projects in TasksConfiguration. -->
   <Target Name="GetProjectReferenceFilesToPackage"
           Condition="'@(ProjectReference)' != ''">
     <MSBuild Projects="@(ProjectReference)"
              Targets="GetFilesToPackage"
+             Properties="%(ProjectReference.SetConfiguration)"
+             RemoveProperties="%(ProjectReference.GlobalPropertiesToRemove)"
              BuildInParallel="$(BuildInParallel)">
       <Output TaskParameter="TargetOutputs" ItemName="_ProjectReferenceFileToPackage" />
     </MSBuild>

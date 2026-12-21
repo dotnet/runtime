@@ -46,7 +46,7 @@ namespace System.Text
         // All of our public Encodings that don't use EncodingNLS must have this (including EncodingNLS)
         // So if you fix this, fix the others.
         // parent method is safe
-        public override unsafe int GetByteCount(char[] chars, int index, int count)
+        public override int GetByteCount(char[] chars, int index, int count)
         {
             ArgumentNullException.ThrowIfNull(chars);
 
@@ -62,18 +62,30 @@ namespace System.Text
 
             // Just call the pointer version
             fixed (char* pChars = &chars[0])
-                return GetByteCount(pChars + index, count, null);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetByteCount(pChars + index, count, null);
+                }
+            }
         }
 
         // All of our public Encodings that don't use EncodingNLS must have this (including EncodingNLS)
         // So if you fix this, fix the others.
         // parent method is safe
-        public override unsafe int GetByteCount(string s)
+        public override int GetByteCount(string s)
         {
             ArgumentNullException.ThrowIfNull(s);
 
             fixed (char* pChars = s)
-                return GetByteCount(pChars, s.Length, null);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetByteCount(pChars, s.Length, null);
+                }
+            }
         }
 
         // All of our public Encodings that don't use EncodingNLS must have this (including EncodingNLS)
@@ -87,14 +99,18 @@ namespace System.Text
                 throw new ArgumentOutOfRangeException(nameof(count), SR.ArgumentOutOfRange_NeedNonNegNum);
 
             // Call it with empty encoder
-            return GetByteCount(chars, count, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetByteCount(chars, count, null);
+            }
         }
 
         // Parent method is safe.
         // All of our public Encodings that don't use EncodingNLS must have this (including EncodingNLS)
         // So if you fix this, fix the others.
 
-        public override unsafe int GetBytes(string s, int charIndex, int charCount,
+        public override int GetBytes(string s, int charIndex, int charCount,
                                             byte[] bytes, int byteIndex)
         {
             ArgumentNullException.ThrowIfNull(s);
@@ -111,11 +127,15 @@ namespace System.Text
 
             int byteCount = bytes.Length - byteIndex;
 
-            fixed (char* pChars = s)
-            fixed (byte* pBytes = &CodePagesEncodingProvider.GetNonNullPinnableReference(bytes))
+            // SAFETY: To be audited
+            unsafe
             {
-                return GetBytes(pChars + charIndex, charCount,
-                                pBytes + byteIndex, byteCount, null);
+                fixed (char* pChars = s)
+                fixed (byte* pBytes = &CodePagesEncodingProvider.GetNonNullPinnableReference(bytes))
+                {
+                    return GetBytes(pChars + charIndex, charCount,
+                                    pBytes + byteIndex, byteCount, null);
+                }
             }
         }
 
@@ -131,7 +151,7 @@ namespace System.Text
         // All of our public Encodings that don't use EncodingNLS must have this (including EncodingNLS)
         // So if you fix this, fix the others.
         // parent method is safe
-        public override unsafe int GetBytes(char[] chars, int charIndex, int charCount,
+        public override int GetBytes(char[] chars, int charIndex, int charCount,
                                             byte[] bytes, int byteIndex)
         {
             ArgumentNullException.ThrowIfNull(chars);
@@ -153,12 +173,16 @@ namespace System.Text
             // Just call pointer version
             int byteCount = bytes.Length - byteIndex;
 
-            fixed (char* pChars = &chars[0])
-            fixed (byte* pBytes = &CodePagesEncodingProvider.GetNonNullPinnableReference(bytes))
+            // SAFETY: To be audited
+            unsafe
             {
-                // Remember that byteCount is # to decode, not size of array.
-                return GetBytes(pChars + charIndex, charCount,
-                                pBytes + byteIndex, byteCount, null);
+                fixed (char* pChars = &chars[0])
+                fixed (byte* pBytes = &CodePagesEncodingProvider.GetNonNullPinnableReference(bytes))
+                {
+                    // Remember that byteCount is # to decode, not size of array.
+                    return GetBytes(pChars + charIndex, charCount,
+                                    pBytes + byteIndex, byteCount, null);
+                }
             }
         }
 
@@ -175,7 +199,11 @@ namespace System.Text
             if (charCount < 0 || byteCount < 0)
                 throw new ArgumentOutOfRangeException((charCount < 0 ? nameof(charCount) : nameof(byteCount)), SR.ArgumentOutOfRange_NeedNonNegNum);
 
-            return GetBytes(chars, charCount, bytes, byteCount, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetBytes(chars, charCount, bytes, byteCount, null);
+            }
         }
 
         // Returns the number of characters produced by decoding a range of bytes
@@ -184,7 +212,7 @@ namespace System.Text
         // All of our public Encodings that don't use EncodingNLS must have this (including EncodingNLS)
         // So if you fix this, fix the others.
         // parent method is safe
-        public override unsafe int GetCharCount(byte[] bytes, int index, int count)
+        public override int GetCharCount(byte[] bytes, int index, int count)
         {
             ArgumentNullException.ThrowIfNull(bytes);
 
@@ -200,7 +228,13 @@ namespace System.Text
 
             // Just call pointer version
             fixed (byte* pBytes = &bytes[0])
-                return GetCharCount(pBytes + index, count, null);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetCharCount(pBytes + index, count, null);
+                }
+            }
         }
 
         // All of our public Encodings that don't use EncodingNLS must have this (including EncodingNLS)
@@ -213,13 +247,17 @@ namespace System.Text
             if (count < 0)
                 throw new ArgumentOutOfRangeException(nameof(count), SR.ArgumentOutOfRange_NeedNonNegNum);
 
-            return GetCharCount(bytes, count, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetCharCount(bytes, count, null);
+            }
         }
 
         // All of our public Encodings that don't use EncodingNLS must have this (including EncodingNLS)
         // So if you fix this, fix the others.
         // parent method is safe
-        public override unsafe int GetChars(byte[] bytes, int byteIndex, int byteCount,
+        public override int GetChars(byte[] bytes, int byteIndex, int byteCount,
                                             char[] chars, int charIndex)
         {
             ArgumentNullException.ThrowIfNull(bytes);
@@ -241,12 +279,16 @@ namespace System.Text
             // Just call pointer version
             int charCount = chars.Length - charIndex;
 
-            fixed (byte* pBytes = &bytes[0])
-            fixed (char* pChars = &CodePagesEncodingProvider.GetNonNullPinnableReference(chars))
+            // SAFETY: To be audited
+            unsafe
             {
-                // Remember that charCount is # to decode, not size of array
-                return GetChars(pBytes + byteIndex, byteCount,
-                                pChars + charIndex, charCount, null);
+                fixed (byte* pBytes = &bytes[0])
+                fixed (char* pChars = &CodePagesEncodingProvider.GetNonNullPinnableReference(chars))
+                {
+                    // Remember that charCount is # to decode, not size of array
+                    return GetChars(pBytes + byteIndex, byteCount,
+                                    pChars + charIndex, charCount, null);
+                }
             }
         }
 
@@ -263,7 +305,11 @@ namespace System.Text
             if (charCount < 0 || byteCount < 0)
                 throw new ArgumentOutOfRangeException((charCount < 0 ? nameof(charCount) : nameof(byteCount)), SR.ArgumentOutOfRange_NeedNonNegNum);
 
-            return GetChars(bytes, byteCount, chars, charCount, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetChars(bytes, byteCount, chars, charCount, null);
+            }
         }
 
         // Returns a string containing the decoded representation of a range of
@@ -272,7 +318,7 @@ namespace System.Text
         // All of our public Encodings that don't use EncodingNLS must have this (including EncodingNLS)
         // So if you fix this, fix the others.
         // parent method is safe
-        public override unsafe string GetString(byte[] bytes, int index, int count)
+        public override string GetString(byte[] bytes, int index, int count)
         {
             ArgumentNullException.ThrowIfNull(bytes);
 
@@ -286,7 +332,13 @@ namespace System.Text
             if (bytes.Length == 0) return string.Empty;
 
             fixed (byte* pBytes = &bytes[0])
-                return GetString(pBytes + index, count);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GetString(pBytes + index, count);
+                }
+            }
         }
 
         public override Decoder GetDecoder()

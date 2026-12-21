@@ -560,7 +560,7 @@ namespace Internal.IL
             }
 
             // Are we scanning a call within a state machine?
-            if (opcode is ILOpcode.call or ILOpcode.callvirt && _canonMethod.IsAsyncCall())
+            if (opcode is ILOpcode.call or ILOpcode.callvirt && _canonMethod.CanHaveAsyncSuspensionPoints())
             {
                 // If this is the task await pattern, the JIT will first resolve the call to the
                 // async variant, then may switch back to the original if the async variant is just
@@ -588,7 +588,7 @@ namespace Internal.IL
         private void ImportCall(ILOpcode opcode, MethodDesc method, MethodDesc runtimeDeterminedMethod)
         {
             // Add dependencies on infra to do suspend/resume. We only need to do this once per method scanned.
-            if (!_asyncDependenciesReported && _canonMethod.IsAsyncCall() && method.IsAsyncCall())
+            if (!_asyncDependenciesReported && _canonMethod.CanHaveAsyncSuspensionPoints() && method.IsAsyncCall())
             {
                 RegisterDependenciesOnAsyncCall();
             }

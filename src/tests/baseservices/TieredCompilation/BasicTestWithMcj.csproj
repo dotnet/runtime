@@ -29,7 +29,8 @@
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
   </ItemGroup>
-  <PropertyGroup>
+  <!-- Browser and WASI do not use the desktop RunBasicTestWithMcj corerun launcher, and their crossgen2 lacks a host JIT for native DLL emission. -->
+  <PropertyGroup Condition="'$(TargetOS)' != 'browser' and '$(TargetOS)' != 'wasi'">
     <CLRTestBatchPreCommands><![CDATA[
 $(CLRTestBatchPreCommands)
 mkdir r2r
