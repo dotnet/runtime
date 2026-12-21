@@ -10,7 +10,7 @@ namespace System.Reflection
 {
     internal static class AssemblyNameFormatter
     {
-        public static unsafe string ComputeDisplayName(string name, Version? version, string? cultureName, byte[]? pkt, AssemblyNameFlags flags = 0, AssemblyContentType contentType = 0, byte[]? pk = null)
+        public static string ComputeDisplayName(string name, Version? version, string? cultureName, byte[]? pkt, AssemblyNameFlags flags = 0, AssemblyContentType contentType = 0, byte[]? pk = null)
         {
             ValueStringBuilder vsb = new(stackalloc char[256]);
             AppendDisplayName(ref vsb, name, version, cultureName, pkt, flags, contentType, pk);

@@ -139,7 +139,7 @@ internal static partial class Interop
             private long ki_kiflag;                     /* KI_* flags (below) */
             private int ki_traceflag;                   /* Kernel trace points */
             private byte ki_stat;                       /* S* process status */
-            public byte ki_nice;                        /* Process "nice" value */
+            public sbyte ki_nice;                       /* Process "nice" value */
             private byte ki_lock;                       /* Process lock (prevent swap) count */
             private byte ki_rqindex;                    /* Run queue index */
             private byte ki_oncpu_old;                  /* Which cpu we are on (legacy) */
@@ -261,7 +261,8 @@ internal static partial class Interop
         /// <param name="pid">The PID of the process. If PID is 0, this will return all processes</param>
         /// <param name="threads">Whether to include thread information.</param>
         /// <param name="count">The number of kinfo_proc entries returned.</param>
-        public static unsafe kinfo_proc* GetProcInfo(int pid, bool threads, out int count)
+        /// <param name="allowMissingProcess">Whether to return no entries if the specified process no longer exists.</param>
+        public static unsafe kinfo_proc* GetProcInfo(int pid, bool threads, out int count, bool allowMissingProcess = false)
         {
             ReadOnlySpan<int> sysctlName = pid == 0 ?
                 [CTL_KERN, KERN_PROC, KERN_PROC_PROC, 0] : // get all processes
@@ -269,11 +270,11 @@ internal static partial class Interop
 
             byte* pBuffer = null;
             uint bytesLength = 0;
-            Interop.Sys.Sysctl(sysctlName, ref pBuffer, ref bytesLength);
+            Interop.Sys.Sysctl(sysctlName, ref pBuffer, ref bytesLength, allowMissingProcess: pid != 0 && allowMissingProcess);
 
             kinfo_proc* kinfo = (kinfo_proc*)pBuffer;
 
-            Debug.Assert(kinfo->ki_structsize == sizeof(kinfo_proc));
+            Debug.Assert(bytesLength == 0 || kinfo->ki_structsize == sizeof(kinfo_proc));
 
             count = (int)(bytesLength / sizeof(kinfo_proc));
 

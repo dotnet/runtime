@@ -37,11 +37,19 @@ namespace System.Text
         {
             if (BitConverter.IsLittleEndian)
             {
-                return *(ushort*)pByte;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return *(ushort*)pByte;
+                }
             }
             else
             {
-                return BinaryPrimitives.ReverseEndianness(*(ushort*)pByte);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return BinaryPrimitives.ReverseEndianness(*(ushort*)pByte);
+                }
             }
         }
 
@@ -57,7 +65,7 @@ namespace System.Text
         //              byte < 0x20 means skip the next n positions.  (Where n is the byte #)
         //              byte == 1 means that next word is another unicode code point #
         //              byte == 0 is unknown.  (doesn't override initial WCHAR[256] table!
-        protected override unsafe void LoadManagedCodePage()
+        protected override void LoadManagedCodePage()
         {
             Debug.Assert(m_codePageHeader?.Length > 0);
 
@@ -65,16 +73,20 @@ namespace System.Text
             {
                 CodePageHeader* pCodePage = (CodePageHeader*)pBytes;
                 // Should be loading OUR code page
-                Debug.Assert(pCodePage->CodePage == dataTableCodePage,
-                    "[SBCSCodePageEncoding.LoadManagedCodePage]Expected to load data table code page");
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(pCodePage->CodePage == dataTableCodePage,
+                        "[SBCSCodePageEncoding.LoadManagedCodePage]Expected to load data table code page");
 
-                // Make sure we're really a 1 byte code page
-                if (pCodePage->ByteCount != 1)
-                    throw new NotSupportedException(SR.Format(SR.NotSupported_NoCodepageData, CodePage));
+                    // Make sure we're really a 1 byte code page
+                    if (pCodePage->ByteCount != 1)
+                        throw new NotSupportedException(SR.Format(SR.NotSupported_NoCodepageData, CodePage));
 
-                // Remember our unknown bytes & chars
-                _byteUnknown = (byte)pCodePage->ByteReplace;
-                _charUnknown = pCodePage->UnicodeReplace;
+                    // Remember our unknown bytes & chars
+                    _byteUnknown = (byte)pCodePage->ByteReplace;
+                    _charUnknown = pCodePage->UnicodeReplace;
+                }
 
                 // Get our mapped section 65536 bytes for unicode->bytes, 256 * 2 bytes for bytes->unicode
                 // Plus 4 byte to remember CP # when done loading it. (Don't want to get IA64 or anything out of alignment)
@@ -82,8 +94,13 @@ namespace System.Text
                 const int BytesToUnicodeMappingSize = 256 * 2;
                 const int CodePageNumberSize = 4;
                 int bytesToAllocate = UnicodeToBytesMappingSize + BytesToUnicodeMappingSize + CodePageNumberSize + iExtraBytes;
-                byte* pNativeMemory = GetNativeMemory(bytesToAllocate);
-                Unsafe.InitBlockUnaligned(pNativeMemory, 0, (uint)bytesToAllocate);
+                byte* pNativeMemory;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    pNativeMemory = GetNativeMemory(bytesToAllocate);
+                    Unsafe.InitBlockUnaligned(pNativeMemory, 0, (uint)bytesToAllocate);
+                }
 
                 char* mapBytesToUnicode = (char*)pNativeMemory;
                 byte* mapUnicodeToBytes = (byte*)(pNativeMemory + 256 * 2);
@@ -107,24 +124,47 @@ namespace System.Text
                 {
                     for (int b = 0; b < 256; b++)
                     {
-                        char c = (char)ReadUInt16(pBuffer + 2 * b);
+                        char c;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            c = (char)ReadUInt16(pBuffer + 2 * b);
+                        }
                         // Don't want to force 0's to map Unicode wrong.  0 byte == 0 unicode already taken care of
                         if (c != 0 || b == 0)
                         {
-                            mapBytesToUnicode[b] = c;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                mapBytesToUnicode[b] = c;
+                            }
 
                             if (c != UNKNOWN_CHAR)
-                                mapUnicodeToBytes[c] = (byte)b;
+                            {
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    mapUnicodeToBytes[c] = (byte)b;
+                                }
+                            }
                         }
                         else
                         {
-                            mapBytesToUnicode[b] = UNKNOWN_CHAR;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                mapBytesToUnicode[b] = UNKNOWN_CHAR;
+                            }
                         }
                     }
                 }
 
-                _mapBytesToUnicode = mapBytesToUnicode;
-                _mapUnicodeToBytes = mapUnicodeToBytes;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _mapBytesToUnicode = mapBytesToUnicode;
+                    _mapUnicodeToBytes = mapUnicodeToBytes;
+                }
             }
         }
 
@@ -133,7 +173,7 @@ namespace System.Text
             field ?? Interlocked.CompareExchange(ref field, new object(), null) ?? field;
 
         // Read in our best fit table
-        protected override unsafe void ReadBestFitTable()
+        protected override void ReadBestFitTable()
         {
             // Lock so we don't confuse ourselves.
             lock (InternalSyncObject)
@@ -162,17 +202,27 @@ namespace System.Text
                         // Need new best fit array
                         char[] arrayTemp = new char[256];
                         for (int i = 0; i < 256; i++)
-                            arrayTemp[i] = _mapBytesToUnicode[i];
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                arrayTemp[i] = _mapBytesToUnicode[i];
+                            }
+                        }
 
                         // See if our words are zero
                         ushort byteTemp;
-                        while ((byteTemp = ReadUInt16(pData)) != 0)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            Debug.Assert(arrayTemp[byteTemp] == UNKNOWN_CHAR, $"[SBCSCodePageEncoding::ReadBestFitTable] Expected unallocated byte (not 0x{(int)arrayTemp[byteTemp]:X2}) for best fit byte at 0x{byteTemp:X2} for code page {CodePage}");
-                            pData += 2;
+                            while ((byteTemp = ReadUInt16(pData)) != 0)
+                            {
+                                Debug.Assert(arrayTemp[byteTemp] == UNKNOWN_CHAR, $"[SBCSCodePageEncoding::ReadBestFitTable] Expected unallocated byte (not 0x{(int)arrayTemp[byteTemp]:X2}) for best fit byte at 0x{byteTemp:X2} for code page {CodePage}");
+                                pData += 2;
 
-                            arrayTemp[byteTemp] = (char)ReadUInt16(pData);
-                            pData += 2;
+                                arrayTemp[byteTemp] = (char)ReadUInt16(pData);
+                                pData += 2;
+                            }
                         }
 
                         // Remember our new array
@@ -188,20 +238,34 @@ namespace System.Text
 
                         // Now do the UnicodeToBytes Best Fit mapping (this is the one we normally think of when we say "best fit")
                         // pData should be pointing at the first data point for Bytes->Unicode table
-                        int unicodePosition = ReadUInt16(pData);
+                        int unicodePosition;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            unicodePosition = ReadUInt16(pData);
+                        }
                         pData += 2;
 
                         while (unicodePosition < 0x10000)
                         {
                             // Get the next byte
-                            byte input = *pData;
+                            byte input;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                input = *pData;
+                            }
                             pData++;
 
                             // build our table:
                             if (input == 1)
                             {
                                 // Use next 2 bytes as our byte position
-                                unicodePosition = ReadUInt16(pData);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    unicodePosition = ReadUInt16(pData);
+                                }
                                 pData += 2;
                             }
                             else if (input < 0x20 && input > 0 && input != 0x1e)
@@ -226,21 +290,34 @@ namespace System.Text
                         // Now actually read in the data
                         // reset pData should be pointing at the first data point for Bytes->Unicode table
                         pData = pUnicodeToSBCS;
-                        unicodePosition = ReadUInt16(pData);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            unicodePosition = ReadUInt16(pData);
+                        }
                         pData += 2;
                         iBestFitCount = 0;
 
                         while (unicodePosition < 0x10000)
                         {
                             // Get the next byte
-                            byte input = *pData;
+                            byte input;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                input = *pData;
+                            }
                             pData++;
 
                             // build our table:
                             if (input == 1)
                             {
                                 // Use next 2 bytes as our byte position
-                                unicodePosition = ReadUInt16(pData);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    unicodePosition = ReadUInt16(pData);
+                                }
                                 pData += 2;
                             }
                             else if (input < 0x20 && input > 0 && input != 0x1e)
@@ -254,7 +331,11 @@ namespace System.Text
                                 if (input == 0x1e)
                                 {
                                     // Its an escape, so just read next byte directly
-                                    input = *pData;
+                                    // SAFETY: To be audited
+                                    unsafe
+                                    {
+                                        input = *pData;
+                                    }
                                     pData++;
                                 }
 
@@ -264,11 +345,15 @@ namespace System.Text
                                     // Use this character
                                     arrayTemp[iBestFitCount++] = (char)unicodePosition;
                                     // Have to map it to Unicode because best fit will need unicode value of best fit char.
-                                    arrayTemp[iBestFitCount++] = _mapBytesToUnicode[input];
+                                    // SAFETY: To be audited
+                                    unsafe
+                                    {
+                                        arrayTemp[iBestFitCount++] = _mapBytesToUnicode[input];
 
-                                    // This won't work if it won't round trip.
-                                    Debug.Assert(arrayTemp[iBestFitCount - 1] != (char)0,
-                                        $"[SBCSCodePageEncoding.ReadBestFitTable] No valid Unicode value {(int)_mapBytesToUnicode[input]:X4} for round trip bytes {(int)input:X4}, encoding {CodePage}");
+                                        // This won't work if it won't round trip.
+                                        Debug.Assert(arrayTemp[iBestFitCount - 1] != (char)0,
+                                            $"[SBCSCodePageEncoding.ReadBestFitTable] No valid Unicode value {(int)_mapBytesToUnicode[input]:X4} for round trip bytes {(int)input:X4}, encoding {CodePage}");
+                                    }
                                 }
                                 unicodePosition++;
                             }
@@ -352,10 +437,14 @@ namespace System.Text
                 Debug.Assert(encoder != null, "[SBCSCodePageEncoding.GetByteCount]Expect to have encoder if we have a charLeftOver");
                 fallbackBuffer = encoder!.FallbackBuffer;
                 fallbackHelper = new EncoderFallbackBufferHelper(fallbackBuffer);
-                fallbackHelper.InternalInitialize(chars, charEnd, encoder, false);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    fallbackHelper.InternalInitialize(chars, charEnd, encoder, false);
 
-                // This will fallback a pair if *chars is a low surrogate
-                fallbackHelper.InternalFallback(charLeftOver, ref chars);
+                    // This will fallback a pair if *chars is a low surrogate
+                    fallbackHelper.InternalFallback(charLeftOver, ref chars);
+                }
             }
 
             // Now we may have fallback char[] already from the encoder
@@ -368,12 +457,21 @@ namespace System.Text
                 if (ch == 0)
                 {
                     // No fallback, just get next char
-                    ch = *chars;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ch = *chars;
+                    }
                     chars++;
                 }
 
                 // get byte for this char
-                byte bTemp = _mapUnicodeToBytes[ch];
+                byte bTemp;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    bTemp = _mapUnicodeToBytes[ch];
+                }
 
                 // Check for fallback, this'll catch surrogate pairs too.
                 if (bTemp == 0 && ch != (char)0)
@@ -390,11 +488,19 @@ namespace System.Text
 
                         // chars has moved so we need to remember figure it out so Exception fallback
                         // index will be correct
-                        fallbackHelper.InternalInitialize(charEnd - count, charEnd, encoder, false);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            fallbackHelper.InternalInitialize(charEnd - count, charEnd, encoder, false);
+                        }
                     }
 
                     // Get Fallback
-                    fallbackHelper.InternalFallback(ch, ref chars);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        fallbackHelper.InternalFallback(ch, ref chars);
+                    }
                     continue;
                 }
 
@@ -458,7 +564,12 @@ namespace System.Text
             if (fallback != null && fallback.MaxCharCount == 1)
             {
                 // Make sure our fallback character is valid first
-                byte bReplacement = _mapUnicodeToBytes[fallback.DefaultString[0]];
+                byte bReplacement;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    bReplacement = _mapUnicodeToBytes[fallback.DefaultString[0]];
+                }
 
                 // Check for replacements in range, otherwise fall back to slow version.
                 if (bReplacement != 0)
@@ -478,7 +589,11 @@ namespace System.Text
                             ThrowBytesOverflow(encoder, true);
 
                         // This'll make sure we still have more room and also make sure our return value is correct.
-                        *(bytes++) = bReplacement;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *(bytes++) = bReplacement;
+                        }
                         byteCount--;                // We used one of the ones we were counting.
                     }
 
@@ -495,16 +610,34 @@ namespace System.Text
                     // Simple way
                     while (chars < charEnd)
                     {
-                        char ch2 = *chars;
-                        chars++;
+                        char ch2;
 
-                        byte bTemp = _mapUnicodeToBytes[ch2];
+                        byte bTemp;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            ch2 = *chars;
+                            chars++;
+                            bTemp = _mapUnicodeToBytes[ch2];
+                        }
 
                         // Check for fallback
                         if (bTemp == 0 && ch2 != (char)0)
-                            *bytes = bReplacement;
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *bytes = bReplacement;
+                            }
+                        }
                         else
-                            *bytes = bTemp;
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                *bytes = bTemp;
+                            }
+                        }
 
                         bytes++;
                     }
@@ -539,10 +672,14 @@ namespace System.Text
                 fallbackHelper = new EncoderFallbackBufferHelper(fallbackBuffer);
 
 
-                fallbackHelper.InternalInitialize(chars, charEnd, encoder, true);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    fallbackHelper.InternalInitialize(chars, charEnd, encoder, true);
 
-                // This will fallback a pair if *chars is a low surrogate
-                fallbackHelper.InternalFallback(charLeftOver, ref chars);
+                    // This will fallback a pair if *chars is a low surrogate
+                    fallbackHelper.InternalFallback(charLeftOver, ref chars);
+                }
                 if (fallbackBuffer.Remaining > byteEnd - bytes)
                 {
                     // Throw it, if we don't have enough for this we never will
@@ -561,12 +698,21 @@ namespace System.Text
                 if (ch == 0)
                 {
                     // No fallback, just get next char
-                    ch = *chars;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ch = *chars;
+                    }
                     chars++;
                 }
 
                 // get byte for this char
-                byte bTemp = _mapUnicodeToBytes[ch];
+                byte bTemp;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    bTemp = _mapUnicodeToBytes[ch];
+                }
 
                 // Check for fallback, this'll catch surrogate pairs too.
                 if (bTemp == 0 && ch != (char)0)
@@ -584,12 +730,20 @@ namespace System.Text
 
                         // chars has moved so we need to remember figure it out so Exception fallback
                         // index will be correct
-                        fallbackHelper.InternalInitialize(charEnd - charCount, charEnd, encoder, true);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            fallbackHelper.InternalInitialize(charEnd - charCount, charEnd, encoder, true);
+                        }
                     }
 
                     // Make sure we have enough room.  Each fallback char will be 1 output char
                     // (or recursion exception will be thrown)
-                    fallbackHelper.InternalFallback(ch, ref chars);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        fallbackHelper.InternalFallback(ch, ref chars);
+                    }
                     if (fallbackBuffer.Remaining > byteEnd - bytes)
                     {
                         // Didn't use this char, reset it
@@ -620,7 +774,11 @@ namespace System.Text
                 }
 
                 // Go ahead and add it
-                *bytes = bTemp;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *bytes = bTemp;
+                }
                 bytes++;
             }
 
@@ -695,7 +853,11 @@ namespace System.Text
             {
                 // Faster if don't use *bytes++;
                 char c;
-                c = _mapBytesToUnicode[*bytes];
+                // SAFETY: To be audited
+                unsafe
+                {
+                    c = _mapBytesToUnicode[*bytes];
+                }
                 bytes++;
 
                 // If unknown we have to do fallback count
@@ -712,14 +874,22 @@ namespace System.Text
 
                         fallbackHelper = new DecoderFallbackBufferHelper(fallbackBuffer);
 
-                        fallbackHelper.InternalInitialize(byteEnd - count, null);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            fallbackHelper.InternalInitialize(byteEnd - count, null);
+                        }
                     }
 
                     // Use fallback buffer
                     byteBuffer ??= new byte[1];
-                    byteBuffer[0] = *(bytes - 1);
-                    charCount--;                            // We'd already reserved one for *(bytes-1)
-                    charCount += fallbackHelper.InternalFallback(byteBuffer, bytes);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        byteBuffer[0] = *(bytes - 1);
+                        charCount--;                            // We'd already reserved one for *(bytes-1)
+                        charCount += fallbackHelper.InternalFallback(byteBuffer, bytes);
+                    }
                 }
             }
 
@@ -796,17 +966,39 @@ namespace System.Text
                         {
                             ReadBestFitTable();
                         }
-                        c = arrayBytesBestFit![*bytes];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            c = arrayBytesBestFit![*bytes];
+                        }
                     }
                     else
-                        c = _mapBytesToUnicode[*bytes];
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            c = _mapBytesToUnicode[*bytes];
+                        }
+                    }
                     bytes++;
 
                     if (c == UNKNOWN_CHAR)
+                    {
                         // This is an invalid byte in the ASCII encoding.
-                        *chars = replacementChar;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *chars = replacementChar;
+                        }
+                    }
                     else
-                        *chars = c;
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *chars = c;
+                        }
+                    }
                     chars++;
                 }
 
@@ -826,7 +1018,12 @@ namespace System.Text
             while (bytes < byteEnd)
             {
                 // Faster if don't use *bytes++;
-                char c = _mapBytesToUnicode[*bytes];
+                char c;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    c = _mapBytesToUnicode[*bytes];
+                }
                 bytes++;
 
                 // See if it was unknown
@@ -842,22 +1039,34 @@ namespace System.Text
 
                         fallbackHelper = new DecoderFallbackBufferHelper(fallbackBuffer);
 
-                        fallbackHelper.InternalInitialize(byteEnd - byteCount, charEnd);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            fallbackHelper.InternalInitialize(byteEnd - byteCount, charEnd);
+                        }
                     }
 
                     // Use fallback buffer
                     Debug.Assert(bytes > byteStart,
                         "[SBCSCodePageEncoding.GetChars]Expected bytes to have advanced already (unknown byte)");
                     byteBuffer ??= new byte[1];
-                    byteBuffer[0] = *(bytes - 1);
-                    // Fallback adds fallback to chars, but doesn't increment chars unless the whole thing fits.
-                    if (!fallbackHelper.InternalFallback(byteBuffer, bytes, ref chars))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        // May or may not throw, but we didn't get this byte
-                        bytes--;                                            // unused byte
-                        fallbackHelper.InternalReset();                     // Didn't fall this back
-                        ThrowCharsOverflow(decoder, bytes == byteStart);    // throw?
-                        break;                                              // don't throw, but stop loop
+                        byteBuffer[0] = *(bytes - 1);
+                    }
+                    // Fallback adds fallback to chars, but doesn't increment chars unless the whole thing fits.
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!fallbackHelper.InternalFallback(byteBuffer, bytes, ref chars))
+                        {
+                            // May or may not throw, but we didn't get this byte
+                            bytes--;                                            // unused byte
+                            fallbackHelper.InternalReset();                     // Didn't fall this back
+                            ThrowCharsOverflow(decoder, bytes == byteStart);    // throw?
+                            break;                                              // don't throw, but stop loop
+                        }
                     }
                 }
                 else
@@ -872,7 +1081,11 @@ namespace System.Text
                         break;                                              // don't throw, but stop loop
                     }
 
-                    *(chars) = c;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *(chars) = c;
+                    }
                     chars++;
                 }
             }

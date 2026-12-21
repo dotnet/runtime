@@ -2317,33 +2317,54 @@ static unsigned ComputeGCLayout(MethodTable* pMT, BYTE* gcPtrs)
     for (FieldDesc *pFD = fieldIterator.Next(); pFD != NULL; pFD = fieldIterator.Next())
     {
         int fieldStartIndex = pFD->GetOffset() / TARGET_POINTER_SIZE;
+        MethodTable* pFieldMT = nullptr;
+        CorInfoGCType gcType = TYPE_GC_NONE;
 
         if (pFD->GetFieldType() == ELEMENT_TYPE_VALUETYPE)
         {
-            MethodTable* pFieldMT = pFD->GetApproxFieldTypeHandleThrowing().AsMethodTable();
-            result += ComputeGCLayout(pFieldMT, gcPtrs + fieldStartIndex);
+            pFieldMT = pFD->GetApproxFieldTypeHandleThrowing().AsMethodTable();
+            if (!pFieldMT->ContainsGCPointers() && !pFieldMT->IsByRefLike())
+                continue;
+
+            gcType = TYPE_GC_OTHER;
         }
         else if (pFD->IsObjRef())
         {
-            result += MarkGCField(gcPtrs + fieldStartIndex, TYPE_GC_REF);
+            gcType = TYPE_GC_REF;
         }
         else if (pFD->IsByRef())
         {
-            result += MarkGCField(gcPtrs + fieldStartIndex, TYPE_GC_BYREF);
+            gcType = TYPE_GC_BYREF;
+        }
+        else
+        {
+            continue;
+        }
+
+        if (gcType == TYPE_GC_OTHER)
+        {
+            result += ComputeGCLayout(pFieldMT, gcPtrs + fieldStartIndex);
+        }
+        else
+        {
+            result += MarkGCField(gcPtrs + fieldStartIndex, gcType);
         }
 
         if (isInlineArray)
         {
-            if (result > 0)
+            _ASSERTE(pFD->GetOffset() == 0);
+            DWORD totalSize = pMT->GetNumInstanceFieldBytes();
+            DWORD elementSize = pFD->GetSize();
+            for (DWORD offset = elementSize; offset < totalSize; offset += elementSize)
             {
-                _ASSERTE(pFD->GetOffset() == 0);
-                DWORD totalLayoutSize = pMT->GetNumInstanceFieldBytes() / TARGET_POINTER_SIZE;
-                DWORD elementLayoutSize = pFD->GetSize() / TARGET_POINTER_SIZE;
-                DWORD gcPointersInElement = result;
-                for (DWORD offset = elementLayoutSize; offset < totalLayoutSize; offset += elementLayoutSize)
+                // Other fields may already have marked GC slots in any of the elements.
+                if (gcType == TYPE_GC_OTHER)
                 {
-                    memcpy(gcPtrs + offset, gcPtrs, elementLayoutSize);
-                    result += gcPointersInElement;
+                    result += ComputeGCLayout(pFieldMT, gcPtrs + offset / TARGET_POINTER_SIZE);
+                }
+                else
+                {
+                    result += MarkGCField(gcPtrs + offset / TARGET_POINTER_SIZE, gcType);
                 }
             }
 
@@ -10819,7 +10840,7 @@ static CORJIT_FLAGS GetCompileFlags(PrepareCodeConfig* prepareConfig, MethodDesc
         else
         {
             if (!flags.IsSet(CORJIT_FLAGS::CORJIT_FLAG_TIER0))
-                flags.Set(CORJIT_FLAGS::CORJIT_FLAG_BBOPT);
+                flags.Set(CORJIT_FLAGS::CORJIT_FLAG_PGO_OPT);
         }
 
         if (optType == OPT_SIZE)
@@ -10850,11 +10871,11 @@ static CORJIT_FLAGS GetCompileFlags(PrepareCodeConfig* prepareConfig, MethodDesc
 
     if (CLRConfig::GetConfigValue(CLRConfig::INTERNAL_ReadPGOData) > 0)
     {
-        flags.Set(CORJIT_FLAGS::CORJIT_FLAG_BBOPT);
+        flags.Set(CORJIT_FLAGS::CORJIT_FLAG_PGO_OPT);
     }
     else if (g_pConfig->TieredPGO() && flags.IsSet(CORJIT_FLAGS::CORJIT_FLAG_TIER1))
     {
-        flags.Set(CORJIT_FLAGS::CORJIT_FLAG_BBOPT);
+        flags.Set(CORJIT_FLAGS::CORJIT_FLAG_PGO_OPT);
     }
 
 #endif
@@ -11705,6 +11726,7 @@ void CEECodeGenInfo::CompressDebugInfo(PCODE nativeEntry, NativeCodeVersion nati
     EE_TO_JIT_TRANSITION();
 }
 
+#ifdef FEATURE_JIT_UNWIND_INFO
 void reservePersonalityRoutineSpace(uint32_t &unwindSize)
 {
 #ifdef TARGET_AMD64
@@ -11925,6 +11947,8 @@ void CEEJitInfo::allocUnwindInfo (
 
     EE_TO_JIT_TRANSITION();
 }
+
+#endif // FEATURE_JIT_UNWIND_INFO
 
 void CEEJitInfo::recordCallSite(uint32_t              instrOffset,
                                 CORINFO_SIG_INFO *    callSig,
@@ -12665,6 +12689,36 @@ static bool InterpreterPgoInstrumentationEnabled()
     static ConfigDWORD s_interpPgo;
     return s_interpPgo.val(CLRConfig::INTERNAL_InterpPGO) != 0;
 }
+
+// PGO data is keyed by the IL of the method it describes. The method being compiled
+// uses m_ILHeader, which may have been generated. Inlinees use their own IL, preferring
+// transient IL (e.g. UnsafeAccessor or IL intrinsics) like getMethodInfoWorker does.
+const COR_ILMETHOD_DECODER* CEECodeGenInfo::getILHeaderForPgo(MethodDesc* pMD, COR_ILMETHOD_DECODER* pDecoder)
+{
+    STANDARD_VM_CONTRACT;
+
+    if (pMD == m_pMethodBeingCompiled)
+    {
+        return m_ILHeader;
+    }
+
+    MethodDesc* pILMD = pMD->GetOrdinaryVariantIfAsyncVersion();
+
+    TransientMethodDetails* details;
+    if (FindTransientMethodDetails(pILMD, &details))
+    {
+        return details->Header;
+    }
+
+    COR_ILMETHOD* pILHeader;
+    if (pILMD->MayHaveILHeader() && (pILHeader = pILMD->GetILHeader()) != NULL)
+    {
+        *pDecoder = COR_ILMETHOD_DECODER(pILHeader, pILMD->GetMDImport(), NULL);
+        return pDecoder;
+    }
+
+    return NULL;
+}
 #endif // FEATURE_PGO
 
 HRESULT CEECodeGenInfo::allocPgoInstrumentationBySchema(
@@ -12677,6 +12731,7 @@ HRESULT CEECodeGenInfo::allocPgoInstrumentationBySchema(
     STANDARD_VM_CONTRACT;
 
     HRESULT hr = E_FAIL;
+    *pInstrumentationData = nullptr;
 
     JIT_TO_EE_TRANSITION();
 
@@ -12687,7 +12742,8 @@ HRESULT CEECodeGenInfo::allocPgoInstrumentationBySchema(
     MethodDesc* pMD = (MethodDesc*)ftnHnd;
     if (pMD->IsEligibleForTieredCompilation() || InterpreterPgoInstrumentationEnabled())
     {
-        hr = PgoManager::allocPgoInstrumentationBySchema(pMD, m_ILHeader, pSchema, countSchemaItems, pInstrumentationData);
+        COR_ILMETHOD_DECODER decoder;
+        hr = PgoManager::allocPgoInstrumentationBySchema(pMD, getILHeaderForPgo(pMD, &decoder), pSchema, countSchemaItems, pInstrumentationData);
     }
     else
     {
@@ -12751,7 +12807,8 @@ HRESULT CEECodeGenInfo::getPgoInstrumentationResults(
         pDataCur = newPgoData.Detach();
         m_foundPgoData = pDataCur;
 
-        pDataCur->m_hr = PgoManager::getPgoInstrumentationResults(pMD, m_ILHeader, &pDataCur->m_allocatedData, &pDataCur->m_schema,
+        COR_ILMETHOD_DECODER decoder;
+        pDataCur->m_hr = PgoManager::getPgoInstrumentationResults(pMD, getILHeaderForPgo(pMD, &decoder), &pDataCur->m_allocatedData, &pDataCur->m_schema,
             &pDataCur->m_cSchemaElems, &pDataCur->m_pInstrumentationData, &pDataCur->m_pgoSource);
     }
 
@@ -13361,6 +13418,10 @@ static TADDR UnsafeJitFunctionWorker(
 
     if (SUCCEEDED(res))
     {
+        // The code may contain out-of-range relocations and will be discarded on retry.
+        if (pJitInfo->JitAgain())
+            return (TADDR)nativeEntry;
+
         pJitInfo->WriteCode(pJitMgr);
 #if defined(DEBUGGING_SUPPORTED)
         //
@@ -14056,6 +14117,35 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
         }
         break;
 
+    case READYTORUN_FIXUP_PgoInstrumentationData:
+        {
+#ifdef FEATURE_R2R_PGO
+            SigTypeContext typeContext;
+            ZapSig::Context context(pInfoModule, currentModule, ZapSig::NormalTokens);
+            PCCOR_SIGNATURE afterMethod;
+            MethodDesc* method = ZapSig::DecodeMethod(pInfoModule, pBlob, &typeContext, &context,
+                nullptr, nullptr, nullptr, &afterMethod);
+            ReadyToRunLoadedImage* image = currentModule->GetReadyToRunInfo()->GetImage();
+            TADDR indexAddress = reinterpret_cast<TADDR>(afterMethod);
+            if (indexAddress < image->GetBase() || indexAddress - image->GetBase() >= image->GetVirtualSize())
+                COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+            UINT32 schemaIndex;
+            SigPointer signature(afterMethod, static_cast<DWORD>(image->GetVirtualSize() - (indexAddress - image->GetBase())));
+            if (FAILED(signature.GetData(&schemaIndex)))
+                COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+            if (method->IsDynamicMethod() || method->IsILStub() || !method->MayHaveILHeader() || method->GetILHeader() == nullptr)
+                COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+            if (g_fEEStarted)
+                method->EnsureActive();
+            method = method->GetOrdinaryVariant();
+            result = reinterpret_cast<size_t>(PgoManager::allocPgoInstrumentationFromR2RSchema(currentModule, method, schemaIndex));
+#else
+            // Reject the instrumented code so the method falls back to non-R2R execution.
+            return FALSE;
+#endif
+        }
+        break;
+
     case READYTORUN_FIXUP_DeclaringTypeHandle:
         {
             // The signature describes a method; the value of the fixup is the type which declares that method.
@@ -14425,13 +14515,13 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
             ReadyToRunInfo * pR2RInfo = currentModule->GetReadyToRunInfo();
 
             DWORD stubRVA = GET_UNALIGNED_VAL32(pBlob);
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
             // Wasm code is a function-table index, not imageBase+RVA; resolve like a method entry point.
             //
             PCODE stubEntryPoint = pR2RInfo->GetMinFunctionTableIndex() + stubRVA;
 #else
             PCODE stubEntryPoint = dac_cast<TADDR>(pR2RInfo->GetImage()->GetBase()) + stubRVA;
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
             pR2RInfo->RegisterResumptionStub(stubEntryPoint);
 
@@ -14451,12 +14541,12 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
             DWORD locationRVA = GET_UNALIGNED_VAL32(pBlob);
             pBlob += sizeof(DWORD);
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
             // Wasm code is a function-table index, not imageBase+RVA; but what we actually need is the virtual ip
             PCODE targetEntryPoint = pR2RInfo->R2RRelativeFunctionIndexToVirtualIP(targetRVA);
 #else
             PCODE targetEntryPoint = dac_cast<TADDR>(pR2RInfo->GetImage()->GetBase()) + targetRVA;
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
             // The target entry point must already have been registered (e.g. by the
             // READYTORUN_FIXUP_ResumptionStubEntryPoint fixup, which is ordered before this one).
@@ -14699,7 +14789,7 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
                 DWORD instructionSetEncoded = CorSigUncompressData(pBlob);
                 bool mustInstructionSetBeSupported = !!(instructionSetEncoded & 1);
                 ReadyToRunInstructionSet instructionSet = (ReadyToRunInstructionSet)(instructionSetEncoded >> 1);
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
                 // Other images must match the instruction sets CoreLib was compiled for.
                 if (mustInstructionSetBeSupported && currentModule->IsSystem())
                 {
@@ -14707,7 +14797,7 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
                     corjitFlags = ExecutionManager::GetEEJitManager()->GetCPUCompileFlags();
                     continue;
                 }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
                 if (IsInstructionSetSupported(corjitFlags, instructionSet) != mustInstructionSetBeSupported)
                 {
                     return FALSE;
@@ -14855,7 +14945,7 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
         return FALSE;
     }
 
-    MemoryBarrier();
+    minipal_memory_barrier();
     *entry = result;
 
     return TRUE;
@@ -15483,8 +15573,10 @@ uint32_t CEEInfo::getExpectedTargetArchitecture()
     return CORINFO_ARCH_LOONGARCH64;
 #elif defined(TARGET_RISCV64)
     return CORINFO_ARCH_RISCV64;
-#elif defined(TARGET_WASM32)
+#elif defined(TARGET_WASM)
     return CORINFO_ARCH_WASM32;
+#elif defined(TARGET_WASM64)
+    return CORINFO_ARCH_WASM64;
 #else
     PORTABILITY_ASSERT("NYI: CEEInfo::getExpectedTargetArchitecture");
     return -1;
@@ -15746,6 +15838,21 @@ PTR_RUNTIME_FUNCTION EECodeInfo::GetFunctionEntry()
         m_pFunctionEntry = m_pJM->LazyGetFunctionEntry(this);
     return m_pFunctionEntry;
 }
+
+#ifdef TARGET_WASMARCH
+TADDR EECodeInfo::GetUnwindInfoBase()
+{
+    WRAPPER_NO_CONTRACT;
+
+    const METHODTOKEN& methodToken = GetMethodToken();
+    if ((methodToken.m_pRangeSection->_flags & RangeSection::RANGE_SECTION_VIRTUALIP) != 0)
+    {
+        return methodToken.m_pRangeSection->_pR2RModule->GetReadyToRunInfo()->GetGCInfoBase();
+    }
+
+    return GetModuleBase();
+}
+#endif // TARGET_WASMARCH
 
 BOOL EECodeInfo::IsFunclet()
 {

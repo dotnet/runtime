@@ -17,20 +17,13 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public unsafe void ToManaged(out string? value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
             }
-#if ENABLE_JS_INTEROP_BY_VALUE
-            value = Marshal.PtrToStringUni(slot.IntPtrValue, slot.Length);
-            NativeMemory.Free((void*)slot.IntPtrValue);
-#else
-            fixed (void* argAsRoot = &slot.IntPtrValue)
-            {
-                value = Unsafe.AsRef<string>(argAsRoot);
-            }
-#endif
+            value = Marshal.PtrToStringUni(slot.Value.IntPtrValue, slot.Length);
+            NativeMemory.Free((void*)slot.Value.IntPtrValue);
         }
 
         /// <summary>
@@ -45,26 +38,13 @@ namespace System.Runtime.InteropServices.JavaScript
         {
             if (value == null)
             {
-                slot.Type = MarshalerType.None;
+                slot.Kind = MarshalerKind.None;
             }
             else
             {
-                slot.Type = MarshalerType.String;
-#if ENABLE_JS_INTEROP_BY_VALUE
-                slot.IntPtrValue = Marshal.StringToHGlobalUni(value); // alloc, JS side will free
+                slot.Kind = MarshalerKind.String;
+                slot.Value.IntPtrValue = Marshal.StringToHGlobalUni(value); // alloc, JS side will free
                 slot.Length = value.Length;
-#else
-                // here we treat JSMarshalerArgument.IntPtrValue as root, because it's allocated on stack
-                // or we register the buffer with JSFunctionBinding._RegisterGCRoot
-                // We assume that GC would keep updating on GC move
-                // On JS side we wrap it with WasmExternalRoot
-                fixed (IntPtr* argAsRoot = &slot.IntPtrValue)
-                {
-                    string cpy = value;
-                    var currentRoot = (IntPtr*)Unsafe.AsPointer(ref cpy);
-                    argAsRoot[0] = currentRoot[0];
-                }
-#endif
             }
         }
 
@@ -78,14 +58,14 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public unsafe void ToManaged(out string?[]? value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
             }
 
             value = new string?[slot.Length];
-            JSMarshalerArgument* payload = (JSMarshalerArgument*)slot.IntPtrValue;
+            JSMarshalerArgument* payload = (JSMarshalerArgument*)slot.Value.IntPtrValue;
             for (int i = 0; i < slot.Length; i++)
             {
                 ref JSMarshalerArgument arg = ref payload[i];
@@ -93,10 +73,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 arg.ToManaged(out val);
                 value[i] = val;
             }
-#if !ENABLE_JS_INTEROP_BY_VALUE
-            Interop.Runtime.DeregisterGCRoot(slot.IntPtrValue);
-#endif
-            NativeMemory.Free((void*)slot.IntPtrValue);
+            NativeMemory.Free((void*)slot.Value.IntPtrValue);
         }
 
         /// <summary>
@@ -111,17 +88,14 @@ namespace System.Runtime.InteropServices.JavaScript
         {
             if (value == null)
             {
-                slot.Type = MarshalerType.None;
+                slot.Kind = MarshalerKind.None;
                 return;
             }
             slot.Length = value.Length;
-            int bytes = value.Length * sizeof(JSMarshalerArgument);
-            slot.Type = MarshalerType.Array;
+            int bytes = checked(value.Length * sizeof(JSMarshalerArgument));
+            slot.Kind = MarshalerKind.Array;
             JSMarshalerArgument* payload = (JSMarshalerArgument*)NativeMemory.Alloc((nuint)bytes);
             Unsafe.InitBlock(payload, 0, (uint)bytes);
-#if !ENABLE_JS_INTEROP_BY_VALUE
-            Interop.Runtime.RegisterGCRoot(payload, bytes, IntPtr.Zero);
-#endif
             for (int i = 0; i < slot.Length; i++)
             {
                 ref JSMarshalerArgument arg = ref payload[i];
@@ -129,8 +103,8 @@ namespace System.Runtime.InteropServices.JavaScript
                 arg.ToJS(val);
                 value[i] = val;
             }
-            slot.IntPtrValue = (IntPtr)payload;
-            slot.ElementType = MarshalerType.String;
+            slot.Value.IntPtrValue = (IntPtr)payload;
+            slot.ElementKind = MarshalerKind.String;
         }
     }
 }

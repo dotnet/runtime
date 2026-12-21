@@ -66,12 +66,16 @@ namespace System.Net.WebSockets
             string?[]? subProtocols,
             IntPtr responseStatusPtr);
 
-        public static unsafe JSObject UnsafeCreate(
+        public static JSObject UnsafeCreate(
             string uri,
             string?[]? subProtocols,
             MemoryHandle responseHandle)
         {
-            return WebSocketCreate(uri, subProtocols, (IntPtr)responseHandle.Pointer);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return WebSocketCreate(uri, subProtocols, (IntPtr)responseHandle.Pointer);
+            }
         }
 
         [JSImport("INTERNAL.wsOpen")]
@@ -86,9 +90,13 @@ namespace System.Net.WebSockets
             int messageType,
             bool endOfMessage);
 
-        public static unsafe Task? UnsafeSend(JSObject jsWs, MemoryHandle pinBuffer, int length, WebSocketMessageType messageType, bool endOfMessage)
+        public static Task? UnsafeSend(JSObject jsWs, MemoryHandle pinBuffer, int length, WebSocketMessageType messageType, bool endOfMessage)
         {
-            return WebSocketSend(jsWs, (IntPtr)pinBuffer.Pointer, length, (int)messageType, endOfMessage);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return WebSocketSend(jsWs, (IntPtr)pinBuffer.Pointer, length, (int)messageType, endOfMessage);
+            }
         }
 
         [JSImport("INTERNAL.wsReceive")]
@@ -97,9 +105,13 @@ namespace System.Net.WebSockets
             IntPtr bufferPtr,
             int bufferLength);
 
-        public static unsafe Task? ReceiveUnsafe(JSObject jsWs, MemoryHandle pinBuffer, int length)
+        public static Task? ReceiveUnsafe(JSObject jsWs, MemoryHandle pinBuffer, int length)
         {
-            return WebSocketReceive(jsWs, (IntPtr)pinBuffer.Pointer, length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return WebSocketReceive(jsWs, (IntPtr)pinBuffer.Pointer, length);
+            }
         }
 
         [JSImport("INTERNAL.wsClose")]

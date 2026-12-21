@@ -1,0 +1,25 @@
+<Solution>
+  <Configurations>
+    <BuildType Name="Checked" />
+    <BuildType Name="Debug" />
+    <BuildType Name="Release" />
+  </Configurations>
+  <Project Path="managed/mcs/mcs.csproj">
+    <BuildType Solution="Checked|*" Project="Release" />
+  </Project>
+  <Project Path="managed/superpmi-shim-collector/superpmi-shim-collector.csproj">
+    <BuildType Solution="Checked|*" Project="Release" />
+  </Project>
+  <Project Path="managed/superpmi-shim-counter/superpmi-shim-counter.csproj">
+    <BuildType Solution="Checked|*" Project="Release" />
+  </Project>
+  <Project Path="managed/superpmi-shim-simple/superpmi-shim-simple.csproj">
+    <BuildType Solution="Checked|*" Project="Release" />
+  </Project>
+  <Project Path="managed/superpmi/superpmi.csproj">
+    <BuildType Solution="Checked|*" Project="Release" />
+  </Project>
+  <Project Path="managed/SuperPmi.Shared/SuperPmi.Shared.csproj">
+    <BuildType Solution="Checked|*" Project="Release" />
+  </Project>
+</Solution>

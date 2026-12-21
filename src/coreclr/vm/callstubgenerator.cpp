@@ -1,7 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#if defined(FEATURE_INTERPRETER) && !defined(TARGET_WASM)
+#if defined(FEATURE_INTERPRETER) && !defined(TARGET_WASMARCH)
 
 #include "common.h"
 #include "callstubgenerator.h"
@@ -2434,7 +2434,9 @@ void CallStubGenerator::ComputeCallStubWorker(bool hasUnmanagedCallConv, CorInfo
 
             assert(interpreterStackOffset == ALIGN_UP(interpreterStackOffset, align));
 
-            interpStackSlotSize = ALIGN_UP(thArgTypeHandle.GetSize(), align);
+            // Only the start of the argument is aligned. Like the interpreter's own
+            // layout, the next argument follows at the next stack slot boundary.
+            interpStackSlotSize = ALIGN_UP(thArgTypeHandle.GetSize(), INTERP_STACK_SLOT_SIZE);
         }
 
 #if defined(TARGET_APPLE) && defined(TARGET_ARM64)
@@ -3638,4 +3640,4 @@ void CallStubGenerator::EmitSwiftReturnLoweringRoutines(PCODE *pRoutines)
 }
 #endif // TARGET_APPLE && TARGET_ARM64
 
-#endif // FEATURE_INTERPRETER && !TARGET_WASM
+#endif // FEATURE_INTERPRETER && !TARGET_WASMARCH

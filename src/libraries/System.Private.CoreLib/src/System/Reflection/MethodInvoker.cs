@@ -68,10 +68,6 @@ namespace System.Reflection
                 // such as created from RuntimeHelpers.GetUninitializedObject(Type).
                 MethodInvoker invoker = new MethodInvoker(rci);
 
-#if MONO
-                // Use the interpreted version to avoid having to generate a new method that doesn't allocate.
-                invoker._strategy = GetStrategyForUsingInterpreted();
-#endif
 
                 return invoker;
             }

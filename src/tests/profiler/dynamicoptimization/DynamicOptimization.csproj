@@ -20,7 +20,7 @@
     <Compile Include="$(MSBuildProjectName).cs" />
     <ProjectReference Include="$(TestLibraryProjectPath)" />
     <ProjectReference Include="../common/profiler_common.csproj" />
-    <CMakeProjectReference Include="$(MSBuildThisFileDirectory)/../native/CMakeLists.txt" />
+    <NativeProjectReference Include="$(MSBuildThisFileDirectory)/../native/CMakeLists.txt" />
     <ProjectReference Include="../../tracing/eventpipe/common/eventpipe_common.csproj" />
     <ProjectReference Include="../../tracing/eventpipe/common/Microsoft.Diagnostics.NETCore.Client/Microsoft.Diagnostics.NETCore.Client.csproj" />
 

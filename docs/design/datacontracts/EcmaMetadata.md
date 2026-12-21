@@ -213,13 +213,13 @@ AvailableMetadataType GetAvailableMetadataType(ModuleHandle handle)
     AvailableMetadataType flags = AvailableMetadataType.None;
 
     TargetPointer dynamicMetadata = Target.ReadPointer(handle.Address + /* Module::DynamicMetadata offset */);
-    uint metadataGeneration = Target.Read<uint>(handle.Address + /* Module::MetadataGeneration offset */);
+    TargetPointer peAssembly = Target.ReadPointer(handle.Address + /* Module::PEAssembly offset */);
 
     if (dynamicMetadata != TargetPointer.Null)
     {
         flags |= AvailableMetadataType.ReadWriteSavedCopy;
     }
-    else if (metadataGeneration != 0)
+    else if (peAssembly != TargetPointer.Null && HasReadWriteMetadata(peAssembly))
     {
         flags |= AvailableMetadataType.ReadWrite;
     }

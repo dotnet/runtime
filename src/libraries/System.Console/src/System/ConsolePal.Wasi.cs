@@ -18,6 +18,14 @@ namespace System
     //       to also change the test class.
     internal static partial class ConsolePal
     {
+        // Synchronizes writes to the standard output/error handles.
+        // This must be a private lock and not Console.Out: Console.Out can be replaced with an
+        // arbitrary writer (Console.SetOut), including one that forwards to a previously obtained
+        // Console.Out. Locking the current Console.Out from the stream write path can then deadlock
+        // against a thread that holds the current writer and waits for the previous one.
+        // Code holding this lock must not acquire Console.Out, Console.Error or any other lock that user code can take.
+        private static readonly Lock s_lock = new Lock();
+
         public static Stream OpenStandardInput()
         {
             return new UnixConsoleStream(OpenStandardInputHandle(), FileAccess.Read,
@@ -246,7 +254,7 @@ namespace System
         {
             EnsureConsoleInitialized();
 
-            lock (Console.Out) // synchronize with other writers
+            lock (s_lock) // synchronize with other writers
             {
                 Write(fd, buffer);
             }

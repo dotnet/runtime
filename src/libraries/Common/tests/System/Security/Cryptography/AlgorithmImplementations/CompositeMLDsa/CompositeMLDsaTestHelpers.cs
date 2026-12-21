@@ -714,11 +714,17 @@ namespace System.Security.Cryptography.Tests
             const int STATUS_NOT_FOUND = unchecked((int)0xC0000225);
             const int STATUS_SUCCESS = 0;
 
-            int status = BCryptOpenAlgorithmProvider(
-                out SafeBCryptAlgorithmHandle algorithm,
-                "Composite-ML-DSA",
-                pszImplementation: null,
-                dwFlags: 0);
+            SafeBCryptAlgorithmHandle algorithm;
+            int status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = BCryptOpenAlgorithmProvider(
+                    out algorithm,
+                    "Composite-ML-DSA",
+                    pszImplementation: null,
+                    dwFlags: 0);
+            }
 
             using (algorithm)
             {
@@ -738,12 +744,19 @@ namespace System.Security.Cryptography.Tests
             {
             }
 
-            protected override bool ReleaseHandle() => BCryptCloseAlgorithmProvider(handle, 0) == 0;
+            protected override bool ReleaseHandle()
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return BCryptCloseAlgorithmProvider(handle, 0) == 0;
+                }
+            }
         }
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport("bcrypt.dll", StringMarshalling = StringMarshalling.Utf16)]
-        private static partial int BCryptOpenAlgorithmProvider(
+        private static unsafe partial int BCryptOpenAlgorithmProvider(
             out SafeBCryptAlgorithmHandle phAlgorithm,
             string pszAlgId,
             string? pszImplementation,
@@ -751,7 +764,7 @@ namespace System.Security.Cryptography.Tests
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport("bcrypt.dll")]
-        private static partial int BCryptCloseAlgorithmProvider(IntPtr hAlgorithm, int dwFlags);
+        private static unsafe partial int BCryptCloseAlgorithmProvider(IntPtr hAlgorithm, int dwFlags);
 
         private delegate bool TryExportFunc(Span<byte> destination, out int bytesWritten);
         private static byte[] DoTryUntilDone(TryExportFunc func)

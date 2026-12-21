@@ -1158,7 +1158,7 @@ FCIMPL2(FC_BOOL_RET, RuntimeTypeHandle_CompareCanonicalHandles, ReflectClassBase
 }
 FCIMPLEND
 
-FCIMPL1(Object*, RuntimeTypeHandle_InternalAllocNoChecks_FastPath, MethodTable* pMT)
+FCIMPL1(Object*, RuntimeTypeHandle_AllocNoChecks_FastPath, MethodTable* pMT)
 {
     FCALL_CONTRACT;
 
@@ -1411,111 +1411,9 @@ FCIMPL1(INT32, RuntimeMethodHandle_GetSlot, MethodDesc *pMethod)
 }
 FCIMPLEND
 
-FCIMPL3(INT32, Signature_GetParameterOffsetInternal, PCCOR_SIGNATURE sig, DWORD csig, INT32 parameterIndex)
-{
-    FCALL_CONTRACT;
-
-    _ASSERTE(sig != NULL);
-    _ASSERTE(csig > 0);
-
-    HRESULT hr;
-    SigPointer sp(sig, csig);
-
-    uint32_t callConv;
-    IfFailRet(sp.GetCallingConvInfo(&callConv));
-    if ((callConv & IMAGE_CEE_CS_CALLCONV_MASK) != IMAGE_CEE_CS_CALLCONV_FIELD)
-    {
-        if (callConv & IMAGE_CEE_CS_CALLCONV_GENERIC)
-        {
-            IfFailRet(sp.GetData(NULL));
-        }
-
-        uint32_t numArgs;
-        IfFailRet(sp.GetData(&numArgs));
-        _ASSERTE((uint32_t)parameterIndex <= numArgs);
-
-        for (INT32 i = 0; i < parameterIndex; i++)
-            IfFailRet(sp.SkipExactlyOne());
-    }
-    else
-    {
-        _ASSERTE(parameterIndex == 0);
-    }
-
-    INT32 offset = (INT32)(sp.GetPtr() - sig);
-    return offset;
-}
-FCIMPLEND
-
-FCIMPL4(INT32, Signature_GetTypeParameterOffsetInternal, PCCOR_SIGNATURE sig, DWORD csig, INT32 offset, INT32 index)
-{
-    FCALL_CONTRACT;
-    _ASSERTE(offset >= 0 && (DWORD)offset < csig);
-
-    HRESULT hr;
-    SigPointer sp(sig + offset, csig - offset);
-
-    CorElementType etype;
-    IfFailRet(sp.GetElemType(&etype));
-
-    uint32_t argCnt;
-    switch (etype)
-    {
-    case ELEMENT_TYPE_FNPTR:
-        IfFailRet(sp.SkipMethodHeaderSignature(&argCnt, /* skipReturnType */ false));
-        _ASSERTE((uint32_t)index <= argCnt);
-        break;
-    case ELEMENT_TYPE_GENERICINST:
-        IfFailRet(sp.SkipExactlyOne());
-
-        IfFailRet(sp.GetData(&argCnt));
-        _ASSERTE((uint32_t)index < argCnt);
-        break;
-    case ELEMENT_TYPE_ARRAY:
-    case ELEMENT_TYPE_SZARRAY:
-    case ELEMENT_TYPE_BYREF:
-    case ELEMENT_TYPE_PTR:
-        _ASSERTE(index == 0);
-        break;
-    case ELEMENT_TYPE_VAR:
-    case ELEMENT_TYPE_MVAR:
-        return -1; // Use offset -1 to signal method substituted method variable. We do not have full signature for those.
-    default:
-        _ASSERTE(false); // Unexpected element type
-        return -1;
-    }
-
-    for (int i = 0; i < index; i++)
-        IfFailRet(sp.SkipExactlyOne());
-
-    offset = (INT32)(sp.GetPtr() - sig);
-    return offset;
-}
-FCIMPLEND
-
-FCIMPL3(INT32, Signature_GetCallingConventionFromFunctionPointerAtOffsetInternal, PCCOR_SIGNATURE sig, DWORD csig, INT32 offset)
-{
-    FCALL_CONTRACT;
-    _ASSERTE(offset >= 0 && (DWORD)offset < csig);
-
-    HRESULT hr;
-    uint32_t callConv = 0;
-    SigPointer sp(sig + offset, csig - offset);
-
-    CorElementType etype;
-    IfFailRet(sp.GetElemType(&etype));
-    _ASSERTE(etype == ELEMENT_TYPE_FNPTR);
-
-    IfFailRet(sp.GetCallingConv(&callConv));
-
-    return (INT32)callConv;
-}
-FCIMPLEND
-
-extern "C" void QCALLTYPE Signature_GetCustomModifiersAtOffset(
+extern "C" void QCALLTYPE Signature_ResolveCustomModifier(
     QCall::ObjectHandleOnStack sigObj,
-    INT32 offset,
-    BOOL fRequired,
+    INT32 token,
     QCall::ObjectHandleOnStack result,
     QCallExceptionStatus* qcallError)
 {
@@ -1525,109 +1423,16 @@ extern "C" void QCALLTYPE Signature_GetCustomModifiersAtOffset(
 
     GCX_COOP();
 
-    struct
-    {
-        SIGNATURENATIVEREF pSig;
-        PTRARRAYREF retVal;
-    } gc;
-    gc.pSig = (SIGNATURENATIVEREF)sigObj.Get();
-    gc.retVal = NULL;
-    GCPROTECT_BEGIN(gc);
-    DWORD sigSize = gc.pSig->GetCorSigSize();
-    _ASSERTE(offset >= 0 && (DWORD)offset < sigSize);
+    SIGNATURENATIVEREF pSig = (SIGNATURENATIVEREF)sigObj.Get();
+    GCPROTECT_BEGIN(pSig);
 
     SigTypeContext typeContext;
-    gc.pSig->GetTypeContext(&typeContext);
-
-    SigPointer argument(gc.pSig->GetCorSig() + offset, sigSize - offset);
-
-    SigPointer sp = argument;
-    Module* pModule = gc.pSig->GetModule();
-    INT32 cMods = 0;
-    CorElementType cmodType;
-
-    CorElementType cmodTypeExpected = fRequired ? ELEMENT_TYPE_CMOD_REQD : ELEMENT_TYPE_CMOD_OPT;
-
-    // Discover the number of required and optional custom modifiers.
-    while (TRUE)
-    {
-        BYTE data;
-        IfFailThrow(sp.GetByte(&data));
-        cmodType = (CorElementType)data;
-
-        if (cmodType == ELEMENT_TYPE_CMOD_REQD || cmodType == ELEMENT_TYPE_CMOD_OPT)
-        {
-            if (cmodType == cmodTypeExpected)
-            {
-                cMods++;
-            }
-
-            IfFailThrow(sp.GetToken(NULL));
-        }
-        else if (cmodType == ELEMENT_TYPE_CMOD_INTERNAL)
-        {
-            BYTE required;
-            IfFailThrow(sp.GetByte(&required));
-            if (fRequired == (required != 0))
-            {
-                cMods++;
-            }
-
-            IfFailThrow(sp.GetPointer(NULL));
-        }
-        else if (cmodType != ELEMENT_TYPE_SENTINEL)
-        {
-            break;
-        }
-    }
-
-    // Reset sp and populate the arrays for the required and optional custom
-    // modifiers now that we know how long they should be.
-    sp = argument;
-
-    MethodTable *pMT = CoreLibBinder::GetClass(CLASS__TYPE);
-    TypeHandle arrayHandle = ClassLoader::LoadArrayTypeThrowing(TypeHandle(pMT), ELEMENT_TYPE_SZARRAY);
-
-    gc.retVal = (PTRARRAYREF) AllocateSzArray(arrayHandle, cMods);
-
-    while (cMods != 0)
-    {
-        BYTE data;
-        IfFailThrow(sp.GetByte(&data));
-        cmodType = (CorElementType)data;
-
-        if (cmodType == ELEMENT_TYPE_CMOD_INTERNAL)
-        {
-            BYTE required;
-            IfFailThrow(sp.GetByte(&required));
-
-            TypeHandle th;
-            IfFailThrow(sp.GetPointer((void**)&th));
-
-            if (fRequired == (required != 0))
-            {
-                OBJECTREF refType = th.GetManagedClassObject();
-                gc.retVal->SetAt(--cMods, refType);
-            }
-        }
-        else
-        {
-            mdToken token;
-            IfFailThrow(sp.GetToken(&token));
-
-            if (cmodType == cmodTypeExpected)
-            {
-                TypeHandle th = ClassLoader::LoadTypeDefOrRefOrSpecThrowing(pModule, token,
-                                                                            &typeContext,
-                                                                            ClassLoader::ThrowIfNotFound,
-                                                                            ClassLoader::FailIfUninstDefOrRef);
-
-                OBJECTREF refType = th.GetManagedClassObject();
-                gc.retVal->SetAt(--cMods, refType);
-            }
-        }
-    }
-    result.Set(gc.retVal);
+    pSig->GetTypeContext(&typeContext);
+    TypeHandle th = ClassLoader::LoadTypeDefOrRefOrSpecThrowing(pSig->GetModule(), token,
+                                                             &typeContext,
+                                                             ClassLoader::ThrowIfNotFound,
+                                                             ClassLoader::FailIfUninstDefOrRef);
+    result.Set(th.GetManagedClassObject());
     GCPROTECT_END();
     END_QCALL;
 }

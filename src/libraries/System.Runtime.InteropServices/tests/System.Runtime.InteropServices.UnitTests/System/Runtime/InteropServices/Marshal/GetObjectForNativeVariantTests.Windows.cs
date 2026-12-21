@@ -494,6 +494,19 @@ namespace System.Runtime.InteropServices.Tests
         }
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
+        [InlineData((short)0, false)]
+        [InlineData((short)-1, true)]
+        [InlineData((short)1, true)]
+        [InlineData(short.MinValue, true)]
+        [InlineData(short.MaxValue, true)]
+        public unsafe void GetObjectForNativeVariant_Boolean_ReturnsExpected(short rawValue, bool expected)
+        {
+            // VT_BOOL owns no native resources.
+            Marshalling.ComVariant variant = Marshalling.ComVariant.CreateRaw(VarEnum.VT_BOOL, rawValue);
+            Assert.Equal(expected, Marshal.GetObjectForNativeVariant((nint)(&variant)));
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         [MemberData(nameof(GetObjectForNativeVariant_PrimitivesByRef_TestData))]
         [MemberData(nameof(GetObjectForNativeVariant_TestData))]
         public void GetObjectForNativeVariant_Normal_ReturnsExpected(Variant variant, object expected)
@@ -506,6 +519,16 @@ namespace System.Runtime.InteropServices.Tests
             {
                 DeleteVariant(variant);
             }
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
+        [InlineData(VarEnum.VT_BSTR)]
+        [InlineData(VarEnum.VT_UNKNOWN)]
+        [InlineData(VarEnum.VT_DISPATCH)]
+        public unsafe void GetObjectForNativeVariant_NullPointer_ReturnsNull(VarEnum vt)
+        {
+            Marshalling.ComVariant variant = Marshalling.ComVariant.CreateRaw(vt, IntPtr.Zero);
+            Assert.Null(Marshal.GetObjectForNativeVariant((nint)(&variant)));
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]

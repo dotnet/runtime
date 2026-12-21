@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System;
+using System.Collections.Generic;
 using Microsoft.Diagnostics.DataContractReader.Contracts;
 using Microsoft.Diagnostics.DataContractReader.Contracts.GCInfoHelpers;
 using Microsoft.Diagnostics.DataContractReader.TestInfrastructure;
@@ -85,6 +87,195 @@ public class GCInfoHeaderTests
         Assert.Null(decoder.SizeOfEditAndContinuePreservedArea);
         Assert.Null(decoder.ReversePInvokeFrameStackSlot);
         Assert.Empty(decoder.Slots);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(3, false)]
+    [InlineData(3, true)]
+    public void LiveSlotsSkipSafePointTable(int bitsPerOffset, bool executionAborted)
+    {
+        IGCInfoDecoder decoder = CreateDecoder(RuntimeInfoArchitecture.X64, MixedSafePointsAndRanges(bitsPerOffset));
+        GcSlotEnumerationOptions options = new() { IsActiveFrame = true, IsExecutionAborted = executionAborted };
+
+        if (!executionAborted)
+        {
+            foreach (uint safePoint in new uint[] { 4, 8, 12 })
+            {
+                Assert.Equal(new LiveSlot(true, 3, 0, 0, 0),
+                    Assert.Single(decoder.EnumerateLiveSlots(safePoint, options)));
+            }
+        }
+
+        Assert.Equal(new LiveSlot(true, 3, 0, 0, 0),
+            Assert.Single(decoder.EnumerateLiveSlots(20, options)));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void SlotLifetimesSkipSafePointTable(int bitsPerOffset)
+    {
+        IGCInfoDecoder decoder = CreateDecoder(RuntimeInfoArchitecture.X64, MixedSafePointsAndRanges(bitsPerOffset));
+
+        Assert.Equal(new GCSlotLifetime(true, 3, 0, 0, 0, 16, 64),
+            Assert.Single(decoder.GetSlotLifetimes()));
+    }
+
+    [Fact]
+    public void DecodeLargeGCInfoBlobBeyond10KB()
+    {
+        // 6000 safe points at 16 bits each = 12,000 bytes (> the old 10,000-byte TargetStream limit).
+        const uint codeLength = 0x10000;
+        const uint numSafePoints = 6000;
+        BitWriter writer = new();
+        writer.WriteBits(0, 1); // slim header
+        writer.WriteBits(0, 1); // no stack base register
+        writer.WriteVarLengthUnsigned(codeLength, AMD64GCInfoTraits.CODE_LENGTH_ENCBASE);
+        writer.WriteVarLengthUnsigned(numSafePoints, AMD64GCInfoTraits.NUM_SAFE_POINTS_ENCBASE);
+        for (uint i = 0; i < numSafePoints; i++)
+            writer.WriteBits(i * 4, 16);
+
+        byte[] encoded = writer.ToArray();
+        Assert.True(encoded.Length > 10_000);
+
+        IGCInfoDecoder decoder = CreateDecoder(RuntimeInfoArchitecture.X64, encoded);
+        IReadOnlyList<uint> safePoints = decoder.GetSafePoints();
+        Assert.Equal((int)numSafePoints, safePoints.Count);
+        Assert.Equal(0u, safePoints[0]);
+        Assert.Equal((numSafePoints - 1) * 4, safePoints[(int)numSafePoints - 1]);
+    }
+
+    [Theory]
+    [InlineData(0x4000_0000u)]
+    [InlineData(0x8000_0000u)]
+    public void CorruptHugeSafePointCountFailsWithoutOomOrCapacityOverflow(uint bogusSafePoints)
+    {
+        BitWriter writer = new();
+        writer.WriteBits(0, 1); // slim header
+        writer.WriteBits(0, 1); // no stack base register
+        writer.WriteVarLengthUnsigned(0x100, AMD64GCInfoTraits.CODE_LENGTH_ENCBASE);
+        writer.WriteVarLengthUnsigned(bogusSafePoints, AMD64GCInfoTraits.NUM_SAFE_POINTS_ENCBASE);
+
+        IGCInfoDecoder decoder = CreateDecoder(RuntimeInfoArchitecture.X64, writer.ToArray());
+        // Should fail reading past the mapped target memory rather than throwing OOM or
+        // ArgumentOutOfRangeException from pre-allocating List<uint>((int)bogusSafePoints).
+        Assert.Throws<VirtualReadException>(() => decoder.GetSafePoints());
+    }
+
+    [Theory]
+    [InlineData(0u, 1u)]
+    [InlineData(1u, 2u)]
+    public void InvalidSafePointsForCodeLengthThrowsBadImageFormat(uint codeLength, uint numSafePoints)
+    {
+        BitWriter writer = new();
+        writer.WriteBits(0, 1); // slim header
+        writer.WriteBits(0, 1); // no stack base register
+        writer.WriteVarLengthUnsigned(codeLength, AMD64GCInfoTraits.CODE_LENGTH_ENCBASE);
+        writer.WriteVarLengthUnsigned(numSafePoints, AMD64GCInfoTraits.NUM_SAFE_POINTS_ENCBASE);
+
+        IGCInfoDecoder decoder = CreateDecoder(RuntimeInfoArchitecture.X64, writer.ToArray());
+        Assert.Throws<BadImageFormatException>(() => decoder.GetSafePoints());
+    }
+
+    [Fact]
+    public void GetSlotLifetimesReusesLiveArrayAcrossSafePoints()
+    {
+        // Slim AMD64 header with 3 safe points (4, 8, 12) and 2 tracked register slots (reg 0, reg 1).
+        // Direct live-state bitmap per safe point:
+        //   sp0 (offset 4):  slot0=1, slot1=0
+        //   sp1 (offset 8):  slot0=0, slot1=1
+        //   sp2 (offset 12): slot0=1, slot1=1
+        BitWriter writer = new();
+        writer.WriteBits(0, 1); // slim header
+        writer.WriteBits(0, 1); // no stack base register
+        writer.WriteVarLengthUnsigned(32, AMD64GCInfoTraits.CODE_LENGTH_ENCBASE); // 5 bits per offset
+        writer.WriteVarLengthUnsigned(3, AMD64GCInfoTraits.NUM_SAFE_POINTS_ENCBASE);
+        writer.WriteBits(4, 5);
+        writer.WriteBits(8, 5);
+        writer.WriteBits(12, 5);
+
+        // Slot table: 2 register slots (reg 0, reg 1), 0 stack/untracked slots
+        writer.WriteBits(1, 1); // has registers
+        writer.WriteVarLengthUnsigned(2, AMD64GCInfoTraits.NUM_REGISTERS_ENCBASE);
+        writer.WriteBits(0, 1); // no stack/untracked slots
+        writer.WriteVarLengthUnsigned(0, AMD64GCInfoTraits.REGISTER_ENCBASE);
+        writer.WriteBits(0, 2); // flags = 0
+        writer.WriteVarLengthUnsigned(0, AMD64GCInfoTraits.REGISTER_DELTA_ENCBASE); // reg 0 + 0 + 1 = reg 1
+
+        // Live state: direct table (0), then 3 safe points x 2 slots
+        writer.WriteBits(0, 1);
+        writer.WriteBits(1, 1); writer.WriteBits(0, 1); // sp0
+        writer.WriteBits(0, 1); writer.WriteBits(1, 1); // sp1
+        writer.WriteBits(1, 1); writer.WriteBits(1, 1); // sp2
+
+        IGCInfoDecoder decoder = CreateDecoder(RuntimeInfoArchitecture.X64, writer.ToArray());
+        IReadOnlyList<GCSlotLifetime> lifetimes = decoder.GetSlotLifetimes();
+
+        Assert.Equal(new GCSlotLifetime[]
+        {
+            new(true, 0, 0, 0, 0, 4, 5),
+            new(true, 0, 0, 0, 0, 12, 13),
+            new(true, 1, 0, 0, 0, 8, 13),
+        }, lifetimes);
+    }
+
+    private sealed class BitWriter
+    {
+        private readonly List<byte> _bytes = [];
+        private int _bitPos;
+
+        public void WriteBits(uint value, int numBits)
+        {
+            for (int i = 0; i < numBits; i++)
+            {
+                int byteIndex = _bitPos >> 3;
+                int bitIndex = _bitPos & 7;
+                if (byteIndex == _bytes.Count)
+                    _bytes.Add(0);
+                if (((value >> i) & 1u) != 0)
+                    _bytes[byteIndex] |= (byte)(1 << bitIndex);
+                _bitPos++;
+            }
+        }
+
+        public void WriteVarLengthUnsigned(uint value, int encBase)
+        {
+            uint chunkMask = (1u << encBase) - 1;
+            while (true)
+            {
+                uint chunk = value & chunkMask;
+                value >>= encBase;
+                if (value != 0)
+                {
+                    WriteBits(chunk | (1u << encBase), encBase + 1);
+                }
+                else
+                {
+                    WriteBits(chunk, encBase + 1);
+                    return;
+                }
+            }
+        }
+
+        public byte[] ToArray() => [.. _bytes];
+    }
+
+    private static byte[] MixedSafePointsAndRanges(int bitsPerOffset)
+    {
+        // Synthetic AMD64 GC info with three safe points, an interruptible range [16, 64),
+        // and two tracked registers. Current encoders do not emit this combination.
+        return bitsPerOffset switch
+        {
+            0 => [0x01, 0x00, 0x02, 0x8B, 0x40, 0x18, 0xC8, 0xAB, 0x0C, 0x51, 0x45, 0x0A, 0, 0, 0, 0],
+            1 => [0x01, 0x00, 0x02, 0x8B, 0x40, 0x18, 0xC8, 0xAB, 0x0C, 0x09, 0x18, 0x02, 0x52, 0, 0, 0],
+            3 => [0x01, 0x00, 0x02, 0x8B, 0x40, 0x18, 0xC8, 0xAB, 0x0C, 0x29, 0x00, 0x86, 0x52, 0, 0, 0],
+            _ => throw new System.ArgumentOutOfRangeException(nameof(bitsPerOffset)),
+        };
     }
 
     private static IGCInfoDecoder CreateDecoder(RuntimeInfoArchitecture architecture, byte[] encoded)
