@@ -25,15 +25,16 @@ namespace System.Threading
         // If it woke in under 4 microseconds, it was likely a fast/trivial wake without blocking.
         private const int DefaultWakeCooldown = 4;
 
-        // Default interruptible watcher poll interval in microseconds when deferred work is actively progressing.
-        private const int DefaultWatcherSleepUs = 100;
-
         private CacheLineSeparatedCounts _separated;
 
         private readonly short _maxSpinCount;
         private readonly short _threadWakeCooldownUsec;
-        private readonly int _watcherSleepUs;
         private readonly Action _onWait;
+#if FEATURE_MULTITHREADING
+        // Default interruptible watcher poll interval in microseconds when deferred work is actively progressing.
+        private const int DefaultWatcherSleepUs = 100;
+
+        private readonly int _watcherSleepUs;
         private readonly Func<bool, int>? _onSpin;
 
         // Place spinner/watcher state on its own cache line so hot workers reading HasSpinners
@@ -41,6 +42,9 @@ namespace System.Threading
         private CacheLineSeparatedSpinnerState _spinnerState;
 
         public bool HasSpinners => Volatile.Read(ref _spinnerState._spinnerCount) != 0;
+#else
+        public bool HasSpinners => false;
+#endif
 
 #if TARGET_WINDOWS
         // On Windows, WaitOnAddress only supports millisecond timeouts (rounded to the 15.6ms system tick by default).
@@ -90,7 +94,6 @@ namespace System.Threading
         {
             _separated = default;
             _onWait = onWait;
-            _onSpin = onSpin;
 
             _maxSpinCount = AppContextConfigHelper.GetInt16ComPlusOrDotNetConfig(
                 "System.Threading.ThreadPool.UnfairSemaphoreSpinLimit",
@@ -104,11 +107,17 @@ namespace System.Threading
                 DefaultWakeCooldown,
                 false);
 
+#if FEATURE_MULTITHREADING
+            _onSpin = onSpin;
+
             _watcherSleepUs = AppContextConfigHelper.GetInt32Config(
                 "System.Threading.ThreadPool.WatcherSleepUs",
                 "DOTNET_ThreadPool_WatcherSleepUs",
                 DefaultWatcherSleepUs,
                 allowNegative: false);
+#else
+            _ = onSpin;
+#endif
         }
 
         public bool Wait(int timeoutMs)
@@ -132,6 +141,7 @@ namespace System.Threading
             return WaitSlow(timeoutMs);
         }
 
+#if FEATURE_MULTITHREADING
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private bool TryAcquireSignal()
         {
@@ -149,9 +159,11 @@ namespace System.Threading
 
             return false;
         }
+#endif
 
         public bool WaitNoSpin(int timeoutMs) => WaitNoSpinCore(timeoutMs, notifyOnWait: true, isMicroseconds: false);
 
+#if FEATURE_MULTITHREADING
         private bool WaitNoSpinForWatcherUs(int timeoutUs)
         {
 #if TARGET_WINDOWS
@@ -165,6 +177,7 @@ namespace System.Threading
             return WaitNoSpinCore(timeoutUs, notifyOnWait: false, isMicroseconds: true);
 #endif
         }
+#endif
 
 #if TARGET_WINDOWS
         private const uint CREATE_WAITABLE_TIMER_HIGH_RESOLUTION = 0x00000002;
@@ -706,6 +719,7 @@ namespace System.Threading
             public safe Counts _counts;
         }
 
+#if FEATURE_MULTITHREADING
         [StructLayout(LayoutKind.Explicit, Size = 2 * PaddingHelpers.CACHE_LINE_SIZE)]
         private struct CacheLineSeparatedSpinnerState
         {
@@ -717,5 +731,6 @@ namespace System.Threading
             [FieldOffset(PaddingHelpers.CACHE_LINE_SIZE + sizeof(int))]
             public safe int _extendedSpinner;
         }
+#endif
     }
 }

@@ -114,14 +114,18 @@ namespace System.Threading
             [StructLayout(LayoutKind.Explicit, Size = Internal.PaddingHelpers.CACHE_LINE_SIZE)]
             private struct CacheLinePadding
             {
+#pragma warning disable CA1823, CS0169 // Padding field
                 // SAFETY: Empty cache-line padding struct containing only a primitive byte.
                 [FieldOffset(0)]
                 public safe byte _pad;
+#pragma warning restore CA1823, CS0169
             }
 
+#pragma warning disable CA1823, CS0169 // Cache-line padding fields
             // Isolate the hot owner run-next fields on their own cache line so foreign steals
             // against m_array / m_headIndex / m_foreignLock do not false-share with m_runNext.
-            private CacheLinePadding _padBeforeRunNext;
+            private readonly CacheLinePadding _padBeforeRunNext;
+#pragma warning restore CA1823, CS0169
 
             // The most recently queued local work item. The owning thread runs it as soon as its current work item returns.
             // Other threads may only steal it once it has been waiting for at least RunNextStealDelayTicks, or immediately
@@ -137,7 +141,9 @@ namespace System.Threading
             // detected a stall). Reset to 0 by the owner on the next push into an empty slot.
             private int m_runNextExposed;
 
-            private CacheLinePadding _padAfterRunNext;
+#pragma warning disable CA1823, CS0169 // Cache-line padding fields
+            private readonly CacheLinePadding _padAfterRunNext;
+#pragma warning restore CA1823, CS0169
 
             /// <summary>
             /// Places the work item into the run-next slot if it is empty, otherwise exposes the existing slot item
@@ -576,7 +582,7 @@ namespace System.Threading
         // current work item returns. If the owning thread blocks, it exposes the item and requests a worker; if it stays
         // busy, stalled work detection by spinning workers and the gate thread requests a worker.
         internal static readonly bool s_deferWorkerRequests =
-#if CORECLR
+#if CORECLR && FEATURE_MULTITHREADING
             s_runNextEnabled &&
 #if TARGET_WINDOWS
             !ThreadPool.UseWindowsThreadPool &&
@@ -1061,7 +1067,7 @@ namespace System.Threading
                             // watching worker detects the stalled item and requests a worker for it. If there is no watching
                             // worker, request one. The exchange in LocalPushRunNext is a full fence, see
                             // LowLevelLifoSemaphore.StopSpinning.
-#if CORECLR
+#if CORECLR && FEATURE_MULTITHREADING
                             if (PortableThreadPool.HasSpinningWorkers)
                             {
                                 return;
