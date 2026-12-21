@@ -265,6 +265,8 @@ export function endMarshalTaskToJs(args: JSMarshalerArguments, resConverter: Mar
 
     // if there is no synchronous result, return eagerPromise we created earlier
     if (kind === MarshalerKind.TaskPreCreated) {
+        // managed completion owns the handle now; the promise shouldn't keep its number
+        (eagerPromise as any)[eagerTaskHandleSymbol] = undefined;
         return eagerPromise;
     }
 
