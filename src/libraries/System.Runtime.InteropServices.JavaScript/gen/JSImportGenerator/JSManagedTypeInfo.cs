@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 
@@ -94,7 +95,7 @@ namespace Microsoft.Interop.JavaScript
 
                 // action
                 case ITypeSymbol when fullTypeName == Constants.ActionGlobal:
-                    return new JSFunctionTypeInfo(true, Array.Empty<JSTypeInfo>(), fullTypeName);
+                    return new JSFunctionTypeInfo(true, ImmutableArray<JSTypeInfo>.Empty.ToSequenceEqual(), fullTypeName);
                 case INamedTypeSymbol actionType when fullTypeName.StartsWith(Constants.ActionGlobal, StringComparison.Ordinal):
                     var argumentTypes = actionType.TypeArguments
                         .Select(CreateJSTypeInfoForDelegateArgument)
@@ -103,7 +104,7 @@ namespace Microsoft.Interop.JavaScript
                     {
                         return new JSInvalidTypeInfo();
                     }
-                    return new JSFunctionTypeInfo(true, argumentTypes!, fullTypeName);
+                    return new JSFunctionTypeInfo(true, argumentTypes!.ToSequenceEqualImmutableArray<JSTypeInfo>(), fullTypeName);
 
                 // function
                 case INamedTypeSymbol funcType when fullTypeName.StartsWith(Constants.FuncGlobal, StringComparison.Ordinal):
@@ -114,7 +115,7 @@ namespace Microsoft.Interop.JavaScript
                     {
                         return new JSInvalidTypeInfo();
                     }
-                    return new JSFunctionTypeInfo(false, signatureTypes!, fullTypeName);
+                    return new JSFunctionTypeInfo(false, signatureTypes!.ToSequenceEqualImmutableArray<JSTypeInfo>(), fullTypeName);
                 default:
                     // JS Interop generator does not support the marshalling of structs
                     // In case structs were to be allowed for marshalling in the future,
@@ -145,26 +146,5 @@ namespace Microsoft.Interop.JavaScript
 
     internal sealed record JSNullableTypeInfo(JSSimpleTypeInfo ResultTypeInfo, string FullTypeName) : JSTypeInfo(KnownManagedType.Nullable, FullTypeName);
 
-    internal sealed record JSFunctionTypeInfo(bool IsAction, JSTypeInfo[] ArgsTypeInfo, string FullTypeName) : JSTypeInfo(IsAction ? KnownManagedType.Action : KnownManagedType.Function, FullTypeName)
-    {
-        public bool Equals(JSFunctionTypeInfo? other)
-        {
-            return other is not null
-                && IsAction == other.IsAction
-                && ArgsTypeInfo.SequenceEqual(other.ArgsTypeInfo);
-        }
-
-        public override int GetHashCode()
-        {
-            unchecked
-            {
-                int hash = IsAction.GetHashCode();
-                foreach (JSTypeInfo argument in ArgsTypeInfo)
-                {
-                    hash = hash * 31 + argument.GetHashCode();
-                }
-                return hash;
-            }
-        }
-    }
+    internal sealed record JSFunctionTypeInfo(bool IsAction, SequenceEqualImmutableArray<JSTypeInfo> ArgsTypeInfo, string FullTypeName) : JSTypeInfo(IsAction ? KnownManagedType.Action : KnownManagedType.Function, FullTypeName);
 }
