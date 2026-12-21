@@ -169,9 +169,9 @@
       <!-- Enable type and field layout verification to make it easier to catch when the crossgen2 type layout engine and the runtime disagree on layout conventions -->
       <_CoreLibCrossgen2ExtraArgs Include="--verify-type-and-field-layout"
         Condition="'$(Configuration)' == 'Debug' or '$(Configuration)' == 'Checked'" />
-      <!-- Enable Cached Interface Dispatch layout rules for the StubDispatch import section. This allows testing of this path on platforms that do not require CachedInterface Dispatch -->
+      <!-- Enable cached interface dispatch for the runtimes that compile it in. Images using it are not usable by runtimes without it. -->
       <_CoreLibCrossgen2ExtraArgs Include="--enable-cached-interface-dispatch-support"
-        Condition="'$(Configuration)' == 'Debug' or '$(Configuration)' == 'Checked' or '$(TargetArchitecture)' == 'x64' or '$(TargetArchitecture)' == 'arm64'" />
+        Condition="'$(TargetArchitecture)' == 'x64' or '$(TargetArchitecture)' == 'arm64'" />
 
       <_CoreLibCrossgen2ExtraArgs Include="--strip-inlining-info"
         Condition="'$(PublishReadyToRunContainerFormat)' == 'wasm' and '$(PublishReadyToRunStripInliningInfo)' != 'false'" />
