@@ -28,10 +28,16 @@ namespace System.Net.Sockets.Tests
             Assert.NotNull(handle);
         }
 
-        private static SafeSocketHandle Socket(int af, int type, int protocol) =>
-            OperatingSystem.IsWindows() ?
-                SocketWindows(af, type, protocol) :
-                SocketUnix(af, type, protocol);
+        private static SafeSocketHandle Socket(int af, int type, int protocol)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return OperatingSystem.IsWindows() ?
+                    SocketWindows(af, type, protocol) :
+                    SocketUnix(af, type, protocol);
+            }
+        }
 
         [Fact]
         public void SetHandleAsInvalid_DoesNotRelease()
@@ -51,9 +57,9 @@ namespace System.Net.Sockets.Tests
         }
 
         [DllImport("ws2_32.dll", EntryPoint = "socket")]
-        private static extern SafeSocketHandle SocketWindows(int af, int type, int protocol);
+        private static extern unsafe SafeSocketHandle SocketWindows(int af, int type, int protocol);
 
         [DllImport("libc", EntryPoint = "socket")]
-        private static extern SafeSocketHandle SocketUnix(int af, int type, int protocol);
+        private static extern unsafe SafeSocketHandle SocketUnix(int af, int type, int protocol);
     }
 }

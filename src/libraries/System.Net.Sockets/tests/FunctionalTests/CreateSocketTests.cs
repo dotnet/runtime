@@ -260,7 +260,11 @@ namespace System.Net.Sockets.Tests
         public void Ctor_Socket_FromPipeHandle_Ctor_Dispose_Success(bool ownsHandle)
         {
             (int fd1, int fd2) = pipe2();
-            close(fd2);
+            // SAFETY: To be audited
+            unsafe
+            {
+                close(fd2);
+            }
 
             using var _ = new Socket(new SafeSocketHandle(new IntPtr(fd1), ownsHandle));
         }
@@ -501,7 +505,7 @@ namespace System.Net.Sockets.Tests
         }
 
         [DllImport("libc")]
-        private static extern int socket(int domain, int type, int protocol);
+        private static extern unsafe int socket(int domain, int type, int protocol);
 
         private const int PF_NETLINK = 16;
 
@@ -534,18 +538,22 @@ namespace System.Net.Sockets.Tests
             public class NlSocketAddress : SocketAddress
             {
                 // We need to create base from something known.
-                public unsafe NlSocketAddress(int pid) : base(AddressFamily.Packet)
+                public NlSocketAddress(int pid) : base(AddressFamily.Packet)
                 {
                     sockaddr_nl addr = default;
 
                     addr.sin_family = PF_NETLINK;
                     addr.pid = pid;
 
-                    var bytes = new ReadOnlySpan<byte>(&addr, sizeof(sockaddr_nl));
-
-                    for (int i = 0; i < bytes.Length; i++)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        this[i] = bytes[i];
+                        var bytes = new ReadOnlySpan<byte>(&addr, sizeof(sockaddr_nl));
+
+                        for (int i = 0; i < bytes.Length; i++)
+                        {
+                            this[i] = bytes[i];
+                        }
                     }
                 }
             }
@@ -574,7 +582,7 @@ namespace System.Net.Sockets.Tests
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct @rtmsg
+        internal struct @rtmsg
         {
             internal byte rtm_family;
             internal byte rtm_dst_len;
@@ -590,7 +598,7 @@ namespace System.Net.Sockets.Tests
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        private unsafe struct nl_request
+        private struct nl_request
         {
             internal nlmsghdr nlh;
             internal rtmsg rtm;
@@ -598,7 +606,7 @@ namespace System.Net.Sockets.Tests
 
         [Fact]
         [PlatformSpecific(TestPlatforms.Linux)]
-        public unsafe void Ctor_SafeHandle_UnknownSocket_Success()
+        public void Ctor_SafeHandle_UnknownSocket_Success()
         {
             const int PF_INET = 2;
             const int NETLINK_ROUTE = 0;
@@ -610,7 +618,12 @@ namespace System.Net.Sockets.Tests
             const int NLMSG_ERROR = 2;
             const int SEQ = 42;
 
-            int fd = socket(PF_NETLINK, SOCK_DGRAM, NETLINK_ROUTE);
+            int fd;
+            // SAFETY: To be audited
+            unsafe
+            {
+                fd = socket(PF_NETLINK, SOCK_DGRAM, NETLINK_ROUTE);
+            }
             Assert.InRange(fd, 0, int.MaxValue);
             using (Socket netlink = new Socket(new SafeSocketHandle((IntPtr)fd, ownsHandle: true)))
             {
@@ -626,7 +639,11 @@ namespace System.Net.Sockets.Tests
                 req.nlh.nlmsg_seq = SEQ;
                 req.rtm.rtm_family = PF_INET;
 
-                netlink.Send(new ReadOnlySpan<byte>(Unsafe.AsPointer(ref req), sizeof(nl_request)));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    netlink.Send(new ReadOnlySpan<byte>(Unsafe.AsPointer(ref req), sizeof(nl_request)));
+                }
 
                 Assert.True(netlink.Poll(TestSettings.PassingTestTimeout, SelectMode.SelectRead));
 
@@ -635,12 +652,22 @@ namespace System.Net.Sockets.Tests
                 // We should get at least header.
                 Assert.True(readBytes > sizeof(nlmsghdr));
 
-                MemoryMarshal.TryRead<nlmsghdr>(response.AsSpan(), out nlmsghdr nlh);
+                nlmsghdr nlh;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.TryRead<nlmsghdr>(response.AsSpan(), out nlh);
+                }
                 Assert.Equal(SEQ, nlh.nlmsg_seq);
 
                 if (nlh.nlmsg_type == NLMSG_ERROR)
                 {
-                    MemoryMarshal.TryRead<nlmsgerr>(response.AsSpan(sizeof(nlmsghdr)), out nlmsgerr err);
+                    nlmsgerr err;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        MemoryMarshal.TryRead<nlmsgerr>(response.AsSpan(sizeof(nlmsghdr)), out err);
+                    }
                     _output.WriteLine("Netlink request failed with {0}", err.error);
                 }
 
@@ -653,23 +680,27 @@ namespace System.Net.Sockets.Tests
         private static unsafe extern int socketpair(int domain, int type, int protocol, int* ptr);
 
         [DllImport("libc")]
-        private static extern int close(int fd);
+        private static extern unsafe int close(int fd);
 
         [DllImport("libc", SetLastError = true)]
         private static unsafe extern int pipe2(int* pipefd, int flags);
 
-        private static unsafe (int, int) pipe2(int flags = 0)
+        private static (int, int) pipe2(int flags = 0)
         {
             Span<int> pipefd = stackalloc int[2];
             fixed (int* ptr = pipefd)
             {
-                if (pipe2(ptr, flags) == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return (pipefd[0], pipefd[1]);
-                }
-                else
-                {
-                    throw new Win32Exception();
+                    if (pipe2(ptr, flags) == 0)
+                    {
+                        return (pipefd[0], pipefd[1]);
+                    }
+                    else
+                    {
+                        throw new Win32Exception();
+                    }
                 }
             }
         }
@@ -678,7 +709,7 @@ namespace System.Net.Sockets.Tests
         [PlatformSpecific(TestPlatforms.AnyUnix)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/52124", TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/107981", TestPlatforms.Wasi)]
-        public unsafe void Ctor_SafeHandle_SocketPair_Success()
+        public void Ctor_SafeHandle_SocketPair_Success()
         {
             // This is platform dependent but it seems like this is same on all supported platforms.
             const int AF_UNIX = 1;
@@ -687,7 +718,12 @@ namespace System.Net.Sockets.Tests
 
             fixed (int* bufferPtr = ptr)
             {
-                int result = socketpair(AF_UNIX, SOCK_STREAM, 0, bufferPtr);
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = socketpair(AF_UNIX, SOCK_STREAM, 0, bufferPtr);
+                }
                 Assert.Equal(0, result);
             }
 
@@ -702,8 +738,12 @@ namespace System.Net.Sockets.Tests
                 Assert.Equal(ProtocolType.Unspecified, s.ProtocolType);
             }
 
-            close(ptr[0]);
-            close(ptr[1]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                close(ptr[0]);
+                close(ptr[1]);
+            }
         }
 
         [Theory]
