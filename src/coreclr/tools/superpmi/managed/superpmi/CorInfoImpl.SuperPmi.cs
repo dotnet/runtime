@@ -11,6 +11,9 @@ using Internal.Pgo;
 using SuperPmi;
 using SuperPmi.Replay;
 
+// Generated callbacks call instance methods and pass arguments replay may not use.
+#pragma warning disable CA1822, IDE0060
+
 namespace Internal.JitInterface;
 
 // The JIT-EE interface for replay: answers the JIT's queries from the method context being replayed, and
@@ -812,7 +815,8 @@ internal sealed unsafe partial class CorInfoImpl
 
     private void* allocateArray(nuint cBytes) => jitInstance.allocateArray(cBytes);
 
-    private void freeArray(void* array) => jitInstance.freeArray(array);
+    // The array lives as long as the compile result.
+    private void freeArray(void* array) => AddCall("freeArray");
 
     private CORINFO_ARG_LIST_STRUCT_* getArgNext(CORINFO_ARG_LIST_STRUCT_* args)
     {

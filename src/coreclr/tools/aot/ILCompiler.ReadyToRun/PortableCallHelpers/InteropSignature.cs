@@ -125,28 +125,6 @@ namespace ILCompiler.PortableCallHelpers
                 throw new LogAsErrorException($"Multi-slot signature token '{token}' is not supported in interop thunks");
         }
 
-        /// <summary>
-        /// The C integer type of a target pointer, used for 'this' and for the address of a struct
-        /// passed by reference.
-        /// </summary>
-        public static string PointerNativeType(int pointerSize) => pointerSize == 8 ? "int64_t" : "int32_t";
-
-        public static string TokenToNativeType(string token, int pointerSize)
-        {
-            RejectMultiSlotToken(token);
-            return token[0] switch
-            {
-                'v' => "void",
-                'i' => "int32_t",
-                'l' => "int64_t",
-                'f' => "float",
-                'd' => "double",
-                'S' or 'A' or 'T' => PointerNativeType(pointerSize),
-                'p' => "PCODE",
-                _ => throw new InvalidSignatureCharException(token[0])
-            };
-        }
-
         public static string TokenToNameType(string token)
         {
             RejectMultiSlotToken(token);
@@ -163,35 +141,5 @@ namespace ILCompiler.PortableCallHelpers
                 _ => throw new InvalidSignatureCharException(token[0])
             };
         }
-
-        public static string TokenToArgType(string token, int pointerSize)
-        {
-            RejectMultiSlotToken(token);
-            return token[0] switch
-            {
-                'i' => "ARG_I32",
-                'l' => "ARG_I64",
-                'T' => pointerSize == 8 ? "ARG_I64" : "ARG_I32",
-                'f' => "ARG_F32",
-                'd' => "ARG_F64",
-                'S' or 'A' => "ARG_IND",
-                _ => throw new InvalidSignatureCharException(token[0])
-            };
-        }
-
-        /// <summary>
-        /// Returns the number of INTERP_STACK_SLOT_SIZE slots consumed by a token. Struct tokens
-        /// consume max((size + 7) / 8, 1) slots; all others consume 1.
-        /// </summary>
-        public static int TokenToSlotCount(string token)
-        {
-            if (token[0] is not ('S' or 'A') || token.Length < 2)
-                return 1;
-
-            return Math.Max((GetStructSize(token) + 7) / 8, 1);
-        }
-
-        public static int GetStructSize(string token)
-            => int.Parse(token.AsSpan(1), CultureInfo.InvariantCulture);
     }
 }

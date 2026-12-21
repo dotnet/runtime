@@ -11,9 +11,10 @@ internal static partial class Interop
 {
     internal static partial class Crypto
     {
+        // SAFETY: Only uses a local OpenSSL context.
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X25519Available")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool X25519Available();
+        internal static safe partial bool X25519Available();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X25519ExportPrivateKey")]
         private static partial int X25519ExportPrivateKey(

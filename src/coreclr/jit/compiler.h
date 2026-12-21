@@ -3466,7 +3466,7 @@ public:
                                                GenTreeStoreLclVars::Destination* destinations,
                                                unsigned                          count);
 
-    static bool gtCanExtractRegisterField(bool fromFloatReg, var_types fieldType, unsigned offset);
+    static bool gtCanExtractRegisterField(var_types regType, var_types fieldType, unsigned offset);
     GenTree*    gtNewRegisterFieldExtraction(unsigned regLclNum, var_types fieldType, unsigned offset);
 
     GenTreeLclFld* gtNewStoreLclFldNode(
@@ -7379,8 +7379,7 @@ private:
 
 #if !defined(TARGET_64BIT)
     //                  Recognize and morph a long multiplication with 32 bit operands.
-    GenTreeOp* fgRecognizeAndMorphLongMul(GenTreeOp* mul);
-    GenTreeOp* fgMorphLongMul(GenTreeOp* mul);
+    GenTree* fgRecognizeAndMorphLongMul(GenTreeOp* mul);
 #endif
 
     //-------- Determine the order in which the trees will be evaluated -------
