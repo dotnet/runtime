@@ -183,6 +183,10 @@ public sealed class QuicClientConnectionOptions : QuicConnectionOptions
     /// Client authentication options to use when establishing a new connection.
     /// This property is mandatory and not setting it will result in validation error when establishing a connection.
     /// </summary>
+    /// <remarks>
+    /// QUIC does not support disabling RSA padding modes. Both <see cref="SslClientAuthenticationOptions.AllowRsaPssPadding"/>
+    /// and <see cref="SslClientAuthenticationOptions.AllowRsaPkcs1Padding"/> must remain <see langword="true"/>.
+    /// </remarks>
     public SslClientAuthenticationOptions ClientAuthenticationOptions { get; set; } = null!;
 
     /// <summary>
@@ -204,9 +208,9 @@ public sealed class QuicClientConnectionOptions : QuicConnectionOptions
     {
         base.Validate(argumentName);
 
-        // The content of ClientAuthenticationOptions gets validate in MsQuicConfiguration.Create.
         ValidateNotNull(argumentName, SR.net_quic_not_null_open_connection, ClientAuthenticationOptions);
         ValidateNotNull(argumentName, SR.net_quic_not_null_open_connection, RemoteEndPoint);
+        ValidateRsaPadding(argumentName, ClientAuthenticationOptions.AllowRsaPssPadding, ClientAuthenticationOptions.AllowRsaPkcs1Padding);
     }
 }
 
@@ -228,6 +232,10 @@ public sealed class QuicServerConnectionOptions : QuicConnectionOptions
     /// Server authentication options to use when accepting a new connection.
     /// This property is mandatory and not setting it will result in validation error when establishing a connection.
     /// </summary>
+    /// <remarks>
+    /// QUIC does not support disabling RSA padding modes. Both <see cref="SslServerAuthenticationOptions.AllowRsaPssPadding"/>
+    /// and <see cref="SslServerAuthenticationOptions.AllowRsaPkcs1Padding"/> must remain <see langword="true"/>.
+    /// </remarks>
     public SslServerAuthenticationOptions ServerAuthenticationOptions { get; set; } = null!;
 
     /// <summary>
@@ -238,7 +246,7 @@ public sealed class QuicServerConnectionOptions : QuicConnectionOptions
     {
         base.Validate(argumentName);
 
-        // The content of ServerAuthenticationOptions gets validate in MsQuicConfiguration.Create.
         ValidateNotNull(argumentName, SR.net_quic_not_null_accept_connection, ServerAuthenticationOptions);
+        ValidateRsaPadding(argumentName, ServerAuthenticationOptions.AllowRsaPssPadding, ServerAuthenticationOptions.AllowRsaPkcs1Padding);
     }
 }
