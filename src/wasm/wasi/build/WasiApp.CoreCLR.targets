@@ -396,7 +396,7 @@
       <_WasiHostLibsPre Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.IO.Compression.Native.a" />
       <_WasiHostLibsPre Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.a" />
       <_WasiHostLibsPre Condition="'$(InvariantTimezone)' == 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.TimeZoneData.Invariant.a" />
-      <_WasiHostLibsPre Condition="'$(InvariantTimezone)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.TimeZoneData.a" />
+      <_WasiHostLibsPre Condition="'$(InvariantTimezone)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.TimeZoneData.a;$(MicrosoftNetCoreAppRuntimePackRidNativeDir)timezone-data.o" />
       <_WasiHostLibsAfterObjects Include="$(WasiCoreCLRNativeRuntimeDir)libnativeresourcestring.a" />
       <!-- libgcinfo_unix_wasm.a is the gcinfo encoder, which the interp/R2R host never uses;
            the decoder for GC stackwalks is in libcoreclr_static.a. -->

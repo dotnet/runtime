@@ -596,7 +596,8 @@ namespace ILCompiler.ObjectWriter
             return new WasmDataSegmentEmitter(
                 sectionStream,
                 new Utf8String(section.Name),
-                sectionIndex);
+                sectionIndex,
+                Is64Bit);
         }
 
         protected internal override void UpdateSectionAlignment(int sectionIndex, int alignment)
