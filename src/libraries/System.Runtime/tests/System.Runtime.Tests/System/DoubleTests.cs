@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.IO.Tests;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Xunit;
 
@@ -198,6 +199,48 @@ namespace System.Tests
         {
             Assert.Equal(expected, double.IsNaN(d));
         }
+
+        [Theory]
+        [InlineData(300.0)]
+        [InlineData(70000.0)]
+        [InlineData(-129.0)]
+        [InlineData(-65537.0)]
+        [InlineData(2147483648.0)]
+        [InlineData(-2147483649.0)]
+        [InlineData(1e10)]
+        [InlineData(-1e10)]
+        [InlineData(double.MaxValue)]
+        [InlineData(double.MinValue)]
+        [InlineData(double.PositiveInfinity)]
+        [InlineData(double.NegativeInfinity)]
+        [InlineData(double.NaN)]
+        public static void ExplicitConversionToSmallInteger_ResultIsInTargetRange(double d)
+        {
+            float f = (float)d;
+
+            Assert.InRange(ToSByte(d), sbyte.MinValue, sbyte.MaxValue);
+            Assert.InRange(ToByte(d), byte.MinValue, byte.MaxValue);
+            Assert.InRange(ToInt16(d), short.MinValue, short.MaxValue);
+            Assert.InRange(ToUInt16(d), ushort.MinValue, ushort.MaxValue);
+            Assert.InRange(ToChar(d), char.MinValue, char.MaxValue);
+
+            Assert.InRange(ToSByte(f), sbyte.MinValue, sbyte.MaxValue);
+            Assert.InRange(ToByte(f), byte.MinValue, byte.MaxValue);
+            Assert.InRange(ToInt16(f), short.MinValue, short.MaxValue);
+            Assert.InRange(ToUInt16(f), ushort.MinValue, ushort.MaxValue);
+            Assert.InRange(ToChar(f), char.MinValue, char.MaxValue);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)] private static int ToSByte(double value) => (sbyte)value;
+        [MethodImpl(MethodImplOptions.NoInlining)] private static int ToByte(double value) => (byte)value;
+        [MethodImpl(MethodImplOptions.NoInlining)] private static int ToInt16(double value) => (short)value;
+        [MethodImpl(MethodImplOptions.NoInlining)] private static int ToUInt16(double value) => (ushort)value;
+        [MethodImpl(MethodImplOptions.NoInlining)] private static int ToChar(double value) => (char)value;
+        [MethodImpl(MethodImplOptions.NoInlining)] private static int ToSByte(float value) => (sbyte)value;
+        [MethodImpl(MethodImplOptions.NoInlining)] private static int ToByte(float value) => (byte)value;
+        [MethodImpl(MethodImplOptions.NoInlining)] private static int ToInt16(float value) => (short)value;
+        [MethodImpl(MethodImplOptions.NoInlining)] private static int ToUInt16(float value) => (ushort)value;
+        [MethodImpl(MethodImplOptions.NoInlining)] private static int ToChar(float value) => (char)value;
 
         [Theory]
         [InlineData(double.NegativeInfinity, true)]     // Negative Infinity
