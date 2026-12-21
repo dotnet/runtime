@@ -231,8 +231,9 @@
   <Target Name="_WasiCoreCLRPrepareAppRelinkInputs"
           DependsOnTargets="_WasiCoreCLRInspectReadyToRunComposite">
     <ItemGroup>
-      <_WasiAppObjectArg Include="--wasi-runtime-config:&quot;$(_WasmRuntimeConfigFilePath)&quot;" Condition="'$(_WasmRuntimeConfigFilePath)' != ''" />
-      <_WasiAppObjectArg Include="--wasi-runtime-config" Condition="'$(_WasmRuntimeConfigFilePath)' == ''" />
+      <!-- Apps without a runtimeconfig still need the host's runtime configuration symbols. -->
+      <_WasiAppObjectArg Include="--wasi-runtime-config:&quot;$(_WasmRuntimeConfigFilePath)&quot;" Condition="Exists('$(_WasmRuntimeConfigFilePath)')" />
+      <_WasiAppObjectArg Include="--wasi-runtime-config" Condition="!Exists('$(_WasmRuntimeConfigFilePath)')" />
       <_WasiAppObjectArg Include="--wasi-r2r-image-size:$(_WasiR2RPayloadSize)" Condition="'$(PublishReadyToRun)' == 'true'" />
       <_WasiRelinkExtraLinkFlag Include="-Wl,--export=wasi_r2r_image_cap" Condition="'$(PublishReadyToRun)' == 'true'" />
     </ItemGroup>

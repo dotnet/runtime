@@ -30,6 +30,11 @@ internal static partial class RuntimeConfigProperties
             return new Dictionary<string, string>();
         }
 
+        return ReadFile(path, reservedProperties);
+    }
+
+    public static Dictionary<string, string> ReadFile(string path, params string[] reservedProperties)
+    {
         Root? root = JsonSerializer.Deserialize(File.ReadAllText(path), s_serializerContext.Root);
         Dictionary<string, string>? properties = root?.RuntimeOptions?.ConfigProperties;
         if (properties is null)

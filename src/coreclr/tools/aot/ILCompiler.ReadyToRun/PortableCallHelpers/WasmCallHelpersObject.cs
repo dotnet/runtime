@@ -74,12 +74,21 @@ namespace ILCompiler.PortableCallHelpers
 
         private static void AddWasiRuntimeConfig(Builder builder, string path)
         {
-            Dictionary<string, string> properties = RuntimeConfigProperties.Read(path,
-                "RUNTIME_IDENTIFIER",
-                "APP_CONTEXT_BASE_DIRECTORY",
-                "TRUSTED_PLATFORM_ASSEMBLIES",
-                "APP_PATHS",
-                "HOST_RUNTIME_CONTRACT");
+            Dictionary<string, string> properties;
+            try
+            {
+                properties = path.Length == 0 ? [] : RuntimeConfigProperties.ReadFile(path,
+                    "RUNTIME_IDENTIFIER",
+                    "APP_CONTEXT_BASE_DIRECTORY",
+                    "TRUSTED_PLATFORM_ASSEMBLIES",
+                    "APP_PATHS",
+                    "HOST_RUNTIME_CONTRACT");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new LogAsErrorException($"Could not read runtime configuration '{path}': {ex.Message}");
+            }
+
             string[] keys = new string[properties.Count];
             properties.Keys.CopyTo(keys, 0);
             Array.Sort(keys, StringComparer.Ordinal);

@@ -2792,6 +2792,47 @@ public class WasmArgumentLayoutTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WasiRuntimeConfigOptionRejectsMissingFile(bool specifyPath)
+    {
+        string workingDirectory = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string missingConfigPath = Path.Combine(workingDirectory, "missing app.runtimeconfig.json");
+            string responseFile = Path.Combine(workingDirectory, "callhelpers.rsp");
+            File.WriteAllLines(responseFile,
+            [
+                specifyPath ? $"--wasi-runtime-config:\"{missingConfigPath}\"" : "--wasi-runtime-config",
+                "--targetos:wasi",
+                "--targetarch:wasm",
+                $"--generate-portable-callhelpers:{workingDirectory}",
+                TestPaths.SystemPrivateCoreLibPath,
+            ]);
+
+            var driver = new R2RDriver(_output);
+            R2RCompilationResult result = driver.Compile([$"@{responseFile}"]);
+            if (specifyPath)
+            {
+                Assert.Equal(1, result.ExitCode);
+                Assert.Contains("runtime configuration", result.StandardOutput);
+                Assert.Contains(missingConfigPath, result.StandardOutput);
+                Assert.False(File.Exists(Path.Combine(workingDirectory, PortableCallHelpersGenerator.CallHelpersObjectFileName)));
+            }
+            else
+            {
+                Assert.True(result.Success, result.StandardError);
+                WasmObjectSymbols symbols = ReadWasmObjectSymbols(ReadCallHelpersObject(workingDirectory));
+                Assert.Contains("g_runtimeconfig_property_count", symbols.DefinedData.Keys);
+            }
+        }
+        finally
+        {
+            Directory.Delete(workingDirectory, recursive: true);
+        }
+    }
+
     [Fact]
     public void FCallDeclarationsIncludeInstanceReceiver()
     {
