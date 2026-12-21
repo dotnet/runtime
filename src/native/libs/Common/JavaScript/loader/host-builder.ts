@@ -9,6 +9,8 @@ import { loaderConfig, mergeLoaderConfig, validateLoaderConfig } from "./config"
 import { createRuntime } from "./run";
 import { exit } from "./exit";
 import { setLoadBootResourceCallback } from "./assets";
+import { needsRuntimeOwner } from "./bootstrap";
+import { createWorkerRuntime } from "./owner-worker";
 
 let applicationArguments: string[] | undefined = [];
 
@@ -113,14 +115,19 @@ export class HostBuilder implements DotnetHostBuilder {
 
     // internal
     withModuleConfig(moduleConfig: DotnetModuleConfig): DotnetHostBuilder {
-        Object.assign(Module, extractLegacyModuleCallbacks(moduleConfig));
+        const nativeConfig = extractLegacyModuleCallbacks(moduleConfig);
+        if (needsRuntimeOwner) {
+            const unsupported = Object.keys(nativeConfig).filter(key => !["out", "err", "print", "printErr"].includes(key));
+            if (unsupported.length) throw new Error(`Native Module options are not supported across the .NET runtime Worker boundary: ${unsupported.join(", ")}`);
+        }
+        Object.assign(Module, nativeConfig);
         return this;
     }
 
     async download(httpCacheOnly?: boolean): Promise<void> {
         try {
             validateLoaderConfig();
-            return createRuntime(true, httpCacheOnly ?? false);
+            return needsRuntimeOwner && !httpCacheOnly ? createWorkerRuntime(true) : createRuntime(true, httpCacheOnly ?? false);
         } catch (err) {
             exit(1, err);
             throw err;
@@ -130,7 +137,11 @@ export class HostBuilder implements DotnetHostBuilder {
     async create(): Promise<RuntimeAPI> {
         try {
             validateLoaderConfig();
-            await createRuntime(false);
+            if (needsRuntimeOwner) {
+                await createWorkerRuntime(false);
+            } else {
+                await createRuntime(false);
+            }
             this.dotnetApi = dotnetApi;
             return this.dotnetApi;
         } catch (err) {

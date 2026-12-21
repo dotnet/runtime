@@ -24,6 +24,7 @@ import { rejectRunMainPromise, resolveRunMainPromise, getRunMainPromise, abortSt
 import { createPromiseCompletionSource, getPromiseCompletionSource, isControllablePromise } from "./promise-completion-source";
 import { fetchLazyAssembly, fetchSatelliteAssemblies, instantiateMainWasm } from "./assets";
 import { getAppSettingsFiles, getAppSettingsBytes } from "../appsettings";
+import { needsRuntimeOwner } from "./bootstrap";
 
 export function dotnetInitializeModule(): RuntimeAPI {
 
@@ -92,10 +93,12 @@ export function dotnetInitializeModule(): RuntimeAPI {
     Object.assign(dotnetAssert, assert);
 
     // emscripten extension point
-    const localModule: Partial<EmscriptenModuleInternal> = {
-        instantiateWasm: instantiateMainWasm,
-    };
-    Object.assign(dotnetApi.Module!, localModule);
+    if (!needsRuntimeOwner) {
+        const localModule: Partial<EmscriptenModuleInternal> = {
+            instantiateWasm: instantiateMainWasm,
+        };
+        Object.assign(dotnetApi.Module!, localModule);
+    }
 
     internals[InternalExchangeIndex.LoaderExportsTable] = loaderExportsToTable(dotnetLogger, dotnetAssert, dotnetLoaderExports);
     dotnetUpdateInternals(internals, dotnetUpdateInternalsSubscriber);

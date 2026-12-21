@@ -11,7 +11,7 @@ import { getIcuResourceName, initTimeZone } from "./icu";
 import { loaderConfig, validateLoaderConfig } from "./config";
 import { startupDownloadsReceived, trackStartupDownload, sealStartupDownloads, fetchAppSettings, fetchStartupAssembly, fetchIcu, fetchNativeSymbols, fetchPdb, fetchSatelliteAssemblies, fetchVfs, fetchMainWasm, loadDotnetModule, loadJSModule, nativeModulePromiseController, verifyAllAssetsDownloaded, callLibraryInitializerOnRuntimeReady, callLibraryInitializerOnRuntimeConfigLoaded, prefetchAllResources, prefetchJSModuleLinks, resolveAllDownloadsQueued } from "./assets";
 import { initPolyfillsLoader } from "./polyfills";
-import { validateEngineFeatures } from "./bootstrap";
+import { needsRuntimeOwner, validateEngineFeatures } from "./bootstrap";
 import { loaderCallbacks } from "./callbacks";
 import { getAppSettingsAssets } from "../appsettings";
 import { ENVIRONMENT_IS_NODE, ENVIRONMENT_IS_SHELL } from "./per-module";
@@ -22,8 +22,39 @@ type DownloadMode = "none" | "cacheOnly" | "intoMemory";
 let downloadMode: DownloadMode = "none";
 let downloadDeferred: PromiseCompletionSource<void> | undefined;
 let downloadedIntoMemory = false;
-let configInitialized = false;
 let modulesAfterConfigLoadedCache: [JsAsset, Promise<any>][] = [];
+let configInitialization: Promise<void> | undefined;
+
+export function initializeLoaderConfig(): Promise<void> {
+    return configInitialization ??= initialize();
+
+    async function initialize() {
+        if (!needsRuntimeOwner) await validateEngineFeatures();
+        for (const callback of [...loaderCallbacks.configLoaded]) {
+            await callback(loaderConfig);
+        }
+        validateLoaderConfig();
+        modulesAfterConfigLoadedCache = normalizeCollection(loaderConfig.resources!.modulesAfterConfigLoaded)
+            .map(asset => [asset, callLibraryInitializerOnRuntimeConfigLoaded(asset)]);
+        await Promise.all(modulesAfterConfigLoadedCache.map(([, promise]) => promise));
+
+        // Wire user output overrides before loading the native module.
+        // eslint-disable-next-line no-console
+        Module.out ??= console.log.bind(console);
+        // eslint-disable-next-line no-console
+        Module.err ??= console.error.bind(console);
+        Module.print ??= Module.out;
+        Module.printErr ??= Module.err;
+        await initPolyfillsLoader();
+    }
+}
+
+export async function notifyRuntimeReady(modulesAfterRuntimeReady?: [JsAsset, Promise<any>][]): Promise<void> {
+    await loaderCallbacks.dotnetReady?.();
+    modulesAfterRuntimeReady ??= normalizeCollection(loaderConfig.resources!.modulesAfterRuntimeReady)
+        .map(asset => [asset, loadJSModule(asset)]);
+    await Promise.all([...modulesAfterConfigLoadedCache, ...modulesAfterRuntimeReady].map(callLibraryInitializerOnRuntimeReady));
+}
 
 // many things happen in parallel here, but order matters for performance!
 // ideally we want to utilize network and CPU at the same time
@@ -48,55 +79,12 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
             Module.runtimeKeepalivePush();
             await initializeCoreCLR();
 
-            await loaderCallbacks.dotnetReady?.();
-
-            const resources = loaderConfig.resources;
-            // modulesAfterRuntimeReady were only prefetched during download(), now load and call onRuntimeReady.
-            const modulesAfterRuntimeReadyPromises: [JsAsset, Promise<any>][] = normalizeCollection(resources.modulesAfterRuntimeReady).map((a) => [a, loadJSModule(a)]);
-            // modulesAfterConfigLoaded were loaded during download() — call onRuntimeReady for them too.
-            await Promise.all([...modulesAfterConfigLoadedCache, ...modulesAfterRuntimeReadyPromises].map(callLibraryInitializerOnRuntimeReady));
+            await notifyRuntimeReady();
             return;
         }
 
-        const resources = loaderConfig.resources;
-
-        // Run config initialization once: callbacks, modulesAfterConfigLoaded, polyfills.
-        // This must happen before any asset fetches so that URL overrides take effect.
-        let modulesAfterConfigLoadedPromises: [JsAsset, Promise<any>][] = [];
-        if (!configInitialized) {
-            await validateEngineFeatures();
-
-            for (const callback of [...loaderCallbacks.configLoaded]) {
-                await callback(loaderConfig);
-            }
-            validateLoaderConfig();
-
-            modulesAfterConfigLoadedPromises = normalizeCollection(resources.modulesAfterConfigLoaded).map((a) => [a, callLibraryInitializerOnRuntimeConfigLoaded(a)]);
-            await Promise.all(modulesAfterConfigLoadedPromises.map(([, p]) => p));
-
-            // Wire user-provided out/err overrides to Emscripten's print/printErr.
-            // This must happen before the native module loads so Emscripten picks them up.
-            if (!Module.out) {
-                // eslint-disable-next-line no-console
-                Module.out = console.log.bind(console);
-            }
-            if (!Module.err) {
-                // eslint-disable-next-line no-console
-                Module.err = console.error.bind(console);
-            }
-            if (!Module.print) {
-                Module.print = Module.out;
-            }
-            if (!Module.printErr) {
-                Module.printErr = Module.err;
-            }
-
-            // after config-loaded callbacks that could install polyfills, our polyfills can be initialized
-            await initPolyfillsLoader();
-
-            configInitialized = true;
-            modulesAfterConfigLoadedCache = modulesAfterConfigLoadedPromises;
-        }
+        await initializeLoaderConfig();
+        const resources = loaderConfig.resources!;
 
         const appsettings = getAppSettingsAssets(loaderConfig);
 
@@ -172,9 +160,7 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
             return;
         }
 
-        await loaderCallbacks.dotnetReady?.();
-
-        await Promise.all([...modulesAfterConfigLoadedPromises, ...modulesAfterRuntimeReadyPromises].map(callLibraryInitializerOnRuntimeReady));
+        await notifyRuntimeReady(modulesAfterRuntimeReadyPromises);
 
     } catch (err) {
         downloadDeferred?.reject(err);

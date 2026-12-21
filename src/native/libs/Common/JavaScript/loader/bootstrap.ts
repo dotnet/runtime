@@ -3,10 +3,16 @@
 
 import { exceptionsFinal, simd } from "wasm-feature-detect";
 
-import { ENVIRONMENT_IS_NODE, ENVIRONMENT_IS_SHELL, globalThisAny } from "./per-module";
+import WasmEnableThreads from "consts:wasmEnableThreads";
+import { ENVIRONMENT_IS_NODE, ENVIRONMENT_IS_SHELL, ENVIRONMENT_IS_WEB, ENVIRONMENT_IS_WEB_WORKER, globalThisAny } from "./per-module";
 import { dotnetAssert } from "./cross-module";
 
-const scriptUrlQuery = /*! webpackIgnore: true */import.meta.url;
+const loaderUrl = /*! webpackIgnore: true */import.meta.url;
+const ownerFragment = "#dotnet-runtime-owner";
+const scriptUrlQuery = loaderUrl.split("#", 1)[0];
+export const runtimeOwnerUrl = scriptUrlQuery + ownerFragment;
+export const isRuntimeOwner = WasmEnableThreads && ENVIRONMENT_IS_WEB_WORKER && loaderUrl === runtimeOwnerUrl;
+export const needsRuntimeOwner = WasmEnableThreads && ENVIRONMENT_IS_WEB && !isRuntimeOwner;
 const queryIndex = scriptUrlQuery.indexOf("?");
 const modulesUniqueQuery = queryIndex > 0 ? scriptUrlQuery.substring(queryIndex) : "";
 const scriptUrl = normalizeFileUrl(scriptUrlQuery);

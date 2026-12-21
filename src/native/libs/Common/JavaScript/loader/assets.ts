@@ -63,6 +63,16 @@ export function resolveAllDownloadsQueued(): void {
 export function setLoadBootResourceCallback(callback: LoadBootResourceCallback | undefined): void {
     loadBootResourceCallback = callback;
 }
+
+export function getLoadBootResourceCallback(): LoadBootResourceCallback | undefined {
+    return loadBootResourceCallback;
+}
+
+type WorkerResourceLoader = (...args: Parameters<LoadBootResourceCallback>) => Promise<string | Response | undefined>;
+let workerResourceLoader: WorkerResourceLoader | undefined;
+export function setWorkerResourceLoader(loader: WorkerResourceLoader): void {
+    workerResourceLoader = loader;
+}
 export const nativeModulePromiseController = createPromiseCompletionSource<EmscriptenModuleInternal>(() => {
     dotnetUpdateInternals(dotnetInternals);
 });
@@ -90,10 +100,11 @@ export async function loadJSModule(asset: JsAsset): Promise<any> {
             asset.resolvedUrl = locateFile(assetInternal.name, true);
         }
         assetInternal.behavior = "js-module-dotnet";
-        if (typeof loadBootResourceCallback === "function") {
+        if (workerResourceLoader || loadBootResourceCallback) {
             const blazorType = behaviorToBlazorAssetTypeMap[assetInternal.behavior];
             dotnetAssert.check(blazorType, `Unsupported asset behavior: ${assetInternal.behavior}`);
-            const customLoadResult = loadBootResourceCallback(blazorType, assetInternal.name, asset.resolvedUrl!, assetInternal.hash ?? "", assetInternal.behavior);
+            const args = [blazorType, assetInternal.name, asset.resolvedUrl!, assetInternal.hash ?? "", assetInternal.behavior] satisfies Parameters<LoadBootResourceCallback>;
+            const customLoadResult = workerResourceLoader ? await workerResourceLoader(...args) : loadBootResourceCallback!(...args);
             dotnetAssert.check(typeof customLoadResult === "string", "loadBootResourceCallback for JS modules must return string URL");
             asset.resolvedUrl = makeURLAbsoluteWithApplicationBase(customLoadResult);
         }
@@ -625,10 +636,11 @@ async function loadResourceFetch(asset: AssetEntryInternal): Promise<Response> {
     if (asset.pendingDownload) {
         return asset.pendingDownload.response;
     }
-    if (typeof loadBootResourceCallback === "function") {
+    if (workerResourceLoader || loadBootResourceCallback) {
         const blazorType = behaviorToBlazorAssetTypeMap[asset.behavior];
         dotnetAssert.check(blazorType, `Unsupported asset behavior: ${asset.behavior}`);
-        const customLoadResult = loadBootResourceCallback(blazorType, asset.name, asset.resolvedUrl!, asset.hash ?? "", asset.behavior);
+        const args = [blazorType, asset.name, asset.resolvedUrl!, asset.hash ?? "", asset.behavior] satisfies Parameters<LoadBootResourceCallback>;
+        const customLoadResult = workerResourceLoader ? await workerResourceLoader(...args) : loadBootResourceCallback!(...args);
         if (typeof customLoadResult === "string") {
             asset.resolvedUrl = makeURLAbsoluteWithApplicationBase(customLoadResult);
         } else if (customLoadResult !== null && typeof customLoadResult === "object") {

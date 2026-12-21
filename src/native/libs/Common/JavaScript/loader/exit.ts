@@ -152,7 +152,7 @@ export function exit(exitCode: number, reason: any): void {
 }
 
 export function quitNow(exitCode: number, reason?: any): void {
-    if (runtimeState.dotnetReady) {
+    if (runtimeState.nativeReady && runtimeState.dotnetReady) {
         Module.runtimeKeepalivePop();
         if (dotnetBrowserUtilsExports && dotnetBrowserUtilsExports.abortPosix) {
             dotnetBrowserUtilsExports.abortPosix(exitCode, reason, runtimeState.dotnetReady);

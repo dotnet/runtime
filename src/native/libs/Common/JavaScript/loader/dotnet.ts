@@ -8,17 +8,27 @@
  * It's good to keep this file small.
  */
 
-import type { DotnetHostBuilder } from "./types";
+import type { DotnetHostBuilder, LoaderConfig } from "./types";
 
 import { HostBuilder } from "./host-builder";
 import { initPolyfillsEarly } from "./polyfills";
-import { exit } from "./exit";
+import { exit as loaderExit } from "./exit";
+import { dotnetApi } from "./cross-module";
+import { isRuntimeOwner } from "./bootstrap";
+import { listenForOwnerStartup } from "./owner-worker";
 import { dotnetInitializeModule } from ".";
 
 dotnetInitializeModule();
 await initPolyfillsEarly();
 
-export const dotnet: DotnetHostBuilder | undefined = new HostBuilder() as DotnetHostBuilder;
-export { exit };
+const bootConfig: LoaderConfig = /*! dotnetBootConfig */{};
+export const dotnet: DotnetHostBuilder = new HostBuilder();
+if (isRuntimeOwner) {
+    listenForOwnerStartup(bootConfig);
+} else {
+    dotnet.withConfig(bootConfig);
+}
 
-dotnet.withConfig(/*! dotnetBootConfig */{});
+export function exit(code: number, reason?: unknown): void {
+    (dotnetApi.exit ?? loaderExit)(code, reason);
+}
