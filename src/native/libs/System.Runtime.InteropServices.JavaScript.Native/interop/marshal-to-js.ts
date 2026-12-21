@@ -47,7 +47,6 @@ export function initializeMarshalersToJs(): void {
         csToJsMarshalers.set(MarshalerKind.DateTimeOffset, _marshalDatetimeToJs);
         csToJsMarshalers.set(MarshalerKind.Action, _marshalDelegateToJs);
         csToJsMarshalers.set(MarshalerKind.Function, _marshalDelegateToJs);
-        csToJsMarshalers.set(MarshalerKind.None, _marshalNullToJs);
         csToJsMarshalers.set(MarshalerKind.Void, _marshalVoidToJs);
         csToJsMarshalers.set(MarshalerKind.Discard, _marshalNullToJs);
         csToJsMarshalers.set(MarshalerKind.DiscardNoWait, _marshalNullToJs);
@@ -66,7 +65,7 @@ export function initializeMarshalersToJs(): void {
 }
 
 export function bindArgMarshalToJs(signature: JSFunctionSignature, type: JSMarshalerType, marshalerKind: MarshalerKind, index: number): BoundMarshalerToJs | undefined {
-    if (marshalerKind === MarshalerKind.None || marshalerKind === MarshalerKind.Void || marshalerKind === MarshalerKind.Discard || marshalerKind === MarshalerKind.DiscardNoWait) {
+    if (marshalerKind === MarshalerKind.Void || marshalerKind === MarshalerKind.Discard || marshalerKind === MarshalerKind.DiscardNoWait) {
         return undefined;
     }
     // marshalerKind may be a position-specific choice of the caller, such as TaskPreCreated;
@@ -366,11 +365,10 @@ function _marshalCsObjectToJs(arg: JSMarshalerArgument): any {
 }
 
 // An array, span or segment is bound by its element type, so these pick the converter once, when a method is bound.
-function _bindArrayToJs(elementKind: MarshalerKind, elementConverter: MarshalerToJs | undefined): MarshalerToJs {
+function _bindArrayToJs(elementKind: MarshalerKind, elementConverter: MarshalerToJs): MarshalerToJs {
     if (arrayElementSize(elementKind) === JavaScriptMarshalerArgSize) {
         // string, object and JSObject elements each have a slot of their own, which their own converter reads
-        dotnetAssert.check(elementConverter, "Expected an element converter");
-        return _slotArrayToJs(elementConverter!);
+        return _slotArrayToJs(elementConverter);
     }
     const copyArray = _copyArraysToJs.get(elementKind);
     dotnetAssert.fastCheck(copyArray, () => `Element type ${elementKind} not supported. ${jsinteropDoc}`);
