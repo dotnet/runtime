@@ -12,6 +12,12 @@ namespace System.Reflection
     [TypeForwardedFrom("mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089")]
     public sealed class ReflectionTypeLoadException : SystemException
     {
+        // Used by the runtime and Marshal.GetExceptionForHR to create an exception for COR_E_REFLECTIONTYPELOAD.
+        internal ReflectionTypeLoadException()
+            : this(null, null, null)
+        {
+        }
+
         public ReflectionTypeLoadException(Type?[]? classes, Exception?[]? exceptions) :
             this(classes, exceptions, null)
         {
