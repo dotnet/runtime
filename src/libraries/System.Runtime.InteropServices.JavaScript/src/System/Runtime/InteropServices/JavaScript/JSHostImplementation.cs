@@ -141,6 +141,10 @@ namespace System.Runtime.InteropServices.JavaScript
                 size = checked(size + 4 + moduleNameBytes);
             }
 
+            // the header stores these as ushort; check them before allocating, so that an overflow doesn't leave the buffer without an owner
+            ushort typeTableOffsetField = checked((ushort)typeTableOffset);
+            ushort typeCountField = checked((ushort)typeTable.Count);
+
             // this is never unallocated
             IntPtr buffer = (IntPtr)NativeMemory.Alloc((nuint)size);
 
@@ -151,8 +155,8 @@ namespace System.Runtime.InteropServices.JavaScript
 
             signature.Version = 3;
             signature.ArgumentCount = argsCount;
-            signature.Header[0].TypeTableOffset = checked((ushort)typeTableOffset);
-            signature.Header[0].TypeCount = checked((ushort)typeTable.Count);
+            signature.Header[0].TypeTableOffset = typeTableOffsetField;
+            signature.Header[0].TypeCount = typeCountField;
 
             ushort* refs = (ushort*)(buffer + JSFunctionBinding.JSBindingHeader.JSMarshalerSignatureHeaderSize);
             for (int i = 0; i < typeRefs.Length; i++)
