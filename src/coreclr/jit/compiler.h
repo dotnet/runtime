@@ -36,7 +36,6 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #include "instr.h"
 #include "regalloc.h"
 #include "sm.h"
-#include "cycletimer.h"
 #include "arraystack.h"
 #include "priorityqueue.h"
 #include "hashbv.h"
@@ -2141,7 +2140,7 @@ struct NaturalLoopIterInfo
     GenTree* LimitBase();
     int ConstLimit();
     unsigned VarLimit();
-    bool ArrLenLimit(Compiler* comp, ArrIndex* index);
+    void ArrLenLimit(ArrIndex* index);
 
 private:
     bool IsReversed();
@@ -2218,7 +2217,7 @@ class FlowGraphNaturalLoop
     template<typename TFunc>
     bool VisitDefs(TFunc func);
 
-    GenTreeLclVarCommon* FindDef(unsigned lclNum);
+    GenTree* FindDef(unsigned lclNum);
 
     bool MatchLimit(unsigned iterVar, GenTree* test, NaturalLoopIterInfo* info);
     bool FindConstInit(BasicBlock* preheader, NaturalLoopIterInfo* info);
@@ -3462,6 +3461,13 @@ public:
     GenTree* gtNewConWithPattern(var_types type, uint8_t pattern);
 
     GenTreeLclVar* gtNewStoreLclVarNode(unsigned lclNum, GenTree* value);
+    GenTreeStoreLclVars* gtNewStoreLclVarsNode(GenTree* source, unsigned count);
+    GenTreeStoreLclVars* gtNewStoreLclVarsNode(GenTree*                          source,
+                                               GenTreeStoreLclVars::Destination* destinations,
+                                               unsigned                          count);
+
+    static bool gtCanExtractRegisterField(var_types regType, var_types fieldType, unsigned offset);
+    GenTree*    gtNewRegisterFieldExtraction(unsigned regLclNum, var_types fieldType, unsigned offset);
 
     GenTreeLclFld* gtNewStoreLclFldNode(
         unsigned lclNum, var_types type, ClassLayout* layout, unsigned offset, GenTree* value);
@@ -4264,6 +4270,7 @@ public:
     void gtDispConst(GenTree* tree);
     void gtDispLeaf(GenTree* tree, IndentStack* indentStack);
     void gtDispLocal(GenTreeLclVarCommon* tree, IndentStack* indentStack);
+    void gtDispStoreLclVarsDestinations(GenTreeStoreLclVars* store, IndentStack* indentStack);
     void gtDispNodeName(GenTree* tree);
     unsigned gtDispMultiRegCount(GenTree* tree);
     void gtDispRegVal(GenTree* tree);
@@ -6656,6 +6663,9 @@ public:
     // Value number a phi definition
     void fgValueNumberPhiDef(GenTreeLclVar* newSsaDef, BasicBlock* block, bool isUpdate = false);
 
+    // Give equivalent loop header phi definitions the same value number
+    void fgValueNumberEquivalentHeaderPhiDefs(BasicBlock* header);
+
     // Requires that "entryBlock" is the header block of "loop" and that "loop" is the
     // innermost loop of which "entryBlock" is the entry.  Returns the value number that should be
     // assumed for the memoryKind at the start "entryBlk".
@@ -7186,6 +7196,7 @@ public:
 
     void fgDebugCheckType(GenTree* node);
     void fgDebugCheckFlagsAndTypes(GenTree* tree, BasicBlock* block);
+    void fgDebugCheckStoreLclVarsDisjoint(GenTreeStoreLclVars* store);
     void fgDebugCheckDispFlags(GenTree* tree, GenTreeFlags dispFlags);
     void fgDebugCheckFlagsHelper(GenTree* tree, GenTreeFlags actualFlags, GenTreeFlags expectedFlags);
     void fgDebugCheckTryFinallyExits();
@@ -7371,8 +7382,7 @@ private:
 
 #if !defined(TARGET_64BIT)
     //                  Recognize and morph a long multiplication with 32 bit operands.
-    GenTreeOp* fgRecognizeAndMorphLongMul(GenTreeOp* mul);
-    GenTreeOp* fgMorphLongMul(GenTreeOp* mul);
+    GenTree* fgRecognizeAndMorphLongMul(GenTreeOp* mul);
 #endif
 
     //-------- Determine the order in which the trees will be evaluated -------
@@ -8208,7 +8218,7 @@ public:
                                    LclNumToLiveDefsMap* curSsaName,
                                    VNToLiveDefCountMap* liveDefVNCounts);
     bool optBlockCopyProp(BasicBlock* block, LclNumToLiveDefsMap* curSsaName, VNToLiveDefCountMap* liveDefVNCounts);
-    void optCopyPropPushDef(GenTreeLclVarCommon* lclNode,
+    void optCopyPropPushDef(GenTree*             lclNode,
                             unsigned             lclNum,
                             unsigned             ssaNum,
                             LclNumToLiveDefsMap* curSsaName,
@@ -9586,10 +9596,8 @@ public:
 
     bool         optIsStackLocalInvariant(FlowGraphNaturalLoop* loop, unsigned lclNum);
     bool         optCloningHeuristic(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
-    bool         optExtractArrIndex(GenTree* tree, ArrIndex* result, unsigned lhsNum, bool* topLevelIsFinal);
+    bool         optExtractArrIndex(GenTree* tree, ArrIndex* result);
     bool         optExtractSpanIndex(GenTree* tree, SpanIndex* result);
-    bool         optReconstructArrIndexHelp(GenTree* tree, ArrIndex* result, unsigned lhsNum, bool* topLevelIsFinal);
-    bool         optReconstructArrIndex(GenTree* tree, ArrIndex* result);
     bool         optIdentifyLoopOptInfo(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
     fgWalkResult optCanOptimizeByLoopCloning(GenTree* tree, LoopCloneVisitorInfo* info);
     bool         optObtainLoopCloningOpts(LoopCloneContext* context);
@@ -9603,7 +9611,7 @@ public:
     void optDebugLogLoopCloning(BasicBlock* block, Statement* insertBefore);
 #endif
     void optPerformStaticOptimizations(FlowGraphNaturalLoop* loop, LoopCloneContext* context DEBUGARG(bool fastPath));
-    bool optComputeDerefConditions(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
+    void optComputeDerefConditions(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
     bool optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
     BasicBlock* optInsertLoopChoiceConditions(LoopCloneContext*     context,
                                               FlowGraphNaturalLoop* loop,

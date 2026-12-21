@@ -284,6 +284,10 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
             genCodeForStoreLclVar(treeNode->AsLclVar());
             break;
 
+        case GT_STORE_LCL_VARS:
+            genStoreLclVars(treeNode->AsStoreLclVars());
+            break;
+
         case GT_RETFILT:
         case GT_RETURN:
             genReturn(treeNode);
@@ -734,7 +738,7 @@ void CodeGen::genIntrinsic(GenTreeIntrinsic* treeNode)
 
             assert(genIsValidFloatReg(tmpReg));
 
-            emitAttr attr = emitTypeSize(srcNode->TypeGet());
+            emitAttr attr = emitActualTypeSize(srcNode);
 
             if (attr != EA_8BYTE)
             {

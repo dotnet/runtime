@@ -92,8 +92,9 @@ namespace System
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern ulong GetGenerationSize(int gen);
 
+        // SAFETY: Reads GC statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern int GetLastGCPercentTimeInGC();
+        internal static extern safe int GetLastGCPercentTimeInGC();
 
         /// <summary>
         /// Returns the current generation number of the target
@@ -312,8 +313,9 @@ namespace System
             }
         }
 
+        // SAFETY: Only updates GC notification state.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool TryCancelFullGCNotification();
+        private static extern safe bool TryCancelFullGCNotification();
 
         /// <summary>
         /// Attempts to disallow garbage collection during execution of a critical path.
@@ -509,8 +511,9 @@ namespace System
         }
 
         // Exits a no GC region, possibly doing a GC to clean up the garbage that the caller allocated.
+        // SAFETY: Ends the no-GC region only if one is in progress.
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_EndNoGCRegion")]
-        private static partial int EndNoGCRegionInternal();
+        private static safe partial int EndNoGCRegionInternal();
 
         // Block until the next finalization pass is complete.
         public static void WaitForPendingFinalizers()
@@ -556,8 +559,9 @@ namespace System
             get { return GetMaxGeneration(); }
         }
 
+        // SAFETY: Reads configuration set during runtime initialization.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern int GetMaxGeneration();
+        internal static extern safe int GetMaxGeneration();
 
         public static int CollectionCount(int generation)
         {
@@ -569,11 +573,13 @@ namespace System
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern int _CollectionCount(int generation, bool getSpecialGCCount);
 
+        // SAFETY: Reads GC statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern long GetCurrentObjSize();
+        private static extern safe long GetCurrentObjSize();
 
+        // SAFETY: Reads a clock.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern long GetGCNow();
+        private static extern safe long GetGCNow();
 
         private static long GetLastGCStartTime() => GetLastGCStartTime(2);
 
@@ -683,8 +689,9 @@ namespace System
             return size;
         }
 
+        // SAFETY: Reads GC statistics.
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_GetTotalMemory")]
-        private static partial long GetTotalMemory();
+        private static safe partial long GetTotalMemory();
 
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_RegisterFrozenSegment")]
         internal static unsafe partial IntPtr RegisterFrozenSegment(void* pSegmentStart, nuint allocSize, nuint commitSize, nuint reservedSize);
@@ -705,19 +712,22 @@ namespace System
             UnregisterFrozenSegment(segmentHandle);
         }
 
+        // SAFETY: Reads GC statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        public static extern long GetAllocatedBytesForCurrentThread();
+        public static extern safe long GetAllocatedBytesForCurrentThread();
 
         public static long GetTotalAllocatedBytes(bool precise = false)
         {
             return precise ? GetTotalAllocatedBytesPrecise() : GetTotalAllocatedBytesApproximate();
         }
 
+        // SAFETY: Reads GC statistics.
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_GetTotalAllocatedBytesPrecise")]
-        private static partial long GetTotalAllocatedBytesPrecise();
+        private static safe partial long GetTotalAllocatedBytesPrecise();
 
+        // SAFETY: Reads GC statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern long GetTotalAllocatedBytesApproximate();
+        private static extern safe long GetTotalAllocatedBytesApproximate();
 
         /// <summary>Gets garbage collection memory information.</summary>
         /// <returns>An object that contains information about the garbage collector's memory usage.</returns>
@@ -750,8 +760,9 @@ namespace System
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void GetMemoryInfo(ref byte info, GCKind kind);
 
+        // SAFETY: Reads configuration set during runtime initialization.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern ulong GetSegmentSize();
+        internal static extern safe ulong GetSegmentSize();
 
         /// <summary>
         /// Allocate an array while skipping zero-initialization if possible.
@@ -831,8 +842,9 @@ namespace System
             return new TimeSpan(GetTotalPauseDurationTicks());
         }
 
+        // SAFETY: Reads GC statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern long GetTotalPauseDurationTicks();
+        private static extern safe long GetTotalPauseDurationTicks();
 
         public static void RefreshMemoryLimit()
         {

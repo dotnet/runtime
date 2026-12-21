@@ -83,7 +83,7 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
                     }
                     _ems_.EXITSTATUS = _ems_._BrowserHost_ShutdownDotnet(_ems_.EXITSTATUS || 0);
                     orig_funcs_on_exit();
-                } catch (err) {
+                } catch {
                     // silently ignore any error during shutdown
                 }
             };

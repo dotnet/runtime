@@ -121,13 +121,18 @@ namespace System.Reflection.Emit.Tests
 
         // GetRequiredCustomModifiers and GetOptionalCustomModifiers return each kind separately, so only the
         // signature shows where the required modifiers sit relative to the optional ones.
-        private static unsafe void AssertCustomModifiers(Type type)
+        private static void AssertCustomModifiers(Type type)
         {
             FieldInfo field = type.GetField("Field");
             byte[] fieldSignature = type.Module.ResolveSignature(field.MetadataToken);
             fixed (byte* start = fieldSignature)
             {
-                BlobReader reader = new BlobReader(start, fieldSignature.Length);
+                BlobReader reader;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    reader = new BlobReader(start, fieldSignature.Length);
+                }
                 Assert.Equal(SignatureKind.Field, reader.ReadSignatureHeader().Kind);
                 AssertModifiedInt32(type.Module, ref reader);
             }
@@ -139,7 +144,12 @@ namespace System.Reflection.Emit.Tests
             byte[] methodSignature = type.Module.ResolveSignature(method.MetadataToken);
             fixed (byte* start = methodSignature)
             {
-                BlobReader reader = new BlobReader(start, methodSignature.Length);
+                BlobReader reader;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    reader = new BlobReader(start, methodSignature.Length);
+                }
                 Assert.Equal(SignatureKind.Method, reader.ReadSignatureHeader().Kind);
                 Assert.Equal(1, reader.ReadCompressedInteger());
                 AssertModifiedInt32(type.Module, ref reader);

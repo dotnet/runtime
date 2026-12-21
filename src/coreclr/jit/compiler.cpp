@@ -770,6 +770,11 @@ var_types Compiler::getReturnTypeForStruct(CORINFO_CLASS_HANDLE     clsHnd,
     {
         howToReturnStruct = SPK_PrimitiveType;
         useType           = WasmClassifier::ToJitType(abiType);
+        if ((useType == TYP_I_IMPL) && (structSize == TARGET_POINTER_SIZE))
+        {
+            // This pointer-sized return may be a GC reference or byref, so refine the type.
+            useType = getPrimitiveTypeForStruct(structSize, clsHnd);
+        }
     }
 
     if (wbReturnStruct != nullptr)
@@ -6380,55 +6385,25 @@ int Compiler::compCompileAfterInit(CORINFO_MODULE_HANDLE classPtr,
 
 #endif // DEBUG
 
-    /* Setup an error trap */
-
-    struct Param
+    // Clean up even if the compilation throws.
+    struct CleanUp
     {
-        Compiler* pThis;
+        Compiler* compiler;
 
-        CORINFO_MODULE_HANDLE classPtr;
-        COMP_HANDLE           compHnd;
-        CORINFO_METHOD_INFO*  methodInfo;
-        void**                methodCodePtr;
-        uint32_t*             methodCodeSize;
-        JitFlags*             compileFlags;
-
-        int result;
-    } param;
-    param.pThis          = this;
-    param.classPtr       = classPtr;
-    param.compHnd        = info.compCompHnd;
-    param.methodInfo     = info.compMethodInfo;
-    param.methodCodePtr  = methodCodePtr;
-    param.methodCodeSize = methodCodeSize;
-    param.compileFlags   = compileFlags;
-    param.result         = CORJIT_INTERNALERROR;
-
-    setErrorTrap(info.compCompHnd, Param*, pParam, &param) // ERROR TRAP: Start normal block
-    {
-        pParam->result =
-            pParam->pThis->compCompileHelper(pParam->classPtr, pParam->compHnd, pParam->methodInfo,
-                                             pParam->methodCodePtr, pParam->methodCodeSize, pParam->compileFlags);
-    }
-    finallyErrorTrap() // ERROR TRAP: The following block handles errors
-    {
-        /* Cleanup  */
-
-        if (compIsForInlining())
+        ~CleanUp()
         {
-            goto DoneCleanUp;
+            if (!compiler->compIsForInlining())
+            {
+                // Tell the emitter that we're done with this function
+                compiler->GetEmitter()->emitEndCG();
+            }
+
+            compiler->compDone();
         }
+    } cleanUp{this};
 
-        /* Tell the emitter that we're done with this function */
-
-        GetEmitter()->emitEndCG();
-
-    DoneCleanUp:
-        compDone();
-    }
-    endErrorTrap() // ERROR TRAP: End
-
-        return param.result;
+    return compCompileHelper(classPtr, info.compCompHnd, info.compMethodInfo, methodCodePtr, methodCodeSize,
+                             compileFlags);
 }
 
 #if defined(DEBUG)
@@ -7674,10 +7649,39 @@ START:
     param.result = result;
 
     // clang-format off
-    setErrorTrap(compHnd, Param*, pParamOuter, &param)
+    setErrorTrap(compHnd, Param*, pParam, &param)
     {
-        setErrorTrap(nullptr, Param*, pParam, pParamOuter)
-        {
+        // A separate function, because MSVC doesn't allow objects with destructors in a function that uses __try.
+        [](Param* pParam) {
+            // Clean up even if the compilation throws.
+            struct CleanUp
+            {
+                Param* pParam;
+
+                ~CleanUp()
+                {
+                    Compiler* pCompiler = pParam->pComp;
+
+                    // If OOM is thrown when allocating memory for a pComp, we will end up here.
+                    // For this case, pComp and also pCompiler will be a nullptr
+                    //
+                    if (pCompiler != nullptr)
+                    {
+                        pCompiler->info.compCode = nullptr;
+
+                        // pop the compiler off the TLS stack only if it was linked above
+                        assert(JitTls::GetCompiler() == pCompiler);
+                        JitTls::SetCompiler(pParam->pPrevComp);
+                    }
+
+                    if (pParam->inlineInfo == nullptr)
+                    {
+                        // Free up the allocator we were using
+                        pParam->pAlloc->destroy();
+                    }
+                }
+            } cleanUp{pParam};
+
             void* compilerMem;
             if (pParam->inlineInfo)
             {
@@ -7716,30 +7720,7 @@ START:
             // Now generate the code
             pParam->result =
                 pParam->pComp->compCompileAfterInit(pParam->classPtr, pParam->methodCodePtr, pParam->methodCodeSize, pParam->compileFlags);
-        }
-        finallyErrorTrap()
-        {
-            Compiler* pCompiler = pParamOuter->pComp;
-
-            // If OOM is thrown when allocating memory for a pComp, we will end up here.
-            // For this case, pComp and also pCompiler will be a nullptr
-            //
-            if (pCompiler != nullptr)
-            {
-                pCompiler->info.compCode = nullptr;
-
-                // pop the compiler off the TLS stack only if it was linked above
-                assert(JitTls::GetCompiler() == pCompiler);
-                JitTls::SetCompiler(pParamOuter->pPrevComp);
-            }
-
-            if (pParamOuter->inlineInfo == nullptr)
-            {
-                // Free up the allocator we were using
-                pParamOuter->pAlloc->destroy();
-            }
-        }
-        endErrorTrap()
+        }(pParam);
     }
     impJitErrorTrap()
     {
@@ -7753,28 +7734,28 @@ START:
         param.result = __errc;
     }
     endErrorTrap()
-    // clang-format on
+        // clang-format on
 
-    result = param.result;
+        result = param.result;
 
-if (!inlineInfo &&
-    (result == CORJIT_INTERNALERROR || result == CORJIT_RECOVERABLEERROR || result == CORJIT_IMPLLIMITATION ||
-     result == CORJIT_R2R_UNSUPPORTED) &&
-    !jitFallbackCompile)
-{
-    // If we failed the JIT, reattempt with debuggable code.
-    jitFallbackCompile = true;
+    if (!inlineInfo &&
+        (result == CORJIT_INTERNALERROR || result == CORJIT_RECOVERABLEERROR || result == CORJIT_IMPLLIMITATION ||
+         result == CORJIT_R2R_UNSUPPORTED) &&
+        !jitFallbackCompile)
+    {
+        // If we failed the JIT, reattempt with debuggable code.
+        jitFallbackCompile = true;
 
-    // Update the flags for 'safer' code generation.
-    compileFlags->Set(JitFlags::JIT_FLAG_MIN_OPT);
-    compileFlags->Clear(JitFlags::JIT_FLAG_SIZE_OPT);
-    compileFlags->Clear(JitFlags::JIT_FLAG_SPEED_OPT);
-    compileFlags->Clear(JitFlags::JIT_FLAG_PGO_OPT);
+        // Update the flags for 'safer' code generation.
+        compileFlags->Set(JitFlags::JIT_FLAG_MIN_OPT);
+        compileFlags->Clear(JitFlags::JIT_FLAG_SIZE_OPT);
+        compileFlags->Clear(JitFlags::JIT_FLAG_SPEED_OPT);
+        compileFlags->Clear(JitFlags::JIT_FLAG_PGO_OPT);
 
-    goto START;
-}
+        goto START;
+    }
 
-return result;
+    return result;
 }
 
 #if defined(UNIX_AMD64_ABI)
@@ -9678,10 +9659,6 @@ JITDBGAPI void __cdecl cTreeFlags(Compiler* comp, GenTree* tree)
             case GT_MUL_LONG:
 #endif
 
-                if (tree->gtFlags & GTF_MUL_64RSLT)
-                {
-                    chars += printf("[64RSLT]");
-                }
                 if (tree->gtFlags & GTF_ADDRMODE_NO_CSE)
                 {
                     chars += printf("[ADDRMODE_NO_CSE]");

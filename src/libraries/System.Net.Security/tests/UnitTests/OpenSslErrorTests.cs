@@ -16,12 +16,16 @@ public class OpenSslErrorTests
     public void ConfigureSignatureAlgorithms_DefaultsAreAccepted(bool enablePss, bool enablePkcs1)
     {
         Interop.CryptoInitializer.Initialize();
-        using SafeSslContextHandle context = Interop.Ssl.SslCtxCreate(Interop.Ssl.SslV2_3Method());
-        Assert.False(context.IsInvalid);
-        using SafeSslHandle ssl = Interop.Ssl.SslCreate(context);
-        Assert.False(ssl.IsInvalid);
+        // SAFETY: To be audited
+        unsafe
+        {
+            using SafeSslContextHandle context = Interop.Ssl.SslCtxCreate(Interop.Ssl.SslV2_3Method());
+            Assert.False(context.IsInvalid);
+            using SafeSslHandle ssl = Interop.Ssl.SslCreate(context);
+            Assert.False(ssl.IsInvalid);
 
-        Interop.OpenSsl.ConfigureSignatureAlgorithms(ssl, enablePss, enablePkcs1);
+            Interop.OpenSsl.ConfigureSignatureAlgorithms(ssl, enablePss, enablePkcs1);
+        }
     }
 
     [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsOpenSslSupported))]

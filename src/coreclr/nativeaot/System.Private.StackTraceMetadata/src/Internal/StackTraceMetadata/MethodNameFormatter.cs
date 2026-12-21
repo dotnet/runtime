@@ -8,6 +8,7 @@ using System.Text;
 using Internal.Metadata.NativeFormat;
 
 using CorElementType = System.Reflection.CorElementType;
+using SigParser = System.Reflection.SigParser;
 
 namespace Internal.StackTraceMetadata
 {

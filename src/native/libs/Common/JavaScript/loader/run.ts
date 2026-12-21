@@ -6,7 +6,7 @@ import type { JsModuleExports, EmscriptenModuleInternal, JsAsset, PromiseComplet
 import { dotnetAssert, dotnetInternals, dotnetBrowserHostExports, Module } from "./cross-module";
 import { exit, isExited, runtimeState } from "./exit";
 import { createPromiseCompletionSource, observeRejection } from "./promise-completion-source";
-import { getIcuResourceName } from "./icu";
+import { getIcuResourceName, initTimeZone } from "./icu";
 import { loaderConfig, validateLoaderConfig } from "./config";
 import { startupDownloadsReceived, trackStartupDownload, sealStartupDownloads, fetchAppSettings, fetchStartupAssembly, fetchIcu, fetchNativeSymbols, fetchPdb, fetchSatelliteAssemblies, fetchVfs, fetchMainWasm, loadDotnetModule, loadJSModule, nativeModulePromiseController, verifyAllAssetsDownloaded, callLibraryInitializerOnRuntimeReady, callLibraryInitializerOnRuntimeConfigLoaded, prefetchAllResources, prefetchJSModuleLinks, resolveAllDownloadsQueued } from "./assets";
 import { initPolyfillsLoader } from "./polyfills";
@@ -26,7 +26,7 @@ let modulesAfterConfigLoadedCache: [JsAsset, Promise<any>][] = [];
 // many things happen in parallel here, but order matters for performance!
 // ideally we want to utilize network and CPU at the same time
 export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolean = false): Promise<any> {
-    if (!loaderConfig.resources || !loaderConfig.resources.coreAssembly || !loaderConfig.resources.coreAssembly.length) throw new Error("Invalid config, resources is not set");
+    if (!loaderConfig.resources || !loaderConfig.resources.coreAssembly) throw new Error("Invalid config, resources is not set");
     try {
         runtimeState.creatingRuntime = true;
 
@@ -139,6 +139,10 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
         // Signal that all first-attempt asset fetches queued above via forEachResource/fetch* have been queued.
         // Retry logic waits on this before attempting second downloads for those asset fetches.
         resolveAllDownloadsQueued();
+
+        // Intl is relatively expensive, so detect the time zone only after the downloads are queued.
+        // It has to run before the native module is initialized, because the host then copies the environment variables.
+        initTimeZone();
 
         // In download-only mode, just add prefetch hints for runtime-ready modules so create() loads them from cache.
         // In create mode, load them now so onRuntimeReady can be called later.

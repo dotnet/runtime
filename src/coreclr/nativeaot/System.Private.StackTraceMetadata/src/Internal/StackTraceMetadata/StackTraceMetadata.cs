@@ -18,6 +18,7 @@ using Internal.TypeSystem;
 using CorElementType = System.Reflection.CorElementType;
 using Debug = System.Diagnostics.Debug;
 using ReflectionExecution = Internal.Reflection.Execution.ReflectionExecution;
+using SigParser = System.Reflection.SigParser;
 
 namespace Internal.StackTraceMetadata
 {

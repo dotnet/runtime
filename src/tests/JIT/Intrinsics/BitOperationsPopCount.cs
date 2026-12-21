@@ -36,15 +36,36 @@ namespace BitOperationsPopCountTest
             Test(18446744073709551614UL, BitOperations.PopCount(18446744073709551614UL), 63);
             Test(18446744073709551615UL, BitOperations.PopCount(18446744073709551615UL), 64);
 
+            short[] shorts = new short[] { -1 };
+            sbyte[] sbytes = new sbyte[] { -1 };
+            int[] ints = new int[] { -1 };
+
+            Test(uint.MaxValue, PopCountInt16(shorts), 32, "sign-extended short load");
+            Test(uint.MaxValue, PopCountSByte(sbytes), 32, "sign-extended sbyte load");
+            Test(uint.MaxValue, PopCountCast(ints), 32, "cast to sbyte");
+            Test(uint.MaxValue, PopCountInt16Optimized(shorts), 32, "optimized sign-extended short load");
+
             return _errorCode;
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static void Test(ulong input, int output, int expected)
+        private static int PopCountInt16(short[] values) => BitOperations.PopCount((uint)(int)values[0]);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static int PopCountSByte(sbyte[] values) => BitOperations.PopCount((uint)(int)values[0]);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static int PopCountCast(int[] values) => BitOperations.PopCount((uint)(int)(sbyte)values[0]);
+
+        [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+        private static int PopCountInt16Optimized(short[] values) => BitOperations.PopCount((uint)(int)values[0]);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void Test(ulong input, int output, int expected, string scenario = "constant argument")
         {
             if (output != expected)
             {
-                Console.WriteLine($"BitOperations.PopCount with a constant argument failed.");
+                Console.WriteLine($"BitOperations.PopCount with {scenario} failed.");
                 Console.WriteLine($"Input:    {input}");
                 Console.WriteLine($"Output:   {output}");
                 Console.WriteLine($"Expected: {expected}");

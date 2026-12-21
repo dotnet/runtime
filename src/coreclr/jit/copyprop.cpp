@@ -132,9 +132,9 @@ void Compiler::optDumpCopyPropStack(LclNumToLiveDefsMap* curSsaName)
     JITDUMP("{ ");
     for (LclNumToLiveDefsMap::Node* const iter : LclNumToLiveDefsMap::KeyValueIteration(curSsaName))
     {
-        unsigned             defLclNum  = iter->GetKey();
-        GenTreeLclVarCommon* lclDefNode = iter->GetValue()->Top().GetDefNode()->AsLclVarCommon();
-        LclSsaVarDsc*        ssaDef     = iter->GetValue()->Top().GetSsaDef();
+        unsigned      defLclNum  = iter->GetKey();
+        GenTree*      lclDefNode = iter->GetValue()->Top().GetDefNode();
+        LclSsaVarDsc* ssaDef     = iter->GetValue()->Top().GetSsaDef();
 
         if (ssaDef != nullptr)
         {
@@ -275,8 +275,6 @@ bool Compiler::optCopyProp(BasicBlock*          block,
         // don't have tools to prove it. So we skip this case.
         if (newLclDefVN != lclDefVN)
         {
-            JITDUMP("orig [%06u] copy [%06u] VNs proved equivalent\n", dspTreeID(tree),
-                    dspTreeID(newLclDef.GetDefNode()));
             continue;
         }
 
@@ -365,12 +363,16 @@ bool Compiler::optCopyProp(BasicBlock*          block,
             tree->gtFlags |= GTF_GLOB_REF;
         }
 
-        // Update VN to match, and propagate up through any enclosing commas.
+        // Uses of a loop header phi that were numbered before the phi was renumbered
+        // (see fgValueNumberBlocks) still carry its original phi VN. Give them the VN
+        // of the new def, and propagate up through any enclosing commas.
         // (we could in principle try updating through other parents, but
         // we lack VN's context for memory, so can't get them all).
         //
-        if (newLclDefVN != lclDefVN)
+        if (tree->OperIs(GT_LCL_VAR) && (tree->gtVNPair != newLclSsaDef->m_vnPair) &&
+            vnStore->IsPhiDef(tree->gtVNPair.GetLiberal()))
         {
+            vnStore->CopyCheckedBoundFlags(tree->gtVNPair.GetConservative(), newLclSsaDef->m_vnPair.GetConservative());
             tree->SetVNs(newLclSsaDef->m_vnPair);
             GenTree* parent = tree->gtGetParent(nullptr);
 
@@ -410,7 +412,7 @@ bool Compiler::optCopyProp(BasicBlock*          block,
 //    curSsaName      - The map of local numbers to stacks of their defs
 //    liveDefVNCounts - The map from VN to the number of live definitions with that VN
 //
-void Compiler::optCopyPropPushDef(GenTreeLclVarCommon* lclNode,
+void Compiler::optCopyPropPushDef(GenTree*             lclNode,
                                   unsigned             lclNum,
                                   unsigned             ssaNum,
                                   LclNumToLiveDefsMap* curSsaName,
@@ -418,11 +420,10 @@ void Compiler::optCopyPropPushDef(GenTreeLclVarCommon* lclNode,
 {
     // Shadowed parameters are special: they will (at most) have one use, as values in a store
     // to their shadow, and we must not substitute them anywhere. So we'll not push any defs.
-    unsigned nodeLclNum = lclNode->GetLclNum();
-    if ((gsShadowVarInfo != nullptr) && lvaGetDesc(nodeLclNum)->lvIsParam &&
-        (gsShadowVarInfo[nodeLclNum].shadowCopy != BAD_VAR_NUM))
+    if ((gsShadowVarInfo != nullptr) && lvaGetDesc(lclNum)->lvIsParam &&
+        (gsShadowVarInfo[lclNum].shadowCopy != BAD_VAR_NUM))
     {
-        assert(!curSsaName->Lookup(nodeLclNum));
+        assert(!curSsaName->Lookup(lclNum));
         return;
     }
 

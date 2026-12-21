@@ -9,8 +9,9 @@ internal static partial class Interop
 {
     internal unsafe partial class Sys
     {
+        // SAFETY: Terminates the process.
         [DoesNotReturn]
         [LibraryImport(Interop.Libraries.SystemNative, EntryPoint = "SystemNative_Abort")]
-        internal static partial void Abort();
+        internal static safe partial void Abort();
     }
 }
