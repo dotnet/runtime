@@ -5533,6 +5533,48 @@ namespace System.Net.Http.Functional.Tests
     public sealed class SocketsHttpHandlerTest_ConnectCallback_Http11 : SocketsHttpHandlerTest_ConnectCallback
     {
         public SocketsHttpHandlerTest_ConnectCallback_Http11(ITestOutputHelper output) : base(output) { }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsTlsSupported))]
+        public async Task Https_StaleConnectionTransportEof_RetriesBeforeResponse()
+        {
+            using HttpClientHandler handler = CreateHttpClientHandler(allowAllCertificates: true);
+            SocketsHttpHandler socketsHandler = GetUnderlyingSocketsHttpHandler(handler);
+
+            int connectionCount = 0;
+            ConcurrentBag<Task> serverTasks = new();
+            socketsHandler.ConnectCallback = (_, _) =>
+            {
+                (Stream clientTransport, Stream serverTransport) = ConnectedStreams.CreateBidirectional();
+                int connectionId = Interlocked.Increment(ref connectionCount);
+                serverTasks.Add(Task.Run(() => ServeConnectionAsync(connectionId, serverTransport)));
+                return ValueTask.FromResult(clientTransport);
+            };
+
+            using HttpClient client = CreateHttpClient(handler);
+            Assert.Equal("1", await client.GetStringAsync("https://stale.invalid/").WaitAsync(TestHelper.PassingTestTimeout));
+            Assert.Equal("2", await client.GetStringAsync("https://stale.invalid/").WaitAsync(TestHelper.PassingTestTimeout));
+
+            await Task.WhenAll(serverTasks).WaitAsync(TestHelper.PassingTestTimeout);
+            Assert.Equal(2, connectionCount);
+
+            async Task ServeConnectionAsync(int connectionId, Stream transport)
+            {
+                using (transport)
+                await using (LoopbackServer.Connection connection = await LoopbackServer.Connection.CreateAsync(
+                    socket: null, transport, new LoopbackServer.Options { UseSsl = true }))
+                {
+                    await connection.ReadRequestDataAsync(readBody: false);
+                    await connection.SendResponseAsync(content: connectionId.ToString());
+
+                    if (connectionId == 1)
+                    {
+                        // Wait for the second request to reuse this connection before ending the transport.
+                        await connection.ReadRequestDataAsync(readBody: false).WaitAsync(TestHelper.PassingTestTimeout);
+                        transport.Dispose();
+                    }
+                }
+            }
+        }
     }
 
     [ConditionalClass(typeof(PlatformDetection), nameof(PlatformDetection.SupportsAlpn))]
@@ -6635,6 +6677,27 @@ namespace System.Net.Http.Functional.Tests
     {
         public SocketsHttpHandler_SocketsHttpHandler_SecurityTest_Http11(ITestOutputHelper output, CertificateSetup certificateSetup) : base(output, certificateSetup) { }
         protected override Version UseVersion => HttpVersion.Version11;
+
+        [Fact]
+        public async Task CloseDelimitedHttpsResponse_TransportEofWithoutCloseNotify_Throws()
+        {
+            await LoopbackServer.CreateClientAndServerAsync(
+                async uri =>
+                {
+                    using HttpClient client = CreateHttpClient(CreateHttpClientHandler(allowAllCertificates: true));
+                    using HttpResponseMessage response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
+                    await Assert.ThrowsAsync<HttpRequestException>(() => response.Content.ReadAsStringAsync());
+                },
+                async server =>
+                {
+                    await server.AcceptConnectionAsync(async connection =>
+                    {
+                        await connection.ReadRequestHeaderAsync();
+                        await connection.WriteStringAsync("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nhello");
+                    });
+                },
+                new LoopbackServer.Options { UseSsl = true });
+        }
 
 #if DEBUG
         [Theory]

@@ -1490,6 +1490,14 @@ namespace System.Net.Security
                 return default;
             }
 
+#if TARGET_APPLE
+            if (SslStreamPal.IsAsyncSecurityContext(_securityContext!))
+            {
+                // Network Framework handles shutdown without producing a managed token.
+                return default;
+            }
+#endif
+
             return GenerateToken(default, out _);
         }
 
