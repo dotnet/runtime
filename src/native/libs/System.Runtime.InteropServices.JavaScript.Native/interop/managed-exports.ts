@@ -6,7 +6,7 @@ import type { JSMarshalerArguments, GCHandle, MarshalerToCs, MarshalerToJs, CSFn
 import { dotnetAssert, dotnetBrowserUtilsExports, dotnetInteropJSExports, Module } from "./cross-module";
 import { allocStackFrame, getArg, isArgsException, setArgKind, setGcHandle } from "./marshal";
 import { marshalStringToCs, marshalThrownToCs } from "./marshal-to-cs";
-import { beginMarshalTaskToJs, endMarshalTaskToJs, marshalExceptionToJs, marshalInt32ToJs, nullableStringToJs, releaseEagerTaskHolder } from "./marshal-to-js";
+import { bindPreCreatedTaskToJs, endMarshalTaskToJs, marshalExceptionToJs, marshalInt32ToJs, nullableStringToJs, releaseEagerTaskHolder } from "./marshal-to-js";
 import { assertJsInterop, assertRuntimeRunning, isRuntimeRunning } from "./utils";
 import { MarshalerKind } from "./types";
 
@@ -159,7 +159,7 @@ export function bindAssemblyExports(assemblyName: string): Promise<void> {
         marshalStringToCs(arg1, assemblyName);
 
         // because this is async, we could pre-allocate the promise
-        let promise = beginMarshalTaskToJs(res, marshalInt32ToJs);
+        let promise: Promise<any> | null = bindPreCreatedTaskToJs(marshalInt32ToJs)(res);
 
         try {
             dotnetInteropJSExports.SystemInteropJS_BindAssemblyExports(args);

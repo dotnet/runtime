@@ -10,7 +10,7 @@ import { JavaScriptMarshalerArgSize, MarshalerKind } from "./types";
 import {
     arrayElementSize, bindConverterToCs, getArg,
     getArgKind, getArgGcHandle,
-    jsToCsElementBinders, jsToCsMarshalers, jsInteropState, nullableToCs,
+    jsToCsElementBinders, jsToCsMarshalers, jsToCsTaskBinders, jsInteropState, nullableToCs,
     setArgBool, setArgDate, setArgElementKind, setArgF32, setArgF64, setArgI16, setArgI32, setArgI52, setArgI64Big, setArgIntptr, setArgLength,
     setArgKind, setArgU16, setArgU8, setGcHandle, setJsHandle,
     jsinteropDoc,
@@ -25,6 +25,7 @@ export function initializeMarshalersToCs(): void {
         jsToCsElementBinders.set(MarshalerKind.Array, _bindArrayToCs);
         jsToCsElementBinders.set(MarshalerKind.Span, _bindSpanToCs);
         jsToCsElementBinders.set(MarshalerKind.ArraySegment, _bindArraySegmentToCs);
+        jsToCsTaskBinders.set(MarshalerKind.Task, _bindTaskToCs);
         jsToCsMarshalers.set(MarshalerKind.Boolean, marshalBoolToCs);
         jsToCsMarshalers.set(MarshalerKind.Byte, _marshalByteToCs);
         jsToCsMarshalers.set(MarshalerKind.Char, _marshalCharToCs);
@@ -42,9 +43,6 @@ export function initializeMarshalersToCs(): void {
         jsToCsMarshalers.set(MarshalerKind.JSException, marshalExceptionToCs);
         jsToCsMarshalers.set(MarshalerKind.JSObject, marshalJsObjectToCs);
         jsToCsMarshalers.set(MarshalerKind.Object, marshalCsObjectToCs);
-        jsToCsMarshalers.set(MarshalerKind.Task, marshalTaskToCs);
-        jsToCsMarshalers.set(MarshalerKind.TaskResolved, marshalTaskToCs);
-        jsToCsMarshalers.set(MarshalerKind.TaskRejected, marshalTaskToCs);
         jsToCsMarshalers.set(MarshalerKind.Action, _marshalFunctionToCs);
         jsToCsMarshalers.set(MarshalerKind.Function, _marshalFunctionToCs);
         jsToCsMarshalers.set(MarshalerKind.None, _marshalNullToCs);// also void
@@ -209,28 +207,31 @@ function _marshalFunctionToCs(arg: JSMarshalerArgument, value: Function, resConv
     setArgKind(arg, MarshalerKind.Function);//TODO or action ?
 }
 
-export function marshalTaskToCs(arg: JSMarshalerArgument, value: Promise<any>, resConverter?: MarshalerToCs) {
-    const handleIsPreallocated = getArgKind(arg) == MarshalerKind.TaskPreCreated;
-    dotnetAssert.check(isThenable(value), "Value is not a Promise");
+// A Task is bound by its result type: the converter is made once, with the result's converter, when a method is bound.
+function _bindTaskToCs(resConverter: MarshalerToCs): MarshalerToCs {
+    return (arg: JSMarshalerArgument, value: Promise<any>): void => {
+        const handleIsPreallocated = getArgKind(arg) == MarshalerKind.TaskPreCreated;
+        dotnetAssert.check(isThenable(value), "Value is not a Promise");
 
-    const gcHandle = handleIsPreallocated ? getArgGcHandle(arg) : allocGcvHandle();
-    if (!handleIsPreallocated) {
-        setGcHandle(arg, gcHandle);
-        setArgKind(arg, MarshalerKind.Task);
-    }
+        const gcHandle = handleIsPreallocated ? getArgGcHandle(arg) : allocGcvHandle();
+        if (!handleIsPreallocated) {
+            setGcHandle(arg, gcHandle);
+            setArgKind(arg, MarshalerKind.Task);
+        }
 
-    dotnetAssert.check(resConverter, "Expected the converter of the Task's result");
-    const holder = new PromiseHolder(value, gcHandle, resConverter!);
-    setupManagedProxy(holder, gcHandle);
+        const holder = new PromiseHolder(value, gcHandle, resConverter);
+        setupManagedProxy(holder, gcHandle);
 
-    if (BuildConfiguration === "Debug") {
-        (holder as any)[proxyDebugSymbol] = `PromiseHolder with GCHandle ${gcHandle}`;
-    }
+        if (BuildConfiguration === "Debug") {
+            (holder as any)[proxyDebugSymbol] = `PromiseHolder with GCHandle ${gcHandle}`;
+        }
 
-    value.then(data => holder.resolve(data), reason => holder.reject(reason));
+        value.then(data => holder.resolve(data), reason => holder.reject(reason));
+    };
 }
 
 const _nullableCsObjectToCs = nullableToCs(marshalCsObjectToCs);
+const _dynamicTaskToCs = _bindTaskToCs(_nullableCsObjectToCs);
 
 export function marshalExceptionToCs(arg: JSMarshalerArgument, value: any): void {
     if (value instanceof ManagedError) {
@@ -343,7 +344,7 @@ export function marshalCsObjectToCs(arg: JSMarshalerArgument, value: any): void 
             throw new Error("NotImplementedException: TypedArray");
         } else if (isThenable(value)) {
             // a Task<object>: its result is dynamic too
-            marshalTaskToCs(arg, value, _nullableCsObjectToCs);
+            _dynamicTaskToCs(arg, value);
         } else if (value instanceof Span) {
             throw new Error("NotImplementedException: Span");
         } else if (jsType == "object") {

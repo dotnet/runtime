@@ -51,6 +51,9 @@ export type MarshalerToCs = (arg: JSMarshalerArgument, value: any, resConverter?
 // The element converter goes the same way as the array; only arrays of slots (string, object, JSObject) call it.
 export type ElementBinderToJs = (elementKind: MarshalerKind, elementConverter: MarshalerToJs | undefined) => MarshalerToJs;
 export type ElementBinderToCs = (elementKind: MarshalerKind, elementConverter: MarshalerToCs | undefined) => MarshalerToCs;
+// Makes the converter of a Task for its result type, when a method is bound. The result converter goes the same way as the Task.
+export type TaskBinderToJs = (resConverter: MarshalerToJs) => MarshalerToJs;
+export type TaskBinderToCs = (resConverter: MarshalerToCs) => MarshalerToCs;
 export type BoundMarshalerToJs = (args: JSMarshalerArguments) => any;
 export type BoundMarshalerToCs = (args: JSMarshalerArguments, value: any) => void;
 // please keep in sync with src\libraries\System.Runtime.InteropServices.JavaScript\src\System\Runtime\InteropServices\JavaScript\MarshalerKind.cs
