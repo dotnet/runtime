@@ -187,11 +187,6 @@ export function getSignatureTypeCount(signature: JSFunctionSignature): number {
     return dotnetApi.getHeapU16(<any>signature + JSBindingHeaderOffsets.TypeCount);
 }
 
-// the size of the part that binding reads: the header, the type references and the type table, without the names
-export function getSignatureBindingSize(signature: JSFunctionSignature): number {
-    return getSignatureTypeTableOffset(signature) + getSignatureTypeCount(signature) * JSTypeEntrySize;
-}
-
 export function getTypeKind(type: JSMarshalerType): MarshalerKind {
     dotnetAssert.check(type, "Null type");
     return <any>dotnetApi.getHeapU8(<any>type + JSTypeEntryOffsets.Kind);
