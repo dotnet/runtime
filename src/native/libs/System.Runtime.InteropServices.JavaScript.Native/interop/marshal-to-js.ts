@@ -11,7 +11,7 @@ import {
     arrayElementSize, csToJsElementBinders, csToJsMarshalers, jsinteropDoc,
     getArg, getArgBool, getArgDate, getArgElementKind, getArgF32, getArgF64, getArgGcHandle, getArgI16, getArgI32, getArgI52, getArgI64Big, getArgIntptr,
     getArgJsHandle, getArgLength, getArgKind, getArgU16, getArgU8,
-    bindConverterToJs,
+    bindConverterToJs, nullableToJs,
     setArgKind, setJsHandle,
     isReceiverShouldFree,
 } from "./marshal";
@@ -59,7 +59,7 @@ export function initializeMarshalersToJs(): void {
         _copyArraysToJs.set(MarshalerKind.Double, _copyArrayToJs(3, () => dotnetApi.localHeapViewF64()));
         _copyArraysToJs.set(MarshalerKind.Single, _copyArrayToJs(2, () => dotnetApi.localHeapViewF32()));
         for (const elementKind of [MarshalerKind.String, MarshalerKind.Object, MarshalerKind.JSObject]) {
-            _dynamicArraysToJs.set(elementKind, _slotArrayToJs(csToJsMarshalers.get(elementKind)!));
+            _dynamicArraysToJs.set(elementKind, _slotArrayToJs(nullableToJs(csToJsMarshalers.get(elementKind)!)));
         }
         for (const elementKind of [MarshalerKind.Byte, MarshalerKind.Int32, MarshalerKind.Double, MarshalerKind.Single]) {
             _dynamicArraysToJs.set(elementKind, _copyArraysToJs.get(elementKind)!);
@@ -337,6 +337,9 @@ function createTaskHolder(resConverter?: MarshalerToJs) {
     return holder;
 }
 
+export const nullableStringToJs = nullableToJs(marshalStringToJs);
+const _nullableCsObjectToJs = nullableToJs(_marshalCsObjectToJs);
+
 export function marshalStringToJs(arg: JSMarshalerArgument): string | null {
     const kind = getArgKind(arg);
     if (kind == MarshalerKind.None) {
@@ -405,7 +408,7 @@ function _marshalCsObjectToJs(arg: JSMarshalerArgument): any {
 
     if (marshalerKind == MarshalerKind.Task || marshalerKind == MarshalerKind.TaskResolved || marshalerKind == MarshalerKind.TaskRejected) {
         // a Task<object>: its result is dynamic too
-        return marshalTaskToJs(arg, _marshalCsObjectToJs);
+        return marshalTaskToJs(arg, _nullableCsObjectToJs);
     }
 
     if (marshalerKind == MarshalerKind.Object) {

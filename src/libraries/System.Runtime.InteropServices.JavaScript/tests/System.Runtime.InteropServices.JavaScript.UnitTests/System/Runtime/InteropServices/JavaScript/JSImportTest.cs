@@ -711,6 +711,30 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Null(await actual0);
         }
 
+        [Fact]
+        public void JsImportJSObjectArrayWithNullElement()
+        {
+            JSObject data = JavaScriptTestHelper.createData("test");
+            JSObject[] expected = new JSObject[] { null!, data };
+            var actual = JavaScriptTestHelper.echo1_JSObjectArray(expected);
+            Assert.NotNull(actual);
+            Assert.Equal(2, actual.Length);
+            Assert.Null(actual[0]);
+            Assert.Same(data, actual[1]);
+            Assert.Null(JavaScriptTestHelper.store_JSObjectArray(expected, 0));
+        }
+
+        [Fact]
+        public void JsImportObjectArrayOfArraysWithNullElements()
+        {
+            // the inner arrays have no type in the signature, so their elements go through the dynamic array converters
+            object[] expected = new object[] { new object[] { null!, "a" }, new string[] { null!, "b" } };
+            var actual = JavaScriptTestHelper.echo1_ObjectArray(expected);
+            Assert.NotNull(actual);
+            Assert.Equal(new object[] { null!, "a" }, Assert.IsType<object[]>(actual[0]));
+            Assert.Equal(new object[] { null!, "b" }, Assert.IsType<object[]>(actual[1]));
+        }
+
         #endregion
 
         #region Views

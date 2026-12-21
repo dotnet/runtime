@@ -6,7 +6,7 @@ import type { JSMarshalerArguments, GCHandle, MarshalerToCs, MarshalerToJs, CSFn
 import { dotnetAssert, dotnetBrowserUtilsExports, dotnetInteropJSExports, Module } from "./cross-module";
 import { allocStackFrame, getArg, isArgsException, setArgKind, setGcHandle } from "./marshal";
 import { marshalStringToCs, marshalThrownToCs } from "./marshal-to-cs";
-import { beginMarshalTaskToJs, endMarshalTaskToJs, marshalExceptionToJs, marshalInt32ToJs, marshalStringToJs, releaseEagerTaskHolder } from "./marshal-to-js";
+import { beginMarshalTaskToJs, endMarshalTaskToJs, marshalExceptionToJs, marshalInt32ToJs, nullableStringToJs, releaseEagerTaskHolder } from "./marshal-to-js";
 import { assertJsInterop, assertRuntimeRunning, isRuntimeRunning } from "./utils";
 import { MarshalerKind } from "./types";
 
@@ -24,7 +24,8 @@ export function getManagedStackTrace(exceptionGCHandle: GCHandle): string {
         dotnetInteropJSExports.SystemInteropJS_GetManagedStackTrace(args);
 
         const res = getArg(args, 1);
-        return marshalStringToJs(res)!;
+        // a stack trace can be null
+        return nullableStringToJs(res)!;
     } catch (error: any) {
         // unexpected exception here would be invalid runtime
         if (!error || typeof error.status !== "number") {
