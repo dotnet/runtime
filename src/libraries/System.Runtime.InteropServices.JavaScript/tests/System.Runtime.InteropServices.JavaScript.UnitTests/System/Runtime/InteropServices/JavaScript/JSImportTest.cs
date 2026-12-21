@@ -682,6 +682,18 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Same(exex, actualEx);
         }
 
+        [Fact]
+        public async Task JsImportObjectArrayPendingTaskObjectWithArrayResult()
+        {
+            // C# completes the Task after JS got it, so JS learns the result's element type from the result's own slot
+            var tcs = new TaskCompletionSource<object>();
+            var actual = JavaScriptTestHelper.echo1_ObjectArray(new object[] { tcs.Task });
+            var actual0 = Assert.IsType<Task<object>>(actual[0]);
+            Assert.False(actual0.IsCompleted);
+            tcs.SetResult(new int[] { 1, 2 });
+            Assert.Equal(new int[] { 1, 2 }, Assert.IsType<int[]>(await actual0));
+        }
+
         #endregion
 
         #region Views

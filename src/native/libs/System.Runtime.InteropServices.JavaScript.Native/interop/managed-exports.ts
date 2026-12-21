@@ -159,7 +159,7 @@ export function bindAssemblyExports(assemblyName: string): Promise<void> {
         marshalStringToCs(arg1, assemblyName);
 
         // because this is async, we could pre-allocate the promise
-        let promise = beginMarshalTaskToJs(res, MarshalerKind.TaskPreCreated, marshalInt32ToJs);
+        let promise = beginMarshalTaskToJs(res, marshalInt32ToJs);
 
         try {
             dotnetInteropJSExports.SystemInteropJS_BindAssemblyExports(args);

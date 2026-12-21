@@ -3,7 +3,7 @@
 
 import { dotnetBrowserUtilsExports, dotnetApi, dotnetAssert, Module } from "./cross-module";
 
-import type { GCHandle, JSFunctionSignature, JSHandle, JSMarshalerType, JSMarshalerArgument, JSMarshalerArguments, MarshalerToCs, MarshalerToJs, VoidPtr, PThreadPtr } from "./types";
+import type { ElementBinderToCs, ElementBinderToJs, GCHandle, JSFunctionSignature, JSHandle, JSMarshalerType, JSMarshalerArgument, JSMarshalerArguments, MarshalerToCs, MarshalerToJs, VoidPtr, PThreadPtr } from "./types";
 import Wasm64 from "consts:wasm64";
 import { JavaScriptMarshalerArgSize, JSBindingHeaderOffsets, JSMarshalerArgumentOffsets, JSMarshalerSignatureHeaderSize, JSTypeEntryOffsets, JSTypeEntrySize, MarshalerKind } from "./types";
 
@@ -33,6 +33,9 @@ export const jsInteropState = {
 
 export const csToJsMarshalers = new Map<MarshalerKind, MarshalerToJs>();
 export const jsToCsMarshalers = new Map<MarshalerKind, MarshalerToCs>();
+// Array, Span and ArraySegment, which are bound by their element type
+export const csToJsElementBinders = new Map<MarshalerKind, ElementBinderToJs>();
+export const jsToCsElementBinders = new Map<MarshalerKind, ElementBinderToCs>();
 export const jsinteropDoc = "For more information see https://aka.ms/dotnet-wasm-jsinterop";
 
 export function getMarshalerToCsByKind(marshalerKind: MarshalerKind): MarshalerToCs | undefined {
@@ -53,9 +56,9 @@ export function getMarshalerToJsByKind(marshalerKind: MarshalerKind): MarshalerT
     return converter;
 }
 
-// Binds the C#->JS converter for a type, with its children already bound, so that nested types get their own element types and converters.
+// Binds the C#->JS converter for a type, with its children already bound, so that nested types get their own converters.
 // A Task result and a delegate result go the same way as their parent; delegate arguments go the other way.
-// Other Arg children are element types, which the array converters take as elementKind only.
+// An array, span or segment is bound by its element type, which goes the same way as the array.
 // The top level binds an argument slot: it passes its own kind, which may be position-specific such as TaskPreCreated,
 // and the slot's offset, which the converter adds to the args pointer it is called with. A child is bound at offset 0.
 // A child that is a leaf is today's by-type converter, without an extra closure.
@@ -65,20 +68,26 @@ export function bindConverterToJs(signature: JSFunctionSignature, type: JSMarsha
         const underlyingType = getSignatureResType(signature, type);
         return bindConverterToJs(signature, underlyingType, getTypeKind(underlyingType), offset);
     }
+    const elementBinder = csToJsElementBinders.get(kind);
+    if (elementBinder) {
+        // the element type is read once here, and picks the converter
+        const elementType = getSignatureArg1Type(signature, type);
+        const elementBound = elementBinder(getTypeKind(elementType), bindTypeToJs(signature, elementType));
+        return offset === 0 ? elementBound : (arg: JSMarshalerArgument) => elementBound(<any>arg + offset);
+    }
     const converter = getMarshalerToJsByKind(kind);
     if (!converter) {
         return undefined;
     }
-    const elementKind = getTypeKind(getSignatureArg1Type(signature, type));
     const resConverter = bindTypeToJs(signature, getSignatureResType(signature, type));
     const isDelegate = kind === MarshalerKind.Action || kind === MarshalerKind.Function;
     const arg1Converter = isDelegate ? bindTypeToCs(signature, getSignatureArg1Type(signature, type)) : undefined;
     const arg2Converter = isDelegate ? bindTypeToCs(signature, getSignatureArg2Type(signature, type)) : undefined;
     const arg3Converter = isDelegate ? bindTypeToCs(signature, getSignatureArg3Type(signature, type)) : undefined;
-    if (offset === 0 && elementKind === MarshalerKind.None && !resConverter && !arg1Converter && !arg2Converter && !arg3Converter) {
+    if (offset === 0 && !resConverter && !arg1Converter && !arg2Converter && !arg3Converter) {
         return converter;
     }
-    return (arg: JSMarshalerArgument) => converter(<any>arg + offset, elementKind, resConverter, arg1Converter, arg2Converter, arg3Converter);
+    return (arg: JSMarshalerArgument) => converter(<any>arg + offset, resConverter, arg1Converter, arg2Converter, arg3Converter);
 }
 
 function bindTypeToJs(signature: JSFunctionSignature, type: JSMarshalerType): MarshalerToJs | undefined {
@@ -98,20 +107,26 @@ export function bindConverterToCs(signature: JSFunctionSignature, type: JSMarsha
         const underlyingType = getSignatureResType(signature, type);
         return bindConverterToCs(signature, underlyingType, getTypeKind(underlyingType), offset);
     }
+    const elementBinder = jsToCsElementBinders.get(kind);
+    if (elementBinder) {
+        // the element type is read once here, and picks the converter
+        const elementType = getSignatureArg1Type(signature, type);
+        const elementBound = elementBinder(getTypeKind(elementType), bindTypeToCs(signature, elementType));
+        return offset === 0 ? elementBound : (arg: JSMarshalerArgument, value: any) => elementBound(<any>arg + offset, value);
+    }
     const converter = getMarshalerToCsByKind(kind);
     if (!converter) {
         return undefined;
     }
-    const elementKind = getTypeKind(getSignatureArg1Type(signature, type));
     const resConverter = bindResultToCs(signature, type, kind);
     const isDelegate = kind === MarshalerKind.Action || kind === MarshalerKind.Function;
     const arg1Converter = isDelegate ? bindTypeToJs(signature, getSignatureArg1Type(signature, type)) : undefined;
     const arg2Converter = isDelegate ? bindTypeToJs(signature, getSignatureArg2Type(signature, type)) : undefined;
     const arg3Converter = isDelegate ? bindTypeToJs(signature, getSignatureArg3Type(signature, type)) : undefined;
-    if (offset === 0 && elementKind === MarshalerKind.None && !resConverter && !arg1Converter && !arg2Converter && !arg3Converter) {
+    if (offset === 0 && !resConverter && !arg1Converter && !arg2Converter && !arg3Converter) {
         return converter;
     }
-    return (arg: JSMarshalerArgument, value: any) => converter(<any>arg + offset, value, elementKind, resConverter, arg1Converter, arg2Converter, arg3Converter);
+    return (arg: JSMarshalerArgument, value: any) => converter(<any>arg + offset, value, resConverter, arg1Converter, arg2Converter, arg3Converter);
 }
 
 function bindTypeToCs(signature: JSFunctionSignature, type: JSMarshalerType): MarshalerToCs | undefined {
