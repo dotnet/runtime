@@ -288,6 +288,27 @@ namespace JSImportGenerator.Unit.Tests
             }
             """;
 
+        // annotations that don't compile, which the generator still sees while the code is being typed
+        public static readonly string MalformedAnnotations = """
+            using System;
+            using System.Runtime.InteropServices.JavaScript;
+            using System.Threading.Tasks;
+
+            public partial class Malformed
+            {
+                [JSImport("malformed")]
+                public static partial void Import1(
+                    // a C# type where a JS type belongs (CS0311): string is not JSType.String
+                    [JSMarshalAs<JSType.Promise<JSType.Array<string>>>] Task<string[]> a1,
+                    // a C# type that is not a named type (CS0311)
+                    [JSMarshalAs<JSType.Promise<int[]>>] Task<int> a2,
+                    // a type that doesn't exist (CS0246), with the name of a JS type
+                    [JSMarshalAs<JSType.Promise<JSType.Function<Date>>>] Task<Action<DateTime>> a3,
+                    // valid
+                    [JSMarshalAs<JSType.Promise<JSType.Array<JSType.String>>>] Task<string[]> a4);
+            }
+            """;
+
         public static readonly string NestedTaskAndDelegateSignaturesToFail = """
             using System;
             using System.Runtime.InteropServices.JavaScript;
