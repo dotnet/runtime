@@ -516,7 +516,8 @@ static const char* BreakIteratorRuleNew =  // supported on newer ICU versions li
 
 static UChar* s_breakIteratorRules = NULL;
 
-// The rule literals are ASCII. Widen them without pulling in ICU's charset converters.
+// The rules contain ASCII punctuation (such as '$', '[', and '\\') outside ICU's
+// invariant character set, so u_charsToUChars_safe cannot be used here.
 static void WidenBreakIteratorRules(const char* source, UChar* rules, int32_t length)
 {
     for (int32_t i = 0; i < length; i++)

@@ -59,9 +59,6 @@
 
 #include "pal_compiler.h"
 
-// Do not use u_uastrncpy: it pulls ICU's default charset converters into statically linked
-// builds such as Browser Wasm. Use u_charsToUChars for ICU invariant characters.
-
 #if !defined(STATIC_ICU)
 
 #if !defined(TARGET_ANDROID)
@@ -91,6 +88,8 @@ extern ucol_safeClone_func ucol_safeClone_ptr;
     PER_FUNCTION_BLOCK(u_strncpy, libicuuc, true) \
     PER_FUNCTION_BLOCK(u_tolower, libicuuc, true) \
     PER_FUNCTION_BLOCK(u_toupper, libicuuc, true) \
+    /* u_uastrncpy pulls ICU's charset converters into statically linked builds such as Browser Wasm. */ \
+    /* PER_FUNCTION_BLOCK(u_uastrncpy, libicuuc, true) */ \
     PER_FUNCTION_BLOCK(ubrk_close, libicuuc, true) \
     PER_FUNCTION_BLOCK(ubrk_openRules, libicuuc, true) \
     PER_FUNCTION_BLOCK(ucal_add, libicui18n, true) \
@@ -227,6 +226,9 @@ FOR_ALL_ICU_FUNCTIONS
 #define u_strncpy(...) u_strncpy_ptr(__VA_ARGS__)
 #define u_tolower(...) u_tolower_ptr(__VA_ARGS__)
 #define u_toupper(...) u_toupper_ptr(__VA_ARGS__)
+// Keep disabled: u_uastrncpy pulls ICU's charset converters into Browser Wasm.
+// Use u_charsToUChars_safe for ICU invariant strings.
+// #define u_uastrncpy(...) u_uastrncpy_ptr(__VA_ARGS__)
 #define ubrk_close(...) ubrk_close_ptr(__VA_ARGS__)
 #define ubrk_openRules(...) ubrk_openRules_ptr(__VA_ARGS__)
 #define ucal_add(...) ucal_add_ptr(__VA_ARGS__)
