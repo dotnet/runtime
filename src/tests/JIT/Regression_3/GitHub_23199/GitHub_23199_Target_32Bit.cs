@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 // The GC infra has to correctly mark registers with pointers as alive and must not report registers without pointers.
 
 using nint = System.Int32;
+using TestLibrary;
 using Xunit;
 
 namespace GitHub_23199_32Bit
@@ -183,7 +184,7 @@ namespace GitHub_23199_32Bit
 
 
         [OuterLoop]
-        [Fact]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsProcessSupported))]
         public static void TestEntryPoint()
         {
             TestCrossgenedReturnWith2PointersStruct();

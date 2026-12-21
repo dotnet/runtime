@@ -17,6 +17,7 @@ using System;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using TestLibrary;
 using Xunit;
 
 namespace BenchmarksGame
@@ -24,7 +25,7 @@ namespace BenchmarksGame
     public class Mandelbrot_2
     {
         [ActiveIssue("https://github.com/dotnet/runtime/issues/86772", TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]
-        [Fact]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMD5Supported))]
         public static int TestEntryPoint()
         {
             return Test(null);

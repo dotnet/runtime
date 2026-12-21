@@ -15,4 +15,7 @@
 
     <CLRTestEnvironmentVariable Include="DOTNET_GcStressOnDirectCalls" Value="1" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(TestLibraryProjectPath)" />
+  </ItemGroup>
 </Project>
