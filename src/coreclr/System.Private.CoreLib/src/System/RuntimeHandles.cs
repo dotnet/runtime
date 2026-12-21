@@ -11,7 +11,6 @@ using System.Runtime.Loader;
 using System.Runtime.Serialization;
 using System.Runtime.Versioning;
 using System.Threading;
-using Internal.Runtime.CompilerHelpers;
 
 namespace System
 {
@@ -1792,7 +1791,7 @@ namespace System
         internal static unsafe ref byte GetFieldAddr(object tgt, void* pFD)
         {
             if (tgt == null)
-                ThrowHelpers.ThrowNullReferenceException();
+                ThrowHelper.ThrowNullReferenceException();
             ByteRef fieldAddr = default;
             GetEnCFieldAddr(ObjectHandleOnStack.Create(ref tgt), pFD, ByteRefOnStack.Create(ref fieldAddr));
             return ref fieldAddr.Value;
