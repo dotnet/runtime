@@ -6971,20 +6971,25 @@ MONO_RESTORE_WARNING
 			break;
 		case OP_FCONV_TO_I1:
 		case OP_RCONV_TO_I1:
-			values [ins->dreg] = LLVMBuildSExt (builder, LLVMBuildFPToSI (builder, lhs, LLVMInt8Type (), dname), LLVMInt32Type (), "");
+		case OP_FCONV_TO_I2:
+		case OP_RCONV_TO_I2: {
+			/*
+			 * Convert to i32 and narrow explicitly. A direct fptosi to i8/i16 is poison for out-of-range
+			 * values, which lets LLVM drop the sign extension and leave a value outside the target range.
+			 * The freeze keeps the narrowing even when the i32 conversion itself is out of range.
+			 */
+			LLVMValueRef v = LLVMBuildFreeze (builder, LLVMBuildFPToSI (builder, lhs, LLVMInt32Type (), dname), "");
+			values [ins->dreg] = LLVMBuildSExt (builder, LLVMBuildTrunc (builder, v, op_to_llvm_type (ins->opcode), ""), LLVMInt32Type (), "");
 			break;
+		}
 		case OP_FCONV_TO_U1:
 		case OP_RCONV_TO_U1:
-			values [ins->dreg] = LLVMBuildZExt (builder, LLVMBuildTrunc (builder, LLVMBuildFPToUI (builder, lhs, IntPtrType (), dname), LLVMInt8Type (), ""), LLVMInt32Type (), "");
-			break;
-		case OP_FCONV_TO_I2:
-		case OP_RCONV_TO_I2:
-			values [ins->dreg] = LLVMBuildSExt (builder, LLVMBuildFPToSI (builder, lhs, LLVMInt16Type (), dname), LLVMInt32Type (), "");
-			break;
 		case OP_FCONV_TO_U2:
-		case OP_RCONV_TO_U2:
-			values [ins->dreg] = LLVMBuildZExt (builder, LLVMBuildFPToUI (builder, lhs, LLVMInt16Type (), dname), LLVMInt32Type (), "");
+		case OP_RCONV_TO_U2: {
+			LLVMValueRef v = LLVMBuildFreeze (builder, LLVMBuildFPToUI (builder, lhs, IntPtrType (), dname), "");
+			values [ins->dreg] = LLVMBuildZExt (builder, LLVMBuildTrunc (builder, v, op_to_llvm_type (ins->opcode), ""), LLVMInt32Type (), "");
 			break;
+		}
 		case OP_FCONV_TO_U4:
 		case OP_RCONV_TO_U4:
 			values [ins->dreg] = LLVMBuildFPToUI (builder, lhs, LLVMInt32Type (), dname);
