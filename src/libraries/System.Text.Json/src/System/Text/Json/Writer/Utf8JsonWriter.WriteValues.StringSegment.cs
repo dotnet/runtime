@@ -66,7 +66,7 @@ namespace System.Text.Json
             Debug.Assert(HasPartialStringData);
             Debug.Assert(_enclosingContainer == EnclosingContainerType.Utf16StringSequence);
 
-            scoped ReadOnlySpan<char> partialStringDataBuffer = PartialUtf16StringData;
+            scoped ReadOnlySpan<char> partialStringDataBuffer = [PartialUtf16StringData];
 
             Span<char> combinedBuffer = ['\0', '\0'];
             combinedBuffer = combinedBuffer.Slice(0, ConcatInto(partialStringDataBuffer, value, combinedBuffer));
@@ -151,8 +151,8 @@ namespace System.Text.Json
             if (value.Length != consumed)
             {
                 Debug.Assert(!isFinalSegment);
-                Debug.Assert(value.Length - consumed < 2);
-                PartialUtf16StringData = value.Slice(consumed);
+                Debug.Assert(value.Length - consumed == 1);
+                PartialUtf16StringData = value[consumed];
             }
 
             if (valueArray is not null)

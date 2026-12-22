@@ -610,9 +610,8 @@ public:
     unsigned char lvIsStructField : 1; // Is this local var a field of a promoted struct local?
     unsigned char lvContainsHoles : 1; // Is this a promoted struct whose fields do not cover the struct local?
 
-    unsigned char lvIsMultiRegArg  : 1; // true if this is a multireg LclVar struct used in an argument context
-    unsigned char lvIsMultiRegRet  : 1; // true if this is a multireg LclVar struct assigned from a multireg call
-    unsigned char lvIsMultiRegDest : 1; // true if this is a multireg LclVar struct that is stored from a multireg node
+    unsigned char lvIsMultiRegArg : 1; // true if this is a multireg LclVar struct used in an argument context
+    unsigned char lvIsMultiRegRet : 1; // true if this is a multireg LclVar struct assigned from a multireg call
 
 #ifdef DEBUG
     unsigned char lvDefinedViaAddress : 1; // True when this local may have LCL_ADDRs representing definitions
@@ -720,13 +719,6 @@ public:
     bool lvIsMultiRegArgOrRet()
     {
         return lvIsMultiRegArg || lvIsMultiRegRet;
-    }
-
-    void SetIsMultiRegDest()
-    {
-        lvIsMultiRegDest = true;
-        // TODO-Quirk: Set the old lvIsMultiRegRet, which is used for heuristics
-        lvIsMultiRegRet = true;
     }
 
     bool IsStackAllocatedObject() const
@@ -1259,8 +1251,6 @@ public:
 #endif // TARGET_WASMARCH
         return IsLiveInOutOfHandler() || lvSpillAtSingleDef;
     }
-
-    bool CanBeReplacedWithItsField(Compiler* comp) const;
 
 #ifdef DEBUG
 public:
@@ -2140,7 +2130,7 @@ struct NaturalLoopIterInfo
     GenTree* LimitBase();
     int ConstLimit();
     unsigned VarLimit();
-    bool ArrLenLimit(Compiler* comp, ArrIndex* index);
+    void ArrLenLimit(ArrIndex* index);
 
 private:
     bool IsReversed();
@@ -6663,6 +6653,9 @@ public:
     // Value number a phi definition
     void fgValueNumberPhiDef(GenTreeLclVar* newSsaDef, BasicBlock* block, bool isUpdate = false);
 
+    // Give equivalent loop header phi definitions the same value number
+    void fgValueNumberEquivalentHeaderPhiDefs(BasicBlock* header);
+
     // Requires that "entryBlock" is the header block of "loop" and that "loop" is the
     // innermost loop of which "entryBlock" is the entry.  Returns the value number that should be
     // assumed for the memoryKind at the start "entryBlk".
@@ -9593,10 +9586,8 @@ public:
 
     bool         optIsStackLocalInvariant(FlowGraphNaturalLoop* loop, unsigned lclNum);
     bool         optCloningHeuristic(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
-    bool         optExtractArrIndex(GenTree* tree, ArrIndex* result, unsigned lhsNum, bool* topLevelIsFinal);
+    bool         optExtractArrIndex(GenTree* tree, ArrIndex* result);
     bool         optExtractSpanIndex(GenTree* tree, SpanIndex* result);
-    bool         optReconstructArrIndexHelp(GenTree* tree, ArrIndex* result, unsigned lhsNum, bool* topLevelIsFinal);
-    bool         optReconstructArrIndex(GenTree* tree, ArrIndex* result);
     bool         optIdentifyLoopOptInfo(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
     fgWalkResult optCanOptimizeByLoopCloning(GenTree* tree, LoopCloneVisitorInfo* info);
     bool         optObtainLoopCloningOpts(LoopCloneContext* context);
@@ -9610,7 +9601,7 @@ public:
     void optDebugLogLoopCloning(BasicBlock* block, Statement* insertBefore);
 #endif
     void optPerformStaticOptimizations(FlowGraphNaturalLoop* loop, LoopCloneContext* context DEBUGARG(bool fastPath));
-    bool optComputeDerefConditions(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
+    void optComputeDerefConditions(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
     bool optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
     BasicBlock* optInsertLoopChoiceConditions(LoopCloneContext*     context,
                                               FlowGraphNaturalLoop* loop,
@@ -10180,8 +10171,7 @@ public:
 
     // LIVENESS
 
-    VARSET_TP compCurLife;               // current live variables
-    GenTree*  compCurLifeTree = nullptr; // node after which compCurLife has been computed
+    VARSET_TP compCurLife; // current live variables
 
     // Compare the given "newLife" with last set of live variables and update
     // codeGen "gcInfo", siScopes, "regSet" with the new variable's homes/liveness.

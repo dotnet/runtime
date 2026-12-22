@@ -269,6 +269,7 @@ Browsers do not offer a way to access the contents of their time zone database, 
 This requires that you have the [wasm-tools workload](#wasm-tools-workload) installed.
 
 On browser, the `TZDIR` environment variable is ignored; when enabled, time zone data comes from the bundled database.
+Identical time zone files, whether bundled by default or supplied by the app, share one copy of their data without removing any zone IDs.
 
 To replace the bundled database for a browser application, set `WasmCustomTimezoneDataDirectory` to a directory containing compiled TZif files and a `zone.tab` file:
 
@@ -280,7 +281,7 @@ To replace the bundled database for a browser application, set `WasmCustomTimezo
 
 Relative paths are resolved against the project directory. Install the [wasm-tools workload](#wasm-tools-workload) before building or publishing. This property requires native relinking and enables it automatically; it cannot be combined with `WasmBuildNative=false` or `InvariantTimezone=true`. The directory replaces the entire database, so include every time zone the application needs and list enumerable zones in `zone.tab`. The build requires `zone.tab` and at least one file with a TZif header. IANA source files and Android's combined `tzdata` file are not supported inputs.
 
-The files are embedded at build time, not read from the filesystem at runtime. Changing the directory or its contents requires rebuilding. Removing the property restores the bundled database. This property does not change WASI's `TZDIR` support.
+The files are embedded in a WebAssembly object at build time, not read from the filesystem at runtime. Changing the directory or its contents requires rebuilding. Removing the property restores the same database linked into the prebuilt browser host. This property does not change WASI's `TZDIR` support.
 
 ## Resources consumed on the target device
 When you deploy a .NET application to the browser, many necessary components and databases are included:
@@ -397,8 +398,19 @@ See also DWARF [WASM debugging](https://developer.chrome.com/blog/wasm-debugging
   <!-- enables system events https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/diagnostics#observability-and-telemetry -->
   <!-- this is existing switch also on other targets -->
   <EventSourceSupport>true</EventSourceSupport>
+
+  <!-- enables ActivitySource sampling and ActivityListener callbacks -->
+  <ActivitySourceSupport>true</ActivitySourceSupport>
 </PropertyGroup>
 ```
+
+For .NET 12 and later, Browser publishes disable `ActivitySource` by default unless the
+app resolves `OpenTelemetry.dll`. If set explicitly, `BlazorWebAssemblyDiagnosticsEnabled`
+takes precedence over OpenTelemetry detection. Set `ActivitySourceSupport` to `true` or
+`false` to override either setting.
+When disabled, `HasListeners()` returns `false` and `CreateActivity()` and `StartActivity()`
+return `null`. Directly constructed `Activity` instances and `DiagnosticListener` still work,
+but they do not notify `ActivityListener` callbacks. Build/run and WASI defaults are unchanged.
 
 `Timing-Allow-Origin` HTTP header allows for more precise time measurements.
 

@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Xml;
 using Microsoft.Build.Framework; // ITaskItem
 using Microsoft.Build.Utilities; // Task
@@ -13,6 +14,11 @@ namespace ILLink.Tasks
 {
     public class CreateRuntimeRootILLinkDescriptorFile : Task
     {
+#pragma warning disable SYSLIB1045 // GeneratedRegexAttribute is not available for the .NET Framework target.
+        static readonly Regex metasigDefinitionRegex = new Regex(@"^\s*DEFINE_METASIG(?:_T)?\s*\(\s*(IM|SM|GM)\s*\(\s*(\w+)\s*,(.*)\)\s*\)\s*$", RegexOptions.Compiled);
+        static readonly Regex metasigTokenRegex = new Regex(@"\w+|\S", RegexOptions.Compiled);
+#pragma warning restore SYSLIB1045
+
         /// <summary>
         ///   The path to namespace.h.
         /// </summary>
@@ -24,6 +30,12 @@ namespace ILLink.Tasks
         /// </summary>
         [Required]
         public ITaskItem MscorlibFilePath { get; set; }
+
+        /// <summary>
+        ///   The path to metasig.h.
+        /// </summary>
+        [Required]
+        public ITaskItem MetasigFilePath { get; set; }
 
         /// <summary>
         ///   The path to cortypeinfo.h.
@@ -54,7 +66,7 @@ namespace ILLink.Tasks
         sealed class ClassMembers
         {
             public bool keepAllFields;
-            public HashSet<string> methods;
+            public HashSet<(string Value, bool IsSignature)> methods;
             public HashSet<string> fields;
         }
 
@@ -120,6 +132,13 @@ namespace ILLink.Tasks
                 return false;
             }
 
+            string metasigFilePath = MetasigFilePath.ItemSpec;
+            if (!File.Exists(metasigFilePath))
+            {
+                Log.LogError($"File '{metasigFilePath}' doesn't exist.");
+                return false;
+            }
+
             var rexcepFilePath = RexcepFilePath.ItemSpec;
             if (!File.Exists(rexcepFilePath))
             {
@@ -138,7 +157,7 @@ namespace ILLink.Tasks
 
             ProcessNamespaces(namespaceFilePath);
 
-            ProcessMscorlib(mscorlibFilePath);
+            ProcessMscorlib(mscorlibFilePath, ReadMetasigs(metasigFilePath));
 
             ProcessCoreTypes(cortypeFilePath);
 
@@ -158,12 +177,13 @@ namespace ILLink.Tasks
                 namespaceDictionary[ns.Key] = ns.Value;
         }
 
-        void ProcessMscorlib(string typeFile)
+        void ProcessMscorlib(string typeFile, Dictionary<string, string> metasigs)
         {
             string[] types = File.ReadAllLines(typeFile);
             var defineTracker = new DefineTracker(defineConstants, message => Log.LogError(message), typeFile);
             string classId;
             FeatureSwitchMembers? currentFeatureSwitch = null;
+            var methods = new List<(string Name, string ClassId, string Metasig, FeatureSwitchMembers? Feature)>();
 
             foreach (string def in types)
             {
@@ -241,9 +261,15 @@ namespace ILLink.Tasks
                 else if (def.StartsWith("DEFINE_METHOD("))
                 {
                     // E.g., DEFINE_METHOD(APP_DOMAIN,           ON_ASSEMBLY_LOAD,       OnAssemblyLoadEvent,        IM_Assembly_RetVoid)
+                    if (defElements.Length < 5)
+                    {
+                        Log.LogError($"DEFINE_METHOD is not formatted correctly in '{typeFile}' for line {def}.");
+                        continue;
+                    }
+
                     string methodName = defElements[3]; // OnAssemblyLoadEvent
                     classId = defElements[1];           // APP_DOMAIN
-                    AddMethod(methodName, classId, null, null, currentFeatureSwitch);
+                    methods.Add((methodName, classId, defElements[4], currentFeatureSwitch));
                 }
                 else if (def.StartsWith("DEFINE_PROPERTY(") || def.StartsWith("DEFINE_STATIC_PROPERTY("))
                 {
@@ -251,19 +277,169 @@ namespace ILLink.Tasks
                     // or    DEFINE_STATIC_PROPERTY(THREAD,      CURRENT_THREAD,         CurrentThread,              Thread)
                     string propertyName = defElements[3];          // Length or CurrentThread
                     classId = defElements[1];                      // ARRAY or THREAD
-                    AddMethod("get_" + propertyName, classId, null, null, currentFeatureSwitch);
+                    methods.Add(("get_" + propertyName, classId, "NoSig", currentFeatureSwitch));
                 }
                 else if (def.StartsWith("DEFINE_SET_PROPERTY("))
                 {
                     // E.g., DEFINE_SET_PROPERTY(THREAD,         UI_CULTURE,             CurrentUICulture,           CultureInfo)
                     string propertyName = defElements[3]; // CurrentUICulture
                     classId = defElements[1];             // THREAD
-                    AddMethod("get_" + propertyName, classId, null, null, currentFeatureSwitch);
-                    AddMethod("set_" + propertyName, classId, null, null, currentFeatureSwitch);
+                    methods.Add(("get_" + propertyName, classId, "NoSig", currentFeatureSwitch));
+                    methods.Add(("set_" + propertyName, classId, "NoSig", currentFeatureSwitch));
                 }
             }
 
             defineTracker.Complete();
+
+            if (Log.HasLoggedErrors)
+                return;
+
+            // A metasig can refer to binder classes that are declared later in corelib.h.
+            foreach (var method in methods)
+            {
+                if (method.Metasig == "NoSig")
+                {
+                    AddMethod(method.Name, method.ClassId, featureSwitch: method.Feature);
+                }
+                else if (!metasigs.TryGetValue(method.Metasig, out string body))
+                {
+                    Log.LogError($"Unknown metasig '{method.Metasig}' for method '{method.ClassId}.{method.Name}' in '{typeFile}'.");
+                }
+                else if (method.Metasig.StartsWith("GM_", StringComparison.Ordinal))
+                {
+                    // Descriptor signatures do not encode method generic arity or generic parameter indices.
+                    AddMethod(method.Name, method.ClassId, featureSwitch: method.Feature);
+                }
+                else
+                {
+                    try
+                    {
+                        AddMethod(FormatMetasig(method.Name, body), method.ClassId, featureSwitch: method.Feature, isSignature: true);
+                    }
+                    catch (InvalidDataException ex)
+                    {
+                        Log.LogError($"Invalid metasig '{method.Metasig}' for method '{method.ClassId}.{method.Name}' in '{typeFile}': {ex.Message}");
+                    }
+                }
+            }
+        }
+
+        Dictionary<string, string> ReadMetasigs(string filePath)
+        {
+            var signatures = new Dictionary<string, string>(StringComparer.Ordinal);
+            var defines = new HashSet<string>(defineConstants, StringComparer.Ordinal) { "DEFINE_METASIG" };
+            var tracker = new DefineTracker(defines, message => Log.LogError(message), filePath);
+            foreach (string line in File.ReadLines(filePath))
+            {
+                if (tracker.ProcessLine(line) || !tracker.IsActiveSection)
+                    continue;
+
+                int comment = line.IndexOf("//", StringComparison.Ordinal);
+                string definition = comment < 0 ? line : line.Substring(0, comment);
+                Match match = metasigDefinitionRegex.Match(definition);
+                if (!match.Success)
+                    continue;
+
+                string key = match.Groups[1].Value + "_" + match.Groups[2].Value;
+                if (signatures.ContainsKey(key))
+                    Log.LogError($"Duplicate metasig '{key}' in '{filePath}'.");
+                else
+                    signatures.Add(key, match.Groups[3].Value);
+            }
+
+            tracker.Complete();
+            return signatures;
+        }
+
+        string FormatMetasig(string name, string body)
+        {
+            string[] tokens = metasigTokenRegex.Matches(body).Cast<Match>().Select(match => match.Value).ToArray();
+            int position = 0;
+            var parameters = new List<string>();
+            if (position < tokens.Length && tokens[position] == "_")
+                position++;
+            else
+                while (position < tokens.Length && tokens[position] != ",")
+                    parameters.Add(ReadType());
+
+            Expect(",");
+            string returnType = ReadType();
+            if (position != tokens.Length)
+                throw new InvalidDataException($"Unexpected token '{tokens[position]}'.");
+
+            return $"{returnType} {name}({string.Join(",", parameters)})";
+
+            string ReadType()
+            {
+                string token = ReadToken();
+                switch (token)
+                {
+                    case "C":
+                    case "g":
+                        Expect("(");
+                        string classId = ReadToken();
+                        Expect(")");
+                        return classIdsToClassNames.TryGetValue(classId, out string className)
+                            ? className
+                            : throw new InvalidDataException($"Unknown binder class '{classId}'.");
+
+                    case "a":
+                    case "P":
+                    case "r":
+                        Expect("(");
+                        string element = ReadType();
+                        Expect(")");
+                        return element + (token == "a" ? "[]" : token == "P" ? "*" : "&");
+
+                    case "GI":
+                        Expect("(");
+                        string genericType = ReadType();
+                        Expect(",");
+                        string count = ReadToken();
+                        Expect(",");
+                        var arguments = new List<string>();
+                        while (position < tokens.Length && tokens[position] != ")")
+                            arguments.Add(ReadType());
+                        Expect(")");
+                        if (!int.TryParse(count, out int arity) || arity == 0 || arguments.Count != arity)
+                            throw new InvalidDataException($"Invalid generic argument count '{count}'.");
+                        return $"{genericType}<{string.Join(",", arguments)}>";
+
+                    default:
+                        return "System." + (token switch
+                        {
+                            "b" => "Byte",
+                            "u" => "Char",
+                            "d" => "Double",
+                            "f" => "Single",
+                            "i" => "Int32",
+                            "K" => "UInt32",
+                            "I" => "IntPtr",
+                            "U" => "UIntPtr",
+                            "l" => "Int64",
+                            "L" => "UInt64",
+                            "h" => "Int16",
+                            "H" => "UInt16",
+                            "v" => "Void",
+                            "B" => "SByte",
+                            "F" => "Boolean",
+                            "j" => "Object",
+                            "s" => "String",
+                            "T" => "TypedReference",
+                            _ => throw new InvalidDataException($"Unsupported signature token '{token}'.")
+                        });
+                }
+            }
+
+            string ReadToken() => position < tokens.Length ? tokens[position++] :
+                throw new InvalidDataException("Unexpected end of signature.");
+
+            void Expect(string expected)
+            {
+                string token = ReadToken();
+                if (token != expected)
+                    throw new InvalidDataException($"Expected '{expected}', found '{token}'.");
+            }
         }
 
         public void ProcessCoreTypes(string corTypeFile)
@@ -310,7 +486,7 @@ namespace ILLink.Tasks
                     string classNamespace = defElements[1]; // g_InteropNS
                     string className = defElements[2];      // MarshalDirectiveException
                     AddClass(classNamespace, className, classId);
-                    AddMethod(".ctor", classId, classNamespace, className);
+                    AddMethod("System.Void .ctor()", classId, classNamespace, className, isSignature: true);
                 }
             }
 
@@ -409,12 +585,10 @@ namespace ILLink.Tasks
 
                 if (members.methods != null)
                 {
-                    foreach (string method in members.methods)
+                    foreach (var method in members.methods)
                     {
                         XmlElement methodNode = doc.CreateElement("method");
-                        XmlAttribute methodName = doc.CreateAttribute("name");
-                        methodName.Value = method;
-                        methodNode.Attributes.Append(methodName);
+                        methodNode.SetAttribute(method.IsSignature ? "signature" : "name", method.Value);
                         typeNode.AppendChild(methodNode);
                     }
                 }
@@ -473,7 +647,7 @@ namespace ILLink.Tasks
             members.fields.Add(fieldName);
         }
 
-        void AddMethod(string methodName, string classId, string classNamespace = null, string className = null, FeatureSwitchMembers? featureSwitch = null)
+        void AddMethod(string methodName, string classId, string classNamespace = null, string className = null, FeatureSwitchMembers? featureSwitch = null, bool isSignature = false)
         {
             string fullClassName;
             if (classId != null)
@@ -496,8 +670,8 @@ namespace ILLink.Tasks
                 members = featureSwitchMembers[featureSwitch.Value][fullClassName];
             }
 
-            members.methods ??= new HashSet<string>();
-            members.methods.Add(methodName);
+            members.methods ??= new HashSet<(string, bool)>();
+            members.methods.Add((methodName, isSignature));
         }
 
         string GetFullClassName(string classNamespace, string className)

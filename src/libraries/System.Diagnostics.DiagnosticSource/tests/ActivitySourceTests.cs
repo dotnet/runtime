@@ -15,6 +15,49 @@ namespace System.Diagnostics.Tests
 {
     public class ActivitySourceTests : IDisposable
     {
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [SkipOnTargetFramework(TargetFrameworkMonikers.NetFramework, "RemoteExecutor runtime configuration options require .NET Core")]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void IsSupportedSwitch(bool enabled)
+        {
+            RemoteInvokeOptions options = new();
+            options.RuntimeConfigurationOptions.Add("System.Diagnostics.ActivitySource.IsSupported", enabled);
+
+            RemoteExecutor.Invoke(static value =>
+            {
+                bool expected = bool.Parse(value);
+                using ActivitySource source = new("switch-test", "1.0");
+                int filtersEvaluated = 0;
+                int activitiesStarted = 0;
+                using ActivityListener listener = new()
+                {
+                    ShouldListenTo = source =>
+                    {
+                        filtersEvaluated++;
+                        return source.Name is "switch-test" or "";
+                    },
+                    Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+                    ActivityStarted = _ => activitiesStarted++,
+                };
+                ActivitySource.AddActivityListener(listener);
+                listener.RefreshSources();
+                Assert.Equal(expected, filtersEvaluated > 0);
+                Assert.Equal(expected, source.HasListeners());
+                Assert.Equal("1.0", source.Version);
+                Assert.Throws<ArgumentNullException>("listener", () => ActivitySource.AddActivityListener(null!));
+
+                using (Activity? activity = source.StartActivity("sampled"))
+                {
+                    Assert.Equal(expected, activity is not null);
+                }
+
+                using Activity manual = new Activity("manual").Start();
+                Assert.Same(manual, Activity.Current);
+                Assert.Equal(expected ? 2 : 0, activitiesStarted);
+            }, enabled.ToString(), options).Dispose();
+        }
+
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         public void TestConstruction()
         {
