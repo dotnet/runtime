@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using Xunit;
 
@@ -135,11 +136,23 @@ namespace TestAnd
                 fail = true;
             }
 
+            if (AndRotateLeft(0x3F, 0x80000001) != 0x30)
+            {
+                fail = true;
+            }
+
             if (fail)
             {
                 return 101;
             }
             return 100;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static uint AndRotateLeft(uint a, uint b)
+        {
+            // ARM64-FULL-LINE: and {{w[0-9]+}}, {{w[0-9]+}}, {{w[0-9]+}}, ROR #27
+            return a & BitOperations.RotateLeft(b, 5);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
