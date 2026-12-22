@@ -9,7 +9,7 @@ import type { BindingClosureCS, BoundMarshalerToCs, CSFnHandle, JSFunctionSignat
 import { dotnetAssert, dotnetLogger, Module } from "./cross-module";
 
 import { bindAssemblyExports, invokeJSExport } from "./managed-exports";
-import { allocStackFrame, getSig, getTypeKind, getSignatureArgumentCount, getSignatureResKind, getSignatureVersion, jsInteropState } from "./marshal";
+import { allocStackFrame, getSig, getTypeKind, getSignatureArgumentCount, getSignatureResType, getSignatureVersion, jsInteropState } from "./marshal";
 import { bindArgMarshalToCs } from "./marshal-to-cs";
 import { bindArgMarshalToJs, endMarshalTaskToJs, releaseEagerTaskHolder } from "./marshal-to-js";
 import { assertJsInterop, assertRuntimeRunning, endMeasure, isRuntimeRunning, startMeasure } from "./utils";
@@ -111,7 +111,7 @@ export function bindCsFunction(methodHandle: CSFnHandle, assemblyName: string, n
     }
 
     (<any>boundFn)[boundCsFunctionSymbol] = closure;
-    if (WasmEnableThreads && isAsync && (argsCount === 1 || argsCount === 3) && getSignatureResKind(resSig) === MarshalerKind.Int32
+    if (WasmEnableThreads && isAsync && (argsCount === 1 || argsCount === 3) && getTypeKind(getSignatureResType(signature, resSig)) === MarshalerKind.Int32
         && getTypeKind(getSig(signature, 2)) === MarshalerKind.Int32) {
         if (argsCount === 1) {
             mainInteropExports.add(boundFn);
