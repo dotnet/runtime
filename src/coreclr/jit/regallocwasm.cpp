@@ -1100,7 +1100,7 @@ void WasmRegAlloc::DumpInterferenceGraph()
         unsigned degreeSum = 0;
         for (unsigned i = 0; i < m_compiler->lvaTrackedCount; i++)
         {
-            VARSET_TP& row = graph->Row(i);
+            VARSET_TP row = graph->Row(i);
             if (row != nullptr)
             {
                 unsigned const degree = VarSetOps::Count(m_compiler, row);
@@ -1346,7 +1346,7 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
 
     // Mirror for symmetry; if the (i, j) entry is set, ensure the (j, i) row is also set.
     VarSetOps::VisitBits(m_compiler, funcletData->m_needingReg, [&](unsigned i) {
-        VARSET_TP& row = funcletData->m_interferenceGraph->Row(i);
+        VARSET_TP row = funcletData->m_interferenceGraph->Row(i);
         if (row != nullptr)
         {
             VarSetOps::Iter iter(m_compiler, row);
@@ -1627,7 +1627,7 @@ void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* 
         LclVarDsc*    varDsc         = m_compiler->lvaGetDescByTrackedIndex(candidateIndex);
         WasmValueType type           = WasmRegToType(varDsc->GetRegNum());
 
-        VARSET_TP& interferingRow = perFuncletData->m_interferenceGraph->Row(candidateIndex);
+        VARSET_TP interferingRow = perFuncletData->m_interferenceGraph->Row(candidateIndex);
         if (interferingRow != nullptr)
         {
             VarSetOps::Assign(m_compiler, neighbors, assignedColorMap[static_cast<size_t>(type)]);

@@ -79,69 +79,67 @@ struct InterferenceGraph
         : m_comp(comp)
         , m_trackedCount(trackedCount)
     {
-        if (comp->lvaTrackedCount > 0)
-        {
-            m_interference = new (comp->getAllocator(CMK_LSRA_Interval)) VARSET_TP[comp->lvaTrackedCount];
-            for (unsigned i = 0; i < comp->lvaTrackedCount; i++)
-            {
-                m_interference[i] = nullptr;
-            }
-        }
     }
 
 private:
     Compiler*  m_comp;
     unsigned   m_trackedCount;
-    VARSET_TP* m_interference;
+    VARSET_TP* m_interference = nullptr;
 
 public:
     void SetInterferes(unsigned trackedI, unsigned trackedJ)
     {
+        assert(trackedI < m_trackedCount);
+        assert(trackedJ < m_trackedCount);
         if (trackedI == trackedJ)
         {
             return;
         }
 
-        if (m_interference[trackedI] == nullptr)
-        {
-            m_interference[trackedI] = VarSetOps::MakeEmpty(m_comp);
-        }
-        VarSetOps::AddElemD(m_comp, m_interference[trackedI], trackedJ);
-
-        if (m_interference[trackedJ] == nullptr)
-        {
-            m_interference[trackedJ] = VarSetOps::MakeEmpty(m_comp);
-        }
-        VarSetOps::AddElemD(m_comp, m_interference[trackedJ], trackedI);
+        VarSetOps::AddElemD(m_comp, RowOrEmpty(trackedI), trackedJ);
+        VarSetOps::AddElemD(m_comp, RowOrEmpty(trackedJ), trackedI);
     }
 
     void UnionRow(unsigned trackedI, VARSET_TP otherRow)
     {
         if (!VarSetOps::IsEmpty(m_comp, otherRow))
         {
-            VARSET_TP& row = RowOrEmpty(trackedI);
-            VarSetOps::UnionD(m_comp, row, otherRow);
+            VarSetOps::UnionD(m_comp, RowOrEmpty(trackedI), otherRow);
         }
     }
 
     bool Interferes(unsigned trackedI, unsigned trackedJ)
     {
-        return (trackedI == trackedJ) ||
-               (m_interference[trackedI] != nullptr && VarSetOps::IsMember(m_comp, m_interference[trackedI], trackedJ));
+        if (trackedI == trackedJ)
+        {
+            return true;
+        }
+
+        if (m_interference == nullptr)
+        {
+            return false;
+        }
+
+        return m_interference[trackedI] != nullptr && VarSetOps::IsMember(m_comp, m_interference[trackedI], trackedJ);
     }
 
-    bool HasRow(unsigned trackedI)
+    VARSET_TP Row(unsigned trackedI)
     {
-        return m_interference[trackedI] != nullptr;
+        return m_interference == nullptr ? nullptr : m_interference[trackedI];
     }
 
-    BitVec& Row(unsigned trackedI)
+    VARSET_TP& RowOrEmpty(unsigned trackedI)
     {
-        return m_interference[trackedI];
-    }
+        assert(trackedI < m_trackedCount);
+        if (m_interference == nullptr)
+        {
+            m_interference = new (m_comp->getAllocator(CMK_LSRA_Interval)) VARSET_TP[m_trackedCount];
+            for (unsigned i = 0; i < m_trackedCount; i++)
+            {
+                m_interference[i] = nullptr;
+            }
+        }
 
-    BitVec& RowOrEmpty(unsigned trackedI)
-    {
         if (m_interference[trackedI] == nullptr)
         {
             m_interference[trackedI] = VarSetOps::MakeEmpty(m_comp);
