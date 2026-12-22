@@ -437,8 +437,7 @@ void Lowering::LowerRotate(GenTree* tree)
     if (tree->OperIs(GT_ROL))
     {
         // Convert ROL into ROR.
-        GenTree* rotatedValue        = tree->AsOp()->gtOp1;
-        unsigned rotatedValueBitSize = genTypeSize(rotatedValue->gtType) * 8;
+        unsigned rotatedValueBitSize = genTypeSize(tree->gtType) * 8;
         GenTree* rotateLeftIndexNode = tree->AsOp()->gtOp2;
 
         if (rotateLeftIndexNode->IsCnsIntOrI())

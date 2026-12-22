@@ -18,13 +18,13 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_FLock", SetLastError = true)]
-        internal static partial int FLock(SafeFileHandle fd, LockOperations operation);
+        internal static unsafe partial int FLock(SafeFileHandle fd, LockOperations operation);
 
         /// <summary>
         /// Exposing this for SafeFileHandle.ReleaseHandle() to call.
         /// Normal callers should use FLock(SafeFileHandle fd).
         /// </summary>
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_FLock", SetLastError = true)]
-        internal static partial int FLock(IntPtr fd, LockOperations operation);
+        internal static unsafe partial int FLock(IntPtr fd, LockOperations operation);
     }
 }

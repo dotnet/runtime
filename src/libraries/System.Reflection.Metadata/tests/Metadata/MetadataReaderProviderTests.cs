@@ -26,13 +26,27 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Fact]
-        public unsafe void FromMetadataImage_BadArgs()
+        public void FromMetadataImage_BadArgs()
         {
-            Assert.Throws<ArgumentNullException>(() => MetadataReaderProvider.FromMetadataImage(null, 10));
+            Assert.Throws<ArgumentNullException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return MetadataReaderProvider.FromMetadataImage(null, 10);
+                }
+            });
 
             Assert.Throws<ArgumentOutOfRangeException>(() =>
             {
-                fixed (byte* p = new byte[] { 0 }) MetadataReaderProvider.FromMetadataImage(p, -1);
+                fixed (byte* p = new byte[] { 0 })
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        MetadataReaderProvider.FromMetadataImage(p, -1);
+                    }
+                }
             });
 
             Assert.Throws<ArgumentNullException>(() => MetadataReaderProvider.FromMetadataImage(default(ImmutableArray<byte>)));
@@ -90,7 +104,7 @@ namespace System.Reflection.Metadata.Tests
             TestGetMetadataReader(MetadataReaderProvider.FromMetadataStream(new MemoryStream(BuildMetadataImage().ToArray())));
         }
 
-        private unsafe void TestGetMetadataReader(MetadataReaderProvider provider)
+        private void TestGetMetadataReader(MetadataReaderProvider provider)
         {
             var decoder = new TestMetadataStringDecoder(Encoding.UTF8, (a, b) => "str");
 

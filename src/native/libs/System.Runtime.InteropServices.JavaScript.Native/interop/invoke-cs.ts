@@ -101,7 +101,7 @@ export function bindCsFunction(methodHandle: CSFnHandle, assemblyName: string, n
             const url = `//# sourceURL=https://dotnet/JSExport/${methodName}`;
             const body = `return (function JSExport_${methodName}(){ return fn.apply(this, arguments)});`;
             boundFn = new Function("fn", url + "\r\n" + body)(boundFn);
-        } catch (ex) {
+        } catch {
             jsInteropState.cspPolicy = true;
         }
     }
@@ -352,7 +352,7 @@ function bindFn(closure: BindingClosureCS) {
 
 function walkExportsToSeFunction(assembly: string, namespace: string, classname: string, methodname: string, signatureHash: number, fn: Function): void {
     const parts = `${namespace}.${classname}`.replace(/\+/g, ".").replace(/\//g, ".").split(".");
-    let scope: any = undefined;
+    let scope: any;
     let assemblyScope = exportsByAssembly.get(assembly);
     if (!assemblyScope) {
         assemblyScope = {};

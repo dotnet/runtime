@@ -24,7 +24,11 @@ namespace System.Formats.Tar.Tests
                 string fifoName = "fifofile";
                 string fifoPath = Path.Join(root.Path, fifoName);
 
-                Interop.CheckIo(Interop.Sys.MkFifo(fifoPath, (int)DefaultFileMode));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.CheckIo(Interop.Sys.MkFifo(fifoPath, (int)DefaultFileMode));
+                }
 
                 using MemoryStream archive = new MemoryStream();
                 {

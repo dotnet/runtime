@@ -19,7 +19,12 @@ namespace System.IO.Ports
         internal static SafeSerialDeviceHandle Open(string portName)
         {
             Debug.Assert(portName != null);
-            SafeSerialDeviceHandle handle = Interop.Serial.SerialPortOpen(portName);
+            SafeSerialDeviceHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = Interop.Serial.SerialPortOpen(portName);
+            }
 
             if (handle.IsInvalid)
             {
@@ -36,8 +41,13 @@ namespace System.IO.Ports
 
         protected override bool ReleaseHandle()
         {
-            Interop.Serial.Shutdown(handle, SocketShutdown.Both);
-            int result = Interop.Serial.SerialPortClose(handle);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Serial.Shutdown(handle, SocketShutdown.Both);
+                result = Interop.Serial.SerialPortClose(handle);
+            }
 
             Debug.Assert(result == 0, $"Close failed with result {result} and error {Interop.Sys.GetLastErrorInfo()}");
 

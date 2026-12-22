@@ -14,7 +14,7 @@ namespace System.Tests.Types
         private const BindingFlags Bindings = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
         [Fact]
-        public static unsafe void TypeMembers()
+        public static void TypeMembers()
         {
             // Get an arbitrary function pointer
             TypeInfo t = (TypeInfo)typeof(FunctionPointerHolder).Project().GetField(nameof(FunctionPointerHolder.ToString_1), Bindings).FieldType;
@@ -115,7 +115,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void NonFunctionPointerThrows()
+        public static void NonFunctionPointerThrows()
         {
             Assert.Throws<InvalidOperationException>(() => typeof(int).GetFunctionPointerCallingConventions());
             Assert.Throws<InvalidOperationException>(() => typeof(int).GetFunctionPointerParameterTypes());
@@ -123,7 +123,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void TestToString()
+        public static void TestToString()
         {
             // Function pointer types are inline in metadata and can't be loaded independently so they do not support the
             // MetadataLoadContext Type.Project() test extension so we use fields and project on the owning class.
@@ -143,7 +143,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void FunctionPointerReturn()
+        public static void FunctionPointerReturn()
         {
             Type t = typeof(FunctionPointerHolder).Project();
 
@@ -159,7 +159,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void RequiredModifiers()
+        public static void RequiredModifiers()
         {
             Type t = typeof(FunctionPointerHolder).Project();
             MethodInfo m = t.GetMethod(nameof(FunctionPointerHolder.RequiredModifiers), Bindings);
@@ -174,7 +174,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void GenericFunctionPointer()
+        public static void GenericFunctionPointer()
         {
             Type t = typeof(FunctionPointerHolder).Project();
 
@@ -190,7 +190,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        public static unsafe void FunctionPointerVisibility()
+        public static void FunctionPointerVisibility()
         {
             Type t = typeof(FunctionPointerHolder).Project();
 
@@ -225,7 +225,7 @@ namespace System.Tests.Types
             "Double",
             "System.Double(System.String, System.Boolean*&, System.Tests.Types.FunctionPointerTests+FunctionPointerHolder+MyClass, System.Tests.Types.FunctionPointerTests+FunctionPointerHolder+MyStruct&)",
             "String", "Boolean*&", "MyClass", "MyStruct&")]
-        public static unsafe void MethodInfo(
+        public static void MethodInfo(
             string methodName,
             string methodToStringPostfix,
             string expectedFcnPtrReturnName,
@@ -252,7 +252,7 @@ namespace System.Tests.Types
         [Theory]
         [InlineData(nameof(FunctionPointerHolder.Prop_Int), "System.Int32()")]
         [InlineData(nameof(FunctionPointerHolder.Prop_MyClass), "System.Tests.Types.FunctionPointerTests+FunctionPointerHolder+MyClass()")]
-        public static unsafe void Property(string name, string expectedToString)
+        public static void Property(string name, string expectedToString)
         {
             Type t = typeof(FunctionPointerHolder).Project();
             PropertyInfo p = t.GetProperty(name, Bindings);
@@ -270,7 +270,7 @@ namespace System.Tests.Types
         [Theory]
         [InlineData(nameof(FunctionPointerHolder.Field_Int), "System.Int32()")]
         [InlineData(nameof(FunctionPointerHolder.Field_MyClass), "System.Tests.Types.FunctionPointerTests+FunctionPointerHolder+MyClass()")]
-        public static unsafe void Field(string name, string expectedToString)
+        public static void Field(string name, string expectedToString)
         {
             Type t = typeof(FunctionPointerHolder).Project();
             FieldInfo f = t.GetField(name, Bindings);
@@ -294,41 +294,41 @@ namespace System.Tests.Types
             Assert.Equal<Type>(Type.EmptyTypes, fnPtrType.GetFunctionPointerReturnType().GetRequiredCustomModifiers());
         }
 
-        private unsafe class FunctionPointerHolder
+        private class FunctionPointerHolder
         {
             // CS0649: Field is never assigned to (fields are used via reflection)
             // CS0169: Field is never used (private fields are accessed via reflection)
 #pragma warning disable 0649, 0169
-            public delegate*<void> ToString_1;
-            public delegate*unmanaged<void> ToString_2;
-            public delegate*<int> ToString_3;
-            public delegate*<int>* ToString_4;
-            public delegate*<int>[] ToString_5;
-            public delegate*<int>[] ToString_6;
-            public delegate*<int>*[] ToString_7;
-            public delegate*<delegate*<int>> ToString_8;
-            public delegate*<delegate*<int, string>, bool> ToString_9;
+            public unsafe delegate*<void> ToString_1;
+            public unsafe delegate*unmanaged<void> ToString_2;
+            public unsafe delegate*<int> ToString_3;
+            public unsafe delegate*<int>* ToString_4;
+            public unsafe delegate*<int>[] ToString_5;
+            public unsafe delegate*<int>[] ToString_6;
+            public unsafe delegate*<int>*[] ToString_7;
+            public unsafe delegate*<delegate*<int>> ToString_8;
+            public unsafe delegate*<delegate*<int, string>, bool> ToString_9;
 
-            public delegate* managed<int> Field_Int;
-            public delegate* managed<MyClass> Field_MyClass;
+            public unsafe delegate* managed<int> Field_Int;
+            public unsafe delegate* managed<MyClass> Field_MyClass;
 
             // Fields for visibility tests
-            public delegate* managed<int, void> Field_PublicParam;
-            private delegate* managed<PrivateClass> Field_PrivateReturn;
-            private delegate* managed<PrivateClass, void> Field_PrivateParam;
+            public unsafe delegate* managed<int, void> Field_PublicParam;
+            private unsafe delegate* managed<PrivateClass> Field_PrivateReturn;
+            private unsafe delegate* managed<PrivateClass, void> Field_PrivateParam;
 #pragma warning restore 0649, 0169
 
-            public delegate* managed<int> Prop_Int { get; }
-            public delegate* managed<MyClass> Prop_MyClass { get; }
+            public unsafe delegate* managed<int> Prop_Int { get; }
+            public unsafe delegate* managed<MyClass> Prop_MyClass { get; }
 
-            public delegate* managed<int> MethodReturnValue1() => default;
-            public delegate* managed<int> MethodReturnValue2() => default;
+            public unsafe delegate* managed<int> MethodReturnValue1() => default;
+            public unsafe delegate* managed<int> MethodReturnValue2() => default;
 
-            public delegate* unmanaged[Stdcall, MemberFunction]<string, ref bool*, MyClass, in MyStruct, double> SeveralArguments() => default;
-            public delegate*<in int, out int, void> RequiredModifiers() => default;
+            public unsafe delegate* unmanaged[Stdcall, MemberFunction]<string, ref bool*, MyClass, in MyStruct, double> SeveralArguments() => default;
+            public unsafe delegate*<in int, out int, void> RequiredModifiers() => default;
 
-            public delegate*<T> GenericReturnValue<T>() => default;
-            public bool GenericArgument<T>(int x, delegate*<T[], void> fptr) => default;
+            public unsafe delegate*<T> GenericReturnValue<T>() => default;
+            public unsafe bool GenericArgument<T>(int x, delegate*<T[], void> fptr) => default;
 
             public class MyClass { }
             public struct MyStruct { }

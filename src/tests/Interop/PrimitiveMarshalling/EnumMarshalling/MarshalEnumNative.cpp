@@ -20,7 +20,7 @@ extern "C" DLL_EXPORT long __cdecl CdeclEnum(int r,BOOL *result)
 }
 
 
-extern "C" DLL_EXPORT voidPtr __cdecl GetFptr(int i)
+extern "C" DLL_EXPORT voidPtr __cdecl GetFptr()
 {
 	return (voidPtr) &CdeclEnum;
 }
