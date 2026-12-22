@@ -9276,7 +9276,9 @@ bool Lowering::TryFoldBinop(GenTreeOp* node)
 //
 // Notes:
 //    Some targets' shift/rotate instructions mask their count to bitsize.
-//    Remove the explicit AND(count, mask) that keeps at least those low bits.
+//    Remove the explicit AND(count, mask) that keeps at least those low bits,
+//    and ADD/SUB(count, C) where C is a multiple of bitsize, since neither
+//    changes the bits the instruction reads.
 //
 void Lowering::TryRemoveShiftRotateMask(GenTreeOp* op)
 {
@@ -9292,23 +9294,48 @@ void Lowering::TryRemoveShiftRotateMask(GenTreeOp* op)
     assert(!varTypeIsLong(op->TypeGet()));
 #endif
 
-    for (GenTree* andOp = op->gtGetOp2(); andOp->OperIs(GT_AND); andOp = andOp->gtGetOp1())
+    while (true)
     {
-        GenTree* maskOp = andOp->gtGetOp2();
+        GenTree* countOp = op->gtGetOp2();
 
-        if (!maskOp->IsCnsIntOrI())
+        if (!countOp->OperIs(GT_AND, GT_ADD, GT_SUB) || countOp->gtOverflowEx())
         {
             break;
         }
 
-        if ((static_cast<size_t>(maskOp->AsIntCon()->IconValue()) & mask) != mask)
+        GenTree* cnsOp = countOp->gtGetOp2();
+
+        if (!cnsOp->IsCnsIntOrI() || cnsOp->IsIconHandle())
         {
             break;
         }
 
-        op->gtOp2 = andOp->gtGetOp1();
-        BlockRange().Remove(andOp);
-        BlockRange().Remove(maskOp);
+        size_t cnsValue = static_cast<size_t>(cnsOp->AsIntCon()->IconValue());
+
+        if (countOp->OperIs(GT_AND))
+        {
+            // AND(count, M) where M keeps every bit the instruction reads.
+            if ((cnsValue & mask) != mask)
+            {
+                break;
+            }
+        }
+        else
+        {
+            // ADD(count, C) or SUB(count, C) where C is a multiple of the bit size:
+            // the instruction ignores those bits, e.g. "x << (64 - n)" == "x << -n".
+            if ((cnsValue & mask) != 0)
+            {
+                break;
+            }
+        }
+
+        JITDUMP("Removing redundant [%06u] from the count of [%06u]\n", m_compiler->dspTreeID(countOp),
+                m_compiler->dspTreeID(op));
+
+        op->gtOp2 = countOp->gtGetOp1();
+        BlockRange().Remove(countOp);
+        BlockRange().Remove(cnsOp);
         // The parent was replaced, clear contain and regOpt flag.
         op->gtOp2->ClearContained();
     }
