@@ -89,7 +89,12 @@ namespace System.Net
         [UnmanagedCallersOnly]
         private static unsafe void WriteToConnection(IntPtr connection, byte* data, int dataLength)
         {
-            WeakGCHandle<SafeDeleteSslContext> h = WeakGCHandle<SafeDeleteSslContext>.FromIntPtr(connection);
+            WeakGCHandle<SafeDeleteSslContext> h;
+            // SAFETY: To be audited
+            unsafe
+            {
+                h = WeakGCHandle<SafeDeleteSslContext>.FromIntPtr(connection);
+            }
             if (!h.TryGetTarget(out SafeDeleteSslContext? context))
             {
                 Debug.Write("WriteToConnection: failed to get target context");
@@ -104,10 +109,14 @@ namespace System.Net
                     return;
                 }
 
-                var inputBuffer = new ReadOnlySpan<byte>(data, dataLength);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    var inputBuffer = new ReadOnlySpan<byte>(data, dataLength);
 
-                context._outputBuffer.EnsureAvailableSpace(dataLength);
-                inputBuffer.CopyTo(context._outputBuffer.AvailableSpan);
+                    context._outputBuffer.EnsureAvailableSpace(dataLength);
+                    inputBuffer.CopyTo(context._outputBuffer.AvailableSpan);
+                }
                 context._outputBuffer.Commit(dataLength);
             }
         }
@@ -115,11 +124,20 @@ namespace System.Net
         [UnmanagedCallersOnly]
         private static unsafe PAL_SSLStreamStatus ReadFromConnection(IntPtr connection, byte* data, int* dataLength)
         {
-            WeakGCHandle<SafeDeleteSslContext> h = WeakGCHandle<SafeDeleteSslContext>.FromIntPtr(connection);
+            WeakGCHandle<SafeDeleteSslContext> h;
+            // SAFETY: To be audited
+            unsafe
+            {
+                h = WeakGCHandle<SafeDeleteSslContext>.FromIntPtr(connection);
+            }
             if (!h.TryGetTarget(out SafeDeleteSslContext? context))
             {
                 Debug.Write("ReadFromConnection: failed to get target context");
-                *dataLength = 0;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *dataLength = 0;
+                }
                 return PAL_SSLStreamStatus.Error;
             }
 
@@ -128,26 +146,43 @@ namespace System.Net
                 if (context._disposed)
                 {
                     Debug.Write("ReadFromConnection: context is disposed");
-                    *dataLength = 0;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *dataLength = 0;
+                    }
                     return PAL_SSLStreamStatus.Error;
                 }
 
-                int toRead = *dataLength;
+                int toRead;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    toRead = *dataLength;
+                }
                 if (toRead == 0)
                     return PAL_SSLStreamStatus.OK;
 
                 if (context._inputBuffer.ActiveLength == 0)
                 {
-                    *dataLength = 0;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *dataLength = 0;
+                    }
                     return PAL_SSLStreamStatus.NeedData;
                 }
 
                 toRead = Math.Min(toRead, context._inputBuffer.ActiveLength);
 
-                context._inputBuffer.ActiveSpan.Slice(0, toRead).CopyTo(new Span<byte>(data, toRead));
-                context._inputBuffer.Discard(toRead);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context._inputBuffer.ActiveSpan.Slice(0, toRead).CopyTo(new Span<byte>(data, toRead));
+                    context._inputBuffer.Discard(toRead);
 
-                *dataLength = toRead;
+                    *dataLength = toRead;
+                }
                 return PAL_SSLStreamStatus.OK;
             }
         }
@@ -157,7 +192,12 @@ namespace System.Net
         {
             if (managedContextHandle != IntPtr.Zero)
             {
-                WeakGCHandle<SafeDeleteSslContext> handle = WeakGCHandle<SafeDeleteSslContext>.FromIntPtr(managedContextHandle);
+                WeakGCHandle<SafeDeleteSslContext> handle;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handle = WeakGCHandle<SafeDeleteSslContext>.FromIntPtr(managedContextHandle);
+                }
                 handle.Dispose();
             }
         }
@@ -239,7 +279,11 @@ namespace System.Net
                 // P/Invoke boundaries. Release it now that SSLStreamCreate has consumed it.
                 if (keyManagers != IntPtr.Zero)
                 {
-                    Interop.JObjectLifetime.DeleteGlobalReference(keyManagers);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.JObjectLifetime.DeleteGlobalReference(keyManagers);
+                    }
                 }
             }
 
@@ -249,33 +293,37 @@ namespace System.Net
                 Debug.Assert(cert.HasPrivateKey);
 
                 IntPtr keyManagers;
-                if (Interop.AndroidCrypto.IsKeyStorePrivateKeyEntry(cert.Handle))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    keyManagers = Interop.AndroidCrypto.SSLStreamCreateKeyManagersFromKeyStoreEntry(cert.Handle);
-                }
-                else
-                {
-                    PAL_KeyAlgorithm algorithm;
-                    byte[] keyBytes;
-                    using (AsymmetricAlgorithm key = GetPrivateKeyAlgorithm(cert, out algorithm))
+                    if (Interop.AndroidCrypto.IsKeyStorePrivateKeyEntry(cert.Handle))
                     {
-                        keyBytes = key.ExportPkcs8PrivateKey();
+                        keyManagers = Interop.AndroidCrypto.SSLStreamCreateKeyManagersFromKeyStoreEntry(cert.Handle);
                     }
-
-                    try
+                    else
                     {
-                        IntPtr[] ptrs = new IntPtr[context.IntermediateCertificates.Count + 1];
-                        ptrs[0] = cert.Handle;
-                        for (int i = 0; i < context.IntermediateCertificates.Count; i++)
+                        PAL_KeyAlgorithm algorithm;
+                        byte[] keyBytes;
+                        using (AsymmetricAlgorithm key = GetPrivateKeyAlgorithm(cert, out algorithm))
                         {
-                            ptrs[i + 1] = context.IntermediateCertificates[i].Handle;
+                            keyBytes = key.ExportPkcs8PrivateKey();
                         }
 
-                        keyManagers = Interop.AndroidCrypto.SSLStreamCreateKeyManagers(keyBytes, algorithm, ptrs);
-                    }
-                    finally
-                    {
-                        CryptographicOperations.ZeroMemory(keyBytes);
+                        try
+                        {
+                            IntPtr[] ptrs = new IntPtr[context.IntermediateCertificates.Count + 1];
+                            ptrs[0] = cert.Handle;
+                            for (int i = 0; i < context.IntermediateCertificates.Count; i++)
+                            {
+                                ptrs[i + 1] = context.IntermediateCertificates[i].Handle;
+                            }
+
+                            keyManagers = Interop.AndroidCrypto.SSLStreamCreateKeyManagers(keyBytes, algorithm, ptrs);
+                        }
+                        finally
+                        {
+                            CryptographicOperations.ZeroMemory(keyBytes);
+                        }
                     }
                 }
 
@@ -311,7 +359,7 @@ namespace System.Net
             throw new NotSupportedException(SR.net_ssl_io_no_server_cert);
         }
 
-        private unsafe void InitializeSslContext(
+        private void InitializeSslContext(
             SafeSslHandle handle,
             SslAuthenticationOptions authOptions)
         {
@@ -338,7 +386,11 @@ namespace System.Net
             // Additionally, all calls should be synchronous so there's no risk of the managed object being collected while native code is executing.
             IntPtr managedContextHandle = GCHandle.ToIntPtr(GCHandle.Alloc(this, GCHandleType.Weak));
             string? peerHost = !isServer && !string.IsNullOrEmpty(authOptions.TargetHost) ? authOptions.TargetHost : null;
-            Interop.AndroidCrypto.SSLStreamInitialize(handle, isServer, managedContextHandle, &ReadFromConnection, &WriteToConnection, &CleanupManagedContext, InitialBufferSize, peerHost);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.AndroidCrypto.SSLStreamInitialize(handle, isServer, managedContextHandle, &ReadFromConnection, &WriteToConnection, &CleanupManagedContext, InitialBufferSize, peerHost);
+            }
 
             if (authOptions.EnabledSslProtocols != SslProtocols.None)
             {
@@ -362,7 +414,11 @@ namespace System.Net
 
             if (isServer && authOptions.RemoteCertRequired)
             {
-                Interop.AndroidCrypto.SSLStreamRequestClientAuthentication(handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.AndroidCrypto.SSLStreamRequestClientAuthentication(handle);
+                }
             }
 
             if (!isServer && !string.IsNullOrEmpty(authOptions.TargetHost) && !IPAddress.IsValid(authOptions.TargetHost))

@@ -41,7 +41,7 @@ namespace System.Net
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
                    Justification = EventSourceSuppressMessage)]
         [NonEvent]
-        private unsafe void WriteEvent(int eventId, string? arg1, string? arg2, byte[]? arg3)
+        private void WriteEvent(int eventId, string? arg1, string? arg2, byte[]? arg3)
         {
             arg1 ??= "";
             arg2 ??= "";
@@ -55,28 +55,32 @@ namespace System.Net
                 const int NumEventDatas = 4;
                 EventData* descrs = stackalloc EventData[NumEventDatas];
 
-                descrs[0] = new EventData
+                // SAFETY: To be audited
+                unsafe
                 {
-                    DataPointer = (IntPtr)arg1Ptr,
-                    Size = (arg1.Length + 1) * sizeof(char)
-                };
-                descrs[1] = new EventData
-                {
-                    DataPointer = (IntPtr)arg2Ptr,
-                    Size = (arg2.Length + 1) * sizeof(char)
-                };
-                descrs[2] = new EventData
-                {
-                    DataPointer = (IntPtr)(&bufferLength),
-                    Size = 4
-                };
-                descrs[3] = new EventData
-                {
-                    DataPointer = (IntPtr)arg3Ptr,
-                    Size = bufferLength
-                };
+                    descrs[0] = new EventData
+                    {
+                        DataPointer = (IntPtr)arg1Ptr,
+                        Size = (arg1.Length + 1) * sizeof(char)
+                    };
+                    descrs[1] = new EventData
+                    {
+                        DataPointer = (IntPtr)arg2Ptr,
+                        Size = (arg2.Length + 1) * sizeof(char)
+                    };
+                    descrs[2] = new EventData
+                    {
+                        DataPointer = (IntPtr)(&bufferLength),
+                        Size = 4
+                    };
+                    descrs[3] = new EventData
+                    {
+                        DataPointer = (IntPtr)arg3Ptr,
+                        Size = bufferLength
+                    };
 
-                WriteEventCore(eventId, NumEventDatas, descrs);
+                    WriteEventCore(eventId, NumEventDatas, descrs);
+                }
             }
         }
     }

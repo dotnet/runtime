@@ -33,7 +33,7 @@ export function bindCsFunction(methodHandle: CSFnHandle, assemblyName: string, n
     const mark = startMeasure();
     dotnetLogger.debug(() => `Binding [JSExport] ${namespaceName}.${shortClassName}:${methodName} from ${assemblyName} assembly`);
     const version = getSignatureVersion(signature);
-    dotnetAssert.fastCheck(version === 2, () => `Signature version ${version} mismatch.`);
+    dotnetAssert.fastCheck(version === 3, () => `Signature version ${version} mismatch.`);
 
 
     const argsCount = getSignatureArgumentCount(signature);
@@ -42,7 +42,7 @@ export function bindCsFunction(methodHandle: CSFnHandle, assemblyName: string, n
     for (let index = 0; index < argsCount; index++) {
         const sig = getSig(signature, index + 2);
         const marshalerKind = getTypeKind(sig);
-        const argMarshaler = bindArgMarshalToCs(sig, marshalerKind, index + 2);
+        const argMarshaler = bindArgMarshalToCs(signature, sig, marshalerKind, index + 2);
         dotnetAssert.check(argMarshaler, "ERR43: argument marshaler must be resolved");
         argMarshalers[index] = argMarshaler;
     }
@@ -55,7 +55,7 @@ export function bindCsFunction(methodHandle: CSFnHandle, assemblyName: string, n
     if (isAsync) {
         resMarshalerKind = MarshalerKind.TaskPreCreated;
     }
-    const resConverter = bindArgMarshalToJs(resSig, resMarshalerKind, 1);
+    const resConverter = bindArgMarshalToJs(signature, resSig, resMarshalerKind, 1);
 
     const closure: BindingClosureCS = {
         methodHandle,
@@ -211,7 +211,7 @@ function bindFn_1RA(closure: BindingClosureCS) {
             }
 
             // in case the C# side returned synchronously
-            promise = endMarshalTaskToJs(args, undefined, promise);
+            promise = endMarshalTaskToJs(args, promise);
 
             return promise;
         } finally {
@@ -282,7 +282,7 @@ function bindFn_2RA(closure: BindingClosureCS) {
             }
 
             // in case the C# side returned synchronously
-            promise = endMarshalTaskToJs(args, undefined, promise);
+            promise = endMarshalTaskToJs(args, promise);
 
             return promise;
         } finally {
@@ -331,7 +331,7 @@ function bindFn(closure: BindingClosureCS) {
                     throw ex;
                 }
                 // in case the C# side returned synchronously
-                jsResult = endMarshalTaskToJs(args, undefined, jsResult);
+                jsResult = endMarshalTaskToJs(args, jsResult);
             } else if (isDiscardNoWait) {
                 // call C# side, fire and forget
                 invokeJSExport(methodHandle, args);

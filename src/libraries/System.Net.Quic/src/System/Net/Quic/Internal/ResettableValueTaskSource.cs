@@ -55,7 +55,17 @@ internal sealed class ResettableValueTaskSource : IValueTaskSource
     /// Returns <c>true</c> if this task source has entered its final state, i.e. <see cref="TrySetResult(bool)"/> or <see cref="TrySetException(Exception)"/>
     /// was called with <c>final</c> set to <c>true</c> and the result was propagated.
     /// </summary>
-    public bool IsCompleted => (State)Volatile.Read(ref Unsafe.As<State, byte>(ref _state)) == State.Completed;
+    public bool IsCompleted
+    {
+        get
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (State)Volatile.Read(ref Unsafe.As<State, byte>(ref _state)) == State.Completed;
+            }
+        }
+    }
 
     /// <summary>
     /// Tries to get a value task representing this task source. If this task source is <see cref="State.None"/>, it'll also transition it into <see cref="State.Awaiting"/> state.
@@ -209,7 +219,11 @@ internal sealed class ResettableValueTaskSource : IValueTaskSource
                 // Un-root the kept alive object in all cases.
                 if (_keepAlive.IsAllocated)
                 {
-                    _keepAlive.Free();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _keepAlive.Free();
+                    }
                 }
             }
         }
@@ -324,7 +338,11 @@ internal sealed class ResettableValueTaskSource : IValueTaskSource
                     GCHandle handle = GCHandle.Alloc(keepAlive);
                     _finalTaskSource.Task.ContinueWith(static (_, state) =>
                     {
-                        ((GCHandle)state!).Free();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            ((GCHandle)state!).Free();
+                        }
                     }, handle, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 }
             }

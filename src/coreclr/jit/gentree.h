@@ -584,17 +584,18 @@ inline unsigned HandleKindToHandleKindIndex(GenTreeFlags kind)
 //
 enum GenTreeDebugFlags : unsigned short
 {
-    GTF_DEBUG_NONE              = 0x0000, // No debug flags.
+    GTF_DEBUG_NONE                 = 0x0000, // No debug flags.
 
-    GTF_DEBUG_NODE_SMALL        = 0x0002,
-    GTF_DEBUG_NODE_LARGE        = 0x0004,
-    GTF_DEBUG_NODE_CG_PRODUCED  = 0x0008, // genProduceReg has been called on this node
-    GTF_DEBUG_NODE_CG_CONSUMED  = 0x0010, // genConsumeReg has been called on this node
-    GTF_DEBUG_NODE_LSRA_ADDED   = 0x0020, // This node was added by LSRA
+    GTF_DEBUG_NODE_SMALL           = 0x0002,
+    GTF_DEBUG_NODE_LARGE           = 0x0004,
+    GTF_DEBUG_NODE_CG_PRODUCED     = 0x0008, // genProduceReg has been called on this node
+    GTF_DEBUG_NODE_CG_CONSUMED     = 0x0010, // genConsumeReg has been called on this node
+    GTF_DEBUG_NODE_LSRA_ADDED      = 0x0020, // This node was added by LSRA
+    GTF_DEBUG_NODE_CG_LIFE_UPDATED = 0x0040, // genUpdateLife has been called on this node
 
-    GTF_DEBUG_NODE_MASK         = 0x003E, // These flags are all node (rather than operation) properties.
+    GTF_DEBUG_NODE_MASK            = 0x007E, // These flags are all node (rather than operation) properties.
 
-    GTF_DEBUG_CAST_DONT_FOLD    = 0x4000, // GT_CAST    -- Try to prevent this cast from being folded
+    GTF_DEBUG_CAST_DONT_FOLD       = 0x4000, // GT_CAST    -- Try to prevent this cast from being folded
 };
 
 inline constexpr GenTreeDebugFlags operator ~(GenTreeDebugFlags a)
@@ -7909,15 +7910,9 @@ struct GenTreeBoundsChk : public GenTreeOp
 {
     SpecialCodeKind gtThrowKind; // Kind of throw block to branch to on failure
 
-    // Store some information about the array element type that was in the GT_INDEX_ADDR node before morphing.
-    // Note that this information is also stored in the ARR_ADDR node of the morphed tree, but that can be hard
-    // to find.
-    var_types gtInxType; // The array element type.
-
     GenTreeBoundsChk(GenTree* index, GenTree* length, SpecialCodeKind kind)
         : GenTreeOp(GT_BOUNDS_CHECK, TYP_VOID, index, length)
         , gtThrowKind(kind)
-        , gtInxType(TYP_UNKNOWN)
     {
         gtFlags |= GTF_EXCEPT;
     }

@@ -492,7 +492,7 @@ namespace ILCompiler
                         compiledMethodDefs = _nodeFactory.BuildCompiledMethodDefsSet();
                     }
 
-                    WebcilBundleWriter bundle = _webcilComponentBundlePath is null ? null : new WebcilBundleWriter();
+                    WebcilBundleWriter bundle = _webcilComponentBundlePath is null ? null : new WebcilBundleWriter(memory64: _nodeFactory.Target.PointerSize == 8);
                     foreach (string inputFile in _inputFiles)
                     {
                         string relativeMsilPath = Path.GetRelativePath(_compositeRootPath, inputFile);
