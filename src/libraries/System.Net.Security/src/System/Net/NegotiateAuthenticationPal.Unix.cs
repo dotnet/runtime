@@ -474,7 +474,7 @@ namespace System.Net
                 }
             }
 
-            public override unsafe NegotiateAuthenticationStatusCode UnwrapInPlace(Span<byte> input, out int unwrappedOffset, out int unwrappedLength, out bool wasEncrypted)
+            public override NegotiateAuthenticationStatusCode UnwrapInPlace(Span<byte> input, out int unwrappedOffset, out int unwrappedLength, out bool wasEncrypted)
             {
                 Debug.Assert(_securityContext is not null);
 
@@ -505,7 +505,7 @@ namespace System.Net
                 }
             }
 
-            public override unsafe void GetMIC(ReadOnlySpan<byte> message, IBufferWriter<byte> signature)
+            public override void GetMIC(ReadOnlySpan<byte> message, IBufferWriter<byte> signature)
             {
                 Debug.Assert(_securityContext is not null);
 
@@ -531,7 +531,7 @@ namespace System.Net
                 }
             }
 
-            public override unsafe bool VerifyMIC(ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature)
+            public override bool VerifyMIC(ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature)
             {
                 Debug.Assert(_securityContext is not null);
 
@@ -603,7 +603,7 @@ namespace System.Net
             /// Retrieves a GSSAPI name attribute of the peer principal, returning null when the
             /// attribute is not present or name attributes are unsupported by the mechanism.
             /// </summary>
-            private static unsafe byte[]? GssGetNameAttribute(SafeGssContextHandle context, ReadOnlySpan<byte> attributeName, out bool isAuthenticated)
+            private static byte[]? GssGetNameAttribute(SafeGssContextHandle context, ReadOnlySpan<byte> attributeName, out bool isAuthenticated)
             {
                 Interop.NetSecurityNative.GssBuffer token = default(Interop.NetSecurityNative.GssBuffer);
                 isAuthenticated = false;
@@ -615,13 +615,18 @@ namespace System.Net
 
                     fixed (byte* attributeNamePtr = attributeName)
                     {
-                        status = Interop.NetSecurityNative.GetNameAttribute(out var minorStatus,
-                                                                           context,
-                                                                           attributeNamePtr,
-                                                                           (uint)attributeName.Length,
-                                                                           out isAvailable,
-                                                                           out isAuthenticated,
-                                                                           ref token);
+                        Interop.NetSecurityNative.Status minorStatus;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            status = Interop.NetSecurityNative.GetNameAttribute(out minorStatus,
+                                                                               context,
+                                                                               attributeNamePtr,
+                                                                               (uint)attributeName.Length,
+                                                                               out isAvailable,
+                                                                               out isAuthenticated,
+                                                                               ref token);
+                        }
 
                         if (status != Interop.NetSecurityNative.Status.GSS_S_COMPLETE)
                         {
@@ -643,10 +648,15 @@ namespace System.Net
 
                 try
                 {
-                    Interop.NetSecurityNative.Status status
-                        = Interop.NetSecurityNative.GetUser(out var minorStatus,
-                                                            context,
-                                                            ref token);
+                    Interop.NetSecurityNative.Status minorStatus;
+                    Interop.NetSecurityNative.Status status;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        status                         = Interop.NetSecurityNative.GetUser(out minorStatus,
+                                                                context,
+                                                                ref token);
+                    }
 
                     if (status != Interop.NetSecurityNative.Status.GSS_S_COMPLETE)
                     {
@@ -921,7 +931,11 @@ namespace System.Net
         {
             try
             {
-                _ = Interop.NetSecurityNative.IsNtlmInstalled();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _ = Interop.NetSecurityNative.IsNtlmInstalled();
+                }
                 return true;
             }
             catch (Exception e) when (e is EntryPointNotFoundException || e is DllNotFoundException || e is TypeInitializationException)

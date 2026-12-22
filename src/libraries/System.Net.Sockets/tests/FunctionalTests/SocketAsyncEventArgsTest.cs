@@ -850,7 +850,12 @@ namespace System.Net.Sockets.Tests
                 byte[] array = new byte[42];
 
                 saea.SetBuffer(array, 0, array.Length);
-                Assert.True(MemoryMarshal.TryGetArray(saea.MemoryBuffer, out ArraySegment<byte> result));
+                ArraySegment<byte> result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(MemoryMarshal.TryGetArray(saea.MemoryBuffer, out result));
+                }
                 Assert.Same(array, result.Array);
                 Assert.Same(saea.Buffer, array);
                 Assert.Equal(0, result.Offset);
@@ -861,7 +866,11 @@ namespace System.Net.Sockets.Tests
                 Assert.Equal(1, saea.Offset);
                 Assert.Equal(2, saea.Count);
 
-                Assert.True(MemoryMarshal.TryGetArray(saea.MemoryBuffer, out result));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(MemoryMarshal.TryGetArray(saea.MemoryBuffer, out result));
+                }
                 Assert.Same(array, result.Array);
                 Assert.Equal(0, result.Offset);
                 Assert.Equal(array.Length, result.Count);

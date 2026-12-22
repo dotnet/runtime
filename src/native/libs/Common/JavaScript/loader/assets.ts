@@ -10,6 +10,7 @@ import { locateFile, makeURLAbsoluteWithApplicationBase } from "./bootstrap";
 import { fetchLike, responseLike } from "./polyfills";
 import { loaderConfig } from "./config";
 import { loaderCallbacks } from "./callbacks";
+import { abort } from "./exit";
 import type { AppSettings } from "./types";
 import { storeAppSettingsBytes } from "../appsettings";
 
@@ -173,7 +174,7 @@ export async function instantiateMainWasm(imports: WebAssembly.Imports, successC
         module = await modulePromise;
         instance = await WebAssembly.instantiate(module, imports);
     } catch (err) {
-        dotnetApi.exit(1, err);
+        abort(1, err);
         throw err;
     }
     successCallback(instance, module);

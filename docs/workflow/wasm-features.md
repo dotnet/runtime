@@ -269,6 +269,7 @@ Browsers do not offer a way to access the contents of their time zone database, 
 This requires that you have the [wasm-tools workload](#wasm-tools-workload) installed.
 
 On browser, the `TZDIR` environment variable is ignored; when enabled, time zone data comes from the bundled database.
+Identical time zone files, whether bundled by default or supplied by the app, share one copy of their data without removing any zone IDs.
 
 To replace the bundled database for a browser application, set `WasmCustomTimezoneDataDirectory` to a directory containing compiled TZif files and a `zone.tab` file:
 

@@ -15,6 +15,15 @@ namespace System.Runtime.CompilerServices
     {
         private readonly object _wrappedException; // EE expects this name
 
+        // Used by the runtime and Marshal.GetExceptionForHR to create an exception for COR_E_RUNTIMEWRAPPED.
+        // No thrown object is available in that case.
+        internal RuntimeWrappedException()
+            : base(SR.RuntimeWrappedException)
+        {
+            HResult = HResults.COR_E_RUNTIMEWRAPPED;
+            _wrappedException = null!;
+        }
+
         // Not an api but has to be public as System.Linq.Expression invokes this through Reflection when an expression
         // throws an object that doesn't derive from Exception.
         public RuntimeWrappedException(object thrownObject)

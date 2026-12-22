@@ -738,7 +738,7 @@ void CodeGen::genIntrinsic(GenTreeIntrinsic* treeNode)
 
             assert(genIsValidFloatReg(tmpReg));
 
-            emitAttr attr = emitTypeSize(srcNode->TypeGet());
+            emitAttr attr = emitActualTypeSize(srcNode);
 
             if (attr != EA_8BYTE)
             {
