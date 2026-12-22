@@ -7,7 +7,7 @@ import { Module, dotnetApi } from "./cross-module";
 import { extractLegacyModuleCallbacks, loaderCallbacks } from "./callbacks";
 import { loaderConfig, mergeLoaderConfig, validateLoaderConfig } from "./config";
 import { createRuntime } from "./run";
-import { exit } from "./exit";
+import { abort } from "./exit";
 import { setLoadBootResourceCallback } from "./assets";
 
 let applicationArguments: string[] | undefined = [];
@@ -97,7 +97,9 @@ export class HostBuilder implements DotnetHostBuilder {
         return this;
     }
     withConfigLoaded(callback?: (config: LoaderConfig) => void | Promise<void>): DotnetHostBuilder {
-        loaderCallbacks.configLoaded = callback;
+        if (callback) {
+            loaderCallbacks.configLoaded.push(callback);
+        }
         return this;
     }
     withDotnetReady(callback?: () => void | Promise<void>): DotnetHostBuilder {
@@ -120,7 +122,7 @@ export class HostBuilder implements DotnetHostBuilder {
             validateLoaderConfig();
             return createRuntime(true, httpCacheOnly ?? false);
         } catch (err) {
-            exit(1, err);
+            abort(1, err);
             throw err;
         }
     }
@@ -132,7 +134,7 @@ export class HostBuilder implements DotnetHostBuilder {
             this.dotnetApi = dotnetApi;
             return this.dotnetApi;
         } catch (err) {
-            exit(1, err);
+            abort(1, err);
             throw err;
         }
     }
@@ -153,7 +155,7 @@ export class HostBuilder implements DotnetHostBuilder {
             }
             return this.dotnetApi!.runMain(loaderConfig.mainAssemblyName, applicationArguments);
         } catch (err) {
-            exit(1, err);
+            abort(1, err);
             throw err;
         }
     }
@@ -167,7 +169,7 @@ export class HostBuilder implements DotnetHostBuilder {
             }
             return this.dotnetApi!.runMainAndExit(loaderConfig.mainAssemblyName, applicationArguments);
         } catch (err) {
-            exit(1, err);
+            abort(1, err);
             throw err;
         }
     }

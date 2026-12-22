@@ -109,6 +109,17 @@ public struct TestStruct2
     public int b;
 }
 
+// 16-byte aligned with a size that is not a multiple of 16: the next
+// argument starts at the next 8-byte boundary, not the next 16-byte one.
+[StructLayout(LayoutKind.Explicit, Size = 33, Pack = 16)]
+public struct TestStructOddSizedAligned
+{
+    [FieldOffset(0)] public Vector128<byte> v;
+    [FieldOffset(0)] public long a;
+    [FieldOffset(16)] public long b;
+    [FieldOffset(32)] public byte c;
+}
+
 public struct TestStruct4ii
 {
     public int a;
@@ -654,6 +665,28 @@ public class InterpreterTest
         }
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static long TestCallingConvention14(TestStructOddSizedAligned s, long m, TestStructOddSizedAligned t)
+    {
+        return s.a + 10 * s.b + 100 * s.c + 1000 * m + 10000 * t.a + 100000 * t.b + 1000000 * t.c;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static long TestCallingConvention14Rev(TestStructOddSizedAligned s, long m, TestStructOddSizedAligned t)
+    {
+        return s.a + 10 * s.b + 100 * s.c + 1000 * m + 10000 * t.a + 100000 * t.b + 1000000 * t.c;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void TestCallingConvention14JitToInterpreter(bool init)
+    {
+        if (!init)
+        {
+            if (TestCallingConvention14Rev(new TestStructOddSizedAligned { a = 1, b = 2, c = 3 }, 4, new TestStructOddSizedAligned { a = 5, b = 6, c = 7 }) != 7654321)
+                Environment.FailFast("TestCallingConvention14JitToInterpreter");
+        }
+    }
+
     // This method is invoked before we start interpretting anything, so the methods invoked in it will be jitted.
     // This is necessary for the calling convention tests that test calls from the interpreter to the JITted code
     // to actually test things.
@@ -705,6 +738,7 @@ public class InterpreterTest
 
         TestCallingConvention12(1, 2, 3, 4, 5, 6, 7, 8, 9, 'a', 10, 11, 12);
         TestCallingConvention13(1, 2, 3, 4, 5, 6, 7, 8, new TestStruct4ii { a = 9, b = 10, c = 11, d = 12 });
+        TestCallingConvention14(new TestStructOddSizedAligned { a = 1, b = 2, c = 3 }, 4, new TestStructOddSizedAligned { a = 5, b = 6, c = 7 });
 
         TestCallingConvention0JitToInterpreter(true);
         TestCallingConvention1JitToInterpreter(true);
@@ -720,6 +754,7 @@ public class InterpreterTest
         TestCallingConvention11JitToInterpreter(true);
         TestCallingConvention12JitToInterpreter(true);
         TestCallingConvention13JitToInterpreter(true);
+        TestCallingConvention14JitToInterpreter(true);
     }
 
     static int Main(string[] args)
@@ -750,6 +785,7 @@ public class InterpreterTest
         TestCallingConvention11JitToInterpreter(false);
         TestCallingConvention12JitToInterpreter(false);
         TestCallingConvention13JitToInterpreter(false);
+        TestCallingConvention14JitToInterpreter(false);
 
         TestCallingConvention0(1, 2.0f, 3, 4.0, 5, 6.0);
 
@@ -832,6 +868,8 @@ public class InterpreterTest
 
         TestCallingConvention12(1, 2, 3, 4, 5, 6, 7, 8, 9, 'a', 10, 11, 12);
         TestCallingConvention13(1, 2, 3, 4, 5, 6, 7, 8, new TestStruct4ii { a = 9, b = 10, c = 11, d = 12 });
+        if (TestCallingConvention14(new TestStructOddSizedAligned { a = 1, b = 2, c = 3 }, 4, new TestStructOddSizedAligned { a = 5, b = 6, c = 7 }) != 7654321)
+            Environment.FailFast("TestCallingConvention14");
 
         // Console.WriteLine("Run interp tests");
         Console.WriteLine("Sum");

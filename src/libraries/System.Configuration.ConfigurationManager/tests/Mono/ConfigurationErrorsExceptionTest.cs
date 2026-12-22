@@ -112,8 +112,6 @@ namespace MonoTests.System.Configuration
         }
 
         [Fact] // ctor (String, XmlNode)
-        // Doesn't pass on Mono
-        // [Category("NotWorking")]
         public void Constructor4()
         {
             using (var temp = new TempDirectory())
@@ -180,8 +178,6 @@ namespace MonoTests.System.Configuration
         }
 
         [Fact] // ctor (String, Exception, XmlNode)
-        // Doesn't pass on Mono
-        // [Category("NotWorking")]
         public void Constructor6()
         {
             using (var temp = new TempDirectory())
@@ -503,8 +499,6 @@ namespace MonoTests.System.Configuration
         }
 
         [Fact] // GetFilename (XmlNode)
-        // Doesn't pass on Mono
-        // [Category("NotWorking")]
         public void GetFilename2()
         {
             using (var temp = new TempDirectory())
@@ -578,8 +572,6 @@ namespace MonoTests.System.Configuration
         }
 
         [Fact] // GetLineNumber (XmlNode)
-        // Doesn't pass on Mono
-        // [Category("NotWorking")]
         public void GetLineNumber2()
         {
             using (var temp = new TempDirectory())

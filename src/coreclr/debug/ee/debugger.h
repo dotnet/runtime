@@ -11,6 +11,7 @@
 #define DEBUGGER_H_
 
 #include <windows.h>
+#include <minipal/thread.h>
 
 #include <utilcode.h>
 
@@ -35,6 +36,7 @@
 #include "appdomain.hpp"
 #include "eedbginterface.h"
 #include "dbginterface.h"
+#include "debugdebugger.h"
 #include "corhost.h"
 #include "debugwait.h"
 
@@ -75,8 +77,6 @@ typedef CUnorderedArray<void*,11> UnorderedPtrArray;
  * ------------------------------------------------------------------------ */
 
 class DebuggerFrame;
-class DebuggerModule;
-class DebuggerModuleTable;
 class Debugger;
 class DebuggerBreakpoint;
 class DebuggerPendingFuncEvalTable;
@@ -91,6 +91,7 @@ class DebuggerControllerQueue;
 class DebuggerController;
 class Crst;
 class ExternalMemoryHandle;
+class DebuggerFuncEvalResult;
 
 typedef CUnorderedArray<DebuggerControllerPatch *, 17> PATCH_UNORDERED_ARRAY;
 template<class T> void DeleteInteropSafe(T *p);
@@ -347,7 +348,7 @@ inline DWORD UnsafeGetConfigDWORD(const CLRConfig::ConfigDWORDInfo & info)
 
 bool ThisIsHelperThreadWorker(void);
 bool ThisIsTempHelperThread();
-bool ThisIsTempHelperThread(DWORD tid);
+bool ThisIsTempHelperThread(size_t tid);
 
 #ifdef _DEBUG
 
@@ -368,8 +369,6 @@ inline bool ThisMaybeHelperThread() { return true; }
 
 extern void CopyREGDISPLAY(REGDISPLAY* pDst, REGDISPLAY* pSrc);
 bool HandleIPCEventWrapper(Debugger* pDebugger, DebuggerIPCEvent *e);
-
-HRESULT ValidateObject(Object *objPtr);
 
 //-----------------------------------------------------------------------------
 // Execution control needs several ways to get at the context of a thread
@@ -401,55 +400,6 @@ CONTEXT * GetManagedStoppedCtx(Thread * pThread);
 // from a M2U hijack or from a Native patch (like .
 // Never NULL.
 CONTEXT * GetManagedLiveCtx(Thread * pThread);
-
-/* ------------------------------------------------------------------------ *
- * Module classes
- * ------------------------------------------------------------------------ */
-
-// Once a module / appdomain is unloaded, all Right-side objects (such as breakpoints)
-// in that appdomain will get neutered and will thus be prevented from accessing
-// the unloaded appdomain.
-//
-// @dbgtodo jmc - This is now purely relegated to the LS. Eventually completely get rid of this
-// by moving fields off to Module or getting rid of the fields completely.
-typedef DPTR(class DebuggerModule) PTR_DebuggerModule;
-class DebuggerModule
-{
-  public:
-    DebuggerModule(Module * pRuntimeModule, Assembly * pAssembly);
-
-    // Do we have any optimized code in the module?
-    // JMC-probes aren't emitted in optimized code,
-    bool HasAnyOptimizedCode();
-
-    // If the debugger updates things to allow/disallow optimized code, then we have to track that.
-    void MarkAllowedOptimizedCode();
-    void UnmarkAllowedOptimizedCode();
-
-
-    BOOL ClassLoadCallbacksEnabled(void);
-    void EnableClassLoadCallbacks(BOOL f);
-
-    Module * GetRuntimeModule();
-
-    Assembly * GetAssembly()
-    {
-        LIMITED_METHOD_DAC_CONTRACT;
-        return m_pRuntimeAssembly;
-    }
-
-    void SetCanChangeJitFlags(bool fCanChangeJitFlags);
-
-  private:
-    BOOL            m_enableClassLoadCallbacks;
-
-    PTR_Module     m_pRuntimeModule;
-    PTR_Assembly   m_pRuntimeAssembly;
-
-    // Can we change jit flags on the module?
-    // This is true during the Module creation
-    bool           m_fCanChangeJitFlags;
-};
 
 /* ------------------------------------------------------------------------ *
  * Hash to hold pending func evals by thread id
@@ -703,9 +653,9 @@ protected:
 
     DebuggerPendingFuncEvalTable *m_pPendingEvals;
 
-    // The "debugger data lock" is a very small leaf lock used to protect debugger internal data structures (such
-    // as DJIs, DMIs, module table). It is a GC-unsafe-anymode lock and so it can't trigger a GC while being held.
-    // It also can't issue any callbacks into the EE or anycode that it does not directly control.
+    // The "debugger data lock" is a very small lock used to protect debugger internal data structures (such
+    // as DJIs and DMIs). It is a GC-unsafe-anymode lock and so it can't trigger a GC while being held.
+    // Calls into the EE while holding it must not trigger GC or call back into the debugger, and must obey lock ordering.
     // This is a separate lock from the larger Debugger-lock / Controller lock, which allows regions under those
     // locks to access debugger datastructures w/o blocking each other.
     Crst                  m_DebuggerDataLock;
@@ -1052,12 +1002,6 @@ public:
     // TranslateToInstIL will take offOrig, and translate it to the
     // correct IL offset if this code happens to be instrumented
     ULONG32 TranslateToInstIL(const InstrumentedILOffsetMapping * pMapping, ULONG32 offOrig, bool fOrigToInst);
-
-private:
-    // We don't always have a debugger module. (Ex: we're tracking debug info,
-    // but no debugger's attached). So this may return NULL alot.
-    // If we can, we should use the RuntimeModule when ever possible.
-    DebuggerModule* GetModule();
 
 public:
     // We always have a runtime module.
@@ -1681,132 +1625,6 @@ public:
     CHECK Invariant() const;
 };
 
-#if !defined(DACCESS_COMPILE)
-// @dbgtodo Microsoft inspection: get rid of this class when IPC events are eliminated. It's been copied to
-// dacdbistructures
-/*
- * class MapSortIL:  A template class that will sort an array of DebuggerILToNativeMap.
- * This class is intended to be instantiated on the stack / in temporary storage, and used to reorder the sequence map.
- */
-class MapSortIL : public CQuickSort<DebuggerILToNativeMap>
-{
-  public:
-    //Constructor
-    MapSortIL(DebuggerILToNativeMap *map,
-              int count)
-      : CQuickSort<DebuggerILToNativeMap>(map, count) {}
-
-    inline int CompareInternal(DebuggerILToNativeMap *first,
-                               DebuggerILToNativeMap *second)
-    {
-        LIMITED_METHOD_CONTRACT;
-
-        if (first->nativeStartOffset == second->nativeStartOffset)
-            return 0;
-        else if (first->nativeStartOffset < second->nativeStartOffset)
-            return -1;
-        else
-            return 1;
-    }
-
-    //Comparison operator
-    int Compare(DebuggerILToNativeMap *first,
-                DebuggerILToNativeMap *second)
-    {
-        LIMITED_METHOD_CONTRACT;
-
-        const DWORD call_inst = (DWORD)ICorDebugInfo::CALL_INSTRUCTION;
-
-        //PROLOGs go first
-        if (first->ilOffset == (ULONG) ICorDebugInfo::PROLOG
-            && second->ilOffset == (ULONG) ICorDebugInfo::PROLOG)
-        {
-            return CompareInternal(first, second);
-        } else if (first->ilOffset == (ULONG) ICorDebugInfo::PROLOG)
-        {
-            return -1;
-        } else if (second->ilOffset == (ULONG) ICorDebugInfo::PROLOG)
-        {
-            return 1;
-        }
-        // call_instruction goes at the very very end of the table.
-        else if ((first->source & call_inst) == call_inst
-            && (second->source & call_inst) == call_inst)
-        {
-            return CompareInternal(first, second);
-        } else if ((first->source & call_inst) == call_inst)
-        {
-            return 1;
-        } else if ((second->source & call_inst) == call_inst)
-        {
-            return -1;
-        }
-        //NO_MAPPING go last
-        else if (first->ilOffset == (ULONG) ICorDebugInfo::NO_MAPPING
-            && second->ilOffset == (ULONG) ICorDebugInfo::NO_MAPPING)
-        {
-            return CompareInternal(first, second);
-        } else if (first->ilOffset == (ULONG) ICorDebugInfo::NO_MAPPING)
-        {
-            return 1;
-        } else if (second->ilOffset == (ULONG) ICorDebugInfo::NO_MAPPING)
-        {
-            return -1;
-        }
-        //EPILOGs go next-to-last
-        else if (first->ilOffset == (ULONG) ICorDebugInfo::EPILOG
-            && second->ilOffset == (ULONG) ICorDebugInfo::EPILOG)
-        {
-            return CompareInternal(first, second);
-        } else if (first->ilOffset == (ULONG) ICorDebugInfo::EPILOG)
-        {
-            return 1;
-        } else if (second->ilOffset == (ULONG) ICorDebugInfo::EPILOG)
-        {
-            return -1;
-        }
-        //normal offsets compared otherwise
-        else if (first->ilOffset < second->ilOffset)
-            return -1;
-        else if (first->ilOffset == second->ilOffset)
-            return CompareInternal(first, second);
-        else
-            return 1;
-    }
-};
-
-/*
- * class MapSortNative:  A template class that will sort an array of DebuggerILToNativeMap by the nativeStartOffset field.
- * This class is intended to be instantiated on the stack / in temporary storage, and used to reorder the sequence map.
- */
-class MapSortNative : public CQuickSort<DebuggerILToNativeMap>
-{
-  public:
-    //Constructor
-    MapSortNative(DebuggerILToNativeMap *map,
-                  int count)
-      : CQuickSort<DebuggerILToNativeMap>(map, count)
-    {
-        WRAPPER_NO_CONTRACT;
-    }
-
-
-    //Returns -1,0,or 1 if first's nativeStartOffset is less than, equal to, or greater than second's
-    int Compare(DebuggerILToNativeMap *first,
-                DebuggerILToNativeMap *second)
-    {
-        LIMITED_METHOD_CONTRACT;
-
-        if (first->nativeStartOffset < second->nativeStartOffset)
-            return -1;
-        else if (first->nativeStartOffset == second->nativeStartOffset)
-            return 0;
-        else
-            return 1;
-    }
-};
-#endif //!DACCESS_COMPILE
-
 /* ------------------------------------------------------------------------ *
  * Import flares from assembly file
  * We rely on flares having unique addresses, and so we need to keeps them
@@ -1867,7 +1685,6 @@ public:
 
     // Checks if the JitInfos table has been allocated, and if not does so.
     HRESULT inline CheckInitMethodInfoTable();
-    HRESULT inline CheckInitModuleTable();
     HRESULT CheckInitPendingFuncEvalTable();
 
 #ifndef DACCESS_COMPILE
@@ -1926,8 +1743,6 @@ public:
                     DWORD dwModuleName,
                     Assembly *pAssembly,
                     BOOL fAttaching);
-    DebuggerModule * AddDebuggerModule(Assembly * pAssembly);
-
     void UnloadModule(Module* pRuntimeModule);
     void DestructModule(Module *pModule);
 
@@ -1944,7 +1759,7 @@ public:
                      Module* classModule);
 
     void SendClassLoadUnloadEvent (mdTypeDef classMetadataToken,
-                                   DebuggerModule *classModule,
+                                   Module *classModule,
                                    Assembly *pAssembly,
                                    BOOL fIsLoadEvent);
     BOOL SendSystemClassLoadUnloadEvent (mdTypeDef classMetadataToken,
@@ -2097,9 +1912,6 @@ public:
 
     bool HandleIPCEvent(DebuggerIPCEvent* event);
 
-    DebuggerModule * LookupOrCreateModule(VMPTR_Assembly vmAssembly);
-    DebuggerModule * LookupOrCreateModule(Module * pModule);
-
     HRESULT GetAndSendInterceptCommand(DebuggerIPCEvent *event);
 
     // The following four functions convert between type handles and the data that is
@@ -2135,30 +1947,6 @@ public:
                                       AppDomain *pAppDomain,
                                       TypeHandle th,
                                       DebuggerIPCE_ExpandedTypeData *res);
-
-    class TypeDataWalk
-    {
-        DebuggerIPCE_TypeArgData *m_curdata;
-        unsigned int m_remaining;
-
-    public:
-        TypeDataWalk(DebuggerIPCE_TypeArgData *pData, unsigned int nData)
-        {
-            m_curdata = pData;
-            m_remaining = nData;
-        }
-
-
-        // These are for type arguments in the funceval case.
-        // They throw COMPLUS exceptions if they fail, so can only be used during funceval.
-        void ReadTypeHandles(unsigned int nTypeArgs, TypeHandle *pRes);
-        TypeHandle ReadInstantiation(Module *pModule, mdTypeDef tok, unsigned int nTypeArgs);
-        TypeHandle ReadTypeHandle();
-
-        BOOL Finished() { LIMITED_METHOD_CONTRACT; return m_remaining == 0; }
-        DebuggerIPCE_TypeArgData *ReadOne() { LIMITED_METHOD_CONTRACT; if (m_remaining) { m_remaining--; return m_curdata++; } else return NULL; }
-
-    };
 
     void GetAndSendTransitionStubInfo(CORDB_ADDRESS_TYPE *stubAddress);
 
@@ -2332,14 +2120,62 @@ private:
         c->DoNotCallDirectlyPrivateUnlock();
     }
 #else // DACCESS_COMPILE
-    static void AcquireDebuggerLock(Debugger *c);
-    static void ReleaseDebuggerLock(Debugger *c);
+    static void AcquireDebuggerLock(Debugger *c) { SUPPORTS_DAC; }
+    static void ReleaseDebuggerLock(Debugger *c) { SUPPORTS_DAC; }
 #endif // DACCESS_COMPILE
 
 
+    struct DebuggerLockHolderTraits final
+    {
+        using Type = Debugger*;
+        static constexpr Type Default() { return NULL; }
+        static void Free(Type debugger) noexcept
+        {
+            STATIC_CONTRACT_WRAPPER;
+#ifndef DACCESS_COMPILE
+            if (debugger != NULL)
+                ReleaseDebuggerLock(debugger);
+#endif // !DACCESS_COMPILE
+        }
+    };
+
 public:
-    // define type for DebuggerLockHolder
-    typedef DacHolder<Debugger *, Debugger::AcquireDebuggerLock, Debugger::ReleaseDebuggerLock> DebuggerLockHolder;
+    class DebuggerLockHolder final
+    {
+        Debugger* const m_debugger;
+        LifetimeHolder<DebuggerLockHolderTraits> m_lock;
+
+    public:
+        DebuggerLockHolder(Debugger* debugger, BOOL acquire = TRUE)
+            : m_debugger(debugger)
+        {
+            WRAPPER_NO_CONTRACT;
+            SUPPORTS_DAC;
+            if (acquire)
+                Acquire();
+        }
+
+        void Acquire()
+        {
+            WRAPPER_NO_CONTRACT;
+            SUPPORTS_DAC;
+            _ASSERTE(static_cast<Debugger*>(m_lock) == NULL);
+            if (m_debugger != NULL)
+            {
+                AcquireDebuggerLock(m_debugger);
+                m_lock = m_debugger;
+            }
+        }
+
+        void Release()
+        {
+            WRAPPER_NO_CONTRACT;
+            m_lock.Free();
+        }
+
+        DebuggerLockHolder(const DebuggerLockHolder&) = delete;
+        DebuggerLockHolder& operator=(const DebuggerLockHolder&) = delete;
+    };
 
     void LockForEventSending(DebuggerLockHolder *dbgLockHolder);
     void UnlockFromEventSending(DebuggerLockHolder *dbgLockHolder);
@@ -2351,20 +2187,6 @@ public:
     void SendSimpleIPCEventAndBlock();
 
     void SendCreateProcess(DebuggerLockHolder * pDbgLockHolder);
-
-    void IncrementClassLoadCallbackCount(void)
-    {
-        LIMITED_METHOD_CONTRACT;
-        InterlockedIncrement(&m_dClassLoadCallbackCount);
-    }
-
-    void DecrementClassLoadCallbackCount(void)
-    {
-        LIMITED_METHOD_CONTRACT;
-        _ASSERTE(m_dClassLoadCallbackCount > 0);
-        InterlockedDecrement(&m_dClassLoadCallbackCount);
-    }
-
 
 #ifdef _DEBUG_IMPL
     bool ThreadHoldsLock(void)
@@ -2385,7 +2207,7 @@ public:
         }
         else
         {
-            return (GetCurrentThreadId() == m_mutexOwner);
+            return (minipal_get_current_thread_id() == m_mutexOwner);
         }
     }
 #endif // _DEBUG_IMPL
@@ -2535,6 +2357,16 @@ public:
     HRESULT FuncEvalRudeAbort(DebuggerEval *debuggerEvalKey);
     HRESULT FuncEvalCleanup(DebuggerEval *debuggerEvalKey);
 
+#ifndef DACCESS_COMPILE
+    virtual void* AllocateFuncEvalExternalResult(DebuggerEval* pDE, TypeHandle resultType);
+    virtual void ProtectFuncEvalByRefResult(DebuggerEval* pDE, TypeHandle resultType);
+    virtual BOOL ReadFuncEvalPrimitiveRegister(
+        DebuggerEval* pDE, UINT32 index, UINT64* pValue);
+    virtual void WriteFuncEvalRegister(
+        DebuggerEval* pDE, UINT32 index, const void* pValue, UINT32 size);
+    virtual void SetFuncEvalResultType(DebuggerEval* pDE, TypeHandle resultType);
+#endif // !DACCESS_COMPILE
+
     HRESULT SetReference(void *objectRefAddress, VMPTR_OBJECTHANDLE vmObjectHandle, void *newReference);
     HRESULT SetValueClass(void *oldData, void *newData, DebuggerIPCE_BasicTypeData *type);
 
@@ -2573,8 +2405,32 @@ public:
 
 #endif // DACCESS_COMPILE
 
-    // define type for DebuggerDataLockHolder
-    typedef DacHolder<Debugger *, Debugger::AcquireDebuggerDataLock, Debugger::ReleaseDebuggerDataLock> DebuggerDataLockHolder;
+private:
+    struct DebuggerDataLockHolderTraits final
+    {
+        using Type = Debugger*;
+        static constexpr Type Default() { return NULL; }
+        static void Free(Type debugger) noexcept
+        {
+            STATIC_CONTRACT_WRAPPER;
+#ifndef DACCESS_COMPILE
+            if (debugger != NULL)
+                ReleaseDebuggerDataLock(debugger);
+#endif // !DACCESS_COMPILE
+        }
+    };
+
+public:
+    using DebuggerDataLockHolder = LifetimeHolder<DebuggerDataLockHolderTraits>;
+
+    static DebuggerDataLockHolder TakeDebuggerDataLock(Debugger* debugger)
+    {
+        WRAPPER_NO_CONTRACT;
+        SUPPORTS_DAC;
+        if (debugger != NULL)
+            AcquireDebuggerDataLock(debugger);
+        return DebuggerDataLockHolder(debugger);
+    }
 
 #ifdef _DEBUG
     // Use for asserts
@@ -2590,12 +2446,20 @@ public:
 #endif
 
 
+    uint64_t GetDebuggerSessionGeneration()
+    {
+        LIMITED_METHOD_CONTRACT;
+#ifdef _DEBUG_IMPL
+        _ASSERTE(ThreadHoldsLock() || HasDebuggerDataLock());
+#endif
+        return m_debuggerSessionGeneration;
+    }
+
     // For Just-My-Code (aka Just-User-Code).
     // The jit injects probes in debuggable managed methods that look like:
     // if (*pFlag != 0) call JIT_DbgIsJustMyCode.
     // pFlag is unique per-method constant determined by GetJMCFlagAddr.
     // JIT_DbgIsJustMyCode will get the ip & fp and call OnMethodEnter.
-
     // pIP is an ip within the method, right after the prolog.
 #ifndef DACCESS_COMPILE
     virtual void OnMethodEnter(void * pIP);
@@ -2607,6 +2471,7 @@ public:
     // will go through all modules with user-code and set their flag to fStatus.
     void UpdateAllModuleJMCFlag(bool fStatus);
     void UpdateModuleJMCFlag(Module * pRuntime, bool fStatus);
+    void ClearModuleDebuggerState();
 
     // Set the default JMC status of the specified module.  This function
     // also finds all the DMIs in the specified module and update their
@@ -2614,7 +2479,7 @@ public:
     void SetModuleDefaultJMCStatus(Module * pRuntimeModule, bool fStatus);
 
 #ifndef DACCESS_COMPILE
-    static DWORD GetThreadIdHelper(Thread *pThread);
+    static SIZE_T GetThreadIdHelper(Thread *pThread);
 #endif // DACCESS_COMPILE
 
 private:
@@ -2720,7 +2585,7 @@ public:
 private:
 #ifdef FEATURE_METADATA_UPDATER
     // Apply an EnC edit and send the result event to the RS
-    HRESULT ApplyChangesAndSendResult(DebuggerModule * pDebuggerModule,
+    HRESULT ApplyChangesAndSendResult(Module * pModule,
                                       DWORD cbMetadata,
                                       BYTE *pMetadata,
                                       DWORD cbIL,
@@ -2743,9 +2608,6 @@ public:
 
     bool HasLazyData();
     RCThreadLazyInit * GetRCThreadLazyData();
-
-    // The module table is lazy init, and may be NULL. Callers must check.
-    DebuggerModuleTable          * GetModuleTable();
 
     DebuggerHeap                 *GetInteropSafeHeap();
     DebuggerHeap                 *GetInteropSafeHeap_NoThrow();
@@ -2808,22 +2670,21 @@ private:
 
 #ifdef _DEBUG
     // Ownership tracking for debugging.
-    DWORD                 m_mutexOwner;
+    size_t                m_mutexOwner;
 
     // Tid that last called LockForEventSending.
-    DWORD                 m_tidLockedForEventSending;
+    size_t                m_tidLockedForEventSending;
 #endif
     LONG                  m_threadsAtUnsafePlaces;
     Volatile<BOOL>        m_jitAttachInProgress;
     BOOL                  m_launchingDebugger;
     BOOL                  m_LoggingEnabled;
 
-    LONG                  m_dClassLoadCallbackCount;
-
-    // Lazily initialized array of debugger modules
-    // @dbgtodo module - eventually, DebuggerModule should go away,
-    // and all such information should be stored in either the VM's module class or in the RS.
-    DebuggerModuleTable          *m_pModules;
+    // Debugger session is one attach/detach cycle. This counter is used
+    // to automatically reset JMC state and debugger class load callbacks
+    // for newly started debugger session.
+    // Written with both debugger locks; either lock protects reads.
+    uint64_t              m_debuggerSessionGeneration{1};
 
     // DacDbiInterfaceImpl needs to be able to write to private fields in the debugger class.
     friend class DacDbiInterfaceImpl;
@@ -3044,59 +2905,6 @@ public:
     }
 };
 
-struct DebuggerModuleEntry : DebuggerHeapHashEntry
-{
-    PTR_DebuggerModule  module;
-};
-
-typedef DPTR(struct DebuggerModuleEntry) PTR_DebuggerModuleEntry;
-
-class EMPTY_BASES DebuggerModuleTraits : public DefaultSHashTraits<DebuggerModuleEntry>
-{
-public:
-    typedef PTR_Module key_t;
-    static key_t GetKey(const element_t &element) { return dac_cast<PTR_Module>(element.module->GetRuntimeModule()); }
-    static BOOL Equals(key_t left, key_t right) { return left == right; }
-    static count_t Hash(key_t key) { return DebuggerHashPointer(dac_cast<TADDR>(key)); }
-    static element_t Null() { return {}; }
-    static element_t Deleted()
-    {
-        element_t element = {};
-        element.module = dac_cast<PTR_DebuggerModule>(static_cast<TADDR>(-1));
-        return element;
-    }
-    static bool IsNull(const element_t &element) { return element.module == nullptr; }
-    static bool IsDeleted(const element_t &element) { return element.module == dac_cast<PTR_DebuggerModule>(static_cast<TADDR>(-1)); }
-};
-
-class DebuggerModuleTable
-{
-    SHash<DebuggerModuleTraits> m_table;
-#ifdef _DEBUG
-    bool ThreadHoldsLock();
-#endif
-
-public:
-    typedef SHash<DebuggerModuleTraits>::Iterator Iterator;
-
-#ifndef DACCESS_COMPILE
-
-    ~DebuggerModuleTable();
-
-    void AddModule(DebuggerModule *module);
-
-    void RemoveModule(Module* module);
-
-    void Clear();
-
-#endif // #ifndef DACCESS_COMPILE
-
-    DebuggerModule *GetModule(Module* module);
-
-    Iterator Begin();
-    Iterator End();
-};
-
 // struct DebuggerMethodInfoKey:   Key for each of the method info hash table entries.
 // Module * m_pModule:  This and m_token make up the key
 // mdMethodDef m_token:  This and m_pModule make up the key
@@ -3257,13 +3065,18 @@ public:
  * type arguments <string,List<int>> you get string followed by List followed by int.
  * ------------------------------------------------------------------------ */
 
-// Owns an interop-safe buffer and the ExternalMemoryHandle registration that keeps references in
-// the buffer visible to the GC.
+void ReleaseDebuggerExternalMemoryHandle(ExternalMemoryHandle* pHandle);
+
+// Owns an interop-safe buffer and external registrations for its references and collectible layout.
 class DebuggerExternalMemoryOwner
 {
 public:
+    static DebuggerExternalMemoryOwner *Create(MethodTable *pMT, SIZE_T size);
     DebuggerExternalMemoryOwner(MethodTable *pMT, BYTE *pMemory);
     ~DebuggerExternalMemoryOwner();
+
+    DebuggerExternalMemoryOwner(const DebuggerExternalMemoryOwner&) = delete;
+    DebuggerExternalMemoryOwner& operator=(const DebuggerExternalMemoryOwner&) = delete;
 
     BYTE *GetMemory() const
     {
@@ -3274,6 +3087,38 @@ private:
     ExternalMemoryHandle *m_pHandle;
     BYTE                 *m_pMemory;
 };
+
+
+template<class T>
+struct DebuggerInteropSafeDeleteTraits final
+{
+    using Type = T*;
+    static constexpr Type Default() { return NULL; }
+    static void Free(Type value) noexcept
+    {
+        STATIC_CONTRACT_WRAPPER;
+        if (value != NULL)
+            DeleteInteropSafe(value);
+    }
+};
+
+using DebuggerExternalMemoryOwnerHolder = LifetimeHolder<DebuggerInteropSafeDeleteTraits<DebuggerExternalMemoryOwner>>;
+
+// Persistent roots for a raw byref result, owned by DebuggerEval through cleanup.
+class DebuggerFuncEvalResult
+{
+public:
+    DebuggerFuncEvalResult(DebuggerEval* pDE, TypeHandle resultType);
+    ~DebuggerFuncEvalResult();
+
+    DebuggerFuncEvalResult(const DebuggerFuncEvalResult&) = delete;
+    DebuggerFuncEvalResult& operator=(const DebuggerFuncEvalResult&) = delete;
+
+private:
+    ExternalMemoryHandle* m_resultHandle;
+};
+
+using DebuggerFuncEvalResultHolder = LifetimeHolder<DebuggerInteropSafeDeleteTraits<DebuggerFuncEvalResult>>;
 
 class DebuggerEval
 {
@@ -3295,7 +3140,6 @@ public:
     DebuggerIPCE_FuncEvalType          m_evalType;
     mdMethodDef                        m_methodToken;
     mdTypeDef                          m_classToken;
-    PTR_DebuggerModule                 m_debuggerModule;     // Only valid if AD is still around
     PTR_Assembly                       m_pAssembly;
     RSPTR_CORDBEVAL                    m_funcEvalKey;
     bool                               m_successful;        // Did the eval complete successfully
@@ -3305,18 +3149,16 @@ public:
     unsigned int                       m_genericArgsNodeCount;
     SIZE_T                             m_stringSize;
     BYTE                              *m_argData;
-    MethodDesc                        *m_md;
-    PCODE                              m_targetCodeAddr;
     ARG_SLOT                           m_result[NUMBER_RETURNVALUE_SLOTS];
     TypeHandle                         m_resultType;
-    DebuggerExternalMemoryOwner       *m_externalMemoryOwner;
+    DebuggerExternalMemoryOwnerHolder m_externalMemoryOwner;
+    DebuggerFuncEvalResultHolder       m_funcEvalResult;
     SIZE_T                             m_arrayRank;
     FUNC_EVAL_ABORT_TYPE               m_aborting;          // Has an abort been requested, and what type.
     bool                               m_aborted;           // Was this eval aborted
     bool                               m_completed;          // Is the eval complete - successfully or by aborting
     bool                               m_evalUsesHijack;
     VMPTR_OBJECTHANDLE                 m_vmObjectHandle;
-    TypeHandle                         m_ownerTypeHandle;
     DebuggerEvalBreakpointInfoSegment* m_bpInfoSegment;
 
     DebuggerEval(T_CONTEXT * pContext, DebuggerIPCE_FuncEvalInfo * pEvalInfo, DebuggerEvalBreakpointInfoSegment* bpInfoSegmentRX);
@@ -3347,21 +3189,9 @@ public:
         return (DebuggerIPCE_FuncEvalArgData*) (m_argData + m_genericArgsNodeCount * sizeof(DebuggerIPCE_TypeArgData));
     }
 
-    WCHAR *GetNewStringArgData()
-    {
-        LIMITED_METHOD_CONTRACT;
-        _ASSERTE(m_evalType == DB_IPCE_FET_NEW_STRING);
-        return (WCHAR*)m_argData;
-    }
-
     ~DebuggerEval()
     {
         WRAPPER_NO_CONTRACT;
-
-        if (m_externalMemoryOwner != NULL)
-        {
-            DeleteInteropSafe(m_externalMemoryOwner);
-        }
 
         if (m_argData)
         {
@@ -3666,7 +3496,7 @@ HANDLE OpenWin32EventOrThrow(
 //   SuspendComplete
 //
 // @todo- we could also assert that:
-// - m_tidLockedForEventSending = GetCurrentThreadId();
+// - m_tidLockedForEventSending = minipal_get_current_thread_id();
 #define SENDEVENT_CONTRACT_ITEMS \
     GC_NOTRIGGER; \
     MODE_PREEMPTIVE; \

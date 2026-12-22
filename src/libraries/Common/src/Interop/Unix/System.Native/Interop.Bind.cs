@@ -10,10 +10,16 @@ internal static partial class Interop
     internal static partial class Sys
     {
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_Bind")]
-        private static partial Error Bind(SafeHandle socket, ProtocolType socketProtocolType, ReadOnlySpan<byte> socketAddress, int socketAddressLen);
+        private static unsafe partial Error Bind(SafeHandle socket, ProtocolType socketProtocolType, ReadOnlySpan<byte> socketAddress, int socketAddressLen);
 
         internal static Error Bind(
             SafeHandle socket, ProtocolType socketProtocolType, ReadOnlySpan<byte> socketAddress)
-            => Bind(socket, socketProtocolType, socketAddress, socketAddress.Length);
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Bind(socket, socketProtocolType, socketAddress, socketAddress.Length);
+            }
+        }
     }
 }

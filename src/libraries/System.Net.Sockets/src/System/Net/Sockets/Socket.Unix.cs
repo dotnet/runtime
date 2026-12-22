@@ -67,7 +67,12 @@ namespace System.Net.Sockets
             {
                 // FIXME: Unify with unix after https://github.com/WebAssembly/wasi-libc/issues/537
                 blocking = false;
-                Interop.Error e = Interop.Sys.GetSocketType(handle, out addressFamily, out socketType, out protocolType, out isListening);
+                Interop.Error e;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    e = Interop.Sys.GetSocketType(handle, out addressFamily, out socketType, out protocolType, out isListening);
+                }
                 if (e == Interop.Error.ENOTSOCK)
                 {
                     throw new SocketException((int)SocketError.NotSocket);
@@ -76,9 +81,14 @@ namespace System.Net.Sockets
                 return;
             }
 
-            if (Interop.Sys.FStat(handle, out Interop.Sys.FileStatus stat) == -1)
+            Interop.Sys.FileStatus stat;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new SocketException((int)SocketError.NotSocket);
+                if (Interop.Sys.FStat(handle, out stat) == -1)
+                {
+                    throw new SocketException((int)SocketError.NotSocket);
+                }
             }
             isSocket = (stat.Mode & Interop.Sys.FileTypes.S_IFSOCK) == Interop.Sys.FileTypes.S_IFSOCK;
 
@@ -90,7 +100,12 @@ namespace System.Net.Sockets
                 // address family, socket type, and protocol type, respectively.  On macOS, this will only succeed
                 // in getting the socket type, and the others will be unknown.  Subsequently the Socket ctor
                 // can use getsockname to retrieve the address family as part of trying to get the local end point.
-                Interop.Error e = Interop.Sys.GetSocketType(handle, out addressFamily, out socketType, out protocolType, out isListening);
+                Interop.Error e;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    e = Interop.Sys.GetSocketType(handle, out addressFamily, out socketType, out protocolType, out isListening);
+                }
                 Debug.Assert(e == Interop.Error.SUCCESS, e.ToString());
             }
             else
@@ -109,7 +124,12 @@ namespace System.Net.Sockets
             // wasn't one, Socket.Blocking will end up reflecting the actual state of the socket even if the
             // developer didn't set Blocking = false.
             bool nonBlocking;
-            int rv = Interop.Sys.Fcntl.GetIsNonBlocking(handle, out nonBlocking);
+            int rv;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rv = Interop.Sys.Fcntl.GetIsNonBlocking(handle, out nonBlocking);
+            }
             blocking = !nonBlocking;
             Debug.Assert(rv == 0 || blocking); // ignore failures
         }
@@ -145,7 +165,7 @@ namespace System.Net.Sockets
             return ReplaceHandle() == SocketError.Success;
         }
 
-        internal unsafe SocketError ReplaceHandle()
+        internal SocketError ReplaceHandle()
         {
             // Collect values of trackable socket options marked by SafeSocketHandle.TrackSocketOption().
             // The content of optionValues is uninitialized after creation but GetTrackedSocketOptions should fill the tracked options

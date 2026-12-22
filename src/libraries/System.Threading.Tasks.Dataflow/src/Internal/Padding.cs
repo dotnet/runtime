@@ -19,7 +19,8 @@ namespace System.Threading.Tasks.Dataflow.Internal
     [StructLayout(LayoutKind.Explicit, Size = 2 * PaddingHelpers.CACHE_LINE_SIZE)]
     internal struct PaddedInt64
     {
+        // SAFETY: Overlaps no other field.
         [FieldOffset(PaddingHelpers.CACHE_LINE_SIZE)]
-        internal long Value;
+        internal safe long Value;
     }
 }

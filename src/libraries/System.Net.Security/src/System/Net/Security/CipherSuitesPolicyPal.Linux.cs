@@ -27,45 +27,49 @@ namespace System.Net.Security
                 throw new PlatformNotSupportedException(SR.net_ssl_ciphersuites_policy_not_supported);
             }
 
-            using (SafeSslContextHandle innerContext = Ssl.SslCtxCreate(Ssl.SslMethods.SSLv23_method))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (innerContext.IsInvalid)
+                using (SafeSslContextHandle innerContext = Ssl.SslCtxCreate(Ssl.SslMethods.SSLv23_method))
                 {
-                    throw OpenSsl.CreateSslException(SR.net_allocate_ssl_context_failed);
-                }
-
-                // Create a client SSL object (so that we don't need to worry about certificates)
-                // and use it to get the OpenSSL names for the cipher suites.
-                using (SafeSslHandle ssl = SafeSslHandle.Create(innerContext, new SslAuthenticationOptions() { IsServer = false }))
-                {
-                    if (ssl.IsInvalid)
+                    if (innerContext.IsInvalid)
                     {
                         throw OpenSsl.CreateSslException(SR.net_allocate_ssl_context_failed);
                     }
 
-                    using (var tls13CipherSuites = new OpenSslStringBuilder())
-                    using (var cipherSuites = new OpenSslStringBuilder())
+                    // Create a client SSL object (so that we don't need to worry about certificates)
+                    // and use it to get the OpenSSL names for the cipher suites.
+                    using (SafeSslHandle ssl = SafeSslHandle.Create(innerContext, new SslAuthenticationOptions() { IsServer = false }))
                     {
-                        foreach (TlsCipherSuite cs in allowedCipherSuites)
+                        if (ssl.IsInvalid)
                         {
-                            string? name = Interop.Ssl.GetOpenSslCipherSuiteName(
-                                ssl,
-                                cs,
-                                out bool isTls12OrLower);
-
-                            if (name == null)
-                            {
-                                // we do not have a corresponding name
-                                // allowing less than user requested is OK
-                                continue;
-                            }
-
-                            _tlsCipherSuites.Add(cs);
-                            (isTls12OrLower ? cipherSuites : tls13CipherSuites).AllowCipherSuite(name);
+                            throw OpenSsl.CreateSslException(SR.net_allocate_ssl_context_failed);
                         }
 
-                        _cipherSuites = cipherSuites.GetOpenSslString();
-                        _tls13CipherSuites = tls13CipherSuites.GetOpenSslString();
+                        using (var tls13CipherSuites = new OpenSslStringBuilder())
+                        using (var cipherSuites = new OpenSslStringBuilder())
+                        {
+                            foreach (TlsCipherSuite cs in allowedCipherSuites)
+                            {
+                                string? name = Interop.Ssl.GetOpenSslCipherSuiteName(
+                                    ssl,
+                                    cs,
+                                    out bool isTls12OrLower);
+
+                                if (name == null)
+                                {
+                                    // we do not have a corresponding name
+                                    // allowing less than user requested is OK
+                                    continue;
+                                }
+
+                                _tlsCipherSuites.Add(cs);
+                                (isTls12OrLower ? cipherSuites : tls13CipherSuites).AllowCipherSuite(name);
+                            }
+
+                            _cipherSuites = cipherSuites.GetOpenSslString();
+                            _tls13CipherSuites = tls13CipherSuites.GetOpenSslString();
+                        }
                     }
                 }
             }

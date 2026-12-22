@@ -34,6 +34,8 @@ namespace ILCompiler
             new("--file-layout") { CustomParser = MakeFileLayoutAlgorithm, DefaultValueFactory = MakeFileLayoutAlgorithm, Description = "Layout algorithm used by profile-driven optimization for arranging non-method contents in a file.", HelpName = "arg" };
         public Option<string> OrderFile { get; } =
             new("--order") { Description = "File that specifies order of symbols within the generated object file" };
+        public Option<int?> FunctionAlignment { get; } =
+            new("--function-alignment") { Description = "Alignment in bytes of method bodies not optimized for size (a power of two)" };
         public Option<string[]> SatelliteFilePaths { get; } =
             new("--satellite") { DefaultValueFactory = _ => Array.Empty<string>(), Description = "Satellite assemblies associated with inputs/references" };
         public Option<bool> EnableDebugInfo { get; } =
@@ -166,6 +168,8 @@ namespace ILCompiler
             new("--targetarch") { Description = "Target architecture for cross compilation" };
         public Option<string> TargetOS { get; } =
             new("--targetos") { Description = "Target OS for cross compilation" };
+        public Option<bool?> TargetSingleThreaded { get; } =
+            new("--target-single-threaded") { Description = "Override whether the target runtime is single-threaded. Single-threaded runtimes lay out [ThreadStatic] fields as regular statics. Defaults to true for WebAssembly targets." };
         public Option<string> JitPath { get; } =
             new("--jitpath") { Description = "Path to JIT compiler library" };
         public Option<string> SingleMethodTypeName { get; } =
@@ -201,6 +205,7 @@ namespace ILCompiler
             Options.Add(MethodLayout);
             Options.Add(FileLayout);
             Options.Add(OrderFile);
+            Options.Add(FunctionAlignment);
             Options.Add(SatelliteFilePaths);
             Options.Add(EnableDebugInfo);
             Options.Add(UseDwarf5);
@@ -269,6 +274,7 @@ namespace ILCompiler
             Options.Add(RootDefaultAssemblies);
             Options.Add(TargetArchitecture);
             Options.Add(TargetOS);
+            Options.Add(TargetSingleThreaded);
             Options.Add(JitPath);
             Options.Add(SingleMethodTypeName);
             Options.Add(SingleMethodName);

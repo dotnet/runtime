@@ -10,18 +10,6 @@ These example commands automate the test run and all pre-requisite build steps i
 build.cmd/sh -subset clr+libs+libs.tests -test -rc Release
 ```
 
-- Run all tests - Builds Mono in release, libs+tests in debug:
-
-```
-build.cmd/sh -subset mono+libs+libs.tests -test -rc Release
-```
-
-- Run all tests - Build Mono and libs for x86 architecture in debug (choosing debug for runtime will run very slowly):
-
-```
-build.cmd/sh -subset mono+libs+libs.tests -test -arch x86
-```
-
 ## Partial Build and Test Runs
 
 Doing full build and test runs takes a long time and is very inefficient if you need to iterate on a change. For greater control and efficiency individual parts of the build + testing workflow can be run in isolation. See the [Building instructions](../../building/libraries/README.md) for more info on build options.
@@ -34,12 +22,6 @@ Before any tests can run we need a complete build to run them on. This requires 
 
 ```
 build.cmd/sh -subset clr+libs -rc Release
-```
-
-- Build release mono + debug libraries
-
-```
-build.cmd/sh -subset mono+libs -rc Release
 ```
 
 Building the `libs` subset or any of individual library projects automatically copies product binaries into the testhost folder in the bin directory. This is where the tests will load the binaries from during the run. However System.Private.CorLib is an exception - the build does not automatically copy it to the testhost folder. If you [rebuild System.Private.CoreLib](https://github.com/dotnet/runtime/blob/main/docs/workflow/building/libraries/README.md#iterating-on-systemprivatecorelib-changes) you must also build the `libs.pretest` subset to ensure S.P.C is copied before running tests.

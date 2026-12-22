@@ -315,10 +315,14 @@ namespace System.Threading.Tests
 
                 using var m = new Mutex(initiallyCreatedName, options);
 
-                if (!ImpersonateAnonymousToken(GetCurrentThread()))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // Impersonation is not allowed in the current context, this test is inappropriate in such a case
-                    return;
+                    if (!ImpersonateAnonymousToken(GetCurrentThread()))
+                    {
+                        // Impersonation is not allowed in the current context, this test is inappropriate in such a case
+                        return;
+                    }
                 }
 
                 bool reverted;
@@ -333,7 +337,11 @@ namespace System.Threading.Tests
                 }
                 finally
                 {
-                    reverted = RevertToSelf();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        reverted = RevertToSelf();
+                    }
                 }
 
                 Assert.True(reverted);
@@ -1427,14 +1435,14 @@ namespace System.Threading.Tests
         }
 
         [DllImport("kernel32.dll")]
-        private static extern IntPtr GetCurrentThread();
+        private static extern unsafe IntPtr GetCurrentThread();
 
         [DllImport("advapi32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool ImpersonateAnonymousToken(IntPtr threadHandle);
+        private static extern unsafe bool ImpersonateAnonymousToken(IntPtr threadHandle);
 
         [DllImport("advapi32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool RevertToSelf();
+        private static extern unsafe bool RevertToSelf();
     }
 }

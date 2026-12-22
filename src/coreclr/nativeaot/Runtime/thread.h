@@ -158,8 +158,10 @@ struct RuntimeThreadLocals
 #else
     pthread_t               m_hOSThread;
 #endif
+#ifdef FEATURE_MULTITHREADING
     Object*                 m_pThreadLocalStatics;
     InlinedThreadStaticRoot* m_pInlinedThreadLocalStatics;
+#endif // FEATURE_MULTITHREADING
     GCFrameRegistration*    m_pGCFrameRegistrations;
     PTR_VOID                m_pStackLow;
     PTR_VOID                m_pStackHigh;
@@ -288,6 +290,7 @@ public:
     bool                IsWithinStackBounds(PTR_VOID p);
     void                GetStackBounds(PTR_VOID * ppStackLow, PTR_VOID * ppStackHigh);
     void                PushExInfo(ExInfo * pExInfo);
+    void                PopExInfo(ExInfo* pExInfo, uintptr_t resumeSP);
     void                ValidateExInfoPop(ExInfo * pExInfo, void * limitSP);
     void                ValidateExInfoStack();
     bool                IsDoNotTriggerGcSet();
@@ -347,10 +350,12 @@ public:
     void InlinePInvoke(PInvokeTransitionFrame * pFrame);
     void InlinePInvokeReturn(PInvokeTransitionFrame * pFrame);
 
+#ifdef FEATURE_MULTITHREADING
     Object** GetThreadStaticStorage();
 
     InlinedThreadStaticRoot* GetInlinedThreadStaticList();
     void RegisterInlinedThreadStaticRoot(InlinedThreadStaticRoot* newRoot, TypeManager* typeManager);
+#endif // FEATURE_MULTITHREADING
 
     NATIVE_CONTEXT* GetInterruptedContext();
 

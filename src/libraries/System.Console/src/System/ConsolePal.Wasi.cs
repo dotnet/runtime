@@ -18,6 +18,14 @@ namespace System
     //       to also change the test class.
     internal static partial class ConsolePal
     {
+        // Synchronizes writes to the standard output/error handles.
+        // This must be a private lock and not Console.Out: Console.Out can be replaced with an
+        // arbitrary writer (Console.SetOut), including one that forwards to a previously obtained
+        // Console.Out. Locking the current Console.Out from the stream write path can then deadlock
+        // against a thread that holds the current writer and waits for the previous one.
+        // Code holding this lock must not acquire Console.Out, Console.Error or any other lock that user code can take.
+        private static readonly Lock s_lock = new Lock();
+
         public static Stream OpenStandardInput()
         {
             return new UnixConsoleStream(OpenStandardInputHandle(), FileAccess.Read,
@@ -42,15 +50,9 @@ namespace System
 
         private static SafeFileHandle OpenStandardHandle(IntPtr fd) => new SafeFileHandle(fd, ownsHandle: false);
 
-        public static Encoding InputEncoding
-        {
-            get { return GetConsoleEncoding(); }
-        }
+        public static Encoding InputEncoding => Encoding.Default;
 
-        public static Encoding OutputEncoding
-        {
-            get { return GetConsoleEncoding(); }
-        }
+        public static Encoding OutputEncoding => Encoding.Default;
 
         internal static TextReader GetOrCreateReader()
         {
@@ -190,16 +192,6 @@ namespace System
             throw new PlatformNotSupportedException();
         }
 
-        /// <summary>Creates an encoding from the current environment.</summary>
-        /// <returns>The encoding.</returns>
-        private static Encoding GetConsoleEncoding()
-        {
-            Encoding? enc = EncodingHelper.GetEncodingFromCharset();
-            return enc != null ?
-                enc.RemovePreamble() :
-                Encoding.Default;
-        }
-
 #pragma warning disable IDE0060
         public static void Beep(int frequency, int duration)
         {
@@ -262,7 +254,7 @@ namespace System
         {
             EnsureConsoleInitialized();
 
-            lock (Console.Out) // synchronize with other writers
+            lock (s_lock) // synchronize with other writers
             {
                 Write(fd, buffer);
             }

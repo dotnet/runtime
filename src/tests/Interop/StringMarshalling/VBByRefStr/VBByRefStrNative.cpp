@@ -23,7 +23,7 @@ extern "C" DLL_EXPORT BOOL Marshal_Unicode(LPCWSTR expected, LPWSTR actual, LPCW
 }
 
 
-extern "C" DLL_EXPORT BOOL Marshal_Invalid(LPCSTR value)
+extern "C" DLL_EXPORT BOOL VBByRefStr_Invalid(LPCSTR value)
 {
     return FALSE;
 }

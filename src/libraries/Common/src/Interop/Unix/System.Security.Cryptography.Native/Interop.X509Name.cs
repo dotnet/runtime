@@ -11,20 +11,25 @@ internal static partial class Interop
     internal static partial class Crypto
     {
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetX509NameStackFieldCount")]
-        internal static partial int GetX509NameStackFieldCount(SafeSharedX509NameStackHandle sk);
+        internal static unsafe partial int GetX509NameStackFieldCount(SafeSharedX509NameStackHandle sk);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetX509NameStackField")]
-        private static partial SafeSharedX509NameHandle GetX509NameStackField_private(SafeSharedX509NameStackHandle sk,
+        private static unsafe partial SafeSharedX509NameHandle GetX509NameStackField_private(SafeSharedX509NameStackHandle sk,
             int loc);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_GetX509NameRawBytes")]
-        private static partial int GetX509NameRawBytes(SafeSharedX509NameHandle x509Name, byte[]? buf, int cBuf);
+        private static unsafe partial int GetX509NameRawBytes(SafeSharedX509NameHandle x509Name, byte[]? buf, int cBuf);
 
         internal static X500DistinguishedName LoadX500Name(SafeSharedX509NameHandle namePtr)
         {
             CheckValidOpenSslHandle(namePtr);
 
-            byte[] buf = GetDynamicBuffer(GetX509NameRawBytes, namePtr);
+            byte[] buf;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buf = GetDynamicBuffer(GetX509NameRawBytes, namePtr);
+            }
             return new X500DistinguishedName(buf);
         }
 
@@ -32,10 +37,14 @@ internal static partial class Interop
         {
             CheckValidOpenSslHandle(sk);
 
-            return SafeInteriorHandle.OpenInteriorHandle(
-                GetX509NameStackField_private,
-                sk,
-                loc);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return SafeInteriorHandle.OpenInteriorHandle(
+                    GetX509NameStackField_private,
+                    sk,
+                    loc);
+            }
         }
     }
 }

@@ -175,6 +175,35 @@ namespace Microsoft.NET.HostModel.Bundle.Tests
             bundler.BundleManifest.Files.Where(entry => entry.RelativePath.Equals("rel/app.Repeat.dll")).Single().Type.Should().Be(FileType.Assembly);
         }
 
+        [Fact]
+        [PlatformSpecific(TestPlatforms.Windows)] // C++/CLI is only supported on Windows.
+        public void MixedModeAssembly_IsNativeBinary()
+        {
+            const string ILOnlyName = "ilonly.dll";
+            const string ReadyToRunName = "readytorun.dll";
+            const string MixedModeName = "mixedmode.dll";
+            string readyToRunPath = Path.Combine(HostTestContext.BuiltDotNet.GreatestVersionSharedFxPath, "System.Private.CoreLib.dll");
+            string mixedModePath = Path.Combine(RepoDirectoriesProvider.Default.HostTestArtifacts, "ijw.dll");
+
+            FileSpec[] CreateFileSpecs() =>
+            [
+                new FileSpec(Binaries.AppHost.FilePath, BundlerHostName),
+                new FileSpec(sharedTestState.App.AppDll, ILOnlyName),
+                new FileSpec(readyToRunPath, ReadyToRunName),
+                new FileSpec(mixedModePath, MixedModeName),
+            ];
+
+            // Native binaries are excluded from the bundle by default
+            BundleContents contents = CreateBundlerInstance().ComputeBundleContents(CreateFileSpecs());
+            Assert.Equal([MixedModeName], contents.ExcludedFiles.Select(f => f.BundleRelativePath));
+
+            Bundler bundler = CreateBundlerInstance(BundleOptions.BundleNativeBinaries);
+            bundler.GenerateBundle(CreateFileSpecs());
+            bundler.BundleManifest.Files.Single(entry => entry.RelativePath == ILOnlyName).Type.Should().Be(FileType.Assembly);
+            bundler.BundleManifest.Files.Single(entry => entry.RelativePath == ReadyToRunName).Type.Should().Be(FileType.Assembly);
+            bundler.BundleManifest.Files.Single(entry => entry.RelativePath == MixedModeName).Type.Should().Be(FileType.NativeBinary);
+        }
+
         private (string bundleFileName, string bundleId) CreateSampleBundle(bool bundleMultipleFiles)
         {
             var fileSpecs = new List<FileSpec>()
