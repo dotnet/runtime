@@ -4434,102 +4434,39 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
         cntAggressiveEnreg = CNT_AGGRESSIVE_ENREG_FLT;
     }
 
-    if ((cseRefCnt >= aggressiveRefCnt) && canEnregister)
+    if (canEnregister && (cseRefCnt >= aggressiveRefCnt))
     {
-        // Record that we are choosing to use the aggressive promotion rules
-        //
         candidate->SetAggressive();
-#ifdef DEBUG
-        if (m_compiler->verbose)
-        {
-            printf("Aggressive CSE Promotion (%f >= %f)\n", cseRefCnt, aggressiveRefCnt);
-        }
-#endif
-        // With aggressive promotion we expect that the candidate will be enregistered
-        // so we set the use and def costs to their miniumum values
-        //
+        JITDUMP("Aggressive CSE Promotion (%f >= %f)\n", cseRefCnt, aggressiveRefCnt);
         cse_def_cost = 1;
         cse_use_cost = 1;
     }
     else if (cseRefCnt >= moderateRefCnt)
     {
-        // Record that we are choosing to use the moderate promotion rules
-        //
         candidate->SetModerate();
-        if (!candidate->LiveAcrossCall() && canEnregister)
+        JITDUMP("Moderate CSE Promotion (%f >= %f)\n", cseRefCnt, moderateRefCnt);
+
+        // Expect a register between calls. If the callee-saved registers
+        // are busy we may also need to reload the value after a call.
+        cse_def_cost = 2;
+        cse_use_cost = canEnregister ? 1 : 3;
+        if (canEnregister && candidate->LiveAcrossCall() && (enregCount >= cntAggressiveEnreg))
         {
-#ifdef DEBUG
-            if (m_compiler->verbose)
-            {
-                printf("Moderate CSE Promotion (CSE never live at call) (%f >= %f)\n", cseRefCnt, moderateRefCnt);
-            }
-#endif
-            cse_def_cost = 2;
-            cse_use_cost = 1;
-        }
-        else // candidate is live across call or not enregisterable.
-        {
-#ifdef DEBUG
-            if (m_compiler->verbose)
-            {
-                printf("Moderate CSE Promotion (%s) (%f >= %f)\n",
-                       candidate->LiveAcrossCall() ? "CSE is live across a call" : "not enregisterable", cseRefCnt,
-                       moderateRefCnt);
-            }
-#endif
-            cse_def_cost = 2;
-            if (canEnregister)
-            {
-                if (enregCount < cntAggressiveEnreg)
-                {
-                    cse_use_cost = 1;
-                }
-                else
-                {
-                    cse_use_cost = 2;
-                }
-            }
-            else
-            {
-                cse_use_cost = 3;
-            }
+            cse_use_cost++;
         }
     }
-    else // Conservative CSE promotion
+    else
     {
-        // Record that we are choosing to use the conservative promotion rules
-        //
         candidate->SetConservative();
-        if (!candidate->LiveAcrossCall() && canEnregister)
-        {
-#ifdef DEBUG
-            if (m_compiler->verbose)
-            {
-                printf("Conservative CSE Promotion (%s) (%f < %f)\n",
-                       candidate->LiveAcrossCall() ? "CSE is live across a call" : "not enregisterable", cseRefCnt,
-                       moderateRefCnt);
-            }
-#endif
-            cse_def_cost = 2;
-            cse_use_cost = 2;
-        }
-        else // candidate is live across call
-        {
-#ifdef DEBUG
-            if (m_compiler->verbose)
-            {
-                printf("Conservative CSE Promotion (%f < %f)\n", cseRefCnt, moderateRefCnt);
-            }
-#endif
-            cse_def_cost = 2;
-            cse_use_cost = 3;
-        }
+        JITDUMP("Conservative CSE Promotion (%f < %f)\n", cseRefCnt, moderateRefCnt);
 
-        // If we have maxed out lvaTrackedCount then this CSE may end up as an untracked variable
+        // Allow for a stack home throughout the lifetime.
+        cse_def_cost = 2;
+        cse_use_cost = (canEnregister && !candidate->LiveAcrossCall()) ? 2 : 3;
         if (m_compiler->lvaTrackedCount == (unsigned)JitConfig.JitMaxLocalsToTrack())
         {
-            cse_def_cost += 1;
-            cse_use_cost += 1;
+            cse_def_cost++;
+            cse_use_cost++;
         }
     }
 
