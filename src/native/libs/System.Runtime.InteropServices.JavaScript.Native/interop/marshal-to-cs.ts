@@ -218,17 +218,17 @@ function _bindTaskToCs(resConverter: MarshalerToCs): MarshalerToCs {
         const handleIsPreallocated = getArgKind(arg) == MarshalerKind.TaskPreCreated;
         dotnetAssert.check(isThenable(value), "Value is not a Promise");
 
-        const gcHandle = handleIsPreallocated ? getArgGcHandle(arg) : allocGcvHandle();
+        const holderGcHandle = handleIsPreallocated ? getArgGcHandle(arg) : allocGcvHandle();
         if (!handleIsPreallocated) {
-            setGcHandle(arg, gcHandle);
+            setGcHandle(arg, holderGcHandle);
             setArgKind(arg, MarshalerKind.Task);
         }
 
-        const holder = new PromiseHolder(value, gcHandle, resConverter);
-        setupManagedProxy(holder, gcHandle);
+        const holder = new PromiseHolder(value, holderGcHandle, resConverter);
+        setupManagedProxy(holder, holderGcHandle);
 
         if (BuildConfiguration === "Debug") {
-            (holder as any)[proxyDebugSymbol] = `PromiseHolder with GCHandle ${gcHandle}`;
+            (holder as any)[proxyDebugSymbol] = `PromiseHolder with GCHandle ${holderGcHandle}`;
         }
 
         value.then(data => holder.resolve(data), reason => holder.reject(reason));
@@ -431,21 +431,24 @@ function _bindSpanToCs(elementKind: MarshalerKind): MarshalerToCs {
     };
 }
 
-// this only supports round-trip
+// this only supports round-trip.
+// The view carries the GCHandle of the pinned backing array, not of the view or of the managed ArraySegment<T> struct.
+// C# uses it to recover the original array, and rebuilds the segment from the pointer and length without copying.
+// A default segment has no backing array, and therefore no handle.
 function _bindArraySegmentToCs(elementKind: MarshalerKind): MarshalerToCs {
-    return (arg: JSMarshalerArgument, value: ArraySegment): void => {
-        const gcHandle = assertNotDisposed(value);
-        if (gcHandle === undefined) {
-            checkViewType(elementKind, value._viewType);
+    return (arg: JSMarshalerArgument, segmentView: ArraySegment): void => {
+        const pinnedArrayHandle = assertNotDisposed(segmentView);
+        if (pinnedArrayHandle === undefined) {
+            checkViewType(elementKind, segmentView._viewType);
             setArgKind(arg, MarshalerKind.None);
             return;
         }
-        dotnetAssert.check(gcHandle, "Only roundtrip of ArraySegment instance created by C#");
-        checkViewType(elementKind, value._viewType);
+        dotnetAssert.check(pinnedArrayHandle, "Only roundtrip of ArraySegment instance created by C#");
+        checkViewType(elementKind, segmentView._viewType);
         setArgKind(arg, MarshalerKind.ArraySegment);
-        setArgIntptr(arg, value._pointer);
-        setArgLength(arg, value.length);
-        setGcHandle(arg, gcHandle);
+        setArgIntptr(arg, segmentView._pointer);
+        setArgLength(arg, segmentView.length);
+        setGcHandle(arg, pinnedArrayHandle);
     };
 }
 
