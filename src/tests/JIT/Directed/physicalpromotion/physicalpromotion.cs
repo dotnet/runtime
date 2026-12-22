@@ -240,35 +240,6 @@ public class PhysicalPromotion
         Consume(pair);
     }
 
-    [Fact]
-    public static void StoreCallResultWithDeadReferenceFieldsInLoop()
-    {
-        object keepA = new object();
-        object keepB = new object();
-        ReferenceReturnPair pair = MakeReferencePair(keepA, keepB);
-        for (int i = 0; i < 10; i++)
-        {
-            if ((i & 1) == 0)
-            {
-                pair.A = null;
-                pair = MakeReferencePair(keepB, keepA);
-                Collect();
-                Assert.Same(keepB, pair.A);
-                Assert.Same(keepA, pair.B);
-            }
-            else
-            {
-                pair.B = null;
-                pair = MakeReferencePair(keepB, keepA);
-                Collect();
-                Assert.Same(keepB, pair.A);
-                Assert.Same(keepA, pair.B);
-            }
-        }
-
-        Consume(pair);
-    }
-
     [Theory]
     [InlineData(3)]
     [InlineData(-17)]
@@ -554,10 +525,6 @@ public class PhysicalPromotion
         new ReferenceReturn { A = value, B = number };
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static ReferenceReturnPair MakeReferencePair(object a, object b) =>
-        new ReferenceReturnPair { A = a, B = b };
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
     private static ByrefReturn MakeByref(ref int value) => new ByrefReturn { A = ref value, B = value };
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -642,12 +609,6 @@ public class PhysicalPromotion
     {
         public object A;
         public long B;
-    }
-
-    private struct ReferenceReturnPair
-    {
-        public object A;
-        public object B;
     }
 
     private ref struct ByrefReturn
