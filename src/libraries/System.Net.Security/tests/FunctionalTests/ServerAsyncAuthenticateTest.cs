@@ -536,8 +536,7 @@ namespace System.Net.Security.Tests
                 {
                     // Allow any certificate from the server.
                     // Note that simply ignoring exceptions from AuthenticateAsClientAsync() is not enough
-                    // because in Mono, certificate validation is performed during the handshake and a failure
-                    // would result in the connection being terminated before the handshake completed, thus
+                    // because a validation failure terminates the connection before the handshake completes,
                     // making the server-side AuthenticateAsServerAsync() fail as well.
                     return true;
                 }))

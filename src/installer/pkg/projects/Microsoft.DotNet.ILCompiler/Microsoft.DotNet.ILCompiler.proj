@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.Build.NoTargets">
+
+  <PropertyGroup>
+    <PackageDescription>Provides a native AOT compiler and runtime for .NET</PackageDescription>
+    <!-- IncludeBuildOutput needs to be set to true to make NuGet include the passed in debug symbol files. -->
+    <IncludeBuildOutput>true</IncludeBuildOutput>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddBuildIntegrationFilesToPackage</TargetsForTfmSpecificContentInPackage>
+    <TargetsForTfmSpecificDebugSymbolsInPackage>$(TargetsForTfmSpecificDebugSymbolsInPackage);AddBuildIntegrationSymbolsToPackage</TargetsForTfmSpecificDebugSymbolsInPackage>
+    <!-- NU5129: Only the props file matches the package id. The targets files are imported by the SDK. -->
+    <NoWarn>$(NoWarn);NU5129</NoWarn>
+
+    <!-- Microsoft.DotNet.ILCompiler includes a 'runtime.json' file that per rid
+         references the corresponding 'runtime.<rid>.Microsoft.DotNet.ILCompiler' package for restore.
+
+         With a source-built SDK, we support bundling the source-built 'runtime.<rid>.Microsoft.DotNet.ILCompiler'
+         package as a pack. Since packs can not be restored by NuGet, the 'runtime.json' reference for the
+         source-built rid leads to NuGet restore errors.
+
+         To work around these errors we don't include the 'runtime.json' file on the source-built SDK.
+         'ProcessFrameworkReferences' is responsible for either picking up the bundled pack (when targetting the source-built rid)
+         or to add a 'runtime.<rid>.Microsoft.DotNet.ILCompiler' package for download. -->
+    <IncludeRuntimeJson Condition="'$(DotNetBuildSourceOnly)' != 'true'">true</IncludeRuntimeJson>
+  </PropertyGroup>
+
+  <Import Project="$(RepositoryEngineeringDir)PackageRids.props" />
+
+  <ItemGroup>
+    <!-- The ILCompiler isn't built for RIDs that don't support the SDK tools. -->
+    <BuildRID Include="@(PackageRID)" Exclude="@(PackageRID->WithMetadataValue('SdkToolsSupported', 'false'))" />
+  </ItemGroup>
+
+  <Target Name="AddBuildIntegrationFilesToPackage">
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(CoreCLRBuildIntegrationDir)*"
+                              PackagePath="build/" />
+      <TfmSpecificPackageFile Include="$(CoreCLRILCompilerDir)netstandard\*"
+                              Exclude="$(CoreCLRILCompilerDir)netstandard\*.pdb"
+                              PackagePath="tools/netstandard/" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="AddBuildIntegrationSymbolsToPackage">
+    <ItemGroup>
+      <TfmSpecificDebugSymbolsFile Include="$(CoreCLRILCompilerDir)netstandard\*.pdb"
+                                   TargetPath="/tools/netstandard/%(Filename)%(Extension)"
+                                   TargetFramework="$(TargetFramework)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

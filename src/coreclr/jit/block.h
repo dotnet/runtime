@@ -32,7 +32,7 @@ typedef BitVec          EXPSET_TP;
 typedef BitVec_ValArg_T EXPSET_VALARG_TP;
 typedef BitVec_ValRet_T EXPSET_VALRET_TP;
 
-#define EXPSET_SZ 64
+#define EXPSET_SZ 127
 
 typedef BitVec          ASSERT_TP;
 typedef BitVec_ValArg_T ASSERT_VALARG_TP;
@@ -472,7 +472,7 @@ enum BasicBlockFlags : uint64_t
     // Note, this is a conservative guess.
     // For example, the bottom block might or might not have BBF_HAS_NEWARR, but we assume it has BBF_HAS_NEWARR.
 
-    BBF_SPLIT_GAINED = BBF_DONT_REMOVE | BBF_HAS_JMP | BBF_BACKWARD_JUMP | BBF_PROF_WEIGHT | BBF_HAS_NEWARR | \
+    BBF_SPLIT_GAINED = BBF_HAS_JMP | BBF_BACKWARD_JUMP | BBF_PROF_WEIGHT | BBF_HAS_NEWARR | \
                        BBF_HAS_NEWOBJ | BBF_KEEP_BBJ_ALWAYS | BBF_CLONED_FINALLY_END | BBF_MAY_HAVE_HISTOGRAM_PROFILE | BBF_MAY_HAVE_VALUE_PROFILE | BBF_HAS_MDARRAYREF | BBF_NEEDS_GCPOLL | BBF_MAY_HAVE_BOUNDS_CHECKS | BBF_ASYNC_RESUMPTION,
 
     // Flags that must be propagated to a new block if code is copied from a block to a new block. These are flags that
@@ -1335,9 +1335,18 @@ public:
         return KindIs(kind) || KindIs(rest...);
     }
 
+    //------------------------------------------------------------------------
+    // HasTerminator: Check whether this block kind ends with an explicit terminator statement.
+    //
+    // Return Value:
+    //    true for BBJ_EHFILTERRET, BBJ_COND, BBJ_SWITCH, and BBJ_RETURN; false otherwise.
+    //
+    // Notes:
+    //    BBJ_RETURN blocks in inlinees are an exception: impReturnInstruction does not emit GT_RETURN.
+    //
     bool HasTerminator() const
     {
-        return KindIs(BBJ_EHFINALLYRET, BBJ_EHFAULTRET, BBJ_EHFILTERRET, BBJ_COND, BBJ_SWITCH, BBJ_RETURN);
+        return KindIs(BBJ_EHFILTERRET, BBJ_COND, BBJ_SWITCH, BBJ_RETURN);
     }
 
     // NumSucc() gives the number of successors, and GetSucc() returns a given numbered successor.

@@ -12,6 +12,6 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool DisconnectNamedPipe(SafePipeHandle hNamedPipe);
+        internal static unsafe partial bool DisconnectNamedPipe(SafePipeHandle hNamedPipe);
     }
 }

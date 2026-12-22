@@ -240,7 +240,12 @@ namespace System.Net.Security
 
                 SafeSslHandle sslHandle = sslContext!.SslContext;
 
-                PAL_SSLStreamStatus ret = Interop.AndroidCrypto.SSLStreamHandshake(sslHandle);
+                PAL_SSLStreamStatus ret;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ret = Interop.AndroidCrypto.SSLStreamHandshake(sslHandle);
+                }
                 SecurityStatusPalErrorCode statusCode = ret switch
                 {
                     PAL_SSLStreamStatus.OK => SecurityStatusPalErrorCode.OK,
@@ -276,7 +281,12 @@ namespace System.Net.Security
             SafeSslHandle sslHandle = securityContext.SslContext;
 
 
-            bool success = Interop.AndroidCrypto.SSLStreamShutdown(sslHandle);
+            bool success;
+            // SAFETY: To be audited
+            unsafe
+            {
+                success = Interop.AndroidCrypto.SSLStreamShutdown(sslHandle);
+            }
             if (success)
             {
                 return new SecurityStatusPal(SecurityStatusPalErrorCode.OK);

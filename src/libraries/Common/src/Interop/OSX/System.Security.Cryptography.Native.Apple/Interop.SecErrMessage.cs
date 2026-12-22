@@ -9,18 +9,22 @@ internal static partial class Interop
     internal static partial class AppleCrypto
     {
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial SafeCFStringHandle AppleCryptoNative_SecCopyErrorMessageString(int osStatus);
+        private static unsafe partial SafeCFStringHandle AppleCryptoNative_SecCopyErrorMessageString(int osStatus);
 
         internal static string? GetSecErrorString(int osStatus)
         {
-            using (SafeCFStringHandle cfString = AppleCryptoNative_SecCopyErrorMessageString(osStatus))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (cfString.IsInvalid)
+                using (SafeCFStringHandle cfString = AppleCryptoNative_SecCopyErrorMessageString(osStatus))
                 {
-                    return null;
-                }
+                    if (cfString.IsInvalid)
+                    {
+                        return null;
+                    }
 
-                return CoreFoundation.CFStringToString(cfString);
+                    return CoreFoundation.CFStringToString(cfString);
+                }
             }
         }
     }

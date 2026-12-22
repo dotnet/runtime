@@ -13,7 +13,7 @@ namespace System.Net.NetworkInformation
         // Measured in characters (the native data type for this platform's API.)
         private const int StackAllocationThreshold = 256;
 
-        public static unsafe uint InterfaceNameToIndex<TChar>(ReadOnlySpan<TChar> interfaceName)
+        public static uint InterfaceNameToIndex<TChar>(ReadOnlySpan<TChar> interfaceName)
             where TChar : unmanaged, IBinaryNumber<TChar>
         {
             Debug.Assert(typeof(TChar) == typeof(char) ||  typeof(TChar) == typeof(byte));
@@ -34,9 +34,13 @@ namespace System.Net.NetworkInformation
             }
             else if (typeof(TChar) == typeof(byte))
             {
-                ReadOnlySpan<byte> castInterfaceName = MemoryMarshal.Cast<TChar, byte>(interfaceName);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ReadOnlySpan<byte> castInterfaceName = MemoryMarshal.Cast<TChar, byte>(interfaceName);
 
-                bufferSize = Encoding.UTF8.GetCharCount(castInterfaceName) + 1;
+                    bufferSize = Encoding.UTF8.GetCharCount(castInterfaceName) + 1;
+                }
             }
             Debug.Assert(bufferSize <= int.MaxValue - 1);
 
@@ -44,25 +48,42 @@ namespace System.Net.NetworkInformation
             {
                 nativeMemory = (uint)bufferSize <= StackAllocationThreshold ? null : (char*)NativeMemory.Alloc((nuint)(bufferSize * sizeof(char)));
 
-                Span<char> buffer = nativeMemory == null ? stackalloc char[StackAllocationThreshold].Slice(0, bufferSize) : new Span<char>(nativeMemory, bufferSize);
+                scoped Span<char> buffer;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    buffer = nativeMemory == null ? stackalloc char[StackAllocationThreshold].Slice(0, bufferSize) : new Span<char>(nativeMemory, bufferSize);
+                }
 
                 if (typeof(TChar) == typeof(char))
                 {
-                    ReadOnlySpan<char> castInterfaceName = MemoryMarshal.Cast<TChar, char>(interfaceName);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ReadOnlySpan<char> castInterfaceName = MemoryMarshal.Cast<TChar, char>(interfaceName);
 
-                    castInterfaceName.CopyTo(buffer);
+                        castInterfaceName.CopyTo(buffer);
+                    }
                 }
                 else if (typeof(TChar) == typeof(byte))
                 {
-                    ReadOnlySpan<byte> castInterfaceName = MemoryMarshal.Cast<TChar, byte>(interfaceName);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ReadOnlySpan<byte> castInterfaceName = MemoryMarshal.Cast<TChar, byte>(interfaceName);
 
-                    Encoding.UTF8.GetChars(castInterfaceName, buffer);
+                        Encoding.UTF8.GetChars(castInterfaceName, buffer);
+                    }
                 }
                 buffer[buffer.Length - 1] = '\0';
 
-                if (Interop.IpHlpApi.ConvertInterfaceNameToLuid(buffer, ref interfaceLuid) != 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return 0;
+                    if (Interop.IpHlpApi.ConvertInterfaceNameToLuid(buffer, ref interfaceLuid) != 0)
+                    {
+                        return 0;
+                    }
                 }
             }
             finally
@@ -73,9 +94,13 @@ namespace System.Net.NetworkInformation
                 }
             }
 
-            return Interop.IpHlpApi.ConvertInterfaceLuidToIndex(interfaceLuid, ref interfaceIndex) == 0
-                ? interfaceIndex
-                : 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.IpHlpApi.ConvertInterfaceLuidToIndex(interfaceLuid, ref interfaceIndex) == 0
+                    ? interfaceIndex
+                    : 0;
+            }
         }
     }
 }
