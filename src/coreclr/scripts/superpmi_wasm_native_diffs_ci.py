@@ -23,8 +23,6 @@ CORPUS_COLLECTIONS = ("libraries", "coreclr_tests")
 SUPERPMI_COMMAND = (sys.executable, SCRIPTS / "superpmi.py")
 PILOT_SHARD = "coreclr_tests-11"
 PILOT_STORAGE = "https://clrjit2.blob.core.windows.net/superpmi/wasm-corpus/v1"
-PUBLIC_COLLECTION_BUILDS = "https://dev.azure.com/dnceng-public/public/_apis/build/builds"
-BOOTSTRAP_COLLECTION = ("a36d3228-2dd6-4d15-8351-cec9103271b9", "93ac8dd23d17c3643f2c132b2acea9638a3f2f0c-1743061-1")
 
 
 def save_collected_module(root, entry, output):
@@ -137,26 +135,6 @@ def download_pilot(version, jit_ee_version, corpus):
         return extract_rebuild_inputs(archive, manifest, url, corpus)
 
 
-def download_collection_pilot(version, jit_ee_version, scratch):
-    validate_pilot_version(version)
-    _, run, attempt = version.split("-")
-    name = f"SuperPMI_WasmCorpusPilot_Attempt{attempt}"
-    url = f"{PUBLIC_COLLECTION_BUILDS}/{run}/artifacts?artifactName={name}&api-version=7.1"
-    print(f"Using Browser/Wasm bootstrap bundle {version} for JIT-EE GUID {jit_ee_version}", flush=True)
-    with urllib.request.urlopen(url, timeout=60) as response:
-        artifact = json.load(response)
-    archive = scratch / "pilot.zip"
-    with urllib.request.urlopen(artifact["resource"]["downloadUrl"], timeout=180) as response, archive.open("wb") as file:
-        shutil.copyfileobj(response, file)
-    inputs = scratch / "inputs.zip"
-    with zipfile.ZipFile(archive) as pilot:
-        manifest = json.loads(pilot.read(f"{name}/bundle.json"))
-        validate_pilot_manifest(manifest, version, jit_ee_version, url)
-        with pilot.open(f"{name}/inputs.zip") as source, inputs.open("wb") as file:
-            shutil.copyfileobj(source, file)
-    return extract_rebuild_inputs(inputs, manifest, url, scratch)
-
-
 def select_pilot(jit_ee_version, bundle_version, corpus):
     if bundle_version:
         return download_pilot(bundle_version, jit_ee_version, corpus)
@@ -166,8 +144,6 @@ def select_pilot(jit_ee_version, bundle_version, corpus):
     except HTTPError as error:
         if error.code != 404:
             raise
-        if jit_ee_version == BOOTSTRAP_COLLECTION[0]:
-            return download_collection_pilot(BOOTSTRAP_COLLECTION[1], jit_ee_version, corpus)
         raise ValueError(f"No published Browser/Wasm bundle for JIT-EE GUID {jit_ee_version}: {pointer}") from error
     with response:
         selected = json.load(response)
