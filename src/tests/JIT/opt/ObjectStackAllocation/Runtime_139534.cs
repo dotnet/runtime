@@ -14,6 +14,7 @@ public class Runtime_139534
     private static int s_copies = 1;
     private static bool s_throws;
     private static int s_seen;
+    private static bool s_nulls;
 
     [ActiveIssue("https://github.com/dotnet/runtime/issues/134949", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsWasi), nameof(TestLibrary.PlatformDetection.IsReadyToRunCompiled))]
     [Fact]
@@ -106,6 +107,51 @@ public class Runtime_139534
         s_throws = true;
         Assert.Throws<InvalidOperationException>(() => SumThrowing(source));
         Assert.Equal(10, s_seen);
+    }
+
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/134949", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsWasi), nameof(TestLibrary.PlatformDetection.IsReadyToRunCompiled))]
+    [Fact]
+    public static void NullStoreBeforeUse()
+    {
+        IEnumerable<int> source = new AllocatingSource();
+
+        // While profiling, the enumerator is never nulled out.
+        for (int i = 0; i < 200; i++)
+        {
+            for (int j = 0; j < 1000; j++)
+            {
+                Assert.Equal(102, SumNulled(source));
+            }
+
+            Thread.Sleep(10);
+        }
+
+        // A use after a null store must see null.
+        s_nulls = true;
+        Assert.Equal(2, SumNulled(source));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumNulled(IEnumerable<int> from)
+    {
+        int sum = 0;
+        IEnumerator<int> enumerator = from.GetEnumerator();
+        while (enumerator.MoveNext())
+        {
+            sum += enumerator.Current;
+        }
+
+        if (s_nulls)
+        {
+            enumerator = null;
+        }
+
+        if (enumerator != null)
+        {
+            sum += 100;
+        }
+
+        return sum;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

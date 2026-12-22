@@ -765,7 +765,14 @@ private:
                 GenTree*             targetMethodTable = m_compiler->gtNewIconEmbClsHndNode(clsHnd);
 
                 compare = m_compiler->gtNewOperNode(GT_NE, TYP_INT, targetMethodTable, methodTable);
-                compare->gtFlags |= GTF_RELOP_GDV_GUARD;
+
+                // A failing check in an exact chain may lead to an unchecked candidate, so it
+                // is only a safe fallback when the chain is not exact.
+                //
+                if ((m_origCall->gtCallMoreFlags & GTF_CALL_M_GUARDED_DEVIRT_EXACT) == 0)
+                {
+                    compare->gtFlags |= GTF_RELOP_GDV_GUARD;
+                }
 
                 if (runtimeGvmMethod != nullptr)
                 {

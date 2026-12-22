@@ -4676,6 +4676,7 @@ bool ObjectAllocator::CheckClonedDefs(CloneInfo* info, jitstd::vector<BasicBlock
     {
         BasicBlock*          m_block;
         Statement*           m_stmt;
+        unsigned             m_stmtIndex;
         GenTreeLclVarCommon* m_node;
     };
 
@@ -4691,8 +4692,9 @@ bool ObjectAllocator::CheckClonedDefs(CloneInfo* info, jitstd::vector<BasicBlock
         };
 
         jitstd::vector<Appearance> m_appearances;
-        BasicBlock*                m_block = nullptr;
-        Statement*                 m_stmt  = nullptr;
+        BasicBlock*                m_block     = nullptr;
+        Statement*                 m_stmt      = nullptr;
+        unsigned                   m_stmtIndex = 0;
 
         AppearanceVisitor(Compiler* compiler, EnumeratorVarMap* vars, CompAllocator alloc)
             : GenTreeVisitor(compiler)
@@ -4707,7 +4709,7 @@ bool ObjectAllocator::CheckClonedDefs(CloneInfo* info, jitstd::vector<BasicBlock
 
             if (m_vars->Lookup(node->GetLclNum()))
             {
-                m_appearances.push_back({m_block, m_stmt, node});
+                m_appearances.push_back({m_block, m_stmt, m_stmtIndex, node});
             }
 
             return fgWalkResult::WALK_CONTINUE;
@@ -4742,11 +4744,13 @@ bool ObjectAllocator::CheckClonedDefs(CloneInfo* info, jitstd::vector<BasicBlock
     }
 
     auto visitBlock = [&](BasicBlock* block, Statement* firstStmt) {
-        visitor.m_block = block;
+        visitor.m_block     = block;
+        visitor.m_stmtIndex = 0;
         for (Statement* stmt = firstStmt; stmt != nullptr; stmt = stmt->GetNextStmt())
         {
             visitor.m_stmt = stmt;
             visitor.WalkTree(stmt->GetRootNodePointer(), nullptr);
+            visitor.m_stmtIndex++;
         }
     };
 
@@ -4865,9 +4869,11 @@ bool ObjectAllocator::CheckClonedDefs(CloneInfo* info, jitstd::vector<BasicBlock
         }
     };
 
+    // Statement indices are only comparable within a block.
+    //
     auto isLater = [&](const Appearance& first, const Appearance& second) {
-        return (first.m_stmt != second.m_stmt) &&
-               (m_compiler->gtLatestStatement(first.m_stmt, second.m_stmt) == second.m_stmt);
+        assert(first.m_block == second.m_block);
+        return first.m_stmtIndex < second.m_stmtIndex;
     };
 
     // Check each use is preceded by the def of its var. The cloned code is entered
