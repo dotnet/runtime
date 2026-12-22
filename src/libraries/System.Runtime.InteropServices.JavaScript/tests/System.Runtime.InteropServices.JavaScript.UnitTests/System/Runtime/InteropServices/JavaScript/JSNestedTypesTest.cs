@@ -955,6 +955,229 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         #endregion
+
+        #region Hand-bound: Task results of exports, and async callbacks that came from JS
+
+        private static JSFunctionBinding? s_callExportOfIntArray;
+        private static JSFunctionBinding? s_callExportOfNullable;
+        private static JSFunctionBinding? s_promiseOfStringArray;
+        private static JSFunctionBinding? s_getFunctionOfTaskResolvedWith;
+        private static JSFunctionBinding? s_getAsyncProducerOfInt;
+        private static JSFunctionBinding? s_getAsyncProducerOfNullable;
+
+        // JS calls a [JSExport] that returns a Task<int[]>: completed when it returns, or completing later. Both give an Int32Array.
+        // An already-completed result must be converted by the converter that the signature binds, not by its slot kind.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task HandBoundExportOfTaskOfIntArray(bool pending)
+        {
+            HandBoundExports.EnsureBound();
+            s_callExportOfIntArray ??= JSFunctionBinding.BindJSFunction("callHandBoundExportOfIntArray", "JavaScriptTestHelper",
+                [JSMarshalerType.Task(JSMarshalerType.String), JSMarshalerType.Boolean]);
+
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            arguments[2].ToJS(pending);
+            JSFunctionBinding.InvokeJS(s_callExportOfIntArray, arguments);
+            arguments[1].ToManaged(out Task<string?>? result, static (ref JSMarshalerArgument argument, out string? item) => argument.ToManaged(out item));
+            Assert.Equal("Int32Array:1,2,3", await result!);
+        }
+
+        // the same for a Task<int?>, where JS must get exactly null for a null result and exactly 0 for a zero result
+        [Theory]
+        [InlineData(null, false, "null")]
+        [InlineData(null, true, "null")]
+        [InlineData(0, false, "number:0")]
+        [InlineData(0, true, "number:0")]
+        [InlineData(5, false, "number:5")]
+        [InlineData(5, true, "number:5")]
+        public async Task HandBoundExportOfTaskOfNullable(int? value, bool pending, string expected)
+        {
+            HandBoundExports.EnsureBound();
+            s_callExportOfNullable ??= JSFunctionBinding.BindJSFunction("callHandBoundExportOfNullable", "JavaScriptTestHelper",
+                [JSMarshalerType.Task(JSMarshalerType.String), JSMarshalerType.Nullable(JSMarshalerType.Int32), JSMarshalerType.Boolean]);
+
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[4];
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            arguments[2].ToJS(value);
+            arguments[3].ToJS(pending);
+            JSFunctionBinding.InvokeJS(s_callExportOfNullable, arguments);
+            arguments[1].ToManaged(out Task<string?>? result, static (ref JSMarshalerArgument argument, out string? item) => argument.ToManaged(out item));
+            Assert.Equal(expected, await result!);
+        }
+
+        // JS resolves a promise with an array that has a null element, now or later; C# gets it as a Task<string?[]>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task HandBoundTaskOfStringArrayFromJS(bool delayed)
+        {
+            s_promiseOfStringArray ??= JSFunctionBinding.BindJSFunction("promiseOfValueMaybeDelayed", "JavaScriptTestHelper",
+                [JSMarshalerType.Task(JSMarshalerType.Array(JSMarshalerType.String)), JSMarshalerType.Array(JSMarshalerType.String), JSMarshalerType.Boolean]);
+
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[4];
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            arguments[2].ToJS(new string?[] { "a", null, "c" });
+            arguments[3].ToJS(delayed);
+            JSFunctionBinding.InvokeJS(s_promiseOfStringArray, arguments);
+            arguments[1].ToManaged(out Task<string?[]?>? result, static (ref JSMarshalerArgument argument, out string?[]? item) => argument.ToManaged(out item));
+            Assert.Equal(new string?[] { "a", null, "c" }, await result!);
+        }
+
+        // C# holds a JS function as a Func<Task>. C# never reads the value that its promise resolves to, so it must not be marshaled,
+        // also not when the dynamic marshaler can't handle it (a bigint, an Int16Array).
+        [Theory]
+        [InlineData("null")]
+        [InlineData("string")]
+        [InlineData("object")]
+        [InlineData("bigint")]
+        [InlineData("int16array")]
+        public async Task HandBoundFuncOfTaskWithoutResultFromJS(string kind)
+        {
+            Func<Task> callback = GetFunctionOfTaskResolvedWith(kind);
+            await callback();
+            await callback();
+        }
+
+        internal static Func<Task> GetFunctionOfTaskResolvedWith(string kind)
+        {
+            s_getFunctionOfTaskResolvedWith ??= JSFunctionBinding.BindJSFunction("getFunctionOfTaskResolvedWith", "JavaScriptTestHelper",
+                [JSMarshalerType.Function(JSMarshalerType.Task()), JSMarshalerType.String]);
+
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            arguments[2].ToJS(kind);
+            JSFunctionBinding.InvokeJS(s_getFunctionOfTaskResolvedWith, arguments);
+            arguments[1].ToManaged(out Func<Task>? callback, static (ref JSMarshalerArgument argument, out Task task) => argument.ToManaged(out task));
+            return callback!;
+        }
+
+        // C# holds a JS function as a Func<Task<int>>, and calls it twice; its promise is resolved already or later
+        [Theory]
+        [InlineData(5, false)]
+        [InlineData(5, true)]
+        [InlineData(0, false)]
+        [InlineData(0, true)]
+        public async Task HandBoundFuncOfTaskOfIntFromJS(int value, bool delayed)
+        {
+            s_getAsyncProducerOfInt ??= JSFunctionBinding.BindJSFunction("getAsyncProducer", "JavaScriptTestHelper",
+                [JSMarshalerType.Function(JSMarshalerType.Task(JSMarshalerType.Int32)), JSMarshalerType.Int32, JSMarshalerType.Boolean]);
+
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[4];
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            arguments[2].ToJS(value);
+            arguments[3].ToJS(delayed);
+            JSFunctionBinding.InvokeJS(s_getAsyncProducerOfInt, arguments);
+            arguments[1].ToManaged(out Func<Task<int>>? producer,
+                static (ref JSMarshalerArgument argument, out Task<int> task) => argument.ToManaged(out task, static (ref JSMarshalerArgument item, out int result) => item.ToManaged(out result)));
+
+            Assert.Equal(value, await producer!());
+            Assert.Equal(value, await producer());
+        }
+
+        // the same for a Func<Task<int?>>, with a null result
+        [Theory]
+        [InlineData(null, false)]
+        [InlineData(null, true)]
+        [InlineData(0, false)]
+        [InlineData(0, true)]
+        [InlineData(5, true)]
+        public async Task HandBoundFuncOfTaskOfNullableFromJS(int? value, bool delayed)
+        {
+            s_getAsyncProducerOfNullable ??= JSFunctionBinding.BindJSFunction("getAsyncProducer", "JavaScriptTestHelper",
+                [JSMarshalerType.Function(JSMarshalerType.Task(JSMarshalerType.Nullable(JSMarshalerType.Int32))), JSMarshalerType.Nullable(JSMarshalerType.Int32), JSMarshalerType.Boolean]);
+
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[4];
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            arguments[2].ToJS(value);
+            arguments[3].ToJS(delayed);
+            JSFunctionBinding.InvokeJS(s_getAsyncProducerOfNullable, arguments);
+            arguments[1].ToManaged(out Func<Task<int?>>? producer,
+                static (ref JSMarshalerArgument argument, out Task<int?> task) => argument.ToManaged(out task, static (ref JSMarshalerArgument item, out int? result) => item.ToManaged(out result)));
+
+            Assert.Equal(value, await producer!());
+            Assert.Equal(value, await producer());
+        }
+
+        // a signature has at least the result type. The manual binding API must refuse an empty one without allocating anything.
+        [Fact]
+        public void BindJSFunctionWithoutResultTypeThrows()
+        {
+            Assert.Throws<ArgumentException>(() => JSFunctionBinding.BindJSFunction("promiseOfValue", "JavaScriptTestHelper", ReadOnlySpan<JSMarshalerType>.Empty));
+        }
+
+        #endregion
+    }
+
+    // [JSExport]s bound by hand, the way the generated registration does it, for shapes the generator doesn't accept yet.
+    // BindManagedFunction looks for the wrapper under the name __Wrapper_{method}_{signature hash}.
+    internal static unsafe class HandBoundExports
+    {
+        private const string ClassName = "[System.Runtime.InteropServices.JavaScript.Tests]System.Runtime.InteropServices.JavaScript.Tests.HandBoundExports";
+        private const int TaskOfIntArrayHash = 1001;
+        private const int TaskOfNullableHash = 1002;
+        private static bool s_bound;
+
+        internal static void EnsureBound()
+        {
+            if (s_bound)
+            {
+                return;
+            }
+
+            JSFunctionBinding.BindManagedFunction(ClassName + ":TaskOfIntArray", TaskOfIntArrayHash,
+                [JSMarshalerType.Task(JSMarshalerType.Array(JSMarshalerType.Int32)), JSMarshalerType.Boolean]);
+            JSFunctionBinding.BindManagedFunction(ClassName + ":TaskOfNullable", TaskOfNullableHash,
+                [JSMarshalerType.Task(JSMarshalerType.Nullable(JSMarshalerType.Int32)), JSMarshalerType.Nullable(JSMarshalerType.Int32), JSMarshalerType.Boolean]);
+            s_bound = true;
+        }
+
+        public static Task<int[]> TaskOfIntArray(bool pending)
+            => pending ? JavaScriptTestHelper.Delayed(new[] { 1, 2, 3 }) : Task.FromResult(new[] { 1, 2, 3 });
+
+        public static Task<int?> TaskOfNullable(int? value, bool pending)
+            => pending ? JavaScriptTestHelper.Delayed(value) : Task.FromResult(value);
+
+        internal static void __Wrapper_TaskOfIntArray_1001(JSMarshalerArgument* __arguments_buffer)
+        {
+            ref JSMarshalerArgument exception = ref __arguments_buffer[0];
+            ref JSMarshalerArgument result = ref __arguments_buffer[1];
+            ref JSMarshalerArgument arg1 = ref __arguments_buffer[2];
+            try
+            {
+                arg1.ToManaged(out bool pending);
+                result.ToJS(TaskOfIntArray(pending), static (ref JSMarshalerArgument item, int[] value) => item.ToJS(value));
+            }
+            catch (Exception ex)
+            {
+                exception.ToJS(ex);
+            }
+        }
+
+        internal static void __Wrapper_TaskOfNullable_1002(JSMarshalerArgument* __arguments_buffer)
+        {
+            ref JSMarshalerArgument exception = ref __arguments_buffer[0];
+            ref JSMarshalerArgument result = ref __arguments_buffer[1];
+            ref JSMarshalerArgument arg1 = ref __arguments_buffer[2];
+            ref JSMarshalerArgument arg2 = ref __arguments_buffer[3];
+            try
+            {
+                arg1.ToManaged(out int? value);
+                arg2.ToManaged(out bool pending);
+                result.ToJS(TaskOfNullable(value, pending), static (ref JSMarshalerArgument item, int? resolved) => item.ToJS(resolved));
+            }
+            catch (Exception ex)
+            {
+                exception.ToJS(ex);
+            }
+        }
     }
 
     public partial class JavaScriptTestHelper

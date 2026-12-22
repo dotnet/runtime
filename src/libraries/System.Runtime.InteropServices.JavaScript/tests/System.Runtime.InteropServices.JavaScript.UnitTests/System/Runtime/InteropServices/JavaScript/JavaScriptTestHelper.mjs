@@ -409,6 +409,40 @@ export async function invokeExportWithPromiseResolvedWith(exportName, kind) {
     await resolveExport(exportName)(resolvePromiseWith(kind));
 }
 
+// a JS function that C# holds as a Func<Task>: its promise resolves to a value of the kind, which C# never reads
+export function getFunctionOfTaskResolvedWith(kind) {
+    return () => resolvePromiseWith(kind);
+}
+
+// a JS function that C# holds as a Func<Task<T>>: its promise resolves to the value, already or after a delay
+export function getAsyncProducer(value, delayed) {
+    return () => delayed ? delay(0).then(() => value) : Promise.resolve(value);
+}
+
+export function promiseOfValueMaybeDelayed(value, delayed) {
+    return delayed ? delay(0).then(() => value) : Promise.resolve(value);
+}
+
+// what a JS caller of a hand-bound [JSExport] got, as a string that tells null, undefined, 0 and the array type apart
+function describeValue(value) {
+    if (value === null) return "null";
+    if (value === undefined) return "undefined";
+    if (Array.isArray(value) || ArrayBuffer.isView(value)) return value.constructor.name + ":" + Array.prototype.join.call(value, ",");
+    return typeof value + ":" + value;
+}
+
+function getHandBoundExports() {
+    return dllExports.System.Runtime.InteropServices.JavaScript.Tests.HandBoundExports;
+}
+
+export async function callHandBoundExportOfIntArray(pending) {
+    return describeValue(await getHandBoundExports().TaskOfIntArray(pending));
+}
+
+export async function callHandBoundExportOfNullable(value, pending) {
+    return describeValue(await getHandBoundExports().TaskOfNullable(value, pending));
+}
+
 // counterpart of thenvoid: JS never observes the promise it was handed
 export function dropArg(arg1) {
 }
