@@ -27,8 +27,8 @@ public sealed partial class JSFunctionBinding
     private static JSFunctionBinding BindCausalImport(string functionName, ReadOnlySpan<JSMarshalerType> signatures)
     {
         if (functionName != "invoke" || signatures.Length != 2
-            || signatures[0]._signatureType.Kind != MarshalerKind.Int32
-            || signatures[1]._signatureType.Kind != MarshalerKind.Int32)
+            || signatures[0]._kind != MarshalerKind.Int32
+            || signatures[1]._kind != MarshalerKind.Int32)
         {
             throw new PlatformNotSupportedException(SR.CausalImportSignature);
         }
