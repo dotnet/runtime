@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Generic;
+using System.Text;
 
 using Internal.TypeSystem;
 
@@ -981,6 +982,16 @@ namespace TypeSystemTests
                 DefType type = _ilTestModule.GetType("IsByRefLike"u8, "InvalidStruct"u8);
                 Assert.Throws<TypeSystemException.TypeLoadException>(() => type.ComputeInstanceLayout(InstanceLayoutKind.TypeAndFields));
             }
+        }
+
+        [Theory]
+        [InlineData("CStructEnum", MetadataLayoutKind.CStruct)]
+        [InlineData("CUnionEnum", MetadataLayoutKind.CUnion)]
+        public void TestEnumWithExtendedLayoutIsRejected(string typeName, MetadataLayoutKind expectedKind)
+        {
+            MetadataType type = _ilTestModule.GetType("ExtendedLayout"u8, Encoding.UTF8.GetBytes(typeName));
+            Assert.Equal(expectedKind, type.GetClassLayout().Kind);
+            Assert.Throws<TypeSystemException.TypeLoadException>(() => type.ComputeInstanceLayout(InstanceLayoutKind.TypeAndFields));
         }
 
         [Fact]

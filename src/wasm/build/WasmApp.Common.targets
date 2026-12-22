@@ -111,7 +111,6 @@
   -->
 
   <UsingTask TaskName="Microsoft.WebAssembly.Build.Tasks.WasmLoadAssembliesAndReferences" AssemblyFile="$(WasmAppBuilderTasksAssemblyPath)" TaskFactory="TaskHostFactory" />
-  <UsingTask TaskName="Microsoft.WebAssembly.Build.Tasks.EmccCompile" AssemblyFile="$(WasmAppBuilderTasksAssemblyPath)" TaskFactory="TaskHostFactory" />
 
   <PropertyGroup>
     <PrepareInputsForWasmBuildDependsOn>
@@ -124,23 +123,6 @@
     <WasmGenerateAppBundleDependsOn>
       $(WasmGenerateAppBundleDependsOn);
     </WasmGenerateAppBundleDependsOn>
-
-    <!-- FIXME: TMP: added _PrepareForWasmBuildNative as it used by emsdk cache as beforeTargets -->
-    <_WasmBuildNativeCoreDependsOn>
-      $(_WasmBuildNativeCoreDependsOn);
-      _WasmCommonPrepareForWasmBuildNative;
-      PrepareForWasmBuildNative;
-      WasmLinkDotNet;
-      WasmAfterLinkSteps;
-    </_WasmBuildNativeCoreDependsOn>
-
-    <WasmLinkDotNetDependsOn>
-      $(WasmLinkDotNetDependsOn);
-      _CheckToolchainIsExpectedVersion;
-      _WasmWriteRspForCompilingNativeSourceFiles;
-      _WasmCompileNativeSourceFiles;
-      _WasmWriteRspForLinking;
-    </WasmLinkDotNetDependsOn>
 
     <WasmDedup Condition="'$(WasmDedup)' == ''">true</WasmDedup>
     <_IsLibraryMode Condition="'$(OutputType)' == 'Library' and '$(UsingMicrosoftNETSdkWebAssembly)' == 'true'">true</_IsLibraryMode>
@@ -172,12 +154,6 @@
     <WasmStripILAfterAOT Condition="'$(WasmStripILAfterAOT)' == ''">true</WasmStripILAfterAOT>
     <WasmRuntimeAssetsLocation Condition="'$(WasmRuntimeAssetsLocation)' == ''">_framework</WasmRuntimeAssetsLocation>
     <MetricsSupport Condition="'$(MetricsSupport)' == ''">false</MetricsSupport>
-
-    <!-- semicolon is a msbuild property separator. It is also the path separator on windows.
-         So, we need to escape it here, so the paths don't get split up when converting
-         to string[] for passing to Exec task -->
-    <_PathSeparator Condition="'$(OS)' == 'Windows_NT'">%3B</_PathSeparator>
-    <_PathSeparator Condition="'$(OS)' != 'Windows_NT'">:</_PathSeparator>
   </PropertyGroup>
 
   <ItemGroup>
@@ -264,14 +240,8 @@
       <MicrosoftNetCoreAppRuntimePackRidDir>$([MSBuild]::NormalizeDirectory($(MicrosoftNetCoreAppRuntimePackRidDir)))</MicrosoftNetCoreAppRuntimePackRidDir>
       <MicrosoftNetCoreAppRuntimePackRidNativeDir>$([MSBuild]::NormalizeDirectory($(MicrosoftNetCoreAppRuntimePackRidDir), 'native'))</MicrosoftNetCoreAppRuntimePackRidNativeDir>
 
-      <_WasmRuntimePackIncludeDir>$([MSBuild]::NormalizeDirectory($(MicrosoftNetCoreAppRuntimePackRidNativeDir), 'include'))</_WasmRuntimePackIncludeDir>
-      <_WasmRuntimePackSrcDir>$([MSBuild]::NormalizeDirectory($(MicrosoftNetCoreAppRuntimePackRidNativeDir), 'src'))</_WasmRuntimePackSrcDir>
-
       <_WasmIntermediateOutputPath Condition="'$(WasmBuildingForNestedPublish)' == ''">$([MSBuild]::NormalizeDirectory($(IntermediateOutputPath), 'wasm', 'for-build'))</_WasmIntermediateOutputPath>
       <_WasmIntermediateOutputPath Condition="'$(WasmBuildingForNestedPublish)' != ''">$([MSBuild]::NormalizeDirectory($(IntermediateOutputPath), 'wasm', 'for-publish'))</_WasmIntermediateOutputPath>
-
-      <_DriverGenCPath>$(_WasmIntermediateOutputPath)driver-gen.c</_DriverGenCPath>
-      <_WasmShouldAOT Condition="'$(_WasmShouldAOT)' == ''">false</_WasmShouldAOT>
     </PropertyGroup>
 
     <ItemGroup>
@@ -299,12 +269,6 @@
       <WasmMainAssemblyFileName Condition="'$(WasmMainAssemblyFileName)' != ''">$([System.IO.Path]::GetFileName($(WasmMainAssemblyFileName)))</WasmMainAssemblyFileName>
 
       <WasmAppDir>$([MSBuild]::NormalizeDirectory($(WasmAppDir)))</WasmAppDir>
-    </PropertyGroup>
-
-    <PropertyGroup Condition="'$(WasmMainAssemblyFileName)' != '' and '$(_WasmOutputFileName)' == ''">
-      <_WasmOutputFileName Condition="'$(WasmSingleFileBundle)' == 'true'">$([System.IO.Path]::GetFileNameWithoutExtension('$(WasmMainAssemblyFileName)')).wasm</_WasmOutputFileName>
-      <_WasmOutputFileName Condition="'$(WasmSingleFileBundle)' != 'true'">dotnet.wasm</_WasmOutputFileName>
-      <_WasmOutputFileName Condition="'$(_WasmOutputFileName)' != ''">$([System.IO.Path]::Combine($(_WasmIntermediateOutputPath), $(_WasmOutputFileName)))</_WasmOutputFileName>
     </PropertyGroup>
 
     <MakeDir Directories="$(_WasmIntermediateOutputPath)" />
@@ -405,16 +369,6 @@
     </ItemGroup>
   </Target>
 
-  <Target Name="_WasmCommonPrepareForWasmBuildNative" Condition="'$(WasmBuildNative)' == 'true'">
-    <ItemGroup>
-      <WasmOptConfigurationFlags Include="--enable-simd" Condition="'$(WasmEnableSIMD)' == 'true'" />
-      <WasmOptConfigurationFlags Include="--enable-exception-handling" Condition="'$(WasmExceptionHandling)' == 'true'" />
-      <WasmOptConfigurationFlags Include="--strip-dwarf" Condition="'$(WasmNativeStrip)' == 'true'" />
-    </ItemGroup>
-  </Target>
-
-  <Target Name="PrepareForWasmBuildNative" DependsOnTargets="$(PrepareForWasmBuildNativeDependsOn)" Condition="'$(WasmBuildNative)' == 'true'" />
-
   <Target Name="_SetWasmBuildNativeDefaults">
     <!-- if already set, maybe by a user projects, then a missing emsdk is an error -->
     <Error Condition="'$(WasmBuildNative)' == 'true' and '$(_IsToolchainMissing)' == 'true'"
@@ -471,87 +425,7 @@
     </PropertyGroup>
   </Target>
 
-  <Target Name="_WasmBuildNativeCore" DependsOnTargets="$(_WasmBuildNativeCoreDependsOn)"  Condition="'$(WasmBuildNative)' == 'true'" />
-
-  <!--
-    Inputs: @(_BitcodeCompileFlags), $(_WasmCompileBitcodeRsp)
-    Outputs: file @(_WasmCompileBitcodeRsp
-  -->
-  <Target Name="_WasmWriteRspForCompilingBitcode">
-    <WriteLinesToFile Lines="@(_BitcodeCompileFlags)" File="$(_WasmCompileBitcodeRsp)" Overwrite="true" WriteOnlyWhenDifferent="true" />
-    <ItemGroup>
-      <FileWrites Include="$(_WasmCompileBitcodeRsp)" />
-    </ItemGroup>
-  </Target>
-
-  <!--
-    Inputs: @(_WasmCFlags), $(_WasmCompileRsp)
-    Outputs: file @(_WasmCompileBitcodeRsp
-  -->
-  <Target Name="_WasmWriteRspForCompilingNativeSourceFiles">
-    <WriteLinesToFile Lines="@(_WasmCFlags)" File="$(_WasmCompileRsp)" Overwrite="true" WriteOnlyWhenDifferent="true" />
-    <ItemGroup>
-      <FileWrites Include="$(_WasmCompileRsp)" />
-    </ItemGroup>
-  </Target>
-
-  <Target Name="_WasmCompileNativeSourceFiles">
-    <Error Condition="'$(_IsToolchainMissing)' == 'true'"
-           Text="$(_ToolchainMissingErrorMessage) SDK is required for building native files." />
-
-    <ItemGroup>
-      <_WasmSourceFileToCompile Remove="@(_WasmSourceFileToCompile)" />
-      <_WasmSourceFileToCompile Include="@(_WasmRuntimePackSrcFile)" Dependencies="%(_WasmRuntimePackSrcFile.Dependencies);$(_WasmDefaultFlagsRsp);$(_WasmCompileRsp)" />
-
-      <_WasmCompileArguments Remove="@(_WasmCompileArguments)" />
-      <_WasmCompileArguments Include="&quot;@$(_WasmDefaultFlagsRsp)&quot;" Condition="'$(_WasmDefaultFlagsRsp)' != ''" />
-      <_WasmCompileArguments Include="$(_EmccDefaultFlags)" Condition="'$(_EmccDefaultFlags)' != ''" />
-      <_WasmCompileArguments Include="&quot;@$(_WasmCompileRsp)&quot;" Condition="'$(_WasmCompileRsp)' != ''" />
-    </ItemGroup>
-
-    <EmccCompile
-          SourceFiles="@(_WasmSourceFileToCompile)"
-          Arguments="@(_WasmCompileArguments, ' ')"
-          CompilerBinaryPath="$(WasmClang)"
-          EnvironmentVariables="@(WasmToolchainEnvVars)"
-          DisableParallelCompile="$(DisableParallelEmccCompile)"
-          MessageToIndicateCompiling="Compiling native assets with $(WasmClang) with $(EmccCompileOptimizationFlag). This may take a while ..."
-          OutputMessageImportance="$(_EmccCompileOutputMessageImportance)">
-      <Output TaskParameter="OutputFiles" ItemName="FileWrites" />
-    </EmccCompile>
-
-    <ItemGroup>
-      <_WasmNativeFileForLinking Include="%(_WasmSourceFileToCompile.ObjectFile)" />
-    </ItemGroup>
-  </Target>
-
-  <!-- Expected to be overridden, or hooked by concrete implementations -->
+  <!-- Hooked by the concrete toolchain setup. -->
   <Target Name="_SetupToolchain" />
-  <Target Name="_CheckToolchainIsExpectedVersion" />
-
-  <Target Name="_WasmWriteRspForLinking">
-    <WriteLinesToFile Lines="@(_WasmLinkStepArgs)" File="$(_WasmLinkRsp)" Overwrite="true" WriteOnlyWhenDifferent="true" />
-    <ItemGroup>
-      <FileWrites Include="$(_WasmLinkRsp)" />
-    </ItemGroup>
-  </Target>
-
-  <Target Name="WasmLinkDotNet" DependsOnTargets="$(WasmLinkDotNetDependsOn)" Condition="'$(WasmBuildNative)' == 'true'" />
-
-  <Target Name="WasmAfterLinkSteps" DependsOnTargets="$(WasmAfterLinkStepsDependsOn)" Condition="'$(WasmBuildNative)' == 'true'" />
-
-  <Target Name="_RunWasmOptPostLink" Condition="'$(WasmRunWasmOpt)' == 'true'">
-    <Error Condition="'$(_WasmOutputFileName)' == ''" Text="Could not determine %24(_WasmOutputFileName)" />
-
-    <PropertyGroup>
-      <_WasmOptPostLinkFileName>$(_WasmOutputFileName)</_WasmOptPostLinkFileName>
-      <_WasmOptPostLinkFileName Condition="'$([System.IO.Path]::IsPathRooted($(_WasmOptPostLinkFileName)))' != 'true'">$([System.IO.Path]::Combine($(_WasmIntermediateOutputPath), $(_WasmOptPostLinkFileName)))</_WasmOptPostLinkFileName>
-    </PropertyGroup>
-
-    <Message Text="Running wasm-opt with --enable-simd --enable-exception-handling --enable-reference-types --enable-multivalue --enable-bulk-memory --enable-nontrapping-float-to-int @(WasmOptConfigurationFlags, ' ')" Importance="High" />
-    <Exec Command="wasm-opt$(_ExeExt) --enable-simd --enable-exception-handling --enable-reference-types --enable-multivalue --enable-bulk-memory --enable-nontrapping-float-to-int @(WasmOptConfigurationFlags, ' ') &quot;$(_WasmOptPostLinkFileName)&quot; -o &quot;$(_WasmOptPostLinkFileName)&quot;"
-          IgnoreStandardErrorWarningFormat="true"
-          EnvironmentVariables="@(WasmToolchainEnvVars)" />
-  </Target>
 
 </Project>

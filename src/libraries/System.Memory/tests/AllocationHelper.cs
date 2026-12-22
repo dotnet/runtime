@@ -17,7 +17,7 @@ namespace System.SpanTests
         private static readonly Mutex s_memoryLock = new Mutex();
         private static readonly TimeSpan s_waitTimeout = TimeSpan.FromSeconds(120);
 
-        public static unsafe bool TryAllocNative(IntPtr size, out IntPtr memory)
+        public static bool TryAllocNative(IntPtr size, out IntPtr memory)
         {
             memory = IntPtr.Zero;
 
@@ -27,7 +27,11 @@ namespace System.SpanTests
             try
             {
                 // .NETFramework has no IntPtr -> nuint conversion; round-trip through a pointer instead.
-                memory = (IntPtr)NativeMemory.Alloc((nuint)(void*)size);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    memory = (IntPtr)NativeMemory.Alloc((nuint)(void*)size);
+                }
             }
             catch (OutOfMemoryException)
             {
@@ -45,11 +49,15 @@ namespace System.SpanTests
             return memory != IntPtr.Zero;
         }
 
-        public static unsafe void ReleaseNative(ref IntPtr memory)
+        public static void ReleaseNative(ref IntPtr memory)
         {
             try
             {
-                NativeMemory.Free((void*)memory);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeMemory.Free((void*)memory);
+                }
                 memory = IntPtr.Zero;
             }
             finally

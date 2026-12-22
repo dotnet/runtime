@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.IL">
   <PropertyGroup>
-    <!-- Needed for CMakeProjectReference -->
+    <!-- Needed for NativeProjectReference -->
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
     <CLRTestPriority>1</CLRTestPriority>
     <CLRTestTargetUnsupported Condition="'$(TargetOS)' == 'browser'">true</CLRTestTargetUnsupported>
@@ -16,6 +16,6 @@
     <Compile Include="Object-Pin.il" />
   </ItemGroup>
   <ItemGroup>
-    <CMakeProjectReference Include="CMakelists.txt" />
+    <NativeProjectReference Include="CMakeLists.txt" />
   </ItemGroup>
 </Project>

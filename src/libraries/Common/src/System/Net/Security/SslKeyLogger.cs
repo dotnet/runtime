@@ -56,7 +56,7 @@ internal static class SslKeyLogger
         }
     }
 
-    public static unsafe void WriteSecrets(
+    public static void WriteSecrets(
         ReadOnlySpan<byte> clientRandom,
         ReadOnlySpan<byte> clientHandshakeTrafficSecret,
         ReadOnlySpan<byte> serverHandshakeTrafficSecret,
@@ -95,7 +95,7 @@ internal static class SslKeyLogger
         }
     }
 
-    private static unsafe void WriteSecretCore(ReadOnlySpan<byte> labelUtf8, ReadOnlySpan<byte> clientRandomUtf8, ReadOnlySpan<byte> secret)
+    private static void WriteSecretCore(ReadOnlySpan<byte> labelUtf8, ReadOnlySpan<byte> clientRandomUtf8, ReadOnlySpan<byte> secret)
     {
         if (secret.Length == 0)
         {

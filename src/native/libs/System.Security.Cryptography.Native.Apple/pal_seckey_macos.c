@@ -5,6 +5,8 @@
 #include "pal_seckey_macos.h"
 #include "pal_utilities.h"
 
+PAL_AUTOLINK_FRAMEWORK("Security");
+
 int32_t AppleCryptoNative_SecKeyExport(
     SecKeyRef pKey, int32_t exportPrivate, CFStringRef cfExportPassphrase, CFDataRef* ppDataOut, int32_t* pOSStatus)
 {

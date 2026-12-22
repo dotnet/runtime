@@ -4,7 +4,6 @@
 #if UNSAFE_MIGRATION
 using System.Collections.Immutable;
 using System.Linq;
-using System.Text.RegularExpressions;
 using ILLink.Shared;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -28,16 +27,6 @@ namespace ILLink.RoslynAnalyzer
     [DiagnosticAnalyzer(LanguageNames.CSharp)]
     public sealed class UnsafeBlockMissingSafetyCommentAnalyzer : DiagnosticAnalyzer
     {
-        /// <summary>
-        /// Matches the <c>SAFETY:</c> marker anywhere inside a comment.
-        /// </summary>
-        /// <remarks>
-        /// The marker is matched as a whole word so that <c>// UNSAFETY:</c> or <c>// SAFETYNET</c> do not count,
-        /// and it is case-sensitive to keep the convention greppable across a code base. Matching anywhere in the
-        /// comment allows the marker to sit on an inner line of a block comment.
-        /// </remarks>
-        private static readonly Regex s_safetyComment = new(@"\bSAFETY\s*:", RegexOptions.CultureInvariant);
-
         private static readonly DiagnosticDescriptor s_rule =
             DiagnosticDescriptors.GetDiagnosticDescriptor(
                 DiagnosticId.UnsafeBlockMissingSafetyComment,
@@ -107,15 +96,15 @@ namespace ILLink.RoslynAnalyzer
         /// </remarks>
         private static bool HasSafetyComment(SyntaxToken unsafeKeyword)
         {
-            if (ContainsSafetyComment(unsafeKeyword.LeadingTrivia)
-                || ContainsSafetyComment(unsafeKeyword.GetPreviousToken().TrailingTrivia))
+            if (UnsafeMigrationSyntaxHelpers.ContainsSafetyComment(unsafeKeyword.LeadingTrivia)
+                || UnsafeMigrationSyntaxHelpers.ContainsSafetyComment(unsafeKeyword.GetPreviousToken().TrailingTrivia))
             {
                 return true;
             }
 
             for (SyntaxNode? node = unsafeKeyword.Parent; node is not null; node = node.Parent)
             {
-                if (ContainsSafetyComment(node.GetLeadingTrivia()))
+                if (UnsafeMigrationSyntaxHelpers.ContainsSafetyComment(node.GetLeadingTrivia()))
                     return true;
 
                 // Stop at the statement or member that owns the region; trivia further out documents something else.
@@ -125,11 +114,6 @@ namespace ILLink.RoslynAnalyzer
 
             return false;
         }
-
-        private static bool ContainsSafetyComment(SyntaxTriviaList trivia) =>
-            trivia.Any(static t =>
-                (t.IsKind(SyntaxKind.SingleLineCommentTrivia) || t.IsKind(SyntaxKind.MultiLineCommentTrivia))
-                && s_safetyComment.IsMatch(t.ToString()));
     }
 }
 #endif

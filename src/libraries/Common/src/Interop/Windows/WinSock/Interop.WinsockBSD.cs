@@ -61,7 +61,7 @@ internal static partial class Interop
 
         // Argument structure for IP_ADD_MEMBERSHIP and IP_DROP_MEMBERSHIP.
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct IPMulticastRequest
+        internal struct IPMulticastRequest
         {
             internal int MulticastAddress; // IP multicast address of group
             internal int InterfaceAddress; // local IP address of interface
@@ -108,7 +108,7 @@ internal static partial class Interop
                 }
             }
 
-            internal static readonly unsafe int Size = sizeof(Marshaller.Native);
+            internal static readonly int Size = sizeof(Marshaller.Native);
         }
 
         [StructLayout(LayoutKind.Sequential)]

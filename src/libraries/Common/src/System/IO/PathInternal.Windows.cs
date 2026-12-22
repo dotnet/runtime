@@ -315,7 +315,7 @@ namespace System.IO
         ///   4. Isn't a cross-plat friendly concept/behavior
         /// </remarks>
         [return: NotNullIfNotNull(nameof(path))]
-        internal static unsafe string? NormalizeDirectorySeparators(string? path)
+        internal static string? NormalizeDirectorySeparators(string? path)
         {
             if (string.IsNullOrEmpty(path))
                 return path;

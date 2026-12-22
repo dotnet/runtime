@@ -5,6 +5,8 @@
     <MergedWrapperProjectReference Remove="tests/testv2/*.??proj" />
     <MergedWrapperProjectReference Remove="ilbody-implflags-versioning/helperv1/*.??proj" />
     <MergedWrapperProjectReference Remove="ilbody-implflags-versioning/helperv2/*.??proj" />
+    <MergedWrapperProjectReference Remove="fieldbaseoffset-alignment/versioning/basev1/*.??proj" />
+    <MergedWrapperProjectReference Remove="fieldbaseoffset-alignment/versioning/basev2/*.??proj" />
     <MergedWrapperProjectReference Remove="coreroot_determinism/**/*.??proj" />
   </ItemGroup>
 
