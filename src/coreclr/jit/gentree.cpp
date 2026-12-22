@@ -780,9 +780,6 @@ void GenTree::CopyReg(GenTree* from)
 //------------------------------------------------------------------
 // gtHasReg: Whether node been assigned a register by LSRA
 //
-// Arguments:
-//    comp - Compiler instance. Required for multi-reg lcl var; ignored otherwise.
-//
 // Return Value:
 //    Returns true if the node was assigned a register.
 //
@@ -793,10 +790,7 @@ void GenTree::CopyReg(GenTree* from)
 //    In case of GT_COPY or GT_RELOAD of a multi-reg call, GT_COPY/GT_RELOAD is considered having a reg if it
 //    has a reg assigned to ANY of its positions.
 //
-//    In case of multi-reg local vars, it is considered having a reg if it has a reg assigned for ANY
-//    of its positions.
-//
-bool GenTree::gtHasReg(Compiler* comp) const
+bool GenTree::gtHasReg() const
 {
     bool hasReg = false;
 
@@ -833,22 +827,6 @@ bool GenTree::gtHasReg(Compiler* comp) const
             }
         }
     }
-    else if (IsMultiRegStoreLclVar())
-    {
-        assert(comp != nullptr);
-        const GenTreeLclVar* lclNode  = AsLclVar();
-        const unsigned       regCount = lclNode->GetFieldCount(comp);
-        // A Multi-reg local vars is said to have regs,
-        // if it has valid regs in any of the positions.
-        for (unsigned i = 0; i < regCount; i++)
-        {
-            hasReg = (lclNode->GetRegNumByIdx(i) != REG_NA);
-            if (hasReg)
-            {
-                break;
-            }
-        }
-    }
     else
     {
         hasReg = (GetRegNum() != REG_NA);
@@ -871,7 +849,7 @@ bool GenTree::gtHasReg(Compiler* comp) const
 //    This does not look at the actual register assignments, if any, and so
 //    is valid after Lowering.
 //
-int GenTree::GetRegisterDstCount(Compiler* compiler) const
+int GenTree::GetRegisterDstCount() const
 {
     assert(!isContained());
 
@@ -892,7 +870,7 @@ int GenTree::GetRegisterDstCount(Compiler* compiler) const
 
     if (IsCopyOrReload())
     {
-        return gtGetOp1()->GetRegisterDstCount(compiler);
+        return gtGetOp1()->GetRegisterDstCount();
     }
 
 #ifdef FEATURE_HW_INTRINSICS
@@ -906,11 +884,6 @@ int GenTree::GetRegisterDstCount(Compiler* compiler) const
         }
     }
 #endif // FEATURE_HW_INTRINSICS
-
-    if (IsMultiRegStoreLclVar())
-    {
-        return AsLclVar()->GetFieldCount(compiler);
-    }
 
     assert(!IsMultiRegNode());
     return IsValue() ? 1 : 0;
@@ -958,23 +931,16 @@ bool GenTree::IsMultiRegNode() const
     }
 #endif // FEATURE_HW_INTRINSICS
 
-    if (IsMultiRegStoreLclVar())
-    {
-        return true;
-    }
     return false;
 }
 
 //-----------------------------------------------------------------------------------
 // GetMultiRegCount: Return the register count for a multi-reg node.
 //
-// Arguments:
-//     comp - Compiler instance. Required for MultiRegLclVar, unused otherwise.
-//
 // Return Value:
 //     Returns the number of registers defined by this node.
 //
-unsigned GenTree::GetMultiRegCount(Compiler* comp) const
+unsigned GenTree::GetMultiRegCount() const
 {
 #if FEATURE_MULTIREG_RET
     if (IsMultiRegCall())
@@ -1001,12 +967,6 @@ unsigned GenTree::GetMultiRegCount(Compiler* comp) const
         return HWIntrinsicInfo::GetMultiRegCount(AsHWIntrinsic()->GetHWIntrinsicId());
     }
 #endif // FEATURE_HW_INTRINSICS
-
-    if (IsMultiRegStoreLclVar())
-    {
-        assert(comp != nullptr);
-        return AsLclVar()->GetFieldCount(comp);
-    }
 
     assert(!"GetMultiRegCount called with non-multireg node");
     return 1;
@@ -2983,23 +2943,11 @@ AGAIN:
             switch (oper)
             {
                 case GT_STORE_LCL_VARS:
-                {
-                    GenTreeStoreLclVars* left  = op1->AsStoreLclVars();
-                    GenTreeStoreLclVars* right = op2->AsStoreLclVars();
-                    if (left->gtCount != right->gtCount)
+                    if (!GenTreeStoreLclVars::AreDestinationsEqual(op1->AsStoreLclVars(), op2->AsStoreLclVars()))
                     {
                         return false;
                     }
-                    for (unsigned i = 0; i < left->gtCount; i++)
-                    {
-                        if ((left->GetDestination(i).LclNum != right->GetDestination(i).LclNum) ||
-                            (left->GetDestination(i).Offset != right->GetDestination(i).Offset))
-                        {
-                            return false;
-                        }
-                    }
                     break;
-                }
                 case GT_STORE_LCL_FLD:
                     if ((op1->AsLclFld()->GetLclOffs() != op2->AsLclFld()->GetLclOffs()) ||
                         (op1->AsLclFld()->GetLayout() != op2->AsLclFld()->GetLayout()))
@@ -9350,25 +9298,6 @@ GenTreeFlags GenTree::OperEffects(Compiler* comp, ExceptionSetFlags* preciseExce
     return flags;
 }
 
-//-----------------------------------------------------------------------------------
-// GetFieldCount: Return the register count for a multi-reg lclVar.
-//
-// Arguments:
-//     compiler - the current Compiler instance.
-//
-// Return Value:
-//     Returns the number of registers defined by this node.
-//
-// Notes:
-//     This must be a multireg lclVar.
-//
-unsigned int GenTreeLclVar::GetFieldCount(Compiler* compiler) const
-{
-    assert(IsMultiRegStore());
-    LclVarDsc* varDsc = compiler->lvaGetDesc(GetLclNum());
-    return varDsc->lvFieldCnt;
-}
-
 #if DEBUGGABLE_GENTREE
 // static
 GenTree::VtablePtr GenTree::s_vtablesForOpers[] = {nullptr};
@@ -13704,12 +13633,6 @@ void Compiler::gtDispNode(GenTree* tree, IndentStack* indentStack, _In_ _In_opt_
                     --msgLength;
                     break;
                 }
-                if (tree->gtFlags & GTF_VAR_MULTIREG)
-                {
-                    printf((tree->gtFlags & GTF_VAR_DEF) ? "M" : "m");
-                    --msgLength;
-                    break;
-                }
                 if (tree->gtFlags & GTF_VAR_DEF)
                 {
                     printf("D");
@@ -14012,7 +13935,7 @@ unsigned Compiler::gtDispMultiRegCount(GenTree* tree)
     }
     else
     {
-        return tree->GetMultiRegCount(this);
+        return tree->GetMultiRegCount();
     }
 }
 
@@ -20979,12 +20902,7 @@ bool GenTree::canBeContained() const
 {
     assert(OperIsLIR());
 
-    if (IsMultiRegStoreLclVar())
-    {
-        return false;
-    }
-
-    if (gtHasReg(nullptr))
+    if (gtHasReg())
     {
         return false;
     }
@@ -36215,6 +36133,40 @@ bool GenTreeLclVarCommon::EqualsLocal(GenTreeLclVarCommon* lcl1, GenTreeLclVarCo
     if (lcl1->OperIs(GT_LCL_FLD, GT_STORE_LCL_FLD) && lcl1->AsLclFld()->GetLayout() != lcl2->AsLclFld()->GetLayout())
     {
         return false;
+    }
+
+    return true;
+}
+
+//------------------------------------------------------------------------
+// AreDestinationsEqual:
+//   Check if two stores have equal ordered destination local numbers and source offsets.
+//
+// Arguments:
+//   first  - The first store
+//   second - The second store
+//
+// Returns:
+//   True if equal.
+//
+// Remarks:
+//   Does not check the data node for equality.
+//
+bool GenTreeStoreLclVars::AreDestinationsEqual(const GenTreeStoreLclVars* first, const GenTreeStoreLclVars* second)
+{
+    if (first->gtCount != second->gtCount)
+    {
+        return false;
+    }
+
+    for (unsigned i = 0; i < first->gtCount; i++)
+    {
+        const Destination& firstDest  = first->GetDestination(i);
+        const Destination& secondDest = second->GetDestination(i);
+        if ((firstDest.LclNum != secondDest.LclNum) || (firstDest.Offset != secondDest.Offset))
+        {
+            return false;
+        }
     }
 
     return true;
