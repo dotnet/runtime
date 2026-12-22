@@ -4,6 +4,20 @@
 import { dotnet, exit } from "./_framework/dotnet.js";
 
 try {
+    const options = new URLSearchParams(location.search);
+    const deadlineTest = options.has("mainInteropDeadline");
+    const workerLossTest = options.has("mainInteropWorkerLoss");
+    const expectedStarts = workerLossTest ? 1 : 2;
+    let owner;
+    const Worker = globalThis.Worker;
+    if (workerLossTest) {
+        globalThis.Worker = class extends Worker {
+            constructor(url, options) {
+                super(url, options);
+                if (options?.name === ".NET runtime owner") owner = this;
+            }
+        };
+    }
     let started = 0;
     let bothStarted;
     const waitingForExit = new Promise(resolve => { bothStarted = resolve; });
@@ -11,27 +25,31 @@ try {
     const managedDeadline = new Promise(resolve => { deadlineExpired = resolve; });
     const runtime = await dotnet.withModuleConfig({
         out(message) {
-            if (message === "Export waiting for exit" && ++started === 2) {
+            if (message === "Export waiting for exit" && ++started === expectedStarts) {
                 bothStarted();
             }
             if (message === "Managed reverse import deadline expired") deadlineExpired();
             console.log(message);
         },
-    }).create();
+    }).create().finally(() => {
+        if (workerLossTest) globalThis.Worker = Worker;
+    });
     assert(crossOriginIsolated, "The page is not cross-origin isolated");
     const heap = runtime.localHeapViewU8();
     assert(heap.buffer instanceof SharedArrayBuffer && !runtime.Module.HEAPU8,
         "The page should see shared memory without hosting the native runtime");
     assert(await runtime.runMain(undefined, ["MainThreadExportTest"]) === 0, "Main failed");
-    const deadlineTest = new URLSearchParams(location.search).has("mainInteropDeadline");
     if (deadlineTest) {
         await testDeadline(runtime, managedDeadline);
+    } else if (workerLossTest) {
+        assert(owner, "The test did not capture the runtime owner Worker");
+        await testWorkerLoss(runtime, owner, waitingForExit);
     } else {
         await testExports(runtime, heap, waitingForExit);
     }
     document.body.dataset.mainThreadExports = deadlineTest
         ? "Reverse import inherited the parent deadline"
-        : "Concurrent managed Main exports passed";
+        : workerLossTest ? "Worker loss closed pending interop" : "Concurrent managed Main exports passed";
     // The Window facade does not load the native runtime's exit logger.
     console.log("WASM EXIT 0");
 } catch (error) {
@@ -129,6 +147,44 @@ async function testDeadline(runtime, managedDeadline) {
     pending.complete(999);
     await rejects(OnPthreadAfterDelay(0), /The \.NET JSExport request timed out\./);
     stopRuntime(runtime);
+}
+
+async function testWorkerLoss(runtime, owner, exportStarted) {
+    let entered;
+    const importStarted = new Promise(resolve => { entered = resolve; });
+    runtime.setModuleImports("dotnet:main-interop", {
+        invoke(value, callback) {
+            assert(value === 7, "Unexpected reverse import argument");
+            return new Promise(complete => entered({ callback, complete }));
+        },
+    });
+    const assembly = runtime.getConfig().mainAssemblyName;
+    const exports = await runtime.getAssemblyExports(assembly);
+    const { RoundTrip } = exports.MainThreadExportTest;
+    const { OnPthread } = exports.System.Runtime.InteropServices.JavaScript.CausalPrototype.CausalInteropTest;
+    const workerLost = /The \.NET runtime Worker stopped responding\./;
+    const exportsRejected = Promise.all([rejects(RoundTrip(61), workerLost), rejects(OnPthread(7), workerLost)]);
+    const [, pending] = await Promise.race([
+        Promise.all([exportStarted, importStarted]),
+        exportsRejected.then(() => { throw new Error("Exports finished before the Worker stopped"); }),
+    ]);
+
+    owner.terminate();
+    let timeout;
+    try {
+        await Promise.race([
+            exportsRejected,
+            new Promise((_, reject) => {
+                timeout = setTimeout(() => reject(new Error("Owner Worker loss did not promptly reject the pending exports")), 10_000);
+            }),
+        ]);
+    } finally {
+        clearTimeout(timeout);
+    }
+    await rejects(pending.callback(999), /no longer active/);
+    pending.complete(999);
+    await rejects(RoundTrip(1), workerLost);
+    await rejects(runtime.getAssemblyExports(assembly), workerLost);
 }
 
 function stopRuntime(runtime) {

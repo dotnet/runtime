@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -20,6 +21,7 @@ public class MainThreadExportTests : WasmTemplateTestsBase
     private const string RuntimePackName = "Microsoft.NETCore.App.Runtime.multithread.browser-wasm";
     private const string Success = "Concurrent managed Main exports passed";
     private const string DeadlineSuccess = "Reverse import inherited the parent deadline";
+    private const string WorkerLossSuccess = "Worker loss closed pending interop";
 
     public static bool RunThreadedTests => s_buildEnv.IsRunningOnCI ||
         File.Exists(GetThreadedPackPath(s_buildEnv.GetRuntimePackVersion(DefaultTargetFramework)));
@@ -78,23 +80,23 @@ public class MainThreadExportTests : WasmTemplateTestsBase
             Assert.Equal(SHA256.HashData(expected), SHA256.HashData(actual));
         }
 
-        await Run(deadline: false);
+        await Run(Success);
         if (!relink)
         {
-            await Run(deadline: true);
+            await Run(DeadlineSuccess, new() { ["mainInteropDeadline"] = "1" }, timeoutMs: 90_000);
+            await Run(WorkerLossSuccess, new() { ["mainInteropWorkerLoss"] = "1" });
         }
 
-        async Task Run(bool deadline)
+        async Task Run(string expected, NameValueCollection? query = null, float? timeoutMs = null)
         {
             await RunForPublishWithWebServer(new BrowserRunOptions(Config, TestScenario: Scenario, ExtraArgs: "--web-server-use-cop")
             {
-                BrowserQueryString = deadline ? new() { ["mainInteropDeadline"] = "1" } : null,
+                BrowserQueryString = query,
                 ExecuteAfterLoaded = async (_, page) =>
                 {
                     await page.WaitForFunctionAsync("document.body.dataset.mainThreadExports !== undefined",
-                        options: deadline ? new() { Timeout = 90_000 } : null);
-                    Assert.Equal(deadline ? DeadlineSuccess : Success,
-                        await page.Locator("body").GetAttributeAsync("data-main-thread-exports"));
+                        options: timeoutMs.HasValue ? new() { Timeout = timeoutMs.Value } : null);
+                    Assert.Equal(expected, await page.Locator("body").GetAttributeAsync("data-main-thread-exports"));
                 }
             });
         }

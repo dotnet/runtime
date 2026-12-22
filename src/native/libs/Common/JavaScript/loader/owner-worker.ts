@@ -25,6 +25,7 @@ type ResourceReply =
 type Request =
     | { type: "download" | "create" | "startInterop" }
     | { type: "runMain" | "runMainAndExit"; assembly?: string; args?: string[] };
+type OwnerCommand = Request | { type: "ping" };
 type Reply =
     | { type: "downloaded"; appSettings: AppSettingsSnapshot }
     | { type: "ready"; memory: WebAssembly.Memory; appSettings: AppSettingsSnapshot }
@@ -34,7 +35,8 @@ type Reply =
 type Notification =
     | { type: "output"; stream: "out" | "err"; text: string }
     | { type: "progress"; loaded: number; total: number }
-    | { type: "resource"; args: ResourceArgs; port: MessagePort };
+    | { type: "resource"; args: ResourceArgs; port: MessagePort }
+    | { type: "pong" };
 type Init = { config: LoaderConfig; port: MessagePort; customResourceLoader: boolean };
 type Session = {
     send(request: Request): Promise<Reply>;
@@ -43,6 +45,8 @@ type Session = {
 };
 
 const startupTimeoutMs = 60_000;
+const ownerProbeIntervalMs = 1_000;
+const maxMissedOwnerProbes = 5;
 let sessionPromise: Promise<Session> | undefined;
 let ready: Promise<void> | undefined;
 let download: Promise<void> | undefined;
@@ -100,10 +104,13 @@ async function startOwner(): Promise<Session> {
     let active: PromiseCompletionSource<Reply> | undefined;
     let failure: Error | undefined;
     let closeInterop: ((reason: Error) => void) | undefined;
+    let ownerWatchdog: ReturnType<typeof setInterval> | undefined;
+    let missedOwnerProbes = 0;
 
     function close(reason: Error) {
         if (failure) return;
         failure = reason;
+        clearInterval(ownerWatchdog);
         active?.reject(reason);
         closeInterop?.(reason);
         port.close();
@@ -127,11 +134,17 @@ async function startOwner(): Promise<Session> {
                 case "resource":
                     void serveResource(data.port, data.args, resourceLoader).catch(error => close(asError(error)));
                     break;
+                case "pong":
+                    missedOwnerProbes = 0;
+                    break;
                 case "error":
                     close(restoreError(data.error));
                     break;
                 default:
                     if (!active) throw new Error("Unsolicited response from the .NET runtime Worker.");
+                    if (data.type === "ready") {
+                        ownerWatchdog ??= setInterval(probeOwner, ownerProbeIntervalMs);
+                    }
                     active.resolve(data);
                     break;
             }
@@ -147,6 +160,18 @@ async function startOwner(): Promise<Session> {
         const failure = new Error("Could not send startup configuration to the .NET runtime Worker.", { cause: error });
         close(failure);
         throw failure;
+    }
+
+    function probeOwner() {
+        // A terminated Worker need not raise an error. Do not infer death from background timer throttling.
+        if (document.hidden) {
+            missedOwnerProbes = 0;
+        } else if (missedOwnerProbes === maxMissedOwnerProbes) {
+            close(new Error("The .NET runtime Worker stopped responding."));
+        } else {
+            missedOwnerProbes++;
+            port.postMessage({ type: "ping" } satisfies OwnerCommand);
+        }
     }
 
     async function send(request: Request): Promise<Reply> {
@@ -267,8 +292,12 @@ export function listenForOwnerStartup(bootConfig: LoaderConfig): void {
             loaderCallbacks.downloadResourceProgress = (loaded, total) => port.postMessage({ type: "progress", loaded, total } satisfies Notification);
             if (customResourceLoader) setWorkerResourceLoader((...args) => requestResource(port, args));
             port.onmessageerror = () => fail(new Error("Could not receive a command from the .NET runtime loader."));
-            port.onmessage = ({ data }: MessageEvent<Request>) => {
-                void execute(data).then(result => port.postMessage(result), fail);
+            port.onmessage = ({ data }: MessageEvent<OwnerCommand>) => {
+                if (data.type === "ping") {
+                    port.postMessage({ type: "pong" } satisfies Notification);
+                } else {
+                    void execute(data).then(result => port.postMessage(result), fail);
+                }
             };
         } catch (error) {
             fail(error);

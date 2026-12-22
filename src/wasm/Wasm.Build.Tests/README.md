@@ -32,6 +32,8 @@ being generated.
   releases a pthread with an outstanding Window import. The prebuilt lane also
   checks the same 60-second deadline on the Window and an import that starts
   later on a managed pthread, including rejection of a callback after expiry.
+  It terminates the runtime owner Worker in a separate run and verifies that
+  pending exports reject before their deadline and cannot be restarted.
   This is not general `JSImport` or delegate-marshaling coverage.
 
 - Running:
