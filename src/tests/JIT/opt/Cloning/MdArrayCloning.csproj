@@ -3,6 +3,7 @@
     <Optimize>True</Optimize>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="$(TestLibraryProjectPath)" />
     <Compile Include="$(MSBuildProjectName).cs" />
   </ItemGroup>
 </Project>

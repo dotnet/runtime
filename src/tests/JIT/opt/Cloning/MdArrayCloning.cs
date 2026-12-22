@@ -14,6 +14,7 @@
 
 using System;
 using System.Runtime.CompilerServices;
+using TestLibrary;
 using Xunit;
 
 public class MdArrayCloning
@@ -608,6 +609,7 @@ public class MdArrayCloning
     }
 
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(PlatformDetection), nameof(PlatformDetection.IsNonZeroLowerBoundArrayNotSupported))]
     public static void InvariantIndex_NonZeroLowerBound()
     {
         var a = Array.CreateInstance(typeof(int), new int[] { 3, 4 }, new int[] { 10, 0 });
@@ -665,6 +667,7 @@ public class MdArrayCloning
     }
 
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(PlatformDetection), nameof(PlatformDetection.IsNonZeroLowerBoundArrayNotSupported))]
     public static void Bounded_NonZeroLowerBound_Throws()
     {
         var a = Array.CreateInstance(typeof(int), new int[] { 4, 4 }, new int[] { 10, 10 });
@@ -674,6 +677,7 @@ public class MdArrayCloning
     }
 
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(PlatformDetection), nameof(PlatformDetection.IsNonZeroLowerBoundArrayNotSupported))]
     public static void CrossArrayBoundedRange_NonZeroLowerBound_Throws()
     {
         var sourceBounds = Array.CreateInstance(typeof(int), new int[] { 4, 4 }, new int[] { 10, 10 });
@@ -682,6 +686,7 @@ public class MdArrayCloning
     }
 
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(PlatformDetection), nameof(PlatformDetection.IsNonZeroLowerBoundArrayNotSupported))]
     public static void SzArrayBoundedRange_NonZeroLowerBound_Throws()
     {
         var sourceBounds = Array.CreateInstance(typeof(int), new int[] { 4, 4 }, new int[] { 10, 10 });
@@ -700,6 +705,7 @@ public class MdArrayCloning
     }
 
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(PlatformDetection), nameof(PlatformDetection.IsNonZeroLowerBoundArrayNotSupported))]
     public static void Bounded_NonZeroLowerBound_OwnRange_ReadsCorrectElements()
     {
         var a = (int[,])Array.CreateInstance(typeof(int), new int[] { 3, 4 }, new int[] { 10, 20 });
@@ -725,6 +731,7 @@ public class MdArrayCloning
     }
 
     [Theory]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(PlatformDetection), nameof(PlatformDetection.IsNonZeroLowerBoundArrayNotSupported))]
     [InlineData(10, 20)]
     [InlineData(-3, -5)]
     public static void BoundedLE_OwnRange_ReadsCorrectElements(int lb0, int lb1)
@@ -748,6 +755,7 @@ public class MdArrayCloning
     }
 
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(PlatformDetection), nameof(PlatformDetection.IsNonZeroLowerBoundArrayNotSupported))]
     public static void BoundedLE_UpperBoundIsMaxValue_Throws()
     {
         // The IV wraps past int.MaxValue instead of exiting; the next access must throw.
@@ -756,6 +764,7 @@ public class MdArrayCloning
     }
 
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(PlatformDetection), nameof(PlatformDetection.IsNonZeroLowerBoundArrayNotSupported))]
     public static void BoundedLEStride2_IVOverflow_Throws()
     {
         var a = MakeBounded2D(2, 1, int.MaxValue - 1, 0);
@@ -763,6 +772,7 @@ public class MdArrayCloning
     }
 
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(PlatformDetection), nameof(PlatformDetection.IsNonZeroLowerBoundArrayNotSupported))]
     public static void BoundedLEStride2_ReadsCorrectElements()
     {
         var a = MakeBounded2D(5, 1, 10, 20);
@@ -789,6 +799,7 @@ public class MdArrayCloning
     }
 
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(PlatformDetection), nameof(PlatformDetection.IsNonZeroLowerBoundArrayNotSupported))]
     public static void NotEqualLength_NonZeroLowerBound_Throws()
     {
         var a = MakeBounded2D(5, 3, 10, 20);
@@ -895,6 +906,7 @@ public class MdArrayCloning
     }
 
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(PlatformDetection), nameof(PlatformDetection.IsNonZeroLowerBoundArrayNotSupported))]
     public static void Dim0ByDim1BoundedRange_SameLowerBounds_InBounds()
     {
         var a = MakeBounded2D(4, 3, 5, 5);
@@ -902,6 +914,7 @@ public class MdArrayCloning
     }
 
     [Theory]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(PlatformDetection), nameof(PlatformDetection.IsNonZeroLowerBoundArrayNotSupported))]
     [InlineData(4, 3, 10, 5)]  // dim 1's range is below dim 0's lower bound
     [InlineData(3, 4, 5, 5)]   // dim 1 is longer than dim 0
     public static void Dim0ByDim1BoundedRange_Throws(int len0, int len1, int lb0, int lb1)
@@ -954,16 +967,26 @@ public class MdArrayCloning
                 a[i, j] = (i * 1000) + j;
     }
 
-    [Theory]
-    [InlineData(0, 0)]
-    [InlineData(10, -20)]
-    public static void Store_BoundedRange_WritesEveryElement(int lb0, int lb1)
+    static void CheckStore_BoundedRange_WritesEveryElement(int lb0, int lb1)
     {
         var a = (int[,])Array.CreateInstance(typeof(int), new int[] { 3, 4 }, new int[] { lb0, lb1 });
         Fill2DBoundedRange(a);
         for (int i = lb0; i < lb0 + 3; i++)
             for (int j = lb1; j < lb1 + 4; j++)
                 Assert.Equal((i * 1000) + j, a[i, j]);
+    }
+
+    [Fact]
+    public static void Store_BoundedRange_WritesEveryElement_ZeroLowerBounds()
+    {
+        CheckStore_BoundedRange_WritesEveryElement(0, 0);
+    }
+
+    [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(PlatformDetection), nameof(PlatformDetection.IsNonZeroLowerBoundArrayNotSupported))]
+    public static void Store_BoundedRange_WritesEveryElement_NonZeroLowerBounds()
+    {
+        CheckStore_BoundedRange_WritesEveryElement(10, -20);
     }
 
     [Theory]
@@ -975,12 +998,14 @@ public class MdArrayCloning
     }
 
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(PlatformDetection), nameof(PlatformDetection.IsNonZeroLowerBoundArrayNotSupported))]
     public static void EmptyDimension_BoundedRange_ReturnsZero()
     {
         Assert.Equal(0, Sum2DGetUpperBoundLE(MakeBounded2D(0, 4, 10, 20)));
     }
 
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(PlatformDetection), nameof(PlatformDetection.IsNonZeroLowerBoundArrayNotSupported))]
     public static void EmptyDimension_MinValueLowerBound_Throws()
     {
         // GetUpperBound wraps to int.MaxValue, so the loop runs and the first access must throw.
@@ -990,6 +1015,7 @@ public class MdArrayCloning
     }
 
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(PlatformDetection), nameof(PlatformDetection.IsNonZeroLowerBoundArrayNotSupported))]
     public static void EmptyDimension_MinValueLowerBound_LT_Throws()
     {
         var a = MakeBounded2D(0, 1, int.MinValue, 0);
@@ -1013,6 +1039,7 @@ public class MdArrayCloning
     }
 
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(PlatformDetection), nameof(PlatformDetection.IsNonZeroLowerBoundArrayNotSupported))]
     public static void ReassignedAfterLowerBound_Throws()
     {
         var a = MakeBounded2D(2, 1, 0, 0);
@@ -1056,6 +1083,7 @@ public class MdArrayCloning
     }
 
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(PlatformDetection), nameof(PlatformDetection.IsNonZeroLowerBoundArrayNotSupported))]
     public static void UnsignedBoundedRange_NegativeBounds_Throws()
     {
         Assert.Throws<IndexOutOfRangeException>(() => SumUnsignedBoundedRange(MakeBounded2D(3, 1, -3, 0)));
