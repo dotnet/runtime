@@ -12,17 +12,17 @@ internal static partial class Interop
 {
     internal static partial class Sys
     {
-        internal unsafe struct Passwd
+        internal struct Passwd
         {
             internal const int InitialBufferSize = 256;
 
-            internal byte* Name;
-            internal byte* Password;
+            internal unsafe byte* Name;
+            internal unsafe byte* Password;
             internal uint  UserId;
             internal uint  GroupId;
-            internal byte* UserInfo;
-            internal byte* HomeDirectory;
-            internal byte* Shell;
+            internal unsafe byte* UserInfo;
+            internal unsafe byte* HomeDirectory;
+            internal unsafe byte* Shell;
         }
 
         /// <summary>
@@ -30,15 +30,19 @@ internal static partial class Interop
         /// </summary>
         /// <param name="uid">The user ID.</param>
         /// <returns>On success, return a string with the user name associated to the specified UID. On failure, returns an empty string.</returns>
-        internal static unsafe string GetUserNameFromPasswd(uint uid)
+        internal static string GetUserNameFromPasswd(uint uid)
         {
             // First try with a buffer that should suffice for 99% of cases.
             string? username;
             const int BufLen = Interop.Sys.Passwd.InitialBufferSize;
             byte* stackBuf = stackalloc byte[BufLen];
-            if (TryGetUserNameFromPasswd(uid, stackBuf, BufLen, out username))
+            // SAFETY: To be audited
+            unsafe
             {
-                return username ?? string.Empty;
+                if (TryGetUserNameFromPasswd(uid, stackBuf, BufLen, out username))
+                {
+                    return username ?? string.Empty;
+                }
             }
 
             // Fallback to heap allocations if necessary, growing the buffer until
@@ -50,9 +54,13 @@ internal static partial class Interop
                 byte[] heapBuf = new byte[lastBufLen];
                 fixed (byte* buf = &heapBuf[0])
                 {
-                    if (TryGetUserNameFromPasswd(uid, buf, heapBuf.Length, out username))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        return username ?? string.Empty;
+                        if (TryGetUserNameFromPasswd(uid, buf, heapBuf.Length, out username))
+                        {
+                            return username ?? string.Empty;
+                        }
                     }
                 }
             }
@@ -62,13 +70,22 @@ internal static partial class Interop
         {
             // Call getpwuid_r to get the passwd struct
             Interop.Sys.Passwd passwd;
-            int error = Interop.Sys.GetPwUidR(uid, out passwd, buf, bufLen);
+            int error;
+            // SAFETY: To be audited
+            unsafe
+            {
+                error = Interop.Sys.GetPwUidR(uid, out passwd, buf, bufLen);
+            }
 
             // If the call succeeds, give back the user name retrieved
             if (error == 0)
             {
-                Debug.Assert(passwd.Name != null);
-                username = Utf8StringMarshaller.ConvertToManaged(passwd.Name);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(passwd.Name != null);
+                    username = Utf8StringMarshaller.ConvertToManaged(passwd.Name);
+                }
                 return true;
             }
 

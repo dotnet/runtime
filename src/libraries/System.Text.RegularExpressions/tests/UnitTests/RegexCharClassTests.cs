@@ -35,7 +35,11 @@ namespace System.Text.RegularExpressions.Tests
         public void DescribeSet(string set, string expected)
         {
             RegexNode setNode = RegexParser.Parse($"{set}", RegexOptions.None, CultureInfo.InvariantCulture).Root.Child(0);
-            Assert.Equal(expected, RegexCharClass.DescribeSet(setNode.Str!));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, RegexCharClass.DescribeSet(setNode.Str!));
+            }
         }
 
         [Theory]

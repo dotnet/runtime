@@ -14,7 +14,11 @@ namespace System.IO.MemoryMappedFiles.Tests
         {
             int pageSize;
             SYSTEM_INFO info;
-            GetSystemInfo(out info);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetSystemInfo(out info);
+            }
             pageSize = (int)info.dwPageSize;
             Assert.InRange(pageSize, 1, int.MaxValue);
             return pageSize;
@@ -22,12 +26,12 @@ namespace System.IO.MemoryMappedFiles.Tests
 
         [LibraryImport("kernel32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool GetHandleInformation(IntPtr hObject, out uint lpdwFlags);
+        private static unsafe partial bool GetHandleInformation(IntPtr hObject, out uint lpdwFlags);
 
         private const uint HANDLE_FLAG_INHERIT = 0x00000001;
 
         [LibraryImport("kernel32.dll")]
-        private static partial void GetSystemInfo(out SYSTEM_INFO input);
+        private static unsafe partial void GetSystemInfo(out SYSTEM_INFO input);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct SYSTEM_INFO
@@ -54,7 +58,11 @@ namespace System.IO.MemoryMappedFiles.Tests
             if (OperatingSystem.IsWindows())
             {
                 uint flags;
-                Assert.True(GetHandleInformation(handle.DangerousGetHandle(), out flags));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(GetHandleInformation(handle.DangerousGetHandle(), out flags));
+                }
                 Assert.Equal(inheritability == HandleInheritability.Inheritable, (flags & HANDLE_FLAG_INHERIT) != 0);
             }
         }

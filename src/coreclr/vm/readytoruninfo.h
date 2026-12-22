@@ -215,6 +215,10 @@ class ReadyToRunInfo
     PTR_READYTORUN_IMPORT_SECTION   m_pImportSections;
     DWORD                           m_nImportSections;
 
+    // Number of AssemblyRefs in the IL metadata when the image was loaded. Module indices in R2R signatures are
+    // relative to this count, which must not change if a profiler adds AssemblyRefs via ApplyMetaData.
+    DWORD                           m_ilAssemblyRefCount;
+
     bool                            m_readyToRunCodeDisabled;
 
     NativeFormat::NativeReader      m_nativeReader;
@@ -260,6 +264,8 @@ public:
     static bool IsNativeImageSharedBy(PTR_Module pModule1, PTR_Module pModule2);
 
     PTR_ModuleBase GetNativeManifestModule() const { return m_pNativeManifestModule; }
+
+    DWORD GetILAssemblyRefCount() const { return m_ilAssemblyRefCount; }
 
     PTR_READYTORUN_HEADER GetReadyToRunHeader() const { return m_pHeader; }
 
@@ -597,6 +603,10 @@ class ReadyToRunLoadedImage
 
     void(*m_pfnCleanup)(void*);
 
+#ifdef FEATURE_R2R_PGO
+    Volatile<bool> m_pgoSchemaOffsetsValidated = false;
+#endif
+
 public:
     ReadyToRunLoadedImage(TADDR m_pImageBase, uint32_t imageSize)
         : m_pImageBase(m_pImageBase), m_imageSize(imageSize), m_pImageCleanupData(nullptr), m_pfnCleanup(nullptr)
@@ -628,6 +638,10 @@ public:
     {
         return m_imageSize;
     }
+
+#ifdef FEATURE_R2R_PGO
+    void EnsurePgoSchemaOffsetsValidated(const BYTE* section, UINT32 sectionSize, UINT32 schemaCount);
+#endif
 
     TADDR GetDirectoryData(IMAGE_DATA_DIRECTORY* pDir, uint32_t* pSize = nullptr) const
     {

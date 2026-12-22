@@ -102,12 +102,18 @@ Note the escaped `,` character (`%2c`) in the dotnet property above.
 
     > make run ARGS=-h
     ...
+    Description:
     Simple WebAssembly benchmark
-    
-    Copyright 2021 Microsoft Corporation
-    
+
+    Usage:
+      Wasm.Console.Bench.Sample [options]
+
     Options:
-      -h, --help, -?             Show this message and exit
-      -t, --tasks=VALUE          Filter comma separated tasks and its measurements
-                                   matching, TASK[:REGEX][,TASK[:REGEX],...].
-                                   Example: -t Json:non,Exceptions:Inline
+      -j, --json-results    Print full results in JSON format
+      -t, --tasks <tasks>   Filter comma-separated tasks and measurements matching
+                            TASK[:REGEX][,TASK[:REGEX],...].
+      -?, -h, --help        Show help and usage information
+      --version             Show version information
+
+    Additional Arguments:
+      Arguments passed to the application that is being run.

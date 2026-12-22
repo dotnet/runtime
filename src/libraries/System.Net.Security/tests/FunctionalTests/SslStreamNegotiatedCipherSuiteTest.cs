@@ -10,12 +10,99 @@ using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.DotNet.RemoteExecutor;
 using Microsoft.DotNet.XUnitExtensions;
 using Xunit;
 
 namespace System.Net.Security.Tests
 {
     using Configuration = System.Net.Test.Common.Configuration;
+
+    public class NetworkFrameworkCipherSuiteTests
+    {
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [PlatformSpecific(TestPlatforms.OSX)]
+        [InlineData(true, true, SslProtocols.None)]
+        [InlineData(false, true, SslProtocols.None)]
+        [InlineData(true, false, SslProtocols.None)]
+        [InlineData(false, false, SslProtocols.None)]
+        [InlineData(true, false, SslProtocols.Tls13)]
+        [InlineData(false, false, SslProtocols.Tls13)]
+        [InlineData(true, false, SslProtocols.Tls12 | SslProtocols.Tls13)]
+        [InlineData(false, false, SslProtocols.Tls12 | SslProtocols.Tls13)]
+        public async Task CipherSuitesPolicy_ThrowsBeforeTransportIo(bool policyOnClient, bool emptyPolicy, SslProtocols protocols)
+        {
+            await RemoteExecutor.Invoke(static async (onClientValue, emptyValue, protocolValue) =>
+            {
+                AppContext.SetSwitch("System.Net.Security.UseNetworkFramework", true);
+                bool onClient = bool.Parse(onClientValue);
+                CipherSuitesPolicy policy = new(bool.Parse(emptyValue) ? [] : [TlsCipherSuite.TLS_AES_128_GCM_SHA256]);
+                using MemoryStream transport = new();
+                using SslStream stream = new(transport, leaveInnerStreamOpen: true);
+                using X509Certificate2 certificate = Configuration.Certificates.GetSelfSignedServerCertificate();
+                Task AuthenticateAsync() => onClient
+                    ? stream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                    {
+                        TargetHost = "localhost",
+                        EnabledSslProtocols = Enum.Parse<SslProtocols>(protocolValue),
+                        CipherSuitesPolicy = policy,
+                    })
+                    : stream.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+                    {
+                        ServerCertificate = certificate,
+                        EnabledSslProtocols = Enum.Parse<SslProtocols>(protocolValue),
+                        CipherSuitesPolicy = policy,
+                    });
+
+                await Assert.ThrowsAsync<PlatformNotSupportedException>(AuthenticateAsync);
+                Assert.Equal(0, transport.Length);
+            }, policyOnClient.ToString(), emptyPolicy.ToString(), protocols.ToString()).DisposeAsync();
+        }
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [PlatformSpecific(TestPlatforms.OSX)]
+        [InlineData(true, true)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(false, false)]
+        public async Task CipherSuitesPolicy_SecureTransport_RetainsSupport(bool policyOnClient, bool useNetworkFramework)
+        {
+            await RemoteExecutor.Invoke(static async (onClientValue, useNetworkFrameworkValue) =>
+            {
+                bool useNetworkFramework = bool.Parse(useNetworkFrameworkValue);
+                AppContext.SetSwitch("System.Net.Security.UseNetworkFramework", useNetworkFramework);
+                bool onClient = bool.Parse(onClientValue);
+                const TlsCipherSuite ExpectedSuite = TlsCipherSuite.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256;
+                CipherSuitesPolicy policy = new([ExpectedSuite]);
+                using X509Certificate2 certificate = Configuration.Certificates.GetSelfSignedServerCertificate();
+                (SslStream client, SslStream server) = TestHelper.GetConnectedSslStreams();
+                using (client)
+                using (server)
+                using (CancellationTokenSource cts = new(TestConfiguration.PassingTestTimeout))
+                {
+                    await TestConfiguration.WhenAllOrAnyFailedWithTimeout(
+                        client.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                        {
+                            TargetHost = "localhost",
+                            EnabledSslProtocols = onClient && useNetworkFramework ? SslProtocols.Tls12 : SslProtocols.None,
+                            CipherSuitesPolicy = onClient ? policy : null,
+                            RemoteCertificateValidationCallback = TestHelper.AllowAnyServerCertificate,
+                        }, cts.Token),
+                        server.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+                        {
+                            ServerCertificate = certificate,
+                            EnabledSslProtocols = !onClient && useNetworkFramework ? SslProtocols.Tls12 : SslProtocols.None,
+                            CipherSuitesPolicy = onClient ? null : policy,
+                        }, cts.Token));
+
+                    Assert.Equal(SslProtocols.Tls12, client.SslProtocol);
+                    Assert.Equal(ExpectedSuite, client.NegotiatedCipherSuite);
+                    Assert.Equal(ExpectedSuite, server.NegotiatedCipherSuite);
+                    await TestHelper.PingPong(client, server, cts.Token);
+                }
+            }, policyOnClient.ToString(), useNetworkFramework.ToString()).DisposeAsync();
+        }
+    }
 
     public class NegotiatedCipherSuiteTest
     {

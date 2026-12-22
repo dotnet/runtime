@@ -66,7 +66,7 @@ namespace System.Reflection.PortableExecutable
         }
 
         // internal for testing
-        internal static unsafe NativeHeapMemoryBlock DecodeEmbeddedPortablePdbDebugDirectoryData(AbstractMemoryBlock block)
+        internal static NativeHeapMemoryBlock DecodeEmbeddedPortablePdbDebugDirectoryData(AbstractMemoryBlock block)
         {
             NativeHeapMemoryBlock? decompressed;
 
@@ -90,7 +90,12 @@ namespace System.Reflection.PortableExecutable
             bool success = false;
             try
             {
-                var compressed = new UnmanagedMemoryStream(headerReader.CurrentPointer, headerReader.RemainingBytes);
+                UnmanagedMemoryStream? compressed;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    compressed = new UnmanagedMemoryStream(headerReader.CurrentPointer, headerReader.RemainingBytes);
+                }
                 using var deflate = new DeflateStream(compressed, CompressionMode.Decompress, leaveOpen: true);
 
                 if (decompressedSize > 0)
@@ -99,7 +104,11 @@ namespace System.Reflection.PortableExecutable
 
                     try
                     {
-                        actualLength = deflate.ReadAtLeast(new Span<byte>(decompressed.Pointer, decompressed.Size), decompressed.Size, throwOnEndOfStream: false);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            actualLength = deflate.ReadAtLeast(new Span<byte>(decompressed.Pointer, decompressed.Size), decompressed.Size, throwOnEndOfStream: false);
+                        }
                     }
                     catch (Exception e)
                     {

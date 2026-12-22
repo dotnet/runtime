@@ -135,6 +135,11 @@ GenTree* DecomposeLongs::DecomposeNode(GenTree* tree)
         }
     }
 
+    if (tree->OperIs(GT_STORE_LCL_VARS))
+    {
+        return DecomposeStoreLclVars(tree->AsStoreLclVars());
+    }
+
 #if defined(FEATURE_HW_INTRINSICS) && defined(TARGET_X86)
     // On x86, long->floating casts are implemented in DecomposeCast.
     // Those nodes, plus any nodes that produce a long, will be examined.
@@ -265,8 +270,8 @@ GenTree* DecomposeLongs::DecomposeNode(GenTree* tree)
             nextNode = DecomposeArith(use);
             break;
 
-        case GT_MUL:
-            nextNode = DecomposeMul(use);
+        case GT_MUL_LONG:
+            nextNode = DecomposeMulLong(use);
             break;
 
         case GT_UMOD:
@@ -524,6 +529,122 @@ GenTree* DecomposeLongs::DecomposeStoreLclVar(LIR::Use& use)
     Range().InsertAfter(tree, hiStore);
 
     return hiStore->gtNext;
+}
+
+//------------------------------------------------------------------------
+// DecomposeStoreLclVars: Decompose the long destinations of GT_STORE_LCL_VARS.
+//
+// Arguments:
+//    store - the multiple-definition store
+//
+// Return Value:
+//    The next node to process.
+//
+// Remarks:
+//    Each long destination is split into destinations for its low and high
+//    halves at the original offset and offset + 4, replacing the destination
+//    array on the same node. Promoted longs use their field locals; other longs
+//    use INT temps and are reassembled by following stores from GT_LONG.
+//
+GenTree* DecomposeLongs::DecomposeStoreLclVars(GenTreeStoreLclVars* store)
+{
+    unsigned count = 0;
+    for (unsigned i = 0; i < store->gtCount; i++)
+    {
+        count += varTypeIsLong(m_compiler->lvaGetDesc(store->GetDestination(i).LclNum)) ? 2 : 1;
+    }
+
+    GenTree* next = store->gtNext;
+    if (count == store->gtCount)
+    {
+        return next;
+    }
+
+    JITDUMP("Decomposing long destinations of [%06u]\n", Compiler::dspTreeID(store));
+
+    GenTreeStoreLclVars::Destination* destinations =
+        new (m_compiler, CMK_ASTNode) GenTreeStoreLclVars::Destination[count]{};
+
+    LIR::Range longStores;
+    unsigned   index     = 0;
+    unsigned   tempCount = 0;
+    for (unsigned i = 0; i < store->gtCount; i++)
+    {
+        const GenTreeStoreLclVars::Destination& dest = store->GetDestination(i);
+        LclVarDsc*                              dsc  = m_compiler->lvaGetDesc(dest.LclNum);
+        if (!varTypeIsLong(dsc))
+        {
+            destinations[index++] = dest;
+            continue;
+        }
+
+        unsigned loLclNum;
+        unsigned hiLclNum;
+        if (dsc->lvPromoted)
+        {
+            assert(dsc->lvFieldCnt == 2);
+            loLclNum = dsc->lvFieldLclStart;
+            hiLclNum = loLclNum + 1;
+        }
+        else
+        {
+            loLclNum = GetStoreLclVarsTemp(tempCount++);
+            hiLclNum = GetStoreLclVarsTemp(tempCount++);
+
+            GenTree* lo    = m_compiler->gtNewLclvNode(loLclNum, TYP_INT);
+            GenTree* hi    = m_compiler->gtNewLclvNode(hiLclNum, TYP_INT);
+            GenTree* value = new (m_compiler, GT_LONG) GenTreeOp(GT_LONG, TYP_LONG, lo, hi);
+            longStores.InsertAtEnd(LIR::SeqTree(m_compiler, m_compiler->gtNewStoreLclVarNode(dest.LclNum, value)));
+        }
+
+        GenTreeStoreLclVars::Destination& loDest = destinations[index++];
+        loDest.LclNum                            = loLclNum;
+        loDest.Offset                            = dest.Offset;
+
+        GenTreeStoreLclVars::Destination& hiDest = destinations[index++];
+        hiDest.LclNum                            = hiLclNum;
+        hiDest.Offset                            = dest.Offset + 4;
+    }
+
+    assert(index == count);
+    store->gtDestinations = destinations;
+    store->gtCount        = count;
+
+    // Stores of non-promoted longs from GT_LONG are left for codegen, so
+    // there is nothing to decompose in the inserted nodes.
+    if (!longStores.IsEmpty())
+    {
+        Range().InsertAfter(store, std::move(longStores));
+    }
+
+    return next;
+}
+
+//------------------------------------------------------------------------
+// GetStoreLclVarsTemp: Get an INT temp that receives half of a non-promoted
+// long defined by GT_STORE_LCL_VARS.
+//
+// Arguments:
+//    index - the index of the temp within the current store
+//
+// Return Value:
+//    The local number of the temp.
+//
+// Remarks:
+//    Each store indexes the pool from zero. Temps die at the following stores
+//    that reassemble the longs, so subsequent stores can reuse them.
+//
+unsigned DecomposeLongs::GetStoreLclVarsTemp(unsigned index)
+{
+    assert(index <= m_storeLclVarsTemps.size());
+    if (index == m_storeLclVarsTemps.size())
+    {
+        unsigned lclNum = m_compiler->lvaGrabTemp(true DEBUGARG("long half of multi-local store"));
+        m_compiler->lvaGetDesc(lclNum)->lvType = TYP_INT;
+        m_storeLclVarsTemps.push_back(lclNum);
+    }
+
+    return m_storeLclVarsTemps[index];
 }
 
 //------------------------------------------------------------------------
@@ -811,20 +932,7 @@ GenTree* DecomposeLongs::DecomposeCast(LIR::Use& use)
         }
         else
         {
-            if (!use.IsDummyUse() && use.User()->OperIs(GT_MUL))
-            {
-                //
-                // This int->long cast is used by a GT_MUL that will be transformed by DecomposeMul into a
-                // GT_MUL_LONG and as a result the high operand produced by the cast will become dead.
-                // Skip cast decomposition so DecomposeMul doesn't need to bother with dead code removal,
-                // especially in the case of sign extending casts that also introduce new lclvars.
-                //
-
-                assert(use.User()->Is64RsltMul());
-
-                skipDecomposition = true;
-            }
-            else if (varTypeIsUnsigned(srcType))
+            if (varTypeIsUnsigned(srcType))
             {
                 const bool signExtend = !cast->IsUnsigned();
                 loResult              = EnsureIntSized(cast->gtGetOp1(), signExtend);
@@ -1767,58 +1875,23 @@ GenTree* DecomposeLongs::DecomposeSelect(LIR::Use& use)
 }
 
 //------------------------------------------------------------------------
-// DecomposeMul: Decompose GT_MUL. The only GT_MULs that make it to decompose are
-// those with the GTF_MUL_64RSLT flag set. These muls result in a mul instruction that
-// returns its result in two registers like GT_CALLs do. Additionally, these muls are
-// guaranteed to be in the form long = (long)int * (long)int. Therefore, to decompose
-// these nodes, we convert them into GT_MUL_LONGs, undo the cast from int to long by
-// stripping out the lo ops, and force them into the form var = mul, as we do for
-// GT_CALLs. In codegen, we then produce a mul instruction that produces the result
-// in edx:eax on x86 or in any two chosen by RA registers on arm32, and store those
-// registers on the stack in genStoreLongLclVar.
-//
-// All other GT_MULs have been converted to helper calls in morph.cpp
+// DecomposeMulLong: Store a GT_MUL_LONG multi-reg TYP_LONG result to a local
+//    via StoreNodeToVar(use).
 //
 // Arguments:
-//    use - the LIR::Use object for the def that needs to be decomposed.
+//    use - The use of the GT_MUL_LONG node.
 //
-// Return Value:
-//    The next node to process.
+// Remarks:
+//    Morph converts other TYP_LONG GT_MUL nodes to helper calls.
 //
-GenTree* DecomposeLongs::DecomposeMul(LIR::Use& use)
+GenTree* DecomposeLongs::DecomposeMulLong(LIR::Use& use)
 {
     assert(use.IsInitialized());
 
     GenTree* tree = use.Def();
 
-    assert(tree->OperIs(GT_MUL));
-    assert(tree->Is64RsltMul());
-
-    GenTree* op1 = tree->gtGetOp1();
-    GenTree* op2 = tree->gtGetOp2();
-
-    assert(op1->TypeIs(TYP_LONG) && op2->TypeIs(TYP_LONG));
-
-    // We expect the first operand to be an int->long cast.
-    // DecomposeCast specifically ignores such casts when they are used by GT_MULs.
-    assert(op1->OperIs(GT_CAST));
-
-    // The second operand can be a cast or a constant.
-    if (!op2->OperIs(GT_CAST))
-    {
-        assert(op2->OperIs(GT_LONG));
-        assert(op2->gtGetOp1()->IsIntegralConst());
-        assert(op2->gtGetOp2()->IsIntegralConst());
-
-        Range().Remove(op2->gtGetOp2());
-    }
-
-    Range().Remove(op1);
-    Range().Remove(op2);
-
-    tree->AsOp()->gtOp1 = op1->gtGetOp1();
-    tree->AsOp()->gtOp2 = op2->gtGetOp1();
-    tree->SetOper(GT_MUL_LONG);
+    assert(tree->OperIs(GT_MUL_LONG));
+    assert(genActualTypeIsInt(tree->gtGetOp1()) && genActualTypeIsInt(tree->gtGetOp2()));
 
     return StoreNodeToVar(use);
 }

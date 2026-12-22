@@ -29,8 +29,19 @@
   <Import Project="$(RepositoryEngineeringDir)generators.targets" />
   <Import Project="$(RepositoryEngineeringDir)generatorProjects.targets" Condition="'$(IsGeneratorProject)' == 'true'" />
   <Import Project="$(RepositoryEngineeringDir)resolveContract.targets" Condition="'$(IsSourceProject)' == 'true'" />
-  <Import Project="$(RepositoryEngineeringDir)packaging.targets" Condition="'$(IsPackable)' == 'true' and '$(MSBuildProjectExtension)' != '.pkgproj'" />
+  <Import Project="$(RepositoryEngineeringDir)packaging.targets" Condition="'$(IsPackable)' == 'true'" />
   <Import Project="$(RepositoryEngineeringDir)slngen.targets" Condition="'$(IsSlnGen)' == 'true'" />
+
+  <!-- Build task projects in TasksConfiguration, which the task assembly paths are based on, and strip the cross-subset
+       configuration properties, so that references to task projects don't create additional task project instances next
+       to the ones that Build.proj builds via tasks.proj. Unlike GlobalPropertiesToRemove, UndefineProperties is honored
+       by the MSBuild task itself, so it also applies to Traversal and other direct MSBuild invocations on the references. -->
+  <ItemGroup>
+    <ProjectReference Update="@(ProjectReference)">
+      <SetConfiguration Condition="'%(SetConfiguration)' == '' and $([System.String]::Copy('%(FullPath)').StartsWith('$(RepoTasksDir)', StringComparison.OrdinalIgnoreCase))">Configuration=$(TasksConfiguration)</SetConfiguration>
+      <UndefineProperties Condition="$([System.String]::Copy('%(FullPath)').StartsWith('$(RepoTasksDir)', StringComparison.OrdinalIgnoreCase))">%(UndefineProperties);$(TaskProjectPropertiesToRemove)</UndefineProperties>
+    </ProjectReference>
+  </ItemGroup>
 
   <PropertyGroup>
     <NetCoreAppCurrentBuildSettings>$(NetCoreAppCurrent)-$(TargetOS)-$(Configuration)-$(TargetArchitecture)</NetCoreAppCurrentBuildSettings>
@@ -60,6 +71,11 @@
 
   <ItemGroup>
     <SupportedNETCoreAppTargetFramework Include=".NETCoreApp,Version=v$(NETCoreAppMaximumVersion)" DisplayName=".NET $(NETCoreAppMaximumVersion)" Alias="net$(NETCoreAppMaximumVersion)" />
+  </ItemGroup>
+
+  <!-- coverlet.collector's ReferencedPathMaps target invokes InitializeSourceRootMappedPaths on all ProjectReferences. -->
+  <ItemGroup Condition="'$(IsGraphBuild)' == 'true' and '@(PackageReference->AnyHaveMetadataValue('Identity', 'coverlet.collector'))' == 'true'">
+    <ProjectReferenceTargets Include="Build" Targets="InitializeSourceRootMappedPaths" />
   </ItemGroup>
 
   <!-- The Default behavior in VS is to show files for the first target framework in TargetFrameworks property.
