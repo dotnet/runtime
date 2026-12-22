@@ -2957,6 +2957,13 @@ WithXmlHeader(@"<SimpleType xmlns:xsi=""http://www.w3.org/2001/XMLSchema-instanc
     [SkipOnPlatform(TestPlatforms.Wasi, "AssemblyDependencyResolver is not supported on WASI.")]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/95928", typeof(PlatformDetection), nameof(PlatformDetection.IsReadyToRunCompiled))]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/124344", typeof(PlatformDetection), nameof(PlatformDetection.IsAppleMobile), nameof(PlatformDetection.IsCoreCLR))]
+    // The CoreCLR interpreter reports temporaries to the GC conservatively, so stale data in a stack slot
+    // can point into the collectible assembly's image and keep its ALC alive. One such case is a call's
+    // return var: the frame's ip already points past the call, so the slot is reported for the whole call
+    // even though the callee hasn't written it yet. Narrowing its liveness doesn't work because a compiled
+    // callee may receive the slot's address as a return buffer and store GC refs into it during the call.
+    // Fixing this requires clearing such slots before use or precise reporting of interpreter temporaries.
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/118965", typeof(PlatformDetection), nameof(PlatformDetection.IsInterpreter))]
     [InlineData("List")]
     [InlineData("Array")]
     public static void Xml_CollectibleTypeInGenericContainer(string containerKind)
