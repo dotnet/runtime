@@ -138,17 +138,29 @@ namespace System.DirectoryServices.Protocols
         {
             SaslDefaultCredentials defaults = GetSaslDefaults();
             IntPtr ptrToDefaults = Marshal.AllocHGlobal(Marshal.SizeOf(defaults));
-            Marshal.StructureToPtr(defaults, ptrToDefaults, false);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.StructureToPtr(defaults, ptrToDefaults, false);
+            }
             try
             {
                 // Bump up the protocol version because ldap_sasl_interactive_bind requires LDAP V3 else it returns LDAP_NOT_SUPPORTED and this ends up throwing LdapException: The feature is not supported.
                 SessionOptions.ProtocolVersion = 3;
-                return Interop.Ldap.ldap_sasl_interactive_bind(_ldapHandle, null, Interop.KerberosDefaultMechanism, IntPtr.Zero, IntPtr.Zero, Interop.LDAP_SASL_QUIET, LdapPal.SaslInteractionProcedure, ptrToDefaults);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Ldap.ldap_sasl_interactive_bind(_ldapHandle, null, Interop.KerberosDefaultMechanism, IntPtr.Zero, IntPtr.Zero, Interop.LDAP_SASL_QUIET, LdapPal.SaslInteractionProcedure, ptrToDefaults);
+                }
             }
             finally
             {
                 GC.KeepAlive(defaults); //Making sure we keep it in scope as we will still use ptrToDefaults
-                Marshal.FreeHGlobal(ptrToDefaults);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(ptrToDefaults);
+                }
             }
         }
 
@@ -156,20 +168,29 @@ namespace System.DirectoryServices.Protocols
         {
             var defaults = new SaslDefaultCredentials { mech = Interop.KerberosDefaultMechanism };
             IntPtr outValue = IntPtr.Zero;
-            int error = Interop.Ldap.ldap_get_option_ptr(_ldapHandle, LdapOption.LDAP_OPT_X_SASL_REALM, ref outValue);
-            if (error == 0 && outValue != IntPtr.Zero)
+            int error;
+            // SAFETY: To be audited
+            unsafe
             {
-                defaults.realm = Marshal.PtrToStringAnsi(outValue);
+                error = Interop.Ldap.ldap_get_option_ptr(_ldapHandle, LdapOption.LDAP_OPT_X_SASL_REALM, ref outValue);
+                if (error == 0 && outValue != IntPtr.Zero)
+                {
+                    defaults.realm = Marshal.PtrToStringAnsi(outValue);
+                }
+                error = Interop.Ldap.ldap_get_option_ptr(_ldapHandle, LdapOption.LDAP_OPT_X_SASL_AUTHCID, ref outValue);
+                if (error == 0 && outValue != IntPtr.Zero)
+                {
+                    defaults.authcid = Marshal.PtrToStringAnsi(outValue);
+                }
+                error = Interop.Ldap.ldap_get_option_ptr(_ldapHandle, LdapOption.LDAP_OPT_X_SASL_AUTHZID, ref outValue);
             }
-            error = Interop.Ldap.ldap_get_option_ptr(_ldapHandle, LdapOption.LDAP_OPT_X_SASL_AUTHCID, ref outValue);
             if (error == 0 && outValue != IntPtr.Zero)
             {
-                defaults.authcid = Marshal.PtrToStringAnsi(outValue);
-            }
-            error = Interop.Ldap.ldap_get_option_ptr(_ldapHandle, LdapOption.LDAP_OPT_X_SASL_AUTHZID, ref outValue);
-            if (error == 0 && outValue != IntPtr.Zero)
-            {
-                defaults.authzid = Marshal.PtrToStringAnsi(outValue);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    defaults.authzid = Marshal.PtrToStringAnsi(outValue);
+                }
             }
             return defaults;
         }
