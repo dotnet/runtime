@@ -13,7 +13,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Advapi32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool OpenThreadToken(
+        private static unsafe partial bool OpenThreadToken(
             IntPtr ThreadHandle,
             TokenAccessLevels dwDesiredAccess,
             [MarshalAs(UnmanagedType.Bool)] bool bOpenAsSelf,
@@ -25,15 +25,23 @@ internal static partial class Interop
             if (openAs == WinSecurityContext.Thread)
                 openAsSelf = false;
 
-            if (OpenThreadToken(Kernel32.GetCurrentThread(), desiredAccess, openAsSelf, out tokenHandle))
-                return true;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (OpenThreadToken(Kernel32.GetCurrentThread(), desiredAccess, openAsSelf, out tokenHandle))
+                    return true;
+            }
 
             if (openAs == WinSecurityContext.Both)
             {
                 openAsSelf = false;
                 tokenHandle.Dispose();
-                if (OpenThreadToken(Kernel32.GetCurrentThread(), desiredAccess, openAsSelf, out tokenHandle))
-                    return true;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (OpenThreadToken(Kernel32.GetCurrentThread(), desiredAccess, openAsSelf, out tokenHandle))
+                        return true;
+                }
             }
 
             return false;

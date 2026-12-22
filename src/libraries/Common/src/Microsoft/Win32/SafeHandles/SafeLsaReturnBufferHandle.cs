@@ -20,7 +20,11 @@ namespace Microsoft.Win32.SafeHandles
         protected override bool ReleaseHandle()
         {
             // LsaFreeReturnBuffer returns an NTSTATUS
-            return Interop.SspiCli.LsaFreeReturnBuffer(handle) >= 0;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.SspiCli.LsaFreeReturnBuffer(handle) >= 0;
+            }
         }
     }
 }
