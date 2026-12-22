@@ -46,6 +46,7 @@ def add_arguments(parser):
     parser.add_argument("-base_jit_option", action="append", default=[], help="Baseline-only JIT option (key=value); repeatable")
     parser.add_argument("-diff_jit_option", action="append", default=[], help="Candidate-only JIT option (key=value); repeatable")
     parser.add_argument("-runtime_pack_version", help="Matching .NET 12 Browser runtime, Wasm SDK and Crossgen2 pack version")
+    parser.add_argument("-crossgen2_path", type=Path, help="Override the pack compiler with a complete Windows x64 Crossgen2 build")
     parser.add_argument("-dotnet_path", type=Path, default=REPO / ".dotnet" / "dotnet.exe", help="Path to dotnet with a compatible .NET 12 SDK")
     parser.add_argument("-base_publish", type=Path, help="Base snapshot directory from a previous run")
     parser.add_argument("-diff_publish", type=Path, help="Diff snapshot directory from a previous run")
@@ -86,10 +87,15 @@ def publish(args, fixture, snapshot, sdk_version, jit, options, commands):
     version = args.runtime_pack_version
     environment = {"FixtureJitPath": str(jit), "FixtureJitOptions": ";".join("--codegenopt:" + option for option in options)}
     publish_dir = snapshot / "publish"
-    invoke([args.dotnet_path, "publish", "Fixture.csproj", "-c", "Release", "-o", publish_dir,
-            f"-bl:{snapshot / 'publish.binlog'}", "-p:ImportDirectoryBuildProps=false",
-            "-p:ImportDirectoryBuildTargets=false", f"-p:RestorePackagesPath={packages}",
-            f"-p:RuntimeFrameworkVersion={version}"], fixture, snapshot / "publish.log", commands, environment)
+    command = [args.dotnet_path, "publish", "Fixture.csproj", "-c", "Release", "-o", publish_dir,
+               f"-bl:{snapshot / 'publish.binlog'}", "-p:ImportDirectoryBuildProps=false",
+               "-p:ImportDirectoryBuildTargets=false", f"-p:RestorePackagesPath={packages}",
+               f"-p:RuntimeFrameworkVersion={version}"]
+    expected_crossgen2 = packages / "microsoft.netcore.app.crossgen2.win-x64" / version / "tools" / "crossgen2.exe"
+    if args.crossgen2_path:
+        expected_crossgen2 = args.crossgen2_path.resolve()
+        command.append(f"-p:FixtureCrossgen2Path={expected_crossgen2}")
+    invoke(command, fixture, snapshot / "publish.log", commands, environment)
 
     intermediate = fixture / "obj" / "Release" / "net12.0"
     r2r = intermediate / "R2R"
@@ -100,7 +106,6 @@ def publish(args, fixture, snapshot, sdk_version, jit, options, commands):
     symbols = snapshot / (MODULE + ".symbols")
     shutil.copyfile(r2r / symbols.name, symbols)
     crossgen2 = Path((intermediate / "FixtureCrossgen2Path.txt").read_text(encoding="utf-8-sig").strip())
-    expected_crossgen2 = packages / "microsoft.netcore.app.crossgen2.win-x64" / version / "tools" / "crossgen2.exe"
     if crossgen2.resolve() != expected_crossgen2.resolve():
         raise ComparisonError(f"Expected {expected_crossgen2}, but the SDK resolved {crossgen2}")
     write_json(snapshot / "publish.json", {
@@ -285,12 +290,15 @@ def compare(args):
         reuse = args.base_publish is not None or args.diff_publish is not None
         jit_options = args.jitoption or args.base_jit_option or args.diff_jit_option
         if reuse:
-            if not (args.base_publish and args.diff_publish) or args.base_jit_path or args.diff_jit_path or args.runtime_pack_version or jit_options or args.publish_only:
+            if not (args.base_publish and args.diff_publish) or args.base_jit_path or args.diff_jit_path or args.runtime_pack_version or args.crossgen2_path or jit_options or args.publish_only:
                 raise ComparisonError("Specify both publish snapshots, without JIT or pack inputs")
         elif not (args.base_jit_path and args.diff_jit_path and args.runtime_pack_version):
             raise ComparisonError("Publishing requires both JIT paths and -runtime_pack_version")
         elif any(not path.is_file() for path in (args.base_jit_path, args.diff_jit_path, args.dotnet_path)):
             raise ComparisonError("Both JIT paths and -dotnet_path must point to existing files")
+        elif args.crossgen2_path and (not args.crossgen2_path.is_file() or
+                                      not args.crossgen2_path.with_name("jitinterface_x64.dll").is_file()):
+            raise ComparisonError("-crossgen2_path must point to an existing compiler alongside jitinterface_x64.dll")
         args.dotnet_path = args.dotnet_path.resolve()
         if not args.publish_only:
             if not args.v8_path or args.v8_path.suffix.lower() != ".exe" or not args.v8_path.is_file():

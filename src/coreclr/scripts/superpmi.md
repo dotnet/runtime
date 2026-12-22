@@ -135,11 +135,14 @@ offsets and uses V8's code comments to identify the process-specific Wasm code
 pointer table address. Other immediates are preserved.
 
 The Windows x64 SuperPMI asm-diff job runs the experimental fixture by default
-with the validated Browser runtime/WebAssembly SDK/Crossgen2 pack version
-`12.0.0-alpha.1.26616.122`. Use `spmi_wasm_native_diff_pack_version` to select
-another exact version compatible with both checked Wasm JITs, or clear it to
-disable the default V8 work items. In public CI the job also runs
-`coreclr_tests-11` from collection run `1735708`, with a 30-minute Helix timeout.
+with Browser runtime and WebAssembly SDK pack version `12.0.0-alpha.1.26616.122`.
+The fixture uses the complete Crossgen2 build (including its JIT–EE wrapper)
+from the pinned public collection run `1743061`, attempt 1, for both checked
+Wasm JITs. This lets the compiler match the JIT–EE version even before a new
+pack is available. Use `spmi_wasm_native_diff_pack_version` to select another
+exact runtime and SDK pack version, or clear it to disable the default V8 work
+items. In public CI the job also runs `coreclr_tests-11` from that collection
+run, with a 30-minute Helix timeout.
 It downloads only that partition and its compiler and references. The collection
 run must be retained for as long as it is used. Set
 `spmi_wasm_native_diff_sample_version` to use a published versioned bundle
@@ -155,8 +158,9 @@ snapshots; it does not publish or download tools. Look for the
 **Browser/Wasm -> V8 x64** section in the existing Azure DevOps asm-diff summary.
 Changed native tiers show a short instruction patch under **Example diffs**, as
 for the other targets. The full patches and dumps are in `WasmNativeDiffs.zip`
-in the diffs artifact. Missing results are shown as incomplete, and code-size
-changes do not gate the pipeline.
+in the diffs artifact. The job still publishes diagnostics but fails if a
+default Wasm comparison is missing or incomplete. Partial results from the
+opt-in full corpus are informational. Code-size changes do not gate the pipeline.
 
 ### Browser/Wasm V8 corpus comparison
 

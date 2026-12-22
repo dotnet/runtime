@@ -20,6 +20,7 @@ parameters:
   wasmNativeDiffPackVersion: ' '
   wasmNativeDiffCorpusRun: ' '
   wasmNativeDiffSampleVersion: ' '
+  wasmNativeDiffCollectionVersion: '93ac8dd23d17c3643f2c132b2acea9638a3f2f0c-1743061-1'
 
 jobs:
 - template: /eng/common/templates/job/job.yml
@@ -56,9 +57,9 @@ jobs:
       ${{ if and(eq(parameters.osGroup, 'windows'), eq(parameters.archType, 'x64'), eq(parameters.diffType, 'asmdiffs'), ne(trim(parameters.wasmNativeDiffCorpusRun), '')) }}:
         value: --wasm-native-corpus
       ${{ elseif and(eq(parameters.osGroup, 'windows'), eq(parameters.archType, 'x64'), eq(parameters.diffType, 'asmdiffs'), eq(variables['System.TeamProject'], 'public'), ne(trim(parameters.wasmNativeDiffPackVersion), '')) }}:
-        value: --wasm-native-diffs --wasm-native-corpus
+        value: --wasm-native-diffs --wasm-native-corpus --require-complete-wasm-diffs
       ${{ elseif and(eq(parameters.osGroup, 'windows'), eq(parameters.archType, 'x64'), eq(parameters.diffType, 'asmdiffs'), ne(trim(parameters.wasmNativeDiffPackVersion), '')) }}:
-        value: --wasm-native-diffs
+        value: --wasm-native-diffs --require-complete-wasm-diffs
       ${{ else }}:
         value: ''
     - name: WasmNativeDiffInputs
@@ -151,12 +152,14 @@ jobs:
         parameters:
           packVersion: ${{ parameters.wasmNativeDiffPackVersion }}
           corpusRun: ${{ parameters.wasmNativeDiffCorpusRun }}
+          ${{ if eq(trim(parameters.wasmNativeDiffCorpusRun), '') }}:
+            fixtureCompilerVersion: ${{ parameters.wasmNativeDiffCollectionVersion }}
           baseJitOptions: ${{ parameters.baseJitOptions }}
           diffJitOptions: ${{ parameters.diffJitOptions }}
       - ${{ if and(eq(variables['System.TeamProject'], 'public'), eq(trim(parameters.wasmNativeDiffCorpusRun), '')) }}:
         - template: /eng/pipelines/coreclr/templates/prepare-superpmi-wasm-native-diffs.yml
           parameters:
-            corpusRun: '1735708'
+            corpusRun: ${{ split(parameters.wasmNativeDiffCollectionVersion, '-')[1] }}
             coreclrPartition: '11'
             bundleVersion: ${{ parameters.wasmNativeDiffSampleVersion }}
             cacheTools: false

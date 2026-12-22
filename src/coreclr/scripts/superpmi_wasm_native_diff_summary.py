@@ -16,14 +16,14 @@ def append_wasm_native_diffs(output, directory):
     reports = list(Path(directory).rglob("WasmNativeDiffs.json"))
     if len(reports) != 1:
         output.write(f"Comparison incomplete: expected one work-item result, found {len(reports)}. Check the preparation and Helix logs.\n")
-        return
+        return False
     try:
         result = json.loads(reports[0].read_text(encoding="utf-8"))
         if result["schema_version"] != 1:
             raise ValueError("Unsupported result schema")
         if result["status"] == "incomplete":
             output.write(f"Comparison incomplete: {html.escape(str(result['error']))}\n")
-            return
+            return False
         if result["status"] not in ("changed", "unchanged"):
             raise ValueError("Unknown comparison status")
         method, v8 = result["method"], result["v8"]
@@ -31,13 +31,15 @@ def append_wasm_native_diffs(output, directory):
         changed_tiers = []
         for stage in ("Wasm", "Liftoff", "TurboFan"):
             data = result["stages"][stage]
+            if data["matched"] != 1 or data["selected"] != 1:
+                raise ValueError(f"{stage} did not match the fixture method")
             rows.append(f"| {stage} | {data['matched']}/{data['selected']} | {data['changed']} | "
                         f"{data['base_bytes']} | {data['diff_bytes']} | {data['delta_bytes']:+} |")
             if stage != "Wasm" and data["changed"]:
                 changed_tiers.append(stage)
     except (OSError, KeyError, TypeError, ValueError) as error:
         output.write(f"Comparison incomplete: cannot read the work-item result ({html.escape(str(error))}).\n")
-        return
+        return False
     output.write(f"`{method}` ({v8})\n\n")
     output.write("| Stage | Matched bodies | Changed bodies | Base bytes | Diff bytes | Delta |\n")
     output.write("| --- | ---: | ---: | ---: | ---: | ---: |\n")
@@ -45,6 +47,7 @@ def append_wasm_native_diffs(output, directory):
     if changed_tiers:
         append_wasm_native_examples(output, {tier: reports[0].with_suffix(".zip") for tier in changed_tiers})
     output.write("See `WasmNativeDiffs.zip` in the SuperPMI diffs artifact for raw and normalized disassembly, patches, and invocation details. Byte counts are not performance measurements.\n")
+    return True
 
 
 def append_wasm_corpus_diffs(output, directory):
@@ -56,7 +59,7 @@ def append_wasm_corpus_diffs(output, directory):
             raise ValueError("Invalid or empty expected shard list")
     except (OSError, ValueError, TypeError) as error:
         output.write(f"Comparison incomplete: cannot read the expected shard list ({html.escape(str(error))}).\n")
-        return
+        return False
 
     fields = ("selected", "matched", "changed", "base_bytes", "diff_bytes", "base_only", "diff_only", "ambiguous", "missing_dumps")
     totals = {tier: dict.fromkeys(fields, 0) for tier in ("Liftoff", "TurboFan")}
@@ -83,7 +86,8 @@ def append_wasm_corpus_diffs(output, directory):
         except (OSError, KeyError, TypeError, ValueError) as error:
             incomplete.append(f"{shard}: {error}")
             continue
-        if result["status"] == "partial":
+        if (result["status"] == "partial" or failed_modules
+                or any(not data["matched"] or data["matched"] != data["selected"] for data in stages.values())):
             reason = f"{failed_modules} module pair(s) with comparison errors" if failed_modules else "not all functions matched"
             incomplete.append(f"{shard}: {reason}")
         else:
@@ -117,6 +121,7 @@ def append_wasm_corpus_diffs(output, directory):
         append_wasm_native_examples(output, examples)
     output.write("See `WasmNativeDiffs-*.zip` in the SuperPMI diffs artifact for full instruction patches. "
                  "Byte totals include only matched bodies and are not performance measurements.\n")
+    return not incomplete
 
 
 def append_wasm_native_examples(output, archives):

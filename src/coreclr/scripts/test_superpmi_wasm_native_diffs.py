@@ -4,6 +4,8 @@
 import io
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -12,8 +14,8 @@ import zipfile
 
 from superpmi_wasm_native_corpus import COUNT_FIELDS, index_dumps, read_dump
 from superpmi_wasm_native_diff_summary import append_wasm_corpus_diffs, append_wasm_native_diffs
-from superpmi_wasm_native_diffs import BEGIN, RESULT, SYMBOL, ComparisonError, parse_native, wasm_body
-from superpmi_wasm_native_diffs_ci import (download_pilot, pack_pilot, prepare_corpus, save_collected_module,
+from superpmi_wasm_native_diffs import BEGIN, RESULT, SYMBOL, ComparisonError, parse_native, sha256, wasm_body
+from superpmi_wasm_native_diffs_ci import (download_fixture_compiler, download_pilot, pack_pilot, prepare_corpus, save_collected_module,
                                           write_collected_modules)
 
 
@@ -240,6 +242,42 @@ class CiSummaryTests(unittest.TestCase):
             self.assertFalse((staged / "partitions/12").exists())
             self.assertFalse((root / "invalid").exists())
 
+    def test_fixture_compiler_uses_verified_inputs_from_pinned_collection_attempt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            version = "1" * 40 + "-42-2"
+            name = "SuperPMI_WasmCorpusPilot_Attempt2"
+            inputs = root / "rebuild.zip"
+            with zipfile.ZipFile(inputs, "w") as rebuild:
+                rebuild.writestr("crossgen2/crossgen2.exe", b"compiler")
+                rebuild.writestr("crossgen2/jitinterface_x64.dll", b"wrapper")
+                rebuild.writestr("partitions/11/binaries/Test.dll", b"IL")
+            manifest = {
+                "schema_version": 1, "version": version, "shard": "coreclr_tests-11", "failed_modules": 0,
+                "sha256": {"inputs.zip": sha256(inputs)},
+            }
+            url = "https://example.test/fixture-pilot.zip"
+            for content in (b"tampered inputs", inputs.read_bytes()):
+                archive = root / "download.zip"
+                with zipfile.ZipFile(archive, "w") as pilot:
+                    pilot.writestr(f"{name}/bundle.json", json.dumps(manifest))
+                    pilot.writestr(f"{name}/inputs.zip", content)
+                metadata = io.BytesIO(json.dumps({"resource": {"downloadUrl": url}}).encode())
+                with archive.open("rb") as stream, patch(
+                    "superpmi_wasm_native_diffs_ci.urllib.request.urlopen", side_effect=[metadata, stream]
+                ) as request:
+                    if content == b"tampered inputs":
+                        with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+                            download_fixture_compiler(version, root)
+                        self.assertFalse((root / "crossgen2").exists())
+                    else:
+                        compiler = download_fixture_compiler(version, root)
+                        self.assertEqual(compiler.read_bytes(), b"compiler")
+                        self.assertEqual(compiler.with_name("jitinterface_x64.dll").read_bytes(), b"wrapper")
+                        self.assertFalse((root / "partitions").exists())
+                    self.assertIn(f"/42/artifacts?artifactName={name}", request.call_args_list[0].args[0])
+                    self.assertEqual(request.call_args_list[1].args[0], url)
+
     def test_corpus_summary_sums_shards_and_reports_missing_or_partial_results(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -315,6 +353,43 @@ class CiSummaryTests(unittest.TestCase):
             append_wasm_native_diffs(output, directory)
             self.assertIn("Comparison incomplete: Missing snapshot", output.getvalue())
             self.assertNotIn("Matched bodies", output.getvalue())
+
+    def test_summary_enforces_default_wasm_coverage_but_keeps_partial_opt_in_results(self):
+        scripts = Path(__file__).resolve().parent
+        counts = dict(dict.fromkeys(COUNT_FIELDS, 0), selected=1, matched=1, base_bytes=4, diff_bytes=4)
+        fixture_counts = dict(counts, delta_bytes=0)
+        for fixture, corpus, strict, expected_exit in [
+            (False, None, True, 1),
+            (False, "unchanged", True, 1),
+            (True, None, True, 1),
+            (True, "partial", True, 1),
+            (True, "partial", False, 0),
+            (True, "changed", True, 0),
+        ]:
+            with self.subTest(fixture=fixture, corpus=corpus, strict=strict), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                if fixture:
+                    (root / "WasmNativeDiffs.json").write_text(json.dumps({
+                        "schema_version": 1, "status": "unchanged", "method": "Program.Target(int)", "v8": "V8 test",
+                        "stages": dict.fromkeys(("Wasm", "Liftoff", "TurboFan"), fixture_counts),
+                    }), encoding="utf-8")
+                if corpus:
+                    (root / "WasmNativeDiffShards.json").write_text('["coreclr_tests-11"]', encoding="utf-8")
+                    corpus_counts = dict(counts, changed=int(corpus == "changed"))
+                    (root / "WasmNativeDiffs-coreclr_tests-11.json").write_text(json.dumps({
+                        "schema_version": 1, "status": corpus, "failed_modules": int(corpus == "partial"),
+                        "stages": dict.fromkeys(("Liftoff", "TurboFan"), corpus_counts),
+                    }), encoding="utf-8")
+                command = [sys.executable, "-B", str(scripts / "superpmi_diffs_summarize.py"),
+                           "-source_directory", str(scripts.parents[2]), "-diff_summary_dir", directory,
+                           "-type", "asmdiffs", "-platform", "windows", "-arch", "x64", "--wasm-native-corpus"]
+                if strict:
+                    command.extend(["--wasm-native-diffs", "--require-complete-wasm-diffs"])
+                result = subprocess.run(command, capture_output=True, text=True)
+                self.assertEqual(expected_exit, result.returncode, result.stdout + result.stderr)
+                self.assertIn("task.uploadsummary", result.stdout)
+                if not fixture or corpus in (None, "partial"):
+                    self.assertIn("Comparison incomplete", result.stdout)
 
 
 if __name__ == "__main__":

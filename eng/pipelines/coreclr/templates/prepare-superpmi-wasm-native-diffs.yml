@@ -3,6 +3,7 @@ parameters:
   corpusRun: ' '
   coreclrPartition: ''
   bundleVersion: ' '
+  fixtureCompilerVersion: ' '
   cacheTools: true
   baseJitOptions: ''
   diffJitOptions: ''
@@ -49,6 +50,9 @@ steps:
     } else {
       $inputs = '$(WasmNativeDiffInputs)'
       $modeArgs = @('--pack-version', $env:WASM_NATIVE_PACK_VERSION.Trim())
+      if (([string]$env:WASM_NATIVE_FIXTURE_COMPILER_VERSION).Trim()) {
+        $modeArgs += @('--fixture-compiler-version', $env:WASM_NATIVE_FIXTURE_COMPILER_VERSION.Trim())
+      }
     }
     & "$(PythonScript)" "$(Build.SourcesDirectory)\src\coreclr\scripts\superpmi_wasm_native_diffs_ci.py" `
       prepare --payload "$(CorrelationPayloadDirectory)" --inputs "$inputs" `
@@ -62,5 +66,6 @@ steps:
     WASM_NATIVE_CORPUS_RUN: ${{ parameters.corpusRun }}
     WASM_NATIVE_CORECLR_PARTITION: '${{ parameters.coreclrPartition }}'
     WASM_NATIVE_BUNDLE_VERSION: ${{ parameters.bundleVersion }}
+    WASM_NATIVE_FIXTURE_COMPILER_VERSION: ${{ parameters.fixtureCompilerVersion }}
     WASM_NATIVE_BASE_JIT_OPTIONS: ${{ parameters.baseJitOptions }}
     WASM_NATIVE_DIFF_JIT_OPTIONS: ${{ parameters.diffJitOptions }}
