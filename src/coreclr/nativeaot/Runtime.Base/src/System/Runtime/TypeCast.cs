@@ -106,7 +106,7 @@ namespace System.Runtime
                 nint interfaceCount = mt->NumInterfaces;
                 if (interfaceCount != 0)
                 {
-                    MethodTable** interfaceMap = mt->InterfaceMap;
+                    MethodTable** interfaceMap = mt->GCHeapTypeInterfaceMap;
                     if (interfaceCount < unrollSize)
                     {
                         // If not enough for unrolled, jmp straight to small loop
@@ -318,7 +318,7 @@ namespace System.Runtime
                     goto slowPath;
                 }
 
-                MethodTable** interfaceMap = mt->InterfaceMap;
+                MethodTable** interfaceMap = mt->GCHeapTypeInterfaceMap;
                 if (interfaceCount < unrollSize)
                 {
                     // If not enough for unrolled, jmp straight to small loop

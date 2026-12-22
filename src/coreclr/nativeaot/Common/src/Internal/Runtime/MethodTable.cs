@@ -727,6 +727,34 @@ namespace Internal.Runtime
                 if (IsArray)
                     return ArrayInterfaceMap;
 
+                return InlineInterfaceMap;
+            }
+        }
+
+        /// <summary>
+        /// Gets the interface map of a type that can be allocated on the GC heap. This is cheaper than
+        /// <see cref="InterfaceMap"/> because arrays are the only non-canonical types on the GC heap.
+        /// </summary>
+        internal MethodTable** GCHeapTypeInterfaceMap
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get
+            {
+                if (!IsCanonical)
+                {
+                    Debug.Assert(IsArray);
+                    return ArrayInterfaceMap;
+                }
+
+                return InlineInterfaceMap;
+            }
+        }
+
+        private MethodTable** InlineInterfaceMap
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get
+            {
                 // interface info table starts after the vtable and has _usNumInterfaces entries
                 return (MethodTable**)((byte*)Unsafe.AsPointer(ref this) + sizeof(MethodTable) + sizeof(void*) * _usNumVtableSlots);
             }
