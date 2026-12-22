@@ -20221,8 +20221,9 @@ bool Compiler::gtSplitTree(BasicBlock* block,
             Statement* stmt = nullptr;
             if (!IsValue(useInf))
             {
+                // Preserve ordering effects such as a non-faulting volatile read on the left of a COMMA.
                 GenTree* sideEffects = nullptr;
-                m_compiler->gtExtractSideEffList(*use, &sideEffects);
+                m_compiler->gtExtractSideEffList(*use, &sideEffects, GTF_OBS_EFFECT);
                 if (sideEffects != nullptr)
                 {
                     stmt = m_compiler->fgNewStmtFromTree(sideEffects, m_splitStmt->GetDebugInfo());
