@@ -643,6 +643,8 @@ namespace TestCompare
                     Assert.Equal(value < (sbyte)index * 4, CompareSByte(value, index));
                 }
             }
+
+            Assert.True(LessByte(254, new byte[] { 255 }, 0));
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -718,6 +720,13 @@ namespace TestCompare
         {
             // ARM64-FULL-LINE: cmp {{w[0-9]+}}, {{w[0-9]+}}, SXTB #2
             return value < ((sbyte)index << 2);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool LessByte(long value, byte[] bytes, int i)
+        {
+            // ARM64-FULL-LINE: cmp x0, {{x[0-9]+}}
+            return value < bytes[i];
         }
     }
 }

@@ -519,6 +519,13 @@ namespace TestAdd
             Assert.Equal(long.MaxValue, CheckedAdd(long.MaxValue - 4, 1));
             Assert.Throws<OverflowException>(() => CheckedAdd(long.MaxValue, 1));
 
+            uint[] words = { 0, 0x80000000, uint.MaxValue };
+            Assert.Equal(0x1_00000000L, AddWord(1, words, 2));
+            Assert.Equal(0x3_FFFFFFFCL, AddScaledWord(0, words, 2));
+
+            Assert.Equal(0x1_00000000L, AddSignedByteAsUInt(1, new sbyte[] { -1 }, 0));
+            Assert.Equal(0x1_00000000L, AddLowWord(1, ulong.MaxValue));
+
             uint loaded = uint.MaxValue;
             Assert.Equal((long)int.MinValue + uint.MaxValue, AddLoaded(int.MinValue, ref loaded));
 
@@ -606,6 +613,37 @@ namespace TestAdd
             // ARM64: ldr w[[IDX:[0-9]+]], [x1]
             // ARM64-NEXT: add {{x[0-9]+}}, x[[IDX]], w0, SXTW
             return (long)value + index;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long AddWord(long value, uint[] words, int i)
+        {
+            // ARM64-FULL-LINE: add {{x[0-9]+}}, x0, {{x[0-9]+}}
+            return value + words[i];
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long AddScaledWord(long value, uint[] words, int i)
+        {
+            // ARM64-FULL-LINE: add {{x[0-9]+}}, x0, {{w[0-9]+}}, UXTW #2
+            return value + ((long)words[i] << 2);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long AddSignedByteAsUInt(long value, sbyte[] bytes, int i)
+        {
+            // Sign extension into Wn still clears the upper word of Xn.
+            // ARM64: ldrsb w[[BYTE:[0-9]+]],
+            // ARM64-NEXT: add {{x[0-9]+}}, x0, x[[BYTE]]
+            return value + unchecked((uint)bytes[i]);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long AddLowWord(long value, ulong bits)
+        {
+            // The incoming high word can be nonzero.
+            // ARM64-FULL-LINE: add {{x[0-9]+}}, x0, w1, UXTW
+            return value + unchecked((uint)bits);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]

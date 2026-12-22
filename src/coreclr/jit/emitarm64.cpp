@@ -15229,14 +15229,39 @@ regNumber emitter::emitInsBinary(instruction ins, emitAttr attr, GenTree* dst, G
 }
 
 //------------------------------------------------------------------------
-// LastInsWritesWRegister: Does the previous load prove that the upper
-// half of the register is zero? The caller checks peephole safety.
+// LastInsWritesWRegister: Did the previous instruction write Wn and
+// thereby clear the upper half of Xn? The caller checks peephole safety.
 //
 bool emitter::LastInsWritesWRegister(regNumber reg)
 {
-    assert(emitHasLastIns());
-    return (emitLastIns->idReg1() == reg) && (emitLastIns->idOpSize() == EA_4BYTE) &&
-           emitLastIns->idInsIs(INS_ldr, INS_ldrh, INS_ldrb);
+    assert(emitHasLastIns() && isGeneralRegisterOrSP(reg));
+    instrDesc* id = emitLastIns;
+
+    // A pair load may also write reg2. The address register is never a
+    // W result, even if the instruction performs writeback.
+    if ((id->idReg1() != reg) && !(emitInsMayWriteMultipleRegs(id) && (id->idReg2() == reg)))
+    {
+        return false;
+    }
+
+    // Only scalar load formats follow these destination and size conventions.
+    // In particular, LSE atomics can write a different operand.
+    switch (id->idInsFmt())
+    {
+        case IF_LS_1A:
+        case IF_LARGELDC:
+        case IF_LS_2A:
+        case IF_LS_2B:
+        case IF_LS_2C:
+        case IF_LS_3A:
+        case IF_LS_3B:
+        case IF_LS_3C:
+            // LDRSB and LDRSH can target W or X. LDRSW and LDPSW always target X.
+            return emitInsIsLoad(id->idIns()) && (emitInsTargetRegSize(id) == EA_4BYTE);
+
+        default:
+            return false;
+    }
 }
 
 //------------------------------------------------------------------------
@@ -15307,6 +15332,15 @@ void emitter::emitInsWithShiftOrExtend(instruction ins, emitAttr size, regNumber
         {
             assert(cast->TypeIs(TYP_LONG) && genActualTypeIsInt(input));
             opt = cast->IsZeroExtending() ? INS_OPTS_UXTW : INS_OPTS_SXTW;
+        }
+
+        // A write to Wn already cleared the high word of Xn. Keep the
+        // extended form for SP, since register 31 otherwise denotes ZR.
+        if ((opt == INS_OPTS_UXTW) && (shift == 0) && (reg1 != REG_SP) && (reg2 != REG_SP) &&
+            m_compiler->opts.OptimizationEnabled() && emitCanPeepholeLastIns() &&
+            LastInsWritesWRegister(input->GetRegNum()))
+        {
+            opt = INS_OPTS_NONE;
         }
     }
 
@@ -17520,7 +17554,7 @@ bool emitter::IsRedundantMov(instruction ins, emitAttr size, regNumber dst, regN
         {
             if (canOptimize && LastInsWritesWRegister(dst))
             {
-                JITDUMP("\n -- suppressing mov because ldr already cleared upper 4 bytes\n");
+                JITDUMP("\n -- suppressing mov because the previous instruction cleared the upper 4 bytes\n");
                 return true;
             }
         }

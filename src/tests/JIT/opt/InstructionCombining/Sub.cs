@@ -492,6 +492,9 @@ namespace TestSub
             Assert.Equal(long.MinValue, CheckedSub(long.MinValue + 4, 1));
             Assert.Throws<OverflowException>(() => CheckedSub(long.MinValue, 1));
 
+            uint[] words = { 0, 0x80000000, uint.MaxValue };
+            Assert.Equal(-0x80000000L, SubWord(0, words, 1));
+
             uint loaded = uint.MaxValue;
             Assert.Equal((long)int.MinValue - uint.MaxValue, SubLoaded(int.MinValue, ref loaded));
 
@@ -553,6 +556,13 @@ namespace TestSub
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static long CheckedSub(long value, uint index) => checked(value - ((long)index << 2));
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long SubWord(long value, uint[] words, int i)
+        {
+            // ARM64-FULL-LINE: sub {{x[0-9]+}}, x0, {{x[0-9]+}}
+            return value - words[i];
+        }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static long SubLoaded(int value, ref uint index) => (long)value - index;
