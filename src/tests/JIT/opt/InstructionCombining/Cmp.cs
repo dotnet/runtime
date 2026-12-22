@@ -477,7 +477,7 @@ namespace TestCompare
         [MethodImpl(MethodImplOptions.NoInlining)]
         static bool IntUInt(long a, long b)
         {
-            //ARM64-FULL-LINE: cmp {{x[0-9]+}}, {{w[0-9]+}}, UXTW
+            //ARM64-FULL-LINE: cmp {{x[0-9]+}}, {{w[0-9]+}}, SXTW
             return (int)a == (uint)b;
         }
 
@@ -612,6 +612,7 @@ namespace TestCompare
                 foreach (int index in signed)
                 {
                     long scaled = (long)index * 4;
+                    Assert.Equal(scaled < value ? 11 : 22, SelectLessSigned(value, index, 11, 22));
                     Assert.Equal(value < scaled, LessSigned(value, index));
                     Assert.Equal(value != scaled, NotEqualSigned(value, index));
                 }
@@ -628,12 +629,47 @@ namespace TestCompare
 
             foreach (int value in signed)
             {
+                for (int i = 0; i < unsigned.Length; i++)
+                {
+                    long limit = unsigned[i];
+                    int key = value;
+                    Assert.Equal(value <= limit ? value : 0, KeyWithinLimit(ref key, unsigned, i));
+                    Assert.Equal(limit <= value, LoadedLessOrEqual(unsigned, i, value));
+                }
+
                 foreach (int index in signed)
                 {
                     Assert.Equal(value < (byte)index * 4, CompareByte(value, index));
                     Assert.Equal(value < (sbyte)index * 4, CompareSByte(value, index));
                 }
             }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static int SelectLessSigned(long value, int index, int ifLess, int otherwise)
+        {
+            // Folding the left operand into CMP reverses the condition used by CSEL.
+            // ARM64-FULL-LINE: cmp {{x[0-9]+}}, {{w[0-9]+}}, SXTW #2
+            // ARM64-FULL-LINE: csel {{w[0-9]+}}, {{w[0-9]+}}, {{w[0-9]+}}, gt
+            return ((long)index << 2) < value ? ifLess : otherwise;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static int KeyWithinLimit(ref int key, uint[] limits, int index)
+        {
+            // Reuse the key so the comparison can fold its sign extension
+            // while the indexed load zero-extends the limit.
+            // ARM64-NOT: sxtw
+            // ARM64-FULL-LINE: cmp {{x[0-9]+}}, {{w[0-9]+}}, SXTW
+            return key <= limits[index] ? key : 0;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool LoadedLessOrEqual(uint[] limits, int index, int value)
+        {
+            // ARM64-NOT: sxtw
+            // ARM64-FULL-LINE: cmp {{x[0-9]+}}, {{w[0-9]+}}, SXTW
+            return limits[index] <= value;
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]

@@ -259,7 +259,9 @@ bool Lowering::TryContainExtendedOperand(GenTreeOp* parent, GenTree* extension) 
 {
     assert(extension->OperIs(GT_CAST, GT_BFIZ));
 
-    const bool isCompare = parent->OperIsCmpCompare();
+    // GT_CMP only defines flags and has type void. Match the opcode so
+    // we also recognize comparisons that have already been lowered.
+    const bool isCompare = parent->OperIsCmpCompare() || parent->OperIs(GT_CMP);
     if (!isCompare && !parent->OperIs(GT_ADD, GT_SUB))
     {
         return false;
@@ -296,14 +298,10 @@ bool Lowering::TryContainExtendedOperand(GenTreeOp* parent, GenTree* extension) 
 
     assert(!varTypeIsFloating(input));
 
-    // Keep an extending load separate from the comparison. Arithmetic
-    // can instead use the extension in the ADD or SUB.
-    if (isCompare && (parent->gtSetFlags() || input->isContained() || IsContainableMemoryOp(input)))
-    {
-        return false;
-    }
-
-    if (!IsInvariantInRange(extension, parent))
+    // For comparisons, let a contained load perform the extension.
+    // Folding into the parent delays the extension, so it must be safe to
+    // move it past the intervening nodes.
+    if ((input->isContained() && isCompare) || !IsInvariantInRange(extension, parent))
     {
         return false;
     }
@@ -3001,6 +2999,23 @@ void Lowering::ContainCheckBinary(GenTreeOp* node)
     {
         TryContainBinaryOperand(node, op2);
         return;
+    }
+
+    auto isWordExtension = [](GenTree* op) {
+        return op->OperIs(GT_CAST) && op->TypeIs(TYP_LONG) && genActualTypeIsInt(op->AsCast()->CastOp());
+    };
+
+    // Change only the search order until we know which operand can fold.
+    if (node->OperIs(GT_ADD) && op2->OperIs(GT_CAST) && op2->AsCast()->CastOp()->isContained())
+    {
+        // Preserve the extension that the load already performs.
+        std::swap(op1, op2);
+    }
+    else if (node->OperIsCompare() && isWordExtension(op1) && !op1->IsUnsigned() && isWordExtension(op2) &&
+             op2->IsUnsigned())
+    {
+        // Prefer SXTW in the compare since writing Wn can make UXTW free.
+        std::swap(op1, op2);
     }
 
     const bool contained = TryContainBinaryOperand(node, op2) || TryContainBinaryOperand(node, op1);

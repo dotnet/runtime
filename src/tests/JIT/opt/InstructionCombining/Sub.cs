@@ -492,6 +492,9 @@ namespace TestSub
             Assert.Equal(long.MinValue, CheckedSub(long.MinValue + 4, 1));
             Assert.Throws<OverflowException>(() => CheckedSub(long.MinValue, 1));
 
+            uint loaded = uint.MaxValue;
+            Assert.Equal((long)int.MinValue - uint.MaxValue, SubLoaded(int.MinValue, ref loaded));
+
             int changing = 7;
             Assert.Equal(27, BeforeMutation(ref changing));
             Assert.Equal(8, changing);
@@ -550,6 +553,9 @@ namespace TestSub
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static long CheckedSub(long value, uint index) => checked(value - ((long)index << 2));
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long SubLoaded(int value, ref uint index) => (long)value - index;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static long BeforeMutation(ref int index) => ((long)index << 2) - Increment(ref index);

@@ -519,6 +519,9 @@ namespace TestAdd
             Assert.Equal(long.MaxValue, CheckedAdd(long.MaxValue - 4, 1));
             Assert.Throws<OverflowException>(() => CheckedAdd(long.MaxValue, 1));
 
+            uint loaded = uint.MaxValue;
+            Assert.Equal((long)int.MinValue + uint.MaxValue, AddLoaded(int.MinValue, ref loaded));
+
             int changing = 7;
             Assert.Equal(29, BeforeMutationAdd(ref changing));
             Assert.Equal(8, changing);
@@ -598,6 +601,14 @@ namespace TestAdd
         private static long CheckedAdd(long value, uint index) => checked(value + ((long)index << 2));
 
         [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long AddLoaded(int value, ref uint index)
+        {
+            // ARM64: ldr w[[IDX:[0-9]+]], [x1]
+            // ARM64-NEXT: add {{x[0-9]+}}, x[[IDX]], w0, SXTW
+            return (long)value + index;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
         private static long BeforeMutationAdd(ref int index) => ((long)index << 2) + Increment(ref index);
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -616,5 +627,90 @@ namespace TestAdd
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static ref int Element(Span<int> span, int index) => ref span[index];
+
+        [Fact]
+        public static void CompetingExtensions()
+        {
+            ulong[] values = { 0, 1, uint.MaxValue, 0x1234567880000000, 0xFFFFFFFF00000001, ulong.MaxValue };
+            uint[] counts = { 0, 1, int.MaxValue, uint.MaxValue };
+            foreach (ulong wide in values)
+            {
+                foreach (uint narrow in counts)
+                {
+                    ulong low = wide & uint.MaxValue;
+                    long signedLow = low <= int.MaxValue ? (long)low : (long)low - 0x100000000L;
+                    Assert.Equal((low + narrow) ^ wide, AddNarrowedUnsigned(wide, narrow));
+                    Assert.Equal((low + narrow) ^ wide, AddNarrowedReversed(wide, narrow));
+                    Assert.Equal((signedLow + narrow) ^ (long)wide, AddNarrowedSigned((long)wide, narrow));
+                    uint fromMemory = narrow;
+                    Assert.Equal((low + narrow) ^ wide, AddLoadedUnsigned(wide, ref fromMemory));
+                    Assert.Equal((signedLow + narrow) ^ (long)wide, AddLoadedSigned((long)wide, ref fromMemory));
+                    Assert.Equal(signedLow + narrow, AddLoaded((int)wide, ref fromMemory));
+                    Assert.Equal((long)unchecked((int)wide * 3) + narrow, AddComputedInt((int)wide, ref fromMemory));
+                    Assert.Equal(low + narrow, AddUnsignedInt((uint)wide, ref fromMemory));
+                    Assert.Equal((low + narrow) ^ wide ^ (0x1234567800000000UL | narrow),
+                        AddBothWide(wide, 0x1234567800000000UL | narrow));
+                }
+            }
+
+            Assert.Throws<NullReferenceException>(() => AddLoadedUnsigned(0, ref Unsafe.NullRef<uint>()));
+            Assert.Throws<NullReferenceException>(() => AddLoadedSigned(0, ref Unsafe.NullRef<uint>()));
+            Assert.Equal(0L, AddCheckedNarrowing(-1, 0));
+            Assert.Throws<OverflowException>(() => AddCheckedNarrowing(0x100000000, 0));
+            Assert.Throws<OverflowException>(() => AddCheckedNarrowing(long.MinValue, 0));
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static ulong AddNarrowedUnsigned(ulong wide, uint narrow)
+        {
+            // Keep the full-width source alive: a standalone zero extension would
+            // need a separate register to avoid overwriting its upper bits.
+            return ((ulong)(uint)wide + narrow) ^ wide;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static ulong AddNarrowedReversed(ulong wide, uint narrow) => (narrow + (ulong)(uint)wide) ^ wide;
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long AddNarrowedSigned(long wide, uint narrow) => ((long)(int)wide + narrow) ^ wide;
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static ulong AddLoadedUnsigned(ulong wide, ref uint narrow)
+        {
+            // Keep the load's zero extension and contain the extension of wide in ADD.
+            // ARM64: ldr     w[[N:[0-9]+]], [x1]
+            // ARM64-NEXT: add     x{{[0-9]+}}, x[[N]], w0, UXTW
+            return ((ulong)(uint)wide + narrow) ^ wide;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long AddLoadedSigned(long wide, ref uint narrow)
+        {
+            // ARM64: ldr     w[[N:[0-9]+]], [x1]
+            // ARM64-NEXT: add     x{{[0-9]+}}, x[[N]], w0, SXTW
+            return ((long)(int)wide + narrow) ^ wide;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long AddComputedInt(int value, ref uint narrow)
+        {
+            // ARM64-NOT: sxtw
+            // ARM64: add     {{x[0-9]+}}, {{x[0-9]+}}, {{w[0-9]+}}, SXTW
+            return (long)unchecked(value * 3) + narrow;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static ulong AddUnsignedInt(uint value, ref uint narrow)
+        {
+            // ARM64: ldr     w[[N:[0-9]+]], [x1]
+            // ARM64-NEXT: add     x{{[0-9]+}}, x[[N]], w0, UXTW
+            return (ulong)value + narrow;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static ulong AddBothWide(ulong first, ulong second) => ((ulong)(uint)first + (uint)second) ^ first ^ second;
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long AddCheckedNarrowing(long wide, uint narrow) => ((long)checked((int)wide) + narrow) ^ wide;
     }
 }
