@@ -734,6 +734,7 @@ unsigned Compiler::optValnumCSE_Index(GenTree* tree, Statement* stmt)
             hashDsc->csdIndex          = 0;
             hashDsc->csdIsSharedConst  = false;
             hashDsc->csdMixedExcSets   = false;
+            hashDsc->csdCallUseWtCnt   = 0;
             hashDsc->csdLiveAcrossCall = false;
             hashDsc->csdDefCount       = 0;
             hashDsc->csdUseCount       = 0;
@@ -1677,23 +1678,13 @@ void Compiler::optValnumCSE_Availability()
                     isUse = BitVecOps::IsMember(cseLivenessTraits, available_cses, cseAvailBit);
                     isDef = !isUse; // If is isn't a CSE use, it is a CSE def
 
-                    // Is this a "use", that we haven't yet marked as live across a call
-                    // and it is not available when we have calls that kill CSE's (cseAvailCrossCallBit)
-                    // if the above is true then we will mark this the CSE as live across a call
-                    //
-                    bool madeLiveAcrossCall = false;
-                    if (isUse && !desc->csdLiveAcrossCall &&
-                        !BitVecOps::IsMember(cseLivenessTraits, available_cses, cseAvailCrossCallBit))
-                    {
-                        desc->csdLiveAcrossCall = true;
-                        madeLiveAcrossCall      = true;
-                    }
-
+                    // A use can avoid a reload if the value is still available
+                    // when we treat calls as killing all available expressions.
+                    const bool crossesCall =
+                        isUse && !BitVecOps::IsMember(cseLivenessTraits, available_cses, cseAvailCrossCallBit);
 #ifdef DEBUG
-                    // If this is a CSE def (i.e. the CSE is not available here, since it is being defined), then the
-                    // call-kill bit
-                    // should also be zero since it is also not available across a call.
-                    //
+                    // A value unavailable on entry to the definition cannot be
+                    // available under the stricter call-kill rule either.
                     if (isDef)
                     {
                         assert(!BitVecOps::IsMember(cseLivenessTraits, available_cses, cseAvailCrossCallBit));
@@ -1705,7 +1696,7 @@ void Compiler::optValnumCSE_Availability()
                         printTreeID(tree);
 
                         printf(" %s of " FMT_CSE " [weight=%s]%s\n", isUse ? "Use" : "Def", CSEnum, refCntWtd2str(stmw),
-                               madeLiveAcrossCall ? " *** Now Live Across Call ***" : "");
+                               crossesCall ? " *** Live Across Call ***" : "");
                     }
 #endif // DEBUG
 
@@ -1880,6 +1871,12 @@ void Compiler::optValnumCSE_Availability()
                         }
 
                         // When we get here we have accepted this node as a valid CSE use
+
+                        if (crossesCall)
+                        {
+                            desc->csdLiveAcrossCall = true;
+                            desc->csdCallUseWtCnt += stmw;
+                        }
 
                         desc->csdUseCount += 1;
                         desc->csdUseWtCnt += stmw;
@@ -4384,11 +4381,12 @@ struct CSECost
     weight_t capture     = 0;
     weight_t reads       = 0;
     weight_t pressure    = 0;
+    weight_t reloads     = 0;
     unsigned sizeSavings = 0;
 
     weight_t WithCSE() const
     {
-        return capture + reads + pressure;
+        return capture + reads + pressure + reloads;
     }
 };
 
@@ -4771,13 +4769,26 @@ static CSECost EstimateCSECost(
 
     const bool replacesInput = checkInputs && (canReplaceInput(commonInputs[0]) || canReplaceInput(commonInputs[1]));
 
-    // A read costs one unit plus the expected pressure from a new live
-    // range. Drop that surcharge if the result replaces an input or its
-    // only use can feed the destination directly. Retain the call costs.
+    // The temp may replace an existing live range or feed the sole
+    // destination directly. Otherwise account for the cost above one read.
     cost.reads = useWeight;
     if (!replacesInput && (!endsAtStore || crossesCall))
     {
-        cost.pressure = useWeight * (useCost - 1);
+        // Moderate promotion expects a register between calls. Charge a
+        // reload only at uses which may have crossed a call. Earlier CSEs
+        // may have removed uses, so cap the estimate at the remaining weight.
+        //
+        // A shared constant base can still require an adjustment at a
+        // call-free use. Its cost is amortized separately below.
+        if (hasPressure && candidate->IsModerate() && crossesCall && !candidate->IsSharedConst())
+        {
+            cost.reloads = min(useWeight, dsc->csdCallUseWtCnt) * (useCost - 1);
+        }
+        else
+        {
+            // A conservative temp may need a stack home on every path.
+            cost.pressure = useWeight * (useCost - 1);
+        }
     }
 
     // Replacing a load that feeds a local store lets the destination
@@ -4854,11 +4865,11 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     // for a reload across a call. Conservative promotion also charges for the
     // pressure of keeping another value live between the definition and its uses.
     //
-    // For execution cost, EstimateCSECost splits cse_use_cost into one unit for
-    // the read and the remainder for register pressure. This lets us account for
-    // a temporary that replaces an existing live value without making reads free.
+    // EstimateCSECost splits cse_use_cost into the read itself and either
+    // reloads after calls or pressure throughout the live range. A temporary
+    // that replaces a dying input need not add pressure.
     // We favor CSE when the work removed plus the credit for code size savings
-    // covers capture, reads, register pressure and any extra spill costs.
+    // covers capture, reads, register pressure and call preservation costs.
     unsigned cse_def_cost;
     unsigned cse_use_cost;
 
@@ -4996,8 +5007,8 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
         printf("def_cost=%d, use_cost=%d, extra_no_cost=%d, extra_yes_cost=%d\n", cse_def_cost, cse_use_cost,
                extra_no_cost, extra_yes_cost);
 
-        printf("CSE work removed=%f, capture=%f, reads=%f, live range cost=%f\n", cost.removed, cost.capture,
-               cost.reads, cost.pressure);
+        printf("CSE work removed=%f, capture=%f, reads=%f, live range cost=%f, reloads=%f\n", cost.removed,
+               cost.capture, cost.reads, cost.pressure, cost.reloads);
         printf("CSE cost savings check (%f >= %f) %s\n", no_cse_cost, yes_cse_cost, profitable ? "passes" : "fails");
     }
 #endif // DEBUG

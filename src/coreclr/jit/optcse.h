@@ -376,8 +376,9 @@ struct CSEdsc
     unsigned short csdDefCount; // definition   count
     unsigned short csdUseCount; // use          count  (excluding the implicit uses at defs)
 
-    weight_t csdDefWtCnt; // weighted def count
-    weight_t csdUseWtCnt; // weighted use count  (excluding the implicit uses at defs)
+    weight_t csdDefWtCnt;     // weighted def count
+    weight_t csdUseWtCnt;     // weighted use count  (excluding the implicit uses at defs)
+    weight_t csdCallUseWtCnt; // weight of uses that may need a reload after a call
 
     treeStmtLst  csdTreeList; // list of matching tree nodes: head
     treeStmtLst* csdTreeLast; // list of matching tree nodes: tail
