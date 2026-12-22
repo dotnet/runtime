@@ -1958,8 +1958,6 @@ public:
     // Returns true if it is a call node returning its value in more than one register
     inline bool IsMultiRegCall() const;
 
-    // Returns true if it is a struct store lclVar node residing in multiple registers.
-
     // Returns true if it is a node returning its value in more than one register
     bool IsMultiRegNode() const;
 
