@@ -203,6 +203,7 @@ namespace System.Diagnostics.PerformanceData
 
                         uint Status = (uint)Interop.Errors.ERROR_SUCCESS;
 
+                        // SAFETY: To be audited
                         unsafe
                         {
                             uint CounterSetInfoSize = checked((uint)sizeof(Interop.PerfCounter.PerfCounterSetInfoStruct)
