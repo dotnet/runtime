@@ -4880,6 +4880,10 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     const weight_t aggressiveCutoff = candidate->LiveAcrossCall() ? aggressiveRefCnt : initialAggressiveRefCnt;
     const weight_t moderateCutoff   = candidate->LiveAcrossCall() ? moderateRefCnt : initialModerateRefCnt;
 
+    // A new temp competes with the current tracked locals. If the budget
+    // is full, allow for a stack home even for an enregisterable type.
+    const bool canTrack = m_compiler->lvaTrackedCount < (unsigned)JitConfig.JitMaxLocalsToTrack();
+
     bool     canEnregister        = true;
     unsigned slotCount            = 1;
     unsigned enregCount           = 0;
@@ -4919,10 +4923,35 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
 #endif
     }
 
-    if (canEnregister && (cseRefCnt >= aggressiveCutoff))
+    // WasmRegAlloc gives each eligible temp its own virtual register, even for i64.
+    // It survives calls without competing for registers.
+    bool hasRegisterPressure = true;
+    if (TargetArchitecture::IsWasm && canEnregister && canTrack && m_compiler->compEnregLocals())
+    {
+        // Locals live across handler boundaries need a stack home. GC references
+        // live at safepoints also need shadow-stack stores. Before lowering,
+        // approximate these with a multi-block lifetime in an EH method and
+        // call liveness, respectively.
+        CSEdsc*    dsc = candidate->CseDsc();
+        const bool mayCrossHandler =
+            (m_compiler->compHndBBtabCount != 0) && (dsc->csdTreeList.tslBlock != dsc->csdTreeLast->tslBlock);
+        const bool gcLiveAcrossCall = varTypeIsGC(candidate->Expr()) && candidate->LiveAcrossCall();
+        hasRegisterPressure         = mayCrossHandler || gcLiveAcrossCall;
+    }
+
+    // Use the minimum costs when we expect the temp to stay in a register.
+    // On Wasm, local.tee captures the definition and local.get reads each use.
+    if (canEnregister && (!hasRegisterPressure || (cseRefCnt >= aggressiveCutoff)))
     {
         candidate->SetAggressive();
-        JITDUMP("Aggressive CSE Promotion (%f >= %f)\n", cseRefCnt, aggressiveCutoff);
+        if (hasRegisterPressure)
+        {
+            JITDUMP("Aggressive CSE Promotion (%f >= %f)\n", cseRefCnt, aggressiveCutoff);
+        }
+        else
+        {
+            JITDUMP("Aggressive CSE Promotion (virtual register)\n");
+        }
         cse_def_cost = 1;
         cse_use_cost = 1;
     }
@@ -4948,7 +4977,7 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
         // Allow for a stack home throughout the lifetime.
         cse_def_cost = 2;
         cse_use_cost = (canEnregister && !candidate->LiveAcrossCall()) ? 2 : 3;
-        if (m_compiler->lvaTrackedCount == (unsigned)JitConfig.JitMaxLocalsToTrack())
+        if (!canTrack)
         {
             cse_def_cost++;
             cse_use_cost++;
@@ -4961,9 +4990,8 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
         cse_use_cost *= slotCount;
     }
 
-    // If this CSE is live across a call then we may have additional costs
-    //
-    if (candidate->LiveAcrossCall())
+    // A physical register may need to be saved across a call.
+    if (hasRegisterPressure && candidate->LiveAcrossCall())
     {
         // Conservative costs already allow for spills. Otherwise charge for
         // saving and restoring a value that no register can preserve in full.
