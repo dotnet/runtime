@@ -84,7 +84,11 @@ internal static partial class TermInfo
         /// <returns>true if the file was successfully opened; otherwise, false.</returns>
         private static bool TryOpen(string filePath, [NotNullWhen(true)] out SafeFileHandle? fd)
         {
-            fd = Interop.Sys.Open(filePath, Interop.Sys.OpenFlags.O_RDONLY | Interop.Sys.OpenFlags.O_CLOEXEC, 0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                fd = Interop.Sys.Open(filePath, Interop.Sys.OpenFlags.O_RDONLY | Interop.Sys.OpenFlags.O_CLOEXEC, 0);
+            }
             if (fd.IsInvalid)
             {
                 // Don't throw in this case, as we'll be polling multiple locations looking for the file.
@@ -100,7 +104,7 @@ internal static partial class TermInfo
         /// <param name="term">The identifier for the terminal.</param>
         /// <param name="directoryPath">The path to the directory containing terminfo database files.</param>
         /// <returns>The database, or null if it could not be found.</returns>
-        internal static unsafe Database? ReadDatabase(string? term, string? directoryPath)
+        internal static Database? ReadDatabase(string? term, string? directoryPath)
         {
             if (string.IsNullOrEmpty(term) || string.IsNullOrEmpty(directoryPath))
             {

@@ -10,7 +10,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace System
 {
-    internal sealed unsafe class LogcatStream : CachedConsoleStream
+    internal sealed class LogcatStream : CachedConsoleStream
     {
         public LogcatStream(Encoding encoding) : base(encoding) { }
 
