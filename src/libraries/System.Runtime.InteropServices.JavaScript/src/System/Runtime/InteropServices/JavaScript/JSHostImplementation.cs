@@ -109,6 +109,12 @@ namespace System.Runtime.InteropServices.JavaScript
         // res type is first argument
         public static unsafe JSFunctionBinding GetMethodSignature(ReadOnlySpan<JSMarshalerType> types, string? functionName, string? moduleName)
         {
+            // the first type is the result, so a signature has at least one. Check it before allocating anything, like the size limits below.
+            if (types.Length == 0)
+            {
+                throw new ArgumentException("The signature must start with the type of the result.", nameof(types));
+            }
+
             int argsCount = types.Length - 1;
 
             // one type reference per argument slot: 0 the exception, 1 the result, 2 and up the arguments
