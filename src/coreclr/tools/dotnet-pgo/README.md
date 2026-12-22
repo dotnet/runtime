@@ -55,6 +55,9 @@ Time filters still apply. Rundown records are timestamped when the trace stops,
 not when methods execute. The tool warns when the selected window excludes
 interpreter code-range records; widen the window if you want to include rundown.
 
+`--include-methods` and `--exclude-methods` use the same PerfView-style names and typed
+parameters whether the trace records a method signature or the tool reads it from metadata.
+
 ```console
 dotnet-pgo create-mibc --include-interpreted-rundown --trace app.nettrace --reference "<matching-IL-directory>/*.dll" --output app.mibc
 ```

@@ -1601,7 +1601,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                     }
                     if (method.GetTypicalMethodDefinition() is not EcmaMethod definition ||
                         definition.MetadataReader.GetMethodDefinition(definition.Handle).RelativeVirtualAddress == 0 ||
-                        !PassesMethodFilter(includeMethods, excludeMethods, methodName ?? method.ToString()))
+                        !PassesMethodFilter(includeMethods, excludeMethods, methodName, method))
                     {
                         return;
                     }
@@ -1967,7 +1967,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                             if (perMethodChunks.PresenceEventIndex < 0 &&
                                 !methodsWithTimedLoadEvents.Contains(method) &&
                                 timestamp >= excludeEventsBefore && timestamp <= excludeEventsAfter &&
-                                PassesMethodFilter(includeMethods, excludeMethods, methodName ?? method.ToString()))
+                                PassesMethodFilter(includeMethods, excludeMethods, methodName, method))
                             {
                                 perMethodChunks.PresenceEventIndex = eventIndex;
                                 perMethodChunks.PresenceTimestamp = timestamp;
@@ -2191,6 +2191,10 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             }
             return 0;
         }
+
+        internal static bool PassesMethodFilter(Regex includeMethods, Regex excludeMethods, string methodName, MethodDesc method)
+            => (includeMethods is null && excludeMethods is null) ||
+                PassesMethodFilter(includeMethods, excludeMethods, methodName ?? EventPipeMethodNameFormatter.Format(method));
 
         private static bool PassesMethodFilter(Regex includeMethods, Regex excludeMethods, string methodName)
         {

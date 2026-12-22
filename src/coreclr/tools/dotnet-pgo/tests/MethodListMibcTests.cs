@@ -10,6 +10,7 @@ using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 using ILCompiler;
 using Internal.Pgo;
@@ -93,6 +94,31 @@ namespace DotNetPgo.Tests
             {
                 Assert.Contains(expectedErrorFragment, error, StringComparison.OrdinalIgnoreCase);
             }
+        }
+
+        [Theory]
+        [InlineData(nameof(MethodListTargets.Overloaded), true, "(class System.String)", @"\(class System\.String\)$", true)]
+        [InlineData(nameof(MethodListTargets.Overloaded), false, "(int32)", @"\(class System\.String\)$", false)]
+        [InlineData(nameof(MethodListTargets.Generic), false, "(!!0)", @"\(!!0\)$", true)]
+        [InlineData(nameof(MethodListTargets.SignatureFilterTarget), false, "(unsigned int32,class System.String[]&,value class System.DateTime)", @"\(unsigned int32,class System\.String\[\]&,value class System\.DateTime\)$", true)]
+        public void MethodFiltersMatchWithOrWithoutAnEventSignature(
+            string methodName, bool stringOverload, string eventParameters, string pattern, bool match)
+        {
+            string coreLibPath = typeof(object).Assembly.Location;
+            using var context = new MethodListTypeSystemContext(
+                [coreLibPath, Path.Combine(Path.GetDirectoryName(coreLibPath), "System.Runtime.dll"), s_testAssemblyPath]);
+            var module = (EcmaModule)context.ResolveAssembly(new AssemblyNameInfo(s_testAssemblyName), throwIfNotFound: true);
+            MetadataType type = module.GetType("DotNetPgo.Tests"u8, "MethodListTargets"u8);
+            MethodDesc method = Assert.Single(type.GetMethods(), m => m.GetName() == methodName &&
+                (methodName != nameof(MethodListTargets.Overloaded) || m.Signature[0].IsString == stringOverload));
+            string qualifiedName = $"DotNetPgo.Tests.MethodListTargets.{methodName}";
+            string eventName = qualifiedName + eventParameters;
+            var regex = new Regex($"^{Regex.Escape(qualifiedName)}{pattern}");
+
+            Assert.Equal(match, Program.PassesMethodFilter(regex, null, eventName, method));
+            Assert.Equal(match, Program.PassesMethodFilter(regex, null, null, method));
+            Assert.Equal(!match, Program.PassesMethodFilter(null, regex, eventName, method));
+            Assert.Equal(!match, Program.PassesMethodFilter(null, regex, null, method));
         }
 
         [Fact]
@@ -574,6 +600,10 @@ namespace DotNetPgo.Tests
 
     internal static class MethodListTargets
     {
+        internal static void SignatureFilterTarget(uint value, ref string[] items, DateTime date)
+        {
+        }
+
         internal static T Generic<T>(T value) => value;
 
         private static void Hidden()
