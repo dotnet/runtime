@@ -45,14 +45,14 @@ namespace System
 
             private volatile OffsetAndRule? _oneYearLocalFromUtc;
 
-            public OffsetAndRule GetOneYearLocalFromUtc(int year)
+            public OffsetAndRule GetOneYearLocalFromUtc(DateTime utc)
             {
                 OffsetAndRule? oneYearLocFromUtc = _oneYearLocalFromUtc;
-                if (oneYearLocFromUtc == null || oneYearLocFromUtc.Year != year)
+                if (oneYearLocFromUtc == null || utc.Ticks < oneYearLocFromUtc.StartUtcTicks || utc.Ticks >= oneYearLocFromUtc.EndUtcTicks)
                 {
                     TimeZoneInfo currentYear = GetCurrentOneYearLocal();
                     AdjustmentRule? rule = currentYear._adjustmentRules?[0];
-                    oneYearLocFromUtc = new OffsetAndRule(year, currentYear.BaseUtcOffset, rule);
+                    oneYearLocFromUtc = new OffsetAndRule(utc, currentYear.BaseUtcOffset, rule);
                     _oneYearLocalFromUtc = oneYearLocFromUtc;
                 }
                 return oneYearLocFromUtc;
@@ -64,12 +64,50 @@ namespace System
             public readonly int Year;
             public readonly TimeSpan Offset;
             public readonly AdjustmentRule? Rule;
+            public readonly long StartUtcTicks;
+            public readonly long EndUtcTicks;
 
-            public OffsetAndRule(int year, TimeSpan offset, AdjustmentRule? rule)
+            // The OS returns the rule of the current local year, which is not the UTC year for a few hours around
+            // New Year. Year is that local year and [StartUtcTicks, EndUtcTicks) is its range in UTC.
+            public OffsetAndRule(DateTime utc, TimeSpan offset, AdjustmentRule? rule)
             {
-                Year = year;
                 Offset = offset;
                 Rule = rule;
+                Year = utc.Year;
+                Year = new DateTime(Math.Clamp(utc.Ticks + GetUtcOffset(utc, out _).Ticks, DateTime.MinValue.Ticks, DateTime.MaxValue.Ticks)).Year;
+
+                // Use the offset just after local midnight at the start of the year and just before local midnight at
+                // its end. The latter handles rules where daylight saving time lasts until the end of the year.
+                TimeSpan standardOffset = offset + (rule?.BaseUtcOffsetDelta ?? TimeSpan.Zero);
+                TimeSpan daylightOffset = standardOffset + (rule?.DaylightDelta ?? TimeSpan.Zero);
+                long start = new DateTime(Year, 1, 1).Ticks;
+                StartUtcTicks = Year == DateTime.MinValue.Year ? long.MinValue :
+                    start - GetUtcOffset(new DateTime(start - standardOffset.Ticks), out _).Ticks;
+                long end = Year == DateTime.MaxValue.Year ? 0 : new DateTime(Year + 1, 1, 1).Ticks;
+                EndUtcTicks = Year == DateTime.MaxValue.Year ? long.MaxValue :
+                    end - GetUtcOffset(new DateTime(end - daylightOffset.Ticks - 1), out _).Ticks;
+
+                // Keep the current time in range so an inconsistent rule cannot cause a reload on every call.
+                StartUtcTicks = Math.Min(StartUtcTicks, utc.Ticks);
+                EndUtcTicks = Math.Max(EndUtcTicks, utc.Ticks + 1);
+            }
+
+            public TimeSpan GetUtcOffset(DateTime utc, out bool isAmbiguousLocalDst)
+            {
+                isAmbiguousLocalDst = false;
+                TimeSpan baseOffset = Offset;
+
+                if (Rule != null)
+                {
+                    baseOffset += Rule.BaseUtcOffsetDelta;
+                    if (Rule.HasDaylightSaving)
+                    {
+                        bool isDaylightSavings = GetIsDaylightSavingsFromUtc(utc, Year, Offset, Rule, null, out isAmbiguousLocalDst, Local);
+                        baseOffset += (isDaylightSavings ? Rule.DaylightDelta : TimeSpan.Zero /* FUTURE: rule.StandardDelta */);
+                    }
+                }
+
+                return baseOffset;
             }
         }
 
@@ -370,22 +408,7 @@ namespace System
                 return TimeSpan.Zero;
             }
 
-            int timeYear = time.Year;
-
-            OffsetAndRule match = s_cachedData.GetOneYearLocalFromUtc(timeYear);
-            TimeSpan baseOffset = match.Offset;
-
-            if (match.Rule != null)
-            {
-                baseOffset += match.Rule.BaseUtcOffsetDelta;
-                if (match.Rule.HasDaylightSaving)
-                {
-                    bool isDaylightSavings = GetIsDaylightSavingsFromUtc(time, timeYear, match.Offset, match.Rule, null, out isAmbiguousLocalDst, Local);
-                    baseOffset += (isDaylightSavings ? match.Rule.DaylightDelta : TimeSpan.Zero /* FUTURE: rule.StandardDelta */);
-                }
-            }
-
-            return baseOffset;
+            return s_cachedData.GetOneYearLocalFromUtc(time).GetUtcOffset(time, out isAmbiguousLocalDst);
         }
 
         /// <summary>
