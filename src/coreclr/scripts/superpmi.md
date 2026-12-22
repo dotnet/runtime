@@ -146,10 +146,9 @@ SDK pack version, or clear it to disable the default V8 work items. Set
 `spmi_wasm_native_diff_sample_version` to reproduce a specific compatible Blob
 bundle instead of automatically selecting one.
 
-Until the first trusted bundle is promoted, a missing pointer for GUID
-`a36d3228-2dd6-4d15-8351-cec9103271b9` uses public collection `1743061`, attempt
-1. Retain that run until the fallback is removed. Other GUIDs require their
-own promoted bundle; an invalid bundle or failed download does not fall back.
+A missing pointer means the production collection must publish and promote a
+bundle for that GUID. Default work items do not fall back to another GUID
+or to an Azure Pipelines artifact.
 
 The full corpus remains opt-in
 and replaces both default work items when `spmi_wasm_native_diff_corpus_run` is
