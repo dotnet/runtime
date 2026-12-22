@@ -713,10 +713,14 @@ namespace System.Diagnostics.Tests
 
         private static int CheckUserAndGroupIds(string userId, string groupId, string groupIdsJoined, string checkGroupsExact)
         {
-            Assert.Equal(userId, getuid().ToString());
-            Assert.Equal(userId, geteuid().ToString());
-            Assert.Equal(groupId, getgid().ToString());
-            Assert.Equal(groupId, getegid().ToString());
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(userId, getuid().ToString());
+                Assert.Equal(userId, geteuid().ToString());
+                Assert.Equal(groupId, getgid().ToString());
+                Assert.Equal(groupId, getegid().ToString());
+            }
 
             var expectedGroups = new HashSet<uint>(groupIdsJoined.Split(',').Select(s => uint.Parse(s)));
 
@@ -742,8 +746,13 @@ namespace System.Diagnostics.Tests
             string userGroupIds = GetUserGroupIds(userName);
             // If this test runs as the user, we expect to be able to match the user groups exactly.
             // Except on OSX, where getgrouplist may return a list of groups truncated to NGROUPS_MAX.
-            bool checkGroupsExact = userId == geteuid().ToString() &&
-                                    !OperatingSystem.IsMacOS();
+            bool checkGroupsExact;
+            // SAFETY: To be audited
+            unsafe
+            {
+                checkGroupsExact = userId == geteuid().ToString() &&
+                                        !OperatingSystem.IsMacOS();
+            }
 
             // Start as username
             var invokeOptions = new RemoteInvokeOptions();
@@ -760,15 +769,19 @@ namespace System.Diagnostics.Tests
         [ConditionalTheory(typeof(ProcessTests), nameof(IsRemoteExecutorSupportedAndPrivilegedProcess))]
         [InlineData(true)]
         [InlineData(false)]
-        public unsafe void TestCheckChildProcessUserAndGroupIdsElevated(bool useRootGroups)
+        public void TestCheckChildProcessUserAndGroupIdsElevated(bool useRootGroups)
         {
             Func<string, string, int> runsAsRoot = (string username, string useRootGroupsArg) =>
             {
                 // Verify we are root
-                Assert.Equal(0U, getuid());
-                Assert.Equal(0U, geteuid());
-                Assert.Equal(0U, getgid());
-                Assert.Equal(0U, getegid());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(0U, getuid());
+                    Assert.Equal(0U, geteuid());
+                    Assert.Equal(0U, getgid());
+                    Assert.Equal(0U, getegid());
+                }
 
                 string userId = GetUserId(username);
                 string userGroupId = GetUserGroupId(username);
@@ -777,7 +790,12 @@ namespace System.Diagnostics.Tests
                 if (bool.Parse(useRootGroupsArg))
                 {
                     uint rootGroups = 0;
-                    int setGroupsRv = setgroups(1, &rootGroups);
+                    int setGroupsRv;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        setGroupsRv = setgroups(1, &rootGroups);
+                    }
                     Assert.Equal(0, setGroupsRv);
                 }
 
@@ -885,7 +903,12 @@ namespace System.Diagnostics.Tests
                 using Process exiting = Process.Start("/bin/sleep", "300");
                 int stoppedPid = stopped.Id;
                 int exitingPid = exiting.Id;
-                int killSignal = Interop.Sys.GetPlatformSignalNumber(PosixSignal.SIGKILL);
+                int killSignal;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    killSignal = Interop.Sys.GetPlatformSignalNumber(PosixSignal.SIGKILL);
+                }
                 using var sigChildReceived = new ManualResetEventSlim();
                 using PosixSignalRegistration registration = PosixSignalRegistration.Create(PosixSignal.SIGCHLD, context =>
                 {
@@ -895,17 +918,25 @@ namespace System.Diagnostics.Tests
 
                 try
                 {
-                    Assert.Equal(0, Interop.Sys.Kill(stoppedPid, Interop.Sys.GetPlatformSIGSTOP()));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(0, Interop.Sys.Kill(stoppedPid, Interop.Sys.GetPlatformSIGSTOP()));
+                    }
 
                     Assert.True(SpinWait.SpinUntil(
                         () => Interop.libproc.GetProcessInfoById(stoppedPid) is { } info &&
                             info.pbsd.pbi_status == StoppedProcessStatus, WaitInMS));
 
                     sigChildReceived.Reset();
-                    Assert.Equal(0, Interop.Sys.Kill(Environment.ProcessId, Interop.Sys.GetPlatformSignalNumber(PosixSignal.SIGCHLD)));
-                    Assert.True(sigChildReceived.Wait(WaitInMS));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(0, Interop.Sys.Kill(Environment.ProcessId, Interop.Sys.GetPlatformSignalNumber(PosixSignal.SIGCHLD)));
+                        Assert.True(sigChildReceived.Wait(WaitInMS));
 
-                    Assert.Equal(0, Interop.Sys.Kill(exitingPid, killSignal));
+                        Assert.Equal(0, Interop.Sys.Kill(exitingPid, killSignal));
+                    }
                     if (bool.Parse(useAsyncString))
                     {
                         using var cts = new CancellationTokenSource(WaitInMS);
@@ -920,7 +951,11 @@ namespace System.Diagnostics.Tests
                 finally
                 {
                     // Bypass managed process locks so cleanup also works if the reaper is stuck.
-                    Assert.Equal(0, Interop.Sys.Kill(stoppedPid, killSignal));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(0, Interop.Sys.Kill(stoppedPid, killSignal));
+                    }
                     Assert.True(stopped.WaitForExit(WaitInMS));
                     exiting.Kill();
                     Assert.True(exiting.WaitForExit(WaitInMS));
@@ -1062,18 +1097,27 @@ namespace System.Diagnostics.Tests
 
             static void ExecuteChildProcess(string filename, string flags)
             {
-                int result = open(filename, int.Parse(flags, CultureInfo.InvariantCulture));
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = open(filename, int.Parse(flags, CultureInfo.InvariantCulture));
+                }
                 Assert.True(result >= 0, $"failed to open file with {result} and errno {Marshal.GetLastWin32Error()}.");
             }
         }
 
         [Fact]
         [PlatformSpecific(TestPlatforms.OSX)]
-        public unsafe void TestTotalProcessorTimeMacOs()
+        public void TestTotalProcessorTimeMacOs()
         {
             var rUsage = Interop.libproc.proc_pid_rusage(Environment.ProcessId);
             var timeBase = new Interop.libSystem.mach_timebase_info_data_t();
-            Interop.libSystem.mach_timebase_info(&timeBase);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.libSystem.mach_timebase_info(&timeBase);
+            }
 
             var nativeUserUs = rUsage.ri_user_time / 1000 * timeBase.numer / timeBase.denom;
             var nativeSystemUs = rUsage.ri_system_time / 1000 * timeBase.numer / timeBase.denom;
@@ -1183,24 +1227,29 @@ namespace System.Diagnostics.Tests
         }
 
         [DllImport("libc")]
-        private static extern uint geteuid();
+        private static extern unsafe uint geteuid();
         [DllImport("libc")]
-        private static extern uint getuid();
+        private static extern unsafe uint getuid();
         [DllImport("libc")]
-        private static extern uint getegid();
+        private static extern unsafe uint getegid();
         [DllImport("libc")]
-        private static extern uint getgid();
+        private static extern unsafe uint getgid();
 
         [DllImport("libc", SetLastError = true)]
         private static extern unsafe int getgroups(int size, uint* list);
 
-        private static unsafe HashSet<uint> GetGroups()
+        private static HashSet<uint> GetGroups()
         {
             int maxSize = 128;
             Span<uint> groups = stackalloc uint[maxSize];
             fixed (uint* pGroups = groups)
             {
-                int rv = getgroups(maxSize, pGroups);
+                int rv;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    rv = getgroups(maxSize, pGroups);
+                }
                 if (rv == -1)
                 {
                     // If this throws with EINVAL, maxSize should be increased.
@@ -1211,19 +1260,23 @@ namespace System.Diagnostics.Tests
                 var result = new HashSet<uint>(groups.Slice(0, rv).ToArray());
                 // according to https://man7.org/linux/man-pages/man2/getgroups.2.html it's not specified
                 // if this group is included in the list returned by getgroups
-                result.Add(getegid());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result.Add(getegid());
+                }
                 return result;
             }
         }
 
         [DllImport("libc")]
-        private static extern int seteuid(uint euid);
+        private static extern unsafe int seteuid(uint euid);
 
         [DllImport("libc")]
         private static extern unsafe int setgroups(int length, uint* groups);
 
         [DllImport("libc", SetLastError = true)]
-        private static extern int open(string pathname, int flags);
+        private static extern unsafe int open(string pathname, int flags);
 
         private const int O_RDONLY = 0;
         private const int O_WRONLY = 1;
@@ -1258,8 +1311,12 @@ namespace System.Diagnostics.Tests
         {
             if (entireProcessGroup)
             {
-                int signalNumber = Interop.Sys.GetPlatformSignalNumber(signal);
-                Assert.Equal(0, Interop.Sys.Kill(-process.Id, signalNumber));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    int signalNumber = Interop.Sys.GetPlatformSignalNumber(signal);
+                    Assert.Equal(0, Interop.Sys.Kill(-process.Id, signalNumber));
+                }
             }
             else
             {
@@ -1267,7 +1324,7 @@ namespace System.Diagnostics.Tests
             }
         }
 
-        private static unsafe void ReEnableCtrlCHandlerIfNeeded(PosixSignal signal) { }
+        private static void ReEnableCtrlCHandlerIfNeeded(PosixSignal signal) { }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         [SkipOnPlatform(TestPlatforms.Windows, "SIGCONT is not supported on Windows.")]

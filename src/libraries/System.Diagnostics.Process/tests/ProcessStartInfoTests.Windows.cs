@@ -87,7 +87,12 @@ namespace System.Diagnostics.Tests
 
             using Process p = CreateProcess((string procArg) =>
             {
-                Interop.GetStartupInfoW(out Interop.STARTUPINFO si);
+                Interop.STARTUPINFO si;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.GetStartupInfoW(out si);
+                }
 
                 string[] argSplit = procArg.Split(" ");
                 bool expectUsesShowWindow = bool.Parse(argSplit[0]);

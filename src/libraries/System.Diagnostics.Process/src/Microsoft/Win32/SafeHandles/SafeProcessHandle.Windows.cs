@@ -37,7 +37,11 @@ namespace Microsoft.Win32.SafeHandles
 
                 if (field == -1)
                 {
-                    field = Interop.Kernel32.GetProcessId(this);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        field = Interop.Kernel32.GetProcessId(this);
+                    }
                 }
 
                 return field;
@@ -55,10 +59,18 @@ namespace Microsoft.Win32.SafeHandles
             IntPtr threadHandle = Interlocked.Exchange(ref _mainThreadHandle, IntPtr.Zero);
             if (threadHandle != IntPtr.Zero)
             {
-                Interop.Kernel32.CloseHandle(threadHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Kernel32.CloseHandle(threadHandle);
+                }
             }
 
-            return Interop.Kernel32.CloseHandle(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interop.Kernel32.CloseHandle(handle);
+            }
         }
 
         private static bool TryOpenCore(int processId, [NotNullWhen(true)] out SafeProcessHandle? processHandle, out int lastError)
@@ -67,7 +79,12 @@ namespace Microsoft.Win32.SafeHandles
                 | Interop.Advapi32.ProcessOptions.SYNCHRONIZE
                 | Interop.Advapi32.ProcessOptions.PROCESS_TERMINATE;
 
-            SafeProcessHandle safeHandle = Interop.Kernel32.OpenProcess(desiredAccess, inherit: false, processId);
+            SafeProcessHandle safeHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                safeHandle = Interop.Kernel32.OpenProcess(desiredAccess, inherit: false, processId);
+            }
 
             if (safeHandle.IsInvalid)
             {
@@ -95,21 +112,30 @@ namespace Microsoft.Win32.SafeHandles
             return true;
         }
 
-        private static unsafe Interop.Kernel32.SafeJobHandle CreateKillOnParentExitJob()
+        private static Interop.Kernel32.SafeJobHandle CreateKillOnParentExitJob()
         {
             Interop.Kernel32.JOBOBJECT_EXTENDED_LIMIT_INFORMATION limitInfo = default;
             limitInfo.BasicLimitInformation.LimitFlags = Interop.Kernel32.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | Interop.Kernel32.JOB_OBJECT_LIMIT_BREAKAWAY_OK;
 
-            Interop.Kernel32.SafeJobHandle jobHandle = Interop.Kernel32.CreateJobObjectW(IntPtr.Zero, IntPtr.Zero);
-            if (jobHandle.IsInvalid || !Interop.Kernel32.SetInformationJobObject(
-                jobHandle,
-                Interop.Kernel32.JOBOBJECTINFOCLASS.JobObjectExtendedLimitInformation,
-                ref limitInfo,
-                (uint)sizeof(Interop.Kernel32.JOBOBJECT_EXTENDED_LIMIT_INFORMATION)))
+            Interop.Kernel32.SafeJobHandle jobHandle;
+            // SAFETY: To be audited
+            unsafe
             {
-                int error = Marshal.GetLastWin32Error();
-                jobHandle.Dispose();
-                throw new Win32Exception(error);
+                jobHandle = Interop.Kernel32.CreateJobObjectW(IntPtr.Zero, IntPtr.Zero);
+            }
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (jobHandle.IsInvalid || !Interop.Kernel32.SetInformationJobObject(
+                    jobHandle,
+                    Interop.Kernel32.JOBOBJECTINFOCLASS.JobObjectExtendedLimitInformation,
+                    ref limitInfo,
+                    (uint)sizeof(Interop.Kernel32.JOBOBJECT_EXTENDED_LIMIT_INFORMATION)))
+                {
+                    int error = Marshal.GetLastWin32Error();
+                    jobHandle.Dispose();
+                    throw new Win32Exception(error);
+                }
             }
 
             return jobHandle;
@@ -129,7 +155,7 @@ namespace Microsoft.Win32.SafeHandles
             return s_killOnParentExitJob;
         }
 
-        private static unsafe Interop.Kernel32.SafeJobHandle ReplaceKillOnParentExitJob()
+        private static Interop.Kernel32.SafeJobHandle ReplaceKillOnParentExitJob()
         {
             Debug.Assert(ProcessUtils.s_processStartLock.IsWriteLockHeld);
 
@@ -139,14 +165,18 @@ namespace Microsoft.Win32.SafeHandles
             {
                 Interop.Kernel32.SafeJobHandle job = s_killOnParentExitJobs[i];
                 Interop.Kernel32.JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting;
-                if (!Interop.Kernel32.QueryInformationJobObject(
-                    job,
-                    Interop.Kernel32.JOBOBJECTINFOCLASS.JobObjectBasicAccountingInformation,
-                    out accounting,
-                    (uint)sizeof(Interop.Kernel32.JOBOBJECT_BASIC_ACCOUNTING_INFORMATION),
-                    IntPtr.Zero))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                    if (!Interop.Kernel32.QueryInformationJobObject(
+                        job,
+                        Interop.Kernel32.JOBOBJECTINFOCLASS.JobObjectBasicAccountingInformation,
+                        out accounting,
+                        (uint)sizeof(Interop.Kernel32.JOBOBJECT_BASIC_ACCOUNTING_INFORMATION),
+                        IntPtr.Zero))
+                    {
+                        throw new Win32Exception(Marshal.GetLastWin32Error());
+                    }
                 }
 
                 if (accounting.ActiveProcesses == 0)
@@ -202,7 +232,7 @@ namespace Microsoft.Win32.SafeHandles
             }
         }
 
-        private static unsafe SafeProcessHandle StartCore(ProcessStartInfo startInfo, SafeFileHandle stdinHandle, SafeFileHandle stdoutHandle,
+        private static SafeProcessHandle StartCore(ProcessStartInfo startInfo, SafeFileHandle stdinHandle, SafeFileHandle stdoutHandle,
             SafeFileHandle stderrHandle, SafeHandle[]? inheritedHandles, bool replaceKillOnParentExitJob)
         {
             // See knowledge base article Q190351 for an explanation of the following code.  Noteworthy tricky points:
@@ -306,14 +336,18 @@ namespace Microsoft.Win32.SafeHandles
                 // Extended Startup Info can be configured only for the non-logon path
                 if (!logon)
                 {
-                    if (ConfigureExtendedStartupInfo(inheritedHandles, jobHandle,
-                        in startupInfoEx, ref attributeListBuffer,
-                        ref handlesToInherit, ref handlesToRelease, ref bInheritHandles,
-                        ref jobHandles))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        creationFlags |= Interop.Kernel32.EXTENDED_STARTUPINFO_PRESENT;
-                        startupInfoEx.StartupInfo.cb = sizeof(Interop.Kernel32.STARTUPINFOEX);
-                        startupInfoEx.lpAttributeList = attributeListBuffer;
+                        if (ConfigureExtendedStartupInfo(inheritedHandles, jobHandle,
+                            in startupInfoEx, ref attributeListBuffer,
+                            ref handlesToInherit, ref handlesToRelease, ref bInheritHandles,
+                            ref jobHandles))
+                        {
+                            creationFlags |= Interop.Kernel32.EXTENDED_STARTUPINFO_PRESENT;
+                            startupInfoEx.StartupInfo.cb = sizeof(Interop.Kernel32.STARTUPINFOEX);
+                            startupInfoEx.lpAttributeList = attributeListBuffer;
+                        }
                     }
                 }
 
@@ -368,26 +402,36 @@ namespace Microsoft.Win32.SafeHandles
                         {
                             Interop.Kernel32.STARTUPINFO startupInfo = startupInfoEx.StartupInfo;
 
-                            retVal = Interop.Advapi32.CreateProcessWithLogonW(
-                                startInfo.UserName,
-                                startInfo.Domain,
-                                (passwordPtr != IntPtr.Zero) ? passwordPtr : (IntPtr)passwordInClearTextPtr,
-                                logonFlags,
-                                null,                // we don't need this since all the info is in commandLine
-                                commandLinePtr,
-                                creationFlags,
-                                environmentBlockPtr,
-                                workingDirectory,
-                                &startupInfo,        // pointer to STARTUPINFO
-                                &processInfo         // pointer to PROCESS_INFORMATION
-                            );
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                retVal = Interop.Advapi32.CreateProcessWithLogonW(
+                                    startInfo.UserName,
+                                    startInfo.Domain,
+                                    (passwordPtr != IntPtr.Zero) ? passwordPtr : (IntPtr)passwordInClearTextPtr,
+                                    logonFlags,
+                                    null,                // we don't need this since all the info is in commandLine
+                                    commandLinePtr,
+                                    creationFlags,
+                                    environmentBlockPtr,
+                                    workingDirectory,
+                                    &startupInfo,        // pointer to STARTUPINFO
+                                    &processInfo         // pointer to PROCESS_INFORMATION
+                                );
+                            }
                             if (!retVal)
                                 errorCode = Marshal.GetLastWin32Error();
                         }
                         finally
                         {
                             if (passwordPtr != IntPtr.Zero)
-                                Marshal.ZeroFreeGlobalAllocUnicode(passwordPtr);
+                            {
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Marshal.ZeroFreeGlobalAllocUnicode(passwordPtr);
+                                }
+                            }
                         }
                     }
                 }
@@ -397,18 +441,22 @@ namespace Microsoft.Win32.SafeHandles
                     fixed (char* environmentBlockPtr = environmentBlock)
                     fixed (char* commandLinePtr = &commandLine.GetPinnableReference())
                     {
-                        retVal = Interop.Kernel32.CreateProcess(
-                            null,                // we don't need this since all the info is in commandLine
-                            commandLinePtr,      // pointer to the command line string
-                            ref unused_SecAttrs, // address to process security attributes, we don't need to inherit the handle
-                            ref unused_SecAttrs, // address to thread security attributes.
-                            bInheritHandles,     // handle inheritance flag
-                            creationFlags,       // creation flags
-                            environmentBlockPtr, // pointer to new environment block
-                            workingDirectory,    // pointer to current directory name
-                            &startupInfoEx,      // pointer to STARTUPINFOEX
-                            &processInfo         // pointer to PROCESS_INFORMATION
-                        );
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            retVal = Interop.Kernel32.CreateProcess(
+                                null,                // we don't need this since all the info is in commandLine
+                                commandLinePtr,      // pointer to the command line string
+                                ref unused_SecAttrs, // address to process security attributes, we don't need to inherit the handle
+                                ref unused_SecAttrs, // address to thread security attributes.
+                                bInheritHandles,     // handle inheritance flag
+                                creationFlags,       // creation flags
+                                environmentBlockPtr, // pointer to new environment block
+                                workingDirectory,    // pointer to current directory name
+                                &startupInfoEx,      // pointer to STARTUPINFOEX
+                                &processInfo         // pointer to PROCESS_INFORMATION
+                            );
+                        }
                         if (!retVal)
                             errorCode = Marshal.GetLastWin32Error();
                     }
@@ -452,7 +500,13 @@ namespace Microsoft.Win32.SafeHandles
             finally
             {
                 if (!IsInvalidHandle(processInfo.hThread))
-                    Interop.Kernel32.CloseHandle(processInfo.hThread);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Kernel32.CloseHandle(processInfo.hThread);
+                    }
+                }
 
                 // If the provided handle was inheritable, just release the reference we added.
                 // Otherwise if we created a valid duplicate, close it.
@@ -460,24 +514,46 @@ namespace Microsoft.Win32.SafeHandles
                 if (stdinRefAdded)
                     stdinHandle.DangerousRelease();
                 else if (!IsInvalidHandle(startupInfoEx.StartupInfo.hStdInput))
-                    Interop.Kernel32.CloseHandle(startupInfoEx.StartupInfo.hStdInput);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Kernel32.CloseHandle(startupInfoEx.StartupInfo.hStdInput);
+                    }
+                }
 
                 if (stdoutRefAdded)
                     stdoutHandle.DangerousRelease();
                 else if (!IsInvalidHandle(startupInfoEx.StartupInfo.hStdOutput))
-                    Interop.Kernel32.CloseHandle(startupInfoEx.StartupInfo.hStdOutput);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Kernel32.CloseHandle(startupInfoEx.StartupInfo.hStdOutput);
+                    }
+                }
 
                 if (stderrRefAdded)
                     stderrHandle.DangerousRelease();
                 else if (!IsInvalidHandle(startupInfoEx.StartupInfo.hStdError))
-                    Interop.Kernel32.CloseHandle(startupInfoEx.StartupInfo.hStdError);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Kernel32.CloseHandle(startupInfoEx.StartupInfo.hStdError);
+                    }
+                }
 
                 NativeMemory.Free(handlesToInherit);
                 NativeMemory.Free(jobHandles);
 
                 if (attributeListBuffer is not null)
                 {
-                    Interop.Kernel32.DeleteProcThreadAttributeList(attributeListBuffer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Kernel32.DeleteProcThreadAttributeList(attributeListBuffer);
+                    }
                     NativeMemory.Free(attributeListBuffer);
                 }
 
@@ -503,7 +579,7 @@ namespace Microsoft.Win32.SafeHandles
             return procSH;
         }
 
-        internal static unsafe SafeProcessHandle StartWithCallback(ProcessStartInfo startInfo, SafeFileHandle stdinHandle, SafeFileHandle stdoutHandle, SafeFileHandle stderrHandle,
+        internal static SafeProcessHandle StartWithCallback(ProcessStartInfo startInfo, SafeFileHandle stdinHandle, SafeFileHandle stdoutHandle, SafeFileHandle stderrHandle,
             Func<WindowsProcessStartArguments, nint> callback)
         {
             ValueStringBuilder commandLine = new(stackalloc char[256]);
@@ -532,9 +608,14 @@ namespace Microsoft.Win32.SafeHandles
                 fixed (char* commandLinePtr = &commandLine.GetPinnableReference())
                 fixed (char* environmentBlockPtr = environmentBlock)
                 {
-                    WindowsProcessStartArguments args = new(commandLinePtr, environmentBlockPtr, stdin, stdout, stderr, startInfo);
 
-                    nint processHandle = callback(args);
+                    nint processHandle;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        WindowsProcessStartArguments args = new(commandLinePtr, environmentBlockPtr, stdin, stdout, stderr, startInfo);
+                        processHandle = callback(args);
+                    }
                     if (IsInvalidHandle(processHandle))
                     {
                         throw new ArgumentException(SR.Argument_InvalidProcessHandle, nameof(callback));
@@ -557,17 +638,35 @@ namespace Microsoft.Win32.SafeHandles
                 if (stdinRefAdded)
                     stdinHandle.DangerousRelease();
                 else if (!IsInvalidHandle(stdin))
-                    Interop.Kernel32.CloseHandle(stdin);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Kernel32.CloseHandle(stdin);
+                    }
+                }
 
                 if (stdoutRefAdded)
                     stdoutHandle.DangerousRelease();
                 else if (!IsInvalidHandle(stdout))
-                    Interop.Kernel32.CloseHandle(stdout);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Kernel32.CloseHandle(stdout);
+                    }
+                }
 
                 if (stderrRefAdded)
                     stderrHandle.DangerousRelease();
                 else if (!IsInvalidHandle(stderr))
-                    Interop.Kernel32.CloseHandle(stderr);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Kernel32.CloseHandle(stderr);
+                    }
+                }
 
                 ProcessUtils.s_processStartLock.ExitWriteLock();
 
@@ -575,7 +674,7 @@ namespace Microsoft.Win32.SafeHandles
             }
         }
 
-        private static unsafe SafeProcessHandle StartWithShellExecute(ProcessStartInfo startInfo)
+        private static SafeProcessHandle StartWithShellExecute(ProcessStartInfo startInfo)
         {
             if (!string.IsNullOrEmpty(startInfo.UserName) || startInfo.Password != null)
                 throw new InvalidOperationException(SR.CantStartAsUser);
@@ -599,15 +698,20 @@ namespace Microsoft.Win32.SafeHandles
             fixed (char* parameters = arguments.Length > 0 ? arguments : null)
             fixed (char* directory = startInfo.WorkingDirectory.Length > 0 ? startInfo.WorkingDirectory : null)
             {
-                Interop.Shell32.SHELLEXECUTEINFO shellExecuteInfo = new Interop.Shell32.SHELLEXECUTEINFO()
+                Interop.Shell32.SHELLEXECUTEINFO shellExecuteInfo;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    cbSize = (uint)sizeof(Interop.Shell32.SHELLEXECUTEINFO),
-                    lpFile = fileName,
-                    lpVerb = verb,
-                    lpParameters = parameters,
-                    lpDirectory = directory,
-                    fMask = Interop.Shell32.SEE_MASK_NOCLOSEPROCESS | Interop.Shell32.SEE_MASK_FLAG_DDEWAIT
-                };
+                    shellExecuteInfo = new Interop.Shell32.SHELLEXECUTEINFO()
+                    {
+                        cbSize = (uint)sizeof(Interop.Shell32.SHELLEXECUTEINFO),
+                        lpFile = fileName,
+                        lpVerb = verb,
+                        lpParameters = parameters,
+                        lpDirectory = directory,
+                        fMask = Interop.Shell32.SEE_MASK_NOCLOSEPROCESS | Interop.Shell32.SEE_MASK_FLAG_DDEWAIT
+                    };
+                }
 
                 if (startInfo.ErrorDialog)
                     shellExecuteInfo.hwnd = startInfo.ErrorDialogParentHandle;
@@ -624,8 +728,12 @@ namespace Microsoft.Win32.SafeHandles
                 {
                     try
                     {
-                        if (!(succeeded = Interop.Shell32.ShellExecuteExW((Interop.Shell32.SHELLEXECUTEINFO*)executeInfoAddress)))
-                            lastError = Marshal.GetLastWin32Error();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            if (!(succeeded = Interop.Shell32.ShellExecuteExW((Interop.Shell32.SHELLEXECUTEINFO*)executeInfoAddress)))
+                                lastError = Marshal.GetLastWin32Error();
+                        }
                     }
                     catch (EntryPointNotFoundException)
                     {
@@ -723,14 +831,18 @@ namespace Microsoft.Win32.SafeHandles
             {
                 int maxHandleCount = 3 + inheritedHandles.Length;
                 handlesToInherit = (IntPtr*)NativeMemory.Alloc((nuint)maxHandleCount, (nuint)sizeof(IntPtr));
-                Span<nint> handlesToInheritSpan = new Span<nint>(handlesToInherit, maxHandleCount);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Span<nint> handlesToInheritSpan = new Span<nint>(handlesToInherit, maxHandleCount);
 
-                // Add valid effective stdio handles (already made inheritable via DuplicateAsInheritableIfNeeded)
-                AddToInheritListIfValid(startupInfoEx.StartupInfo.hStdInput, handlesToInheritSpan, ref handleCount);
-                AddToInheritListIfValid(startupInfoEx.StartupInfo.hStdOutput, handlesToInheritSpan, ref handleCount);
-                AddToInheritListIfValid(startupInfoEx.StartupInfo.hStdError, handlesToInheritSpan, ref handleCount);
+                    // Add valid effective stdio handles (already made inheritable via DuplicateAsInheritableIfNeeded)
+                    AddToInheritListIfValid(startupInfoEx.StartupInfo.hStdInput, handlesToInheritSpan, ref handleCount);
+                    AddToInheritListIfValid(startupInfoEx.StartupInfo.hStdOutput, handlesToInheritSpan, ref handleCount);
+                    AddToInheritListIfValid(startupInfoEx.StartupInfo.hStdError, handlesToInheritSpan, ref handleCount);
 
-                EnableInheritanceAndAddRef(inheritedHandles, handlesToInheritSpan, ref handleCount, ref handlesToRelease);
+                    EnableInheritanceAndAddRef(inheritedHandles, handlesToInheritSpan, ref handleCount, ref handlesToRelease);
+                }
 
                 if (handleCount == 0)
                 {
@@ -747,7 +859,11 @@ namespace Microsoft.Win32.SafeHandles
             if (killOnParentExitJob is not null)
             {
                 jobHandles = (IntPtr*)NativeMemory.Alloc(1, (nuint)sizeof(IntPtr));
-                jobHandles[0] = killOnParentExitJob.DangerousGetHandle();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    jobHandles[0] = killOnParentExitJob.DangerousGetHandle();
+                }
 
                 attributeCount++; // PROC_THREAD_ATTRIBUTE_JOB_LIST
             }
@@ -758,36 +874,40 @@ namespace Microsoft.Win32.SafeHandles
             }
 
             nuint size = 0;
-            Interop.Kernel32.InitializeProcThreadAttributeList(null, attributeCount, 0, ref size);
-            attributeListBuffer = NativeMemory.Alloc(size);
-
-            if (!Interop.Kernel32.InitializeProcThreadAttributeList(attributeListBuffer, attributeCount, 0, ref size))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new Win32Exception(Marshal.GetLastWin32Error());
-            }
+                Interop.Kernel32.InitializeProcThreadAttributeList(null, attributeCount, 0, ref size);
+                attributeListBuffer = NativeMemory.Alloc(size);
 
-            if (handleCount > 0 && !Interop.Kernel32.UpdateProcThreadAttribute(
-                attributeListBuffer,
-                0,
-                (IntPtr)Interop.Kernel32.PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-                handlesToInherit,
-                (nuint)(handleCount * sizeof(IntPtr)),
-                null,
-                null))
-            {
-                throw new Win32Exception(Marshal.GetLastWin32Error());
-            }
+                if (!Interop.Kernel32.InitializeProcThreadAttributeList(attributeListBuffer, attributeCount, 0, ref size))
+                {
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                }
 
-            if (killOnParentExitJob is not null && !Interop.Kernel32.UpdateProcThreadAttribute(
-                attributeListBuffer,
-                0,
-                (IntPtr)Interop.Kernel32.PROC_THREAD_ATTRIBUTE_JOB_LIST,
-                jobHandles,
-                (nuint)sizeof(IntPtr),
-                null,
-                null))
-            {
-                throw new Win32Exception(Marshal.GetLastWin32Error());
+                if (handleCount > 0 && !Interop.Kernel32.UpdateProcThreadAttribute(
+                    attributeListBuffer,
+                    0,
+                    (IntPtr)Interop.Kernel32.PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                    handlesToInherit,
+                    (nuint)(handleCount * sizeof(IntPtr)),
+                    null,
+                    null))
+                {
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                }
+
+                if (killOnParentExitJob is not null && !Interop.Kernel32.UpdateProcThreadAttribute(
+                    attributeListBuffer,
+                    0,
+                    (IntPtr)Interop.Kernel32.PROC_THREAD_ATTRIBUTE_JOB_LIST,
+                    jobHandles,
+                    (nuint)sizeof(IntPtr),
+                    null,
+                    null))
+                {
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                }
             }
 
             return true;
@@ -813,12 +933,16 @@ namespace Microsoft.Win32.SafeHandles
 
                 // Enable inheritance on this handle so the child process can use it.
                 // It's defacto our validation that the handles passed in the allow list are actually inheritable handles.
-                if (!Interop.Kernel32.SetHandleInformation(
-                    safeHandle.DangerousGetHandle(),
-                    Interop.Kernel32.HandleFlags.HANDLE_FLAG_INHERIT,
-                    Interop.Kernel32.HandleFlags.HANDLE_FLAG_INHERIT))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                    if (!Interop.Kernel32.SetHandleInformation(
+                        safeHandle.DangerousGetHandle(),
+                        Interop.Kernel32.HandleFlags.HANDLE_FLAG_INHERIT,
+                        Interop.Kernel32.HandleFlags.HANDLE_FLAG_INHERIT))
+                    {
+                        throw new Win32Exception(Marshal.GetLastWin32Error());
+                    }
                 }
 
                 handlesToInherit[handleCount++] = safeHandle.DangerousGetHandle();
@@ -836,7 +960,12 @@ namespace Microsoft.Win32.SafeHandles
 
                 // Remove the inheritance flag so they are not unintentionally inherited by other processes started after this point.
                 // Since we used DangerousAddRef before, the handle cannot be closed at this point, so it's safe to call SetHandleInformation.
-                bool success = Interop.Kernel32.SetHandleInformation(safeHandle.DangerousGetHandle(), Interop.Kernel32.HandleFlags.HANDLE_FLAG_INHERIT, 0);
+                bool success;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    success = Interop.Kernel32.SetHandleInformation(safeHandle.DangerousGetHandle(), Interop.Kernel32.HandleFlags.HANDLE_FLAG_INHERIT, 0);
+                }
                 Debug.Assert(success);
                 safeHandle.DangerousRelease();
             }
@@ -848,20 +977,28 @@ namespace Microsoft.Win32.SafeHandles
 
             try
             {
-                if (!Interop.Kernel32.AssignProcessToJobObject(job, procSH))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new Win32Exception(Marshal.GetLastWin32Error());
-                }
+                    if (!Interop.Kernel32.AssignProcessToJobObject(job, procSH))
+                    {
+                        throw new Win32Exception(Marshal.GetLastWin32Error());
+                    }
 
-                if (resume && Interop.Kernel32.ResumeThread(hThread) == 0xFFFFFFFF)
-                {
-                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                    if (resume && Interop.Kernel32.ResumeThread(hThread) == 0xFFFFFFFF)
+                    {
+                        throw new Win32Exception(Marshal.GetLastWin32Error());
+                    }
                 }
             }
             catch
             {
                 // If we fail to assign to the job or resume the thread, terminate the process.
-                Interop.Kernel32.TerminateProcess(procSH, -1);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Kernel32.TerminateProcess(procSH, -1);
+                }
                 throw;
             }
         }
@@ -873,9 +1010,13 @@ namespace Microsoft.Win32.SafeHandles
                 throw new InvalidOperationException(SR.ProcessNotStartedSuspended);
             }
 
-            if (Interop.Kernel32.ResumeThread(_mainThreadHandle) == 0xFFFFFFFF)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new Win32Exception(Marshal.GetLastWin32Error());
+                if (Interop.Kernel32.ResumeThread(_mainThreadHandle) == 0xFFFFFFFF)
+                {
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                }
             }
         }
 
@@ -919,9 +1060,14 @@ namespace Microsoft.Win32.SafeHandles
 
         private ProcessExitStatus GetExitStatus()
         {
-            if (!Interop.Kernel32.GetExitCodeProcess(this, out int exitCode))
+            int exitCode;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new Win32Exception();
+                if (!Interop.Kernel32.GetExitCodeProcess(this, out exitCode))
+                {
+                    throw new Win32Exception();
+                }
             }
 
             return new ProcessExitStatus(exitCode, Canceled);
@@ -935,19 +1081,23 @@ namespace Microsoft.Win32.SafeHandles
                 throw new PlatformNotSupportedException();
             }
 
-            if (!Interop.Kernel32.TerminateProcess(this, -1))
+            // SAFETY: To be audited
+            unsafe
             {
-                int errorCode = Marshal.GetLastWin32Error();
-
-                // Return false if the process has already exited.
-                if (errorCode == Interop.Errors.ERROR_ACCESS_DENIED &&
-                    Interop.Kernel32.GetExitCodeProcess(this, out int exitCode) &&
-                    exitCode != Interop.Kernel32.HandleOptions.STILL_ACTIVE)
+                if (!Interop.Kernel32.TerminateProcess(this, -1))
                 {
-                    return false;
-                }
+                    int errorCode = Marshal.GetLastWin32Error();
 
-                throw new Win32Exception(errorCode);
+                    // Return false if the process has already exited.
+                    if (errorCode == Interop.Errors.ERROR_ACCESS_DENIED &&
+                        Interop.Kernel32.GetExitCodeProcess(this, out int exitCode) &&
+                        exitCode != Interop.Kernel32.HandleOptions.STILL_ACTIVE)
+                    {
+                        return false;
+                    }
+
+                    throw new Win32Exception(errorCode);
+                }
             }
 
             return true;
