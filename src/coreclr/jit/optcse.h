@@ -329,6 +329,8 @@ public:
 class CSE_Heuristic : public CSE_HeuristicCommon
 {
 private:
+    weight_t initialAggressiveRefCnt;
+    weight_t initialModerateRefCnt;
     weight_t aggressiveRefCnt;
     weight_t moderateRefCnt;
     unsigned enregCountInt;
@@ -501,6 +503,14 @@ public:
     {
         return m_cseIndex;
     }
+
+    // Each definition stores the result and immediately reads it. UseCount
+    // counts only the reads replacing subsequent evaluations.
+    weight_t RefCount()
+    {
+        return (DefCount() * 2) + UseCount();
+    }
+
     weight_t DefCount()
     {
         return m_defCount;

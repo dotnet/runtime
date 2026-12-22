@@ -4269,6 +4269,11 @@ void CSE_Heuristic::Initialize()
     aggressiveRefCnt = max(BB_UNITY_WEIGHT / 2, aggressiveRefCnt);
     moderateRefCnt   = max(BB_UNITY_WEIGHT, moderateRefCnt);
 
+    // AdjustHeuristic raises the cutoffs as we introduce temps that span calls.
+    // Keep the original estimate for candidates that do not need to survive a call.
+    initialAggressiveRefCnt = aggressiveRefCnt;
+    initialModerateRefCnt   = moderateRefCnt;
+
 #ifdef DEBUG
     if (m_compiler->verbose)
     {
@@ -4859,9 +4864,10 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
 
     unsigned extra_yes_cost = 0;
 
-    // Each definition contributes a store and an implicit read. UseCount
-    // includes only the reads that replace subsequent evaluations.
-    weight_t cseRefCnt = (candidate->DefCount() * 2) + candidate->UseCount();
+    // Only temps spanning calls compete for callee-saved registers.
+    const weight_t cseRefCnt        = candidate->RefCount();
+    const weight_t aggressiveCutoff = candidate->LiveAcrossCall() ? aggressiveRefCnt : initialAggressiveRefCnt;
+    const weight_t moderateCutoff   = candidate->LiveAcrossCall() ? moderateRefCnt : initialModerateRefCnt;
 
     bool     canEnregister        = true;
     unsigned slotCount            = 1;
@@ -4902,17 +4908,17 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
 #endif
     }
 
-    if (canEnregister && (cseRefCnt >= aggressiveRefCnt))
+    if (canEnregister && (cseRefCnt >= aggressiveCutoff))
     {
         candidate->SetAggressive();
-        JITDUMP("Aggressive CSE Promotion (%f >= %f)\n", cseRefCnt, aggressiveRefCnt);
+        JITDUMP("Aggressive CSE Promotion (%f >= %f)\n", cseRefCnt, aggressiveCutoff);
         cse_def_cost = 1;
         cse_use_cost = 1;
     }
-    else if (cseRefCnt >= moderateRefCnt)
+    else if (cseRefCnt >= moderateCutoff)
     {
         candidate->SetModerate();
-        JITDUMP("Moderate CSE Promotion (%f >= %f)\n", cseRefCnt, moderateRefCnt);
+        JITDUMP("Moderate CSE Promotion (%f >= %f)\n", cseRefCnt, moderateCutoff);
 
         // Expect a register between calls. If the callee-saved registers
         // are busy we may also need to reload the value after a call.
@@ -4926,7 +4932,7 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     else
     {
         candidate->SetConservative();
-        JITDUMP("Conservative CSE Promotion (%f < %f)\n", cseRefCnt, moderateRefCnt);
+        JITDUMP("Conservative CSE Promotion (%f < %f)\n", cseRefCnt, moderateCutoff);
 
         // Allow for a stack home throughout the lifetime.
         cse_def_cost = 2;
@@ -4964,7 +4970,7 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
             // Extra cost in case we have to spill/restore a caller saved register
             extra_yes_cost = BB_UNITY_WEIGHT_UNSIGNED;
 
-            if (cseRefCnt < moderateRefCnt) // If Conservative CSE promotion
+            if (cseRefCnt < moderateCutoff) // If Conservative CSE promotion
             {
                 extra_yes_cost *= 2; // full cost if we are being Conservative
             }
@@ -4984,7 +4990,7 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
 #ifdef DEBUG
     if (m_compiler->verbose)
     {
-        printf("cseRefCnt=%f, aggressiveRefCnt=%f, moderateRefCnt=%f\n", cseRefCnt, aggressiveRefCnt, moderateRefCnt);
+        printf("cseRefCnt=%f, aggressiveRefCnt=%f, moderateRefCnt=%f\n", cseRefCnt, aggressiveCutoff, moderateCutoff);
         printf("defCnt=%f, useCnt=%f, cost=%d, size=%d%s\n", candidate->DefCount(), candidate->UseCount(),
                candidate->Cost(), candidate->Size(), candidate->LiveAcrossCall() ? ", LiveAcrossCall" : "");
         printf("def_cost=%d, use_cost=%d, extra_no_cost=%d, extra_yes_cost=%d\n", cse_def_cost, cse_use_cost,
@@ -5562,24 +5568,18 @@ void CSE_HeuristicCommon::InsertUseIntoSsa(IncrementalSsaBuilder& ssaBuilder, co
 
 void CSE_Heuristic::AdjustHeuristic(CSE_Candidate* successfulCandidate)
 {
-    weight_t cseRefCnt = (successfulCandidate->DefCount() * 2) + successfulCandidate->UseCount();
-
-    // FACTOR THIS
-    if (successfulCandidate->LiveAcrossCall() != 0)
+    if (successfulCandidate->LiveAcrossCall())
     {
-        // As we introduce new LclVars for these CSE we slightly
-        // increase the cutoffs for aggressive and moderate CSE's
-        //
-        weight_t incr = BB_UNITY_WEIGHT;
+        const weight_t cseRefCnt = successfulCandidate->RefCount();
 
         if (cseRefCnt > aggressiveRefCnt)
         {
-            aggressiveRefCnt += incr;
+            aggressiveRefCnt += BB_UNITY_WEIGHT;
         }
 
         if (cseRefCnt > moderateRefCnt)
         {
-            moderateRefCnt += (incr / 2);
+            moderateRefCnt += BB_UNITY_WEIGHT / 2;
         }
     }
 }
