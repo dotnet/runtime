@@ -134,11 +134,19 @@ namespace System.Net
 
                     if (typeof(TChar) == typeof(byte))
                     {
-                        isConvertedToInt = uint.TryParse(MemoryMarshal.Cast<TChar, byte>(portSpan), NumberStyles.None, CultureInfo.InvariantCulture, out port);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            isConvertedToInt = uint.TryParse(MemoryMarshal.Cast<TChar, byte>(portSpan), NumberStyles.None, CultureInfo.InvariantCulture, out port);
+                        }
                     }
                     else
                     {
-                        isConvertedToInt = uint.TryParse(MemoryMarshal.Cast<TChar, char>(portSpan), NumberStyles.None, CultureInfo.InvariantCulture, out port);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            isConvertedToInt = uint.TryParse(MemoryMarshal.Cast<TChar, char>(portSpan), NumberStyles.None, CultureInfo.InvariantCulture, out port);
+                        }
                     }
 
                     if (isConvertedToInt && port <= MaxPort)

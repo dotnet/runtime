@@ -43,6 +43,46 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [JSImport("throwBeforePromise", "JavaScriptTestHelper")]
         internal static partial Task ThrowBeforePromise();
 
+        [JSImport("throwValue", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Number>]
+        internal static partial int ThrowValue(string kind);
+
+        [JSImport("throwValue", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+        internal static partial Task<int> ThrowValueBeforePromise(string kind);
+
+        [JSImport("rejectValue", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+        internal static partial Task<int> RejectValue(string kind);
+
+        [JSImport("resolveValue", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Any>>]
+        internal static partial Task<object> ResolveValue(string kind);
+
+        [JSImport("resolveValue", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Error>>]
+        internal static partial Task<Exception> ResolveValueAsException(string kind);
+
+        [JSImport("throwingFunction", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Function<JSType.Number>>]
+        internal static partial Func<int> ThrowingFunction(string kind);
+
+        [JSImport("isThrownValue", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Boolean>]
+        internal static partial bool IsThrownValue(string kind, [JSMarshalAs<JSType.Error>] Exception thrown);
+
+        [JSImport("createErrorFrame", "JavaScriptTestHelper")]
+        internal static partial JSObject CreateErrorFrame();
+
+        [JSImport("removeErrorFrame", "JavaScriptTestHelper")]
+        internal static partial void RemoveErrorFrame(JSObject frame);
+
+        [JSImport("throwError", "JavaScriptTestHelper")]
+        internal static partial void ThrowJSObject(JSObject error);
+
+        [JSImport("globalThis.Object.is")]
+        internal static partial bool IsSameError(JSObject original, [JSMarshalAs<JSType.Error>] Exception actual);
+
         [JSImport("intentionallyMissingImport", "JavaScriptTestHelper")]
         public static partial void IntentionallyMissingImport();
 
@@ -423,6 +463,12 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [JSImport("echo1", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int echo1_Int32([JSMarshalAs<JSType.Number>] int value);
+        [JSImport("getInteropMeasureCount", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Number>]
+        internal static partial int getInteropMeasureCount();
+        [JSImport("isDevToolsInstrumentationEnabled", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Boolean>]
+        internal static partial bool isDevToolsInstrumentationEnabled();
         [JSImport("store1", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.Void>]
         internal static partial void store1_Int32([JSMarshalAs<JSType.Number>] int value);
@@ -633,6 +679,13 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [return: JSMarshalAs<JSType.Promise<JSType.Date>>]
         internal static partial Task<DateTime> ReturnResolvedPromiseWithDateMaxValue();
 
+        // A Task without a result must not marshal the value its promise resolves to, because C# never reads it.
+        [JSImport("resolvePromiseWith", "JavaScriptTestHelper")]
+        internal static partial Task ResolveVoidTaskWith(string kind);
+
+        [JSImport("invokeExportWithPromiseResolvedWith", "JavaScriptTestHelper")]
+        internal static partial Task InvokeExportWithPromiseResolvedWith(string exportName, string kind);
+
         [JSImport("returnDateWithOffset", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.Date>]
         internal static partial DateTime ReturnDateTimeWithOffset([JSMarshalAs<JSType.Date>] DateTime date, int offsetMilliseconds);
@@ -734,6 +787,12 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         [JSExport]
         internal static async Task AwaitPromiseParameter([JSMarshalAs<JSType.Promise<JSType.Number>>] Task<int> arg1)
+        {
+            await arg1;
+        }
+
+        [JSExport]
+        internal static async Task AwaitVoidPromiseParameter([JSMarshalAs<JSType.Promise<JSType.Void>>] Task arg1)
         {
             await arg1;
         }

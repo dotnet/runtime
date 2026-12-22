@@ -87,7 +87,12 @@ namespace System.Collections.Frozen
 
 #if NET
             // We don't need an array with every value initialized to zero if we are just about to overwrite every value anyway.
-            int[] copy = GC.AllocateUninitializedArray<int>(arraySize);
+            int[] copy;
+            // SAFETY: To be audited
+            unsafe
+            {
+                copy = GC.AllocateUninitializedArray<int>(arraySize);
+            }
             Array.Copy(buckets, copy, arraySize);
 #else
             int[] copy = buckets.AsSpan(0, arraySize).ToArray();

@@ -3,6 +3,8 @@
 
 #include "pal_signverify.h"
 
+PAL_AUTOLINK_FRAMEWORK("Security");
+
 // Legacy algorithm identifiers
 static const SecKeyAlgorithm kSecKeyAlgorithmRSASignatureDigestPKCS1v15MD5 = CFSTR("algid:sign:RSA:digest-PKCS1v15:MD5");
 

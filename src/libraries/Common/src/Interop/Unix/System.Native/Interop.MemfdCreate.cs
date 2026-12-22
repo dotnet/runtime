@@ -10,10 +10,10 @@ internal static partial class Interop
     internal static partial class Sys
     {
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_MemfdCreate", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
-        internal static partial SafeFileHandle MemfdCreate(string name, int isReadonly);
+        internal static unsafe partial SafeFileHandle MemfdCreate(string name, int isReadonly);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_IsMemfdSupported", SetLastError = true)]
-        private static partial int MemfdSupportedImpl();
+        private static unsafe partial int MemfdSupportedImpl();
 
         private static NullableBool s_memfdSupported;
 
@@ -24,7 +24,11 @@ internal static partial class Interop
                 NullableBool memfdSupported = s_memfdSupported;
                 if (memfdSupported == NullableBool.Undefined)
                 {
-                    s_memfdSupported = memfdSupported = MemfdSupportedImpl() == 1 ? NullableBool.True : NullableBool.False;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        s_memfdSupported = memfdSupported = MemfdSupportedImpl() == 1 ? NullableBool.True : NullableBool.False;
+                    }
                 }
                 return memfdSupported == NullableBool.True;
             }

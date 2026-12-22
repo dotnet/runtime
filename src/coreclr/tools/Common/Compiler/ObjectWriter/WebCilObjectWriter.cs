@@ -39,15 +39,18 @@ namespace ILCompiler.ObjectWriter
         private const int NumDataSegments = 2;
 
         private readonly bool _emitNameSection;
+        private readonly bool _emitPayloadOnly;
 
         public WebCilObjectWriter(
             NodeFactory factory,
             ObjectWritingOptions options,
             OutputInfoBuilder outputInfoBuilder,
-            bool emitNameSection)
+            bool emitNameSection,
+            bool emitPayloadOnly = false)
             : base(factory, options, outputInfoBuilder)
         {
             _emitNameSection = emitNameSection;
+            _emitPayloadOnly = emitPayloadOnly;
         }
 
         private Dictionary<SortableDependencyNode.ObjectNodeOrder, Utf8String> _wellKnownSymbols = new();
@@ -90,17 +93,11 @@ namespace ILCompiler.ObjectWriter
         }
 
 #if READYTORUN
-        private WasmInstructionGroup GetImageFunctionPointerBaseOffset(int offset)
-        {
-            return new WasmInstructionGroup([
-                Global.Get(TableBaseGlobalIndex),
-                I32.Const(offset),
-                I32.Add,
-            ]);
-        }
+        private bool Is64Bit => _nodeFactory.Target.PointerSize == 8;
+        private WasmValueType PointerType => Is64Bit ? WasmValueType.I64 : WasmValueType.I32;
 
-        private static WasmFunctionBody GetWebcilSize = new WasmFunctionBody(
-            new WasmFuncType(new([WasmValueType.I32]), new([])), // (func (destPtr i32) (result))
+        private WasmFunctionBody GetWebcilSize => new WasmFunctionBody(
+            new WasmFuncType(new([PointerType]), new([])),
                 [
                     Local.Get(0), // (local.get $destPtr)
                     I32.Const(0),
@@ -118,21 +115,25 @@ namespace ILCompiler.ObjectWriter
         /// silently shifting every R2R function index by <c>tableBase</c>. Hosts must call this after
         /// instantiation.
         /// </summary>
-        private static WasmFunctionBody PatchWebcilHeader = new WasmFunctionBody(
-            new WasmFuncType(new([WasmValueType.I32, WasmValueType.I32]), new([])), // (func ($d i32) ($n i32))
-                [
+        private WasmFunctionBody CreatePatchWebcilHeader()
+        {
+            List<WasmExpr> instructions = [
                     Local.Get(1),
                     I32.Const(32),
                     I32.Ge_s,
                     Block.If(WasmBlockType.Empty),
                     Local.Get(0), // (local.get $d)
-                    Global.Get(WebCilObjectWriter.TableBaseGlobalIndex), // (global.get $tableBase)
-                    I32.Store((ulong)WebcilEncoder.TableBaseOffset), // i32.store offset=TableBaseOffset
-                    Block.End
-                ]
-        );
+                    Global.Get(TableBaseGlobalIndex),
+                ];
+            // The WebCIL header stores a 32-bit table base even when the table uses i64 operands.
+            if (Is64Bit)
+                instructions.Add(I32.WrapI64);
+            instructions.Add(I32.Store((ulong)WebcilEncoder.TableBaseOffset));
+            instructions.Add(Block.End);
+            return new WasmFunctionBody(new WasmFuncType(new([PointerType, WasmValueType.I32]), new([])), instructions.ToArray());
+        }
 
-        private long ResolveSymbolRVA(WebcilSection[] sections, SymbolDefinition definition)
+        private static long ResolveSymbolRVA(WebcilSection[] sections, SymbolDefinition definition)
         {
             for (int i = 0; i < sections.Length; i++)
             {
@@ -284,7 +285,7 @@ namespace ILCompiler.ObjectWriter
             const int stubCount = 2;
             int totalMethodCount = MethodCount + stubCount;
             InsertWasmStub(new Utf8String("getWebcilSize"), GetWebcilSize);
-            InsertWasmStub(new Utf8String("patchWebcilHeader"), PatchWebcilHeader);
+            InsertWasmStub(new Utf8String("patchWebcilHeader"), CreatePatchWebcilHeader());
 
             Debug.Assert(MethodCount == totalMethodCount);
 
@@ -486,6 +487,41 @@ namespace ILCompiler.ObjectWriter
                 webcilSections,
                 ImageBaseOffsetExpr);
 
+            if (_emitPayloadOnly)
+            {
+                if (MethodCount != 2 || webcilPayloadSegment.MemoryAlignment > WebcilSectionAlignment)
+                {
+                    throw new InvalidOperationException("A bundled Webcil component must not contain native code or require alignment greater than 16 bytes.");
+                }
+
+                foreach ((int sectionIndex, List<SymbolicRelocation> relocations) in _resolvableRelocations)
+                {
+                    if (_sections[sectionIndex] is not WebcilSection)
+                    {
+                        continue;
+                    }
+
+                    foreach (SymbolicRelocation relocation in relocations)
+                    {
+                        if (relocation.Type is RelocType.WASM_TABLE_INDEX_I32 or RelocType.WASM_TABLE_INDEX_I64
+                            or RelocType.WASM_TABLE_INDEX_SLEB or RelocType.WASM_TABLE_INDEX_REL_I32)
+                        {
+                            throw new InvalidOperationException("A bundled Webcil component must not reference the Wasm function table.");
+                        }
+                    }
+                }
+
+                webcilPayloadSegment.EmitPayloadToStream(outputFileStream);
+                for (int i = 0; i < _sections.Count; i++)
+                {
+                    SectionDataEmitter section = _sections[i];
+                    ulong fileOffset = section is WebcilSection webcilSection ? webcilSection.Header.PointerToRawData : 0;
+                    _outputSectionLayout.Add(new OutputSection(
+                        section.SectionName.ToString(), fileOffset, fileOffset, (ulong)section.ContentReadStream.Length));
+                }
+                return;
+            }
+
             // Writing our memory import <- size of the webcil segment (for an accurate minimum size)
             WriteMemoryImport((ulong)webcilPayloadSegment.ContentSize);
             FinalizeSectionEntryCounts();
@@ -679,7 +715,7 @@ namespace ILCompiler.ObjectWriter
             }
         }
 
-        private bool IsWithinSection(long rva, WebcilSection section)
+        private static bool IsWithinSection(long rva, WebcilSection section)
         {
             return rva >= section.Header.VirtualAddress && rva < section.Header.VirtualAddress + section.Header.VirtualSize;
         }
@@ -693,7 +729,7 @@ namespace ILCompiler.ObjectWriter
 
         private readonly record struct CodeBlob(long Size, long Start, long End);
 
-        private List<CodeBlob> ParseCodeBlobs(Stream sectionStream)
+        private static List<CodeBlob> ParseCodeBlobs(Stream sectionStream)
         {
             List<CodeBlob> blobs = new();
             while (true)
@@ -892,6 +928,7 @@ namespace ILCompiler.ObjectWriter
                 switch (reloc.Type)
                 {
                     case RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32:
+                    case RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64:
                         Relocation.WriteValue(reloc.Type, pData, reloc.Addend + addend);
                         break;
                     case RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB:
@@ -1121,11 +1158,11 @@ namespace ILCompiler.ObjectWriter
 
             return
             [
-                new WasmImport("webcil", WasmWellKnownGlobalSymbolNode.StackPointerName, import: new WasmGlobalImportType(WasmValueType.I32, WasmMutabilityType.Mut), index: StackPointerGlobalIndex),
-                new WasmImport("webcil", WasmWellKnownGlobalSymbolNode.ImageBaseName, import: new WasmGlobalImportType(WasmValueType.I32, WasmMutabilityType.Const), index: ImageBaseGlobalIndex),
-                new WasmImport("webcil", WasmWellKnownGlobalSymbolNode.TableBaseName, import: new WasmGlobalImportType(WasmValueType.I32, WasmMutabilityType.Const), index: TableBaseGlobalIndex),
-                new WasmImport("webcil", WasmWellKnownGlobalSymbolNode.AsyncContinuationName, import: new WasmGlobalImportType(WasmValueType.I32, WasmMutabilityType.Mut), index: AsyncContinuationGlobalIndex),
-                new WasmImport("webcil", IndirectFunctionTableName, import: new WasmTableImportType(), index: 0),
+                new WasmImport("webcil", WasmWellKnownGlobalSymbolNode.StackPointerName, import: new WasmGlobalImportType(PointerType, WasmMutabilityType.Mut), index: StackPointerGlobalIndex),
+                new WasmImport("webcil", WasmWellKnownGlobalSymbolNode.ImageBaseName, import: new WasmGlobalImportType(PointerType, WasmMutabilityType.Const), index: ImageBaseGlobalIndex),
+                new WasmImport("webcil", WasmWellKnownGlobalSymbolNode.TableBaseName, import: new WasmGlobalImportType(PointerType, WasmMutabilityType.Const), index: TableBaseGlobalIndex),
+                new WasmImport("webcil", WasmWellKnownGlobalSymbolNode.AsyncContinuationName, import: new WasmGlobalImportType(PointerType, WasmMutabilityType.Mut), index: AsyncContinuationGlobalIndex),
+                new WasmImport("webcil", IndirectFunctionTableName, import: new WasmTableImportType(Is64Bit ? WasmLimitType.HasMin64 : WasmLimitType.HasMin), index: 0),
                 new WasmImport("webcil", RtlRestoreContextTagName.ToString(), import: new WasmTagImportType(rtlRestoreContextTagTypeIndex), index: RtlRestoreContextTagIndex),
             ];
         }
@@ -1143,7 +1180,7 @@ namespace ILCompiler.ObjectWriter
             uint dataPages = checked((uint)((contentSize + (1 << 16) - 1) >> 16));
             uint numPages = Math.Max(dataPages, 1); // Ensure at least one page is allocated for the minimum
 
-            WasmImport memoryImport = new WasmImport("webcil", "memory", import: new WasmMemoryImportType(WasmLimitType.HasMin, numPages)); // memory limits: flags (0 = only minimum)
+            WasmImport memoryImport = new WasmImport("webcil", "memory", import: new WasmMemoryImportType(Is64Bit ? WasmLimitType.HasMin64 : WasmLimitType.HasMin, numPages));
             WriteImport(memoryImport);
         }
 

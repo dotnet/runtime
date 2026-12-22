@@ -191,15 +191,19 @@ public abstract class MultidimensionalArrayTests<T> : SerializationTest<T> where
 
     private static void InitArray(Array array)
     {
-        ref byte arrayDataRef = ref MemoryMarshal.GetArrayDataReference(array);
-        ref int elementRef = ref Unsafe.As<byte, int>(ref arrayDataRef);
-        nuint flattenedIndex = 0;
-
-        for (int i = 0; i < array.LongLength; i++)
+        // SAFETY: To be audited
+        unsafe
         {
-            ref int offsetElementRef = ref Unsafe.Add(ref elementRef, flattenedIndex);
-            offsetElementRef = i;
-            flattenedIndex++;
+            ref byte arrayDataRef = ref MemoryMarshal.GetArrayDataReference(array);
+            ref int elementRef = ref Unsafe.As<byte, int>(ref arrayDataRef);
+            nuint flattenedIndex = 0;
+
+            for (int i = 0; i < array.LongLength; i++)
+            {
+                ref int offsetElementRef = ref Unsafe.Add(ref elementRef, flattenedIndex);
+                offsetElementRef = i;
+                flattenedIndex++;
+            }
         }
     }
 }
