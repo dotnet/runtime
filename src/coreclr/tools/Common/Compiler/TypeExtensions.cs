@@ -423,13 +423,15 @@ namespace ILCompiler
             bool isStatic = interfaceMethod.Signature.IsStatic;
             Debug.Assert(!isStatic || (interfaceType.IsInterface && interfaceMethod.OwningType.IsInterface));
 
-            // A shared interface or method can still have a unique target on a known type.
-            // Leave shared constrained types and type equivalence to the full resolver.
+            // Exact static calls can use the full resolver. Type equivalence also
+            // needs that resolver because equivalent types can canonicalize differently.
             bool scanInterfaces = true;
             if (isStatic)
             {
-                scanInterfaces = !interfaceType.HasTypeEquivalence && !constrainedType.IsCanonicalSubtype(CanonicalFormKind.Any) &&
-                    (interfaceType.IsCanonicalSubtype(CanonicalFormKind.Any) || interfaceMethod.IsCanonicalMethod(CanonicalFormKind.Any));
+                scanInterfaces = !interfaceType.HasTypeEquivalence &&
+                    (constrainedType.IsCanonicalSubtype(CanonicalFormKind.Any) ||
+                     interfaceType.IsCanonicalSubtype(CanonicalFormKind.Any) ||
+                     interfaceMethod.IsCanonicalMethod(CanonicalFormKind.Any));
             }
 
             // Match CoreCLR's canonical method, but keep the caller's original arguments
@@ -444,6 +446,7 @@ namespace ILCompiler
 
             MethodDesc genInterfaceMethod = interfaceMethod.GetMethodDefinition();
             MethodDesc method = null;
+            TypeDesc resolutionType = constrainedType;
             TypeDesc staticInterfaceType = interfaceType;
 
             if (genInterfaceMethod.OwningType.IsInterface && scanInterfaces)
@@ -452,6 +455,11 @@ namespace ILCompiler
                 // if we were making a call on a boxed value type.
                 TypeDesc scanType = isStatic ? constrainedType : constrainedType.ConvertToCanonForm(CanonicalFormKind.Specific);
 
+                // For shared static calls, resolve on the definition before canonicalization
+                // merges distinct parameters. The scan still needs the instantiated interfaces.
+                if (isStatic && constrainedType.IsCanonicalSubtype(CanonicalFormKind.Any))
+                    resolutionType = constrainedType.GetTypeDefinition();
+
                 // Variance changes only reference arguments, so every possible match
                 // has the same canonical form. A shared static call can use a target
                 // only if all matching slots agree on the method and its owner.
@@ -459,6 +467,7 @@ namespace ILCompiler
                 TypeDesc matchingInterface = null;
                 TypeDesc canonInterfaceType = interfaceType.ConvertToCanonForm(CanonicalFormKind.Specific);
                 DefType[] runtimeInterfaces = scanType.RuntimeInterfaces;
+                Debug.Assert(!isStatic || resolutionType.RuntimeInterfaces.Length == runtimeInterfaces.Length);
                 for (int i = 0; i < runtimeInterfaces.Length; i++)
                 {
                     DefType potentialInterface = runtimeInterfaces[i];
@@ -468,7 +477,9 @@ namespace ILCompiler
                     potentialMatchingInterfaces++;
                     matchingInterface = potentialInterface;
 
-                    MethodDesc slot = GetInterfaceMethodForConstraint(genInterfaceMethod, potentialInterface);
+                    // Instantiation preserves the order of the interface map.
+                    TypeDesc owner = resolutionType == constrainedType ? potentialInterface : resolutionType.RuntimeInterfaces[i];
+                    MethodDesc slot = GetInterfaceMethodForConstraint(genInterfaceMethod, owner);
                     if (!isStatic)
                     {
                         // Do not lose track of `method` if we were able to resolve it previously.
@@ -484,8 +495,8 @@ namespace ILCompiler
                         continue;
                     }
 
-                    MethodDesc candidate = ResolveStaticVirtualCandidate(constrainedType, slot)
-                        ?? ResolveDefaultCandidate(constrainedType, slot, out _);
+                    MethodDesc candidate = ResolveStaticVirtualCandidate(resolutionType, slot)
+                        ?? ResolveDefaultCandidate(resolutionType, slot, out _);
 
                     // MethodDesc identity includes the declaring instantiation.
                     if (potentialMatchingInterfaces == 1)
@@ -561,8 +572,16 @@ namespace ILCompiler
             }
             else if (isStatic)
             {
+                // Map definition-form results back to the constrained type before instantiating.
                 if (method.OwningType.IsInterface)
+                {
+                    if (resolutionType != constrainedType)
+                        method = method.InstantiateSignature(constrainedType.Instantiation, default);
+
                     staticResolution = DefaultInterfaceMethodResolution.DefaultImplementation;
+                }
+                else if (resolutionType != constrainedType)
+                    method = constrainedType.FindMethodOnTypeWithMatchingTypicalMethod(method);
             }
             else if (!method.OwningType.IsValueType)
             {

@@ -8517,6 +8517,31 @@ MethodTable::VerifyThatAllVirtualStaticMethodsAreImplemented()
     }
 }
 
+// Map an interface selected on the generic definition to the corresponding
+// interface on the constrained type. Multiple instantiations can have the same TypeDef.
+static MethodTable *GetInstantiatedInterfaceOwner(MethodTable *pMT, MethodTable *pDefinition, MethodTable *pOwner)
+{
+    CONTRACTL
+    {
+        THROWS;
+        GC_TRIGGERS;
+        MODE_ANY;
+    }
+    CONTRACTL_END;
+
+    _ASSERTE(pOwner->IsInterface() && pOwner != pDefinition);
+
+    // Instantiation preserves the order of the interface map, including duplicate entries.
+    // See LoadExactInterfaceMap_Algorithm2.
+    MethodTable::InterfaceMapIterator it = pDefinition->IterateInterfaceMap();
+    while (it.Next())
+    {
+        if (it.GetInterface(pDefinition) == pOwner)
+            return pMT->IterateInterfaceMapFrom(it.GetIndex()).GetInterface(pMT);
+    }
+    UNREACHABLE();
+}
+
 //==========================================================================================
 // Resolve a constrained call as far as the shared generic context permits.
 // Keep the interface scan in sync with TypeExtensions.TryResolveConstraintMethodApprox.
@@ -8552,16 +8577,20 @@ MethodTable::TryResolveConstraintMethodApprox(
 
     MethodDesc *pGenInterfaceMD = pInterfaceMD->StripMethodInstantiation();
     MethodDesc *pMD = NULL;
-    MethodTable *pOwnerMT = this;
     TypeHandle thStaticInterfaceType = thInterfaceType;
 
-    // A shared interface or method can still have a unique target on a known type.
-    // Leave shared constrained types and type equivalence to the full resolver.
+    // For inherited class methods, FindOrCreateAssociatedMethodDesc can recover
+    // the declaring class from a subtype. Interface methods need the exact owner.
+    MethodTable *pOwnerMT = this;
+
+    // Equivalent types can have different canonical forms. Use the full
+    // resolver for those and for static calls with no shared arguments.
     bool scanInterfaces = true;
     if (isStatic)
     {
-        scanInterfaces = !thInterfaceType.HasTypeEquivalence() && !IsSharedByGenericInstantiations() &&
-            (thInterfaceType.AsMethodTable()->IsSharedByGenericInstantiations() || pInterfaceMD->IsSharedByGenericMethodInstantiations());
+        scanInterfaces = !thInterfaceType.HasTypeEquivalence() &&
+            (IsSharedByGenericInstantiations() || thInterfaceType.AsMethodTable()->IsSharedByGenericInstantiations() ||
+             pInterfaceMD->IsSharedByGenericMethodInstantiations());
     }
 
     if (pGenInterfaceMD->IsInterface() && scanInterfaces)
@@ -8573,10 +8602,23 @@ MethodTable::TryResolveConstraintMethodApprox(
         // if we were making a call on a boxed value type.
         MethodTable *pScanMT = isStatic ? this : GetCanonicalMethodTable();
 
+        // For shared static calls, resolve on the definition before canonicalization
+        // merges distinct parameters. The scan still needs the instantiated interfaces.
+        MethodTable *pResolutionMT = this;
         MethodTable *pSelectedOwner = NULL;
         ResolveVirtualStaticMethodFlags candidateFlags = ResolveVirtualStaticMethodFlags::AllowNullResult;
-        if (isStatic && pInterfaceMT->HasVariance())
-            candidateFlags |= ResolveVirtualStaticMethodFlags::AllowVariantMatches;
+        if (isStatic)
+        {
+            if (IsSharedByGenericInstantiations())
+            {
+                pResolutionMT = GetTypicalMethodTable();
+                if (pResolutionMT != this)
+                    ClassLoader::EnsureLoaded(TypeHandle(pResolutionMT), CLASS_LOADED);
+                _ASSERTE(GetNumInterfaces() == pResolutionMT->GetNumInterfaces());
+            }
+            if (pInterfaceMT->HasVariance())
+                candidateFlags |= ResolveVirtualStaticMethodFlags::AllowVariantMatches;
+        }
 
         // Variance changes only reference arguments, so every possible match
         // has the same canonical form. A shared static call can use a target
@@ -8608,10 +8650,15 @@ MethodTable::TryResolveConstraintMethodApprox(
                 continue;
             }
 
+            MethodTable *pDefinitionInterface = pPotentialInterface;
+            if (pResolutionMT != this)
+                pDefinitionInterface = pResolutionMT->IterateInterfaceMapFrom(it.GetIndex()).GetInterface(pResolutionMT);
+
+            _ASSERTE(pDefinitionInterface->HasSameTypeDefAs(pPotentialInterface));
             BOOL uniqueResolution = TRUE;
             MethodTable *pCandidateOwner = NULL;
-            MethodDesc *pCandidate = ResolveVirtualStaticMethod(
-                pPotentialInterface, pGenInterfaceMD, candidateFlags,
+            MethodDesc *pCandidate = pResolutionMT->ResolveVirtualStaticMethod(
+                pDefinitionInterface, pGenInterfaceMD, candidateFlags,
                 &uniqueResolution, CLASS_LOADED, &pCandidateOwner);
             _ASSERTE((pCandidate == NULL) == (pCandidateOwner == NULL));
             _ASSERTE(pCandidate == NULL || pCandidate->GetMethodTable()->HasSameTypeDefAs(pCandidateOwner));
@@ -8683,8 +8730,13 @@ MethodTable::TryResolveConstraintMethodApprox(
             }
         }
 
-        if (pMD != NULL && pSelectedOwner != NULL)
-            pOwnerMT = pSelectedOwner;
+        if (pSelectedOwner != NULL && pSelectedOwner != pResolutionMT)
+        {
+            if (pResolutionMT == this)
+                pOwnerMT = pSelectedOwner;
+            else if (pSelectedOwner->IsInterface())
+                pOwnerMT = GetInstantiatedInterfaceOwner(this, pResolutionMT, pSelectedOwner);
+        }
     }
     else if (!isStatic && pGenInterfaceMD->IsVirtual())
     {
@@ -8746,7 +8798,7 @@ MethodTable::TryResolveConstraintMethodApprox(
             return NULL;
     }
 
-    _ASSERTE(pOwnerMT->HasSameTypeDefAs(pMD->GetMethodTable()));
+    _ASSERTE(pMD->GetExactDeclaringType(pOwnerMT) != NULL);
     _ASSERTE(isStatic == (pMD->IsStatic() != FALSE));
     _ASSERTE(pMD->GetNumGenericMethodArgs() == pInterfaceMD->GetNumGenericMethodArgs());
 
