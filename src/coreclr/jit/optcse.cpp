@@ -4359,18 +4359,73 @@ struct CSECost
 // Arguments:
 //    compiler      - compiler for the current method
 //    candidate     - CSE candidate being priced
+//    canEnregister - whether the result type can be enregistered
 //    defCost       - initial cost of capturing the result at a definition
 //    useCost       - initial cost of reading the temporary at a use
 //
 // Returns:
 //    The work removed at uses, estimated costs of the temporary and code size savings.
 //
-static CSECost EstimateCSECost(Compiler* compiler, CSE_Candidate* candidate, unsigned defCost, unsigned useCost)
+static CSECost EstimateCSECost(
+    Compiler* compiler, CSE_Candidate* candidate, bool canEnregister, unsigned defCost, unsigned useCost)
 {
-    CSEdsc*        dsc   = candidate->CseDsc();
-    GenTree*       expr  = candidate->Expr();
-    const weight_t defs  = candidate->DefCount();
-    const weight_t reads = candidate->UseCount();
+    CSEdsc*        dsc         = candidate->CseDsc();
+    GenTree*       expr        = candidate->Expr();
+    const weight_t defWeight   = candidate->DefCount();
+    const weight_t useWeight   = candidate->UseCount();
+    const bool     crossesCall = candidate->LiveAcrossCall();
+    const bool     singleDef   = dsc->csdDefCount == 1;
+    const bool     singleUse   = dsc->csdUseCount == 1;
+
+    // A native temporary can reuse the register of a dying input or
+    // displace another live value. A Wasm local has its own virtual register.
+    const bool usesPhysicalRegister = HAS_FIXED_REGISTER_SET && canEnregister;
+    const bool canShareAcrossCall =
+        usesPhysicalRegister && crossesCall && singleDef && singleUse && (useWeight >= defWeight);
+
+    // On load/store targets a load or a multi-instruction literal already
+    // produces a register value. Only credit results that fit one register.
+    const bool loadStoreResult       = CPU_LOAD_STORE_ARCH && usesPhysicalRegister && varTypeIsSingleReg(expr);
+    const bool priceCallFreeLifetime = canEnregister && !crossesCall;
+
+    // Only a direct assignment can share the destination local's register.
+    auto isStoredToEnregisterableLocal = [compiler](GenTree* root, GenTree* tree) {
+        return root->OperIs(GT_STORE_LCL_VAR) && (root->Data() == tree) &&
+               compiler->lvaGetDesc(root->AsLclVar())->IsEnregisterableLcl();
+    };
+
+    auto hasBinaryOperands = [](GenTree* tree) {
+        return tree->OperIsBinary() && !tree->OperIs(GT_COMMA, GT_INTRINSIC) && (tree->gtGetOp1() != nullptr) &&
+               (tree->gtGetOp2IfPresent() != nullptr);
+    };
+
+    // These expressions normally produce a register result on load/store
+    // targets. A compare may only set flags, and a shift or cast folded
+    // into an address is excluded during candidate discovery.
+    auto canMaterializeInRegister = [=](GenTree* tree) {
+        return tree->OperIs(GT_IND) || GenTree::OperIsArrMetaData(tree->OperGet()) ||
+               (hasBinaryOperands(tree) && !tree->OperIsCompare());
+    };
+
+    auto isMaterializedStoreValue = [=](GenTree* root, GenTree* tree) {
+        // A store still needs the value when it is the right side of a comma.
+        if (!root->OperIsStore() || (root->Data()->gtEffectiveVal() != tree))
+        {
+            return false;
+        }
+
+        // Keep this credit conservative for reference loads. A store can
+        // consume a reference directly, but sharing it across a call can
+        // require an extra callee-saved register and copies at both ends.
+        if (!varTypeIsIntegral(tree) || !varTypeIsSingleReg(tree) || !root->TypeIs(tree->TypeGet()))
+        {
+            return false;
+        }
+
+        // An update such as x.f += delta can compute the same value
+        // that later uses would read back from memory.
+        return canMaterializeInRegister(tree);
+    };
 
     // Two locals holding the same value can have different reload costs
     // because of their reference counts. Don't credit the more expensive
@@ -4442,7 +4497,11 @@ static CSECost EstimateCSECost(Compiler* compiler, CSE_Candidate* candidate, uns
     };
 
     CSECost  cost;
-    unsigned uses = 0;
+    weight_t materializedDefWeight = 0;
+    weight_t storedDefWeight       = 0;
+    bool     allUsesAreLoads       = true;
+    bool     endsAtStore           = false;
+    unsigned uses                  = 0;
     for (treeStmtLst* occurrence = &dsc->csdTreeList; occurrence != nullptr; occurrence = occurrence->tslNext)
     {
         GenTree* tree = occurrence->tslTree;
@@ -4451,14 +4510,41 @@ static CSECost EstimateCSECost(Compiler* compiler, CSE_Candidate* candidate, uns
             continue;
         }
 
+        GenTree* root  = occurrence->tslStmt->GetRootNode();
+        unsigned useEx = tree->GetCostEx();
+        unsigned useSz = tree->GetCostSz();
+
+        bool mayReuseLoadResult = loadStoreResult && tree->OperIs(GT_IND);
+
         if (IS_CSE_DEF(tree->gtCSEnum))
         {
+            // A register result can become the CSE temp without a copy.
+            // Retain at least one unit of capture cost unless an aggressive
+            // single definition can reuse the register of a load.
+            if (priceCallFreeLifetime && (defCost > 1) && loadStoreResult && canMaterializeInRegister(tree))
+            {
+                materializedDefWeight += occurrence->tslBlock->getBBWeight(compiler);
+            }
+            else if (priceCallFreeLifetime && candidate->IsAggressive() && singleDef && mayReuseLoadResult)
+            {
+                materializedDefWeight = min(defWeight, useWeight);
+            }
+            // A store already needs its input. Across a call, only credit
+            // a load that would have to go through a register anyway.
+            else if (canEnregister && (!crossesCall || mayReuseLoadResult) && isMaterializedStoreValue(root, tree))
+            {
+                storedDefWeight += occurrence->tslBlock->getBBWeight(compiler);
+            }
             continue;
         }
 
         uses++;
-        unsigned useEx = tree->GetCostEx();
-        unsigned useSz = tree->GetCostSz();
+        allUsesAreLoads &= tree->OperIs(GT_IND, GT_LCL_FLD) || GenTree::OperIsArrMetaData(tree->OperGet());
+        if (canEnregister && singleUse && (useCost > 1))
+        {
+            endsAtStore =
+                isStoredToEnregisterableLocal(root, tree) && varTypeIsSingleReg(tree) && !tree->TypeIs(TYP_STRUCT);
+        }
 
         adjustLocalInputCost(tree, &useEx, &useSz);
 
@@ -4477,9 +4563,31 @@ static CSECost EstimateCSECost(Compiler* compiler, CSE_Candidate* candidate, uns
     }
     assert(uses == dsc->csdUseCount);
 
-    cost.capture  = defs * defCost;
-    cost.reads    = reads;
-    cost.pressure = reads * (useCost - 1);
+    // The credit applies to every eligible definition. A single cold load
+    // among arithmetic uses should not earn it for the whole candidate.
+    if (allUsesAreLoads)
+    {
+        // If this would make capture free, limit the saving to the
+        // frequency of the reads it can replace.
+        materializedDefWeight += (defCost == 1) ? min(storedDefWeight, useWeight) : storedDefWeight;
+    }
+
+    cost.reads = useWeight;
+    if (!endsAtStore || crossesCall)
+    {
+        cost.pressure = useWeight * (useCost - 1);
+    }
+
+    // Replacing a load that feeds a local store lets the destination
+    // take over the preserved value. Keep the pressure charge for the
+    // lifetime across the call even when the copies disappear.
+    const bool replacesLoad = canShareAcrossCall && allUsesAreLoads && endsAtStore;
+    if (replacesLoad)
+    {
+        materializedDefWeight = defWeight;
+        cost.reads            = 0;
+    }
+    cost.capture = defWeight * defCost - materializedDefWeight;
     return cost;
 }
 
@@ -4644,8 +4752,8 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
         }
     }
 
-    const CSECost      cost          = EstimateCSECost(m_compiler, candidate, cse_def_cost, cse_use_cost);
-    constexpr unsigned sizeWeight    = 2;
+    const CSECost      cost       = EstimateCSECost(m_compiler, candidate, canEnregister, cse_def_cost, cse_use_cost);
+    constexpr unsigned sizeWeight = 2;
     const unsigned     extra_no_cost = cost.sizeSavings * sizeWeight;
     const weight_t     no_cse_cost   = cost.removed + extra_no_cost;
     const weight_t     yes_cse_cost  = cost.WithCSE() + extra_yes_cost;
