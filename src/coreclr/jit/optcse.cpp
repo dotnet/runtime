@@ -4335,6 +4335,105 @@ void CSE_Heuristic::SortCandidates()
 }
 
 //------------------------------------------------------------------------
+// CSECost: Separate the work eliminated at uses from the cost of
+// materializing the temporary and keeping an additional value live.
+//
+struct CSECost
+{
+    weight_t removed     = 0;
+    weight_t capture     = 0;
+    weight_t reads       = 0;
+    weight_t pressure    = 0;
+    unsigned sizeSavings = 0;
+
+    weight_t WithCSE() const
+    {
+        return capture + reads + pressure;
+    }
+};
+
+//------------------------------------------------------------------------
+// EstimateCSECost: Price all active occurrences, including the cost of
+// capturing the result and keeping it live between occurrences.
+//
+// Arguments:
+//    compiler      - compiler for the current method
+//    candidate     - CSE candidate being priced
+//    defCost       - initial cost of capturing the result at a definition
+//    useCost       - initial cost of reading the temporary at a use
+//
+// Returns:
+//    The work removed at uses, estimated costs of the temporary and code size savings.
+//
+static CSECost EstimateCSECost(Compiler* compiler, CSE_Candidate* candidate, unsigned defCost, unsigned useCost)
+{
+    CSEdsc*        dsc   = candidate->CseDsc();
+    GenTree*       expr  = candidate->Expr();
+    const weight_t defs  = candidate->DefCount();
+    const weight_t reads = candidate->UseCount();
+
+    // Two locals holding the same value can have different reload costs
+    // because of their reference counts. Don't credit the more expensive
+    // reload when the same unary operation already has a cheaper input.
+    // Preserve the cost of the operation itself at this particular use.
+    auto adjustLocalInputCost = [expr](GenTree* tree, unsigned* useEx, unsigned* useSz) {
+        if ((tree->OperGet() != expr->OperGet()) || !tree->OperIsUnary())
+        {
+            return;
+        }
+
+        GenTree* input = tree->gtGetOp1();
+        GenTree* other = expr->gtGetOp1();
+        if ((input == nullptr) || !input->OperIs(GT_LCL_VAR) || (other == nullptr) || !other->OperIs(GT_LCL_VAR) ||
+            (input->GetVN(VNK_Liberal) != other->GetVN(VNK_Liberal)))
+        {
+            return;
+        }
+
+        // A folded operand may already cost less than its input.
+        auto adjust = [](unsigned cost, unsigned inputCost, unsigned otherCost) {
+            return (cost >= inputCost) ? cost - inputCost + min(inputCost, otherCost) : cost;
+        };
+        *useEx = adjust(*useEx, input->GetCostEx(), other->GetCostEx());
+        *useSz = adjust(*useSz, input->GetCostSz(), other->GetCostSz());
+    };
+
+    CSECost  cost;
+    unsigned uses = 0;
+    for (treeStmtLst* occurrence = &dsc->csdTreeList; occurrence != nullptr; occurrence = occurrence->tslNext)
+    {
+        GenTree* tree = occurrence->tslTree;
+        if (GET_CSE_INDEX(tree->gtCSEnum) != candidate->CseIndex())
+        {
+            continue;
+        }
+
+        if (IS_CSE_DEF(tree->gtCSEnum))
+        {
+            continue;
+        }
+
+        uses++;
+        unsigned useEx = tree->GetCostEx();
+        unsigned useSz = tree->GetCostSz();
+
+        adjustLocalInputCost(tree, &useEx, &useSz);
+
+        cost.removed += occurrence->tslBlock->getBBWeight(compiler) * useEx;
+        if (useSz > useCost)
+        {
+            cost.sizeSavings += useSz - useCost;
+        }
+    }
+    assert(uses == dsc->csdUseCount);
+
+    cost.capture  = defs * defCost;
+    cost.reads    = reads;
+    cost.pressure = reads * (useCost - 1);
+    return cost;
+}
+
+//------------------------------------------------------------------------
 // PromotionCheck: decide whether to perform this CSE
 //
 // Arguments:
@@ -4354,60 +4453,37 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     }
 #endif
 
-    /*
-      Our calculation is based on the following cost estimate formula
-
-      Existing costs are:
-
-      (def + use) * cost
-
-      If we introduce a CSE temp at each definition and
-      replace each use with a CSE temp then our cost is:
-
-      (def * (cost + cse-def-cost)) + (use * cse-use-cost)
-
-      We must estimate the values to use for cse-def-cost and cse-use-cost
-
-      If we are able to enregister the CSE then the cse-use-cost is one
-      and cse-def-cost is either zero or one.  Zero in the case where
-      we needed to evaluate the def into a register and we can use that
-      register as the CSE temp as well.
-
-      If we are unable to enregister the CSE then the cse-use-cost is IND_COST
-      and the cse-def-cost is also IND_COST.
-
-      If we want to be conservative we use IND_COST as the value
-      for both cse-def-cost and cse-use-cost and then we never introduce
-      a CSE that could pessimize the execution time of the method.
-
-      If we want to be more moderate we use (IND_COST_EX + 1) / 2 as the
-      values for both cse-def-cost and cse-use-cost.
-
-      If we want to be aggressive we use 1 as the values for both
-      cse-def-cost and cse-use-cost.
-
-      If we believe that the CSE is very valuable in terms of weighted ref counts
-      such that it would always be enregistered by the register allocator we choose
-      the aggressive use def costs.
-
-      If we believe that the CSE is somewhat valuable in terms of weighted ref counts
-      such that it could be likely be enregistered by the register allocator we choose
-      the moderate use def costs.
-
-      Otherwise we choose the conservative use def costs.
-
-    */
-
+    // At a definition we still evaluate the expression, then save the result in
+    // a temporary and immediately read it back. At each subsequent use we replace
+    // the expression with a read of the temporary. The cost of evaluating the
+    // expression at definitions cancels out, leaving these initial estimates.
+    //
+    //   Without CSE = sum(cost of each expression replaced at a use)
+    //   With CSE    = defCount * cse_def_cost + useCount * cse_use_cost
+    //
+    // The sum matters because trees with the same value number can have different
+    // costs. For example, an earlier CSE may have simplified just one of the uses.
+    // Weight each occurrence by block frequency when estimating execution cost.
+    //
+    // To estimate the temporary's costs before register allocation, compare its
+    // reference count with the cutoffs derived from the tracked locals. For
+    // execution cost, aggressive promotion assumes the temporary stays in a
+    // register. Moderate promotion charges more to capture the result and allows
+    // for a reload across a call. Conservative promotion also charges for the
+    // pressure of keeping another value live between the definition and its uses.
+    //
+    // For execution cost, EstimateCSECost splits cse_use_cost into one unit for
+    // the read and the remainder for register pressure. This lets us account for
+    // a temporary that replaces an existing live value without making reads free.
+    // We favor CSE when the work removed plus the credit for code size savings
+    // covers capture, reads, register pressure and any extra spill costs.
     unsigned cse_def_cost;
     unsigned cse_use_cost;
 
-    weight_t no_cse_cost    = 0;
-    weight_t yes_cse_cost   = 0;
     unsigned extra_yes_cost = 0;
-    unsigned extra_no_cost  = 0;
 
-    // The 'cseRefCnt' is the RefCnt that we will have if we promote this CSE into a new LclVar
-    // Each CSE Def will contain two Refs and each CSE Use will have one Ref of this new LclVar
+    // Each definition contributes a store and an implicit read. UseCount
+    // includes only the reads that replace subsequent evaluations.
     weight_t cseRefCnt = (candidate->DefCount() * 2) + candidate->UseCount();
 
     bool     canEnregister        = true;
@@ -4518,23 +4594,15 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
         }
     }
 
-    // estimate the cost from lost codesize reduction if we do not perform the CSE
-    if (candidate->Size() > cse_use_cost)
-    {
-        CSEdsc* dsc = candidate->CseDsc(); // We need to retrieve the actual use count, not the
-        // weighted count
-        extra_no_cost = candidate->Size() - cse_use_cost;
-        extra_no_cost = extra_no_cost * dsc->csdUseCount * 2;
-    }
+    const CSECost      cost          = EstimateCSECost(m_compiler, candidate, cse_def_cost, cse_use_cost);
+    constexpr unsigned sizeWeight    = 2;
+    const unsigned     extra_no_cost = cost.sizeSavings * sizeWeight;
+    const weight_t     no_cse_cost   = cost.removed + extra_no_cost;
+    const weight_t     yes_cse_cost  = cost.WithCSE() + extra_yes_cost;
 
-    /* no_cse_cost  is the cost estimate when we decide not to make a CSE */
-    /* yes_cse_cost is the cost estimate when we decide to make a CSE     */
-
-    no_cse_cost  = candidate->UseCount() * candidate->Cost();
-    yes_cse_cost = (candidate->DefCount() * cse_def_cost) + (candidate->UseCount() * cse_use_cost);
-
-    no_cse_cost += extra_no_cost;
-    yes_cse_cost += extra_yes_cost;
+    // Allow a small relative tolerance when summing profile weights in different orders.
+    const bool profitable =
+        (yes_cse_cost <= no_cse_cost) || Compiler::fgProfileWeightsEqual(yes_cse_cost, no_cse_cost, no_cse_cost * 1e-6);
 
 #ifdef DEBUG
     if (m_compiler->verbose)
@@ -4545,15 +4613,15 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
         printf("def_cost=%d, use_cost=%d, extra_no_cost=%d, extra_yes_cost=%d\n", cse_def_cost, cse_use_cost,
                extra_no_cost, extra_yes_cost);
 
-        printf("CSE cost savings check (%f >= %f) %s\n", no_cse_cost, yes_cse_cost,
-               (no_cse_cost >= yes_cse_cost) ? "passes" : "fails");
+        printf("CSE work removed=%f, capture=%f, reads=%f, live range cost=%f\n", cost.removed, cost.capture,
+               cost.reads, cost.pressure);
+        printf("CSE cost savings check (%f >= %f) %s\n", no_cse_cost, yes_cse_cost, profitable ? "passes" : "fails");
     }
 #endif // DEBUG
 
-    // Should we make this candidate into a CSE?
-    // Is the yes cost less than the no cost
-    //
-    if (yes_cse_cost <= no_cse_cost)
+    // Promote candidates that pass the profitability check. Under stress,
+    // also consider rejected candidates, favoring those closest to breaking even.
+    if (profitable)
     {
         result = true; // Yes make this a CSE
     }
