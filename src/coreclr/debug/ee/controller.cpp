@@ -6303,7 +6303,7 @@ bool DebuggerStepper::TriggerCachedInterfaceDispatchStepIn(Thread *thread, const
     // Another thread can update the indirection cell to a different helper before the call executes.
     if (stubAddr != (PCODE)ip && !VirtualCallStubManager::isCachedInterfaceDispatchStub((PCODE)ip))
     {
-        LOG((LF_CORDB, LL_INFO10000, "DS::TCIDSI: expected cached interface dispatch %p, landed at %p\n", stubAddr, ip));
+        LOG((LF_CORDB, LL_INFO10000, "DS::TCIDSI: expected cached interface dispatch %p, landed at %p\n", (void*)stubAddr, ip));
         return false;
     }
 
