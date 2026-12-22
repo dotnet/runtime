@@ -39,17 +39,7 @@ private:
     }
 
     void TrySplitLongLocal(unsigned lclNum);
-    bool TryGetLongHalves(unsigned longLclNum, unsigned* loLclNum, unsigned* hiLclNum) const
-    {
-        if ((longLclNum >= m_longLclLowHalves.size()) || (m_longLclLowHalves[longLclNum] == BAD_VAR_NUM))
-        {
-            return false;
-        }
-
-        *loLclNum = m_longLclLowHalves[longLclNum];
-        *hiLclNum = *loLclNum + 1;
-        return true;
-    }
+    bool TryGetLongHalves(unsigned longLclNum, unsigned* loLclNum, unsigned* hiLclNum) const;
 
     // Driver functions
     void     DecomposeRangeHelper();

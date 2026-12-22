@@ -2563,12 +2563,26 @@ void DecomposeLongs::TrySplitLongLocal(unsigned lclNum)
     assert(varDsc->TypeIs(TYP_LONG));
 
     // Keep incoming parameters and memory-backed locals unsplit to preserve their ABI and stack homes.
-    if (varDsc->lvIsParam || varDsc->lvDoNotEnregister || varDsc->lvIsStructField || varDsc->lvImplicitlyReferenced ||
-        (varDsc->lvRefCnt() == 0) || m_compiler->fgNoStructPromotion || m_compiler->lvaIsOSRLocal(lclNum))
+    if (varDsc->lvDoNotEnregister)
     {
         return;
     }
-
+    if (varDsc->lvRefCnt() == 0)
+    {
+        return;
+    }
+    if (varDsc->lvIsStructField)
+    {
+        return;
+    }
+    if (m_compiler->fgNoStructPromotion)
+    {
+        return;
+    }
+    if (varDsc->lvIsParam)
+    {
+        return;
+    }
     if (lclNum >= m_longLclLowHalves.size())
     {
         m_longLclLowHalves.resize(m_compiler->lvaCount, BAD_VAR_NUM);
@@ -2582,5 +2596,29 @@ void DecomposeLongs::TrySplitLongLocal(unsigned lclNum)
     m_compiler->lvaGetDesc(loLclNum)->lvType = TYP_INT;
     m_compiler->lvaGetDesc(hiLclNum)->lvType = TYP_INT;
     m_longLclLowHalves[lclNum]               = loLclNum;
+}
+
+//------------------------------------------------------------------------
+// TryGetLongHalves: Look up the low and high int local numbers for a split long local.
+//
+// Arguments:
+//    longLclNum - The local number of the long local.
+//    loLclNum   - [out] Receives the local number of the low int half on success.
+//    hiLclNum   - [out] Receives the local number of the high int half on success.
+//
+// Return Value:
+//    true if the long local is split, with both outputs written;
+//    otherwise, false, with neither output modified.
+//
+bool DecomposeLongs::TryGetLongHalves(unsigned longLclNum, unsigned* loLclNum, unsigned* hiLclNum) const
+{
+    if ((longLclNum >= m_longLclLowHalves.size()) || (m_longLclLowHalves[longLclNum] == BAD_VAR_NUM))
+    {
+        return false;
+    }
+
+    *loLclNum = m_longLclLowHalves[longLclNum];
+    *hiLclNum = *loLclNum + 1;
+    return true;
 }
 #endif // !defined(TARGET_64BIT)
