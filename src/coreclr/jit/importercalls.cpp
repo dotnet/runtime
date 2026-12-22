@@ -10620,7 +10620,7 @@ void Compiler::impTransformDevirtualizedCall(GenTreeCall*            call,
                     }
 
                     call->gtCallMethHnd = unboxedEntryMethod;
-                    INDEBUG(call->gtCallDebugFlags |= GTF_CALL_MD_UNBOXED);
+                    call->gtCallMoreFlags |= GTF_CALL_M_UNBOXED;
 
                     if (unboxedEntrySig.hasTypeArg())
                     {
