@@ -591,7 +591,7 @@ public:
 
 #ifdef TARGET_ARM64
     bool TryContainBinaryOperand(GenTreeOp* parent, GenTree* operand) const;
-    bool TryContainExtendedOperand(GenTreeOp* parent, GenTree* extension) const;
+    bool TryContainExtendedOperand(GenTreeOp* parent, GenTree* operand) const;
     bool IsContainableUnaryOrBinaryOp(GenTree* parentNode, GenTree* childNode) const;
 #endif // TARGET_ARM64
 

@@ -253,10 +253,11 @@ bool Lowering::IsContainableUnaryOrBinaryOp(GenTree* parent, GenTree* child) con
 
 //------------------------------------------------------------------------
 // TryContainExtendedOperand: Fold a cast and optional shift into ADD(S),
-// SUB(S) or CMP.
+// SUB(S), CMP or CMN. For CMN, parent is the comparison and operand is NEG.
 //
-bool Lowering::TryContainExtendedOperand(GenTreeOp* parent, GenTree* extension) const
+bool Lowering::TryContainExtendedOperand(GenTreeOp* parent, GenTree* operand) const
 {
+    GenTree* extension = operand->OperIs(GT_NEG) ? operand->gtGetOp1() : operand;
     assert(extension->OperIs(GT_CAST, GT_BFIZ));
 
     // GT_CMP only defines flags and has type void. Match the opcode so
@@ -308,13 +309,13 @@ bool Lowering::TryContainExtendedOperand(GenTreeOp* parent, GenTree* extension) 
 
     // Require a register, including for reg-optional inputs.
     input->ClearContained();
-    MakeSrcContained(parent, extension);
+    MakeSrcContained(operand == extension ? parent : operand, extension);
     return true;
 }
 
 //------------------------------------------------------------------------
 // TryContainBinaryOperand: Select the register operand for arithmetic and
-// comparisons.
+// comparisons. Only a negation already accepted for CMN can wrap an extension.
 //
 bool Lowering::TryContainBinaryOperand(GenTreeOp* parent, GenTree* operand) const
 {
@@ -328,9 +329,12 @@ bool Lowering::TryContainBinaryOperand(GenTreeOp* parent, GenTree* operand) cons
         return false;
     }
 
-    if (operand->OperIs(GT_NEG) && operand->gtGetOp1()->OperIs(GT_CAST))
+    if (operand->OperIs(GT_NEG) && operand->gtGetOp1()->OperIs(GT_CAST, GT_BFIZ))
     {
-        operand->gtGetOp1()->AsCast()->CastOp()->ClearRegOptional();
+        // CMN can fold an extension that a standalone NEG cannot. If the
+        // extension needs its own instruction, CMN can still use its result.
+        assert(parent->OperIs(GT_EQ, GT_NE));
+        TryContainExtendedOperand(parent, operand);
     }
     MakeSrcContained(parent, operand);
     return true;
@@ -2998,6 +3002,17 @@ void Lowering::ContainCheckBinary(GenTreeOp* node)
     if (!canSwap)
     {
         TryContainBinaryOperand(node, op2);
+        return;
+    }
+
+    // Prefer CMN over CMP when it absorbs both NEG and an extension.
+    // If the extension cannot fold, try the other operand first as usual.
+    if (node->OperIs(GT_EQ, GT_NE) && op1->OperIs(GT_NEG) && op1->gtGetOp1()->OperIs(GT_CAST, GT_BFIZ) &&
+        op2->OperIs(GT_CAST, GT_BFIZ) && IsContainableUnaryOrBinaryOp(node, op1) &&
+        TryContainExtendedOperand(node, op1))
+    {
+        MakeSrcContained(node, op1);
+        swapOperands();
         return;
     }
 
