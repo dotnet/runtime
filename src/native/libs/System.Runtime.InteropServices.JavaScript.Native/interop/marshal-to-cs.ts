@@ -74,7 +74,7 @@ export function bindArgMarshalToCs(signature: JSFunctionSignature, type: JSMarsh
     return <any>bindConverterToCs(signature, type, marshalerKind, index * JavaScriptMarshalerArgSize);
 }
 
-export function marshalBoolToCs(arg: JSMarshalerArgument, value: any): void {
+function marshalBoolToCs(arg: JSMarshalerArgument, value: any): void {
     setArgKind(arg, MarshalerKind.Boolean);
     setArgBool(arg, value);
 }
@@ -119,7 +119,7 @@ function _marshalFloatToCs(arg: JSMarshalerArgument, value: any): void {
     setArgF32(arg, value);
 }
 
-export function marshalIntptrToCs(arg: JSMarshalerArgument, value: any): void {
+function marshalIntptrToCs(arg: JSMarshalerArgument, value: any): void {
     setArgKind(arg, MarshalerKind.IntPtr);
     setArgIntptr(arg, value);
 }
@@ -235,7 +235,7 @@ function _bindTaskToCs(resConverter: MarshalerToCs): MarshalerToCs {
     };
 }
 
-export function marshalExceptionToCs(arg: JSMarshalerArgument, value: any): void {
+function marshalExceptionToCs(arg: JSMarshalerArgument, value: any): void {
     if (value instanceof ManagedError) {
         setArgKind(arg, MarshalerKind.Exception);
         // this is managed exception round-trip
@@ -293,7 +293,7 @@ export function marshalThrownToCs(arg: JSMarshalerArgument, thrown: any): void {
     marshalExceptionToCs(arg, isError(thrown) ? thrown : new Error(safeToString(thrown), { cause: thrown }));
 }
 
-export function marshalJsObjectToCs(arg: JSMarshalerArgument, value: any): void {
+function marshalJsObjectToCs(arg: JSMarshalerArgument, value: any): void {
     // if value was ManagedObject, it would be double proxied, but the C# signature requires that
     dotnetAssert.fastCheck(value[jsOwnedGcHandleSymbol] === undefined, () => `JSObject proxy of ManagedObject proxy is not supported. ${jsinteropDoc}`);
     dotnetAssert.fastCheck(typeof value === "function" || typeof value === "object", () => `JSObject proxy of ${typeof value} is not supported`);
@@ -306,7 +306,7 @@ export function marshalJsObjectToCs(arg: JSMarshalerArgument, value: any): void 
     setJsHandle(arg, jsHandle);
 }
 
-export function marshalCsObjectToCs(arg: JSMarshalerArgument, value: any): void {
+function marshalCsObjectToCs(arg: JSMarshalerArgument, value: any): void {
     const gcHandle = value[jsOwnedGcHandleSymbol];
     const jsType = typeof (value);
     if (gcHandle === undefined) {
