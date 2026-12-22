@@ -168,6 +168,8 @@ def select_pilot(jit_ee_version, bundle_version, corpus):
             raise
         if jit_ee_version == BOOTSTRAP_COLLECTION[0]:
             return download_collection_pilot(BOOTSTRAP_COLLECTION[1], jit_ee_version, corpus)
+        # Expected until the collection triggered by a JIT-EE GUID change publishes a bundle, so don't require the comparison.
+        print("##vso[task.setvariable variable=WasmNativeDiffSummaryArg]", flush=True)
         raise ValueError(f"No published Browser/Wasm bundle for JIT-EE GUID {jit_ee_version}: {pointer}") from error
     with response:
         selected = json.load(response)
