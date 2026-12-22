@@ -120,7 +120,7 @@ public sealed class MethodContextReader : IDisposable
         if (IsRegularFile(tmp))
             return tmp;
 
-        tmp = fileName.Substring(0, suffixOffset) + newSuffix;
+        tmp = string.Concat(fileName.AsSpan(0, suffixOffset), newSuffix);
         if (IsRegularFile(tmp))
             return tmp;
 

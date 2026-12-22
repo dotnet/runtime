@@ -209,9 +209,8 @@
     src/coreclr/hosts/corerun/wasm/corerun.proj) can link with the same toolchain settings:
       _WasiCoreCLRInitializeRelink           - toolchain, paths and compile flags.
       _WasiCoreCLRGenerateRelinkCallHelpers  - per-app callhelpers.o wasm object (adds @(_WasiRelinkObject)).
-      _WasiCoreCLRCompileRelinkSources       - compiles @(_WasiGeneratedRelinkSource) with the runtime ABI flags
-                                               and @(_WasiRelinkNativeSource) with the user flags; the objects
-                                               are added to @(_WasiRelinkObject).
+      _WasiCoreCLRCompileRelinkSources       - compiles @(_WasiGeneratedRelinkSource) and @(_WasiRelinkNativeSource);
+                                               adds their objects to @(_WasiRelinkObject).
       _WasiCoreCLRLinkHost                   - links $(_WasiRelinkHostArchive) with @(_WasiRelinkObject)
                                                into $(_WasiRelinkOutput).
   -->
@@ -335,49 +334,6 @@
       <_WasiRelinkCompileFlags Include="-mllvm" />
       <_WasiRelinkCompileFlags Include="-wasm-use-legacy-eh=false" />
       <_WasiRelinkCompileFlags Include="-fno-rtti" />
-      <!-- Full CoreCLR-WASI VM define set, so the per-app sources compile against the same
-           ABI as libcoreclr_static.a. -->
-      <_WasiRelinkCompileFlags Include="-DGEN_PINVOKE=1" />
-      <_WasiRelinkCompileFlags Include="-DCOMPILER_SUPPORTS_W_RESERVED_IDENTIFIER" />
-      <_WasiRelinkCompileFlags Include="-DDEBUGGING_SUPPORTED" />
-      <_WasiRelinkCompileFlags Include="-DDISABLE_CONTRACTS" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_CACHED_INTERFACE_DISPATCH" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_COLLECTIBLE_TYPES" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_CORECLR" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_CORECLR_FLUSH_INSTRUCTION_CACHE_TO_PROTECT_STUB_READS" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_DBGIPC_TRANSPORT_DI" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_DBGIPC_TRANSPORT_VM" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_DEFAULT_INTERFACES" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_INTERPRETER" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_MULTICOREJIT" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_PAL_ANSI" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_PORTABLE_ENTRYPOINTS" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_PORTABLE_HELPERS" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_READYTORUN" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_REMOTE_PROC_MEM" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_STATICALLY_LINKED" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_SYMDIFF" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_USE_ASM_GC_WRITE_BARRIERS" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_WEBCIL" />
-      <_WasiRelinkCompileFlags Include="-DHOST_32BIT=1" />
-      <_WasiRelinkCompileFlags Include="-DHOST_UNIX" />
-      <_WasiRelinkCompileFlags Include="-DHOST_WASM" />
-      <_WasiRelinkCompileFlags Include="-DHOST_WASMARCH" />
-      <_WasiRelinkCompileFlags Include="-DTARGET_32BIT" />
-      <_WasiRelinkCompileFlags Include="-DTARGET_UNIX" />
-      <_WasiRelinkCompileFlags Include="-DTARGET_WASI" />
-      <_WasiRelinkCompileFlags Include="-DTARGET_WASM" />
-      <_WasiRelinkCompileFlags Include="-DTARGET_WASMARCH" />
-      <_WasiRelinkCompileFlags Include="-DUNICODE" />
-      <_WasiRelinkCompileFlags Include="-D_UNICODE" />
-      <_WasiRelinkCompileFlags Include="-DURTBLDENV_FRIENDLY=Retail" />
-      <_WasiRelinkCompileFlags Include="-D_FILE_OFFSET_BITS=64" />
-      <_WasiRelinkCompileFlags Include="-D_TIME_BITS=64" />
-      <_WasiRelinkCompileFlags Include="-D_SECURE_SCL=0" />
-      <_WasiRelinkCompileFlags Include="-D_WASI_EMULATED_GETPID" />
-      <_WasiRelinkCompileFlags Include="-D_WASI_EMULATED_MMAN" />
-      <_WasiRelinkCompileFlags Include="-D_WASI_EMULATED_PROCESS_CLOCKS" />
-      <_WasiRelinkCompileFlags Include="-D_WASI_EMULATED_SIGNAL" />
     </ItemGroup>
     <WriteLinesToFile Lines="@(_WasiRelinkCompileFlags)" File="$(_WasiRelinkCompileRsp)" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ItemGroup>
@@ -396,8 +352,7 @@
 
   <Target Name="_WasiCoreCLRCompileRelinkSources"
           DependsOnTargets="_WasiCoreCLRInitializeRelink;_WasiCoreCLRCompileGeneratedRelinkSources">
-    <!-- Additional native sources (for example a test's native library) are compiled with the
-         plain wasi-sdk flags rather than the runtime ABI flags above. -->
+    <!-- User native sources can be C or C++ and can supply per-file flags. -->
     <PropertyGroup>
       <_WasiRelinkUserCompileRsp>$(_WasiRelinkObjDir)compile-user.rsp</_WasiRelinkUserCompileRsp>
     </PropertyGroup>
@@ -441,7 +396,7 @@
       <_WasiHostLibsPre Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.IO.Compression.Native.a" />
       <_WasiHostLibsPre Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.a" />
       <_WasiHostLibsPre Condition="'$(InvariantTimezone)' == 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.TimeZoneData.Invariant.a" />
-      <_WasiHostLibsPre Condition="'$(InvariantTimezone)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.TimeZoneData.a" />
+      <_WasiHostLibsPre Condition="'$(InvariantTimezone)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.TimeZoneData.a;$(MicrosoftNetCoreAppRuntimePackRidNativeDir)timezone-data.o" />
       <_WasiHostLibsAfterObjects Include="$(WasiCoreCLRNativeRuntimeDir)libnativeresourcestring.a" />
       <!-- libgcinfo_unix_wasm.a is the gcinfo encoder, which the interp/R2R host never uses;
            the decoder for GC stackwalks is in libcoreclr_static.a. -->

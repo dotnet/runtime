@@ -516,6 +516,19 @@ static const char* BreakIteratorRuleNew =  // supported on newer ICU versions li
 
 static UChar* s_breakIteratorRules = NULL;
 
+// The rules contain ASCII punctuation (such as '$', '[', and '\\') outside ICU's
+// invariant character set, so u_charsToUChars_safe cannot be used here.
+static void WidenBreakIteratorRules(const char* source, UChar* rules, int32_t length)
+{
+    for (int32_t i = 0; i < length; i++)
+    {
+        assert((uint8_t)source[i] <= 0x7f);
+        rules[i] = (UChar)(uint8_t)source[i];
+    }
+
+    rules[length] = '\0';
+}
+
 // When doing string search operations using ICU, it is internally using a break iterator which doesn't allow breaking between some characters according to
 // the Grapheme Cluster Boundary Rules specified in http://www.unicode.org/reports/tr29/#Grapheme_Cluster_Boundary_Rules.
 // Unfortunately, not all rules will have the desired behavior we need to get in .NET. For example, the rules don't allow breaking between CR '\r' and LF '\n' characters.
@@ -546,15 +559,13 @@ static UBreakIterator* CreateCustomizedBreakIterator(void)
         return NULL;
     }
 
-    u_uastrncpy(rules, BreakIteratorRuleNew, newRulesLength);
-    rules[newRulesLength] = '\0';
+    WidenBreakIteratorRules(BreakIteratorRuleNew, rules, newRulesLength);
 
     breaker = ubrk_openRules(rules, newRulesLength, emptyString, 0, NULL, &status);
     if (U_FAILURE(status))
     {
         status = U_ZERO_ERROR;
-        u_uastrncpy(rules, BreakIteratorRuleOld, oldRulesLength);
-        rules[oldRulesLength] = '\0';
+        WidenBreakIteratorRules(BreakIteratorRuleOld, rules, oldRulesLength);
         breaker = ubrk_openRules(rules, oldRulesLength, emptyString, 0, NULL, &status);
     }
 

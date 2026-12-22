@@ -5,7 +5,7 @@ using System.Text;
 
 namespace System.Reflection.Metadata.Tests
 {
-    public unsafe delegate string GetString(byte* bytes, int count);
+    public delegate string GetString(byte* bytes, int count);
 
     public sealed class TestMetadataStringDecoder : MetadataStringDecoder
     {

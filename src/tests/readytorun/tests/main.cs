@@ -748,6 +748,9 @@ public class Program
         
         Console.WriteLine("TestDefaultVsExactStaticVirtualMethodImplementation");
         TestDefaultVsExactStaticVirtualMethodImplementation();
+
+        Console.WriteLine("StaticOwner.CheckOwner");
+        StaticOwner.CheckOwner();
         
 #if !NO_CROSS_MODULE_INLINING
         // ILInliningVersioningTest validates the set of methods that were inlined across modules using the map file

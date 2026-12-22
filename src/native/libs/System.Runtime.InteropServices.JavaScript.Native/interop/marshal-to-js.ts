@@ -21,6 +21,13 @@ import { assertRuntimeRunning, fixupPointer, isRuntimeRunning } from "./utils";
 import { ArraySegment, ManagedError, ManagedObject, MemoryViewType, Span } from "./marshaled-types";
 import { callDelegate } from "./managed-exports";
 
+const _copyArraysToJs = new Map<MarshalerKind, MarshalerToJs>();
+const _dynamicArraysToJs = new Map<MarshalerKind, MarshalerToJs>();
+
+export const nullableStringToJs = nullableToJs(marshalStringToJs);
+const _nullableCsObjectToJs = nullableToJs(_marshalCsObjectToJs);
+const _dynamicTaskToJs = _bindTaskToJs(_nullableCsObjectToJs);
+
 export function initializeMarshalersToJs(): void {
     if (csToJsMarshalers.size == 0) {
         csToJsElementBinders.set(MarshalerKind.Array, _bindArrayToJs);
@@ -47,7 +54,7 @@ export function initializeMarshalersToJs(): void {
         csToJsMarshalers.set(MarshalerKind.DateTimeOffset, _marshalDatetimeToJs);
         csToJsMarshalers.set(MarshalerKind.Action, _marshalDelegateToJs);
         csToJsMarshalers.set(MarshalerKind.Function, _marshalDelegateToJs);
-        csToJsMarshalers.set(MarshalerKind.Void, _marshalVoidToJs);
+        csToJsMarshalers.set(MarshalerKind.Void, marshalVoidToJs);
         csToJsMarshalers.set(MarshalerKind.Discard, _marshalNullToJs);
         csToJsMarshalers.set(MarshalerKind.DiscardNoWait, _marshalNullToJs);
 
@@ -117,7 +124,7 @@ function _marshalNullToJs(): null {
     return null;
 }
 
-function _marshalVoidToJs(): void {
+export function marshalVoidToJs(): void {
     // the result of a plain Task: its promise resolves to undefined
 }
 
@@ -127,26 +134,26 @@ function _marshalDatetimeToJs(arg: JSMarshalerArgument): Date {
 
 // JS calls the C# delegate synchronously; a Task result is marshaled like any other Task value.
 function _marshalDelegateToJs(arg: JSMarshalerArgument, resConverter?: MarshalerToJs, arg1Converter?: MarshalerToCs, arg2Converter?: MarshalerToCs, arg3Converter?: MarshalerToCs): Function {
-    const gcHandle = getArgGcHandle(arg);
-    let result = lookupJsOwnedObject(gcHandle);
+    const callbackGcHandle = getArgGcHandle(arg);
+    let result = lookupJsOwnedObject(callbackGcHandle);
     if (result === null || result === undefined) {
         // this will create new Function for the C# delegate
         result = (arg1Js: any, arg2Js: any, arg3Js: any): any => {
             dotnetAssert.check(!result.isDisposed, "Delegate is disposed and should not be invoked anymore.");
             // arg numbers are shifted by one, the real first is a gc handle of the callback
-            return callDelegate(gcHandle, arg1Js, arg2Js, arg3Js, resConverter, arg1Converter, arg2Converter, arg3Converter);
+            return callDelegate(callbackGcHandle, arg1Js, arg2Js, arg3Js, resConverter, arg1Converter, arg2Converter, arg3Converter);
         };
         result.dispose = () => {
             if (!result.isDisposed) {
                 result.isDisposed = true;
-                teardownManagedProxy(result, gcHandle);
+                teardownManagedProxy(result, callbackGcHandle);
             }
         };
         result.isDisposed = false;
         if (BuildConfiguration === "Debug") {
-            (result as any)[proxyDebugSymbol] = `C# Delegate with GCHandle ${gcHandle}`;
+            (result as any)[proxyDebugSymbol] = `C# Delegate with GCHandle ${callbackGcHandle}`;
         }
-        setupManagedProxy(result, gcHandle);
+        setupManagedProxy(result, callbackGcHandle);
     }
 
     return result;
@@ -185,15 +192,15 @@ export function bindPreCreatedTaskToJs(resConverter: MarshalerToJs): MarshalerTo
     return (arg: JSMarshalerArgument): Promise<any> => {
         // this path is used when Task is returned from JSExport/call_entry_point
         const holder = createTaskHolder(resConverter);
-        const jsHandle = getJsHandleFromJSObject(holder);
+        const taskHolderJsHandle = getJsHandleFromJSObject(holder);
         if (BuildConfiguration === "Debug") {
-            (holder as any)[proxyDebugSymbol] = `TaskHolder with JSHandle ${jsHandle}`;
+            (holder as any)[proxyDebugSymbol] = `TaskHolder with JSHandle ${taskHolderJsHandle}`;
         }
-        setJsHandle(arg, jsHandle);
+        setJsHandle(arg, taskHolderJsHandle);
         setArgKind(arg, MarshalerKind.TaskPreCreated);
         // the caller only gets the promise back, so it needs a way to find the handle again.
         // storing the number rather than the holder keeps the promise from retaining it.
-        (holder.promise as any)[eagerTaskHandleSymbol] = jsHandle;
+        (holder.promise as any)[eagerTaskHandleSymbol] = taskHolderJsHandle;
         return holder.promise;
     };
 }
@@ -214,6 +221,8 @@ export function endMarshalTaskToJs(args: JSMarshalerArguments, eagerPromise: Pro
 
     // if there is no synchronous result, return eagerPromise we created earlier
     if (kind === MarshalerKind.TaskPreCreated) {
+        // managed completion owns the handle now; the promise shouldn't keep its number
+        (eagerPromise as any)[eagerTaskHandleSymbol] = undefined;
         return eagerPromise;
     }
 
@@ -249,7 +258,12 @@ function tryMarshalSyncTaskToJs(arg: JSMarshalerArgument, kind: MarshalerKind, r
     if (kind === MarshalerKind.TaskResolved) {
         // this will change the type to the actual type of the result
         setArgKind(arg, getArgElementKind(arg));
-        return Promise.resolve(resConverter(arg));
+        // a throwing converter rejects the promise, as it does for a Task that completes later
+        try {
+            return Promise.resolve(resConverter(arg));
+        } catch (error) {
+            return Promise.reject(error);
+        }
     }
     return false;
 }
@@ -275,10 +289,6 @@ function createTaskHolder(resConverter: MarshalerToJs) {
     });
     return holder;
 }
-
-export const nullableStringToJs = nullableToJs(marshalStringToJs);
-const _nullableCsObjectToJs = nullableToJs(_marshalCsObjectToJs);
-const _dynamicTaskToJs = _bindTaskToJs(_nullableCsObjectToJs);
 
 export function marshalStringToJs(arg: JSMarshalerArgument): string {
     const buffer = getArgIntptr(arg);
@@ -375,9 +385,6 @@ function _bindArrayToJs(elementKind: MarshalerKind, elementConverter: MarshalerT
     return copyArray;
 }
 
-// numeric elements are copied in one go, by element type
-const _copyArraysToJs = new Map<MarshalerKind, MarshalerToJs>();
-
 function _copyArrayToJs(shift: number, heapView: () => Uint8Array | Int32Array | Float32Array | Float64Array): MarshalerToJs {
     return (arg: JSMarshalerArgument): TypedArray => {
         const bufferPtr = getArgIntptr(arg);
@@ -401,9 +408,6 @@ function _slotArrayToJs(elementConverter: MarshalerToJs): MarshalerToJs {
         return result;
     };
 }
-
-// The dynamic object path learns an array's element type from its slot, and looks the converter up here.
-const _dynamicArraysToJs = new Map<MarshalerKind, MarshalerToJs>();
 
 function _marshalDynamicArrayToJs(arg: JSMarshalerArgument): Array<any> | TypedArray {
     const elementKind = getArgElementKind(arg);
@@ -437,19 +441,19 @@ function _bindArraySegmentToJs(elementKind: MarshalerKind): MarshalerToJs {
     dotnetAssert.fastCheck(viewType !== undefined, () => `Element type ${elementKind} not supported. ${jsinteropDoc}`);
     return (arg: JSMarshalerArgument): ArraySegment => {
         const isDefault = getArgKind(arg) == MarshalerKind.None;
-        const bufferPtr = isDefault ? 0 : getArgIntptr(arg);
+        const segmentStartPtr = isDefault ? 0 : getArgIntptr(arg);
         const length = isDefault ? 0 : getArgLength(arg);
-        const result = new ArraySegment(<any>bufferPtr, length, viewType);
+        const segmentView = new ArraySegment(<any>segmentStartPtr, length, viewType);
         if (isDefault) {
-            return result;
+            return segmentView;
         }
-        const gcHandle = getArgGcHandle(arg);
+        const pinnedArrayHandle = getArgGcHandle(arg);
         if (BuildConfiguration === "Debug") {
-            (result as any)[proxyDebugSymbol] = `C# ArraySegment with GCHandle ${gcHandle}`;
+            (segmentView as any)[proxyDebugSymbol] = `C# ArraySegment with GCHandle ${pinnedArrayHandle}`;
         }
-        setupManagedProxy(result, gcHandle);
+        setupManagedProxy(segmentView, pinnedArrayHandle);
 
-        return result;
+        return segmentView;
     };
 }
 

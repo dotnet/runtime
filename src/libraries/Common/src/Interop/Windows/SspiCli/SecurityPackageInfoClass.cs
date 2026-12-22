@@ -22,7 +22,7 @@ namespace System.Net
 
             _SecPkgInfoW in sspi.h
          */
-        internal unsafe SecurityPackageInfoClass(SafeHandle safeHandle, int index)
+        internal SecurityPackageInfoClass(SafeHandle safeHandle, int index)
         {
             if (safeHandle.IsInvalid)
             {
@@ -35,24 +35,36 @@ namespace System.Net
 
             SecurityPackageInfo* pSecurityPackageInfo = (SecurityPackageInfo*)unmanagedAddress;
 
-            Capabilities = pSecurityPackageInfo->Capabilities;
-            Version = pSecurityPackageInfo->Version;
-            RPCID = pSecurityPackageInfo->RPCID;
-            MaxToken = pSecurityPackageInfo->MaxToken;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Capabilities = pSecurityPackageInfo->Capabilities;
+                Version = pSecurityPackageInfo->Version;
+                RPCID = pSecurityPackageInfo->RPCID;
+                MaxToken = pSecurityPackageInfo->MaxToken;
+            }
 
             IntPtr unmanagedString;
 
-            unmanagedString = pSecurityPackageInfo->Name;
-            if (unmanagedString != IntPtr.Zero)
+            // SAFETY: To be audited
+            unsafe
             {
-                Name = Marshal.PtrToStringUni(unmanagedString);
-                if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, $"Name: {Name}");
-            }
+                unmanagedString = pSecurityPackageInfo->Name;
+                if (unmanagedString != IntPtr.Zero)
+                {
+                    Name = Marshal.PtrToStringUni(unmanagedString);
+                    if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, $"Name: {Name}");
+                }
 
-            unmanagedString = pSecurityPackageInfo->Comment;
+                unmanagedString = pSecurityPackageInfo->Comment;
+            }
             if (unmanagedString != IntPtr.Zero)
             {
-                Comment = Marshal.PtrToStringUni(unmanagedString);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Comment = Marshal.PtrToStringUni(unmanagedString);
+                }
                 if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, $"Comment: {Comment}");
             }
 

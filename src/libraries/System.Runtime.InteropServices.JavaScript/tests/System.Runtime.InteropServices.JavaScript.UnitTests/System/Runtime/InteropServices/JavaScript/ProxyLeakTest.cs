@@ -109,7 +109,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             => AssertNoLeak(async count =>
             {
                 var started = new List<Task>(count);
-                Func<Task>? nested = kind == "nestedResolvedToObject" ? JavaScriptTestHelper.getFunctionOfTaskResolvedWith("object") : null;
+                Func<Task>? nested = kind == "nestedResolvedToObject" ? JSNestedTypesTest.GetFunctionOfTaskResolvedWith("object") : null;
                 for (int i = 0; i < count; i++)
                 {
                     Task task = kind switch

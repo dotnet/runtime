@@ -16,26 +16,34 @@ namespace System.Reflection.Metadata.Tests
         {
         }
 
-        public unsafe PinnedBlob(byte[] blob)
+        public PinnedBlob(byte[] blob)
         {
             _bytes = GCHandle.Alloc(blob, GCHandleType.Pinned);
             _blob = blob;
         }
 
-        public unsafe BlobReader CreateReader()
+        public BlobReader CreateReader()
         {
             return CreateReader(0, _blob.Length);
         }
 
-        public unsafe BlobReader CreateReader(int start, int byteCount)
+        public BlobReader CreateReader(int start, int byteCount)
         {
             BlobUtilities.ValidateRange(_blob.Length, start, byteCount, nameof(byteCount));
-            return new BlobReader((byte*)_bytes.AddrOfPinnedObject() + start, byteCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new BlobReader((byte*)_bytes.AddrOfPinnedObject() + start, byteCount);
+            }
         }
 
         public void Dispose()
         {
-            _bytes.Free();
+            // SAFETY: To be audited
+            unsafe
+            {
+                _bytes.Free();
+            }
         }
     }
 }

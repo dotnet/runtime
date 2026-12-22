@@ -2140,7 +2140,7 @@ struct NaturalLoopIterInfo
     GenTree* LimitBase();
     int ConstLimit();
     unsigned VarLimit();
-    bool ArrLenLimit(Compiler* comp, ArrIndex* index);
+    void ArrLenLimit(ArrIndex* index);
 
 private:
     bool IsReversed();
@@ -3466,7 +3466,7 @@ public:
                                                GenTreeStoreLclVars::Destination* destinations,
                                                unsigned                          count);
 
-    static bool gtCanExtractRegisterField(bool fromFloatReg, var_types fieldType, unsigned offset);
+    static bool gtCanExtractRegisterField(var_types regType, var_types fieldType, unsigned offset);
     GenTree*    gtNewRegisterFieldExtraction(unsigned regLclNum, var_types fieldType, unsigned offset);
 
     GenTreeLclFld* gtNewStoreLclFldNode(
@@ -6663,6 +6663,9 @@ public:
     // Value number a phi definition
     void fgValueNumberPhiDef(GenTreeLclVar* newSsaDef, BasicBlock* block, bool isUpdate = false);
 
+    // Give equivalent loop header phi definitions the same value number
+    void fgValueNumberEquivalentHeaderPhiDefs(BasicBlock* header);
+
     // Requires that "entryBlock" is the header block of "loop" and that "loop" is the
     // innermost loop of which "entryBlock" is the entry.  Returns the value number that should be
     // assumed for the memoryKind at the start "entryBlk".
@@ -9593,10 +9596,8 @@ public:
 
     bool         optIsStackLocalInvariant(FlowGraphNaturalLoop* loop, unsigned lclNum);
     bool         optCloningHeuristic(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
-    bool         optExtractArrIndex(GenTree* tree, ArrIndex* result, unsigned lhsNum, bool* topLevelIsFinal);
+    bool         optExtractArrIndex(GenTree* tree, ArrIndex* result);
     bool         optExtractSpanIndex(GenTree* tree, SpanIndex* result);
-    bool         optReconstructArrIndexHelp(GenTree* tree, ArrIndex* result, unsigned lhsNum, bool* topLevelIsFinal);
-    bool         optReconstructArrIndex(GenTree* tree, ArrIndex* result);
     bool         optIdentifyLoopOptInfo(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
     fgWalkResult optCanOptimizeByLoopCloning(GenTree* tree, LoopCloneVisitorInfo* info);
     bool         optObtainLoopCloningOpts(LoopCloneContext* context);
@@ -9610,7 +9611,7 @@ public:
     void optDebugLogLoopCloning(BasicBlock* block, Statement* insertBefore);
 #endif
     void optPerformStaticOptimizations(FlowGraphNaturalLoop* loop, LoopCloneContext* context DEBUGARG(bool fastPath));
-    bool optComputeDerefConditions(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
+    void optComputeDerefConditions(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
     bool optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
     BasicBlock* optInsertLoopChoiceConditions(LoopCloneContext*     context,
                                               FlowGraphNaturalLoop* loop,

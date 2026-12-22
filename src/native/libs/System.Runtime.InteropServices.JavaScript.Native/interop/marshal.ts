@@ -41,6 +41,9 @@ export const csToJsTaskBinders = new Map<MarshalerKind, TaskBinderToJs>();
 export const jsToCsTaskBinders = new Map<MarshalerKind, TaskBinderToCs>();
 export const jsinteropDoc = "For more information see https://aka.ms/dotnet-wasm-jsinterop";
 
+const minDateUnixTime = -0x3883122CD800;
+const maxDateUnixTime = 0xE677D21FDBFF;
+
 export function getMarshalerToCsByKind(marshalerKind: MarshalerKind): MarshalerToCs {
     const converter = jsToCsMarshalers.get(marshalerKind);
     dotnetAssert.fastCheck(converter && typeof converter === "function", () => `ERR30: Unknown converter for type ${marshalerKind}`);
@@ -458,8 +461,6 @@ export function setArgI64Big(arg: JSMarshalerArgument, value: bigint): void {
     dotnetApi.setHeapI64Big(<any>arg, value);
 }
 
-const minDateUnixTime = -0x3883122CD800;
-const maxDateUnixTime = 0xE677D21FDBFF;
 export function setArgDate(arg: JSMarshalerArgument, value: Date): void {
     dotnetAssert.check(arg, "Null arg");
     // getTime() is always UTC

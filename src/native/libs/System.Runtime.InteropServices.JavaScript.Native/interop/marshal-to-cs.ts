@@ -20,6 +20,12 @@ import { fixupPointer } from "./utils";
 import { ArraySegment, ManagedError, ManagedObject, MemoryViewType, PromiseHolder, Span } from "./marshaled-types";
 import { isThenable } from "./cancelable-promise";
 
+const _copyArraysToCs = new Map<MarshalerKind, MarshalerToCs>();
+const _dynamicArraysToCs = new Map<MarshalerKind, MarshalerToCs>();
+
+const _nullableCsObjectToCs = nullableToCs(marshalCsObjectToCs);
+const _dynamicTaskToCs = _bindTaskToCs(_nullableCsObjectToCs);
+
 export function initializeMarshalersToCs(): void {
     if (jsToCsMarshalers.size == 0) {
         jsToCsElementBinders.set(MarshalerKind.Array, _bindArrayToCs);
@@ -68,7 +74,7 @@ export function bindArgMarshalToCs(signature: JSFunctionSignature, type: JSMarsh
     return <any>bindConverterToCs(signature, type, marshalerKind, index * JavaScriptMarshalerArgSize);
 }
 
-export function marshalBoolToCs(arg: JSMarshalerArgument, value: any): void {
+function marshalBoolToCs(arg: JSMarshalerArgument, value: any): void {
     setArgKind(arg, MarshalerKind.Boolean);
     setArgBool(arg, value);
 }
@@ -113,7 +119,7 @@ function _marshalFloatToCs(arg: JSMarshalerArgument, value: any): void {
     setArgF32(arg, value);
 }
 
-export function marshalIntptrToCs(arg: JSMarshalerArgument, value: any): void {
+function marshalIntptrToCs(arg: JSMarshalerArgument, value: any): void {
     setArgKind(arg, MarshalerKind.IntPtr);
     setArgIntptr(arg, value);
 }
@@ -212,27 +218,24 @@ function _bindTaskToCs(resConverter: MarshalerToCs): MarshalerToCs {
         const handleIsPreallocated = getArgKind(arg) == MarshalerKind.TaskPreCreated;
         dotnetAssert.check(isThenable(value), "Value is not a Promise");
 
-        const gcHandle = handleIsPreallocated ? getArgGcHandle(arg) : allocGcvHandle();
+        const holderGcHandle = handleIsPreallocated ? getArgGcHandle(arg) : allocGcvHandle();
         if (!handleIsPreallocated) {
-            setGcHandle(arg, gcHandle);
+            setGcHandle(arg, holderGcHandle);
             setArgKind(arg, MarshalerKind.Task);
         }
 
-        const holder = new PromiseHolder(value, gcHandle, resConverter);
-        setupManagedProxy(holder, gcHandle);
+        const holder = new PromiseHolder(value, holderGcHandle, resConverter);
+        setupManagedProxy(holder, holderGcHandle);
 
         if (BuildConfiguration === "Debug") {
-            (holder as any)[proxyDebugSymbol] = `PromiseHolder with GCHandle ${gcHandle}`;
+            (holder as any)[proxyDebugSymbol] = `PromiseHolder with GCHandle ${holderGcHandle}`;
         }
 
         value.then(data => holder.resolve(data), reason => holder.reject(reason));
     };
 }
 
-const _nullableCsObjectToCs = nullableToCs(marshalCsObjectToCs);
-const _dynamicTaskToCs = _bindTaskToCs(_nullableCsObjectToCs);
-
-export function marshalExceptionToCs(arg: JSMarshalerArgument, value: any): void {
+function marshalExceptionToCs(arg: JSMarshalerArgument, value: any): void {
     if (value instanceof ManagedError) {
         setArgKind(arg, MarshalerKind.Exception);
         // this is managed exception round-trip
@@ -290,7 +293,7 @@ export function marshalThrownToCs(arg: JSMarshalerArgument, thrown: any): void {
     marshalExceptionToCs(arg, isError(thrown) ? thrown : new Error(safeToString(thrown), { cause: thrown }));
 }
 
-export function marshalJsObjectToCs(arg: JSMarshalerArgument, value: any): void {
+function marshalJsObjectToCs(arg: JSMarshalerArgument, value: any): void {
     // if value was ManagedObject, it would be double proxied, but the C# signature requires that
     dotnetAssert.fastCheck(value[jsOwnedGcHandleSymbol] === undefined, () => `JSObject proxy of ManagedObject proxy is not supported. ${jsinteropDoc}`);
     dotnetAssert.fastCheck(typeof value === "function" || typeof value === "object", () => `JSObject proxy of ${typeof value} is not supported`);
@@ -303,7 +306,7 @@ export function marshalJsObjectToCs(arg: JSMarshalerArgument, value: any): void 
     setJsHandle(arg, jsHandle);
 }
 
-export function marshalCsObjectToCs(arg: JSMarshalerArgument, value: any): void {
+function marshalCsObjectToCs(arg: JSMarshalerArgument, value: any): void {
     const gcHandle = value[jsOwnedGcHandleSymbol];
     const jsType = typeof (value);
     if (gcHandle === undefined) {
@@ -383,9 +386,6 @@ function _bindArrayToCs(elementKind: MarshalerKind, elementConverter: MarshalerT
     return copyArray;
 }
 
-// numeric elements are copied in one go, by element type
-const _copyArraysToCs = new Map<MarshalerKind, MarshalerToCs>();
-
 function _copyArrayToCs(elementKind: MarshalerKind, shift: number, typedArray: Function, heapView: () => Uint8Array | Int32Array | Float32Array | Float64Array): MarshalerToCs {
     const elementSize = arrayElementSize(elementKind);
     const notAnArray = "Value is not an Array or " + typedArray.name;
@@ -420,9 +420,6 @@ function _setArgArray(arg: JSMarshalerArgument, bufferPtr: any, elementKind: Mar
     setArgLength(arg, length);
 }
 
-// The dynamic object path picks an array's element type from the JS value, and looks the converter up here.
-const _dynamicArraysToCs = new Map<MarshalerKind, MarshalerToCs>();
-
 function _bindSpanToCs(elementKind: MarshalerKind): MarshalerToCs {
     return (arg: JSMarshalerArgument, value: Span): void => {
         dotnetAssert.check(!value.isDisposed, "ObjectDisposedException");
@@ -434,21 +431,24 @@ function _bindSpanToCs(elementKind: MarshalerKind): MarshalerToCs {
     };
 }
 
-// this only supports round-trip
+// this only supports round-trip.
+// The view carries the GCHandle of the pinned backing array, not of the view or of the managed ArraySegment<T> struct.
+// C# uses it to recover the original array, and rebuilds the segment from the pointer and length without copying.
+// A default segment has no backing array, and therefore no handle.
 function _bindArraySegmentToCs(elementKind: MarshalerKind): MarshalerToCs {
-    return (arg: JSMarshalerArgument, value: ArraySegment): void => {
-        const gcHandle = assertNotDisposed(value);
-        if (gcHandle === undefined) {
-            checkViewType(elementKind, value._viewType);
+    return (arg: JSMarshalerArgument, segmentView: ArraySegment): void => {
+        const pinnedArrayHandle = assertNotDisposed(segmentView);
+        if (pinnedArrayHandle === undefined) {
+            checkViewType(elementKind, segmentView._viewType);
             setArgKind(arg, MarshalerKind.None);
             return;
         }
-        dotnetAssert.check(gcHandle, "Only roundtrip of ArraySegment instance created by C#");
-        checkViewType(elementKind, value._viewType);
+        dotnetAssert.check(pinnedArrayHandle, "Only roundtrip of ArraySegment instance created by C#");
+        checkViewType(elementKind, segmentView._viewType);
         setArgKind(arg, MarshalerKind.ArraySegment);
-        setArgIntptr(arg, value._pointer);
-        setArgLength(arg, value.length);
-        setGcHandle(arg, gcHandle);
+        setArgIntptr(arg, segmentView._pointer);
+        setArgLength(arg, segmentView.length);
+        setGcHandle(arg, pinnedArrayHandle);
     };
 }
 

@@ -545,7 +545,11 @@ namespace System.Net.Sockets
                 new AwaitableSocketAsyncEventArgs(this, isReceiveForCaching: false);
 
             Debug.Assert(saea.BufferList == null);
-            saea.SetBuffer(MemoryMarshal.AsMemory(buffer));
+            // SAFETY: To be audited
+            unsafe
+            {
+                saea.SetBuffer(MemoryMarshal.AsMemory(buffer));
+            }
             saea.SocketFlags = socketFlags;
             saea.WrapExceptionsForNetworkStream = false;
             return saea.SendAsync(this, cancellationToken);
@@ -563,7 +567,11 @@ namespace System.Net.Sockets
                 new AwaitableSocketAsyncEventArgs(this, isReceiveForCaching: false);
 
             Debug.Assert(saea.BufferList == null);
-            saea.SetBuffer(MemoryMarshal.AsMemory(buffer));
+            // SAFETY: To be audited
+            unsafe
+            {
+                saea.SetBuffer(MemoryMarshal.AsMemory(buffer));
+            }
             saea.SocketFlags = socketFlags;
             saea.WrapExceptionsForNetworkStream = true;
             return saea.SendAsyncForNetworkStream(this, cancellationToken);
@@ -653,7 +661,11 @@ namespace System.Net.Sockets
                 new AwaitableSocketAsyncEventArgs(this, isReceiveForCaching: false);
 
             Debug.Assert(saea.BufferList == null);
-            saea.SetBuffer(MemoryMarshal.AsMemory(buffer));
+            // SAFETY: To be audited
+            unsafe
+            {
+                saea.SetBuffer(MemoryMarshal.AsMemory(buffer));
+            }
             saea.SocketFlags = socketFlags;
             saea.RemoteEndPoint = remoteEP;
             saea.WrapExceptionsForNetworkStream = false;
@@ -683,7 +695,11 @@ namespace System.Net.Sockets
                 new AwaitableSocketAsyncEventArgs(this, isReceiveForCaching: false);
 
             Debug.Assert(saea.BufferList == null);
-            saea.SetBuffer(MemoryMarshal.AsMemory(buffer));
+            // SAFETY: To be audited
+            unsafe
+            {
+                saea.SetBuffer(MemoryMarshal.AsMemory(buffer));
+            }
             saea.SocketFlags = socketFlags;
             saea._socketAddress = socketAddress;
             saea.RemoteEndPoint = null;

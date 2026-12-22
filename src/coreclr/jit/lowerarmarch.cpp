@@ -428,7 +428,7 @@ bool Lowering::IsContainableUnaryOrBinaryOp(GenTree* parentNode, GenTree* childN
             assert(childNode->gtGetOp2()->IsCnsIntOrI());
 
             ssize_t shift = childNode->gtGetOp2()->AsIntCon()->IconValue();
-            if ((shift < 0) || (shift > 4))
+            if (!emitter::isValidExtendShift(shift))
             {
                 return false;
             }
@@ -885,8 +885,7 @@ void Lowering::LowerRotate(GenTree* tree)
     if (tree->OperIs(GT_ROL))
     {
         // There is no ROL instruction on ARM. Convert ROL into ROR.
-        GenTree* rotatedValue        = tree->AsOp()->gtOp1;
-        unsigned rotatedValueBitSize = genTypeSize(rotatedValue->gtType) * 8;
+        unsigned rotatedValueBitSize = genTypeSize(tree->gtType) * 8;
         GenTree* rotateLeftIndexNode = tree->AsOp()->gtOp2;
 
         if (rotateLeftIndexNode->IsCnsIntOrI())
