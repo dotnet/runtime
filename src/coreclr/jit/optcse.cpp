@@ -4398,6 +4398,49 @@ static CSECost EstimateCSECost(Compiler* compiler, CSE_Candidate* candidate, uns
         *useSz = adjust(*useSz, input->GetCostSz(), other->GetCostSz());
     };
 
+    // Look for (base + offset) + displacement where assertion propagation
+    // can turn the computed offset into a constant after CSE.
+    auto canFoldIntoDisplacement = [compiler](GenTree* tree) {
+        if (!tree->OperIs(GT_ADD) || tree->gtOverflow())
+        {
+            return false;
+        }
+
+        GenTree* offset = tree->gtGetOp2();
+        if (!tree->gtGetOp1()->OperIs(GT_LCL_VAR) || offset->OperIsLeaf())
+        {
+            return false;
+        }
+
+        // Match the adjacent constant and its ADD without walking the statement.
+        GenTree* displacement = tree->gtNext;
+        if ((displacement == nullptr) || !displacement->IsIntCnsFitsInI32() || displacement->IsIconHandle())
+        {
+            return false;
+        }
+
+        GenTree* addr = displacement->gtNext;
+        if ((addr == nullptr) || !addr->OperIs(GT_ADD) || !addr->IsPartOfAddressMode())
+        {
+            return false;
+        }
+
+        if ((addr->gtGetOp1() != tree) || (addr->gtGetOp2() != displacement))
+        {
+            return false;
+        }
+
+        int32_t value;
+        if (!compiler->vnStore->IsVNIntegralConstant(offset->GetVN(VNK_Conservative), &value))
+        {
+            return false;
+        }
+
+        // Use a signed byte as a conservative estimate of a small displacement.
+        const int64_t combined = static_cast<int64_t>(value) + displacement->AsIntCon()->IconValue();
+        return FitsIn<int8_t>(combined);
+    };
+
     CSECost  cost;
     unsigned uses = 0;
     for (treeStmtLst* occurrence = &dsc->csdTreeList; occurrence != nullptr; occurrence = occurrence->tslNext)
@@ -4418,6 +4461,13 @@ static CSECost EstimateCSECost(Compiler* compiler, CSE_Candidate* candidate, uns
         unsigned useSz = tree->GetCostSz();
 
         adjustLocalInputCost(tree, &useEx, &useSz);
+
+        // Once the offsets fold together, only the base read remains.
+        if (canFoldIntoDisplacement(tree))
+        {
+            useEx = tree->gtGetOp1()->GetCostEx();
+            useSz = tree->gtGetOp1()->GetCostSz();
+        }
 
         cost.removed += occurrence->tslBlock->getBBWeight(compiler) * useEx;
         if (useSz > useCost)
