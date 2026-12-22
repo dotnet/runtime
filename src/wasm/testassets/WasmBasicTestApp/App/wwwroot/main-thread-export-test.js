@@ -20,8 +20,26 @@ try {
     assert(heap.buffer instanceof SharedArrayBuffer && !runtime.Module.HEAPU8,
         "The page should see shared memory without hosting the native runtime");
     assert(await runtime.runMain(undefined, ["MainThreadExportTest"]) === 0, "Main failed");
-    const { MainThreadExportTest: { RoundTrip, Release } } =
-        await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
+    let staleCallback;
+    runtime.setModuleImports("dotnet:main-interop", {
+        async invoke(value, callback) {
+            if (value === -3) {
+                staleCallback = callback;
+                throw new Error("Intentional reverse import fault");
+            }
+            if (value === 5) await rejects(staleCallback(999), /no longer active/);
+            return (await callback(value + 2)) - 1;
+        },
+    });
+    const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
+    const { MainThreadExportTest: { RoundTrip, Release } } = exports;
+    const { OnMain, OnPthread } = exports.System.Runtime.InteropServices.JavaScript.CausalPrototype.CausalInteropTest;
+    assert(await OnMain(7) === 26, "The callback must return to managed Main");
+    const results = await Promise.all([OnPthread(11), OnMain(23), OnPthread(17)]);
+    assert(results.join() === "38,74,56", "Concurrent chains must return to their own managed pthreads");
+    // Reuse the same slot and Main endpoint so only the generation distinguishes these calls.
+    await rejects(OnMain(-3), /Intentional reverse import fault/);
+    assert(await OnMain(5) === 20, "A failed or stale chain must not poison the next call");
 
     let settled = false;
     const gated = RoundTrip(41).finally(() => { settled = true; });

@@ -3,9 +3,9 @@
 
 import type { MainInteropReply, MainInteropRequest } from "../../Common/JavaScript/main-interop-mailbox";
 import WasmEnableThreads from "consts:wasmEnableThreads";
-import { isInt32, MailboxState, openMainInteropMailbox } from "../../Common/JavaScript/main-interop-mailbox";
+import { CausalWord, isInt32, MailboxState, openMainInteropMailbox } from "../../Common/JavaScript/main-interop-mailbox";
 import { dotnetLogger } from "./cross-module";
-import { getAssemblyExports, mainInteropExports } from "./invoke-cs";
+import { causalMainInteropExports, getAssemblyExports, mainInteropExports } from "./invoke-cs";
 
 export function serveMainInteropMailbox(memory: WebAssembly.Memory, offset: number): void {
     if (!WasmEnableThreads) throw new Error("The runtime has no managed Main Worker.");
@@ -30,7 +30,7 @@ export function serveMainInteropMailbox(memory: WebAssembly.Memory, offset: numb
 
             try {
                 const request = slot.readRequest();
-                slot.sendReply(await dispatch(request));
+                slot.sendReply(await dispatch(request, slot.causalAddress, Atomics.load(slot.causal, CausalWord.Generation)));
             } catch (error) {
                 const message = (error instanceof Error ? error.message : String(error)).slice(0, 512);
                 slot.sendReply({ kind: "error", message });
@@ -39,7 +39,7 @@ export function serveMainInteropMailbox(memory: WebAssembly.Memory, offset: numb
     }
 }
 
-async function dispatch(request: MainInteropRequest): Promise<MainInteropReply> {
+async function dispatch(request: MainInteropRequest, causalAddress: number, generation: number): Promise<MainInteropReply> {
     const exports: object = await getAssemblyExports(request.assembly);
     if (request.kind === "bind") {
         const paths: string[][] = [];
@@ -54,8 +54,12 @@ async function dispatch(request: MainInteropRequest): Promise<MainInteropReply> 
         }
         entry = (entry as Record<string, unknown>)[part];
     }
-    if (typeof entry !== "function" || !mainInteropExports.has(entry)) throw new Error("Unsupported .NET JSExport signature.");
-    const value: unknown = await entry(request.argument);
+    if (typeof entry !== "function" || (!mainInteropExports.has(entry) && !causalMainInteropExports.has(entry))) {
+        throw new Error("Unsupported .NET JSExport signature.");
+    }
+    const value: unknown = causalMainInteropExports.has(entry)
+        ? await entry(request.argument, causalAddress | 0, generation)
+        : await entry(request.argument);
     if (!isInt32(value)) throw new Error("Expected an int result from the .NET JSExport.");
     return { kind: "result", value };
 }
@@ -63,7 +67,7 @@ async function dispatch(request: MainInteropRequest): Promise<MainInteropReply> 
 function collectExports(exports: object, prefix: string[], paths: string[][]): void {
     for (const [name, entry] of Object.entries(exports)) {
         const path = [...prefix, name];
-        if (typeof entry === "function" && mainInteropExports.has(entry)) {
+        if (typeof entry === "function" && (mainInteropExports.has(entry) || causalMainInteropExports.has(entry))) {
             paths.push(path);
         } else if (typeof entry === "object" && entry !== null) {
             collectExports(entry, path, paths);

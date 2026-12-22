@@ -17,6 +17,7 @@ import { MarshalerKind, MeasuredBlock } from "./types";
 import { boundCsFunctionSymbol, exportsByAssembly } from "./gc-handles";
 
 export const mainInteropExports = new WeakSet<Function>();
+export const causalMainInteropExports = new WeakSet<Function>();
 
 export async function getAssemblyExports(assemblyName: string): Promise<any> {
     assertJsInterop();
@@ -110,9 +111,15 @@ export function bindCsFunction(methodHandle: CSFnHandle, assemblyName: string, n
     }
 
     (<any>boundFn)[boundCsFunctionSymbol] = closure;
-    if (WasmEnableThreads && isAsync && argsCount === 1 && getSignatureResKind(resSig) === MarshalerKind.Int32
+    if (WasmEnableThreads && isAsync && (argsCount === 1 || argsCount === 3) && getSignatureResKind(resSig) === MarshalerKind.Int32
         && getTypeKind(getSig(signature, 2)) === MarshalerKind.Int32) {
-        mainInteropExports.add(boundFn);
+        if (argsCount === 1) {
+            mainInteropExports.add(boundFn);
+        } else if (argsCount === 3 && namespaceName === "System.Runtime.InteropServices.JavaScript.CausalPrototype"
+            && getTypeKind(getSig(signature, 3)) === MarshalerKind.Int32
+            && getTypeKind(getSig(signature, 4)) === MarshalerKind.Int32) {
+            causalMainInteropExports.add(boundFn);
+        }
     }
 
     walkExportsToSeFunction(assemblyName, namespaceName, shortClassName, methodName, signatureHash, boundFn);

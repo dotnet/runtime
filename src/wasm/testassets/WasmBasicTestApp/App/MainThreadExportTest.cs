@@ -53,7 +53,7 @@ public static partial class MainThreadExportTest
         return Task.FromResult(value - 1);
     }
 
-    private static void AssertMain()
+    internal static void AssertMain()
     {
         if (!t_isMain)
             throw new InvalidOperationException("The export did not execute on managed Main");

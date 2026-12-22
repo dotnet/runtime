@@ -12,13 +12,34 @@ export type MainInteropReply =
 const slotCount = 4;
 const slotSize = 4096;
 export const mainInteropMailboxSize = slotCount * slotSize;
-const version = 3;
+const version = 4;
 const headerWords = 3;
 const stateIndex = 1;
 const lengthIndex = 2;
 const wordBytes = Int32Array.BYTES_PER_ELEMENT;
 const headerBytes = headerWords * wordBytes;
-const payloadBytes = slotSize - headerBytes;
+const causalWords = 4;
+const payloadBytes = slotSize - headerBytes - causalWords * wordBytes;
+
+export const causalImportModule = "dotnet:main-interop";
+export type CausalImport = (argument: number, callback: (argument: number) => Promise<number>) => number | Promise<number>;
+
+export const enum CausalWord {
+    Generation,
+    State,
+    Endpoint,
+    Value,
+}
+
+export const enum CausalState {
+    Idle,
+    ImportReady,
+    CallbackReady,
+    CallbackDone,
+    Completed,
+    Failed,
+    Closed,
+}
 
 export const enum MailboxState {
     Idle,
@@ -73,11 +94,13 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
     }
 
     const offset = header.byteOffset;
+    const causalAddress = offset + headerBytes + payloadBytes;
+    const causal = new Int32Array(header.buffer, causalAddress, causalWords);
     const encoder = new TextEncoder();
     const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     const stringBuffer = new Uint8Array(payloadBytes);
 
-    return { state, sendRequest, claimRequest, readRequest, sendReply, receiveReply, wait, close };
+    return { state, sendRequest, claimRequest, readRequest, sendReply, receiveReply, wait, close, causalAddress, causal };
 
     function state(): MailboxState {
         return Atomics.load(header, stateIndex);
@@ -87,6 +110,12 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
         if (!transition(MailboxState.Idle, MailboxState.WritingRequest)) return false;
         try {
             writeFrame(request);
+            const generation = Atomics.load(causal, CausalWord.Generation);
+            if (generation === 0x7fffffff) throw new Error("The .NET JSExport mailbox exhausted its generations.");
+            Atomics.store(causal, CausalWord.Generation, generation + 1);
+            const causalState = Atomics.load(causal, CausalWord.State);
+            if (causalState === CausalState.Closed
+                || Atomics.compareExchange(causal, CausalWord.State, causalState, CausalState.Idle) !== causalState) return false;
         } catch (error) {
             transition(MailboxState.WritingRequest, MailboxState.Idle);
             throw error;
@@ -246,6 +275,7 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
 
     function close(): void {
         Atomics.store(header, stateIndex, MailboxState.Closed);
+        Atomics.store(causal, CausalWord.State, CausalState.Closed);
         Atomics.notify(header, stateIndex);
     }
 

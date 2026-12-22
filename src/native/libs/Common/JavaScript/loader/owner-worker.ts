@@ -12,7 +12,8 @@ import { exit, runtimeState } from "./exit";
 import { createPromiseCompletionSource } from "./promise-completion-source";
 import { createRuntime, initializeLoaderConfig, notifyRuntimeReady } from "./run";
 import { attachMainInterop } from "./main-interop";
-import { initializeMainInteropMailbox, mainInteropMailboxSize } from "../main-interop-mailbox";
+import type { CausalImport } from "../main-interop-mailbox";
+import { causalImportModule, initializeMainInteropMailbox, mainInteropMailboxSize } from "../main-interop-mailbox";
 
 type ResourceArgs = Parameters<LoadBootResourceCallback>;
 type AppSettingsSnapshot = [string, Uint8Array][];
@@ -174,6 +175,7 @@ async function startOwner(): Promise<Session> {
 
 function attachRuntime(session: Session, memory: WebAssembly.Memory): void {
     let mainCompleted = false;
+    let causalImport: CausalImport | undefined;
     let interop: Promise<ReturnType<typeof attachMainInterop>> | undefined;
     const unsupported = () => { throw new Error("This API is not yet supported from outside the multithreaded .NET runtime Worker."); };
     function localExit(code: number, reason?: unknown): never {
@@ -200,7 +202,7 @@ function attachRuntime(session: Session, memory: WebAssembly.Memory): void {
     async function startInterop() {
         const reply = await session.send({ type: "startInterop" });
         if (reply.type !== "interopReady") throw new Error("Unexpected .NET JSExport startup reply.");
-        const client = attachMainInterop(memory, reply.mailbox);
+        const client = attachMainInterop(memory, reply.mailbox, () => causalImport);
         session.onClose(client.close);
         return client;
     }
@@ -213,7 +215,11 @@ function attachRuntime(session: Session, memory: WebAssembly.Memory): void {
             if (!mainCompleted) throw new Error("Threaded browser JSExports require runMain() to complete first.");
             return (await (interop ??= startInterop())).getAssemblyExports(assembly);
         },
-        setModuleImports: unsupported,
+        setModuleImports(moduleName, imports: { invoke?: CausalImport } | undefined) {
+            if (moduleName !== causalImportModule) unsupported();
+            if (typeof imports?.invoke !== "function") throw new TypeError("Expected a typed .NET causal import.");
+            causalImport = imports.invoke;
+        },
         localHeapViewI8: () => new Int8Array(memory.buffer),
         localHeapViewI16: () => new Int16Array(memory.buffer),
         localHeapViewI32: () => new Int32Array(memory.buffer),
