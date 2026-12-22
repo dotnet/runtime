@@ -20,25 +20,29 @@ public class MainThreadExportTests : WasmTemplateTestsBase
     private const string RuntimePackName = "Microsoft.NETCore.App.Runtime.multithread.browser-wasm";
     private const string Success = "Concurrent managed Main exports passed";
 
-    public static bool HasThreadedRuntimePack => File.Exists(Path.Combine(s_buildEnv.BuiltNuGetsPath,
-        $"{RuntimePackName}.{s_buildEnv.GetRuntimePackVersion(DefaultTargetFramework)}.nupkg"));
+    public static bool RunThreadedTests => s_buildEnv.IsRunningOnCI ||
+        File.Exists(GetThreadedPackPath(s_buildEnv.GetRuntimePackVersion(DefaultTargetFramework)));
 
     public MainThreadExportTests(ITestOutputHelper output, SharedBuildPerTestClassFixture buildContext)
         : base(output, buildContext)
     {
     }
 
-    [ConditionalFact(nameof(HasThreadedRuntimePack))]
+    [ConditionalFact(nameof(RunThreadedTests))]
     [TestCategory("no-workload")]
     public Task Prebuilt() => PublishAndRun(relink: false);
 
-    [ConditionalFact(nameof(HasThreadedRuntimePack))]
+    [ConditionalFact(nameof(RunThreadedTests))]
     public Task RelinkedAndTrimmed() => PublishAndRun(relink: true);
 
     private async Task PublishAndRun(bool relink)
     {
         const Configuration Config = Configuration.Release;
         const string Scenario = "MainThreadExportTest";
+        string version = s_buildEnv.GetRuntimePackVersion(DefaultTargetFramework);
+        string packagePath = GetThreadedPackPath(version);
+        Assert.True(File.Exists(packagePath), $"The threaded Browser runtime pack is missing from the test feed: '{packagePath}'.");
+
         ProjectInfo project = CopyTestAsset(Config, aot: false, TestAsset.WasmBasicTestApp, Scenario,
             extraProperties: "<WasmEnableThreads>true</WasmEnableThreads>");
         UpdateFile(Path.Combine("wwwroot", "index.html"), new Dictionary<string, string>
@@ -52,8 +56,7 @@ public class MainThreadExportTests : WasmTemplateTestsBase
             RuntimeType: RuntimeVariant.MultiThreaded,
             ExtraMSBuildArgs: buildArgs,
             AssertAppBundle: false), isNativeBuild: relink);
-        string version = s_buildEnv.GetRuntimePackVersion(DefaultTargetFramework);
-        string packagePath = AssertAppRestoredThreadedPack(project, version);
+        AssertAppRestoredThreadedPack(project, version, packagePath);
 
         string framework = GetBinFrameworkDir(Config, forPublish: true);
         string obj = GetObjDir(Config);
@@ -84,7 +87,10 @@ public class MainThreadExportTests : WasmTemplateTestsBase
         });
     }
 
-    private static string AssertAppRestoredThreadedPack(ProjectInfo project, string version)
+    private static string GetThreadedPackPath(string version) =>
+        Path.Combine(s_buildEnv.BuiltNuGetsPath, $"{RuntimePackName}.{version}.nupkg");
+
+    private static void AssertAppRestoredThreadedPack(ProjectInfo project, string version, string packagePath)
     {
         string assetsPath = Path.Combine(Path.GetDirectoryName(project.ProjectFilePath)!, "obj", "project.assets.json");
         using FileStream stream = File.OpenRead(assetsPath);
@@ -96,9 +102,7 @@ public class MainThreadExportTests : WasmTemplateTestsBase
         Assert.Equal(RuntimePackName, pack.GetProperty("name").GetString());
         Assert.Equal($"[{version}, {version}]", pack.GetProperty("version").GetString());
 
-        string packagePath = Path.Combine(s_buildEnv.BuiltNuGetsPath, $"{RuntimePackName}.{version}.nupkg");
         string packageId = RuntimePackName.ToLowerInvariant();
         TestUtils.AssertSameFile(packagePath, Path.Combine(project.NugetDir, packageId, version, $"{packageId}.{version}.nupkg"));
-        return packagePath;
     }
 }

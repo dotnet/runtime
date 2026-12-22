@@ -127,7 +127,10 @@ Managed JSON parsing remains the consumer's responsibility.
 
 `MainThreadExportTests` requires the matching
 `Microsoft.NETCore.App.Runtime.multithread.browser-wasm` package in the local
-feed. `Prebuilt` uses the no-workload lane and publishes without trimming or
+feed. The Linux and Windows Browser CI producers add it to the existing WBT
+feed alongside the single-threaded pack. Missing threaded packs fail these
+tests on CI; local runs without the pack skip them.
+`Prebuilt` uses the no-workload lane and publishes without trimming or
 native relinking. `RelinkedAndTrimmed` uses the workload lane and publishes
 with both enabled. The tests verify the app's restored package and deployed
 native Wasm, then exercise concurrent async exports and closure in Chromium
