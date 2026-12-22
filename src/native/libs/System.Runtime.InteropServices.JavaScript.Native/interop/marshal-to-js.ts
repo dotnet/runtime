@@ -54,7 +54,7 @@ export function initializeMarshalersToJs(): void {
         csToJsMarshalers.set(MarshalerKind.DateTimeOffset, _marshalDatetimeToJs);
         csToJsMarshalers.set(MarshalerKind.Action, _marshalDelegateToJs);
         csToJsMarshalers.set(MarshalerKind.Function, _marshalDelegateToJs);
-        csToJsMarshalers.set(MarshalerKind.Void, _marshalVoidToJs);
+        csToJsMarshalers.set(MarshalerKind.Void, marshalVoidToJs);
         csToJsMarshalers.set(MarshalerKind.Discard, _marshalNullToJs);
         csToJsMarshalers.set(MarshalerKind.DiscardNoWait, _marshalNullToJs);
 
@@ -124,7 +124,7 @@ function _marshalNullToJs(): null {
     return null;
 }
 
-function _marshalVoidToJs(): void {
+export function marshalVoidToJs(): void {
     // the result of a plain Task: its promise resolves to undefined
 }
 
