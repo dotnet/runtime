@@ -40,6 +40,8 @@
     <_WebAssemblyTargetsFile>{WasmSdkPackBuildPath}Microsoft.NET.Sdk.WebAssembly.Browser.targets</_WebAssemblyTargetsFile>
     <_WebAssemblySdkTasksDirectory>{WasmSdkPackTasksPath}</_WebAssemblySdkTasksDirectory>
     <UsingBrowserRuntimeWorkload>true</UsingBrowserRuntimeWorkload>
+    <!-- These projects don't import the repo's Directory.Build.props, which sets the in-tree default. -->
+    <WasmPInvokeModulesPropsPath>{RepositoryEngineeringDir}wasm/WasmPInvokeModules.props</WasmPInvokeModulesPropsPath>
 
     <!-- Needed for targetingpacks.targets -->
     <ProductVersion>{ProductVersion}</ProductVersion>
@@ -72,10 +74,13 @@
     {AdditionalProjectReferences}
   </ItemGroup>
 
-  <Target Name="RemoveInvariantGlobalization" BeforeTargets="_SetWasmBuildNativeDefaults" Condition="'$(TargetArchitecture)' == 'wasm'">
+  <!-- Trimming tests run on the prebuilt runtime, so don't let invariant settings force a native relink. -->
+  <Target Name="RemoveInvariantGlobalization" BeforeTargets="_SetWasmBuildNativeDefaults;_CoreCLRSetWasmBuildNativeDefaults" Condition="'$(TargetArchitecture)' == 'wasm'">
     <ItemGroup>
       <_PropertiesThatTriggerRelinking Remove="InvariantGlobalization" />
       <_PropertiesThatTriggerRelinking Remove="InvariantTimezone" />
+      <_CoreCLRPropertyThatTriggersRelinking Remove="InvariantGlobalization" />
+      <_CoreCLRPropertyThatTriggersRelinking Remove="InvariantTimezone" />
     </ItemGroup>
   </Target>
 
