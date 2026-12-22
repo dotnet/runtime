@@ -4595,7 +4595,7 @@ static CSECost EstimateCSECost(
     for (treeStmtLst* occurrence = &dsc->csdTreeList; occurrence != nullptr; occurrence = occurrence->tslNext)
     {
         GenTree* tree = occurrence->tslTree;
-        if (GET_CSE_INDEX(tree->gtCSEnum) != candidate->CseIndex())
+        if (static_cast<unsigned>(GET_CSE_INDEX(tree->gtCSEnum)) != candidate->CseIndex())
         {
             continue;
         }
