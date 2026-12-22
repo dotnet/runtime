@@ -455,7 +455,12 @@ namespace System.Threading
             AssertIsLocked();
 
             // Is the task in the list?  To be in the list, either it's the head or it has a predecessor that's in the list.
-            bool wasInList = m_asyncHead == task || task.Prev is not null;
+            // A task that is not in the list is left alone: a released waiter's Next may still chain the waiters that
+            // ReleaseCore completes after leaving the lock.
+            if (m_asyncHead != task && task.Prev is null)
+            {
+                return false;
+            }
 
             // Remove it from the linked list
             task.Next?.Prev = task.Prev;
@@ -466,9 +471,7 @@ namespace System.Threading
 
             // Make sure not to leak
             task.Next = task.Prev = null;
-
-            // Return whether the task was in the list
-            return wasInList;
+            return true;
         }
 
         /// <summary>Performs the asynchronous wait.</summary>

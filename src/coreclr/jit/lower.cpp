@@ -922,6 +922,21 @@ GenTree* Lowering::LowerSwitch(GenTree* node)
 #ifdef TARGET_WASMARCH
     // Wasm's br_table maps exactly to GT_SWITCH
     //
+#ifdef TARGET_64BIT
+    // IL can switch on a native int, but br_table always takes an i32 index. Narrow it with a
+    // saturating conversion so out-of-range (including negative) indices still reach the default
+    // case: the conversion to double is exact in the u32 range, and float-to-int casts saturate.
+    GenTree* index = node->AsOp()->gtOp1;
+    if (genActualType(index) == TYP_LONG)
+    {
+        GenTree* indexAsDouble = m_compiler->gtNewCastNode(TYP_DOUBLE, index, /* fromUnsigned */ true, TYP_DOUBLE);
+        GenTree* indexAsUInt   = m_compiler->gtNewCastNode(TYP_INT, indexAsDouble, /* fromUnsigned */ false, TYP_UINT);
+        node->AsOp()->gtOp1    = indexAsUInt;
+        switchBBRange.InsertBefore(node, indexAsDouble, indexAsUInt);
+        LowerNode(indexAsDouble);
+        LowerNode(indexAsUInt);
+    }
+#endif // TARGET_64BIT
     return node->gtNext;
 #endif // TARGET_WASMARCH
 
@@ -5234,6 +5249,29 @@ struct LowerFieldListRegisterInfo
     }
 };
 
+#if defined(TARGET_XARCH) && defined(FEATURE_HW_INTRINSICS)
+static bool IsFloatPairFieldListRegister(GenTreeFieldList::Use* use,
+                                         unsigned               regStart,
+                                         unsigned               regEnd,
+                                         var_types              regType)
+{
+    if ((regType != TYP_DOUBLE) || (use->GetType() != TYP_FLOAT) || (use->GetOffset() != regStart))
+    {
+        return false;
+    }
+
+    GenTreeFieldList::Use* secondUse = use->GetNext();
+    if ((secondUse == nullptr) || (secondUse->GetType() != TYP_FLOAT) ||
+        (secondUse->GetOffset() != regStart + genTypeSize(TYP_FLOAT)))
+    {
+        return false;
+    }
+
+    GenTreeFieldList::Use* nextUse = secondUse->GetNext();
+    return (nextUse == nullptr) || (nextUse->GetOffset() >= regEnd);
+}
+#endif // TARGET_XARCH && FEATURE_HW_INTRINSICS
+
 //----------------------------------------------------------------------------------------------
 // LowerRetFieldList:
 //   Lower a returned FIELD_LIST node.
@@ -5407,6 +5445,14 @@ bool Lowering::IsFieldListCompatibleWithRegisters(GenTreeFieldList*   fieldList,
             return false;
         }
 
+#if defined(TARGET_XARCH) && defined(FEATURE_HW_INTRINSICS)
+        if (IsFloatPairFieldListRegister(use, regStart, regEnd, regType))
+        {
+            use = use->GetNext()->GetNext();
+            continue;
+        }
+#endif // TARGET_XARCH && FEATURE_HW_INTRINSICS
+
         do
         {
             unsigned fieldStart = use->GetOffset();
@@ -5499,6 +5545,28 @@ void Lowering::LowerFieldListToFieldListOfRegisters(GenTreeFieldList*   fieldLis
 
         GenTree* fieldListPrev = fieldList->gtPrev;
 
+#if defined(TARGET_XARCH) && defined(FEATURE_HW_INTRINSICS)
+        if (IsFloatPairFieldListRegister(use, regStart, regEnd, regType))
+        {
+            GenTreeFieldList::Use* secondUse = use->GetNext();
+            GenTree* firstVector = InsertNewSimdCreateScalarUnsafeNode(TYP_SIMD16, use->GetNode(), TYP_FLOAT, 16);
+            GenTree* secondVector =
+                InsertNewSimdCreateScalarUnsafeNode(TYP_SIMD16, secondUse->GetNode(), TYP_FLOAT, 16);
+
+            GenTree* value = m_compiler->gtNewSimdHWIntrinsicNode(TYP_SIMD16, firstVector, secondVector,
+                                                                  NI_X86Base_UnpackLow, TYP_FLOAT, 16);
+            BlockRange().InsertBefore(fieldList, value);
+
+            regEntry->SetNode(value);
+            regEntry->SetType(TYP_SIMD16);
+            regEntry->SetNext(secondUse->GetNext());
+            use = regEntry->GetNext();
+
+            LowerNode(value);
+
+            continue;
+        }
+#endif // TARGET_XARCH && FEATURE_HW_INTRINSICS
         do
         {
             unsigned fieldStart = use->GetOffset();
@@ -5639,29 +5707,20 @@ GenTree* Lowering::LowerStoreLocCommon(GenTreeLclVarCommon* lclStore)
     LclVarDsc* varDsc        = m_compiler->lvaGetDesc(lclStore);
     const bool srcIsMultiReg = src->IsMultiRegNode();
 
-    if (!srcIsMultiReg && varTypeIsStruct(varDsc))
-    {
-        // TODO-Cleanup: we want to check `varDsc->lvRegStruct` as the last condition instead of `!varDsc->lvPromoted`,
-        // but we do not set it for `CSE` vars so it is currently failing.
-        assert(varDsc->CanBeReplacedWithItsField(m_compiler) || varDsc->lvDoNotEnregister || !varDsc->lvPromoted);
-        if (varDsc->CanBeReplacedWithItsField(m_compiler))
-        {
-            assert(varDsc->lvFieldCnt == 1);
-            unsigned   fldNum = varDsc->lvFieldLclStart;
-            LclVarDsc* fldDsc = m_compiler->lvaGetDesc(fldNum);
-
-            JITDUMP("Replacing an independently promoted local var V%02u with its only field V%02u for the store "
-                    "from a call [%06u]\n",
-                    lclStore->GetLclNum(), fldNum, m_compiler->dspTreeID(lclStore));
-            lclStore->SetLclNum(fldNum);
-            lclStore->ChangeType(fldDsc->TypeGet());
-            varDsc = fldDsc;
-        }
-    }
-
     if (srcIsMultiReg)
     {
-        CheckMultiRegStoreLclVar(lclStore->AsLclVar(), src->GetMultiRegCount(m_compiler));
+        assert(lclStore->OperIs(GT_STORE_LCL_VAR));
+        varDsc->lvIsMultiRegRet = true;
+#if FEATURE_MULTIREG_RET || defined(FEATURE_HW_INTRINSICS)
+        bool canEnregister = varTypeIsSIMD(lclStore);
+#ifdef TARGET_XARCH
+        canEnregister &= !varTypeIsStruct(src) || src->IsCall();
+#endif
+        if (!canEnregister && !varDsc->lvDoNotEnregister)
+        {
+            m_compiler->lvaSetVarDoNotEnregister(lclStore->GetLclNum() DEBUGARG(DoNotEnregisterReason::BlockOp));
+        }
+#endif
     }
 
     const var_types lclRegType = varDsc->GetRegisterType(lclStore);
@@ -6203,13 +6262,11 @@ void Lowering::LowerCallStruct(GenTreeCall* call)
         switch (user->OperGet())
         {
             case GT_STORE_LCL_VARS:
-                break;
-
-            case GT_RETURN:
             case GT_STORE_LCL_VAR:
+            case GT_RETURN:
             case GT_STORE_BLK:
                 // Leave as is, the user will handle it.
-                assert(user->TypeIs(origType) || varTypeIsSIMD(user->TypeGet()));
+                assert(user->OperIs(GT_STORE_LCL_VARS) || user->TypeIs(origType) || varTypeIsSIMD(user->TypeGet()));
                 break;
 
             case GT_STORE_LCL_FLD:
@@ -6264,7 +6321,6 @@ void Lowering::LowerCallStruct(GenTreeCall* call)
 // TryGetStoreLclVarsRegisterCount: Try to get the register count of a GT_STORE_LCL_VARS source.
 //
 // Arguments:
-//     compiler - The compiler instance
 //     source   - The store's source
 //     regCount - [out] The register count, written only on success
 //
@@ -6276,11 +6332,11 @@ void Lowering::LowerCallStruct(GenTreeCall* call)
 //     Other sources, such as a struct local substituted by CSE, leave *regCount unchanged
 //     and must be spilled through the stack by LowerStoreLclVars.
 //
-bool Lowering::TryGetStoreLclVarsRegisterCount(Compiler* compiler, GenTree* source, unsigned* regCount)
+bool Lowering::TryGetStoreLclVarsRegisterCount(GenTree* source, unsigned* regCount)
 {
     if (source->IsMultiRegNode())
     {
-        *regCount = source->GetMultiRegCount(compiler);
+        *regCount = source->GetMultiRegCount();
         return true;
     }
 
@@ -6382,7 +6438,7 @@ GenTreeStoreLclVars* Lowering::TryLowerStoreLclVarsByExtraction(GenTreeStoreLclV
 {
     GenTree* source = store->Data();
     unsigned regCount;
-    if (!TryGetStoreLclVarsRegisterCount(m_compiler, source, &regCount))
+    if (!TryGetStoreLclVarsRegisterCount(source, &regCount))
     {
         return nullptr;
     }
@@ -6418,7 +6474,7 @@ GenTreeStoreLclVars* Lowering::TryLowerStoreLclVarsByExtraction(GenTreeStoreLclV
                 break;
             }
 
-            if (!Compiler::gtCanExtractRegisterField(varTypeUsesFloatReg(regType), type, dest.Offset - regOffset))
+            if (!Compiler::gtCanExtractRegisterField(regType, type, dest.Offset - regOffset))
             {
                 break;
             }
@@ -6485,7 +6541,6 @@ GenTreeStoreLclVars* Lowering::TryLowerStoreLclVarsByExtraction(GenTreeStoreLclV
     }
 
     BlockRange().InsertBefore(store, capture);
-    capture->UpdateUnusedSourceRegisters(m_compiler);
 
     LIR::Range extractions;
     for (unsigned i = 0; i < store->gtCount; i++)
@@ -6521,6 +6576,12 @@ GenTreeStoreLclVars* Lowering::TryLowerStoreLclVarsByExtraction(GenTreeStoreLclV
 // LowerStoreLclVars: Keep direct register definitions, extract fields from captured
 // source registers, or expand stores through a stack local.
 //
+// Notes:
+//     Promotion uses STORE_LCL_VARS in HIR even for struct-typed calls with scalar ABI results.
+//     Lowering retypes these calls and folds compatible single-destination stores, or expands other shapes.
+//     Only stores with multi-reg sources survive. This for example means that Wasm does not see
+//     GT_STORE_LCL_VARS after lowering, since it does not have any multi-reg nodes.
+//
 // Arguments:
 //     store - The multiple-definition store
 //
@@ -6529,11 +6590,10 @@ GenTreeStoreLclVars* Lowering::TryLowerStoreLclVarsByExtraction(GenTreeStoreLclV
 //
 GenTree* Lowering::LowerStoreLclVars(GenTreeStoreLclVars* store)
 {
-    GenTree*     source   = store->Data();
-    GenTree*     next     = store->gtNext;
-    GenTreeCall* call     = source->IsCall() ? source->AsCall() : nullptr;
-    unsigned     regCount = 0;
-    if (TryGetStoreLclVarsRegisterCount(m_compiler, source, &regCount) && (store->gtCount <= regCount))
+    GenTree* source   = store->Data();
+    unsigned regCount = 0;
+    bool     direct   = false;
+    if (TryGetStoreLclVarsRegisterCount(source, &regCount) && (store->gtCount <= regCount))
     {
         unsigned destIndex = 0;
         for (unsigned regIndex = 0; (regIndex < regCount) && (destIndex < store->gtCount); regIndex++)
@@ -6550,17 +6610,35 @@ GenTree* Lowering::LowerStoreLclVars(GenTreeStoreLclVars* store)
                 destIndex++;
             }
         }
-        if (destIndex == store->gtCount)
-        {
-            store->UpdateUnusedSourceRegisters(m_compiler);
-            return next;
-        }
+        direct = destIndex == store->gtCount;
     }
 
-    GenTreeStoreLclVars* capture = TryLowerStoreLclVarsByExtraction(store);
-    if (capture != nullptr)
+    GenTreeStoreLclVars* registerStore = direct ? store : TryLowerStoreLclVarsByExtraction(store);
+    if (registerStore != nullptr)
     {
-        return capture->gtNext;
+        if (!source->IsMultiRegNode())
+        {
+            assert(registerStore->gtCount == 1);
+            unsigned   lclNum           = registerStore->GetDestination(0).LclNum;
+            LclVarDsc* dsc              = m_compiler->lvaGetDesc(lclNum);
+            var_types  type             = dsc->TypeGet();
+            bool       normalizeOnStore = dsc->lvNormalizeOnStore();
+            GenTree*   value            = source;
+            if (normalizeOnStore || (dsc->lvNormalizeOnLoad() && source->TypeIs(TYP_LONG)))
+            {
+                assert(varTypeIsIntegral(source));
+                value = m_compiler->gtNewCastNode(TYP_INT, source, false, normalizeOnStore ? type : TYP_INT);
+                BlockRange().InsertBefore(registerStore, value);
+            }
+            assert(value->TypeIs(genActualType(type)));
+            GenTree* def = m_compiler->gtNewStoreLclVarNode(lclNum, value);
+            BlockRange().InsertBefore(registerStore, def);
+            BlockRange().Remove(registerStore);
+            return (value == source) ? def : value;
+        }
+
+        registerStore->UpdateUnusedSourceRegisters(m_compiler);
+        return registerStore->gtNext;
     }
 
     // Preserve the source's layout, including GC slots, when fields cannot be
@@ -6568,13 +6646,10 @@ GenTree* Lowering::LowerStoreLclVars(GenTreeStoreLclVars* store)
     unsigned temp = m_compiler->lvaGrabTemp(true DEBUGARG("Spilled local for multi-local store"));
     // LowerCallStruct may have bashed a struct-returning call to its register type.
     // Such calls cannot use GetLayout; obtain their struct layout from gtRetClsHnd instead.
+    GenTreeCall* call = source->IsCall() ? source->AsCall() : nullptr;
     ClassLayout* layout =
         call != nullptr ? m_compiler->typGetObjLayout(call->gtRetClsHnd) : source->GetLayout(m_compiler);
     m_compiler->lvaSetStruct(temp, layout, false);
-    if (source->IsMultiRegNode())
-    {
-        m_compiler->lvaGetDesc(temp)->SetIsMultiRegDest();
-    }
     m_compiler->lvaSetVarDoNotEnregister(temp DEBUGARG(DoNotEnregisterReason::LocalField));
 
     GenTree* spill = m_compiler->gtNewStoreLclVarNode(temp, source);
@@ -6733,14 +6808,6 @@ GenTree* Lowering::LowerDirectCall(GenTreeCall* call)
             // For JIT helper based tailcall (only used on x86) the target
             // address is passed as an arg to the helper so we want a node for
             // it.
-#ifdef TARGET_WASMARCH
-            if (m_compiler->IsReadyToRun())
-            {
-                // IAT_VALUE identifies a directly callable symbol rather than a portable entrypoint cell.
-                call->gtDirectCallAddress = addr;
-                break;
-            }
-#endif
             if (!IsCallTargetInRange(addr) || call->IsTailCallViaJitHelper())
             {
                 result = AddrGen(addr);
@@ -7904,8 +7971,8 @@ GenTree* Lowering::LowerVirtualStubCall(GenTreeCall* call)
 
         CORINFO_CONST_LOOKUP helperLookup = m_compiler->compGetHelperFtn(CORINFO_HELP_INTERFACEDISPATCH_FOR_SLOT);
         assert(helperLookup.accessType == IAT_VALUE);
-        call->gtCallType          = CT_USER_FUNC;
-        call->gtCallMethHnd       = nullptr;
+        call->gtCallType          = CT_HELPER;
+        call->gtCallMethHnd       = Compiler::eeFindHelper(CORINFO_HELP_INTERFACEDISPATCH_FOR_SLOT);
         call->gtDirectCallAddress = helperLookup.addr;
         call->gtFlags &= ~GTF_CALL_VIRT_STUB;
         call->gtCallMoreFlags &= ~GTF_CALL_M_VIRTSTUB_REL_INDIRECT;
@@ -8605,6 +8672,21 @@ bool Lowering::TryLowerConstIntUDivOrUMod(GenTreeOp* divMod)
         {
             divMod->ChangeOper(GT_GE);
             divMod->SetUnsigned();
+#if defined(TARGET_WASMARCH) && defined(TARGET_64BIT)
+            // Wasm compares produce an i32, so keep the relop TYP_INT and zero-extend its result.
+            if (type == TYP_LONG)
+            {
+                divMod->gtType = TYP_INT;
+
+                LIR::Use use;
+                if (BlockRange().TryGetUse(divMod, &use))
+                {
+                    GenTree* cast = m_compiler->gtNewCastNode(TYP_LONG, divMod, /* fromUnsigned */ true, TYP_LONG);
+                    BlockRange().InsertAfter(divMod, cast);
+                    use.ReplaceWith(cast);
+                }
+            }
+#endif
             LowerNode(divMod);
             return true;
         }
@@ -9606,24 +9688,20 @@ void Lowering::CheckNode(Compiler* compiler, GenTree* node)
         {
             GenTreeStoreLclVars* store  = node->AsStoreLclVars();
             GenTree*             source = store->Data()->gtSkipReloadOrCopy();
+            assert(source->IsMultiRegNode());
             assert(!source->IsCall() || !source->AsCall()->ShouldHaveRetBufArg());
-            unsigned regCount      = 0;
-            bool     isRegisterSrc = TryGetStoreLclVarsRegisterCount(compiler, source, &regCount);
-            assert(isRegisterSrc && (store->gtCount > 0) && (store->gtCount <= regCount));
+            unsigned regCount = source->GetMultiRegCount();
+            assert((store->gtCount > 0) && (store->gtCount <= regCount));
             unsigned destIndex = 0;
             for (unsigned regIndex = 0; regIndex < regCount; regIndex++)
             {
                 const GenTreeStoreLclVars::Destination* dest =
                     store->TryMatchDestinationToRegister(compiler, destIndex, regIndex);
-                if (source->IsMultiRegNode())
-                {
-                    // Registers that no destination reads must be marked unused on the producer, and only those.
-                    assert(source->IsRegUnusedByIdx(regIndex) == (dest == nullptr));
-                }
+                assert(source->IsRegUnusedByIdx(regIndex) == (dest == nullptr));
                 if (dest != nullptr)
                 {
                     var_types type = compiler->lvaGetDesc(dest->LclNum)->TypeGet();
-                    assert(IsReturnRegisterCaptureType(type, GetStoreLclVarsRegisterType(source, regIndex)));
+                    assert(IsReturnRegisterCaptureType(type, source->GetRegTypeByIndex(regIndex)));
                     destIndex++;
                 }
             }
@@ -9658,7 +9736,7 @@ void Lowering::CheckNode(Compiler* compiler, GenTree* node)
 #endif // FEATURE_SIMD && TARGET_64BIT
             if (varDsc->lvPromoted)
             {
-                assert(varDsc->lvDoNotEnregister || (node->OperIs(GT_STORE_LCL_VAR) && varDsc->lvIsMultiRegDest));
+                assert(varDsc->lvDoNotEnregister);
             }
         }
         break;
@@ -9900,92 +9978,6 @@ bool Lowering::NodesAreEquivalentLeaves(GenTree* tree1, GenTree* tree2)
         default:
             return false;
     }
-}
-
-//------------------------------------------------------------------------
-// Lowering::CheckMultiRegStoreLclVar: Check whether a MultiReg GT_STORE_LCL_VAR
-//                                     node can remain a multi-reg.
-//
-// Arguments:
-//   lclNode       - the GT_STORE_LCL_VAR node.
-//   registerCount - source register count for stores.
-//
-bool Lowering::CheckMultiRegStoreLclVar(GenTreeLclVar* lclNode, int registerCount)
-{
-    assert(lclNode->OperIs(GT_STORE_LCL_VAR));
-
-    bool canEnregisterAsMultiReg  = false;
-    bool canEnregisterAsSingleReg = false;
-
-#if FEATURE_MULTIREG_RET || defined(FEATURE_HW_INTRINSICS)
-    LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNode->GetLclNum());
-    if (varDsc->lvDoNotEnregister)
-    {
-        assert(!lclNode->IsMultiRegStore());
-        return false;
-    }
-
-    if ((m_compiler->lvaEnregMultiRegVars) && varDsc->lvPromoted)
-    {
-        // We can enregister if we have a promoted struct and all the fields' types match the ABI requirements.
-        // Note that we don't promote structs with explicit layout, so we don't need to check field offsets, and
-        // if we have multiple types packed into a single register, we won't have matching reg and field counts,
-        // so we can tolerate mismatches of integer size.
-        if (m_compiler->lvaGetPromotionType(varDsc) == Compiler::PROMOTION_TYPE_INDEPENDENT)
-        {
-            if (registerCount == varDsc->lvFieldCnt)
-            {
-                canEnregisterAsMultiReg = true;
-
-#ifdef FEATURE_SIMD
-                // TYP_SIMD12 breaks the above invariant that "we won't have
-                // matching reg and field counts"; for example, consider
-                //
-                // * STORE_LCL_VAR<struct{Vector3, int}>(CALL)
-                // * RETURN(LCL_VAR<struct{Vector3, int}>)
-                //
-                // These return in two GPR registers, while the fields of the
-                // local are stored in SIMD and GPR register, so registerCount
-                // == varDsc->lvFieldCnt == 2. But the backend cannot handle
-                // this.
-
-                for (int i = 0; i < varDsc->lvFieldCnt; i++)
-                {
-                    if (m_compiler->lvaGetDesc(varDsc->lvFieldLclStart + i)->TypeIs(TYP_SIMD12))
-                    {
-                        canEnregisterAsMultiReg = false;
-                        break;
-                    }
-                }
-#endif
-            }
-        }
-    }
-    else
-    {
-        canEnregisterAsSingleReg = varTypeIsSIMD(lclNode);
-#ifdef TARGET_XARCH
-        if (varTypeIsStruct(lclNode->Data()) && !lclNode->Data()->OperIs(GT_CALL))
-        {
-            canEnregisterAsSingleReg = false;
-        }
-#endif // TARGET_XARCH
-    }
-
-    if (canEnregisterAsSingleReg || canEnregisterAsMultiReg)
-    {
-        if (canEnregisterAsMultiReg)
-        {
-            lclNode->SetMultiRegStore();
-        }
-    }
-    else
-    {
-        m_compiler->lvaSetVarDoNotEnregister(lclNode->GetLclNum() DEBUGARG(DoNotEnregisterReason::BlockOp));
-    }
-#endif // FEATURE_MULTIREG_RET || defined(FEATURE_HW_INTRINSICS)
-
-    return canEnregisterAsSingleReg || canEnregisterAsMultiReg;
 }
 
 //------------------------------------------------------------------------

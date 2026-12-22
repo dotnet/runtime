@@ -15,10 +15,7 @@ namespace System.Runtime.InteropServices.RuntimeInformationTests
         {
             Assert.NotNull(RuntimeInformation.RuntimeIdentifier);
             Assert.Same(RuntimeInformation.RuntimeIdentifier, RuntimeInformation.RuntimeIdentifier);
-            // Architecture has no Wasm64 value; browser-wasm64 reports Architecture.Wasm.
-            string expectedArchitecture = RuntimeInformation.ProcessArchitecture == Architecture.Wasm && Environment.Is64BitProcess
-                ? "wasm64"
-                : RuntimeInformation.ProcessArchitecture.ToString();
+            string expectedArchitecture = RuntimeInformation.ProcessArchitecture.ToString();
             Assert.EndsWith(expectedArchitecture, RuntimeInformation.RuntimeIdentifier, StringComparison.OrdinalIgnoreCase);
         }
 

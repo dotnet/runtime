@@ -2052,8 +2052,7 @@ bool Liveness<TLiveness>::IsDeadStoreByRefCount(LclVarDsc& varDsc)
                (m_compiler->lvaGetParentPromotionType(&varDsc) == Compiler::PROMOTION_TYPE_DEPENDENT);
     }
 
-    return !varTypeIsPromotable(varDsc.lvType) ||
-           (m_compiler->lvaGetPromotionType(&varDsc) != Compiler::PROMOTION_TYPE_INDEPENDENT);
+    return true;
 }
 
 //------------------------------------------------------------------------

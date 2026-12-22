@@ -45,7 +45,7 @@ namespace System.Net.Security.Tests
                 {
                     TargetHost = Configuration.Security.TlsRenegotiationServer,
                     ClientCertificates = certBundle,
-                    EnabledSslProtocols = SslProtocols.Tls12,
+                    EnabledSslProtocols = TestConfiguration.RenegotiationClientProtocols,
                     CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
                     AllowTlsResume = false,
                     AllowRenegotiation = true
@@ -55,6 +55,7 @@ namespace System.Net.Security.Tests
                 await ssl.AuthenticateAsClientAsync(TestAuthenticateAsync, options);
                 Assert.True(ssl.IsAuthenticated);
                 Assert.True(ssl.IsEncrypted);
+                Assert.Equal(SslProtocols.Tls12, ssl.SslProtocol);
 
                 // Issue request that triggers renegotiation from server.
                 byte[] message = "GET /EchoClientCertificate.ashx HTTP/1.1\r\nHost: corefx-net-tls.azurewebsites.net\r\n\r\n"u8.ToArray();
@@ -86,7 +87,7 @@ namespace System.Net.Security.Tests
                 {
                     TargetHost = Configuration.Security.TlsRenegotiationServer,
                     ClientCertificates = certBundle,
-                    EnabledSslProtocols = SslProtocols.Tls12,
+                    EnabledSslProtocols = TestConfiguration.RenegotiationClientProtocols,
                     CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
                     AllowRenegotiation = false
                 };
@@ -95,6 +96,7 @@ namespace System.Net.Security.Tests
                 await ssl.AuthenticateAsClientAsync(TestAuthenticateAsync, options);
                 Assert.True(ssl.IsAuthenticated);
                 Assert.True(ssl.IsEncrypted);
+                Assert.Equal(SslProtocols.Tls12, ssl.SslProtocol);
 
                 // Issue request that triggers regotiation from server.
                 byte[] message = "GET /EchoClientCertificate.ashx HTTP/1.1\r\nHost: corefx-net-tls.azurewebsites.net\r\n\r\n"u8.ToArray();

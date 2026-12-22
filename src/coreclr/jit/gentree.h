@@ -426,8 +426,6 @@ enum GenTreeFlags : unsigned
                                           // narrow store (*((byte*)&i) = ...).
 
 // Last-use bits. Also used by GenTreeCopyOrReload.
-// Note that a node marked GTF_VAR_MULTIREG can only be a pure definition of all the fields,
-// so we don't need the equivalent of GTF_VAR_USEASG.
 
     GTF_VAR_FIELD_DEATH0 = 0x04000000, // The last-use bit for the first field of a promoted local.
     GTF_VAR_FIELD_DEATH1 = 0x08000000, // The last-use bit for the second field of a promoted local.
@@ -438,11 +436,6 @@ enum GenTreeFlags : unsigned
 
 // This is the amount we have to shift, plus the index, to get the last use bit we want.
 #define FIELD_LAST_USE_SHIFT 26
-
-    GTF_VAR_MULTIREG        = 0x02000000, // This is a struct or (on 32-bit platforms) long variable that is used or defined
-                                          // to/from a multireg source or destination (e.g. a call arg or return, or an op
-                                          // that returns its result in multiple registers such as a long multiply). Set by
-                                          // (and thus only valid after) lowering.
 
     GTF_LIVENESS_MASK     = GTF_VAR_DEF | GTF_VAR_USEASG | GTF_VAR_DEATH_MASK,
 
@@ -1074,9 +1067,9 @@ public:
 
     // Copy the _gtRegNum/gtRegTag fields
     void CopyReg(GenTree* from);
-    bool gtHasReg(Compiler* comp) const;
+    bool gtHasReg() const;
 
-    int GetRegisterDstCount(Compiler* compiler) const;
+    int GetRegisterDstCount() const;
 
     regMaskTP gtGetRegMask() const;
     regMaskTP gtGetContainedRegMask();
@@ -1965,13 +1958,12 @@ public:
     inline bool IsMultiRegCall() const;
 
     // Returns true if it is a struct store lclVar node residing in multiple registers.
-    inline bool IsMultiRegStoreLclVar() const;
 
     // Returns true if it is a node returning its value in more than one register
     bool IsMultiRegNode() const;
 
     // Returns the number of registers defined by a multireg node.
-    unsigned GetMultiRegCount(Compiler* comp) const;
+    unsigned GetMultiRegCount() const;
 
     // Returns the regIndex'th register defined by a possibly-multireg node.
     regNumber GetRegByIndex(int regIndex) const;
@@ -3967,85 +3959,9 @@ inline void SetMultiRegUnusedByIdx(MultiRegFlags& flags, unsigned idx, bool unus
 
 struct GenTreeLclVar : public GenTreeLclVarCommon
 {
-private:
-    regNumberSmall gtOtherReg[MAX_MULTIREG_COUNT - 1];
-    MultiRegFlags  gtMultiRegFlags;
-
-public:
     INDEBUG(IL_OFFSET gtLclILoffs = BAD_IL_OFFSET;) // instr offset of ref (only for JIT dumps)
 
-    // Multireg store support
-    bool IsMultiRegStore() const
-    {
-        assert(((gtFlags & GTF_VAR_MULTIREG) == 0) || OperIs(GT_STORE_LCL_VAR));
-        return ((gtFlags & GTF_VAR_MULTIREG) != 0);
-    }
-    void ClearMultiRegStore()
-    {
-        gtFlags &= ~GTF_VAR_MULTIREG;
-    }
-    void SetMultiRegStore()
-    {
-        assert(OperIs(GT_STORE_LCL_VAR));
-        gtFlags |= GTF_VAR_MULTIREG;
-        ClearMultiRegFlags();
-    }
-
-    regNumber GetRegNumByIdx(int regIndex) const
-    {
-        assert(regIndex < MAX_MULTIREG_COUNT);
-        return (regIndex == 0) ? GetRegNum() : (regNumber)gtOtherReg[regIndex - 1];
-    }
-
-    void SetRegNumByIdx(regNumber reg, int regIndex)
-    {
-        assert(regIndex < MAX_MULTIREG_COUNT);
-        if (regIndex == 0)
-        {
-            SetRegNum(reg);
-        }
-        else
-        {
-            gtOtherReg[regIndex - 1] = (regNumberSmall)reg;
-        }
-    }
-
-    MultiRegFlags& GetMultiRegFlagsRef()
-    {
-        return gtMultiRegFlags;
-    }
-
-    unsigned int GetFieldCount(Compiler* compiler) const;
-
     bool IsNeverNegative(Compiler* comp) const;
-
-    //-------------------------------------------------------------------
-    // ClearMultiRegFlags: clear the per-register flags (all registers)
-    //
-    // Arguments:
-    //     None
-    //
-    // Return Value:
-    //     None
-    void ClearMultiRegFlags()
-    {
-        gtMultiRegFlags = 0;
-    }
-
-    //-------------------------------------------------------------------------
-    // CopyMultiRegFlags: copy the per-register flags (all registers) from
-    // the given LclVar node.
-    //
-    // Arguments:
-    //    fromCall  -  GenTreeLclVar node from which to copy
-    //
-    // Return Value:
-    //    None
-    //
-    void CopyMultiRegFlags(GenTreeLclVar* from)
-    {
-        this->gtMultiRegFlags = from->gtMultiRegFlags;
-    }
 
 #ifdef DEBUG
     void ResetLclILoffs()
@@ -4114,6 +4030,8 @@ struct GenTreeStoreLclVars : public GenTreeUnOp
 
     Destination* TryMatchDestinationToRegister(Compiler* comp, unsigned destIndex, unsigned regIndex);
     void         UpdateUnusedSourceRegisters(Compiler* comp);
+
+    static bool AreDestinationsEqual(const GenTreeStoreLclVars* first, const GenTreeStoreLclVars* second);
 
 #if DEBUGGABLE_GENTREE
     GenTreeStoreLclVars()
@@ -10318,24 +10236,6 @@ inline bool GenTree::IsMultiRegCall() const
 }
 
 //-----------------------------------------------------------------------------------
-// IsMultiRegStoreLclVar: whether a store local var node defines multiple registers
-//
-// Arguments:
-//     None
-//
-// Return Value:
-//     Returns true if this GenTree is a multi register defining store local var
-//
-inline bool GenTree::IsMultiRegStoreLclVar() const
-{
-    if (OperIs(GT_STORE_LCL_VAR))
-    {
-        return AsLclVar()->IsMultiRegStore();
-    }
-    return false;
-}
-
-//-----------------------------------------------------------------------------------
 // GetRegByIndex: Get a specific register, based on regIndex, that is produced by this node.
 //
 // Arguments:
@@ -10383,11 +10283,6 @@ inline regNumber GenTree::GetRegByIndex(int regIndex) const
         return AsHWIntrinsic()->GetRegNumByIdx(regIndex);
     }
 #endif // FEATURE_HW_INTRINSICS
-
-    if (OperIsScalarLocal())
-    {
-        return AsLclVar()->GetRegNumByIdx(regIndex);
-    }
 
     assert(!"Invalid regIndex for GetRegFromMultiRegNode");
     return REG_NA;
@@ -10448,15 +10343,6 @@ inline var_types GenTree::GetRegTypeByIndex(int regIndex) const
 #endif
     }
 #endif // FEATURE_HW_INTRINSICS
-
-    if (OperIsScalarLocal())
-    {
-        if (TypeIs(TYP_LONG))
-        {
-            return TYP_INT;
-        }
-        assert(!"GetRegTypeByIndex for LclVar");
-    }
 
     assert(!"Invalid node type for GetRegTypeByIndex");
     return TYP_UNDEF;
@@ -10564,8 +10450,7 @@ inline MultiRegFlags& GenTree::GetMultiRegFlagsRef()
     }
 #endif // FEATURE_HW_INTRINSICS
 
-    assert(OperIsScalarLocal());
-    return AsLclVar()->GetMultiRegFlagsRef();
+    unreached();
 }
 
 inline const MultiRegFlags& GenTree::GetMultiRegFlagsRef() const
@@ -10890,13 +10775,7 @@ inline GenTree* GenTree::GetIndirOrArrMetaDataAddr()
 
 /*****************************************************************************/
 
-#ifdef DEBUG
-// The debug-only IL offset can make GenTreeLclVar larger than GenTreeLclFld on some 32-bit targets.
-const size_t TREE_NODE_SZ_SMALL = (sizeof(GenTreeLclVar) > sizeof(GenTreeLclFld)) ? sizeof(GenTreeLclVar)
-                                                                                    : sizeof(GenTreeLclFld);
-#else
 const size_t TREE_NODE_SZ_SMALL = sizeof(GenTreeLclFld);
-#endif
 
 // For some configurations, such as x86 release, GenTreeVecCon is
 // the largest by a small margin due to needing to carry a simd64_t

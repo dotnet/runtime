@@ -3,7 +3,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Uses custom runtime host configuration option -->
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
-    <CLRTestTargetUnsupported Condition="'$(TargetOS)' == 'browser'">true</CLRTestTargetUnsupported>
+    <CLRTestTargetUnsupported Condition="'$(TargetsWasmArch)' == 'true'">true</CLRTestTargetUnsupported>
     <!-- MockReferenceTrackerRuntime throws C++ exceptions -->
     <WasmNativeTestUsesCxxExceptions>true</WasmNativeTestUsesCxxExceptions>
   </PropertyGroup>
