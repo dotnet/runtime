@@ -22,6 +22,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="CausalInteropTest.cs" Condition="'$(WasmEnableThreads)' != 'true'" />
     <ProjectReference Include="..\Json\Json.csproj" />
     <ProjectReference Include="..\ResourceLibrary\ResourceLibrary.csproj" />
     <ProjectReference Include="..\LazyLibrary\LazyLibrary.csproj" />

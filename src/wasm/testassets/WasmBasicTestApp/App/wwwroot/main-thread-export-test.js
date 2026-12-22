@@ -33,7 +33,8 @@ try {
     });
     const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
     const { MainThreadExportTest: { RoundTrip, Release } } = exports;
-    const { OnMain, OnPthread } = exports.System.Runtime.InteropServices.JavaScript.CausalPrototype.CausalInteropTest;
+    const { OnMain, OnPthread, Unscoped } = exports.System.Runtime.InteropServices.JavaScript.CausalPrototype.CausalInteropTest;
+    await rejects(Unscoped(7), /CausalImportNoFrame|requires an active call frame/);
     assert(await OnMain(7) === 26, "The callback must return to managed Main");
     const results = await Promise.all([OnPthread(11), OnMain(23), OnPthread(17)]);
     assert(results.join() === "38,74,56", "Concurrent chains must return to their own managed pthreads");

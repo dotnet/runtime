@@ -25,9 +25,9 @@ being generated.
   control which classes and methods are included in each run.
 
   `MainThreadExportTests` also exercises the experimental integer-only reverse
-  import with a callback to the originating managed pthread. The managed test
-  endpoint speaks the prototype's shared-memory protocol directly; this is not
-  general `JSImport` or delegate-marshaling coverage.
+  import with a callback to the originating managed pthread. A generated
+  `JSImport` stub uses the experimental managed dispatcher only within an
+  active call frame. This is not general `JSImport` or delegate-marshaling coverage.
 
 - Running:
 
