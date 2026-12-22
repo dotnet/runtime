@@ -7,20 +7,25 @@
     <IncludeRemoteExecutor>true</IncludeRemoteExecutor>
     <PublishReadyToRunStripILBodies>false</PublishReadyToRunStripILBodies>
     <!-- EnC tests on targets without a remote executor need the environment variable set before launching the test -->
-    <!-- Also ask Mono to use make sequence points even without a debugger attached to match "dotnet watch" behavior -->
-    <WasmXHarnessMonoArgs Condition="'$(TargetOS)' == 'browser'">--setenv=DOTNET_MODIFIABLE_ASSEMBLIES=debug --setenv=MONO_DEBUG=gen-seq-points</WasmXHarnessMonoArgs>
+    <WasmXHarnessRuntimeArgs Condition="'$(TargetOS)' == 'browser'">--setenv=DOTNET_MODIFIABLE_ASSEMBLIES=debug</WasmXHarnessRuntimeArgs>
 
-    <!-- CoreCLR does not build the metadata updater for wasm, so ApplyUpdate tests are excluded for CoreCLR on WASI below. -->
     <!-- disabled due to https://github.com/dotnet/runtime/issues/65672 -->
     <XUnitUseRandomizedTestOrderer>false</XUnitUseRandomizedTestOrderer>
     <MetadataUpdaterSupport>true</MetadataUpdaterSupport>
     <!-- https://github.com/dotnet/runtime/issues/126862 -->
     <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
     <EnableAotAnalyzer>false</EnableAotAnalyzer>
+    <!-- Publish the 'es' satellite of ReferencedClassLibNeutralIsSatellite; the SDK applies this filter to
+         ProjectReference satellites on publish (WASI and mobile test payloads) and xunit.props defaults it to 'en'.
+         https://github.com/dotnet/sdk/issues/57541 -->
+    <SatelliteResourceLanguages>$(SatelliteResourceLanguages);es</SatelliteResourceLanguages>
   </PropertyGroup>
 
-  <!-- ActiveIssue https://github.com/dotnet/runtime/issues/114526 deadlocks on linux CI -->
-  <ItemGroup Condition="('$(ContinuousIntegrationBuild)' != 'true' or '$(TargetOS)' != 'browser' or '$(OS)' == 'Windows_NT') and ('$(TargetOS)' != 'wasi' or '$(RuntimeFlavor)' != 'CoreCLR')">
+  <ItemGroup Condition="'$(TargetOS)' == 'wasi'">
+    <WasmEnvironmentVariable Include="DOTNET_MODIFIABLE_ASSEMBLIES" Value="debug" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(ContinuousIntegrationBuild)' != 'true' or '$(TargetOS)' != 'browser' or '$(OS)' == 'Windows_NT'">
     <Compile Include="ApplyUpdateTest.cs" />
     <Compile Include="ApplyUpdateUtil.cs" />
     <Compile Include="MetadataUpdateHandlerAttributeTest.cs" />
@@ -72,8 +77,8 @@
     <ProjectReference Include="ReferencedClassLibVersion2\ReferencedClassLibVersion2.csproj" ReferenceOutputAssembly="false" OutputItemType="EmbeddedResource" Link="ReferencedClassLibVersion2.dll" />
   </ItemGroup>
 
-  <!-- ActiveIssue https://github.com/dotnet/runtime/issues/114526 deadlocks on linux CI -->
-  <ItemGroup Condition="('$(ContinuousIntegrationBuild)' != 'true' or '$(TargetOS)' != 'browser' or '$(OS)' == 'Windows_NT') and ('$(TargetOS)' != 'wasi' or '$(RuntimeFlavor)' != 'CoreCLR')">
+  <!-- ActiveIssue https://github.com/dotnet/runtime/issues/114526: browser hot reload tests deadlock on Linux -->
+  <ItemGroup Condition="'$(ContinuousIntegrationBuild)' != 'true' or '$(TargetOS)' != 'browser' or '$(OS)' == 'Windows_NT'">
     <!-- ApplyUpdate tests -->
     <ProjectReference Include="ApplyUpdate\System.Reflection.Metadata.ApplyUpdate.Test.AsyncMethodChange\System.Reflection.Metadata.ApplyUpdate.Test.AsyncMethodChange.csproj" />
     <ProjectReference Include="ApplyUpdate\System.Reflection.Metadata.ApplyUpdate.Test.CustomAttributeDelete\System.Reflection.Metadata.ApplyUpdate.Test.CustomAttributeDelete.csproj" />
@@ -120,6 +125,18 @@
       <ManagedAssemblyToLink Condition="'%(FileName)%(Extension)' == '@(IntermediateAssembly->'%(FileName)%(Extension)')'">
         <TrimMode>copy</TrimMode>
       </ManagedAssemblyToLink>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="IncludeHotReloadDeltasInWasiBundle"
+          Condition="'$(TargetOS)' == 'wasi'"
+          DependsOnTargets="GetCopyToOutputDirectoryItems"
+          BeforeTargets="PrepareForWasiBuildApp">
+    <ItemGroup>
+      <!-- ApplyUpdate locates deltas beside the assembly under managed/. -->
+      <WasmFilesToIncludeInFileSystem Include="@(AllItemsFullPathWithTargetPath)"
+                                     Condition="'%(Extension)' == '.dmeta' or '%(Extension)' == '.dil' or '%(Extension)' == '.dpdb'"
+                                     TargetPath="managed/%(Filename)%(Extension)" />
     </ItemGroup>
   </Target>
 

@@ -13,7 +13,7 @@ namespace System.Threading
 
             protected virtual void ExecuteThreadPoolWorkItem() { }
 
-            protected internal abstract bool TryCompleteOperation(SafeHandle handle);
+            protected internal abstract bool TryCompleteOperation();
             protected internal abstract void OnCompleted(OnCompletedResult result);
         }
     }

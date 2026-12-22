@@ -802,24 +802,30 @@ public:
     // off to the jit, which will include it in probes injected for
     // debuggable code.
     // This means we need the dword at the time a function is jitted.
-    // The Debugger has its own module structure, but those aren't created
-    // if a debugger isn't attached.
-    // We put it here instead of in the debugger's module because:
-    // 1) we need a module structure that's around even when the debugger
-    // isn't attached... so we use the EE's module.
-    // 2) Needs to be here for ngen
+    // The field must be available even when a debugger isn't attached and
+    // must also work for ngen.
     DWORD                   m_dwDebuggerJMCProbeCount;
 
+protected:
+    // Incremented each time a module's metadata is updated.
+    // Indicates update to out-of-process readers.
+    uint32_t m_dwMetadataGeneration;
+
+public:
     bool IsFullModule() const final { return true; }
     // We can skip the JMC probes if we know that a module has no JMC stuff
     // inside. So keep a strict count of all functions inside us.
-    bool HasAnyJMCFunctions();
+    bool HasAnyJMCFunctions(uint64_t debuggerSession);
     void IncJMCFuncCount();
     void DecJMCFuncCount();
 
     // Get and set the default JMC status of this module.
-    bool GetJMCStatus();
-    void SetJMCStatus(bool fStatus);
+    bool GetJMCStatus(uint64_t debuggerSession);
+    void SetJMCStatus(bool fStatus, uint64_t debuggerSession);
+
+    bool ClassLoadCallbacksEnabled(uint64_t debuggerSession) const;
+    bool MayHaveClassLoadCallbacks() const;
+    void EnableClassLoadCallbacks(bool enabled, uint64_t debuggerSession);
 
 #ifdef FEATURE_METADATA_PERSISTENCE
     // If this is a dynamic module, eagerly serialize the metadata so that it is available for DAC.
@@ -860,12 +866,25 @@ private:
     PTR_NativeImage         m_pNativeImage;
 #endif
 
-#if PROFILING_SUPPORTED_DATA
+#if defined(PROFILING_SUPPORTED_DATA) || defined(FEATURE_METADATA_UPDATER)
 private:
-    DWORD                   m_dwTypeCount;
-    DWORD                   m_dwExportedTypeCount;
-    DWORD                   m_dwCustomAttributeCount;
-#endif // PROFILING_SUPPORTED_DATA
+    struct TypeCounts final
+    {
+        DWORD TypeCount;
+        DWORD ExportedTypeCount;
+        DWORD CustomAttributeCount;
+
+        bool operator==(const TypeCounts& other) const
+        {
+            return TypeCount == other.TypeCount
+                && ExportedTypeCount == other.ExportedTypeCount
+                && CustomAttributeCount == other.CustomAttributeCount;
+        }
+    };
+    TypeCounts GetCurrentTypeCounts();
+
+    TypeCounts              m_typeCounts;
+#endif // PROFILING_SUPPORTED_DATA || FEATURE_METADATA_UPDATER
 
 protected:
     void DoInit(AllocMemTracker *pamTracker, LPCWSTR szName);
@@ -1035,7 +1054,7 @@ public:
         return m_pPEAssembly->GetMDImport();
     }
 
-#ifdef PROFILING_SUPPORTED
+#if !defined(DACCESS_COMPILE) && (defined(PROFILING_SUPPORTED) || defined(FEATURE_METADATA_UPDATER))
     IMetaDataEmit *GetEmitter()
     {
         WRAPPER_NO_CONTRACT;
@@ -1049,7 +1068,9 @@ public:
 
         return m_pPEAssembly->GetRWImporter();
     }
+#endif // !DACCESS_COMPILE && (PROFILING_SUPPORTED || FEATURE_METADATA_UPDATER)
 
+#ifdef PROFILING_SUPPORTED
     HRESULT GetReadablePublicMetaDataInterface(DWORD dwOpenFlags, REFIID riid, LPVOID * ppvInterface);
 #endif // PROFILING_SUPPORTED
 
@@ -1368,8 +1389,6 @@ public:
 
 #endif // !DACCESS_COMPILE
 
-    DWORD GetAssemblyRefMax() {LIMITED_METHOD_CONTRACT;  return m_ManifestModuleReferencesMap.GetSize() - 1; }
-
     MethodDesc *FindMethodThrowing(mdToken pMethod);
     MethodDesc *FindMethod(mdToken pMethod);
 
@@ -1402,7 +1421,10 @@ public:
                                               DEBUGGER_INFO_SHIFT_PRIV);
     }
 
+#if defined(PROFILING_SUPPORTED) || defined(FEATURE_METADATA_UPDATER)
     void UpdateNewlyAddedTypes();
+    void CaptureInitialTypeCounts();
+#endif // PROFILING_SUPPORTED || FEATURE_METADATA_UPDATER
 
 #ifdef PROFILING_SUPPORTED
     BOOL IsProfilerNotified() {LIMITED_METHOD_CONTRACT;  return (m_dwTransientFlags & IS_PROFILER_NOTIFIED) != 0; }
@@ -1413,11 +1435,11 @@ public:
     BOOL HasReadyToRunInlineTrackingMap();
     COUNT_T GetReadyToRunInliners(PTR_Module inlineeOwnerMod, mdMethodDef inlineeTkn, COUNT_T inlinersSize, MethodInModule inliners[], BOOL *incompleteData);
 #endif // FEATURE_INLINE_TRACKING
-#if defined(PROFILING_SUPPORTED) && !defined(DACCESS_COMPILE)
+#if defined(FEATURE_REJIT) && !defined(DACCESS_COMPILE)
     BOOL HasJitInlineTrackingMap();
     PTR_JITInlineTrackingMap GetJitInlineTrackingMap() { LIMITED_METHOD_CONTRACT; return m_pJitInlinerTrackingMap; }
     void AddInlining(MethodDesc *inliner, MethodDesc *inlinee);
-#endif // defined(PROFILING_SUPPORTED) && !defined(DACCESS_COMPILE)
+#endif // defined(FEATURE_REJIT) && !defined(DACCESS_COMPILE)
 
 public:
     void NotifyEtwLoadFinished(HRESULT hr);
@@ -1635,6 +1657,10 @@ protected:
 
 private:
 
+    // Session-state writes require both debugger locks. Callback reads require
+    // the main lock and JMC reads require the debugger data lock.
+    void PrepareDebuggerSession(uint64_t debuggerSession);
+
     // This struct stores the data used by the managed debugging infrastructure.  If it turns out that
     // the debugger is increasing the size of the Module class by too much, we can consider allocating
     // this struct lazily on demand.
@@ -1656,13 +1682,15 @@ private:
         // The default JMC status for methods in this module.
         // Individual methods can be overridden.
         bool    m_fDefaultJMCStatus;
+
+        Volatile<bool> m_enableClassLoadCallbacks{false};
     };
 
     DebuggerSpecificData  m_debuggerSpecificData;
 
-#if defined(FEATURE_INLINE_TRACKING) && (defined(PROFILING_SUPPORTED) || defined(PROFILING_SUPPORTED_DATA))
+#if defined(FEATURE_INLINE_TRACKING) && defined(FEATURE_REJIT)
     PTR_JITInlineTrackingMap m_pJitInlinerTrackingMap;
-#endif // FEATURE_INLINE_TRACKING && (PROFILING_SUPPORTED || PROFILING_SUPPORTED_DATA)
+#endif // FEATURE_INLINE_TRACKING && FEATURE_REJIT
 
     // a.dll calls a method in b.dll and that method call a method in c.dll. When ngening
     // a.dll it is possible then method in b.dll can be inlined. When that happens a.dll R2R image stores
@@ -1685,9 +1713,8 @@ private:
 protected:
     TADDR m_pDynamicMetadata;
 
-    // Incremented each time a module's metadata is updated.
-    // Indicates update to out-of-process readers.
-    uint32_t m_dwMetadataGeneration;
+    // Zero means no debugger session has initialized this module's state.
+    uint64_t m_debuggerSessionGeneration{0};
 
 public:
 #if !defined(DACCESS_COMPILE)

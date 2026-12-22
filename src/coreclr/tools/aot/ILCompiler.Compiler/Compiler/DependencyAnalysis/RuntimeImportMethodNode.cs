@@ -1,9 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Internal.IL;
 using Internal.Text;
 using Internal.TypeSystem;
-using Internal.TypeSystem.Ecma;
 
 namespace ILCompiler.DependencyAnalysis
 {
@@ -14,9 +14,13 @@ namespace ILCompiler.DependencyAnalysis
     {
         private MethodDesc _method;
 
-        public RuntimeImportMethodNode(MethodDesc method, NameMangler nameMangler)
-            : base(nameMangler.NodeMangler.ExternMethod(new Utf8String(((EcmaMethod)method).GetRuntimeImportName()), method),
-                  method)
+        public RuntimeImportMethodNode(MethodDesc method, Utf8String importName, NameMangler nameMangler)
+            : this(method, nameMangler, new LinkageMetadata(importName))
+        { }
+
+        private RuntimeImportMethodNode(MethodDesc method, NameMangler nameMangler, LinkageMetadata linkageMetadata)
+            : base(nameMangler.NodeMangler.ExternMethod(linkageMetadata.Symbol, method),
+                  method, linkageMetadata)
         {
             _method = method;
         }

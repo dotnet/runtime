@@ -550,7 +550,7 @@ ModuleBase *ZapSig::DecodeModuleFromIndex(Module *fromModule,
 
     Assembly *pAssembly = NULL;
     NativeImage *nativeImage = fromModule->GetCompositeNativeImage();
-    uint32_t assemblyRefMax = (nativeImage != NULL ? 0 : fromModule->GetAssemblyRefMax());
+    uint32_t assemblyRefMax = (nativeImage != NULL ? 0 : fromModule->GetReadyToRunInfo()->GetILAssemblyRefCount());
 
     if (index <= assemblyRefMax)
     {
@@ -611,7 +611,7 @@ ModuleBase *ZapSig::DecodeModuleFromIndexIfLoaded(Module *fromModule,
     mdAssemblyRef tkAssemblyRef;
 
     NativeImage *nativeImage = fromModule->GetCompositeNativeImage();
-    uint32_t assemblyRefMax = (nativeImage != NULL ? 0 : fromModule->GetAssemblyRefMax());
+    uint32_t assemblyRefMax = (nativeImage != NULL ? 0 : fromModule->GetReadyToRunInfo()->GetILAssemblyRefCount());
 
     if (index <= assemblyRefMax)
     {
@@ -845,11 +845,6 @@ MethodDesc *ZapSig::DecodeMethod(ModuleBase *pInfoModule,
 
     if (ppTH != NULL)
         *ppTH = thOwner;
-
-    // Ensure that the methoddescs dependencies have been walked sufficiently for type forwarders to be resolved.
-    // This method is actually basically a nop for dependencies which are ngen'd, but is real work for jitted
-    // dependencies. (However, this shouldn't be meaningful work that wouldn't happen in any case very soon.)
-    pMethod->PrepareForUseAsADependencyOfANativeImage();
 
     Instantiation inst;
 

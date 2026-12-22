@@ -226,7 +226,8 @@ enum gc_join_stage
     gc_join_disable_software_write_watch = 38,
     gc_join_merge_temp_fl = 39,
     gc_join_bridge_processing = 40,
-    gc_join_max = 41
+    gc_join_bgc_retire_alloc_contexts = 41,
+    gc_join_max = 42
 };
 
 enum gc_join_flavor
@@ -392,7 +393,7 @@ respin:
                     {
                         break;
                     }
-                    YieldProcessor();           // indicate to the processor that we are spinning
+                    minipal_yield_processor();           // indicate to the processor that we are spinning
                 }
 
                 // we've spun, and if color still hasn't changed, fall into hard wait
@@ -475,7 +476,7 @@ respin:
                 {
                     break;
                 }
-                YieldProcessor();           // indicate to the processor that we are spinning
+                minipal_yield_processor();           // indicate to the processor that we are spinning
             }
 
             // we've spun, and if color still hasn't changed, fall into hard wait
@@ -641,7 +642,7 @@ void c_write (uint32_t& place, uint32_t value)
         { \
             break;\
         } \
-        YieldProcessor(); \
+        minipal_yield_processor(); \
     } \
     if (!(expr)) \
     { \
@@ -659,7 +660,7 @@ void c_write (uint32_t& place, uint32_t value)
             { \
                 break; \
             } \
-                YieldProcessor (); \
+                minipal_yield_processor (); \
         } \
         if (!(expr)) \
         { \
@@ -1112,7 +1113,7 @@ public:
 #endif //DOUBLY_LINKED_FL
     }
 
-    void UnsetFree()
+    void UnsetFree(size_t object_size)
     {
         size_t size = free_object_base_size - plug_skew;
 
@@ -1120,6 +1121,15 @@ public:
         PTR_PTR m = (PTR_PTR) this;
         for (size_t i = 0; i < size / sizeof(PTR_PTR); i++)
             *(m++) = 0;
+
+#ifdef DOUBLY_LINKED_FL
+        if (object_size >= min_free_list)
+        {
+            free_list_prev (this) = 0;
+        }
+#else
+        UNREFERENCED_PARAMETER(object_size);
+#endif //DOUBLY_LINKED_FL
     }
 
     BOOL IsFree () const
@@ -1276,6 +1286,14 @@ public:
         return (int) elapsed_cycles;
     }
 
+    // Mapping processors to heaps requires both the ability to query the current processor
+    // and to affinitize GC threads to the processors of their heaps. A platform that can do the former
+    // but not the latter (e.g. macOS) would get a meaningless processor-to-heap table.
+    static bool use_proc_no_for_heap_select()
+    {
+        return GCToOSInterface::CanGetCurrentProcessorNumber() && GCToOSInterface::CanSetThreadAffinity();
+    }
+
 public:
     static BOOL init(int n_heaps)
     {
@@ -1290,7 +1308,7 @@ public:
 
         memset(proc_no_to_heap_no, 0, maxCpuCount*sizeof(uint16_t));
 
-        if (!GCToOSInterface::CanGetCurrentProcessorNumber())
+        if (!use_proc_no_for_heap_select())
         {
             n_sniff_buffers = n_heaps*2+1;
             size_t n_cache_lines = 1 + n_heaps * n_sniff_buffers + 1;
@@ -1352,7 +1370,7 @@ public:
 
     static void init_cpu_mapping(int heap_number)
     {
-        if (GCToOSInterface::CanGetCurrentProcessorNumber())
+        if (use_proc_no_for_heap_select())
         {
             uint32_t proc_no = GCToOSInterface::GetCurrentProcessorNumber();
             proc_no_to_heap_no[proc_no] = (uint16_t)heap_number;
@@ -1361,7 +1379,7 @@ public:
 
     static void mark_heap(int heap_number)
     {
-        if (GCToOSInterface::CanGetCurrentProcessorNumber())
+        if (use_proc_no_for_heap_select())
             return;
 
         for (unsigned sniff_index = 0; sniff_index < n_sniff_buffers; sniff_index++)
@@ -1374,7 +1392,7 @@ public:
         UNREFERENCED_PARAMETER(acontext); // only referenced by dprintf
 #endif //TRACE_GC
 
-        if (GCToOSInterface::CanGetCurrentProcessorNumber())
+        if (use_proc_no_for_heap_select())
         {
             uint32_t proc_no = GCToOSInterface::GetCurrentProcessorNumber();
             int adjusted_heap = proc_no_to_heap_no[proc_no];
@@ -1426,7 +1444,7 @@ public:
 
     static bool can_find_heap_fast()
     {
-        return GCToOSInterface::CanGetCurrentProcessorNumber();
+        return use_proc_no_for_heap_select();
     }
 
     static uint16_t find_proc_no_from_heap_no(int heap_number)
@@ -2455,7 +2473,7 @@ void WaitLonger (int i
 #endif //SYNCHRONIZATION_STATS
         if  (g_num_processors > 1)
         {
-            YieldProcessor();
+            minipal_yield_processor();
             if  (i & 0x01f)
                 GCToOSInterface::YieldThread (0);
             else
@@ -2502,7 +2520,7 @@ retry:
                     {
                         if  (spin_lock->lock == lock_free || gc_heap::gc_started)
                             break;
-                        YieldProcessor();
+                        minipal_yield_processor();
                     }
                     if  (spin_lock->lock != lock_free && !gc_heap::gc_started)
                     {
@@ -2581,12 +2599,12 @@ size_t round_up_power2 (size_t size)
     // Get the 0-based index of the most-significant bit in size-1.
     // If the call failed (because size-1 is zero), size must be 1,
     // so return 1 (because 1 rounds up to itself).
-    DWORD highest_set_bit_index;
+    uint32_t highest_set_bit_index;
     if (0 ==
 #ifdef HOST_64BIT
-        BitScanReverse64(
+        minipal_bit_scan_reverse64(
 #else
-        BitScanReverse(
+        minipal_bit_scan_reverse(
 #endif
             &highest_set_bit_index, size - 1)) { return 1; }
 
@@ -2600,12 +2618,12 @@ size_t round_up_power2 (size_t size)
 inline
 size_t round_down_power2 (size_t size)
 {
-    DWORD highest_set_bit_index;
+    uint32_t highest_set_bit_index;
     if (0 ==
 #ifdef HOST_64BIT
-        BitScanReverse64(
+        minipal_bit_scan_reverse64(
 #else
-        BitScanReverse(
+        minipal_bit_scan_reverse(
 #endif
             &highest_set_bit_index, size)) { return 0; }
 
@@ -2982,12 +3000,12 @@ int index_of_highest_set_bit (size_t value)
 {
     // Get the 0-based index of the most-significant bit in the value.
     // If the call failed (because value is zero), return -1.
-    DWORD highest_set_bit_index;
+    uint32_t highest_set_bit_index;
     return (0 ==
 #ifdef HOST_64BIT
-        BitScanReverse64(
+        minipal_bit_scan_reverse64(
 #else
-        BitScanReverse(
+        minipal_bit_scan_reverse(
 #endif
             &highest_set_bit_index, value)) ? -1 : static_cast<int>(highest_set_bit_index);
 }
@@ -3658,7 +3676,7 @@ retry:
                     {
                         if  (VolatileLoad(lock) == lock_free || IsGCInProgress())
                             break;
-                        YieldProcessor();           // indicate to the processor that we are spinning
+                        minipal_yield_processor();           // indicate to the processor that we are spinning
                     }
                     if  (VolatileLoad(lock) != lock_free && !IsGCInProgress())
                     {
@@ -4429,7 +4447,9 @@ extern initial_memory_details memory_details;
 
 #else //SERVER_GC
 
-#ifdef HOST_64BIT
+// WebAssembly reservations are backed by linear memory that is never returned,
+// so wasm64 keeps the wasm32 initial segment sizes.
+#if defined(HOST_64BIT) && !defined(HOST_WASMARCH)
 
 #define INITIAL_ALLOC ((size_t)(1024*1024*256))
 #define LHEAP_ALLOC   ((size_t)(1024*1024*128))
@@ -4439,7 +4459,7 @@ extern initial_memory_details memory_details;
 #define INITIAL_ALLOC ((size_t)(1024*1024*16))
 #define LHEAP_ALLOC   ((size_t)(1024*1024*16))
 
-#endif  // HOST_64BIT
+#endif  // HOST_64BIT && !HOST_WASMARCH
 
 #endif //SERVER_GC
 
@@ -4478,7 +4498,7 @@ void gc_heap::set_region_gen_num (heap_segment* region, int gen_num)
 
                 while (write_barrier_spin_lock.lock >= 0)
                 {
-                    YieldProcessor();           // indicate to the processor that we are spinning
+                    minipal_yield_processor();           // indicate to the processor that we are spinning
                 }
             }
 #ifdef _DEBUG

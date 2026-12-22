@@ -140,7 +140,6 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/134901", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime))]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/134903", typeof(PlatformDetection), nameof(PlatformDetection.IsNativeAot))]
         public void Constructor_AbstractDeclaringTypeWithExistingInstance()
         {
@@ -165,7 +164,6 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/134901", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime))]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/134903", typeof(PlatformDetection), nameof(PlatformDetection.IsNativeAot))]
         public void Constructor_AbstractDeclaringTypeWithExistingInstance_RegularArguments()
         {
@@ -195,7 +193,6 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/134901", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime))]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/134903", typeof(PlatformDetection), nameof(PlatformDetection.IsNativeAot))]
         public void Constructor_AbstractDeclaringTypeWithExistingInstance_ManyRegularArguments()
         {
@@ -379,6 +376,24 @@ namespace System.Reflection.Tests
         {
             MethodInvoker invoker = MethodInvoker.Create(typeof(TestClass).GetMethod(nameof(TestClass.Args_1)));
             Assert.Throws<TargetParameterCountException>(() => invoker.Invoke(obj: null, new Span<object?>()));
+        }
+
+        [Theory]
+        [InlineData(typeof(MI_GenericClass<>), nameof(MI_GenericClass<int>.GenericMethod4))]
+        [InlineData(typeof(MI_SubClass), nameof(MI_SubClass.StaticGenericMethod))]
+        public void Invoke_OpenGeneric_Throws(Type declaringType, string methodName)
+        {
+            MethodInvoker invoker = MethodInvoker.Create(declaringType.GetMethod(methodName)!);
+
+            Assert.Throws<TargetParameterCountException>(() => invoker.Invoke(null, Span<object?>.Empty));
+            Assert.Throws<InvalidOperationException>(() => invoker.Invoke(null, new object?[] { 1 }.AsSpan()));
+            Assert.Throws<TargetParameterCountException>(() => invoker.Invoke(null, new object?[] { 1, 2 }.AsSpan()));
+
+            Assert.Throws<TargetParameterCountException>(() => invoker.Invoke(null));
+            Assert.Throws<InvalidOperationException>(() => invoker.Invoke(null, 1));
+            Assert.Throws<TargetParameterCountException>(() => invoker.Invoke(null, 1, 2));
+            Assert.Throws<TargetParameterCountException>(() => invoker.Invoke(null, 1, 2, 3));
+            Assert.Throws<TargetParameterCountException>(() => invoker.Invoke(null, 1, 2, 3, 4));
         }
 
         [Fact]

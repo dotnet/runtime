@@ -79,7 +79,7 @@ function proxyConsoleMethod(level: string) {
             else if (typeof payload !== "string") {
                 try {
                     payload = JSON.stringify(payload);
-                } catch (e) {
+                } catch {
                     payload = payload.toString();
                 }
             }

@@ -11,20 +11,20 @@ internal static partial class Interop
     {
         // DNS_QUERY_REQUEST (v1) — Win8 / Server 2012+
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct DNS_QUERY_REQUEST
+        internal struct DNS_QUERY_REQUEST
         {
             public uint Version;
-            public char* QueryName;    // PCWSTR
+            public unsafe char* QueryName;    // PCWSTR
             public ushort QueryType;
             public ulong QueryOptions;
-            public DNS_ADDR_ARRAY* pDnsServerList;
+            public unsafe DNS_ADDR_ARRAY* pDnsServerList;
             public uint InterfaceIndex;
-            public delegate* unmanaged[Stdcall]<nint, nint, void> pQueryCompletionCallback; // PDNS_QUERY_COMPLETION_ROUTINE
+            public unsafe delegate* unmanaged[Stdcall]<nint, nint, void> pQueryCompletionCallback; // PDNS_QUERY_COMPLETION_ROUTINE
             public IntPtr pQueryContext;
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct DNS_QUERY_RESULT
+        internal struct DNS_QUERY_RESULT
         {
             public uint Version;
             public int QueryStatus;
@@ -69,7 +69,7 @@ internal static partial class Interop
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct DNS_ADDR_ARRAY
+        internal struct DNS_ADDR_ARRAY
         {
             public uint MaxCount;
             public uint AddrCount;
@@ -91,10 +91,10 @@ internal static partial class Interop
         // the pointer width - 24 bytes on 32-bit and 32 bytes on 64-bit. Callers must use
         // sizeof(DNS_RECORD_HEADER) rather than a hard-coded offset.
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct DNS_RECORD_HEADER
+        internal struct DNS_RECORD_HEADER
         {
             public IntPtr pNext;        // DNS_RECORD*
-            public char* pName;         // PCWSTR
+            public unsafe char* pName;         // PCWSTR
             public ushort wType;
             public ushort wDataLength;  // not always reliable; use type to interpret
             public uint Flags;          // contains Section in the low bits
@@ -125,37 +125,37 @@ internal static partial class Interop
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct DNS_PTR_DATA
+        internal struct DNS_PTR_DATA
         {
-            public char* pNameHost; // PCWSTR
+            public unsafe char* pNameHost; // PCWSTR
         }
 
         // Same shape as DNS_PTR_DATA — Windows uses DNS_PTR_DATA for NS/CNAME too,
         // but typed aliases keep call sites self-documenting.
 #pragma warning disable CS0649 // fields populated via native marshalling
-        internal unsafe struct DNS_CNAME_DATA
+        internal struct DNS_CNAME_DATA
         {
-            public char* pNameHost;
+            public unsafe char* pNameHost;
         }
 
-        internal unsafe struct DNS_NS_DATA
+        internal struct DNS_NS_DATA
         {
-            public char* pNameHost;
+            public unsafe char* pNameHost;
         }
 #pragma warning restore CS0649
 
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct DNS_MX_DATA
+        internal struct DNS_MX_DATA
         {
-            public char* pNameExchange; // PCWSTR
+            public unsafe char* pNameExchange; // PCWSTR
             public ushort wPreference;
             public ushort Pad;
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct DNS_SRV_DATA
+        internal struct DNS_SRV_DATA
         {
-            public char* pNameTarget; // PCWSTR
+            public unsafe char* pNameTarget; // PCWSTR
             public ushort wPriority;
             public ushort wWeight;
             public ushort wPort;
@@ -163,17 +163,17 @@ internal static partial class Interop
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct DNS_TXT_DATA
+        internal struct DNS_TXT_DATA
         {
             public uint dwStringCount;
             // followed by dwStringCount entries of PCWSTR
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct DNS_SOA_DATA
+        internal struct DNS_SOA_DATA
         {
-            public char* pNamePrimaryServer;    // PCWSTR
-            public char* pNameAdministrator;    // PCWSTR
+            public unsafe char* pNamePrimaryServer;    // PCWSTR
+            public unsafe char* pNameAdministrator;    // PCWSTR
             public uint dwSerialNo;
             public uint dwRefresh;
             public uint dwRetry;

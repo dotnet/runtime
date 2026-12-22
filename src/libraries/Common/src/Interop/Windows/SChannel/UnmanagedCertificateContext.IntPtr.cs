@@ -10,14 +10,19 @@ namespace System.Net
 {
     internal static partial class UnmanagedCertificateContext
     {
-        internal static unsafe void GetRemoteCertificatesFromStoreContext(IntPtr certContext, X509Certificate2Collection result)
+        internal static void GetRemoteCertificatesFromStoreContext(IntPtr certContext, X509Certificate2Collection result)
         {
             if (certContext == IntPtr.Zero)
             {
                 return;
             }
 
-            Interop.Crypt32.CERT_CONTEXT context = *(Interop.Crypt32.CERT_CONTEXT*)certContext;
+            Interop.Crypt32.CERT_CONTEXT context;
+            // SAFETY: To be audited
+            unsafe
+            {
+                context = *(Interop.Crypt32.CERT_CONTEXT*)certContext;
+            }
 
             if (context.hCertStore != IntPtr.Zero)
             {
@@ -25,8 +30,13 @@ namespace System.Net
 
                 while (true)
                 {
-                    Interop.Crypt32.CERT_CONTEXT* next =
-                        Interop.Crypt32.CertEnumCertificatesInStore(context.hCertStore, last);
+                    Interop.Crypt32.CERT_CONTEXT* next;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        next =
+                            Interop.Crypt32.CertEnumCertificatesInStore(context.hCertStore, last);
+                    }
 
                     if (next == null)
                     {
@@ -35,7 +45,12 @@ namespace System.Net
 
                     if ((IntPtr)next != certContext)
                     {
-                        var cert = new X509Certificate2(new IntPtr(next));
+                        X509Certificate2? cert;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            cert = new X509Certificate2(new IntPtr(next));
+                        }
                         if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(certContext, $"Adding remote certificate:{cert}");
 
                         result.Add(cert);

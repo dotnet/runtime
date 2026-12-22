@@ -61,8 +61,8 @@ namespace ILCompiler.DependencyAnalysis
                 ReadyToRunHelper.NewArrayFast => "RhpNewArrayFast",
 
                 ReadyToRunHelper.NativeMemSet => "memset",
-                ReadyToRunHelper.DblRem => "fmod",
-                ReadyToRunHelper.FltRem => "fmodf",
+                ReadyToRunHelper.DblRem => target.Architecture is TargetArchitecture.X86 or TargetArchitecture.Wasm32 ? "Math_FMod" : "fmod",
+                ReadyToRunHelper.FltRem => target.Architecture is TargetArchitecture.X86 or TargetArchitecture.Wasm32 ? "MathF_FMod" : "fmodf",
 
                 ReadyToRunHelper.Lng2Dbl => "RhpLng2Dbl",
                 ReadyToRunHelper.ULng2Dbl => "RhpULng2Dbl",
@@ -83,7 +83,7 @@ namespace ILCompiler.DependencyAnalysis
                 ReadyToRunHelper.GVMLookupForSlot => "RhpDispatchResolve",
                 ReadyToRunHelper.InterfaceDispatch => "RhpInterfaceDispatch",
                 ReadyToRunHelper.InterfaceDispatchGuarded => "RhpInterfaceDispatchGuarded",
-                ReadyToRunHelper.ResolveInterfaceMethodFast => "RhpResolveInterfaceMethodFast",
+                ReadyToRunHelper.ResolveInterfaceMethodFast => "RhpDispatchResolve",
                 ReadyToRunHelper.ResolveInterfaceMethod => "RhpResolveInterfaceMethod",
 
                 ReadyToRunHelper.StackProbe => "RhpStackProbe",
@@ -189,8 +189,7 @@ namespace ILCompiler.DependencyAnalysis
 
                 ReadyToRunHelper.GVMLookupForSlot => MakeSignature(nativeIntType, objectType, nativeIntType),
                 ReadyToRunHelper.ResolveInterfaceMethod => MakeSignature(nativeIntType, objectType, nativeIntType),
-                ReadyToRunHelper.ResolveInterfaceMethodFast => throw new NotImplementedException(
-                    $"{nameof(ReadyToRunHelper.ResolveInterfaceMethodFast)} is not implemented by the runtime."),
+                ReadyToRunHelper.ResolveInterfaceMethodFast => MakeSignature(nativeIntType, objectType, nativeIntType),
 
                 ReadyToRunHelper.InterfaceDispatch or
                 ReadyToRunHelper.InterfaceDispatchGuarded => null,

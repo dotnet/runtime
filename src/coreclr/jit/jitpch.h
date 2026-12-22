@@ -3,6 +3,8 @@
 
 #include <stdint.h>
 #include <windows.h>
+#include <dn-safecrt.h>
+#include <minipal/intrinsics.h>
 #include <wchar.h>
 #include <stdio.h>
 #include <stddef.h>

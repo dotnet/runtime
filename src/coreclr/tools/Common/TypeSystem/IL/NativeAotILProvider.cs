@@ -16,7 +16,7 @@ namespace Internal.IL
 {
     public sealed class NativeAotILProvider : ILProvider
     {
-        private static MethodIL TryGetRuntimeImplementedMethodIL(MethodDesc method)
+        private static MethodIL TryGetRuntimeImplementedMethodIL(EcmaMethod method)
         {
             // Provides method bodies for runtime implemented methods. It can return null for
             // methods that are treated specially by the codegen.
@@ -43,13 +43,11 @@ namespace Internal.IL
         /// It can return null if it's not an intrinsic recognized by the compiler,
         /// but an intrinsic e.g. recognized by codegen.
         /// </summary>
-        private static MethodIL TryGetIntrinsicMethodIL(MethodDesc method)
+        private static MethodIL TryGetIntrinsicMethodIL(EcmaMethod method)
         {
             Debug.Assert(method.IsIntrinsic);
 
-            MetadataType owningType = method.OwningType as MetadataType;
-            if (owningType == null)
-                return null;
+            EcmaType owningType = method.OwningType;
 
             if (owningType.Name == "Unsafe"u8)
             {
@@ -369,47 +367,13 @@ namespace Internal.IL
                 if (wrappedIL == null)
                     return null;
 
-                return wrappedIL is EcmaMethodIL ecmaIL
-                    ? new EcmaAsyncMethodIL(asyncVariantImpl, ecmaIL)
-                    : new AsyncMethodIL(asyncVariantImpl, wrappedIL);
+                return AsyncMethodIL.Create(asyncVariantImpl, wrappedIL);
             }
             else
             {
                 Debug.Assert(!(method is PInvokeTargetNativeMethod), "Who is asking for IL of PInvokeTargetNativeMethod?");
                 return null;
             }
-        }
-
-        private class AsyncMethodIL : MethodIL
-        {
-            private readonly AsyncMethodVariant _variant;
-            private readonly MethodIL _wrappedIL;
-
-            public AsyncMethodIL(AsyncMethodVariant variant, MethodIL wrappedIL)
-                => (_variant, _wrappedIL) = (variant, wrappedIL);
-
-            // This is the reason we need this class - the method that owns the IL is the variant.
-            public override MethodDesc OwningMethod => _variant;
-
-            // Everything else dispatches to the wrapped IL
-            public override MethodDebugInformation GetDebugInfo() => _wrappedIL.GetDebugInfo();
-            public override ILExceptionRegion[] GetExceptionRegions() => _wrappedIL.GetExceptionRegions();
-            public override byte[] GetILBytes() => _wrappedIL.GetILBytes();
-            public override LocalVariableDefinition[] GetLocals() => _wrappedIL.GetLocals();
-            public override object GetObject(int token, NotFoundBehavior notFoundBehavior = NotFoundBehavior.Throw) => _wrappedIL.GetObject(token, notFoundBehavior);
-            public override bool IsInitLocals => _wrappedIL.IsInitLocals;
-            public override int MaxStack => _wrappedIL.MaxStack;
-        }
-
-        private sealed class EcmaAsyncMethodIL : AsyncMethodIL, IEcmaMethodIL
-        {
-            public EcmaAsyncMethodIL(AsyncMethodVariant variant, EcmaMethodIL wrappedIL)
-                : base(variant, wrappedIL)
-            {
-                Module = wrappedIL.Module;
-            }
-
-            public IEcmaModule Module { get; }
         }
     }
 }

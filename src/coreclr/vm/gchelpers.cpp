@@ -206,10 +206,13 @@ EXTERN_C void RhExceptionHandling_FailedAllocation_Helper(MethodTable* pMT, bool
 // being too large.
 inline void CheckObjectSize(size_t alloc_size)
 {
-    CONTRACTL {
+    CONTRACTL
+    {
         THROWS;
         GC_TRIGGERS;
-    } CONTRACTL_END;
+        MODE_COOPERATIVE;
+    }
+    CONTRACTL_END;
 
     size_t max_object_size;
 #ifdef HOST_64BIT
@@ -326,6 +329,18 @@ inline Object* Alloc(ee_alloc_context* pEEAllocContext, size_t size, GC_ALLOC_FL
     // otherwise a new allocation context will be provided
     retVal = GCHeapUtilities::GetGCHeap()->Alloc(pAllocContext, size, flags);
 
+    // There are a variety of conditions that may have invalidated the previous combined_limit value
+    // such as clearing or retiring the AC before returning NULL, not allocating the object in the AC
+    // memory region (UOH allocations), moving the AC, adding extra alignment padding, allocating a new AC,
+    // or allocating an object that consumed the sampling budget.
+    // Rather than test for all the different invalidation conditions individually we conservatively always
+    // recompute it. If sampling isn't enabled this inlined function is just trivially setting
+    // combined_limit=alloc_limit.
+    pEEAllocContext->UpdateCombinedLimit(isRandomizedSamplingEnabled);
+
+    if (retVal == nullptr)
+        return nullptr;
+
     if (isSampled)
     {
         // At this point the object methodtable isn't initialized yet but it doesn't matter when we are
@@ -334,14 +349,6 @@ inline Object* Alloc(ee_alloc_context* pEEAllocContext, size_t size, GC_ALLOC_FL
         // can be raised after the MethodTable is initialized.
         FireAllocationSampled(flags, aligned_size, samplingBudget, retVal);
     }
-
-    // There are a variety of conditions that may have invalidated the previous combined_limit value
-    // such as not allocating the object in the AC memory region (UOH allocations), moving the AC, adding
-    // extra alignment padding, allocating a new AC, or allocating an object that consumed the sampling budget.
-    // Rather than test for all the different invalidation conditions individually we conservatively always
-    // recompute it. If sampling isn't enabled this inlined function is just trivially setting
-    // combined_limit=alloc_limit.
-    pEEAllocContext->UpdateCombinedLimit(isRandomizedSamplingEnabled);
 
     return retVal;
 }
@@ -657,9 +664,13 @@ OBJECTREF TryAllocateFrozenSzArray(MethodTable* pArrayMT, INT32 cElements)
 
 void ThrowOutOfMemoryDimensionsExceeded()
 {
-    CONTRACTL {
+    CONTRACTL
+    {
         THROWS;
-    } CONTRACTL_END;
+        GC_TRIGGERS;
+        MODE_COOPERATIVE;
+    }
+    CONTRACTL_END;
 
 #ifdef HOST_64BIT
     EX_THROW(EEMessageException, (kOutOfMemoryException, IDS_EE_ARRAY_DIMENSIONS_EXCEEDED));
@@ -1108,7 +1119,7 @@ OBJECTREF AllocateObject(MethodTable *pMT
     {
         if (!g_pConfig->IsBuiltInCOMSupported())
         {
-            COMPlusThrow(kNotSupportedException, W("NotSupported_COM"));
+            COMPlusThrow(kPlatformNotSupportedException, W("NotSupported_COM"));
         }
 
         // Create a instance of __ComObject here is not allowed as we don't know what COM object to create
@@ -1228,17 +1239,17 @@ static void SetCardBundleByte(BYTE* addr)
 #ifdef FEATURE_USE_ASM_GC_WRITE_BARRIERS
 
 // implemented in assembly
-// extern "C" HCIMPL2_RAW(VOID, JIT_CheckedWriteBarrier, Object **dst, Object *refUNSAFE)
-// extern "C" HCIMPL2_RAW(VOID, JIT_WriteBarrier, Object **dst, Object *refUNSAFE)
+// extern "C" FCIMPL2_RAW(VOID, JIT_CheckedWriteBarrier, Object **dst, Object *refUNSAFE)
+// extern "C" FCIMPL2_RAW(VOID, JIT_WriteBarrier, Object **dst, Object *refUNSAFE)
 
 #else // FEATURE_USE_ASM_GC_WRITE_BARRIERS
 
 // NOTE: non-ASM write barriers only work with Workstation GC.
 
-// This function is a JIT helper, but it must NOT use HCIMPL2 because it
+// This function is a JIT helper, but it must NOT use FCIMPL2 because it
 // modifies Thread state that will not be restored if an exception occurs
 // inside of memset.  A normal EH unwind will not occur.
-extern "C" HCIMPL2_RAW(VOID, JIT_CheckedWriteBarrier, Object **dst, Object *ref)
+extern "C" FCIMPL2_RAW(VOID, JIT_CheckedWriteBarrier, Object **dst, Object *ref)
 {
     // Must use static contract here, because if an AV occurs, a normal EH
     // unwind will not occur, and destructors will not run.
@@ -1279,12 +1290,12 @@ extern "C" HCIMPL2_RAW(VOID, JIT_CheckedWriteBarrier, Object **dst, Object *ref)
         }
     }
 }
-HCIMPLEND_RAW
+FCIMPLEND
 
-// This function is a JIT helper, but it must NOT use HCIMPL2 because it
+// This function is a JIT helper, but it must NOT use FCIMPL2 because it
 // modifies Thread state that will not be restored if an exception occurs
 // inside of memset.  A normal EH unwind will not occur.
-extern "C" HCIMPL2_RAW(VOID, JIT_WriteBarrier, Object **dst, Object *ref)
+extern "C" FCIMPL2_RAW(VOID, JIT_WriteBarrier, Object **dst, Object *ref)
 {
     // Must use static contract here, because if an AV occurs, a normal EH
     // unwind will not occur, and destructors will not run.
@@ -1323,7 +1334,7 @@ extern "C" HCIMPL2_RAW(VOID, JIT_WriteBarrier, Object **dst, Object *ref)
         }
     }
 }
-HCIMPLEND_RAW
+FCIMPLEND
 
 #endif // FEATURE_USE_ASM_GC_WRITE_BARRIERS
 

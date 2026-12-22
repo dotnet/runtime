@@ -84,6 +84,10 @@ public:
         {
             SequenceCall(node->AsCall());
         }
+        else if (node->OperIs(GT_STORE_LCL_VARS))
+        {
+            SequenceLocal(node);
+        }
 
         return fgWalkResult::WALK_CONTINUE;
     }
@@ -118,7 +122,7 @@ public:
             return GenTree::VisitResult::Continue;
         };
 
-        call->VisitPhysicalLocalDefNodes(m_compiler, moveToEnd);
+        call->VisitCallLocalDefNodes(m_compiler, moveToEnd);
     }
 
     //-------------------------------------------------------------------
@@ -251,8 +255,7 @@ LoopDefinitions::LocalDefinitionsMap* LoopDefinitions::GetOrCreateMap(FlowGraphN
     {
         enum
         {
-            DoPreOrder    = true,
-            DoLclVarsOnly = true,
+            DoPreOrder = true,
         };
 
         LocalsVisitor(Compiler* comp, LoopDefinitions::LocalDefinitionsMap* map)
@@ -263,37 +266,10 @@ LoopDefinitions::LocalDefinitionsMap* LoopDefinitions::GetOrCreateMap(FlowGraphN
 
         fgWalkResult PreOrderVisit(GenTree** use, GenTree* user)
         {
-            GenTreeLclVarCommon* lcl = (*use)->AsLclVarCommon();
-            if (!lcl->OperIsLocalStore())
-            {
-                return Compiler::WALK_CONTINUE;
-            }
-
-            m_map->Set(lcl->GetLclNum(), true, LocalDefinitionsMap::Overwrite);
-
-            LclVarDsc* lclDsc = m_compiler->lvaGetDesc(lcl);
-            if (m_compiler->lvaIsImplicitByRefLocal(lcl->GetLclNum()) && lclDsc->lvPromoted)
-            {
-                // fgRetypeImplicitByRefArgs created a new promoted
-                // struct local to represent this arg. The stores will
-                // be rewritten by morph.
-                assert(lclDsc->lvFieldLclStart != 0);
-                m_map->Set(lclDsc->lvFieldLclStart, true, LocalDefinitionsMap::Overwrite);
-                lclDsc = m_compiler->lvaGetDesc(lclDsc->lvFieldLclStart);
-            }
-
-            if (lclDsc->lvPromoted)
-            {
-                for (unsigned i = 0; i < lclDsc->lvFieldCnt; i++)
-                {
-                    unsigned fieldLclNum = lclDsc->lvFieldLclStart + i;
-                    m_map->Set(fieldLclNum, true, LocalDefinitionsMap::Overwrite);
-                }
-            }
-            else if (lclDsc->lvIsStructField)
-            {
-                m_map->Set(lclDsc->lvParentLcl, true, LocalDefinitionsMap::Overwrite);
-            }
+            (*use)->VisitLogicalLocalDefs(m_compiler, [this](const auto& def) {
+                m_map->Set(def.GetLclNum(), true, LocalDefinitionsMap::Overwrite);
+                return GenTree::VisitResult::Continue;
+            });
 
             return Compiler::WALK_CONTINUE;
         }
@@ -999,6 +975,18 @@ public:
 
         switch (node->OperGet())
         {
+            case GT_STORE_LCL_VARS:
+                node->VisitLogicalLocalDefs(m_compiler, [=](const auto& def) {
+                    UpdateEarlyRefCount(def.GetLclNum(), node, user);
+                    LclVarDsc* dsc = m_compiler->lvaGetDesc(def.GetLclNum());
+                    if (dsc->lvIsStructField)
+                    {
+                        UpdateEarlyRefCount(dsc->lvParentLcl, node, user);
+                    }
+                    return GenTree::VisitResult::Continue;
+                });
+                break;
+
             case GT_IND:
             case GT_BLK:
             case GT_STOREIND:
@@ -1073,6 +1061,19 @@ public:
 
         switch (node->OperGet())
         {
+            case GT_STORE_LCL_VARS:
+                EscapeValue(TopValue(0), node);
+                PopValue();
+                if (m_lclAddrAssertions != nullptr)
+                {
+                    node->VisitLogicalLocalDefs(m_compiler, [=](const auto& def) {
+                        m_lclAddrAssertions->Clear(def.GetLclNum());
+                        return GenTree::VisitResult::Continue;
+                    });
+                }
+                SequenceLocal(node);
+                break;
+
             case GT_STORE_LCL_FLD:
                 if (node->IsPartialLclFld(m_compiler))
                 {
@@ -1349,7 +1350,8 @@ public:
                     node->gtBashToNOP();
                     INDEBUG(TopValue(0).Consume());
                     PopValue();
-                    m_stmtModified = true;
+                    m_stmtModified            = true;
+                    m_stmtSideEffectsModified = true;
                 }
                 else
                 {
@@ -1523,9 +1525,15 @@ private:
 
                 if (isSuitableLocal)
                 {
-                    m_compiler->lvaSetHiddenBufferStructArg(lclNum);
-                    callUser->gtCallMoreFlags |= GTF_CALL_M_RETBUFFARG_LCLOPT;
-                    defSize = m_compiler->typGetObjLayout(callUser->gtRetClsHnd)->GetSize();
+                    // The return buffer may be wider than the local, e.g. if the address
+                    // of a promoted field was reinterpreted as a pointer to a larger struct.
+                    unsigned retSize = m_compiler->typGetObjLayout(callUser->gtRetClsHnd)->GetSize();
+                    if (!m_compiler->IsWideAccess(lclNum, val.Offset(), ValueSize(retSize)))
+                    {
+                        m_compiler->lvaSetHiddenBufferStructArg(lclNum);
+                        callUser->gtCallMoreFlags |= GTF_CALL_M_RETBUFFARG_LCLOPT;
+                        defSize = retSize;
+                    }
                 }
             }
             else if (callUser->IsAsync())
@@ -1533,7 +1541,8 @@ private:
                 CallArg* asyncResumedDef = callUser->gtArgs.FindWellKnownArg(WellKnownArg::AsyncResumedDef);
                 if ((asyncResumedDef != nullptr) && (val.Node() == asyncResumedDef->GetNode()))
                 {
-                    defSize = TARGET_POINTER_SIZE;
+                    callUser->GetAsyncInfo().DefinesResumedIndicator = true;
+                    defSize                                          = TARGET_POINTER_SIZE;
                 }
             }
 
@@ -1698,7 +1707,8 @@ private:
         {
             case IndirTransform::Nop:
                 indir->gtBashToNOP();
-                m_stmtModified = true;
+                m_stmtModified            = true;
+                m_stmtSideEffectsModified = true;
                 return;
 
             case IndirTransform::BitCast:
@@ -1991,6 +2001,12 @@ private:
 #ifdef FEATURE_HW_INTRINSICS
             if (varTypeIsSIMD(varDsc))
             {
+                // Preserve RHS side effects before reading the vector for a partial store.
+                if (isDef && ((indir->Data()->gtFlags & GTF_OBS_EFFECT) != 0))
+                {
+                    return IndirTransform::LclFld;
+                }
+
                 // We have three cases we want to handle:
                 // 1. Vector2/3/4 and Quaternion where we have 2-4x float fields
                 // 2. Plane where we have 1x Vector3 and 1x float field
@@ -2076,9 +2092,9 @@ private:
     bool MorphStructField(GenTreeIndir* node, GenTree* user)
     {
         GenTree* addr = node->Addr();
-        if (node->IsVolatile() && (!addr->OperIs(GT_FIELD_ADDR) || ((addr->gtFlags & GTF_FLD_DEREFERENCED) == 0)))
+        if (node->IsVolatile())
         {
-            // TODO-Bug: transforming volatile indirections like this is not legal. The above condition is a quirk.
+            // A volatile indirection must stay an indirection, so the address escapes and the struct gets exposed.
             return false;
         }
 
@@ -2163,6 +2179,7 @@ private:
                 node->ChangeOper(GT_LCL_ADDR);
                 node->AsLclFld()->SetLclNum(fieldLclNum);
                 node->AsLclFld()->SetLclOffs(0);
+                node->gtFlags = GTF_EMPTY;
 
                 return fieldLclNum;
             }
@@ -2708,6 +2725,7 @@ bool Compiler::fgExposeUnpropagatedLocals(bool propagatedAny, LocalEqualsLocalAd
 
             GenTree* data = *store.DataUse;
             data->BashToConst(0, data->TypeGet());
+            gtUpdateStmtSideEffects(store.Statement);
             fgSequenceLocals(store.Statement);
 
             JITDUMP("\nResult:\n");

@@ -388,10 +388,8 @@ namespace System.Net
                 Task<DnsResult<AddressRecord>> aTask = DoResolve(async, name, AddressFamily.InterNetwork, cancellationToken);
                 Task<DnsResult<AddressRecord>> aaaaTask = DoResolve(async, name, AddressFamily.InterNetworkV6, cancellationToken);
 
-                await Task.WhenAll(aTask, aaaaTask).ConfigureAwait(false);
-                DnsResult<AddressRecord> aRes = await aTask.ConfigureAwait(false);
-                DnsResult<AddressRecord> aaaaRes = await aaaaTask.ConfigureAwait(false);
-                return MergeAddressResults(aRes, aaaaRes);
+                DnsResult<AddressRecord>[] results = await Task.WhenAll(aTask, aaaaTask).ConfigureAwait(false);
+                return MergeAddressResults(results[0], results[1]);
             }
 
             return await DoResolve(async, name, addressFamily, cancellationToken).ConfigureAwait(false);
@@ -530,7 +528,7 @@ namespace System.Net
         /// <summary>
         /// Builds the reverse-lookup .arpa domain name for an IPv4 or IPv6 address.
         /// </summary>
-        internal static unsafe string BuildArpaName(IPAddress address)
+        internal static string BuildArpaName(IPAddress address)
         {
             if (address.AddressFamily == AddressFamily.InterNetwork)
             {

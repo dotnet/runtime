@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Numerics;
+using System.Runtime;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics.Arm;
@@ -655,11 +656,13 @@ namespace System
 
         /// <inheritdoc cref="IFloatingPoint{TSelf}.ConvertToInteger{TInteger}(TSelf)" />
         [Intrinsic]
+        [SuppressReadyToRunCanonicalRooting]
         public static TInteger ConvertToInteger<TInteger>(double value)
             where TInteger : IBinaryInteger<TInteger> => TInteger.CreateSaturating(value);
 
         /// <inheritdoc cref="IFloatingPoint{TSelf}.ConvertToIntegerNative{TInteger}(TSelf)" />
         [Intrinsic]
+        [SuppressReadyToRunCanonicalRooting]
         public static TInteger ConvertToIntegerNative<TInteger>(double value)
             where TInteger : IBinaryInteger<TInteger>
         {
@@ -986,11 +989,7 @@ namespace System
         [Intrinsic]
         public static double MaxNative(double x, double y)
         {
-#if MONO
-            return (x > y) ? x : y;
-#else
             return MaxNative(x, y);
-#endif
         }
 
         /// <inheritdoc cref="INumber{TSelf}.MaxNumber(TSelf, TSelf)" />
@@ -1024,11 +1023,7 @@ namespace System
         [Intrinsic]
         public static double MinNative(double x, double y)
         {
-#if MONO
-            return (x < y) ? x : y;
-#else
             return MinNative(x, y);
-#endif
         }
 
         /// <inheritdoc cref="INumber{TSelf}.MinNumber(TSelf, TSelf)" />
@@ -1076,6 +1071,7 @@ namespace System
 
         /// <inheritdoc cref="INumberBase{TSelf}.CreateChecked{TOther}(TOther)" />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         public static double CreateChecked<TOther>(TOther value)
             where TOther : INumberBase<TOther>
         {
@@ -1095,6 +1091,7 @@ namespace System
 
         /// <inheritdoc cref="INumberBase{TSelf}.CreateSaturating{TOther}(TOther)" />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         public static double CreateSaturating<TOther>(TOther value)
             where TOther : INumberBase<TOther>
         {
@@ -1114,6 +1111,7 @@ namespace System
 
         /// <inheritdoc cref="INumberBase{TSelf}.CreateTruncating{TOther}(TOther)" />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         public static double CreateTruncating<TOther>(TOther value)
             where TOther : INumberBase<TOther>
         {
@@ -1244,15 +1242,12 @@ namespace System
         [Intrinsic]
         public static double MultiplyAddEstimate(double left, double right, double addend)
         {
-#if MONO
-            return (left * right) + addend;
-#else
             return MultiplyAddEstimate(left, right, addend);
-#endif
         }
 
         /// <inheritdoc cref="INumberBase{TSelf}.TryConvertFromChecked{TOther}(TOther, out TSelf)" />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         static bool INumberBase<double>.TryConvertFromChecked<TOther>(TOther value, out double result)
         {
             return TryConvertFrom(value, out result);
@@ -1260,6 +1255,7 @@ namespace System
 
         /// <inheritdoc cref="INumberBase{TSelf}.TryConvertFromSaturating{TOther}(TOther, out TSelf)" />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         static bool INumberBase<double>.TryConvertFromSaturating<TOther>(TOther value, out double result)
         {
             return TryConvertFrom(value, out result);
@@ -1267,12 +1263,14 @@ namespace System
 
         /// <inheritdoc cref="INumberBase{TSelf}.TryConvertFromTruncating{TOther}(TOther, out TSelf)" />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         static bool INumberBase<double>.TryConvertFromTruncating<TOther>(TOther value, out double result)
         {
             return TryConvertFrom(value, out result);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         private static bool TryConvertFrom<TOther>(TOther value, out double result)
             where TOther : INumberBase<TOther>
         {
@@ -1342,6 +1340,7 @@ namespace System
 
         /// <inheritdoc cref="INumberBase{TSelf}.TryConvertToChecked{TOther}(TSelf, out TOther)" />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         static bool INumberBase<double>.TryConvertToChecked<TOther>(double value, [MaybeNullWhen(false)] out TOther result)
         {
             // In order to reduce overall code duplication and improve the inlinabilty of these
@@ -1410,6 +1409,7 @@ namespace System
 
         /// <inheritdoc cref="INumberBase{TSelf}.TryConvertToSaturating{TOther}(TSelf, out TOther)" />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         static bool INumberBase<double>.TryConvertToSaturating<TOther>(double value, [MaybeNullWhen(false)] out TOther result)
         {
             return TryConvertTo(value, out result);
@@ -1417,12 +1417,14 @@ namespace System
 
         /// <inheritdoc cref="INumberBase{TSelf}.TryConvertToTruncating{TOther}(TSelf, out TOther)" />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         static bool INumberBase<double>.TryConvertToTruncating<TOther>(double value, [MaybeNullWhen(false)] out TOther result)
         {
             return TryConvertTo(value, out result);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        [SuppressReadyToRunCanonicalRooting]
         private static bool TryConvertTo<TOther>(double value, [MaybeNullWhen(false)] out TOther result)
             where TOther : INumberBase<TOther>
         {
@@ -1437,23 +1439,13 @@ namespace System
 
             if (typeof(TOther) == typeof(byte))
             {
-#if MONO
-                byte actualResult = (value >= byte.MaxValue) ? byte.MaxValue :
-                                    (value <= byte.MinValue) ? byte.MinValue : (byte)value;
-#else
                 byte actualResult = (byte)value;
-#endif
                 result = (TOther)(object)actualResult;
                 return true;
             }
             else if (typeof(TOther) == typeof(char))
             {
-#if MONO
-                char actualResult = (value >= char.MaxValue) ? char.MaxValue :
-                                    (value <= char.MinValue) ? char.MinValue : (char)value;
-#else
                 char actualResult = (char)value;
-#endif
                 result = (TOther)(object)actualResult;
                 return true;
             }
@@ -1467,35 +1459,19 @@ namespace System
             }
             else if (typeof(TOther) == typeof(ushort))
             {
-#if MONO
-                ushort actualResult = (value >= ushort.MaxValue) ? ushort.MaxValue :
-                                      (value <= ushort.MinValue) ? ushort.MinValue : (ushort)value;
-#else
                 ushort actualResult = (ushort)value;
-#endif
                 result = (TOther)(object)actualResult;
                 return true;
             }
             else if (typeof(TOther) == typeof(uint))
             {
-#if MONO
-                uint actualResult = (value >= uint.MaxValue) ? uint.MaxValue :
-                                    (value <= uint.MinValue) ? uint.MinValue : (uint)value;
-#else
                 uint actualResult = (uint)value;
-#endif
                 result = (TOther)(object)actualResult;
                 return true;
             }
             else if (typeof(TOther) == typeof(ulong))
             {
-#if MONO
-                ulong actualResult = (value >= ulong.MaxValue) ? ulong.MaxValue :
-                                     (value <= ulong.MinValue) ? ulong.MinValue :
-                                     IsNaN(value) ? 0 : (ulong)value;
-#else
                 ulong actualResult = (ulong)value;
-#endif
                 result = (TOther)(object)actualResult;
                 return true;
             }
@@ -1507,12 +1483,7 @@ namespace System
             }
             else if (typeof(TOther) == typeof(nuint))
             {
-#if MONO
-                nuint actualResult = (value >= nuint.MaxValue) ? nuint.MaxValue :
-                                     (value <= nuint.MinValue) ? nuint.MinValue : (nuint)value;
-#else
                 nuint actualResult = (nuint)value;
-#endif
                 result = (TOther)(object)actualResult;
                 return true;
             }

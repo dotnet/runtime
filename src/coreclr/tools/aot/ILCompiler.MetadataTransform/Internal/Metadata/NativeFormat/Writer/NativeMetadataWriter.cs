@@ -353,6 +353,11 @@ namespace Internal.Metadata.NativeFormat.Writer
                 section.Place(rec);
             }
 
+            foreach (var rec in records)
+            {
+                rec.PlaceHashtables(section);
+            }
+
             writer.Save(stream);
 
             if (LogWriter != null)
@@ -534,6 +539,10 @@ namespace Internal.Metadata.NativeFormat.Writer
 
         internal abstract void Visit(IRecordVisitor visitor);
 
+        internal virtual void PlaceHashtables(Section section)
+        {
+        }
+
         public override string ToString()
         {
             return "[@TODO:" + this.GetType().ToString() + "]";
@@ -555,6 +564,8 @@ namespace Internal.Metadata.NativeFormat.Writer
     /// </summary>
     public partial class ConstantStringValue
     {
+        public override string ToString() => Value is null ? "null" : $"\"{Value}\"";
+
         public static explicit operator string(ConstantStringValue value)
         {
             if (value == null)
@@ -567,6 +578,16 @@ namespace Internal.Metadata.NativeFormat.Writer
         {
             return new ConstantStringValue() { Value = value };
         }
+    }
+
+    public partial class ConstantStringArray
+    {
+        public override string ToString() => "(String[]) {" + string.Join(", ", Value) + "}";
+    }
+
+    public partial class Constant
+    {
+        public override string ToString() => TypeCode.ToString();
     }
 
     public partial class ScopeDefinition
@@ -616,15 +637,6 @@ namespace Internal.Metadata.NativeFormat.Writer
             if (includeHandleValue)
                 str += string.Format("({0})", Handle.ToString());
 
-            if (this.ParentScopeOrNamespace != null)
-            {
-                var pns = this.ParentScopeOrNamespace as NamespaceDefinition;
-                if (pns != null)
-                {
-                    if (!string.IsNullOrEmpty(pns.ToString(false)))
-                        str = pns.ToString(false) + '.' + str;
-                }
-            }
             return str;
         }
     }
@@ -651,25 +663,21 @@ namespace Internal.Metadata.NativeFormat.Writer
             if (includeHandleValue)
                 str += string.Format("({0})", Handle.ToString());
 
-            if (this.ParentScopeOrNamespace != null)
-            {
-                var pns = this.ParentScopeOrNamespace as NamespaceReference;
-                if (pns != null)
-                {
-                    if (!string.IsNullOrEmpty(pns.ToString(false)))
-                        str = pns.ToString(false) + '.' + str;
-                }
-                else
-                {
-                    //str = ParentScopeOrNamespace.ToString() + " : " + str;
-                }
-            }
             return str;
         }
     }
 
     public partial class TypeDefinition
     {
+        internal int GetLookupHashCode()
+        {
+            Debug.Assert(NamespaceOrEnclosingType is NamespaceDefinition);
+            NamespaceDefinition namespaceDefinition = (NamespaceDefinition)NamespaceOrEnclosingType;
+            return VersionResilientHashCode.NameHashCode(
+                VersionResilientHashCode.NameHashCode((namespaceDefinition.Name?.Value).AsSpan()),
+                VersionResilientHashCode.NameHashCode(Name.Value.AsSpan()));
+        }
+
         public override string ToString()
         {
             return ToString(false);
@@ -720,9 +728,16 @@ namespace Internal.Metadata.NativeFormat.Writer
 
     public partial class TypeForwarder
     {
+        internal int GetLookupHashCode()
+        {
+            return VersionResilientHashCode.NameHashCode(
+                VersionResilientHashCode.NameHashCode((Namespace.Name?.Value).AsSpan()),
+                VersionResilientHashCode.NameHashCode(Name.Value.AsSpan()));
+        }
+
         public override string ToString()
         {
-            return this.Name.Value + " -> " + this.Scope.Name.Value;
+            return this.Name.Value + " -> " + this.Namespace.Scope.Name.Value;
         }
     }
 
@@ -774,35 +789,11 @@ namespace Internal.Metadata.NativeFormat.Writer
         }
     }
 
-    public partial class SZArraySignature
-    {
-        public override string ToString()
-        {
-            return ElementType.ToString() + "[]";
-        }
-    }
-
-    public partial class ArraySignature
-    {
-        public override string ToString()
-        {
-            return ElementType.ToString() + "[" + new string(',', Rank - 1) + "]";
-        }
-    }
-
     public partial class TypeSpecification
     {
         public override string ToString()
         {
-            return Signature.ToString();
-        }
-    }
-
-    public partial class TypeInstantiationSignature
-    {
-        public override string ToString()
-        {
-            return this.GenericType.ToString() + "<" + string.Join(", ", this.GenericTypeArguments) + ">";
+            return Blob.FormatSignature(isTypeSignature: true);
         }
     }
 
@@ -827,31 +818,11 @@ namespace Internal.Metadata.NativeFormat.Writer
         }
     }
 
-    public partial class ByReferenceSignature
-    {
-        public override string ToString()
-        {
-            return "ref " + Type.ToString();
-        }
-    }
-
     public partial class CustomAttribute
     {
         public override string ToString()
         {
-            string str = Constructor.ToString();
-            str += "(" + string.Join(", ", FixedArguments)
-                + string.Join(", ", NamedArguments) + ")";
-            str += "(ctor: " + Constructor.Handle.ToString();
-            return str;
-        }
-    }
-
-    public partial class NamedArgument
-    {
-        public override string ToString()
-        {
-            return Name + " = " + Value.ToString();
+            return Constructor.ToString();
         }
     }
 
@@ -876,18 +847,12 @@ namespace Internal.Metadata.NativeFormat.Writer
     {
         public override string ToString()
         {
-            return ToString(" ");
+            return ToString("");
         }
 
         public string ToString(string name)
         {
-            return string.Join(" ", new string[] {
-                CallingConvention.FlagsToString(),
-                ReturnType.ToString(false),
-                name
-                    + (GenericParameterCount == 0 ? "" : "`" + GenericParameterCount.ToString())
-                    + "(" + string.Join(", ", Parameters.Select(p => p.ToString(false))) +
-                    string.Join(", ", VarArgParameters.Select(p => p.ToString(false))) + ")"}.Where(e => !string.IsNullOrWhiteSpace(e)));
+            return Blob.FormatSignature(isTypeSignature: false, name);
         }
     }
 
@@ -895,8 +860,7 @@ namespace Internal.Metadata.NativeFormat.Writer
     {
         public override string ToString()
         {
-            return string.Join(" ", Enum.GetName(CallingConvention),
-                Type.ToString()) + "(" + ToString(Parameters) + ")";
+            return Blob.FormatSignature(isTypeSignature: false);
         }
     }
 
@@ -904,32 +868,7 @@ namespace Internal.Metadata.NativeFormat.Writer
     {
         public override string ToString()
         {
-            return Type.ToString();
-        }
-    }
-
-    public partial class ModifiedType
-    {
-        public override string ToString()
-        {
-            return "[" + (IsOptional ? "opt : " : "req : ") + ModifierType.ToString() + "] " +
-                Type.ToString();
-        }
-    }
-
-    public partial class TypeVariableSignature
-    {
-        public override string ToString()
-        {
-            return "!" + Number;
-        }
-    }
-
-    public partial class MethodTypeVariableSignature
-    {
-        public override string ToString()
-        {
-            return "!!" + Number;
+            return Blob.FormatSignature(isTypeSignature: false);
         }
     }
 
@@ -946,83 +885,13 @@ namespace Internal.Metadata.NativeFormat.Writer
         }
     }
 
-    public partial class PointerSignature
-    {
-        public override string ToString()
-        {
-            return Type.ToString() + "*";
-        }
-    }
-
-    public static class EnumHelpers
-    {
-        public static string FlagsToString(this SignatureCallingConvention value)
-        {
-            var values = new List<string>();
-            if ((value & SignatureCallingConvention.HasThis) == SignatureCallingConvention.HasThis)
-            {
-                values.Add(nameof(SignatureCallingConvention.HasThis));
-                value &= ~SignatureCallingConvention.HasThis;
-            }
-            if ((value & SignatureCallingConvention.ExplicitThis) == SignatureCallingConvention.ExplicitThis)
-            {
-                values.Add(nameof(SignatureCallingConvention.ExplicitThis));
-                value &= ~SignatureCallingConvention.ExplicitThis;
-            }
-            if ((value & SignatureCallingConvention.UnmanagedCallingConventionMask) != default)
-            {
-                values.Add((value & SignatureCallingConvention.UnmanagedCallingConventionMask).ToString());
-                value &= ~SignatureCallingConvention.UnmanagedCallingConventionMask;
-            }
-            if (value != default)
-            {
-                values.Add(value.ToString());
-            }
-            return values.Count == 0 ? "" : "[" + string.Join(" | ", values) + "] ";
-        }
-    }
-
     // SequenceEqual on IEnumerable is painfully slow and allocates memory.
     public static class SequenceExtensions
     {
         public static bool SequenceEqual<T>(this List<T> first, List<T> second)
         {
-            return first.SequenceEqual(second, null);
-        }
-
-        public static bool SequenceEqual<T>(this List<T> first, List<T> second, IEqualityComparer<T> comparer)
-        {
-            return CollectionsMarshal.AsSpan(first).SequenceEqual(CollectionsMarshal.AsSpan(second), comparer);
+            return CollectionsMarshal.AsSpan(first).SequenceEqual(CollectionsMarshal.AsSpan(second), comparer: null);
         }
     }
 
-    // Distinguishes positive and negative zeros for float and double values
-    public static class CustomComparer
-    {
-        public static bool Equals(float x, float y)
-        {
-            return BitConverter.SingleToInt32Bits(x) == BitConverter.SingleToInt32Bits(y);
-        }
-
-        public static bool Equals(double x, double y)
-        {
-            return BitConverter.DoubleToInt64Bits(x) == BitConverter.DoubleToInt64Bits(y);
-        }
-    }
-
-    public sealed class SingleComparer : IEqualityComparer<float>
-    {
-        public static readonly SingleComparer Instance = new SingleComparer();
-
-        public bool Equals(float x, float y) => CustomComparer.Equals(x, y);
-        public int GetHashCode(float obj) => obj.GetHashCode();
-    }
-
-    public sealed class DoubleComparer : IEqualityComparer<double>
-    {
-        public static readonly DoubleComparer Instance = new DoubleComparer();
-
-        public bool Equals(double x, double y) => CustomComparer.Equals(x, y);
-        public int GetHashCode(double obj) => obj.GetHashCode();
-    }
 }

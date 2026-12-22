@@ -40,7 +40,6 @@ namespace System.Threading
         public static bool Wait(object obj, TimeSpan timeout, bool exitContext)
             => Wait(obj, WaitHandle.ToTimeoutMilliseconds(timeout));
 
-#if !MONO
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void Enter(object obj)
         {
@@ -136,15 +135,6 @@ namespace System.Threading
 
         #region Public Wait/Pulse methods
 
-        [UnsupportedOSPlatform("browser")]
-        public static bool Wait(object obj, int millisecondsTimeout)
-        {
-            ArgumentNullException.ThrowIfNull(obj);
-            RuntimeFeature.ThrowIfMultithreadingIsNotSupported();
-
-            return GetLockObject(obj).Wait(millisecondsTimeout, obj);
-        }
-
         public static void Pulse(object obj)
         {
             ArgumentNullException.ThrowIfNull(obj);
@@ -169,6 +159,5 @@ namespace System.Threading
         public static long LockContentionCount => Lock.ContentionCount;
 
         #endregion
-#endif
     }
 }

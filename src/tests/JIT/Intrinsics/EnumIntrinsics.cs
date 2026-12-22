@@ -132,6 +132,42 @@ public class EnumIntrinsics
         Assert.Equal(expected, boxedLeft.Equals(boxedRight));
     }
 
+    [Fact]
+    public static void TestNullableReceiver()
+    {
+        Assert.Throws<InvalidCastException>(() => EqualsThrowingArgument(null));
+        Assert.Throws<InvalidCastException>(() => EqualsThrowingArgument(SimpleEnum.A));
+
+        Assert.Throws<NullReferenceException>(() => EqualsBoxedEnum(null));
+        Assert.True(EqualsBoxedEnum(SimpleEnum.A));
+        Assert.False(EqualsBoxedEnum(SimpleEnum.B));
+
+        Assert.Throws<NullReferenceException>(() => EqualsCastBoxedEnum(null));
+        Assert.True(EqualsCastBoxedEnum(SimpleEnum.A));
+        Assert.False(EqualsCastBoxedEnum(SimpleEnum.B));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private static bool EqualsThrowingArgument(SimpleEnum? left)
+    {
+        object boxedLeft = left;
+        return boxedLeft.Equals((IDisposable)(object)SimpleEnum.A);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private static bool EqualsBoxedEnum(SimpleEnum? left)
+    {
+        object boxedLeft = left;
+        return boxedLeft.Equals(SimpleEnum.A);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private static bool EqualsCastBoxedEnum(SimpleEnum? left)
+    {
+        object boxedLeft = left;
+        return boxedLeft.Equals((IComparable)(object)SimpleEnum.A);
+    }
+
     public class GenericEnumClass<T> where T : Enum { public T field; }
     public class GenericClass<T> { public enum NestedEnum { A, B } }
     public enum SimpleEnum { A, B, C }

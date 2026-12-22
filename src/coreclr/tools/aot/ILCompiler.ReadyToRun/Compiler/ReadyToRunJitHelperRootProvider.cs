@@ -115,21 +115,71 @@ namespace ILCompiler
             new(CorInfoHelpFunc.CORINFO_HELP_ALLOC_CONTINUATION_CLASS, "System.Runtime.CompilerServices"u8, "AsyncHelpers"u8, "AllocContinuationClass"u8),
         ];
 
+        // Managed helpers that only the VM calls. DynamicHelpers::GetDictionaryLookupHelper binds them
+        // through CoreLibBinder to implement CORINFO_HELP_RUNTIMEHANDLE_METHOD/CLASS lookups, so they
+        // have no CorInfoHelpFunc of their own. Nothing in IL references them, and GenericsHelpers is
+        // internal, so neither the visibility roots nor a profile is guaranteed to include them. On
+        // targets without runtime codegen, every R2R generic dictionary lookup that misses the inline
+        // fast path (heavily hit during startup) would then fall back to the interpreter for these helpers.
+        // Kept separate from s_managedHelpers so that lookups by helper id never match them.
+        private static readonly ManagedHelperInfo[] s_runtimeManagedHelpers =
+        [
+            new(CorInfoHelpFunc.CORINFO_HELP_UNDEF, "System.Runtime.CompilerServices"u8, "GenericsHelpers"u8, "MethodWithSlotAndModule"u8),
+            new(CorInfoHelpFunc.CORINFO_HELP_UNDEF, "System.Runtime.CompilerServices"u8, "GenericsHelpers"u8, "ClassWithSlotAndModule"u8),
+        ];
+
         public void AddCompilationRoots(IRootingServiceProvider rootProvider)
         {
+            // ARM32 and Arm64 call managed helpers through helper cells because direct calls have limited reach.
             if (context.Target.Architecture is TargetArchitecture.ARM or TargetArchitecture.ARM64)
                 return;
 
-            var rootedMethods = new HashSet<MethodDesc>();
+            foreach (MethodDesc method in GetManagedHelpers(context))
+            {
+                RootMethod(rootProvider, method);
+            }
+        }
 
+        /// <summary>
+        /// Gets the distinct managed JIT helper methods implemented in CoreLib, including the
+        /// helpers the runtime looks up by name.
+        /// </summary>
+        internal static HashSet<MethodDesc> GetManagedHelpers(ReadyToRunCompilerContext context)
+        {
+            var helpers = new HashSet<MethodDesc>();
             foreach (ManagedHelperInfo helper in s_managedHelpers)
             {
-                MethodDesc method = GetManagedHelper(context, helper);
-                if (method is not null && rootedMethods.Add(method))
+                if (context.TargetIsSingleThreaded && helper.Helper is
+                    CorInfoHelpFunc.CORINFO_HELP_GET_GCTHREADSTATIC_BASE or
+                    CorInfoHelpFunc.CORINFO_HELP_GET_NONGCTHREADSTATIC_BASE or
+                    CorInfoHelpFunc.CORINFO_HELP_GETDYNAMIC_GCTHREADSTATIC_BASE or
+                    CorInfoHelpFunc.CORINFO_HELP_GETDYNAMIC_NONGCTHREADSTATIC_BASE or
+                    CorInfoHelpFunc.CORINFO_HELP_GET_GCTHREADSTATIC_BASE_NOCTOR or
+                    CorInfoHelpFunc.CORINFO_HELP_GET_NONGCTHREADSTATIC_BASE_NOCTOR or
+                    CorInfoHelpFunc.CORINFO_HELP_GETDYNAMIC_GCTHREADSTATIC_BASE_NOCTOR or
+                    CorInfoHelpFunc.CORINFO_HELP_GETDYNAMIC_NONGCTHREADSTATIC_BASE_NOCTOR or
+                    CorInfoHelpFunc.CORINFO_HELP_GETDYNAMIC_GCTHREADSTATIC_BASE_NOCTOR_OPTIMIZED or
+                    CorInfoHelpFunc.CORINFO_HELP_GETDYNAMIC_NONGCTHREADSTATIC_BASE_NOCTOR_OPTIMIZED)
                 {
-                    RootMethod(rootProvider, method);
+                    // Single-threaded targets lay out thread statics as regular statics.
+                    continue;
+                }
+
+                if (GetManagedHelper(context, helper) is MethodDesc method)
+                {
+                    helpers.Add(method);
                 }
             }
+
+            foreach (ManagedHelperInfo helper in s_runtimeManagedHelpers)
+            {
+                if (GetManagedHelper(context, helper) is MethodDesc method)
+                {
+                    helpers.Add(method);
+                }
+            }
+
+            return helpers;
         }
 
         internal static MethodDesc GetManagedHelper(TypeSystemContext context, CorInfoHelpFunc helper)

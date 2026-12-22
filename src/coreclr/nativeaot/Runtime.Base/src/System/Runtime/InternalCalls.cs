@@ -6,11 +6,8 @@
 //
 
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 
 using Internal.Runtime;
-
-#pragma warning disable SYSLIB1054 // Use DllImport here instead of LibraryImport because this file is used by Test.CoreLib
 
 namespace System.Runtime
 {
@@ -35,105 +32,60 @@ namespace System.Runtime
 
     internal static class InternalCalls
     {
-        private const string RuntimeLibrary = "*";
-
-        //
-        // internalcalls for System.GC.
-        //
-
-        // Force a garbage collection.
-        [DllImport(RuntimeLibrary)]
-        internal static extern void RhCollect(int generation, InternalGCCollectionMode mode, Interop.BOOL lowMemoryP = Interop.BOOL.FALSE);
-
-        //
-        // internalcalls for System.Runtime.__Finalizer.
-        //
-
-        // Fetch next object which needs finalization or return null if we've reached the end of the list.
-        [RuntimeImport(RuntimeLibrary, "RhpGetNextFinalizableObject")]
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern object RhpGetNextFinalizableObject();
-
-        //
-        // internalcalls for System.Runtime.InteropServices.GCHandle.
-        //
-
-        // Allocate handle.
-        [RuntimeImport(RuntimeLibrary, "RhpHandleAlloc")]
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern IntPtr RhpHandleAlloc(object value, GCHandleType type);
-
-        [RuntimeImport(RuntimeLibrary, "RhHandleGet")]
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern object RhHandleGet(IntPtr handle);
-
-        [RuntimeImport(RuntimeLibrary, "RhHandleSet")]
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern IntPtr RhHandleSet(IntPtr handle, object value);
-
         //
         // internal calls for allocation
         //
-        [RuntimeImport(RuntimeLibrary, "RhpNewFast")]
+        [RuntimeImport(EntryPoint = "RhpNewFast")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern unsafe object RhpNewFast(MethodTable* pEEType);  // BEWARE: not for finalizable objects!
 
-        [RuntimeImport(RuntimeLibrary, "RhpNewFinalizable")]
+        [RuntimeImport(EntryPoint = "RhpNewFinalizable")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern unsafe object RhpNewFinalizable(MethodTable* pEEType);
 
-        [RuntimeImport(RuntimeLibrary, "RhpNewArrayFast")]
+        [RuntimeImport(EntryPoint = "RhpNewArrayFast")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern unsafe object RhpNewArrayFast(MethodTable* pEEType, nint length);
 
 #if FEATURE_64BIT_ALIGNMENT
-        [RuntimeImport(RuntimeLibrary, "RhpNewFastAlign8")]
+        [RuntimeImport(EntryPoint = "RhpNewFastAlign8")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern unsafe object RhpNewFastAlign8(MethodTable * pEEType);  // BEWARE: not for finalizable objects!
 
-        [RuntimeImport(RuntimeLibrary, "RhpNewFinalizableAlign8")]
+        [RuntimeImport(EntryPoint = "RhpNewFinalizableAlign8")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern unsafe object RhpNewFinalizableAlign8(MethodTable* pEEType);
 
-        [RuntimeImport(RuntimeLibrary, "RhpNewArrayFastAlign8")]
+        [RuntimeImport(EntryPoint = "RhpNewArrayFastAlign8")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern unsafe object RhpNewArrayFastAlign8(MethodTable* pEEType, nint length);
 
-        [RuntimeImport(RuntimeLibrary, "RhpNewFastMisalign")]
+        [RuntimeImport(EntryPoint = "RhpNewFastMisalign")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern unsafe object RhpNewFastMisalign(MethodTable * pEEType);
 #endif // FEATURE_64BIT_ALIGNMENT
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
-        [RuntimeImport(RuntimeLibrary, "RhpGcSafeZeroMemory")]
+        [RuntimeImport(EntryPoint = "RhpGcSafeZeroMemory")]
         internal static extern unsafe ref byte RhpGcSafeZeroMemory(ref byte dmem, nuint size);
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
-        [RuntimeImport(RuntimeLibrary, "RhBulkMoveWithWriteBarrier")]
+        [RuntimeImport(EntryPoint = "RhBulkMoveWithWriteBarrier")]
         internal static extern unsafe void RhBulkMoveWithWriteBarrier(ref byte dmem, ref byte smem, nuint size);
 
-#if FEATURE_GC_STRESS
-        //
-        // internal calls for GC stress
-        //
-        [RuntimeImport(RuntimeLibrary, "RhpInitializeGcStress")]
-        [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern unsafe void RhpInitializeGcStress();
-#endif // FEATURE_GC_STRESS
-
-        [RuntimeImport(RuntimeLibrary, "RhpEHEnumInitFromStackFrameIterator")]
+        [RuntimeImport(EntryPoint = "RhpEHEnumInitFromStackFrameIterator")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern unsafe bool RhpEHEnumInitFromStackFrameIterator(ref StackFrameIterator pFrameIter, out EH.MethodRegionInfo pMethodRegionInfo, void* pEHEnum);
 
-        [RuntimeImport(RuntimeLibrary, "RhpEHEnumNext")]
+        [RuntimeImport(EntryPoint = "RhpEHEnumNext")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern unsafe bool RhpEHEnumNext(void* pEHEnum, void* pEHClause);
 
-        [RuntimeImport(RuntimeLibrary, "RhpGetClasslibFunctionFromCodeAddress")]
+        [RuntimeImport(EntryPoint = "RhpGetClasslibFunctionFromCodeAddress")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern unsafe void* RhpGetClasslibFunctionFromCodeAddress(IntPtr address, ClassLibFunctionId id);
 
-        [RuntimeImport(RuntimeLibrary, "RhpGetClasslibFunctionFromEEType")]
+        [RuntimeImport(EntryPoint = "RhpGetClasslibFunctionFromEEType")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern unsafe void* RhpGetClasslibFunctionFromEEType(MethodTable* pEEType, ClassLibFunctionId id);
 
@@ -141,11 +93,11 @@ namespace System.Runtime
         // StackFrameIterator
         //
 
-        [RuntimeImport(RuntimeLibrary, "RhpSfiInit")]
+        [RuntimeImport(EntryPoint = "RhpSfiInit")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern unsafe bool RhpSfiInit(ref StackFrameIterator pThis, void* pStackwalkCtx, bool instructionFault, bool* fIsExceptionIntercepted);
 
-        [RuntimeImport(RuntimeLibrary, "RhpSfiNext")]
+        [RuntimeImport(EntryPoint = "RhpSfiNext")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern unsafe bool RhpSfiNext(ref StackFrameIterator pThis, uint* uExCollideClauseIdx, bool* fUnwoundReversePInvoke, bool* fIsExceptionIntercepted);
 
@@ -153,68 +105,54 @@ namespace System.Runtime
         // Miscellaneous helpers.
         //
 
-        [RuntimeImport(RuntimeLibrary, "RhpCallCatchFunclet")]
+        [RuntimeImport(EntryPoint = "CallEHFunclet")]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern unsafe IntPtr RhpCallCatchFunclet(
-            object exceptionObj, byte* pHandlerIP, void* pvRegDisplay, ref EH.ExInfo exInfo);
+        internal static extern unsafe byte* CallEHFunclet(
+            object? exceptionObj, byte* pHandlerIP, void* pvRegDisplay, UIntPtr* pFuncletCallerSP);
 
-        [RuntimeImport(RuntimeLibrary, "RhpCallFinallyFunclet")]
+        [RuntimeImport(EntryPoint = "RhpPopExInfo")]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern unsafe void RhpCallFinallyFunclet(byte* pHandlerIP, void* pvRegDisplay);
+        internal static extern unsafe void RhpPopExInfo(ref EH.ExInfo exInfo, UIntPtr resumeSP);
 
-        [RuntimeImport(RuntimeLibrary, "RhpCallFilterFunclet")]
+        [RuntimeImport(EntryPoint = "RhpResumeAfterCatch")]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern unsafe bool RhpCallFilterFunclet(
-            object exceptionObj, byte* pFilterIP, void* pvRegDisplay);
+        internal static extern unsafe void RhpResumeAfterCatch(void* pvRegDisplay, byte* pResumeIP);
+
+        [RuntimeImport(EntryPoint = "CallEHFilterFunclet")]
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern unsafe int CallEHFilterFunclet(
+            object exceptionObj, void* pvRegDisplay, byte* pFilterIP, UIntPtr* pFuncletCallerSP);
 
 #if FEATURE_OBJCMARSHAL
-        [RuntimeImport(RuntimeLibrary, "RhpCallPropagateExceptionCallback")]
+        [RuntimeImport(EntryPoint = "RhpCallPropagateExceptionCallback")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern unsafe IntPtr RhpCallPropagateExceptionCallback(
-            IntPtr callbackContext, IntPtr callback, void* pvRegDisplay, ref EH.ExInfo exInfo, IntPtr pPreviousTransitionFrame);
+            IntPtr callbackContext, IntPtr callback, void* pvRegDisplay, IntPtr pPreviousTransitionFrame);
 #endif // FEATURE_OBJCMARSHAL
 
-        [RuntimeImport(RuntimeLibrary, "RhpFallbackFailFast")]
+        [RuntimeImport(EntryPoint = "RhpFallbackFailFast")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern unsafe void RhpFallbackFailFast();
 
-        [RuntimeImport(RuntimeLibrary, "RhpSetThreadDoNotTriggerGC")]
+        [RuntimeImport(EntryPoint = "RhpSetThreadDoNotTriggerGC")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern void RhpSetThreadDoNotTriggerGC();
 
         [System.Diagnostics.Conditional("DEBUG")]
-        [RuntimeImport(RuntimeLibrary, "RhpValidateExInfoStack")]
+        [RuntimeImport(EntryPoint = "RhpValidateExInfoStack")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern void RhpValidateExInfoStack();
 
 #if TARGET_WINDOWS
-        [RuntimeImport(RuntimeLibrary, "RhpFirstChanceExceptionNotification")]
+        [RuntimeImport(EntryPoint = "RhpFirstChanceExceptionNotification")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern void RhpFirstChanceExceptionNotification();
 #endif
 
 #if TARGET_WINDOWS
-        [RuntimeImport(RuntimeLibrary, "RhpCopyContextFromExInfo")]
+        [RuntimeImport(EntryPoint = "RhpCopyContextFromExInfo")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern unsafe void RhpCopyContextFromExInfo(void* pOSContext, int cbOSContext, EH.PAL_LIMITED_CONTEXT* pPalContext);
 #endif
-
-        //------------------------------------------------------------------------------------------------------------
-        // PInvoke-based internal calls
-        //
-        // These either do not need to be called in cooperative mode or, in some cases, MUST be called in preemptive
-        // mode.
-        // We use DllImport here instead of DllImport as we don't want to add a dependency on source-generated
-        // interop support to Test.CoreLib.
-        //------------------------------------------------------------------------------------------------------------
-
-        // Block the current thread until at least one object needs to be finalized (returns true) or
-        // memory is low (returns false and the finalizer thread should initiate a garbage collection).
-        [DllImport(RuntimeLibrary)]
-        internal static extern uint RhpWaitForFinalizerRequest();
-
-        // Indicate that the current round of finalizations is complete.
-        [DllImport(RuntimeLibrary)]
-        internal static extern void RhpSignalFinalizationComplete(uint fCount, int observedFullGcCount);
     }
 }

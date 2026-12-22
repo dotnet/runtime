@@ -37,7 +37,7 @@ namespace ILCompiler.ObjectWriter
                 {
                     continue;
                 }
-                if (HasTableIndexSelfRelocation(node, data.Relocs))
+                if (HasIdentityExposingSelfRelocation(node, data.Relocs))
                 {
                     continue;
                 }
@@ -74,7 +74,7 @@ namespace ILCompiler.ObjectWriter
         public bool TryGetCanonicalBody(ObjectNode node, out ObjectNode canonical) =>
             _canonicalBodies.TryGetValue(node, out canonical);
 
-        private static bool HasTableIndexSelfRelocation(ObjectNode node, Relocation[] relocations)
+        private static bool HasIdentityExposingSelfRelocation(ObjectNode node, Relocation[] relocations)
         {
             if (relocations is null)
             {
@@ -83,14 +83,18 @@ namespace ILCompiler.ObjectWriter
 
             foreach (Relocation relocation in relocations)
             {
-                bool exposesTableIndex = relocation.RelocType switch
+                bool exposesMethodIdentity = relocation.RelocType switch
                 {
                     RelocType.IMAGE_REL_BASED_WASM32_TABLE or
                     RelocType.IMAGE_REL_BASED_WASM64_TABLE or
                     RelocType.WASM_TABLE_INDEX_SLEB or
+                    RelocType.WASM_TABLE_INDEX_SLEB64 or
                     RelocType.WASM_TABLE_INDEX_I32 or
                     RelocType.WASM_TABLE_INDEX_I64 or
                     RelocType.WASM_TABLE_INDEX_REL_I32 or
+                    RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB or
+                    // Import cell RVAs can select method-specific helpers, not just code addresses.
+                    RelocType.WASM_MEMORY_ADDR_REL_LEB or
                     RelocType.WASM_MEMORY_ADDR_REL_SLEB => true,
 
                     RelocType.IMAGE_REL_BASED_ABSOLUTE or
@@ -115,11 +119,12 @@ namespace ILCompiler.ObjectWriter
                     RelocType.WASM_FUNCTION_INDEX_LEB or
                     RelocType.WASM_MEMORY_ADDR_LEB or
                     RelocType.WASM_MEMORY_ADDR_SLEB or
+                    RelocType.WASM_MEMORY_ADDR_SLEB64 or
                     RelocType.WASM_TYPE_INDEX_LEB or
                     RelocType.WASM_GLOBAL_INDEX_LEB or
-                    RelocType.WASM_MEMORY_ADDR_REL_LEB or
                     RelocType.WASM_CLR_RESTORE_CONTEXT_EXCEPTION_TAG_LEB or
                     RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32 or
+                    RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I64 or
                     RelocType.WASM_ASYNC_RESUME_INFO_DELTA_ULEB or
                     RelocType.IMAGE_REL_SECREL or
                     RelocType.IMAGE_REL_TLSGD or
@@ -142,7 +147,7 @@ namespace ILCompiler.ObjectWriter
                         $"Unhandled relocation type {relocation.RelocType} in Wasm function-body deduplication."),
                 };
 
-                if (exposesTableIndex && TargetsSelf(node, relocation.Target))
+                if (exposesMethodIdentity && TargetsSelf(node, relocation.Target))
                 {
                     return true;
                 }
@@ -210,7 +215,7 @@ namespace ILCompiler.ObjectWriter
             INodeWithTypeSignature node,
             ObjectNode.ObjectData data)
         {
-            HashCode hash = new HashCode();
+            HashCode hash = default;
             hash.Add(WasmLowering.GetSignature(node).FuncType);
             hash.AddBytes(data.Data);
 

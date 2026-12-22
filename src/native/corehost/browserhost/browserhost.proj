@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.Build.NoTargets">
+  <PropertyGroup>
+    <BrowserHostNativeFlavor>production</BrowserHostNativeFlavor>
+  </PropertyGroup>
+  <Import Project="browserhost.targets" />
+</Project>

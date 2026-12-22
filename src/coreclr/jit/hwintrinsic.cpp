@@ -986,7 +986,7 @@ static const HWIntrinsicIsaRange hwintrinsicIsaRangeArray[] = {
     { NI_Illegal, NI_Illegal },                                 //      Atomics
     { FIRST_NI_Vector, LAST_NI_Vector },                        // Vector64
     { FIRST_NI_Vector, LAST_NI_Vector },                        // Vector128
-    { NI_Illegal, NI_Illegal },                                 //      VectorT
+    { FIRST_NI_Vector, LAST_NI_Vector },                        //      VectorT
     { NI_Illegal, NI_Illegal },                                 //      Dczva
     { NI_Illegal, NI_Illegal },                                 //      Rcpc
     { NI_Illegal, NI_Illegal },                                 //      VectorT128
@@ -995,7 +995,8 @@ static const HWIntrinsicIsaRange hwintrinsicIsaRangeArray[] = {
     { FIRST_NI_Sve2, LAST_NI_Sve2 },                            // Sve2
     { FIRST_NI_Sha3, LAST_NI_Sha3 },                            // Sha3
     { FIRST_NI_Sm4, LAST_NI_Sm4 },                              // Sm4
-    { NI_Illegal, NI_Illegal },                                 //      SveAes
+    { FIRST_NI_SveAes, LAST_NI_SveAes },                        // SveAes
+    { FIRST_NI_SvePmull128, LAST_NI_SvePmull128 },              // SvePmull128
     { FIRST_NI_SveSha3, LAST_NI_SveSha3 },                      // SveSha3
     { FIRST_NI_SveSm4, LAST_NI_SveSm4 },                        // SveSm4
     { NI_Illegal, NI_Illegal },                                 //      Cssc
@@ -1013,12 +1014,14 @@ static const HWIntrinsicIsaRange hwintrinsicIsaRangeArray[] = {
     { NI_Illegal, NI_Illegal },                                 //      Sha3_Arm64
     { NI_Illegal, NI_Illegal },                                 //      Sm4_Arm64
     { NI_Illegal, NI_Illegal },                                 //      SveAes_Arm64
+    { NI_Illegal, NI_Illegal },                                 //      SvePmull128_Arm64
     { NI_Illegal, NI_Illegal },                                 //      SveSha3_Arm64
     { NI_Illegal, NI_Illegal },                                 //      SveSm4_Arm64
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     { FIRST_NI_WasmBase, LAST_NI_WasmBase },                    // WasmBase
     { FIRST_NI_PackedSimd, LAST_NI_PackedSimd },                // PackedSimd
     { FIRST_NI_Vector, LAST_NI_Vector },                        // Vector128
+    { FIRST_NI_RelaxedSimd, LAST_NI_RelaxedSimd },              // RelaxedSimd
 #else
 #error Unsupported platform
 #endif
@@ -1041,7 +1044,7 @@ static void ValidateHWIntrinsicInfo(CORINFO_InstructionSet isa, NamedIntrinsic n
         assert((info.simdSize == 8) || (info.simdSize == 16));
 #elif defined(TARGET_XARCH)
         assert((info.simdSize == 16) || (info.simdSize == 32) || (info.simdSize == 64));
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
         assert(info.simdSize == 16);
 #else
         unreached();
@@ -1051,7 +1054,7 @@ static void ValidateHWIntrinsicInfo(CORINFO_InstructionSet isa, NamedIntrinsic n
     if (info.numArgs != -1)
     {
         // We should only have an expected number of arguments
-#if defined(TARGET_ARM64) || defined(TARGET_XARCH) || defined(TARGET_WASM)
+#if defined(TARGET_ARM64) || defined(TARGET_XARCH) || defined(TARGET_WASMARCH)
         assert((info.numArgs >= 0) && (info.numArgs <= 5));
 #else
         unreached();
@@ -1083,7 +1086,7 @@ static void ValidateHWIntrinsicIsaRange(CORINFO_InstructionSet isa, const HWIntr
     {
         isa = InstructionSet_Vector;
     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     if (isa == InstructionSet_Vector128)
     {
         isa = InstructionSet_Vector;
@@ -1284,6 +1287,10 @@ NamedIntrinsic HWIntrinsicInfo::resolveId(Compiler*              comp,
         if (isIsaSupported && comp->compSupportsHWIntrinsic(isa) &&
             (vectorByteLength <= comp->getPreferredVectorByteLength()))
         {
+#ifdef TARGET_WASMARCH
+            // Wasm has no runtime ISA detection, so the compile-time ISA support is exact.
+            return NI_IsSupported_True;
+#else
             if (!comp->IsTargetAbi(CORINFO_NATIVEAOT_ABI) || comp->compExactlyDependsOn(isa))
             {
                 return NI_IsSupported_True;
@@ -1293,6 +1300,7 @@ NamedIntrinsic HWIntrinsicInfo::resolveId(Compiler*              comp,
                 assert(comp->IsTargetAbi(CORINFO_NATIVEAOT_ABI));
                 return NI_IsSupported_Dynamic;
             }
+#endif
         }
 
         return NI_IsSupported_False;
@@ -1353,11 +1361,6 @@ NamedIntrinsic HWIntrinsicInfo::resolveId(Compiler*              comp,
         {
             return NI_Illegal;
         }
-    }
-    else if (isa == InstructionSet_VectorT)
-    {
-        // Scalable Vector<T> has no intrinsic table implementation yet.
-        return NI_Illegal;
     }
 #endif
 
@@ -1526,7 +1529,7 @@ bool HWIntrinsicInfo::isImmOp(NamedIntrinsic id, const GenTree* op)
     {
         return false;
     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     if (!HWIntrinsicInfo::HasImmediateOperand(id))
     {
         return false;
@@ -1613,7 +1616,7 @@ GenTree* Compiler::impSimdCreate(
     {
         GenTree* op1 = impStackTop().val;
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         if (!(op1->IsIntegralConst() || op1->IsCnsFltOrDbl()))
         {
             // Vector*.Create(T) with a non-constant operand is not yet supported on Wasm.
@@ -1734,7 +1737,7 @@ GenTree* Compiler::impSimdCreate(
 
         return vecCon;
     }
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     else
     {
         // non const Vector128.Create not yet implemented on Wasm
@@ -2342,7 +2345,7 @@ GenTree* Compiler::impHWIntrinsic(NamedIntrinsic        intrinsic,
 #elif defined(TARGET_XARCH)
         immUpperBound   = HWIntrinsicInfo::lookupImmUpperBound(intrinsic);
         hasFullRangeImm = HWIntrinsicInfo::HasFullRangeImm(intrinsic);
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
         immUpperBound = HWIntrinsicInfo::lookupImmUpperBound(intrinsic, simdSize, simdBaseType);
 #endif
 
@@ -2416,7 +2419,7 @@ GenTree* Compiler::impHWIntrinsic(NamedIntrinsic        intrinsic,
             if ((simdSize != 8) && (simdSize != 16) && (simdSize != SIZE_UNKNOWN))
 #elif defined(TARGET_XARCH)
             if ((simdSize != 16) && (simdSize != 32) && (simdSize != 64))
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             if (simdSize != 16)
 #endif // TARGET_*
             {
@@ -2562,9 +2565,12 @@ GenTree* Compiler::impHWIntrinsic(NamedIntrinsic        intrinsic,
                         retNode->AsHWIntrinsic()->SetSimdBaseType(sigReader.GetOp2TypeAsPrecise());
                         break;
 
+                    case NI_AdvSimd_AddWideningLower:
                     case NI_AdvSimd_AddWideningUpper:
+                    case NI_AdvSimd_SubtractWideningLower:
                     case NI_AdvSimd_SubtractWideningUpper:
                         assert(varTypeIsSIMD(op1->TypeGet()));
+                        // Preserve the overload distinction when lowering removes size-changing operand conversions.
                         retNode->AsHWIntrinsic()->SetAuxiliaryType(getBaseTypeOfSIMDType(sigReader.op1ClsHnd));
                         break;
 
@@ -2663,7 +2669,7 @@ GenTree* Compiler::impHWIntrinsic(NamedIntrinsic        intrinsic,
                     op2 = addRangeCheckIfNeeded(intrinsic, op2, immLowerBound, immUpperBound);
                 }
                 else
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
                 // On WASM, PackedSimd.ReplaceScalar takes the lane immediate as the middle
                 // (op2) operand: ReplaceScalar(Vector128<T> vector, byte imm, T value). Other
                 // 3-arg PackedSimd immediate intrinsics (LoadScalarAndInsert, StoreSelectedScalar)
@@ -3084,13 +3090,17 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
 #if defined(TARGET_ARM64)
                 intrinsic = NI_AdvSimd_AddSaturate;
 
-                if ((simdSize == 8) && varTypeIsLong(simdBaseType))
+                if (simdSize == SIZE_UNKNOWN)
+                {
+                    intrinsic = NI_Sve_AddSaturate;
+                }
+                else if ((simdSize == 8) && varTypeIsLong(simdBaseType))
                 {
                     intrinsic = NI_AdvSimd_AddSaturateScalar;
                 }
 
                 retNode = gtNewSimdHWIntrinsicNode(retType, op1, op2, intrinsic, simdBaseType, simdSize);
-#elif defined(TARGET_XARCH) || defined(TARGET_WASM)
+#elif defined(TARGET_XARCH) || defined(TARGET_WASMARCH)
                 if (varTypeIsSmall(simdBaseType))
                 {
 #if defined(TARGET_XARCH)
@@ -3107,7 +3117,7 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
                         assert(simdSize == 16);
                         intrinsic = NI_X86Base_AddSaturate;
                     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
                     intrinsic = NI_PackedSimd_AddSaturate;
 #else
 #error Unsupported platform
@@ -3233,7 +3243,7 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
         case NI_Vector_AsUInt32:
         case NI_Vector_AsUInt64:
         case NI_Vector_AsVector4:
-#if defined(TARGET_ARM64) || defined(TARGET_WASM)
+#if defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
         case NI_Vector_AsVector:
 #endif
         {
@@ -3244,7 +3254,21 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
             assert(sig->numArgs == 1);
             retNode = impSIMDPopStack();
 
-            assert(retNode->gtType == getSIMDTypeForSize(getSIMDTypeSizeInBytes(sig->retTypeSigClass)));
+#ifdef TARGET_ARM64
+            if (retType == TYP_SIMD)
+            {
+                if (!retNode->TypeIs(retType))
+                {
+                    // We should only have a conversion from Vector128<T> -> Vector<T> at the moment.
+                    assert(simdSize == 16);
+                    retNode = gtNewSimdHWIntrinsicNode(retType, retNode, NI_Sve_AsVector, simdBaseType, simdSize);
+                }
+            }
+            else
+#endif
+            {
+                assert(retNode->gtType == getSIMDTypeForSize(getSIMDTypeSizeInBytes(sig->retTypeSigClass)));
+            }
             break;
         }
 
@@ -3464,6 +3488,13 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
                     retNode = gtNewSimdHWIntrinsicNode(retType, op1, intrinsic, simdBaseType, simdSize);
                     break;
                 }
+#elif defined(TARGET_ARM64)
+                case SIZE_UNKNOWN:
+                {
+                    op1     = impSIMDPopStack();
+                    retNode = gtNewSimdGetLowerNode(retType, op1, simdBaseType, simdSize);
+                    break;
+                }
 #endif
 
                 default:
@@ -3588,7 +3619,11 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
                 intrinsic = NI_AVX512_ConvertToVector128Double;
             }
 #elif defined(TARGET_ARM64)
-            if (simdSize == 16)
+            if (simdSize == SIZE_UNKNOWN)
+            {
+                intrinsic = NI_Sve_ConvertToDouble;
+            }
+            else if (simdSize == 16)
             {
                 intrinsic = NI_AdvSimd_Arm64_ConvertToDouble;
             }
@@ -3597,7 +3632,7 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
                 assert(simdSize == 8);
                 intrinsic = NI_AdvSimd_Arm64_ConvertToDoubleScalar;
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             // WASM SIMD has no i64/u64 to f64 lane conversion, so fall back to the software path
             return nullptr;
 #else
@@ -3641,7 +3676,7 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
             }
 #endif
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
             // WASM SIMD has no f64 to i64 lane conversion, so fall back to the software path
             return nullptr;
 #endif
@@ -3663,7 +3698,7 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
             }
 #endif
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
             // WASM SIMD has no f64 to i64 lane conversion, so fall back to the software path
             return nullptr;
 #endif
@@ -3716,8 +3751,8 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
                 break;
             }
 #elif defined(TARGET_ARM64)
-            intrinsic = NI_AdvSimd_ConvertToSingle;
-#elif defined(TARGET_WASM)
+            intrinsic = (simdSize == SIZE_UNKNOWN) ? NI_Sve_ConvertToSingle : NI_AdvSimd_ConvertToSingle;
+#elif defined(TARGET_WASMARCH)
             intrinsic = NI_PackedSimd_ConvertToSingle;
 #else
             unreached();
@@ -3774,7 +3809,7 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
             }
 #endif
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
             // WASM SIMD has no f64 to u64 lane conversion, so fall back to the software path
             return nullptr;
 #endif
@@ -3796,7 +3831,7 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
             }
 #endif
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
             // WASM SIMD has no f64 to u64 lane conversion, so fall back to the software path
             return nullptr;
 #endif
@@ -3816,6 +3851,14 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
         {
             assert(sig->numArgs == 2);
 
+#if defined(TARGET_ARM64)
+            // TODO-SVE: Generate scalable geometric sequences directly in the JIT.
+            if (simdSize == SIZE_UNKNOWN)
+            {
+                return nullptr;
+            }
+#endif // TARGET_ARM64
+
             op2 = impPopStack().val;
             op1 = impPopStack().val;
 
@@ -3826,6 +3869,14 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
         case NI_Vector_CreateGeometricSequence:
         {
             assert(sig->numArgs == 2);
+
+#if defined(TARGET_ARM64)
+            // TODO-SVE: Generate scalable geometric sequences directly in the JIT.
+            if (simdSize == SIZE_UNKNOWN)
+            {
+                return nullptr;
+            }
+#endif // TARGET_ARM64
 
             bool multiplierIsConst = impStackTop(0).val->OperIsConst();
             bool initialIsConst    = impStackTop(1).val->OperIsConst();
@@ -3915,11 +3966,18 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
             op2 = impSIMDPopStack();
             op1 = impSIMDPopStack();
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
             // WASM has no native horizontal reduction, so import as Sum(left * right).
             retNode = gtNewSimdBinOpNode(GT_MUL, simdType, op1, op2, simdBaseType, simdSize);
             retNode = gtNewSimdSumNode(retType, retNode, simdBaseType, simdSize);
             break;
+#elif defined(TARGET_ARM64)
+            if (simdSize == SIZE_UNKNOWN)
+            {
+                retNode = gtNewSimdBinOpNode(GT_MUL, simdType, op1, op2, simdBaseType, simdSize);
+                retNode = gtNewSimdSumNode(retType, retNode, simdBaseType, simdSize);
+                break;
+            }
 #elif defined(TARGET_XARCH)
             if ((simdSize == 64) || varTypeIsByte(simdBaseType) || varTypeIsLong(simdBaseType))
             {
@@ -4008,7 +4066,7 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
                     unreached();
                 }
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             if (simdBaseType == TYP_FLOAT)
             {
                 simdBaseType = TYP_INT;
@@ -4060,7 +4118,7 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
 
             impSpillSideEffect(true,
                                stackState.esStackDepth - 2 DEBUGARG("Spilling op2 side effects for FusedMultiplyAdd"));
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             // WASM SIMD has no fused-multiply-add; emulating it as a separate multiply and add would
             // round twice and break the single-rounding guarantee, so fall back to the software path
             return nullptr;
@@ -4078,7 +4136,7 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
         {
             assert(sig->numArgs == 2);
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
             {
                 // An out-of-range constant lane index cannot be encoded by extract_lane, so
                 // fall back to the throwing software implementation. A non-constant index is
@@ -4096,7 +4154,7 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
                     }
                 }
             }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
             op2 = impPopStack().val;
             op1 = impSIMDPopStack();
@@ -4393,7 +4451,7 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
         {
             assert(sig->numArgs == 1);
 
-#if defined(TARGET_ARM64) || defined(TARGET_WASM)
+#if defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
             if (opts.OptimizationDisabled())
             {
                 // ARM64/WASM doesn't have aligned loads, but aligned loads are only validated to be
@@ -4419,7 +4477,7 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
         {
             assert(sig->numArgs == 1);
 
-#if defined(TARGET_ARM64) || defined(TARGET_WASM)
+#if defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
             if (opts.OptimizationDisabled())
             {
                 // ARM64/WASM doesn't have aligned loads, but aligned loads are only validated to be
@@ -4572,7 +4630,7 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
             {
                 isFmaSupported = compExactlyDependsOn(InstructionSet_AVX2, true);
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             isFmaSupported = false;
 #endif
 
@@ -4734,12 +4792,37 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
                 retNode = gtNewSimdNarrowWithSaturationNode(retType, op1, op2, simdBaseType, simdSize);
             }
 #elif defined(TARGET_ARM64)
+            // We require SVE2 to implement this for scalable Vector<T>.
+            // TODO-SVE: Can we find a way to implement with base SVE?
+            if (simdSize == SIZE_UNKNOWN && varTypeIsIntegral(simdBaseType) &&
+                !compOpportunisticallyDependsOn(InstructionSet_Sve2))
+            {
+                break;
+            }
+
             op2 = impSIMDPopStack();
             op1 = impSIMDPopStack();
 
             if (varTypeIsFloating(simdBaseType))
             {
                 retNode = gtNewSimdNarrowNode(retType, op1, op2, simdBaseType, simdSize);
+            }
+            else if (simdSize == SIZE_UNKNOWN)
+            {
+                assert(varTypeIsIntegral(simdBaseType));
+                assert(compOpportunisticallyDependsOn(InstructionSet_Sve2));
+
+                // We can perform a saturating narrow operation with SQXTNB from SVE2. This will leave saturated
+                // narrow elements in the even lanes of the two source vectors, so we finish with UnzipEven to
+                // deinterleave and concatenate the two.
+                retNode = gtNewSimdHWIntrinsicNode(retType,
+                                                   gtNewSimdHWIntrinsicNode(retType, op1,
+                                                                            NI_Sve2_SaturatingExtractAndNarrowEven,
+                                                                            simdBaseType, simdSize),
+                                                   gtNewSimdHWIntrinsicNode(retType, op2,
+                                                                            NI_Sve2_SaturatingExtractAndNarrowEven,
+                                                                            simdBaseType, simdSize),
+                                                   NI_Sve_UnzipEven, simdBaseType, simdSize);
             }
             else if (simdSize == 16)
             {
@@ -4759,7 +4842,7 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
                 intrinsic = NI_AdvSimd_ExtractNarrowingSaturateLower;
                 retNode   = gtNewSimdHWIntrinsicNode(retType, op1, intrinsic, simdBaseType, simdSize);
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             op2 = impSIMDPopStack();
             op1 = impSIMDPopStack();
 
@@ -4818,7 +4901,7 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
                 break;
             }
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
             // WASM SIMD only supports shift-by-scalar, not a per-lane variable shift, so fall back to
             // the software path
             return nullptr;
@@ -4845,7 +4928,11 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
                 intrinsic = NI_AVX2_ShiftLeftLogicalVariable;
             }
 #elif defined(TARGET_ARM64)
-            if (simdSize == 16)
+            if (simdSize == SIZE_UNKNOWN)
+            {
+                intrinsic = NI_Sve_ShiftLeftLogical;
+            }
+            else if (simdSize == 16)
             {
                 intrinsic = NI_AdvSimd_ShiftLogical;
             }
@@ -4854,7 +4941,7 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
                 assert(simdSize == 8);
                 intrinsic = varTypeIsLong(simdBaseType) ? NI_AdvSimd_ShiftLogicalScalar : NI_AdvSimd_ShiftLogical;
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             // Unreachable: WASM bails out to the software path above, before the operands are popped
             return nullptr;
 #else
@@ -4862,6 +4949,13 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
 #endif
 
             retNode = gtNewSimdHWIntrinsicNode(retType, op1, op2, intrinsic, simdBaseType, simdSize);
+
+#if defined(TARGET_ARM64)
+            if (simdSize == SIZE_UNKNOWN)
+            {
+                retNode->AsHWIntrinsic()->SetAuxiliaryType(simdBaseType);
+            }
+#endif // TARGET_ARM64
             break;
         }
 
@@ -4939,7 +5033,7 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
             assert(sig->numArgs == 2);
             assert(retType == TYP_VOID);
 
-#if defined(TARGET_ARM64) || defined(TARGET_WASM)
+#if defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
             if (opts.OptimizationDisabled())
             {
                 // ARM64/WASM doesn't have aligned stores, but aligned stores are only validated to be
@@ -4970,7 +5064,7 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
             assert(sig->numArgs == 2);
             assert(retType == TYP_VOID);
 
-#if defined(TARGET_ARM64) || defined(TARGET_WASM)
+#if defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
             if (opts.OptimizationDisabled())
             {
                 // ARM64/WASM doesn't have aligned stores, but aligned stores are only validated to be
@@ -5052,13 +5146,17 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
 #if defined(TARGET_ARM64)
                 intrinsic = NI_AdvSimd_SubtractSaturate;
 
-                if ((simdSize == 8) && varTypeIsLong(simdBaseType))
+                if (simdSize == SIZE_UNKNOWN)
+                {
+                    intrinsic = NI_Sve_SubtractSaturate;
+                }
+                else if ((simdSize == 8) && varTypeIsLong(simdBaseType))
                 {
                     intrinsic = NI_AdvSimd_SubtractSaturateScalar;
                 }
 
                 retNode = gtNewSimdHWIntrinsicNode(retType, op1, op2, intrinsic, simdBaseType, simdSize);
-#elif defined(TARGET_XARCH) || defined(TARGET_WASM)
+#elif defined(TARGET_XARCH) || defined(TARGET_WASMARCH)
                 if (varTypeIsSmall(simdBaseType))
                 {
 #if defined(TARGET_XARCH)
@@ -5075,7 +5173,7 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
                         assert(simdSize == 16);
                         intrinsic = NI_X86Base_SubtractSaturate;
                     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
                     intrinsic = NI_PackedSimd_SubtractSaturate;
 #else
 #error Unsupported platform
@@ -5256,6 +5354,12 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
                 return nullptr;
             }
 #elif defined(TARGET_ARM64)
+            if (simdSize == SIZE_UNKNOWN)
+            {
+                // SVE WithElement is handled by the managed implementation.
+                return nullptr;
+            }
+
             bool     isIndexConst = true;
             GenTree* indexOp      = impStackTop(1).val;
 
@@ -5280,7 +5384,7 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
                     return nullptr;
                 }
             }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             {
                 // An out-of-range constant lane index cannot be encoded by replace_lane, so
                 // fall back to the throwing software implementation. A non-constant index is
@@ -5381,9 +5485,8 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
 
             if (varTypeIsFloating(simdBaseType))
             {
-                GenTreeVecCon* vecCns = gtNewVconNode(retType);
-                vecCns->EvaluateBroadcastInPlace(simdBaseType, 2.718281828459045);
-                retNode = vecCns;
+                retNode = gtNewSimdCreateBroadcastNode(retType, gtNewDconNode(2.718281828459045, simdBaseType),
+                                                       simdBaseType, simdSize);
             }
             break;
         }
@@ -5394,12 +5497,26 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
 
             if (simdBaseType == TYP_FLOAT)
             {
+#if defined(TARGET_ARM64)
+                if (simdSize == SIZE_UNKNOWN)
+                {
+                    retNode = gtNewScalableRepeatedConstant(BitOperations::UInt32BitsToSingle(0x00000001));
+                    break;
+                }
+#endif // TARGET_ARM64
                 GenTreeVecCon* vecCns = gtNewVconNode(retType);
                 vecCns->EvaluateBroadcastInPlace(TYP_INT, static_cast<int64_t>(0x00000001));
                 retNode = vecCns;
             }
             else if (simdBaseType == TYP_DOUBLE)
             {
+#if defined(TARGET_ARM64)
+                if (simdSize == SIZE_UNKNOWN)
+                {
+                    retNode = gtNewScalableRepeatedConstant(BitOperations::UInt64BitsToDouble(0x0000000000000001));
+                    break;
+                }
+#endif // TARGET_ARM64
                 GenTreeVecCon* vecCns = gtNewVconNode(retType);
                 vecCns->EvaluateBroadcastInPlace(TYP_LONG, static_cast<int64_t>(0x0000000000000001));
                 retNode = vecCns;
@@ -5420,12 +5537,26 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
 
             if (simdBaseType == TYP_FLOAT)
             {
+#if defined(TARGET_ARM64)
+                if (simdSize == SIZE_UNKNOWN)
+                {
+                    retNode = gtNewScalableRepeatedConstant(BitOperations::UInt32BitsToSingle(0xFFC00000));
+                    break;
+                }
+#endif // TARGET_ARM64
                 GenTreeVecCon* vecCns = gtNewVconNode(retType);
                 vecCns->EvaluateBroadcastInPlace(TYP_INT, static_cast<int64_t>(0xFFC00000));
                 retNode = vecCns;
             }
             else if (simdBaseType == TYP_DOUBLE)
             {
+#if defined(TARGET_ARM64)
+                if (simdSize == SIZE_UNKNOWN)
+                {
+                    retNode = gtNewScalableRepeatedConstant(BitOperations::UInt64BitsToDouble(0xFFF8000000000000));
+                    break;
+                }
+#endif // TARGET_ARM64
                 GenTreeVecCon* vecCns = gtNewVconNode(retType);
                 vecCns->EvaluateBroadcastInPlace(TYP_LONG, static_cast<int64_t>(0xFFF8000000000000));
                 retNode = vecCns;
@@ -5439,12 +5570,26 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
 
             if (simdBaseType == TYP_FLOAT)
             {
+#if defined(TARGET_ARM64)
+                if (simdSize == SIZE_UNKNOWN)
+                {
+                    retNode = gtNewScalableRepeatedConstant(BitOperations::UInt32BitsToSingle(0xFF800000));
+                    break;
+                }
+#endif // TARGET_ARM64
                 GenTreeVecCon* vecCns = gtNewVconNode(retType);
                 vecCns->EvaluateBroadcastInPlace(TYP_INT, static_cast<int64_t>(0xFF800000));
                 retNode = vecCns;
             }
             else if (simdBaseType == TYP_DOUBLE)
             {
+#if defined(TARGET_ARM64)
+                if (simdSize == SIZE_UNKNOWN)
+                {
+                    retNode = gtNewScalableRepeatedConstant(BitOperations::UInt64BitsToDouble(0xFFF0000000000000));
+                    break;
+                }
+#endif // TARGET_ARM64
                 GenTreeVecCon* vecCns = gtNewVconNode(retType);
                 vecCns->EvaluateBroadcastInPlace(TYP_LONG, static_cast<int64_t>(0xFFF0000000000000));
                 retNode = vecCns;
@@ -5458,15 +5603,12 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
 
             if (varTypeIsFloating(simdBaseType))
             {
-                GenTreeVecCon* vecCns = gtNewVconNode(retType);
-                vecCns->EvaluateBroadcastInPlace(simdBaseType, -1.0);
-                retNode = vecCns;
+                retNode =
+                    gtNewSimdCreateBroadcastNode(retType, gtNewDconNode(-1.0, simdBaseType), simdBaseType, simdSize);
             }
             else if (varTypeIsSigned(simdBaseType))
             {
-                GenTreeVecCon* vecCns = gtNewVconNode(retType);
-                vecCns->EvaluateBroadcastInPlace(simdBaseType, static_cast<int64_t>(-1));
-                retNode = vecCns;
+                retNode = gtNewAllBitsSetConNode(retType);
             }
             break;
         }
@@ -5477,6 +5619,16 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
 
             if (varTypeIsFloating(simdBaseType))
             {
+#if defined(TARGET_ARM64)
+                if (simdSize == SIZE_UNKNOWN)
+                {
+                    retNode =
+                        (simdBaseType == TYP_FLOAT)
+                            ? gtNewScalableRepeatedConstant(BitOperations::UInt32BitsToSingle(0x80000000))
+                            : gtNewScalableRepeatedConstant(BitOperations::UInt64BitsToDouble(0x8000000000000000));
+                    break;
+                }
+#endif // TARGET_ARM64
                 GenTreeVecCon* vecCns = gtNewVconNode(retType);
                 vecCns->EvaluateBroadcastInPlace(simdBaseType, -0.0);
                 retNode = vecCns;
@@ -5497,9 +5649,8 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
 
             if (varTypeIsFloating(simdBaseType))
             {
-                GenTreeVecCon* vecCns = gtNewVconNode(retType);
-                vecCns->EvaluateBroadcastInPlace(simdBaseType, 3.141592653589793);
-                retNode = vecCns;
+                retNode = gtNewSimdCreateBroadcastNode(retType, gtNewDconNode(3.141592653589793, simdBaseType),
+                                                       simdBaseType, simdSize);
             }
             break;
         }
@@ -5510,12 +5661,26 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
 
             if (simdBaseType == TYP_FLOAT)
             {
+#if defined(TARGET_ARM64)
+                if (simdSize == SIZE_UNKNOWN)
+                {
+                    retNode = gtNewScalableRepeatedConstant(BitOperations::UInt32BitsToSingle(0x7F800000));
+                    break;
+                }
+#endif // TARGET_ARM64
                 GenTreeVecCon* vecCns = gtNewVconNode(retType);
                 vecCns->EvaluateBroadcastInPlace(TYP_INT, static_cast<int64_t>(0x7F800000));
                 retNode = vecCns;
             }
             else if (simdBaseType == TYP_DOUBLE)
             {
+#if defined(TARGET_ARM64)
+                if (simdSize == SIZE_UNKNOWN)
+                {
+                    retNode = gtNewScalableRepeatedConstant(BitOperations::UInt64BitsToDouble(0x7FF0000000000000));
+                    break;
+                }
+#endif // TARGET_ARM64
                 GenTreeVecCon* vecCns = gtNewVconNode(retType);
                 vecCns->EvaluateBroadcastInPlace(TYP_LONG, static_cast<int64_t>(0x7FF0000000000000));
                 retNode = vecCns;
@@ -5526,6 +5691,13 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
         case NI_Vector_get_SignSequence:
         {
             assert(sig->numArgs == 0);
+
+#ifdef TARGET_ARM64
+            if (simdSize == SIZE_UNKNOWN)
+            {
+                return nullptr;
+            }
+#endif
 
             var_types scalarType  = genActualType(simdBaseType);
             GenTree*  one         = gtNewOneConNode(scalarType);
@@ -5542,9 +5714,8 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
 
             if (varTypeIsFloating(simdBaseType))
             {
-                GenTreeVecCon* vecCns = gtNewVconNode(retType);
-                vecCns->EvaluateBroadcastInPlace(simdBaseType, 6.283185307179586);
-                retNode = vecCns;
+                retNode = gtNewSimdCreateBroadcastNode(retType, gtNewDconNode(6.283185307179586, simdBaseType),
+                                                       simdBaseType, simdSize);
             }
             break;
         }
@@ -5783,6 +5954,14 @@ GenTree* Compiler::impXplatIntrinsic(NamedIntrinsic        intrinsic,
     {
         assert(sig->numArgs == 2);
         assert(retNode == nullptr);
+
+#if defined(TARGET_ARM64)
+        // TODO-SVE: Generate scalable concat operations directly in the JIT.
+        if (simdSize == SIZE_UNKNOWN)
+        {
+            return nullptr;
+        }
+#endif // TARGET_ARM64
 
         op2 = impSIMDPopStack();
         op1 = impSIMDPopStack();

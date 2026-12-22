@@ -76,7 +76,7 @@ enum instruction : uint32_t
     #include "instrs.h"
 
     INS_lea,   // Not a real instruction. It is used for load the address of stack locals
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     #define INST(id, nm, info, fmt, opcode         ) INS_##id,
     #define INST2(id, nm, info, fmt, prefix, opcode) INS_##id,
     #include "instrs.h"
@@ -333,7 +333,7 @@ enum insOpts: unsigned
 
 };
 
-#elif defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64) || defined(TARGET_WASM)
+#elif defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64) || defined(TARGET_WASMARCH)
 // TODO-Cleanup: Move 'insFlags' under TARGET_ARM
 enum insFlags: unsigned
 {
@@ -601,7 +601,7 @@ enum insBarrier : unsigned
     INS_BARRIER_LOAD_ONLY  = 0x23, // fence r, rw
     INS_BARRIER_STORE_ONLY = 0x31, // fence rw, w
 };
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
 enum insOpts : unsigned
 {
     INS_OPTS_NONE,
@@ -617,7 +617,8 @@ enum insTupleType : uint16_t
     INS_TT_NONE             = 0x0000,
     INS_TT_FULL             = 0x0001,
     INS_TT_HALF             = 0x0002,
-    INS_TT_IS_BROADCAST     = static_cast<uint16_t>(INS_TT_FULL | INS_TT_HALF),
+    INS_TT_QUARTER          = 0x0004,
+    INS_TT_IS_BROADCAST     = static_cast<uint16_t>(INS_TT_FULL | INS_TT_HALF | INS_TT_QUARTER),
     INS_TT_FULL_MEM         = 0x0010,
     INS_TT_TUPLE1_SCALAR    = 0x0020,
     INS_TT_TUPLE1_FIXED     = 0x0040,

@@ -168,9 +168,9 @@ GVAL_IMPL_INIT(DWORD, g_externalMethodFixupTraceActiveCount, 0);
 
 #endif // DEBUGGING_SUPPORTED
 
-#if defined(PROFILING_SUPPORTED_DATA) || defined(PROFILING_SUPPPORTED)
+#ifdef PROFILING_SUPPORTED_DATA
 GVAL_IMPL(ProfControlBlock, g_profControlBlock);
-#endif // defined(PROFILING_SUPPORTED_DATA) || defined(PROFILING_SUPPPORTED)
+#endif // PROFILING_SUPPORTED_DATA
 
 #ifndef DACCESS_COMPILE
 
@@ -189,10 +189,6 @@ bool g_fEEInit = false;
 //
 
 #endif // #ifndef DACCESS_COMPILE
-
-// See comments at code:EEShutDown for details on how and why this gets set.  Use
-// code:IsAtProcessExit to read this.
-GVAL_IMPL(bool, g_fProcessDetach);
 
 #ifdef FEATURE_METADATA_UPDATER
 GVAL_IMPL_INIT(bool, g_metadataUpdatesApplied, false);
@@ -263,4 +259,3 @@ __GlobalVal< GSCookie > s_gsCookie(&DacGlobals::dac__s_gsCookie);
 #endif //!DACCESS_COMPILE
 
 //==============================================================================
-
