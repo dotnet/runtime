@@ -4410,10 +4410,11 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     // Each CSE Def will contain two Refs and each CSE Use will have one Ref of this new LclVar
     weight_t cseRefCnt = (candidate->DefCount() * 2) + candidate->UseCount();
 
-    bool     canEnregister      = true;
-    unsigned slotCount          = 1;
-    unsigned enregCount         = 0;
-    unsigned cntAggressiveEnreg = 0;
+    bool     canEnregister        = true;
+    unsigned slotCount            = 1;
+    unsigned enregCount           = 0;
+    unsigned cntAggressiveEnreg   = 0;
+    bool     needsSpillAcrossCall = false;
 
     if (candidate->Expr()->TypeIs(TYP_STRUCT))
     {
@@ -4428,17 +4429,24 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     {
         enregCount         = enregCountInt;
         cntAggressiveEnreg = CNT_AGGRESSIVE_ENREG;
+        assert(CNT_CALLEE_SAVED_FOR_CSE != 0);
     }
     else if (varTypeUsesMaskReg(candidate->Expr()->TypeGet()))
     {
-        enregCount         = enregCountMsk;
-        cntAggressiveEnreg = CNT_AGGRESSIVE_ENREG_MSK;
+        enregCount           = enregCountMsk;
+        cntAggressiveEnreg   = CNT_AGGRESSIVE_ENREG_MSK;
+        needsSpillAcrossCall = CNT_CALLEE_SAVED_MASK_FOR_CSE == 0;
     }
     else
     {
         assert(varTypeUsesFloatReg(candidate->Expr()->TypeGet()));
-        enregCount         = enregCountFlt;
-        cntAggressiveEnreg = CNT_AGGRESSIVE_ENREG_FLT;
+        enregCount           = enregCountFlt;
+        cntAggressiveEnreg   = CNT_AGGRESSIVE_ENREG_FLT;
+        needsSpillAcrossCall = CNT_CALLEE_SAVED_FLOAT_FOR_CSE == 0;
+#if FEATURE_PARTIAL_SIMD_CALLEE_SAVE
+        // Even a callee-saved register may preserve only the low part of a vector.
+        needsSpillAcrossCall |= Compiler::varTypeNeedsPartialCalleeSave(candidate->Expr()->TypeGet());
+#endif
     }
 
     if (canEnregister && (cseRefCnt >= aggressiveRefCnt))
@@ -4487,53 +4495,12 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     //
     if (candidate->LiveAcrossCall())
     {
-        // If we have certain CSEs that are both live across a call and there
-        // are no callee-saved registers available, the RA will have to spill at
-        // the def site and reload at the (first) use site, if the variable is a register
-        // candidate. Account for that.
-        if (!candidate->IsConservative())
+        // Conservative costs already allow for spills. Otherwise charge for
+        // saving and restoring a value that no register can preserve in full.
+        if (needsSpillAcrossCall && !candidate->IsConservative())
         {
-            bool hasRequiredSpill = false;
-
-            if (varTypeUsesIntReg(candidate->Expr()))
-            {
-                assert(CNT_CALLEE_SAVED_FOR_CSE != 0);
-            }
-            else if (varTypeUsesMaskReg(candidate->Expr()))
-            {
-                if (CNT_CALLEE_SAVED_MASK_FOR_CSE == 0)
-                {
-                    hasRequiredSpill = true;
-                }
-            }
-            else
-            {
-                assert(varTypeUsesFloatReg(candidate->Expr()));
-
-                if (CNT_CALLEE_SAVED_FLOAT_FOR_CSE == 0)
-                {
-                    hasRequiredSpill = true;
-                }
-#if defined(FEATURE_SIMD)
-#if defined(TARGET_XARCH)
-                else if (candidate->Expr()->TypeIs(TYP_SIMD32, TYP_SIMD64))
-                {
-                    hasRequiredSpill = true;
-                }
-#elif defined(TARGET_ARM64)
-                else if (candidate->Expr()->TypeIs(TYP_SIMD16))
-                {
-                    hasRequiredSpill = true;
-                }
-#endif
-#endif // FEATURE_SIMD
-            }
-
-            if (hasRequiredSpill)
-            {
-                cse_def_cost += 1;
-                cse_use_cost += 1;
-            }
+            cse_def_cost++;
+            cse_use_cost++;
         }
 
         // If we don't have a lot of variables to enregister or we have a floating point type
