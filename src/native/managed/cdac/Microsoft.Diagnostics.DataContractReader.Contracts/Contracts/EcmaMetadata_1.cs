@@ -395,7 +395,7 @@ internal sealed class EcmaMetadata_1(Target target) : IEcmaMetadata
         {
             flags |= AvailableMetadataType.ReadWriteSavedCopy;
         }
-        else if (module.MetadataGeneration != 0)
+        else if (module.PEAssembly != TargetPointer.Null && HasReadWriteMetadata(module.PEAssembly))
         {
             flags |= AvailableMetadataType.ReadWrite;
         }

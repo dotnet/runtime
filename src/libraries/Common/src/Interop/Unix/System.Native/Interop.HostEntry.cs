@@ -25,11 +25,11 @@ internal static partial class Interop
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct HostEntry
+        internal struct HostEntry
         {
-            internal byte* CanonicalName;      // Canonical Name of the Host
-            internal byte** Aliases;           // List of aliases for the host
-            internal IPAddress* IPAddressList; // Handle for socket address list
+            internal unsafe byte* CanonicalName;      // Canonical Name of the Host
+            internal unsafe byte** Aliases;           // List of aliases for the host
+            internal unsafe IPAddress* IPAddressList; // Handle for socket address list
             internal int IPAddressCount;       // Number of IP addresses in the list
         }
 

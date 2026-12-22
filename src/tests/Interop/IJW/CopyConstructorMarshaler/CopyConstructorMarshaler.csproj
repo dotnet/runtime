@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <CrossGenTest>false</CrossGenTest> <!-- https://github.com/dotnet/runtime/issues/83942 -->
-    <!-- Needed for CMakeProjectReference -->
+    <!-- Needed for NativeProjectReference -->
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
   </PropertyGroup>
   <PropertyGroup>
@@ -14,7 +14,7 @@
     <ProjectReference Include="$(TestLibraryProjectPath)" />
   </ItemGroup>
   <ItemGroup>
-    <CMakeProjectReference Include="CMakeLists.txt" />
-    <CMakeProjectReference Include="../ijwhostmock/CMakeLists.txt" />
+    <NativeProjectReference Include="CMakeLists.txt" />
+    <NativeProjectReference Include="../ijwhostmock/CMakeLists.txt" />
   </ItemGroup>
 </Project>

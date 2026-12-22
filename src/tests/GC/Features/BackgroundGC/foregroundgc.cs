@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 
@@ -17,7 +18,7 @@ namespace ForegroundGC
         static int size = 30;
         static int Main(string[] args)
         {
-            if (TestLibrary.Utilities.IsX86)
+            if (TestLibrary.Utilities.IsX86 || !RuntimeFeature.IsMultithreadingSupported)
             {
                 return 100;
             }

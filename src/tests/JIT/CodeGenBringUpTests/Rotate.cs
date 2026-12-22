@@ -4,6 +4,7 @@
 
 
 using System;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using Xunit;
 
@@ -22,6 +23,18 @@ public class Test_Rotate
     {
         return (value << amount) | (value >> (32 - amount));
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static uint RotateByte(byte[] values) => BitOperations.RotateLeft((uint)values[0], 10);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static uint RotateUInt16(ushort[] values) => BitOperations.RotateLeft((uint)values[0], 10);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static uint RotateCast(int[] values) => BitOperations.RotateLeft((uint)(byte)values[0], 10);
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    static uint RotateByteOptimized(byte[] values) => BitOperations.RotateLeft((uint)values[0], 10);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static uint rol32_1(uint value)
@@ -504,6 +517,30 @@ public class Test_Rotate
         }
 
         if (test.rol32ushort(25) != 0x68000024)
+        {
+            return Fail;
+        }
+
+        byte[] bytes = [0x72];
+        ushort[] ushorts = [0x1272];
+        int[] ints = [0x72];
+
+        if (RotateByte(bytes) != 0x0001c800u)
+        {
+            return Fail;
+        }
+
+        if (RotateUInt16(ushorts) != 0x0049c800u)
+        {
+            return Fail;
+        }
+
+        if (RotateCast(ints) != 0x0001c800u)
+        {
+            return Fail;
+        }
+
+        if (RotateByteOptimized(bytes) != 0x0001c800u)
         {
             return Fail;
         }

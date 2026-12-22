@@ -64,13 +64,13 @@ namespace ILLink.CodeFix.UnsafeContext
         private (SyntaxTriviaList OuterLines, List<StatementSyntax> Declarations, List<StatementSyntax> Body) BuildContents(UnsafeContextFormatting formatting, string indentation)
         {
             string inner = indentation + formatting.IndentUnit;
-            StatementSyntax firstWrapped = MergePlaceholderWrappers(GetFirstWrappedStatement(list[first]));
+            StatementSyntax firstWrapped = MergePlaceholderContexts(GetFirstWrappedStatement(list[first]), formatting);
             var (outerLines, firstInline) = UnsafeContextFormatting.SplitLeadingTrivia(firstWrapped.GetLeadingTrivia());
 
             List<StatementSyntax> declarations = [], body = [];
             for (int i = first; i <= last; i++)
             {
-                StatementSyntax statement = i == first ? firstWrapped : MergePlaceholderWrappers(list[i]);
+                StatementSyntax statement = i == first ? firstWrapped : MergePlaceholderContexts(list[i], formatting);
                 var (lines, inline) = i == first ? (default, firstInline) : UnsafeContextFormatting.SplitLeadingTrivia(statement.GetLeadingTrivia());
                 if (statement is UnsafeStatementSyntax placeholder && PlaceholderContexts.IsExtendableBlock(placeholder))
                 {
@@ -100,9 +100,11 @@ namespace ILLink.CodeFix.UnsafeContext
             return (outerLines, declarations, body);
         }
 
-        // Placeholder wrappers inside a statement the block now covers are merged into the block.
-        private static StatementSyntax MergePlaceholderWrappers(StatementSyntax statement) =>
-            PlaceholderContexts.IsExtendableBlock(statement) ? statement : PlaceholderContexts.Unwrap(statement);
+        // Placeholder wrappers and nested placeholder blocks inside a statement the block now covers are merged into it.
+        private static StatementSyntax MergePlaceholderContexts(StatementSyntax statement, UnsafeContextFormatting formatting) =>
+            PlaceholderContexts.IsExtendableBlock(statement)
+                ? statement
+                : PlaceholderContexts.Unwrap(PlaceholderContexts.UnwrapNestedBlocks(statement, formatting));
 
         private static StatementSyntax IndentFirstLine(UnsafeContextFormatting formatting, StatementSyntax statement, string indentation, SyntaxTriviaList inline) =>
             formatting.Indent(statement.WithLeadingTrivia(UnsafeContextFormatting.Whitespace(indentation).AddRange(inline)), formatting.IndentUnit, includeFirstLine: false);
@@ -203,7 +205,7 @@ namespace ILLink.CodeFix.UnsafeContext
             string middle = outer + formatting.IndentUnit;
             string inner = middle + formatting.IndentUnit;
 
-            StatementSyntax source = PlaceholderContexts.Unwrap(statement);
+            StatementSyntax source = PlaceholderContexts.Unwrap(PlaceholderContexts.UnwrapNestedBlocks(statement, formatting));
             var (lines, inline) = UnsafeContextFormatting.SplitLeadingTrivia(source.GetLeadingTrivia());
             StatementSyntax content = source.WithLeadingTrivia(UnsafeContextFormatting.Whitespace(inner).AddRange(inline));
             if (contentIndentation is not null)

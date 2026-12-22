@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Needed for CLRTestEnvironmentVariable, CLRTestTargetUnsupported, UnloadabilityIncompatible -->
+    <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <CLRTestPriority>1</CLRTestPriority>
+    <!-- Android and Apple mobile: CLRTestEnvironmentVariable doesn't reach the test app.
+         Browser and WASI: the test can't collect its own EventPipe events - https://github.com/dotnet/runtime/issues/139657 -->
+    <CLRTestTargetUnsupported Condition="'$(TargetsMobile)' == 'true'">true</CLRTestTargetUnsupported>
+    <!-- CrossGen2 reserves 6 GiB for regions which exceeds the 256 MiB hard limit - https://github.com/dotnet/runtime/issues/127541 -->
+    <CrossGenTest>false</CrossGenTest>
+    <TargetFrameworkIdentifier>.NETCoreApp</TargetFrameworkIdentifier>
+    <UnloadabilityIncompatible>true</UnloadabilityIncompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(MSBuildProjectName).cs" />
+    <ProjectReference Include="../common/eventpipe_common.csproj" />
+    <ProjectReference Include="../common/Microsoft.Diagnostics.NETCore.Client/Microsoft.Diagnostics.NETCore.Client.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(TestLibraryProjectPath)" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Small enough for the allocations in the test to fail with OutOfMemoryException -->
+    <CLRTestEnvironmentVariable Include="DOTNET_GCHeapHardLimit" Value="0x10000000" />
+  </ItemGroup>
+</Project>

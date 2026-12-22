@@ -107,12 +107,20 @@ namespace System.Net.NetworkInformation
                 if (ipv4)
                 {
                     // setsockopt(fd, IPPROTO_IP, IP_RECVERR, &value, sizeof(int))
-                    socket.SetRawSocketOption(0, 11, MemoryMarshal.AsBytes(new ReadOnlySpan<int>(in opt)));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        socket.SetRawSocketOption(0, 11, MemoryMarshal.AsBytes(new ReadOnlySpan<int>(in opt)));
+                    }
                 }
                 else
                 {
                     // setsockopt(fd, IPPROTO_IPV6, IPV6_RECVERR, &value, sizeof(int))
-                    socket.SetRawSocketOption(41, 25, MemoryMarshal.AsBytes(new ReadOnlySpan<int>(in opt)));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        socket.SetRawSocketOption(41, 25, MemoryMarshal.AsBytes(new ReadOnlySpan<int>(in opt)));
+                    }
                 }
             }
 #pragma warning restore 618
@@ -142,7 +150,12 @@ namespace System.Net.NetworkInformation
             int dataOffset = ipHeaderLength + IcmpHeaderLengthInBytes;
 
             // Skip IP header.
-            IcmpHeader receivedHeader = MemoryMarshal.Read<IcmpHeader>(receiveBuffer.AsSpan(icmpHeaderOffset));
+            IcmpHeader receivedHeader;
+            // SAFETY: To be audited
+            unsafe
+            {
+                receivedHeader = MemoryMarshal.Read<IcmpHeader>(receiveBuffer.AsSpan(icmpHeaderOffset));
+            }
             ushort identifier;
             type = receivedHeader.Type;
             code = receivedHeader.Code;
@@ -177,7 +190,12 @@ namespace System.Net.NetworkInformation
                         return false; // Not enough bytes to reconstruct actual IP header + ICMP header.
                     }
 
-                    IcmpHeader originalRequestHeader = MemoryMarshal.Read<IcmpHeader>(receiveBuffer.AsSpan(dataOffset + payloadIpHeaderLength));
+                    IcmpHeader originalRequestHeader;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        originalRequestHeader = MemoryMarshal.Read<IcmpHeader>(receiveBuffer.AsSpan(dataOffset + payloadIpHeaderLength));
+                    }
                     identifier = originalRequestHeader.Identifier;
 
                     // Update the date offset to point past the payload IP+ICMP headers. While the specification
@@ -210,7 +228,12 @@ namespace System.Net.NetworkInformation
                         return false; // Not enough bytes to reconstruct actual IP header + ICMP header.
                     }
 
-                    IcmpHeader originalRequestHeader = MemoryMarshal.Read<IcmpHeader>(receiveBuffer.AsSpan(dataOffset + IpV6HeaderLengthInBytes));
+                    IcmpHeader originalRequestHeader;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        originalRequestHeader = MemoryMarshal.Read<IcmpHeader>(receiveBuffer.AsSpan(dataOffset + IpV6HeaderLengthInBytes));
+                    }
                     identifier = originalRequestHeader.Identifier;
 
                     // Update the date offset to point past the payload IP+ICMP headers. While the specification
@@ -294,9 +317,10 @@ namespace System.Net.NetworkInformation
             }
         }
 
-        private static unsafe PingReply CreatePingReplyForUnreachableHost(IPAddress address, Socket socket)
+        private static PingReply CreatePingReplyForUnreachableHost(IPAddress address, Socket socket)
         {
             Span<byte> socketAddress = stackalloc byte[SocketAddress.GetMaximumAddressSize(address.AddressFamily)];
+            // SAFETY: To be audited
             unsafe
             {
                 Interop.Sys.MessageHeader header = default;
@@ -449,7 +473,7 @@ namespace System.Net.NetworkInformation
             public readonly byte[] SendBuffer;
         }
 
-        private static unsafe byte[] CreateSendMessageBuffer(IpHeader ipHeader, IcmpHeader icmpHeader, byte[] payload, int totalLength = 0)
+        private static byte[] CreateSendMessageBuffer(IpHeader ipHeader, IcmpHeader icmpHeader, byte[] payload, int totalLength = 0)
         {
             int icmpHeaderSize = sizeof(IcmpHeader);
             int offset = 0;
@@ -459,12 +483,20 @@ namespace System.Net.NetworkInformation
             if (totalLength != 0)
             {
                 int ipHeaderSize = sizeof(IpHeader);
-                new Span<byte>(&ipHeader, sizeof(IpHeader)).CopyTo(result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    new Span<byte>(&ipHeader, sizeof(IpHeader)).CopyTo(result);
+                }
                 offset = ipHeaderSize;
             }
 
             //byte[] result = new byte[headerSize + payload.Length];
-            Marshal.Copy(new IntPtr(&icmpHeader), result, offset, icmpHeaderSize);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Copy(new IntPtr(&icmpHeader), result, offset, icmpHeaderSize);
+            }
             payload.CopyTo(result, offset + icmpHeaderSize);
 
             // offset now still points to beginning of ICMP header.

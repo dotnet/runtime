@@ -14,19 +14,23 @@ namespace System.Net.Primitives.PalTests
         {
             ulong loopbackLuid = 0;
 
-            if (Interop.IpHlpApi.ConvertInterfaceIndexToLuid(ifIdx, ref loopbackLuid) == 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                Span<char> ifNameBuffer = stackalloc char[256];
-
-                if (Interop.IpHlpApi.ConvertInterfaceLuidToName(loopbackLuid, ifNameBuffer, ifNameBuffer.Length) == 0)
+                if (Interop.IpHlpApi.ConvertInterfaceIndexToLuid(ifIdx, ref loopbackLuid) == 0)
                 {
-                    int nullTerminatorIdx = ifNameBuffer.IndexOf('\0');
+                    Span<char> ifNameBuffer = stackalloc char[256];
 
-                    if (nullTerminatorIdx != -1)
+                    if (Interop.IpHlpApi.ConvertInterfaceLuidToName(loopbackLuid, ifNameBuffer, ifNameBuffer.Length) == 0)
                     {
-                        Span<char> ifName = ifNameBuffer.Slice(0, nullTerminatorIdx);
+                        int nullTerminatorIdx = ifNameBuffer.IndexOf('\0');
 
-                        return ifName.ToString();
+                        if (nullTerminatorIdx != -1)
+                        {
+                            Span<char> ifName = ifNameBuffer.Slice(0, nullTerminatorIdx);
+
+                            return ifName.ToString();
+                        }
                     }
                 }
             }

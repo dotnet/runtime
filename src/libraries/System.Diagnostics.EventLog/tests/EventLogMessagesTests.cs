@@ -29,25 +29,29 @@ namespace System.Diagnostics.Tests
         {
             string messageDllPath = Path.Combine(Path.GetDirectoryName(typeof(EventLog).Assembly.Location), "System.Diagnostics.EventLog.Messages.dll");
             Assert.True(File.Exists(messageDllPath));
-            using SafeLibraryHandle hMessageDll = Interop.Kernel32.LoadLibraryExW(messageDllPath, IntPtr.Zero, Interop.Kernel32.LOAD_LIBRARY_AS_DATAFILE);
-
-            string messageString = "hello message";
-            char[] buffer = new char[1024];
-            fixed (char* pMessageString = messageString)
+            // SAFETY: To be audited
+            unsafe
             {
-                IntPtr[] insertion = new[] { (IntPtr)pMessageString };
-                int messageLength = Interop.Kernel32.FormatMessage(
-                    Interop.Kernel32.FORMAT_MESSAGE_FROM_HMODULE | Interop.Kernel32.FORMAT_MESSAGE_ARGUMENT_ARRAY,
-                    hMessageDll,
-                    messageId,
-                    0,
-                    buffer,
-                    buffer.Length,
-                    insertion);
+                using SafeLibraryHandle hMessageDll = Interop.Kernel32.LoadLibraryExW(messageDllPath, IntPtr.Zero, Interop.Kernel32.LOAD_LIBRARY_AS_DATAFILE);
 
-                Assert.True(messageLength > 0);
-                string formattedMessage = new string(buffer, 0, messageLength);
-                Assert.Equal(messageString, formattedMessage);
+                string messageString = "hello message";
+                char[] buffer = new char[1024];
+                fixed (char* pMessageString = messageString)
+                {
+                    IntPtr[] insertion = new[] { (IntPtr)pMessageString };
+                    int messageLength = Interop.Kernel32.FormatMessage(
+                        Interop.Kernel32.FORMAT_MESSAGE_FROM_HMODULE | Interop.Kernel32.FORMAT_MESSAGE_ARGUMENT_ARRAY,
+                        hMessageDll,
+                        messageId,
+                        0,
+                        buffer,
+                        buffer.Length,
+                        insertion);
+
+                    Assert.True(messageLength > 0);
+                    string formattedMessage = new string(buffer, 0, messageLength);
+                    Assert.Equal(messageString, formattedMessage);
+                }
             }
         }
 

@@ -514,23 +514,32 @@ namespace System.Drawing
         {
             Debug.Assert(Color.IsKnownColorSystem(color));
 
-            return !SystemColors.s_useAlternativeColorSet || HighContrastEnabled()
-                ? ColorTranslator.COLORREFToARGB(Interop.User32.GetSysColor((byte)ColorValueTable[(int)color]))
-                : GetAlternateSystemColorArgb(color);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return !SystemColors.s_useAlternativeColorSet || HighContrastEnabled()
+                    ? ColorTranslator.COLORREFToARGB(Interop.User32.GetSysColor((byte)ColorValueTable[(int)color]))
+                    : GetAlternateSystemColorArgb(color);
+            }
         }
 
-        private static unsafe bool HighContrastEnabled()
+        private static bool HighContrastEnabled()
         {
             Interop.User32.HIGHCONTRASTW highContrast = default;
 
             // Note that the documentation for HIGHCONTRASTW says that the lpszDefaultScheme member needs to be
             // freed, but this is incorrect. No internal users ever free the pointer and the pointer never changes.
             highContrast.cbSize = (uint)sizeof(Interop.User32.HIGHCONTRASTW);
-            bool success = Interop.User32.SystemParametersInfoW(
-                Interop.User32.SystemParametersAction.SPI_GETHIGHCONTRAST,
-                highContrast.cbSize,
-                &highContrast,
-                0); // This has no meaning when getting values
+            bool success;
+            // SAFETY: To be audited
+            unsafe
+            {
+                success = Interop.User32.SystemParametersInfoW(
+                    Interop.User32.SystemParametersAction.SPI_GETHIGHCONTRAST,
+                    highContrast.cbSize,
+                    &highContrast,
+                    0); // This has no meaning when getting values
+            }
 
             return success && highContrast.dwFlags.HasFlag(Interop.User32.HIGHCONTRASTW_FLAGS.HCF_HIGHCONTRASTON);
         }

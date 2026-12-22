@@ -127,13 +127,17 @@ namespace System.Net.Security
                 _ => new SecurityStatusPal(SecurityStatusPalErrorCode.InternalError, new Interop.OpenSsl.SslException((int)errorCode))
             };
 
-        public static ChannelBinding? QueryContextChannelBinding(SafeDeleteSslContext securityContext, ChannelBindingKind attribute)
+        public static ChannelBinding? QueryContextChannelBinding(
+            SafeDeleteSslContext securityContext,
+            ChannelBindingKind attribute,
+            bool isServer,
+            X509Certificate2? serverCertificate)
         {
             ChannelBinding? bindingHandle;
 
             if (attribute == ChannelBindingKind.Endpoint)
             {
-                bindingHandle = EndpointChannelBindingToken.Build(securityContext);
+                bindingHandle = EndpointChannelBindingToken.Build(securityContext, isServer, serverCertificate);
 
                 if (bindingHandle == null)
                 {
@@ -163,7 +167,11 @@ namespace System.Net.Security
             }
 
             // Renegotiation resets peer verification. Require a certificate unless a callback can accept its absence.
-            Interop.Ssl.SslSetVerifyPeer((SafeSslHandle)context, failIfNoPeerCert: sslAuthenticationOptions.CertValidationDelegate is null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Ssl.SslSetVerifyPeer((SafeSslHandle)context, failIfNoPeerCert: sslAuthenticationOptions.CertValidationDelegate is null);
+            }
 
             return HandshakeInternal(ref context!, null, out _, sslAuthenticationOptions);
         }
@@ -227,10 +235,14 @@ namespace System.Net.Security
 
                 // sometimes during renegotiation processing message does not yield new output.
                 // That seems to be flaw in OpenSSL state machine and we have workaround to peek it and try it again.
-                if (token.Size == 0 && Interop.Ssl.IsSslRenegotiatePending((SafeSslHandle)context))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    errorCode = Interop.OpenSsl.DoSslHandshake((SafeSslHandle)context, inputBuffer.Slice(consumed), out int c, ref token);
-                    consumed += c;
+                    if (token.Size == 0 && Interop.Ssl.IsSslRenegotiatePending((SafeSslHandle)context))
+                    {
+                        errorCode = Interop.OpenSsl.DoSslHandshake((SafeSslHandle)context, inputBuffer.Slice(consumed), out int c, ref token);
+                        consumed += c;
+                    }
                 }
 
                 token.Status = new SecurityStatusPal(errorCode);
@@ -259,19 +271,24 @@ namespace System.Net.Security
         public static SecurityStatusPal ApplyShutdownToken(SafeDeleteSslContext context)
         {
             // Unset the quiet shutdown option initially configured.
-            Interop.Ssl.SslSetQuietShutdown((SafeSslHandle)context, 0);
 
-            int status = Interop.Ssl.SslShutdown((SafeSslHandle)context);
-            if (status == 0)
+            Interop.Ssl.SslErrorCode code;
+            // SAFETY: To be audited
+            unsafe
             {
-                // Call SSL_shutdown again for a bi-directional shutdown.
-                status = Interop.Ssl.SslShutdown((SafeSslHandle)context);
+                Interop.Ssl.SslSetQuietShutdown((SafeSslHandle)context, 0);
+
+                int status = Interop.Ssl.SslShutdown((SafeSslHandle)context);
+                if (status == 0)
+                {
+                    // Call SSL_shutdown again for a bi-directional shutdown.
+                    status = Interop.Ssl.SslShutdown((SafeSslHandle)context);
+                }
+
+                if (status == 1)
+                    return new SecurityStatusPal(SecurityStatusPalErrorCode.OK);
+                code = Interop.Ssl.SslGetError((SafeSslHandle)context, status);
             }
-
-            if (status == 1)
-                return new SecurityStatusPal(SecurityStatusPalErrorCode.OK);
-
-            Interop.Ssl.SslErrorCode code = Interop.Ssl.SslGetError((SafeSslHandle)context, status);
             if (code == Interop.Ssl.SslErrorCode.SSL_ERROR_WANT_READ ||
                 code == Interop.Ssl.SslErrorCode.SSL_ERROR_WANT_WRITE)
             {

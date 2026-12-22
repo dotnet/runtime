@@ -116,7 +116,7 @@ internal static partial class Interop
         /// <param name="runLoop">The RunLoop to attach the stream to</param>
         /// <param name="runLoopMode">The mode of the RunLoop; this should usually be kCFRunLoopDefaultMode. See the documentation for RunLoops for more info.</param>
         [LibraryImport(Interop.Libraries.CoreServicesLibrary)]
-        internal static partial void FSEventStreamScheduleWithRunLoop(
+        internal static unsafe partial void FSEventStreamScheduleWithRunLoop(
             SafeEventStreamHandle   streamRef,
             CFRunLoopRef            runLoop,
             SafeCreateHandle        runLoopMode);
@@ -128,21 +128,21 @@ internal static partial class Interop
         /// <returns>Returns true if the stream was started; otherwise, returns false and no events will be received.</returns>
         [LibraryImport(Interop.Libraries.CoreServicesLibrary)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool FSEventStreamStart(SafeEventStreamHandle streamRef);
+        internal static unsafe partial bool FSEventStreamStart(SafeEventStreamHandle streamRef);
 
         /// <summary>
         /// Stops receiving events on the specified stream. The stream can be restarted and not miss any events.
         /// </summary>
         /// <param name="streamRef">The stream to stop receiving events on.</param>
         [LibraryImport(Interop.Libraries.CoreServicesLibrary)]
-        internal static partial void FSEventStreamStop(SafeEventStreamHandle streamRef);
+        internal static unsafe partial void FSEventStreamStop(SafeEventStreamHandle streamRef);
 
         /// <summary>
         /// Stops receiving events on the specified stream. The stream can be restarted and not miss any events.
         /// </summary>
         /// <param name="streamRef">The stream to stop receiving events on.</param>
         [LibraryImport(Interop.Libraries.CoreServicesLibrary)]
-        internal static partial void FSEventStreamStop(IntPtr streamRef);
+        internal static unsafe partial void FSEventStreamStop(IntPtr streamRef);
 
         /// <summary>
         /// Invalidates an EventStream and removes it from any RunLoops.
@@ -150,7 +150,7 @@ internal static partial class Interop
         /// <param name="streamRef">The FSEventStream to invalidate</param>
         /// <remarks>This can only be called after FSEventStreamScheduleWithRunLoop has be called</remarks>
         [LibraryImport(Interop.Libraries.CoreServicesLibrary)]
-        internal static partial void FSEventStreamInvalidate(IntPtr streamRef);
+        internal static unsafe partial void FSEventStreamInvalidate(IntPtr streamRef);
 
         /// <summary>
         /// Removes the event stream from the RunLoop.
@@ -159,7 +159,7 @@ internal static partial class Interop
         /// <param name="runLoop">The RunLoop to remove the stream from.</param>
         /// <param name="runLoopMode">The mode of the RunLoop; this should usually be kCFRunLoopDefaultMode. See the documentation for RunLoops for more info.</param>
         [LibraryImport(Interop.Libraries.CoreServicesLibrary)]
-        internal static partial void FSEventStreamUnscheduleFromRunLoop(
+        internal static unsafe partial void FSEventStreamUnscheduleFromRunLoop(
             SafeEventStreamHandle   streamRef,
             CFRunLoopRef            runLoop,
             SafeCreateHandle        runLoopMode);
@@ -169,6 +169,6 @@ internal static partial class Interop
         /// </summary>
         /// <param name="streamRef">The stream on which to decrement the reference count.</param>
         [LibraryImport(Interop.Libraries.CoreServicesLibrary)]
-        internal static partial void FSEventStreamRelease(IntPtr streamRef);
+        internal static unsafe partial void FSEventStreamRelease(IntPtr streamRef);
     }
 }
