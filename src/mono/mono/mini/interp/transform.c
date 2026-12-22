@@ -6624,7 +6624,7 @@ retry_emit:
 				break;
 			case STACK_TYPE_MP:
 #if SIZEOF_VOID_P == 4
-				interp_add_ins (td, MINT_CONV_I8_I4);
+				interp_add_conv (td, td->sp - 1, STACK_TYPE_I8, MINT_CONV_I8_I4);
 #else
 				SET_SIMPLE_TYPE(td->sp - 1, STACK_TYPE_I8);
 #endif
