@@ -40,13 +40,18 @@ namespace System.Net.NetworkInformation
             }
         }
 
-        private static unsafe int GetBestInterfaceForAddress(IPAddress addr)
+        private static int GetBestInterfaceForAddress(IPAddress addr)
         {
             int index;
             Span<byte> buffer = stackalloc byte[SocketAddressPal.IPv6AddressSize];
             IPEndPointExtensions.SetIPAddress(buffer, addr);
 
-            int error = (int)Interop.IpHlpApi.GetBestInterfaceEx(buffer, &index);
+            int error;
+            // SAFETY: To be audited
+            unsafe
+            {
+                error = (int)Interop.IpHlpApi.GetBestInterfaceEx(buffer, &index);
+            }
             if (error != 0)
             {
                 throw new NetworkInformationException(error);
@@ -77,7 +82,7 @@ namespace System.Net.NetworkInformation
             return false;
         }
 
-        internal static unsafe NetworkInterface[] GetNetworkInterfaces()
+        internal static NetworkInterface[] GetNetworkInterfaces()
         {
             uint bufferSize = 0;
 
@@ -104,8 +109,13 @@ namespace System.Net.NetworkInformation
                 Interop.IpHlpApi.GetAdaptersAddressesFlags.IncludeAllInterfaces;
 
             // Figure out the right buffer size for the adapter information.
-            uint result = Interop.IpHlpApi.GetAdaptersAddresses(
-                AddressFamily.Unspecified, (uint)flags, IntPtr.Zero, IntPtr.Zero, &bufferSize);
+            uint result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.IpHlpApi.GetAdaptersAddresses(
+                    AddressFamily.Unspecified, (uint)flags, IntPtr.Zero, IntPtr.Zero, &bufferSize);
+            }
 
             while (result == Interop.IpHlpApi.ERROR_BUFFER_OVERFLOW)
             {
@@ -113,8 +123,12 @@ namespace System.Net.NetworkInformation
                 IntPtr buffer = Marshal.AllocHGlobal((int)bufferSize);
                 try
                 {
-                    result = Interop.IpHlpApi.GetAdaptersAddresses(
-                        AddressFamily.Unspecified, (uint)flags, IntPtr.Zero, buffer, &bufferSize);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        result = Interop.IpHlpApi.GetAdaptersAddresses(
+                            AddressFamily.Unspecified, (uint)flags, IntPtr.Zero, buffer, &bufferSize);
+                    }
 
                     // If succeeded, we're going to add each new interface.
                     if (result == Interop.IpHlpApi.ERROR_SUCCESS)
@@ -124,14 +138,22 @@ namespace System.Net.NetworkInformation
                         while (adapterAddresses != null)
                         {
                             // Traverse the list, marshal in the native structures, and create new NetworkInterfaces.
-                            interfaceList.Add(new SystemNetworkInterface(in *adapterAddresses, legacyGuids));
-                            adapterAddresses = adapterAddresses->next;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                interfaceList.Add(new SystemNetworkInterface(in *adapterAddresses, legacyGuids));
+                                adapterAddresses = adapterAddresses->next;
+                            }
                         }
                     }
                 }
                 finally
                 {
-                    Marshal.FreeHGlobal(buffer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(buffer);
+                    }
                 }
             }
 
@@ -153,15 +175,20 @@ namespace System.Net.NetworkInformation
         // Calls GetAdaptersAddresses without GAA_FLAG_INCLUDE_ALL_INTERFACES and returns
         // the set of adapter GUIDs (AdapterName) it reports — the same adapters visible
         // in ipconfig and ncpa.cpl.  NDIS filter modules are absent from this set.
-        private static unsafe HashSet<string> GetLegacyAdapterGuids()
+        private static HashSet<string> GetLegacyAdapterGuids()
         {
             Interop.IpHlpApi.GetAdaptersAddressesFlags legacyFlags =
                 Interop.IpHlpApi.GetAdaptersAddressesFlags.IncludeGateways |
                 Interop.IpHlpApi.GetAdaptersAddressesFlags.IncludeWins;
 
             uint bufferSize = 0;
-            uint result = Interop.IpHlpApi.GetAdaptersAddresses(
-                AddressFamily.Unspecified, (uint)legacyFlags, IntPtr.Zero, IntPtr.Zero, &bufferSize);
+            uint result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.IpHlpApi.GetAdaptersAddresses(
+                    AddressFamily.Unspecified, (uint)legacyFlags, IntPtr.Zero, IntPtr.Zero, &bufferSize);
+            }
 
             HashSet<string> guids = new HashSet<string>();
             while (result == Interop.IpHlpApi.ERROR_BUFFER_OVERFLOW)
@@ -169,22 +196,34 @@ namespace System.Net.NetworkInformation
                 IntPtr buffer = Marshal.AllocHGlobal((int)bufferSize);
                 try
                 {
-                    result = Interop.IpHlpApi.GetAdaptersAddresses(
-                        AddressFamily.Unspecified, (uint)legacyFlags, IntPtr.Zero, buffer, &bufferSize);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        result = Interop.IpHlpApi.GetAdaptersAddresses(
+                            AddressFamily.Unspecified, (uint)legacyFlags, IntPtr.Zero, buffer, &bufferSize);
+                    }
 
                     if (result == Interop.IpHlpApi.ERROR_SUCCESS)
                     {
                         Interop.IpHlpApi.IpAdapterAddresses* addr = (Interop.IpHlpApi.IpAdapterAddresses*)buffer;
                         while (addr != null)
                         {
-                            guids.Add(addr->AdapterName);
-                            addr = addr->next;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                guids.Add(addr->AdapterName);
+                                addr = addr->next;
+                            }
                         }
                     }
                 }
                 finally
                 {
-                    Marshal.FreeHGlobal(buffer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(buffer);
+                    }
                 }
             }
             return guids;

@@ -15,7 +15,12 @@ namespace System.Net.NetworkInformation
 
         protected override bool ReleaseHandle()
         {
-            uint err = Interop.IpHlpApi.CancelMibChangeNotify2(base.handle);
+            uint err;
+            // SAFETY: To be audited
+            unsafe
+            {
+                err = Interop.IpHlpApi.CancelMibChangeNotify2(base.handle);
+            }
             base.handle = IntPtr.Zero;
             return (err == Interop.IpHlpApi.ERROR_SUCCESS);
         }

@@ -54,7 +54,11 @@ internal static partial class Interop
             delegate* unmanaged<SCDynamicStoreRef, CFArrayRef, IntPtr, void> callout,
             SCDynamicStoreContext* context)
         {
-            return SCDynamicStoreCreate(IntPtr.Zero, name, callout, context);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return SCDynamicStoreCreate(IntPtr.Zero, name, callout, context);
+            }
         }
 
         /// <summary>
@@ -67,7 +71,7 @@ internal static partial class Interop
         /// <param name="entity">The specific global entity, such as IPv4 or DNS.</param>
         /// <returns>A string containing the formatted key.</returns>
         [LibraryImport(Libraries.SystemConfigurationLibrary)]
-        private static partial SafeCreateHandle SCDynamicStoreKeyCreateNetworkServiceEntity(
+        private static unsafe partial SafeCreateHandle SCDynamicStoreKeyCreateNetworkServiceEntity(
             IntPtr allocator,
             CFStringRef domain,
             CFStringRef serviceID,
@@ -86,7 +90,11 @@ internal static partial class Interop
             CFStringRef serviceID,
             CFStringRef entity)
         {
-            return SCDynamicStoreKeyCreateNetworkServiceEntity(IntPtr.Zero, domain, serviceID, entity);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return SCDynamicStoreKeyCreateNetworkServiceEntity(IntPtr.Zero, domain, serviceID, entity);
+            }
         }
 
         /// <summary>
@@ -99,7 +107,7 @@ internal static partial class Interop
         /// on platforms that support it and for source versions that support it.</param>
         /// <returns>The new run loop source object.</returns>
         [LibraryImport(Libraries.SystemConfigurationLibrary)]
-        private static partial SafeCreateHandle SCDynamicStoreCreateRunLoopSource(
+        private static unsafe partial SafeCreateHandle SCDynamicStoreCreateRunLoopSource(
             IntPtr allocator,
             SCDynamicStoreRef store,
             CFIndex order);
@@ -114,7 +122,11 @@ internal static partial class Interop
         /// <returns>The new run loop source object.</returns>
         internal static SafeCreateHandle SCDynamicStoreCreateRunLoopSource(SCDynamicStoreRef store, CFIndex order)
         {
-            return SCDynamicStoreCreateRunLoopSource(IntPtr.Zero, store, order);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return SCDynamicStoreCreateRunLoopSource(IntPtr.Zero, store, order);
+            }
         }
 
         /// <summary>
@@ -127,6 +139,6 @@ internal static partial class Interop
         /// <returns>Non-zero if the set of notification keys and patterns was successfully updated; zero otherwise.</returns>
         [LibraryImport(Libraries.SystemConfigurationLibrary)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool SCDynamicStoreSetNotificationKeys(SCDynamicStoreRef store, CFArrayRef keys, CFArrayRef patterns);
+        internal static unsafe partial bool SCDynamicStoreSetNotificationKeys(SCDynamicStoreRef store, CFArrayRef keys, CFArrayRef patterns);
     }
 }
