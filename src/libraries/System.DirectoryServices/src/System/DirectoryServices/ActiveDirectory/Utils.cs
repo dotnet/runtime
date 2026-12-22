@@ -95,7 +95,7 @@ namespace System.DirectoryServices.ActiveDirectory
         // To disable public/protected constructors for this class
         private Utils() { }
 
-        internal static unsafe string GetDnsNameFromDN(string distinguishedName)
+        internal static string GetDnsNameFromDN(string distinguishedName)
         {
             int result = 0;
             string? dnsName = null;
@@ -113,7 +113,12 @@ namespace System.DirectoryServices.ActiveDirectory
                 LPTSTR* rpNames,
                 PDS_NAME_RESULT* ppResult
                 );*/
-            var dsCrackNames = (delegate* unmanaged<IntPtr, int, int, int, int, IntPtr, IntPtr*, int>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsCrackNamesW");
+            delegate* unmanaged<nint, int, int, int, int, nint, nint*, int> dsCrackNames;
+            // SAFETY: To be audited
+            unsafe
+            {
+                dsCrackNames = (delegate* unmanaged<IntPtr, int, int, int, int, IntPtr, IntPtr*, int>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsCrackNamesW");
+            }
             if (dsCrackNames == null)
             {
                 throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
@@ -121,19 +126,31 @@ namespace System.DirectoryServices.ActiveDirectory
 
             IntPtr name = Marshal.StringToHGlobalUni(distinguishedName);
             IntPtr ptr = Marshal.AllocHGlobal(IntPtr.Size);
-            Marshal.WriteIntPtr(ptr, name);
-            result = dsCrackNames(IntPtr.Zero, NativeMethods.DS_NAME_FLAG_SYNTACTICAL_ONLY,
-                   NativeMethods.DS_FQDN_1779_NAME, NativeMethods.DS_CANONICAL_NAME, 1, ptr, &results);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.WriteIntPtr(ptr, name);
+                result = dsCrackNames(IntPtr.Zero, NativeMethods.DS_NAME_FLAG_SYNTACTICAL_ONLY,
+                       NativeMethods.DS_FQDN_1779_NAME, NativeMethods.DS_CANONICAL_NAME, 1, ptr, &results);
+            }
             if (result == 0)
             {
                 try
                 {
                     DsNameResult dsNameResult = new DsNameResult();
-                    Marshal.PtrToStructure(results, dsNameResult);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.PtrToStructure(results, dsNameResult);
+                    }
                     if ((dsNameResult.itemCount >= 1) && (dsNameResult.items != IntPtr.Zero))
                     {
                         DsNameResultItem dsNameResultItem = new DsNameResultItem();
-                        Marshal.PtrToStructure(dsNameResult.items, dsNameResultItem);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.PtrToStructure(dsNameResult.items, dsNameResultItem);
+                        }
 
                         if (dsNameResultItem.status == NativeMethods.DS_NAME_ERROR_NO_SYNTACTICAL_MAPPING ||
                             dsNameResultItem.name == null)
@@ -159,21 +176,37 @@ namespace System.DirectoryServices.ActiveDirectory
                 finally
                 {
                     if (ptr != (IntPtr)0)
-                        Marshal.FreeHGlobal(ptr);
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(ptr);
+                        }
+                    }
 
                     if (name != (IntPtr)0)
-                        Marshal.FreeHGlobal(name);
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(name);
+                        }
+                    }
 
                     // free the results
                     if (results != IntPtr.Zero)
                     {
                         // call DsFreeNameResultW
-                        var dsFreeNameResultW = (delegate* unmanaged<IntPtr, void>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsFreeNameResultW");
-                        if (dsFreeNameResultW == null)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
+                            var dsFreeNameResultW = (delegate* unmanaged<IntPtr, void>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsFreeNameResultW");
+                            if (dsFreeNameResultW == null)
+                            {
+                                throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
+                            }
+                            dsFreeNameResultW(results);
                         }
-                        dsFreeNameResultW(results);
                     }
                 }
             }
@@ -190,7 +223,7 @@ namespace System.DirectoryServices.ActiveDirectory
             return dnsName!;
         }
 
-        internal static unsafe string GetDNFromDnsName(string dnsName)
+        internal static string GetDNFromDnsName(string dnsName)
         {
             int result = 0;
             string? dn = null;
@@ -208,47 +241,80 @@ namespace System.DirectoryServices.ActiveDirectory
                 LPTSTR* rpNames,
                 PDS_NAME_RESULT* ppResult
                 );*/
-            var dsCrackNames = (delegate* unmanaged<IntPtr, int, int, int, int, IntPtr, IntPtr*, int>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsCrackNamesW");
+            delegate* unmanaged<nint, int, int, int, int, nint, nint*, int> dsCrackNames;
+            // SAFETY: To be audited
+            unsafe
+            {
+                dsCrackNames = (delegate* unmanaged<IntPtr, int, int, int, int, IntPtr, IntPtr*, int>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsCrackNamesW");
+            }
             if (dsCrackNames == null)
             {
                 throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
             }
             IntPtr name = Marshal.StringToHGlobalUni(dnsName + "/");
             IntPtr ptr = Marshal.AllocHGlobal(IntPtr.Size);
-            Marshal.WriteIntPtr(ptr, name);
-            result = dsCrackNames(IntPtr.Zero, NativeMethods.DS_NAME_FLAG_SYNTACTICAL_ONLY,
-                         NativeMethods.DS_CANONICAL_NAME, NativeMethods.DS_FQDN_1779_NAME, 1, ptr, &results);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.WriteIntPtr(ptr, name);
+                result = dsCrackNames(IntPtr.Zero, NativeMethods.DS_NAME_FLAG_SYNTACTICAL_ONLY,
+                             NativeMethods.DS_CANONICAL_NAME, NativeMethods.DS_FQDN_1779_NAME, 1, ptr, &results);
+            }
             if (result == 0)
             {
                 try
                 {
                     DsNameResult dsNameResult = new DsNameResult();
-                    Marshal.PtrToStructure(results, dsNameResult);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.PtrToStructure(results, dsNameResult);
+                    }
 
                     if ((dsNameResult.itemCount >= 1) && (dsNameResult.items != IntPtr.Zero))
                     {
                         DsNameResultItem dsNameResultItem = new DsNameResultItem();
-                        Marshal.PtrToStructure(dsNameResult.items, dsNameResultItem);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.PtrToStructure(dsNameResult.items, dsNameResultItem);
+                        }
                         dn = dsNameResultItem.name;
                     }
                 }
                 finally
                 {
                     if (ptr != (IntPtr)0)
-                        Marshal.FreeHGlobal(ptr);
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(ptr);
+                        }
+                    }
 
                     if (name != (IntPtr)0)
-                        Marshal.FreeHGlobal(name);
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(name);
+                        }
+                    }
                     // free the results
                     if (results != IntPtr.Zero)
                     {
                         // call DsFreeNameResultW
-                        var dsFreeNameResultW = (delegate* unmanaged<IntPtr, void>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsFreeNameResultW");
-                        if (dsFreeNameResultW == null)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
+                            var dsFreeNameResultW = (delegate* unmanaged<IntPtr, void>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsFreeNameResultW");
+                            if (dsFreeNameResultW == null)
+                            {
+                                throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
+                            }
+                            dsFreeNameResultW(results);
                         }
-                        dsFreeNameResultW(results);
                     }
                 }
             }
@@ -617,7 +683,7 @@ namespace System.DirectoryServices.ActiveDirectory
             }
         }
 
-        internal static unsafe IntPtr GetAuthIdentity(DirectoryContext context, SafeLibraryHandle libHandle)
+        internal static IntPtr GetAuthIdentity(DirectoryContext context, SafeLibraryHandle libHandle)
         {
             IntPtr authIdentity;
             int result = 0;
@@ -637,7 +703,12 @@ namespace System.DirectoryServices.ActiveDirectory
                 LPTSTR Password,
                 RPC_AUTH_IDENTITY_HANDLE* pAuthIdentity
                 );*/
-            var dsMakePasswordCredentials = (delegate* unmanaged<char*, char*, char*, IntPtr*, int>)global::Interop.Kernel32.GetProcAddress(libHandle, "DsMakePasswordCredentialsW");
+            delegate* unmanaged<char*, char*, char*, nint*, int> dsMakePasswordCredentials;
+            // SAFETY: To be audited
+            unsafe
+            {
+                dsMakePasswordCredentials = (delegate* unmanaged<char*, char*, char*, IntPtr*, int>)global::Interop.Kernel32.GetProcAddress(libHandle, "DsMakePasswordCredentialsW");
+            }
             if (dsMakePasswordCredentials == null)
             {
                 throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
@@ -647,7 +718,11 @@ namespace System.DirectoryServices.ActiveDirectory
             fixed (char* domainPtr = domain)
             fixed (char* passwordPtr = context.Password)
             {
-                result = dsMakePasswordCredentials(usernamePtr, domainPtr, passwordPtr, &authIdentity);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = dsMakePasswordCredentials(usernamePtr, domainPtr, passwordPtr, &authIdentity);
+                }
             }
 
             if (result != 0)
@@ -657,7 +732,7 @@ namespace System.DirectoryServices.ActiveDirectory
             return authIdentity;
         }
 
-        internal static unsafe void FreeAuthIdentity(IntPtr authIdentity, SafeLibraryHandle libHandle)
+        internal static void FreeAuthIdentity(IntPtr authIdentity, SafeLibraryHandle libHandle)
         {
             // free the credentials object
             if (authIdentity != IntPtr.Zero)
@@ -666,16 +741,20 @@ namespace System.DirectoryServices.ActiveDirectory
                 /*VOID DsFreePasswordCredentials(
                     RPC_AUTH_IDENTITY_HANDLE AuthIdentity
                     );*/
-                var dsFreePasswordCredentials = (delegate* unmanaged<IntPtr, void>)global::Interop.Kernel32.GetProcAddress(libHandle, "DsFreePasswordCredentials");
-                if (dsFreePasswordCredentials == null)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
+                    var dsFreePasswordCredentials = (delegate* unmanaged<IntPtr, void>)global::Interop.Kernel32.GetProcAddress(libHandle, "DsFreePasswordCredentials");
+                    if (dsFreePasswordCredentials == null)
+                    {
+                        throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
+                    }
+                    dsFreePasswordCredentials(authIdentity);
                 }
-                dsFreePasswordCredentials(authIdentity);
             }
         }
 
-        internal static unsafe IntPtr GetDSHandle(string? domainControllerName, string? domainName, IntPtr authIdentity, SafeLibraryHandle libHandle)
+        internal static IntPtr GetDSHandle(string? domainControllerName, string? domainName, IntPtr authIdentity, SafeLibraryHandle libHandle)
         {
             int result = 0;
             IntPtr handle;
@@ -688,7 +767,12 @@ namespace System.DirectoryServices.ActiveDirectory
                 HANDLE*phDS
                 ); */
             Debug.Assert((domainControllerName != null && domainName == null) || (domainName != null && domainControllerName == null));
-            var bindWithCred = (delegate* unmanaged<char*, char*, IntPtr, IntPtr*, int>)global::Interop.Kernel32.GetProcAddress(libHandle, "DsBindWithCredW");
+            delegate* unmanaged<char*, char*, nint, nint*, int> bindWithCred;
+            // SAFETY: To be audited
+            unsafe
+            {
+                bindWithCred = (delegate* unmanaged<char*, char*, IntPtr, IntPtr*, int>)global::Interop.Kernel32.GetProcAddress(libHandle, "DsBindWithCredW");
+            }
             if (bindWithCred == null)
             {
                 throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
@@ -697,7 +781,11 @@ namespace System.DirectoryServices.ActiveDirectory
             fixed (char* domainControllerNamePtr = domainControllerName)
             fixed (char* domainNamePtr = domainName)
             {
-                result = bindWithCred(domainControllerNamePtr, domainNamePtr, authIdentity, &handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = bindWithCred(domainControllerNamePtr, domainNamePtr, authIdentity, &handle);
+                }
             }
             if (result != 0)
             {
@@ -706,7 +794,7 @@ namespace System.DirectoryServices.ActiveDirectory
             return handle;
         }
 
-        internal static unsafe void FreeDSHandle(IntPtr dsHandle, SafeLibraryHandle libHandle)
+        internal static void FreeDSHandle(IntPtr dsHandle, SafeLibraryHandle libHandle)
         {
             // DsUnbind
             if (dsHandle != IntPtr.Zero)
@@ -715,12 +803,16 @@ namespace System.DirectoryServices.ActiveDirectory
                 /*DWORD DsUnBind(
                     HANDLE* phDS
                     );*/
-                var dsUnBind = (delegate* unmanaged<IntPtr*, int>)global::Interop.Kernel32.GetProcAddress(libHandle, "DsUnBindW");
-                if (dsUnBind == null)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
+                    var dsUnBind = (delegate* unmanaged<IntPtr*, int>)global::Interop.Kernel32.GetProcAddress(libHandle, "DsUnBindW");
+                    if (dsUnBind == null)
+                    {
+                        throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
+                    }
+                    _ = dsUnBind(&dsHandle);
                 }
-                _ = dsUnBind(&dsHandle);
             }
         }
 
@@ -870,18 +962,33 @@ namespace System.DirectoryServices.ActiveDirectory
                 string? stringGuid = null;
 
                 // encode the byte arry into binary string representation
-                int hr = Interop.Activeds.ADsEncodeBinaryData(byteGuid, byteGuid.Length, ref ptr);
+                int hr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    hr = Interop.Activeds.ADsEncodeBinaryData(byteGuid, byteGuid.Length, ref ptr);
+                }
 
                 if (hr == 0)
                 {
                     try
                     {
-                        stringGuid = Marshal.PtrToStringUni(ptr);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            stringGuid = Marshal.PtrToStringUni(ptr);
+                        }
                     }
                     finally
                     {
                         if (ptr != (IntPtr)0)
-                            Interop.Activeds.FreeADsMem(ptr);
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Interop.Activeds.FreeADsMem(ptr);
+                            }
+                        }
                     }
                 }
                 else
@@ -960,14 +1067,23 @@ namespace System.DirectoryServices.ActiveDirectory
 
             Utils.GetDomainAndUsername(context, out userName, out domainName);
 
-            int result = global::Interop.Advapi32.LogonUser(userName!, domainName, context.Password, LOGON32_LOGON_NEW_CREDENTIALS, LOGON32_PROVIDER_WINNT50, ref hToken);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = global::Interop.Advapi32.LogonUser(userName!, domainName, context.Password, LOGON32_LOGON_NEW_CREDENTIALS, LOGON32_PROVIDER_WINNT50, ref hToken);
+            }
             // check the result
             if (result == 0)
                 throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
 
             try
             {
-                result = global::Interop.Advapi32.ImpersonateLoggedOnUser(hToken);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = global::Interop.Advapi32.ImpersonateLoggedOnUser(hToken);
+                }
                 if (result == 0)
                 {
                     result = Marshal.GetLastPInvokeError();
@@ -977,7 +1093,13 @@ namespace System.DirectoryServices.ActiveDirectory
             finally
             {
                 if (hToken != (IntPtr)0)
-                    global::Interop.Kernel32.CloseHandle(hToken);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        global::Interop.Kernel32.CloseHandle(hToken);
+                    }
+                }
             }
 
             return true;
@@ -985,28 +1107,48 @@ namespace System.DirectoryServices.ActiveDirectory
 
         internal static void ImpersonateAnonymous()
         {
-            IntPtr hThread = Interop.Kernel32.OpenThread(Interop.Kernel32.THREAD_ALL_ACCESS, false, global::Interop.Kernel32.GetCurrentThreadId());
+            IntPtr hThread;
+            // SAFETY: To be audited
+            unsafe
+            {
+                hThread = Interop.Kernel32.OpenThread(Interop.Kernel32.THREAD_ALL_ACCESS, false, global::Interop.Kernel32.GetCurrentThreadId());
+            }
             if (hThread == (IntPtr)0)
                 throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
 
             try
             {
-                bool success = Interop.Advapi32.ImpersonateAnonymousToken(hThread);
+                bool success;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    success = Interop.Advapi32.ImpersonateAnonymousToken(hThread);
+                }
                 if (!success)
                     throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
             }
             finally
             {
                 if (hThread != (IntPtr)0)
-                    global::Interop.Kernel32.CloseHandle(hThread);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        global::Interop.Kernel32.CloseHandle(hThread);
+                    }
+                }
             }
         }
 
         internal static void Revert()
         {
-            if (!global::Interop.Advapi32.RevertToSelf())
+            // SAFETY: To be audited
+            unsafe
             {
-                throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
+                if (!global::Interop.Advapi32.RevertToSelf())
+                {
+                    throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
+                }
             }
         }
 
@@ -1075,7 +1217,11 @@ namespace System.DirectoryServices.ActiveDirectory
             uint result = global::Interop.Advapi32.LsaOpenPolicy(serverName, ref objectAttribute, (int)global::Interop.Advapi32.PolicyRights.POLICY_VIEW_LOCAL_INFORMATION, out handle);
             if (result != 0)
             {
-                throw ExceptionHelper.GetExceptionFromErrorCode((int)global::Interop.Advapi32.LsaNtStatusToWinError(result), serverName);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    throw ExceptionHelper.GetExceptionFromErrorCode((int)global::Interop.Advapi32.LsaNtStatusToWinError(result), serverName);
+                }
             }
 
             return handle;
@@ -1859,7 +2005,11 @@ namespace System.DirectoryServices.ActiveDirectory
             cchCount1 = s1.Length;
             cchCount2 = s2.Length;
 
-            result = Interop.Kernel32.CompareString(LCID, compareFlags, s1, cchCount1, s2, cchCount2);
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Kernel32.CompareString(LCID, compareFlags, s1, cchCount1, s2, cchCount2);
+            }
 
             if (result == 0)
             {
@@ -2001,7 +2151,12 @@ namespace System.DirectoryServices.ActiveDirectory
 
                     // Does the user SID have the same domain as the machine SID?
                     bool sameDomain = false;
-                    bool success = global::Interop.Advapi32.EqualDomainSid(pCopyOfUserSid, pMachineDomainSid, ref sameDomain);
+                    bool success;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        success = global::Interop.Advapi32.EqualDomainSid(pCopyOfUserSid, pMachineDomainSid, ref sameDomain);
+                    }
 
                     // Since both pCopyOfUserSid and pMachineDomainSid should always be account SIDs
                     Debug.Assert(success);
@@ -2018,15 +2173,27 @@ namespace System.DirectoryServices.ActiveDirectory
             finally
             {
                 if (pCopyOfUserSid != IntPtr.Zero)
-                    Marshal.FreeHGlobal(pCopyOfUserSid);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(pCopyOfUserSid);
+                    }
+                }
 
                 if (pMachineDomainSid != IntPtr.Zero)
-                    Marshal.FreeHGlobal(pMachineDomainSid);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(pMachineDomainSid);
+                    }
+                }
             }
         }
 
 
-        internal static unsafe IntPtr GetCurrentUserSid()
+        internal static IntPtr GetCurrentUserSid()
         {
             SafeTokenHandle? tokenHandle = null;
             IntPtr pBuffer = IntPtr.Zero;
@@ -2039,32 +2206,36 @@ namespace System.DirectoryServices.ActiveDirectory
                 int error = 0;
 
                 // Get the current thread's token
-                if (!global::Interop.Advapi32.OpenThreadToken(
-                                global::Interop.Kernel32.GetCurrentThread(),
-                                TokenAccessLevels.Query, // TOKEN_QUERY
-                                true,
-                                out tokenHandle
-                                ))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if ((error = Marshal.GetLastPInvokeError()) == 1008) // ERROR_NO_TOKEN
+                    if (!global::Interop.Advapi32.OpenThreadToken(
+                                    global::Interop.Kernel32.GetCurrentThread(),
+                                    TokenAccessLevels.Query, // TOKEN_QUERY
+                                    true,
+                                    out tokenHandle
+                                    ))
                     {
-                        Debug.Assert(tokenHandle.IsInvalid);
-                        tokenHandle.Dispose();
-
-                        // Current thread doesn't have a token, try the process
-                        if (!global::Interop.Advapi32.OpenProcessToken(
-                                        global::Interop.Kernel32.GetCurrentProcess(),
-                                        (int)TokenAccessLevels.Query,
-                                        out tokenHandle
-                                        ))
+                        if ((error = Marshal.GetLastPInvokeError()) == 1008) // ERROR_NO_TOKEN
                         {
-                            int lastError = Marshal.GetLastPInvokeError();
-                            throw new InvalidOperationException(SR.Format(SR.UnableToOpenToken, lastError));
+                            Debug.Assert(tokenHandle.IsInvalid);
+                            tokenHandle.Dispose();
+
+                            // Current thread doesn't have a token, try the process
+                            if (!global::Interop.Advapi32.OpenProcessToken(
+                                            global::Interop.Kernel32.GetCurrentProcess(),
+                                            (int)TokenAccessLevels.Query,
+                                            out tokenHandle
+                                            ))
+                            {
+                                int lastError = Marshal.GetLastPInvokeError();
+                                throw new InvalidOperationException(SR.Format(SR.UnableToOpenToken, lastError));
+                            }
                         }
-                    }
-                    else
-                    {
-                        throw new InvalidOperationException(SR.Format(SR.UnableToOpenToken, error));
+                        else
+                        {
+                            throw new InvalidOperationException(SR.Format(SR.UnableToOpenToken, error));
+                        }
                     }
                 }
 
@@ -2074,12 +2245,17 @@ namespace System.DirectoryServices.ActiveDirectory
 
                 // Retrieve the user info from the current thread's token
                 // First, determine how big a buffer we need.
-                bool success = global::Interop.Advapi32.GetTokenInformation(
-                                        tokenHandle.DangerousGetHandle(),
-                                        (uint)global::Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenUser,
-                                        IntPtr.Zero,
-                                        0,
-                                        out neededBufferSize);
+                bool success;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    success = global::Interop.Advapi32.GetTokenInformation(
+                                            tokenHandle.DangerousGetHandle(),
+                                            (uint)global::Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenUser,
+                                            IntPtr.Zero,
+                                            0,
+                                            out neededBufferSize);
+                }
 
                 int getTokenInfoError = 0;
                 if ((getTokenInfoError = Marshal.GetLastPInvokeError()) != 122) // ERROR_INSUFFICIENT_BUFFER
@@ -2093,12 +2269,16 @@ namespace System.DirectoryServices.ActiveDirectory
                 pBuffer = Marshal.AllocHGlobal((int)neededBufferSize);
 
                 // Load the user info into the buffer
-                success = global::Interop.Advapi32.GetTokenInformation(
-                                        tokenHandle.DangerousGetHandle(),
-                                        (uint)global::Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenUser,
-                                        pBuffer,
-                                        neededBufferSize,
-                                        out neededBufferSize);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    success = global::Interop.Advapi32.GetTokenInformation(
+                                            tokenHandle.DangerousGetHandle(),
+                                            (uint)global::Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenUser,
+                                            pBuffer,
+                                            neededBufferSize,
+                                            out neededBufferSize);
+                }
 
                 if (!success)
                 {
@@ -2108,15 +2288,29 @@ namespace System.DirectoryServices.ActiveDirectory
                 }
 
                 // Retrieve the user's SID from the user info
-                Interop.TOKEN_USER tokenUser = *(Interop.TOKEN_USER*)pBuffer;
+                Interop.TOKEN_USER tokenUser;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    tokenUser = *(Interop.TOKEN_USER*)pBuffer;
+                }
                 IntPtr pUserSid = tokenUser.sidAndAttributes.Sid;   // this is a reference into the NATIVE memory (into pBuffer)
 
-                Debug.Assert(global::Interop.Advapi32.IsValidSid(pUserSid));
 
                 // Now we make a copy of the SID to return
-                int userSidLength = global::Interop.Advapi32.GetLengthSid(pUserSid);
+                int userSidLength;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Debug.Assert(global::Interop.Advapi32.IsValidSid(pUserSid));
+                    userSidLength = global::Interop.Advapi32.GetLengthSid(pUserSid);
+                }
                 IntPtr pCopyOfUserSid = Marshal.AllocHGlobal(userSidLength);
-                success = global::Interop.Advapi32.CopySid(userSidLength, pCopyOfUserSid, pUserSid);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    success = global::Interop.Advapi32.CopySid(userSidLength, pCopyOfUserSid, pUserSid);
+                }
                 if (!success)
                 {
                     int lastError = Marshal.GetLastPInvokeError();
@@ -2131,11 +2325,17 @@ namespace System.DirectoryServices.ActiveDirectory
                 tokenHandle?.Dispose();
 
                 if (pBuffer != IntPtr.Zero)
-                    Marshal.FreeHGlobal(pBuffer);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(pBuffer);
+                    }
+                }
             }
         }
 
-        internal static unsafe IntPtr GetMachineDomainSid()
+        internal static IntPtr GetMachineDomainSid()
         {
             SafeLsaPolicyHandle? policyHandle = null;
             IntPtr pBuffer = IntPtr.Zero;
@@ -2151,29 +2351,44 @@ namespace System.DirectoryServices.ActiveDirectory
 
                 if (err != 0)
                 {
-                    throw new InvalidOperationException(SR.Format(SR.UnableToRetrievePolicy, global::Interop.Advapi32.LsaNtStatusToWinError(err)));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        throw new InvalidOperationException(SR.Format(SR.UnableToRetrievePolicy, global::Interop.Advapi32.LsaNtStatusToWinError(err)));
+                    }
                 }
 
                 Debug.Assert(!policyHandle.IsInvalid);
-                err = global::Interop.Advapi32.LsaQueryInformationPolicy(
-                                policyHandle.DangerousGetHandle(),
-                                5,              // PolicyAccountDomainInformation
-                                ref pBuffer);
-
-                if (err != 0)
-                {
-                    throw new InvalidOperationException(SR.Format(SR.UnableToRetrievePolicy, global::Interop.Advapi32.LsaNtStatusToWinError(err)));
-                }
-
-                Debug.Assert(pBuffer != IntPtr.Zero);
-                POLICY_ACCOUNT_DOMAIN_INFO info = *(POLICY_ACCOUNT_DOMAIN_INFO*)pBuffer;
-
-                Debug.Assert(global::Interop.Advapi32.IsValidSid(info.DomainSid));
+                POLICY_ACCOUNT_DOMAIN_INFO info;
 
                 // Now we make a copy of the SID to return
-                int sidLength = global::Interop.Advapi32.GetLengthSid(info.DomainSid);
+                int sidLength;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    err = global::Interop.Advapi32.LsaQueryInformationPolicy(
+                                    policyHandle.DangerousGetHandle(),
+                                    5,              // PolicyAccountDomainInformation
+                                    ref pBuffer);
+
+                    if (err != 0)
+                    {
+                        throw new InvalidOperationException(SR.Format(SR.UnableToRetrievePolicy, global::Interop.Advapi32.LsaNtStatusToWinError(err)));
+                    }
+
+                    Debug.Assert(pBuffer != IntPtr.Zero);
+                    info = *(POLICY_ACCOUNT_DOMAIN_INFO*)pBuffer;
+
+                    Debug.Assert(global::Interop.Advapi32.IsValidSid(info.DomainSid));
+                    sidLength = global::Interop.Advapi32.GetLengthSid(info.DomainSid);
+                }
                 IntPtr pCopyOfSid = Marshal.AllocHGlobal(sidLength);
-                bool success = global::Interop.Advapi32.CopySid(sidLength, pCopyOfSid, info.DomainSid);
+                bool success;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    success = global::Interop.Advapi32.CopySid(sidLength, pCopyOfSid, info.DomainSid);
+                }
                 if (!success)
                 {
                     int lastError = Marshal.GetLastPInvokeError();
@@ -2188,7 +2403,13 @@ namespace System.DirectoryServices.ActiveDirectory
                 policyHandle?.Dispose();
 
                 if (pBuffer != IntPtr.Zero)
-                    global::Interop.Advapi32.LsaFreeMemory(pBuffer);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        global::Interop.Advapi32.LsaFreeMemory(pBuffer);
+                    }
+                }
             }
         }
 
@@ -2200,9 +2421,21 @@ namespace System.DirectoryServices.ActiveDirectory
             try
             {
                 if (null == computerName)
-                    err = Interop.Netapi32.DsRoleGetPrimaryDomainInformation(null, Interop.Netapi32.DSROLE_PRIMARY_DOMAIN_INFO_LEVEL.DsRolePrimaryDomainInfoBasic, out dsRoleInfoPtr);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        err = Interop.Netapi32.DsRoleGetPrimaryDomainInformation(null, Interop.Netapi32.DSROLE_PRIMARY_DOMAIN_INFO_LEVEL.DsRolePrimaryDomainInfoBasic, out dsRoleInfoPtr);
+                    }
+                }
                 else
-                    err = Interop.Netapi32.DsRoleGetPrimaryDomainInformation(computerName, Interop.Netapi32.DSROLE_PRIMARY_DOMAIN_INFO_LEVEL.DsRolePrimaryDomainInfoBasic, out dsRoleInfoPtr);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        err = Interop.Netapi32.DsRoleGetPrimaryDomainInformation(computerName, Interop.Netapi32.DSROLE_PRIMARY_DOMAIN_INFO_LEVEL.DsRolePrimaryDomainInfoBasic, out dsRoleInfoPtr);
+                    }
+                }
 
                 if (err != 0)
                 {
@@ -2212,8 +2445,13 @@ namespace System.DirectoryServices.ActiveDirectory
                                             err));
                 }
 
-                DSROLE_PRIMARY_DOMAIN_INFO_BASIC dsRolePrimaryDomainInfo =
-                    Marshal.PtrToStructure<DSROLE_PRIMARY_DOMAIN_INFO_BASIC>(dsRoleInfoPtr)!;
+                DSROLE_PRIMARY_DOMAIN_INFO_BASIC dsRolePrimaryDomainInfo;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dsRolePrimaryDomainInfo =
+                        Marshal.PtrToStructure<DSROLE_PRIMARY_DOMAIN_INFO_BASIC>(dsRoleInfoPtr)!;
+                }
 
                 return (dsRolePrimaryDomainInfo.MachineRole == DSROLE_MACHINE_ROLE.DsRole_RoleBackupDomainController ||
                              dsRolePrimaryDomainInfo.MachineRole == DSROLE_MACHINE_ROLE.DsRole_RolePrimaryDomainController);
@@ -2221,21 +2459,33 @@ namespace System.DirectoryServices.ActiveDirectory
             finally
             {
                 if (dsRoleInfoPtr != IntPtr.Zero)
-                    Interop.Netapi32.DsRoleFreeMemory(dsRoleInfoPtr);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Netapi32.DsRoleFreeMemory(dsRoleInfoPtr);
+                    }
+                }
             }
         }
 
-        internal static unsafe SidType ClassifySID(IntPtr pSid)
+        internal static SidType ClassifySID(IntPtr pSid)
         {
-            Debug.Assert(global::Interop.Advapi32.IsValidSid(pSid));
 
-            // Get the issuing authority and the first RID
-            IntPtr pIdentAuth = global::Interop.Advapi32.GetSidIdentifierAuthority(pSid);
+            Interop.Advapi32.SID_IDENTIFIER_AUTHORITY identAuth;
+            int rid;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(global::Interop.Advapi32.IsValidSid(pSid));
 
-            Interop.Advapi32.SID_IDENTIFIER_AUTHORITY identAuth = *(Interop.Advapi32.SID_IDENTIFIER_AUTHORITY*)pIdentAuth;
+                // Get the issuing authority and the first RID
+                IntPtr pIdentAuth = global::Interop.Advapi32.GetSidIdentifierAuthority(pSid);
+                identAuth = *(Interop.Advapi32.SID_IDENTIFIER_AUTHORITY*)pIdentAuth;
 
-            IntPtr pRid = global::Interop.Advapi32.GetSidSubAuthority(pSid, 0);
-            int rid = Marshal.ReadInt32(pRid);
+                IntPtr pRid = global::Interop.Advapi32.GetSidSubAuthority(pSid, 0);
+                rid = Marshal.ReadInt32(pRid);
+            }
 
             // These bit signify that the sid was issued by ADAM.  If so then it can't be a fake sid.
             if ((identAuth.b3 & 0xF0) == 0x10)
@@ -2271,10 +2521,15 @@ namespace System.DirectoryServices.ActiveDirectory
 
         internal static int GetLastRidFromSid(IntPtr pSid)
         {
-            IntPtr pRidCount = global::Interop.Advapi32.GetSidSubAuthorityCount(pSid);
-            int ridCount = Marshal.ReadByte(pRidCount);
-            IntPtr pLastRid = global::Interop.Advapi32.GetSidSubAuthority(pSid, ridCount - 1);
-            int lastRid = Marshal.ReadInt32(pLastRid);
+            int lastRid;
+            // SAFETY: To be audited
+            unsafe
+            {
+                IntPtr pRidCount = global::Interop.Advapi32.GetSidSubAuthorityCount(pSid);
+                int ridCount = Marshal.ReadByte(pRidCount);
+                IntPtr pLastRid = global::Interop.Advapi32.GetSidSubAuthority(pSid, ridCount - 1);
+                lastRid = Marshal.ReadInt32(pLastRid);
+            }
 
             return lastRid;
         }
@@ -2293,7 +2548,13 @@ namespace System.DirectoryServices.ActiveDirectory
             finally
             {
                 if (pSid != IntPtr.Zero)
-                    Marshal.FreeHGlobal(pSid);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(pSid);
+                    }
+                }
             }
         }
 
@@ -2307,11 +2568,19 @@ namespace System.DirectoryServices.ActiveDirectory
 
             try
             {
-                Marshal.Copy(bytes, 0, pBytes, bytes.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(bytes, 0, pBytes, bytes.Length);
+                }
             }
             catch (Exception)
             {
-                Marshal.FreeHGlobal(pBytes);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(pBytes);
+                }
                 throw;
             }
 
@@ -2327,10 +2596,15 @@ namespace System.DirectoryServices.ActiveDirectory
         //
         internal static bool IsSentinelSID(IntPtr pSid)
         {
-            Debug.Assert(global::Interop.Advapi32.IsValidSid(pSid));
+            int subAuthorityCount;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(global::Interop.Advapi32.IsValidSid(pSid));
 
-            IntPtr psubAuthorityCount = global::Interop.Advapi32.GetSidSubAuthorityCount(pSid);
-            int subAuthorityCount = Marshal.ReadByte(psubAuthorityCount);
+                IntPtr psubAuthorityCount = global::Interop.Advapi32.GetSidSubAuthorityCount(pSid);
+                subAuthorityCount = Marshal.ReadByte(psubAuthorityCount);
+            }
 
             //
             // Sentinel SIDs are of format S-1-5-21-X-Y-Z-R, so if the subauthority count is not equal to 5
@@ -2354,8 +2628,13 @@ namespace System.DirectoryServices.ActiveDirectory
             // with i = 1, and not reading sunAuthority-1 which is the RID
             for (int i = 1; i < subAuthorityCount - 1; i++)
             {
-                IntPtr pcurrentSubauthority = global::Interop.Advapi32.GetSidSubAuthority(pSid, i);
-                int currentSubauthority = Marshal.ReadInt32(pcurrentSubauthority);
+                int currentSubauthority;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    IntPtr pcurrentSubauthority = global::Interop.Advapi32.GetSidSubAuthority(pSid, i);
+                    currentSubauthority = Marshal.ReadInt32(pcurrentSubauthority);
+                }
 
                 //
                 // We return false as soon as we know the first subauthority is not 0

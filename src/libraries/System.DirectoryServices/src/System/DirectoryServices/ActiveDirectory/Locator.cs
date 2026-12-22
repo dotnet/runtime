@@ -42,14 +42,22 @@ namespace System.DirectoryServices.ActiveDirectory
                 siteName = null;
             }
 
-            result = Interop.Netapi32.DsGetDcName(computerName, domainName, IntPtr.Zero, siteName, (int)(flags | (long)PrivateLocatorFlags.ReturnDNSName), out pDomainControllerInfo);
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Netapi32.DsGetDcName(computerName, domainName, IntPtr.Zero, siteName, (int)(flags | (long)PrivateLocatorFlags.ReturnDNSName), out pDomainControllerInfo);
+            }
             if (result == 0)
             {
                 try
                 {
                     // success case
                     domainControllerInfo = new DomainControllerInfo();
-                    Marshal.PtrToStructure(pDomainControllerInfo, domainControllerInfo);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.PtrToStructure(pDomainControllerInfo, domainControllerInfo);
+                    }
                 }
                 finally
                 {
@@ -57,7 +65,11 @@ namespace System.DirectoryServices.ActiveDirectory
                     // what to do with error code??
                     if (pDomainControllerInfo != IntPtr.Zero)
                     {
-                        result = Interop.Netapi32.NetApiBufferFree(pDomainControllerInfo);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = Interop.Netapi32.NetApiBufferFree(pDomainControllerInfo);
+                        }
                     }
                 }
             }
@@ -138,12 +150,20 @@ namespace System.DirectoryServices.ActiveDirectory
             string? dcDnsHostName = null;
             int result = 0;
 
-            result = Interop.Netapi32.DsGetDcOpen(domainName, (int)optionFlags, siteName, IntPtr.Zero, null, (int)dcFlags, out retGetDcContext);
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Netapi32.DsGetDcOpen(domainName, (int)optionFlags, siteName, IntPtr.Zero, null, (int)dcFlags, out retGetDcContext);
+            }
             if (result == 0)
             {
                 try
                 {
-                    result = Interop.Netapi32.DsGetDcNext(retGetDcContext, out sockAddressCountPtr, out sockAddressList, out dcDnsHostNamePtr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        result = Interop.Netapi32.DsGetDcNext(retGetDcContext, out sockAddressCountPtr, out sockAddressList, out dcDnsHostNamePtr);
+                    }
 
                     if (result != 0 && result != Interop.Errors.ERROR_FILEMARK_DETECTED && result != Interop.Errors.DNS_ERROR_RCODE_NAME_ERROR && result != Interop.Errors.ERROR_NO_MORE_ITEMS)
                     {
@@ -156,7 +176,11 @@ namespace System.DirectoryServices.ActiveDirectory
                         {
                             try
                             {
-                                dcDnsHostName = Marshal.PtrToStringUni(dcDnsHostNamePtr)!;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    dcDnsHostName = Marshal.PtrToStringUni(dcDnsHostNamePtr)!;
+                                }
                                 string key = dcDnsHostName.ToLowerInvariant();
 
                                 if (!domainControllers.Contains(key))
@@ -168,18 +192,30 @@ namespace System.DirectoryServices.ActiveDirectory
                             {
                                 if (sockAddressList != IntPtr.Zero)
                                 {
-                                    Marshal.FreeHGlobal(sockAddressList);
+                                    // SAFETY: To be audited
+                                    unsafe
+                                    {
+                                        Marshal.FreeHGlobal(sockAddressList);
+                                    }
                                 }
 
                                 // what to do with the error?
                                 if (dcDnsHostNamePtr != IntPtr.Zero)
                                 {
-                                    result = Interop.Netapi32.NetApiBufferFree(dcDnsHostNamePtr);
+                                    // SAFETY: To be audited
+                                    unsafe
+                                    {
+                                        result = Interop.Netapi32.NetApiBufferFree(dcDnsHostNamePtr);
+                                    }
                                 }
                             }
                         }
 
-                        result = Interop.Netapi32.DsGetDcNext(retGetDcContext, out sockAddressCountPtr, out sockAddressList, out dcDnsHostNamePtr);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = Interop.Netapi32.DsGetDcNext(retGetDcContext, out sockAddressCountPtr, out sockAddressList, out dcDnsHostNamePtr);
+                        }
                         if (result != 0 && result != Interop.Errors.ERROR_FILEMARK_DETECTED && result != Interop.Errors.DNS_ERROR_RCODE_NAME_ERROR && result != Interop.Errors.ERROR_NO_MORE_ITEMS)
                         {
                             throw ExceptionHelper.GetExceptionFromErrorCode(result);
@@ -188,7 +224,11 @@ namespace System.DirectoryServices.ActiveDirectory
                 }
                 finally
                 {
-                    Interop.Netapi32.DsGetDcClose(retGetDcContext);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Netapi32.DsGetDcClose(retGetDcContext);
+                    }
                 }
             }
             else if (result != 0)

@@ -23,11 +23,20 @@ namespace System.DirectoryServices.ActiveDirectory
         internal ForestTrustDomainInformation(int flag, LSA_FOREST_TRUST_DOMAIN_INFO domainInfo, LARGE_INTEGER time)
         {
             _status = (ForestTrustDomainStatus)flag;
-            DnsName = Marshal.PtrToStringUni(domainInfo.DNSNameBuffer, domainInfo.DNSNameLength / 2);
-            NetBiosName = Marshal.PtrToStringUni(domainInfo.NetBIOSNameBuffer, domainInfo.NetBIOSNameLength / 2);
+            // SAFETY: To be audited
+            unsafe
+            {
+                DnsName = Marshal.PtrToStringUni(domainInfo.DNSNameBuffer, domainInfo.DNSNameLength / 2);
+                NetBiosName = Marshal.PtrToStringUni(domainInfo.NetBIOSNameBuffer, domainInfo.NetBIOSNameLength / 2);
+            }
 
             string sidLocal;
-            global::Interop.BOOL result = global::Interop.Advapi32.ConvertSidToStringSid(domainInfo.sid, out sidLocal);
+            global::Interop.BOOL result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = global::Interop.Advapi32.ConvertSidToStringSid(domainInfo.sid, out sidLocal);
+            }
             if (result == global::Interop.BOOL.FALSE)
             {
                 throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
