@@ -31,7 +31,6 @@ public class Runtime_106338
     static float CastToFloatThroughDouble(ulong val) => (float)(double)val;
 
     [Fact]
-    [SkipOnMono("https://github.com/dotnet/runtime/issues/100368", TestPlatforms.Any)]
     public static void TestEntryPoint()
     {
         ulong vr10 = 0xDF818B7F_FFFFFFFF;
@@ -57,7 +56,6 @@ public class Runtime_106338
     }
 
     [Fact]
-    [SkipOnMono("https://github.com/dotnet/runtime/issues/100368", TestPlatforms.Any)]
     public static void TestEntryPointSigned()
     {
         long vr10 = 0x002FFFFF_DFFFFFFF;

@@ -227,7 +227,11 @@ namespace System.Text
             Debug.Assert(chars != null, "[ISO2022Encoding.GetByteCount]chars is null");
 
             // Just call GetBytes with null byte* to get count
-            return GetBytes(chars, count, null, 0, baseEncoder);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetBytes(chars, count, null, 0, baseEncoder);
+            }
         }
 
         public override unsafe int GetBytes(char* chars, int charCount,
@@ -252,10 +256,18 @@ namespace System.Text
                 case 50220:
                 case 50221:
                 case 50222:
-                    iCount = GetBytesCP5022xJP(chars, charCount, bytes, byteCount, encoder);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        iCount = GetBytesCP5022xJP(chars, charCount, bytes, byteCount, encoder);
+                    }
                     break;
                 case 50225:
-                    iCount = GetBytesCP50225KR(chars, charCount, bytes, byteCount, encoder);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        iCount = GetBytesCP50225KR(chars, charCount, bytes, byteCount, encoder);
+                    }
                     break;
                 // Everett had 50227 the same as 936
                 /*              case 50227:
@@ -263,7 +275,11 @@ namespace System.Text
                                     break;
                 */
                 case 52936:
-                    iCount = GetBytesCP52936(chars, charCount, bytes, byteCount, encoder);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        iCount = GetBytesCP52936(chars, charCount, bytes, byteCount, encoder);
+                    }
                     break;
             }
 
@@ -278,7 +294,11 @@ namespace System.Text
             Debug.Assert(count >= 0, "[ISO2022Encoding.GetCharCount]byteCount is negative");
 
             // Just call getChars with null char* to get count
-            return GetChars(bytes, count, null, 0, baseDecoder);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return GetChars(bytes, count, null, 0, baseDecoder);
+            }
         }
 
         public override unsafe int GetChars(byte* bytes, int byteCount,
@@ -298,17 +318,29 @@ namespace System.Text
                 case 50220:
                 case 50221:
                 case 50222:
-                    iCount = GetCharsCP5022xJP(bytes, byteCount, chars, charCount, decoder);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        iCount = GetCharsCP5022xJP(bytes, byteCount, chars, charCount, decoder);
+                    }
                     break;
                 case 50225:
-                    iCount = GetCharsCP50225KR(bytes, byteCount, chars, charCount, decoder);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        iCount = GetCharsCP50225KR(bytes, byteCount, chars, charCount, decoder);
+                    }
                     break;
                 // Currently 50227 is the same as 936
                 //                case 50227:
                 //                  iCount = GetCharsCP50227CN( bytes, byteCount, chars, charCount, decoder);
                 //                break;
                 case 52936:
-                    iCount = GetCharsCP52936(bytes, byteCount, chars, charCount, decoder);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        iCount = GetCharsCP52936(bytes, byteCount, chars, charCount, decoder);
+                    }
                     break;
                 default:
                     Debug.Fail("[ISO2022Encoding.GetChars] had unexpected code page");
@@ -356,7 +388,12 @@ namespace System.Text
                                                   byte* bytes, int byteCount, ISO2022Encoder? encoder)
         {
             // prepare our helpers
-            EncodingByteBuffer buffer = new EncodingByteBuffer(this, encoder, bytes, byteCount, chars, charCount);
+            EncodingByteBuffer buffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer = new EncodingByteBuffer(this, encoder, bytes, byteCount, chars, charCount);
+            }
 
             // Get our mode
             ISO2022Modes currentMode = ISO2022Modes.ModeASCII;      // Mode
@@ -386,7 +423,12 @@ namespace System.Text
                 char ch = buffer.GetNextChar();
 
                 // Get our bytes
-                ushort iBytes = mapUnicodeToBytes[ch];
+                ushort iBytes;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    iBytes = mapUnicodeToBytes[ch];
+                }
 
             StartConvert:
                 // Check for halfwidth bytes
@@ -597,7 +639,12 @@ namespace System.Text
                                                     byte* bytes, int byteCount, ISO2022Encoder? encoder)
         {
             // prepare our helpers
-            EncodingByteBuffer buffer = new EncodingByteBuffer(this, encoder, bytes, byteCount, chars, charCount);
+            EncodingByteBuffer buffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer = new EncodingByteBuffer(this, encoder, bytes, byteCount, chars, charCount);
+            }
 
             // Get our mode
             ISO2022Modes currentMode = ISO2022Modes.ModeASCII;      // Mode
@@ -627,7 +674,12 @@ namespace System.Text
                 char ch = buffer.GetNextChar();
 
                 // Get our bytes
-                ushort iBytes = mapUnicodeToBytes[ch];
+                ushort iBytes;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    iBytes = mapUnicodeToBytes[ch];
+                }
 
                 // Check for double byte bytes
                 byte bLeadByte = (byte)(iBytes >> 8);
@@ -746,7 +798,12 @@ namespace System.Text
                                            byte* bytes, int byteCount, ISO2022Encoder? encoder)
         {
             // prepare our helpers
-            EncodingByteBuffer buffer = new EncodingByteBuffer(this, encoder, bytes, byteCount, chars, charCount);
+            EncodingByteBuffer buffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer = new EncodingByteBuffer(this, encoder, bytes, byteCount, chars, charCount);
+            }
 
             // Mode
             ISO2022Modes currentMode = ISO2022Modes.ModeASCII;
@@ -773,7 +830,12 @@ namespace System.Text
                 char ch = buffer.GetNextChar();
 
                 // Get our bytes
-                ushort sChar = mapUnicodeToBytes[ch];
+                ushort sChar;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    sChar = mapUnicodeToBytes[ch];
+                }
                 if (sChar == 0 && ch != 0)
                 {
                     // Wasn't a legal byte sequence, its a surrogate or fallback
@@ -879,7 +941,12 @@ namespace System.Text
                                                   char* chars, int charCount, ISO2022Decoder? decoder)
         {
             // Get our info.
-            EncodingCharBuffer buffer = new EncodingCharBuffer(this, decoder, chars, charCount, bytes, byteCount);
+            EncodingCharBuffer buffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer = new EncodingCharBuffer(this, decoder, chars, charCount, bytes, byteCount);
+            }
 
             // No mode information yet
             ISO2022Modes currentMode = ISO2022Modes.ModeASCII;      // Our current Mode
@@ -1051,7 +1118,12 @@ namespace System.Text
                 }
 
                 // We have an iBytes to try to convert.
-                char c = mapBytesToUnicode[iBytes];
+                char c;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    c = mapBytesToUnicode[iBytes];
+                }
 
                 // See if it was unknown
                 if (c == UNKNOWN_CHAR_FLAG && iBytes != 0)
@@ -1204,7 +1276,12 @@ namespace System.Text
                                                    char* chars, int charCount, ISO2022Decoder? decoder)
         {
             // Get our info.
-            EncodingCharBuffer buffer = new EncodingCharBuffer(this, decoder, chars, charCount, bytes, byteCount);
+            EncodingCharBuffer buffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer = new EncodingCharBuffer(this, decoder, chars, charCount, bytes, byteCount);
+            }
 
             // No mode information yet
             ISO2022Modes currentMode = ISO2022Modes.ModeASCII;      // Our current Mode
@@ -1351,7 +1428,12 @@ namespace System.Text
                 }
 
                 // We have a iBytes to try to convert.
-                char c = mapBytesToUnicode[iBytes];
+                char c;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    c = mapBytesToUnicode[iBytes];
+                }
 
                 // See if it was unknown
                 if (c == UNKNOWN_CHAR_FLAG && iBytes != 0)
@@ -1444,7 +1526,12 @@ namespace System.Text
             Debug.Assert(bytes != null, "[ISO2022Encoding.GetCharsCP52936]bytes!=null");
 
             // Get our info.
-            EncodingCharBuffer buffer = new EncodingCharBuffer(this, decoder, chars, charCount, bytes, byteCount);
+            EncodingCharBuffer buffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer = new EncodingCharBuffer(this, decoder, chars, charCount, bytes, byteCount);
+            }
 
             // No mode information yet
             ISO2022Modes currentMode = ISO2022Modes.ModeASCII;
@@ -1621,7 +1708,11 @@ namespace System.Text
                     // Look up the multibyte char to stick it in our data
 
                     // We have a iBytes to try to convert.
-                    cm = mapBytesToUnicode[iBytes];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        cm = mapBytesToUnicode[iBytes];
+                    }
 
                 STOREMULTIBYTE:
 
@@ -1642,20 +1733,24 @@ namespace System.Text
             // Just ASCII
             // We allow some chars > 7f because Everett did, so we have to look them up.
             STOREASCII:
-                char c = mapBytesToUnicode[ch];
-
-                // Check if it was unknown
-                if ((c == UNKNOWN_CHAR_FLAG || c == 0) && (ch != 0))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // fallback the unknown bytes
-                    if (!buffer.Fallback((byte)ch))
-                        break;
-                    continue;
-                }
+                    char c = mapBytesToUnicode[ch];
 
-                // Go ahead and add our ASCII character
-                if (!buffer.AddChar(c))
-                    break;                  // convert ran out of buffer, stop
+                    // Check if it was unknown
+                    if ((c == UNKNOWN_CHAR_FLAG || c == 0) && (ch != 0))
+                    {
+                        // fallback the unknown bytes
+                        if (!buffer.Fallback((byte)ch))
+                            break;
+                        continue;
+                    }
+
+                    // Go ahead and add our ASCII character
+                    if (!buffer.AddChar(c))
+                        break;                  // convert ran out of buffer, stop
+                }
             }
 
             // Need to remember our state, IF we're not counting
@@ -1732,13 +1827,10 @@ namespace System.Text
             }
 
             // Return our surrogate and End plus perChar for each char.
-            byteCount *= perChar;
-            byteCount += extraStart + extraEnd;
-
-            if (byteCount > 0x7fffffff)
+            if (byteCount > (int.MaxValue - extraStart - extraEnd) / perChar)
                 throw new ArgumentOutOfRangeException(nameof(charCount), SR.ArgumentOutOfRange_GetByteCountOverflow);
 
-            return (int)byteCount;
+            return (int)byteCount * perChar + extraStart + extraEnd;
         }
 
         public override int GetMaxCharCount(int byteCount)

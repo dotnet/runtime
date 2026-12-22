@@ -212,7 +212,7 @@ namespace System.Reflection.Runtime.FieldInfos
                             throw new BadImageFormatException(); // Field marked literal but has no default value.
                         }
 
-                        _lazyFieldAccessor = fieldAccessor = ReflectionCoreExecution.ExecutionEnvironment.CreateLiteralFieldAccessor(defaultValue, FieldType.TypeHandle);
+                        _lazyFieldAccessor = fieldAccessor = ReflectionCoreExecution.ExecutionEnvironment.CreateLiteralFieldAccessor(defaultValue);
                     }
                     else
                     {

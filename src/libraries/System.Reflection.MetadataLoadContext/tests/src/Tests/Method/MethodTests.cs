@@ -11,7 +11,7 @@ namespace System.Reflection.Tests
     public static partial class MethodTests
     {
         [Fact]
-        public static unsafe void TestMethods1()
+        public static void TestMethods1()
         {
             TestMethods1Worker(typeof(ClassWithMethods1<>).Project());
             TestMethods1Worker(typeof(ClassWithMethods1<int>).Project());
@@ -30,15 +30,7 @@ namespace System.Reflection.Tests
             Assert.False(m.IsConstructedGenericMethod());
             Assert.False(m.IsGenericMethod);
             Assert.Equal(MethodAttributes.Public | MethodAttributes.HideBySig, m.Attributes);
-            if (m.MethodImplementationFlags.HasFlag(MethodImplAttributes.NoInlining))
-            {
-                // when the assembly was processed with ILStrip, the NoInlining flag is set
-                Assert.Equal(MethodImplAttributes.IL | MethodImplAttributes.NoInlining, m.MethodImplementationFlags);
-            }
-            else
-            {
-                Assert.Equal(MethodImplAttributes.IL, m.MethodImplementationFlags);
-            }
+            Assert.Equal(MethodImplAttributes.IL, m.MethodImplementationFlags);
             Assert.Equal(CallingConventions.Standard | CallingConventions.HasThis, m.CallingConvention);
 
             Type theT = t.GetGenericArguments()[0];
@@ -74,7 +66,7 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        public static unsafe void TestAllCoreTypes()
+        public static void TestAllCoreTypes()
         {
             const BindingFlags bf = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
             MethodInfo m = typeof(ClassWithMethods1<>).Project().GetMethod("TestPrimitives1", bf);
@@ -252,7 +244,7 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        public static unsafe void TestCustomModifiers1()
+        public static void TestCustomModifiers1()
         {
             using (MetadataLoadContext lc = new MetadataLoadContext(new CoreMetadataAssemblyResolver(), "mscorlib"))
             {

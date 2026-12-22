@@ -361,7 +361,12 @@ namespace System.Collections.Tests
                 underlyingValues[i] = (byte)(i % 4);
             }
 
-            BitArray bitArray = new BitArray(MemoryMarshal.Cast<byte, bool>(underlyingValues));
+            BitArray bitArray;
+            // SAFETY: To be audited
+            unsafe
+            {
+                bitArray = new BitArray(MemoryMarshal.Cast<byte, bool>(underlyingValues));
+            }
             Assert.Equal(underlyingValues.Length, bitArray.Length);
             for (int i = 0; i < underlyingValues.Length; i++)
             {

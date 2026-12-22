@@ -9,10 +9,10 @@ internal static partial class Interop
     internal static partial class Kernel32
     {
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct MEMORY_BASIC_INFORMATION
+        internal struct MEMORY_BASIC_INFORMATION
         {
-            internal void* BaseAddress;
-            internal void* AllocationBase;
+            internal unsafe void* BaseAddress;
+            internal unsafe void* AllocationBase;
             internal uint AllocationProtect;
             internal UIntPtr RegionSize;
             internal uint State;

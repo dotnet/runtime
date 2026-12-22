@@ -120,7 +120,13 @@ namespace System.Net.Sockets
             {
                 if (_bufferIsExplicitArray)
                 {
-                    bool success = MemoryMarshal.TryGetArray(_buffer, out ArraySegment<byte> arraySegment);
+                    ArraySegment<byte> arraySegment;
+                    bool success;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        success = MemoryMarshal.TryGetArray(_buffer, out arraySegment);
+                    }
                     Debug.Assert(success);
                     return arraySegment.Array;
                 }
@@ -491,6 +497,12 @@ namespace System.Net.Sockets
             {
                 Dispose();
             }
+        }
+
+        internal void CompleteSendPacketsOperation()
+        {
+            FinishOperationSendPackets();
+            Complete();
         }
 
         // Dispose call to implement IDisposable.

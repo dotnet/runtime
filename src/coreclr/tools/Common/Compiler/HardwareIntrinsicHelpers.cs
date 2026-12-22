@@ -22,14 +22,14 @@ namespace ILCompiler
             if (owningType.IsIntrinsic && !owningType.HasInstantiation)
             {
                 var owningMdType = (MetadataType)owningType;
-                DefType containingType = owningMdType.ContainingType;
+                MetadataType containingType = owningMdType.ContainingType;
                 string ns = containingType?.ContainingType?.GetNamespace() ??
                             containingType?.GetNamespace() ??
                             owningMdType.GetNamespace();
                 return method.Context.Target.Architecture switch
                 {
                     TargetArchitecture.ARM64 => ns == "System.Runtime.Intrinsics.Arm",
-                    TargetArchitecture.Wasm32 => ns == "System.Runtime.Intrinsics.Wasm",
+                    TargetArchitecture.Wasm32 or TargetArchitecture.Wasm64 => ns == "System.Runtime.Intrinsics.Wasm",
                     TargetArchitecture.X64 or TargetArchitecture.X86 => ns == "System.Runtime.Intrinsics.X86",
                     _ => false,
                 };

@@ -1248,7 +1248,11 @@ namespace System.IO.MemoryMappedFiles.Tests
             else
             {
                 string fifoPath = GetTestFilePath();
-                Assert.Equal(0, mkfifo(fifoPath, 438 /* 666 in octal */ ));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(0, mkfifo(fifoPath, 438 /* 666 in octal */ ));
+                }
 
                 return (fifoPath, null);
             }

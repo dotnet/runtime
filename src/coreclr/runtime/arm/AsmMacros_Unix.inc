@@ -232,3 +232,110 @@ C_FUNC(\Name):
         .long  \Var(TLSGD) + (2b - 1b - 4)
 3:
 .endm
+
+//-----------------------------------------------------------------------------
+// The following group of macros assist in implementing prologs and epilogs for methods that set up TransitionFrame.
+//
+// PROLOG_WITH_TRANSITION_BLOCK should be called first in the method and comprises the entire prolog
+// (i.e. don't modify SP after calling this).
+//
+// Stack layout:
+//
+// extra locals
+// FloatCalleeSavedRegisters (d8 - d15) if pushCalleeSavedFloatRegs=1
+// FloatArgumentRegisters (d0 - d7) if saveFpArgs=1
+// padding
+// struct TransitionBlock
+// {
+//     CalleeSavedRegisters (r4 - r11, lr)
+//     ArgumentRegisters (r0 - r3)
+// }
+// Stack arguments
+//
+// r7 points at the saved r7 in CalleeSavedRegisters.
+//
+// pushCalleeSavedFloatRegs - Optional parameter. If set to 1, the macro will also save
+//                            the callee-saved floating point registers (d8-d15) to the stack.
+//                            These registers are NOT restored by the EPILOG_WITH_TRANSITION_BLOCK variants.
+//
+.macro PROLOG_WITH_TRANSITION_BLOCK extraLocals = 0, saveFpArgs = 1, pushArgRegs = 0, pushCalleeSavedFloatRegs = 0
+
+        __PWTB_FloatCalleeSavedRegisters = \extraLocals
+        __PWTB_SaveFPArgs = \saveFpArgs
+        __PWTB_PushCalleeSavedFloatRegs = \pushCalleeSavedFloatRegs
+
+        // If pushCalleeSavedFloatRegs is specified, reserve space for d8-d15 (8 registers * 8 bytes = 64 bytes)
+        .if (__PWTB_PushCalleeSavedFloatRegs == 1)
+                .if ((__PWTB_FloatCalleeSavedRegisters % 8) != 0)
+                __PWTB_FloatCalleeSavedRegisters = __PWTB_FloatCalleeSavedRegisters + 4
+                .endif
+                __PWTB_FloatArgumentRegisters = __PWTB_FloatCalleeSavedRegisters + 64
+        .else
+                __PWTB_FloatArgumentRegisters = \extraLocals
+        .endif
+
+        .if (__PWTB_SaveFPArgs == 1)
+                .if ((__PWTB_FloatArgumentRegisters % 8) != 0)
+                __PWTB_FloatArgumentRegisters = __PWTB_FloatArgumentRegisters + 4
+                .endif
+
+                __PWTB_TransitionBlock = __PWTB_FloatArgumentRegisters + 8 * 8 + 4 // 8 floating point registers + padding
+        .else
+                .if ((__PWTB_FloatArgumentRegisters % 8) == 0)
+                __PWTB_FloatArgumentRegisters = __PWTB_FloatArgumentRegisters + 4
+                .endif
+
+                __PWTB_TransitionBlock = __PWTB_FloatArgumentRegisters
+        .endif
+
+        __PWTB_StackAlloc = __PWTB_TransitionBlock
+        __PWTB_ArgumentRegisters = __PWTB_StackAlloc + 36
+
+        .ifnc \pushArgRegs, DoNotPushArgRegs
+                PUSH_ARGUMENT_REGISTERS
+        .endif
+
+        PUSH_CALLEE_SAVED_REGISTERS
+        PROLOG_STACK_SAVE_OFFSET r7, #12
+        // let r7 point the saved r7 in the stack (clang FP style)
+
+        alloc_stack     __PWTB_StackAlloc
+
+        .if (__PWTB_SaveFPArgs == 1)
+                add r6, sp, #(__PWTB_FloatArgumentRegisters)
+                vstm r6, {d0-d7}
+        .endif
+
+        // Save callee-saved floating point registers if requested
+        .if (__PWTB_PushCalleeSavedFloatRegs == 1)
+                add r6, sp, #(__PWTB_FloatCalleeSavedRegisters)
+                vstm r6, {d8-d15}
+        .endif
+
+        CHECK_STACK_ALIGNMENT
+
+        END_PROLOGUE
+
+.endm
+
+.macro EPILOG_WITH_TRANSITION_BLOCK_RETURN
+
+        free_stack __PWTB_StackAlloc
+        POP_CALLEE_SAVED_REGISTERS
+        free_stack 16
+        bx lr
+
+.endm
+
+.macro EPILOG_WITH_TRANSITION_BLOCK_TAILCALL
+
+        .if (__PWTB_SaveFPArgs == 1)
+                add r6, sp, #(__PWTB_FloatArgumentRegisters)
+                vldm r6, {d0-d7}
+        .endif
+
+        free_stack __PWTB_StackAlloc
+        POP_CALLEE_SAVED_REGISTERS
+        POP_ARGUMENT_REGISTERS
+
+.endm

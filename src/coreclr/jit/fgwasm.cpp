@@ -1698,6 +1698,17 @@ PhaseStatus Compiler::fgWasmControlFlow()
     }
 
     assert(dfsTree->IsForWasm());
+
+    // Layout below only covers blocks the DFS reaches; any other block would be
+    // emitted out of place and can produce an invalid function body.
+    //
+    if (dfsTree->GetPostOrderCount() != fgBBcount)
+    {
+        JITDUMP("\nWasm DFS reached %u of %u blocks\n", dfsTree->GetPostOrderCount(), fgBBcount);
+        NYI_WASM("Method has blocks not reachable from any wasm function entry");
+        return PhaseStatus::MODIFIED_NOTHING;
+    }
+
     FlowGraphNaturalLoops* const loops = FlowGraphNaturalLoops::Find(dfsTree);
 
     // We should have transformed these away earlier
@@ -2342,6 +2353,134 @@ PhaseStatus Compiler::fgWasmControlFlow()
         }
     }
 
+    // (6) Opportunistically express some Block intervals as if or if/else.
+    //
+    // A Block opened at a BBJ_COND that branches to the Block's end and falls
+    // into the next block can instead be an `if` opened by the branch (with the
+    // condition reversed):
+    //
+    //   block                  cond'
+    //     cond                 if
+    //     br_if 0         =>     A
+    //     A                    end
+    //   end
+    //
+    // If additionally the enclosing Block opened at the same point ends just
+    // after the else part, the then part ends by branching there, and the
+    // else part is only reached from the BBJ_COND, both Blocks become a single
+    // if/else:
+    //
+    //   block                  cond'
+    //     block                if
+    //       cond                 A
+    //       br_if 0         =>   (br elided)
+    //       A                  else
+    //       br 1                 B
+    //     end                  end
+    //     B
+    //   end
+    //
+    {
+        unsigned wasmCursor = 0;
+        unsigned numIfs     = 0;
+
+        for (unsigned cursor = 0; cursor < numBlocks; cursor++)
+        {
+            // Find the intervals that codegen opens at this block.
+            //
+            unsigned const firstOpened = wasmCursor;
+            while ((wasmCursor < fgWasmIntervals->size()) &&
+                   (fgWasmIntervals->at(wasmCursor)->Chain()->Start() <= cursor))
+            {
+                wasmCursor++;
+            }
+
+            unsigned const numOpened = wasmCursor - firstOpened;
+            if (numOpened == 0)
+            {
+                continue;
+            }
+
+            BasicBlock* const block = initialLayout[cursor];
+            BasicBlock* const next  = initialLayout[cursor + 1];
+
+            if (!block->KindIs(BBJ_COND) || !block->FalseTargetIs(next) || !block->CanRemoveJumpToTarget(next, this))
+            {
+                continue;
+            }
+
+            GenTree* const jtrue = block->GetLastLIRNode();
+            if ((jtrue == nullptr) || !jtrue->OperIs(GT_JTRUE) || !jtrue->gtGetOp1()->OperIsCompare())
+            {
+                continue;
+            }
+
+            unsigned const trueNum = block->GetTrueTarget()->bbPreorderNum;
+            if ((trueNum <= (cursor + 1)) || (trueNum >= numBlocks))
+            {
+                continue;
+            }
+
+            // The `if` is opened by the branch, after the block's other code, so
+            // that code must not branch to the `if` end (eg a throw helper).
+            //
+            BasicBlock* const trueTarget = initialLayout[trueNum];
+            if (trueTarget->HasFlag(BBF_THROW_HELPER))
+            {
+                continue;
+            }
+
+            // The innermost interval opened here must be the Block for the branch.
+            //
+            WasmInterval* const inner = fgWasmIntervals->at(wasmCursor - 1);
+            if (!inner->IsBlock() || inner->IsExnRefWrapper() || (inner->Start() != cursor) ||
+                (inner->End() != trueNum))
+            {
+                continue;
+            }
+
+            bool isIfElse = false;
+
+            if (numOpened >= 2)
+            {
+                WasmInterval* const outer = fgWasmIntervals->at(wasmCursor - 2);
+
+                if (outer->IsBlock() && !outer->IsExnRefWrapper() && (outer->End() < numBlocks))
+                {
+                    BasicBlock* const thenLast = initialLayout[trueNum - 1];
+                    BasicBlock* const join     = initialLayout[outer->End()];
+
+                    if (thenLast->KindIs(BBJ_ALWAYS) && thenLast->TargetIs(join) &&
+                        (trueTarget->GetUniquePred(this) == block) && !join->HasFlag(BBF_THROW_HELPER))
+                    {
+                        JITDUMP("Block intervals [%u,%u] and [%u,%u] become if/else at " FMT_BB "\n", outer->Start(),
+                                outer->End(), inner->Start(), inner->End(), block->bbNum);
+                        outer->SetIfElse(trueNum);
+                        inner->SetIfInner();
+                        isIfElse = true;
+                    }
+                }
+            }
+
+            if (!isIfElse)
+            {
+                JITDUMP("Block interval [%u,%u] becomes if at " FMT_BB "\n", inner->Start(), inner->End(),
+                        block->bbNum);
+                inner->SetIf();
+            }
+
+            // The `if` runs the then part (the next block) when the original
+            // condition is false, so reverse the condition and swap the targets.
+            //
+            GenTree* const cond = gtReverseCond(jtrue->gtGetOp1());
+            assert(cond == jtrue->gtGetOp1());
+            std::swap(block->TrueEdgeRef(), block->FalseEdgeRef());
+            numIfs++;
+        }
+
+        JITDUMP("Formed %u wasm if%s\n", numIfs, (numIfs == 1) ? "" : "s");
+    }
+
     // Publish the index to block map for use during codegen.
     //
     fgIndexToBlockMap = initialLayout;
@@ -2461,6 +2600,18 @@ PhaseStatus Compiler::fgWasmFindGCRefCandidates()
     TreeLifeUpdater<false> lifeUpdater(this);
     VarSetOps::AssignNoCopy(this, compCurLife, VarSetOps::MakeEmpty(this));
 
+    // Also note which GC ref locals have more than one def, for fgWasmSpillRefs.
+    VARSET_TP gcRefDefs     = VarSetOps::MakeEmpty(this);
+    VARSET_TP gcRefMultiDef = VarSetOps::MakeEmpty(this);
+    for (unsigned varIndex = 0; varIndex < lvaTrackedCount; varIndex++)
+    {
+        LclVarDsc* const varDsc = lvaGetDescByTrackedIndex(varIndex);
+        if (varTypeIsGC(varDsc->TypeGet()) && (varDsc->lvIsParam || varDsc->lvIsParamRegTarget))
+        {
+            VarSetOps::AddElemD(this, gcRefDefs, varIndex);
+        }
+    }
+
     for (BasicBlock* const block : Blocks())
     {
         VARSET_TP ehLive = VarSetOps::MakeEmpty(this);
@@ -2474,6 +2625,22 @@ PhaseStatus Compiler::fgWasmFindGCRefCandidates()
         VarSetOps::Assign(this, compCurLife, block->bbLiveIn);
         for (GenTree* tree : LIR::AsRange(block))
         {
+            if (tree->OperIsLocalStore())
+            {
+                LclVarDsc* const varDsc = lvaGetDesc(tree->AsLclVarCommon());
+                if (varDsc->lvTracked && varTypeIsGC(varDsc->TypeGet()))
+                {
+                    if (VarSetOps::IsMember(this, gcRefDefs, varDsc->lvVarIndex))
+                    {
+                        VarSetOps::AddElemD(this, gcRefMultiDef, varDsc->lvVarIndex);
+                    }
+                    else
+                    {
+                        VarSetOps::AddElemD(this, gcRefDefs, varDsc->lvVarIndex);
+                    }
+                }
+            }
+
             // compCurLife should reflect liveness into this tree;
             VarSetOps::Assign(this, liveInto, compCurLife);
 
@@ -2524,6 +2691,9 @@ PhaseStatus Compiler::fgWasmFindGCRefCandidates()
 
     JITDUMP("Identified GC ref candidates:\n");
     JITDUMPEXEC(dumpConvertedVarSet(this, *m_wasmGCRefCandidates));
+
+    m_wasmGCRefMultiDefs  = new (this, CMK_WasmGCRefCandidates) BitVec();
+    *m_wasmGCRefMultiDefs = gcRefMultiDef;
 
     return PhaseStatus::MODIFIED_NOTHING;
 }
@@ -2616,6 +2786,26 @@ PhaseStatus Compiler::fgWasmSpillRefs()
                     {
                         JITDUMP("    ");
                         DISPNODE(def);
+
+                        // A read of a single-def local can instead give the local itself an up-to-date
+                        // pinned shadow-stack home (write-thru), which costs one store at its def.
+                        //
+                        // m_wasmGCRefCandidates holds the GC locals that may live only in Wasm locals,
+                        // where the GC cannot see them. The register allocator makes every other
+                        // enregistered GC local write-thru (see lvWasmGCWriteThru), so removing this
+                        // local from the set is what gives it a stack home the GC can see, and no
+                        // spill is needed here.
+                        if (def->OperIs(GT_LCL_VAR))
+                        {
+                            LclVarDsc* const dsc = lvaGetDesc(def->AsLclVar());
+                            if (dsc->lvTracked && !dsc->IsAddressExposed() &&
+                                !VarSetOps::IsMember(this, *m_wasmGCRefMultiDefs, dsc->lvVarIndex))
+                            {
+                                JITDUMP("    V%02u gets a pinned home instead\n", def->AsLclVar()->GetLclNum());
+                                VarSetOps::RemoveElemD(this, *m_wasmGCRefCandidates, dsc->lvVarIndex);
+                                continue;
+                            }
+                        }
 
                         int spillSlot = -1;
                         // Find an existing spill slot of the right type (byref or ref) that isn't in use
@@ -2793,8 +2983,18 @@ void Compiler::fgDumpWasmControlFlow()
             activeIntervals.Pop();
         }
 
-        // Open intervals that start here or earlier
+        if (!activeIntervals.Empty() && activeIntervals.Top()->IsIfElse() &&
+            (activeIntervals.Top()->ElseIndex() == cursor))
+        {
+            JITDUMP("ELSE   (%u)\n", activeIntervals.Top()->End());
+        }
+
+        // Open intervals that start here or earlier. An If is opened by the
+        // block's conditional branch, and the inner Block of an if/else is not
+        // emitted.
         //
+        WasmInterval* pendingIf = nullptr;
+
         if (wasmCursor < fgWasmIntervals->size())
         {
             WasmInterval* interval = fgWasmIntervals->at(wasmCursor);
@@ -2802,10 +3002,17 @@ void Compiler::fgDumpWasmControlFlow()
 
             while (chain->Start() <= cursor)
             {
-                JITDUMP("%s (%u)\n", interval->KindString(), interval->End());
-
                 wasmCursor++;
-                activeIntervals.Push(interval);
+
+                if (interval->IsIf())
+                {
+                    pendingIf = interval;
+                }
+                else if (!interval->IsIfInner())
+                {
+                    JITDUMP("%s (%u)\n", interval->KindString(), interval->End());
+                    activeIntervals.Push(interval);
+                }
 
                 if (wasmCursor >= fgWasmIntervals->size())
                 {
@@ -2893,6 +3100,10 @@ void Compiler::fgDumpWasmControlFlow()
                 {
                     JITDUMP("FALLTHROUGH\n");
                 }
+                else if (WasmInterval::CanFallThroughElse(activeIntervals, cursor + 1, succNum))
+                {
+                    JITDUMP("FALLTHROUGH-else\n");
+                }
                 else
                 {
                     bool const isBackedge = succNum <= cursor;
@@ -2912,6 +3123,15 @@ void Compiler::fgDumpWasmControlFlow()
                 if (trueNum == falseNum)
                 {
                     JITDUMP("FALLTHROUGH\n");
+                    break;
+                }
+
+                if (pendingIf != nullptr)
+                {
+                    assert(trueNum == (cursor + 1));
+                    JITDUMP("%s (%u)\n", pendingIf->KindString(), pendingIf->End());
+                    activeIntervals.Push(pendingIf);
+                    pendingIf = nullptr;
                     break;
                 }
 
@@ -3041,23 +3261,29 @@ void Compiler::fgDumpWasmControlFlowDot()
 
             while (chain->Start() <= cursor)
             {
-                JITDUMP("  subgraph cluster_%u_%u%s {\n", chain->Start(), interval->End(), interval->KindString());
-
-                if (interval->IsLoop())
-                {
-                    JITDUMP("    color=red;\n");
-                }
-                else if (interval->IsTry())
-                {
-                    JITDUMP("    color=blue;\n");
-                }
-                else
-                {
-                    JITDUMP("    color=black;\n");
-                }
-
                 wasmCursor++;
-                activeIntervals.Push(interval);
+
+                // The inner Block of an if/else is not emitted.
+                //
+                if (!interval->IsIfInner())
+                {
+                    JITDUMP("  subgraph cluster_%u_%u%s {\n", chain->Start(), interval->End(), interval->KindString());
+
+                    if (interval->IsLoop())
+                    {
+                        JITDUMP("    color=red;\n");
+                    }
+                    else if (interval->IsTry())
+                    {
+                        JITDUMP("    color=blue;\n");
+                    }
+                    else
+                    {
+                        JITDUMP("    color=black;\n");
+                    }
+
+                    activeIntervals.Push(interval);
+                }
 
                 if (wasmCursor >= fgWasmIntervals->size())
                 {
@@ -3419,6 +3645,11 @@ void Compiler::fgWasmEhTransformTry(ArrayStack<BasicBlock*>* catchRetBlocks,
     //
     FlowEdge* const normalEntryEdge = regionEntryBlock->GetTargetEdge();
 
+    // Codegen expects the GT_WASM_JEXCEPT false target to be within the try and
+    // laid out next, so don't let flow opts remove it if it ends up empty.
+    //
+    normalEntryEdge->getDestinationBlock()->SetFlags(BBF_DONT_REMOVE);
+
     // Insert a branch to the switch block: "branch if exception"
     //
     FlowEdge* const resumptionEdge = fgAddRefPred(switchBlock, regionEntryBlock);
@@ -3731,7 +3962,8 @@ PhaseStatus Compiler::fgWasmProfInstrument()
 }
 
 //-----------------------------------------------------------------------------
-// fgWasmForwardLocalCopies: forward single-use local-to-local copies.
+// fgWasmForwardLocalCopies: forward single-use local-to-local copies, and
+//   rematerialize single-use locals holding invariant values.
 //
 // Returns:
 //   suitable phase status
@@ -3744,14 +3976,24 @@ PhaseStatus Compiler::fgWasmProfInstrument()
 //   does not coalesce, so each copy would otherwise cost a local.get/local.set
 //   pair and a local.
 //
+//   Single-use locals holding constants or invariant loads are handled first,
+//   by fgWasmRematerializeInvariantLocals.
+//
 //   Only blocks recorded by lowering are visited. This runs after late liveness
 //   so that ref counts are exact, and keeps last-use flags up to date.
 //
 PhaseStatus Compiler::fgWasmForwardLocalCopies()
 {
-    if ((m_wasmLocalCopyBlocks == nullptr) || !opts.OptimizationEnabled() || !backendRequiresLocalVarLifetimes())
+    if (!opts.OptimizationEnabled() || !backendRequiresLocalVarLifetimes())
     {
         return PhaseStatus::MODIFIED_NOTHING;
+    }
+
+    bool modified = fgWasmRematerializeInvariantLocals();
+
+    if (m_wasmLocalCopyBlocks == nullptr)
+    {
+        return modified ? PhaseStatus::MODIFIED_EVERYTHING : PhaseStatus::MODIFIED_NOTHING;
     }
 
     struct PendingCopy
@@ -3791,7 +4033,6 @@ PhaseStatus Compiler::fgWasmForwardLocalCopies()
         pending.Pop();
     };
 
-    bool modified = false;
     for (BasicBlock* const block : m_wasmLocalCopyBlocks->BottomUpOrder())
     {
         if (block->HasFlag(BBF_REMOVED))
@@ -3917,6 +4158,187 @@ PhaseStatus Compiler::fgWasmForwardLocalCopies()
     }
 
     return modified ? PhaseStatus::MODIFIED_EVERYTHING : PhaseStatus::MODIFIED_NOTHING;
+}
+
+//-----------------------------------------------------------------------------
+// fgWasmIsRematerializableValue: check whether a value can be evaluated
+//   anywhere without changing its result or faulting.
+//
+// Arguments:
+//   node - the value
+//
+// Returns:
+//   true if the node is a constant, or an invariant, non-faulting load of
+//   an invariant address (such as a ReadyToRun handle)
+//
+bool Compiler::fgWasmIsRematerializableValue(GenTree* node)
+{
+    if (node->OperIsConst())
+    {
+        return true;
+    }
+
+    // Volatile loads have ordering side effects and must not move.
+    const GenTreeFlags invariantLoad = GTF_IND_INVARIANT | GTF_IND_NONFAULTING;
+    const GenTreeFlags unmovable     = GTF_SIDE_EFFECT | GTF_ORDER_SIDEEFF | GTF_IND_VOLATILE;
+    return node->OperIs(GT_IND) && ((node->gtFlags & invariantLoad) == invariantLoad) &&
+           ((node->gtFlags & unmovable) == 0) && node->AsIndir()->Addr()->IsInvariant();
+}
+
+//-----------------------------------------------------------------------------
+// fgWasmRematerializeInvariantLocals: move invariant values to the single
+//   use of the local they are stored to.
+//
+// Returns:
+//   true if the IR was modified
+//
+// Notes:
+//   Statement splitting, CSE and morph can leave "STORE_LCL_VAR<tmp>(V) ... LCL_VAR<tmp>"
+//   where V is a constant or an invariant load (see fgWasmIsRematerializableValue).
+//   Evaluating V at the use instead saves the store, the load of "tmp" and a Wasm local.
+//
+//   The def and use may be in different blocks. "tmp" must not be live into the method
+//   or a handler, so the single def reaches the use on every path. Uses in blocks with
+//   a higher weight than the def are skipped, so that hoisted values stay hoisted.
+//
+//   Runs after late liveness, so ref counts are exact.
+//
+bool Compiler::fgWasmRematerializeInvariantLocals()
+{
+    if (m_wasmRematBlocks == nullptr)
+    {
+        return false;
+    }
+
+    struct Candidate
+    {
+        BasicBlock*    Block;
+        GenTreeLclVar* Store;
+    };
+
+    using CandidateMap = JitHashTable<unsigned, JitSmallPrimitiveKeyFuncs<unsigned>, Candidate>;
+
+    CandidateMap candidates(getAllocator(CMK_Lower));
+
+    // Locals live into the method entry or any handler entry.
+    VARSET_TP liveIntoEntries(VarSetOps::MakeCopy(this, fgFirstBB->bbLiveIn));
+    for (EHblkDsc* const HBtab : EHClauses(this))
+    {
+        VarSetOps::UnionD(this, liveIntoEntries, HBtab->ebdHndBeg->bbLiveIn);
+        if (HBtab->HasFilter())
+        {
+            VarSetOps::UnionD(this, liveIntoEntries, HBtab->ebdFilter->bbLiveIn);
+        }
+    }
+
+    for (BasicBlock* const block : m_wasmRematBlocks->BottomUpOrder())
+    {
+        if (block->HasFlag(BBF_REMOVED))
+        {
+            continue;
+        }
+
+        for (GenTree* const node : LIR::AsRange(block))
+        {
+            if (!node->OperIs(GT_STORE_LCL_VAR))
+            {
+                continue;
+            }
+
+            GenTreeLclVar* const store = node->AsLclVar();
+            GenTree* const       value = store->Data();
+            if (!fgWasmIsRematerializableValue(value) || ((value->gtLIRFlags & LIR::Flags::MultiplyUsed) != 0))
+            {
+                continue;
+            }
+
+            LclVarDsc* const dsc  = lvaGetDesc(store);
+            var_types const  type = dsc->TypeGet();
+
+            // GC refs are excluded to keep GC reporting of Wasm locals unchanged.
+            if ((dsc->lvRefCnt() != 2) || !dsc->lvTracked || dsc->lvIsParam || dsc->lvIsStructField ||
+                dsc->lvIsOSRLocal || dsc->lvPromoted || dsc->IsAddressExposed() || dsc->lvImplicitlyReferenced ||
+                !varTypeIsEnregisterable(type) || varTypeIsStruct(type) || varTypeIsGC(type) || varTypeIsSmall(type) ||
+                (store->TypeGet() != type) || (genActualType(value) != type) ||
+                VarSetOps::IsMember(this, liveIntoEntries, dsc->lvVarIndex))
+            {
+                continue;
+            }
+
+            candidates.Set(store->GetLclNum(), {block, store}, CandidateMap::Overwrite);
+        }
+    }
+
+    if (candidates.GetCount() == 0)
+    {
+        return false;
+    }
+
+    VARSET_TP removed(VarSetOps::MakeEmpty(this));
+    bool      modified = false;
+
+    for (BasicBlock* const block : Blocks())
+    {
+        if (candidates.GetCount() == 0)
+        {
+            break;
+        }
+
+        LIR::Range& range = LIR::AsRange(block);
+        for (GenTree* node = range.FirstNode(); (node != nullptr) && (candidates.GetCount() != 0);)
+        {
+            GenTree* const next = node->gtNext;
+            Candidate      candidate;
+
+            if (node->OperIs(GT_LCL_VAR) && !node->isContained() &&
+                candidates.Lookup(node->AsLclVar()->GetLclNum(), &candidate) &&
+                (block->bbWeight <= candidate.Block->bbWeight) && (node->TypeGet() == candidate.Store->TypeGet()))
+            {
+                LIR::Range&        defRange   = LIR::AsRange(candidate.Block);
+                GenTree*           value      = candidate.Store->Data();
+                bool               isClosed   = false;
+                LIR::ReadOnlyRange valueRange = defRange.GetTreeRange(value, &isClosed);
+                LIR::Use           use;
+
+                if (isClosed && range.TryGetUse(node, &use))
+                {
+                    unsigned const lclNum = node->AsLclVar()->GetLclNum();
+                    JITDUMP("Rematerializing [%06u] from " FMT_BB " at [%06u] in " FMT_BB
+                            " in place of single-use V%02u\n",
+                            dspTreeID(value), candidate.Block->bbNum, dspTreeID(node), block->bbNum, lclNum);
+
+                    defRange.Remove(candidate.Store);
+                    LIR::Range moved = defRange.Remove(std::move(valueRange));
+                    range.InsertBefore(node, std::move(moved));
+
+                    value->gtLIRFlags |= (node->gtLIRFlags & LIR::Flags::MultiplyUsed);
+                    use.ReplaceWith(value);
+                    range.Remove(node);
+
+                    LclVarDsc* const dsc = lvaGetDesc(lclNum);
+                    dsc->setLvRefCnt(0);
+                    dsc->setLvRefCntWtd(0);
+                    VarSetOps::AddElemD(this, removed, dsc->lvVarIndex);
+                    candidates.Remove(lclNum);
+                    modified = true;
+                }
+            }
+
+            node = next;
+        }
+    }
+
+    if (modified)
+    {
+        // The rematerialized locals are no longer live anywhere.
+        for (BasicBlock* const block : Blocks())
+        {
+            VarSetOps::DiffD(this, block->bbLiveIn, removed);
+            VarSetOps::DiffD(this, block->bbLiveOut, removed);
+        }
+    }
+
+    return modified;
 }
 
 //-----------------------------------------------------------------------------
@@ -4066,7 +4488,7 @@ PhaseStatus Compiler::fgWasmVirtualIP()
 
             GenTree* const spLocal = gtNewLclVarNode(lvaWasmSpArg, TYP_I_IMPL);
             GenTree* const virtualIPslotAddr =
-                gtNewOperNode(GT_ADD, TYP_I_IMPL, spLocal, gtNewIconNode(TARGET_POINTER_SIZE));
+                gtNewOperNode(GT_ADD, TYP_I_IMPL, spLocal, gtNewIconNode(TARGET_POINTER_SIZE, TYP_I_IMPL));
             GenTreeFlags indirFlags = GTF_IND_NONFAULTING | GTF_IND_TGT_NOT_HEAP;
             setVirtualIP            = gtNewStoreIndNode(TYP_INT, virtualIPslotAddr, virtualIPValue, indirFlags);
         }

@@ -273,7 +273,9 @@ static bool InWriteBarrierHelper(uintptr_t faultingIP)
     return false;
 }
 
+#if !defined(TARGET_X86)
 EXTERN_C CODE_LOCATION RhpInterfaceDispatch;
+#endif
 #if !defined(TARGET_ARM)
 EXTERN_C CODE_LOCATION RhpDispatchResolve;
 #endif
@@ -287,7 +289,8 @@ EXTERN_C CODE_LOCATION RhpInterfaceDispatchGuarded;
 
 static bool InInterfaceDispatchHelper(uintptr_t faultingIP)
 {
-#ifndef FEATURE_PORTABLE_HELPERS
+    // x86 resolves interface calls with RhpDispatchResolve, see InInterfaceResolveHelper
+#if !defined(FEATURE_PORTABLE_HELPERS) && !defined(TARGET_X86)
     static uintptr_t interfaceDispatchAVLocations[] =
     {
 #if defined(TARGET_ARM)
@@ -312,7 +315,9 @@ static bool InInterfaceDispatchHelper(uintptr_t faultingIP)
         if (interfaceDispatchAVLocations[i] == faultingIP)
             return true;
     }
-#endif // FEATURE_PORTABLE_HELPERS
+#else
+    UNREFERENCED_PARAMETER(faultingIP);
+#endif // !FEATURE_PORTABLE_HELPERS && !TARGET_X86
 
     return false;
 }
@@ -380,7 +385,14 @@ int32_t RhpHardwareExceptionHandler(uintptr_t faultCode, uintptr_t faultAddress,
 {
     uintptr_t faultingIP = palContext->GetIp();
 
-    ICodeManager * pCodeManager = GetRuntimeInstance()->GetCodeManagerForAddress((PTR_VOID)faultingIP);
+    // Signal handlers are installed before the runtime instance is created
+    RuntimeInstance * pRuntimeInstance = GetRuntimeInstance();
+    if (pRuntimeInstance == NULL)
+    {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+
+    ICodeManager * pCodeManager = pRuntimeInstance->GetCodeManagerForAddress((PTR_VOID)faultingIP);
     bool translateToManagedException = false;
     if (pCodeManager != NULL)
     {
@@ -618,5 +630,26 @@ FCIMPL0(void, RhpFallbackFailFast)
     RhFailFast();
 }
 FCIMPLEND
+
+#ifndef FEATURE_PORTABLE_HELPERS
+
+// Called by the throw helpers (RhpThrowEx, RhpThrowExact, RhpRethrow and RhpThrowHwEx) to initialize the ExInfo
+// in their frame and link it into the ExInfo chain of the thread. Returns the previously active ExInfo.
+EXTERN_C ExInfo* FASTCALL RhpPushExInfo(ExInfo* pExInfo, PAL_LIMITED_CONTEXT* pContext, uint32_t kind)
+{
+    Thread* pThread = ThreadStore::GetCurrentThread();
+    ExInfo* pActiveExInfo = pThread->GetCurExInfo();
+
+    pExInfo->m_pExContext = pContext;
+    pExInfo->m_exception = nullptr;
+    pExInfo->m_kind = (ExKind)kind;
+    pExInfo->m_passNumber = 1;
+    pExInfo->m_idxCurClause = UINT32_MAX;
+    pThread->PushExInfo(pExInfo);
+
+    return pActiveExInfo;
+}
+
+#endif // !FEATURE_PORTABLE_HELPERS
 
 #endif // !DACCESS_COMPILE

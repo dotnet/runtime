@@ -1,7 +1,7 @@
-v2.2.5
-425439062b114a0f6cf625022c41d929c7e879f9
+v2.3.3
+12731092979c6d07f42da27da673a9f6c7b13586
 
-https://github.com/zlib-ng/zlib-ng/releases/tag/2.2.5
+https://github.com/zlib-ng/zlib-ng/releases/tag/2.3.3
 
 We have removed the following folders from our local copy as these files are not needed for our compilation:
 
@@ -9,4 +9,7 @@ We have removed the following folders from our local copy as these files are not
 - zlib-ng/doc/
 - zlib-ng/test/
 - zlib-ng/arch/s390/self-hosted-builder/
+
+The CMake integration disables RISC-V Zbc CRC32 to keep the generic CRC32 path.
+In 2.3.3, Zbc does not build with RVV disabled: https://github.com/zlib-ng/zlib-ng/issues/2148.
 

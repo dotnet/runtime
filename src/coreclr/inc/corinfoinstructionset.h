@@ -69,12 +69,12 @@ enum CORINFO_InstructionSet
     InstructionSet_Zicond=5,
     InstructionSet_Zacas=6,
 #endif // TARGET_RISCV64
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     InstructionSet_WasmBase=1,
     InstructionSet_PackedSimd=2,
     InstructionSet_Vector128=3,
     InstructionSet_RelaxedSimd=4,
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 #ifdef TARGET_AMD64
     InstructionSet_X86Base=1,
     InstructionSet_AVX=2,
@@ -302,8 +302,8 @@ public:
 #endif // TARGET_ARM64
 #ifdef TARGET_RISCV64
 #endif // TARGET_RISCV64
-#ifdef TARGET_WASM
-#endif // TARGET_WASM
+#ifdef TARGET_WASMARCH
+#endif // TARGET_WASMARCH
 #ifdef TARGET_AMD64
         if (HasInstructionSet(InstructionSet_X86Base))
             AddInstructionSet(InstructionSet_X86Base_X64);
@@ -484,14 +484,14 @@ inline CORINFO_InstructionSetFlags EnsureInstructionSetFlagsAreValid(CORINFO_Ins
         if (resultflags.HasInstructionSet(InstructionSet_Zacas) && !resultflags.HasInstructionSet(InstructionSet_RiscV64Base))
             resultflags.RemoveInstructionSet(InstructionSet_Zacas);
 #endif // TARGET_RISCV64
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         if (resultflags.HasInstructionSet(InstructionSet_Vector128) && !resultflags.HasInstructionSet(InstructionSet_PackedSimd))
             resultflags.RemoveInstructionSet(InstructionSet_Vector128);
         if (resultflags.HasInstructionSet(InstructionSet_RelaxedSimd) && !resultflags.HasInstructionSet(InstructionSet_PackedSimd))
             resultflags.RemoveInstructionSet(InstructionSet_RelaxedSimd);
         if (resultflags.HasInstructionSet(InstructionSet_PackedSimd) && !resultflags.HasInstructionSet(InstructionSet_WasmBase))
             resultflags.RemoveInstructionSet(InstructionSet_PackedSimd);
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 #ifdef TARGET_AMD64
         if (resultflags.HasInstructionSet(InstructionSet_X86Base) && !resultflags.HasInstructionSet(InstructionSet_X86Base_X64))
             resultflags.RemoveInstructionSet(InstructionSet_X86Base);
@@ -800,7 +800,7 @@ inline const char *InstructionSetToString(CORINFO_InstructionSet instructionSet)
         case InstructionSet_Zacas :
             return "Zacas";
 #endif // TARGET_RISCV64
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         case InstructionSet_WasmBase :
             return "WasmBase";
         case InstructionSet_PackedSimd :
@@ -809,7 +809,7 @@ inline const char *InstructionSetToString(CORINFO_InstructionSet instructionSet)
             return "Vector128";
         case InstructionSet_RelaxedSimd :
             return "RelaxedSimd";
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 #ifdef TARGET_AMD64
         case InstructionSet_X86Base :
             return "X86Base";
@@ -1016,11 +1016,11 @@ inline CORINFO_InstructionSet InstructionSetFromR2RInstructionSet(ReadyToRunInst
         case READYTORUN_INSTRUCTION_Zicond: return InstructionSet_Zicond;
         case READYTORUN_INSTRUCTION_Zacas: return InstructionSet_Zacas;
 #endif // TARGET_RISCV64
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         case READYTORUN_INSTRUCTION_WasmBase: return InstructionSet_WasmBase;
         case READYTORUN_INSTRUCTION_PackedSimd: return InstructionSet_PackedSimd;
         case READYTORUN_INSTRUCTION_RelaxedSimd: return InstructionSet_RelaxedSimd;
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 #ifdef TARGET_AMD64
         case READYTORUN_INSTRUCTION_X86Base: return InstructionSet_X86Base;
         case READYTORUN_INSTRUCTION_Sse: return InstructionSet_X86Base;

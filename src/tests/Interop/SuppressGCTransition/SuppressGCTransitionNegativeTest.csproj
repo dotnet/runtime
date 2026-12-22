@@ -3,14 +3,15 @@
     <!-- This test validates that the process crashes. -->
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
     <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
-    <MonoAotIncompatible>true</MonoAotIncompatible>
     <GCStressIncompatible>true</GCStressIncompatible>
     <!-- Expected COR_E_EXECUTIONENGINE -->
     <CLRTestExitCode>134</CLRTestExitCode>
     <CLRTestExitCode Condition="'$(TestWrapperTargetsWindows)' == 'true'">-2146233082</CLRTestExitCode>
     <CLRTestExitCode Condition="'$(TestWrapperTargetsWindows)' == 'true' and '$(TestBuildMode)' == 'nativeaot'">-1073740286</CLRTestExitCode>
+    <!-- wasmtime reports traps like abort(): exit code 3 on Windows, 134 elsewhere -->
+    <CLRTestExitCode Condition="'$(TargetOS)' == 'wasi' and '$(TestWrapperTargetsWindows)' == 'true'">3</CLRTestExitCode>
     <CLRTestPriority>1</CLRTestPriority>
-    <CLRTestTargetUnsupported Condition="'$(RuntimeFlavor)' == 'coreclr' and '$(TargetOS)' == 'browser'">true</CLRTestTargetUnsupported>
+    <CLRTestTargetUnsupported Condition="'$(TargetOS)' == 'browser'">true</CLRTestTargetUnsupported>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="$(InteropCommonDir)CheckGCMode.cs" />
@@ -20,7 +21,7 @@
     <ProjectReference Include="$(TestLibraryProjectPath)" />
   </ItemGroup>
   <ItemGroup>
-    <CMakeProjectReference Include="CMakeLists.txt" />
+    <NativeProjectReference Include="CMakeLists.txt" />
     <ProjectReference Include="SuppressGCTransitionUtil.ilproj" />
   </ItemGroup>
 </Project>

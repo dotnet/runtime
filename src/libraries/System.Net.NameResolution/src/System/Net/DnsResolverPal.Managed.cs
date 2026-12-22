@@ -611,7 +611,7 @@ namespace System.Net
                 && question.Name.Equals(expectedName);
         }
 
-        private static unsafe int WriteQuery(ushort queryId, string name, DnsRecordType type, Span<byte> destination)
+        private static int WriteQuery(ushort queryId, string name, DnsRecordType type, Span<byte> destination)
         {
             Span<byte> nameBuffer = stackalloc byte[DnsEncodedName.MaxEncodedLength];
             OperationStatus status = DnsEncodedName.TryEncode(name, nameBuffer, out DnsEncodedName encodedName, out _);

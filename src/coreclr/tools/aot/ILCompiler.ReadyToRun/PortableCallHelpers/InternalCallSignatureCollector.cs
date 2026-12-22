@@ -4,6 +4,8 @@
 using System;
 using System.Collections.Generic;
 
+using ILCompiler.DependencyAnalysis.Wasm;
+using Internal.JitInterface;
 using Internal.TypeSystem;
 using Internal.TypeSystem.Ecma;
 
@@ -44,15 +46,15 @@ namespace ILCompiler.PortableCallHelpers
 
     /// <summary>
     /// Scans assemblies for methods marked with <c>MethodImplAttributes.InternalCall</c> and
-    /// collects the portable entry point signatures the interpreter-to-native thunks are generated
-    /// from.
+    /// collects the portable entry point signatures the interpreter calls them through.
     /// </summary>
     internal sealed class InternalCallSignatureCollector(InteropLogger log)
     {
-        private readonly Dictionary<string, MethodDesc> _signatures = [];
+        private readonly Dictionary<string, WasmSignature> _signatures = [];
         private readonly List<PInvokeInfo> _entrypoints = [];
 
-        public IReadOnlyDictionary<string, MethodDesc> Signatures => _signatures;
+        /// <summary>The lowered managed signatures, keyed by their signature string.</summary>
+        public IReadOnlyDictionary<string, WasmSignature> Signatures => _signatures;
         public IReadOnlyList<PInvokeInfo> Entrypoints => _entrypoints;
 
         public void ScanType(EcmaType type)
@@ -73,14 +75,8 @@ namespace ILCompiler.PortableCallHelpers
                     _entrypoints.Add(new PInvokeInfo(name, "QCall", (EcmaMethod)method, wasmLinkage: false));
                 }
 
-                // String constructors never reach a signature-derived thunk. They are compiled as static
-                // factories ("String Ctor(args)", see WasmLowering.GetStringCtorActualSignature), and the
-                // runtime special-cases them in both directions with hardcoded keys before it consults
-                // this table: GetCookieForCalliSig and GetPortableEntryPointToInterpreterThunk in
-                // src/coreclr/vm/wasm/helpers.cpp. Emitting the declared "void .ctor(this, args)" shape
-                // here would only add entries nothing can look up.
-                if (method.IsConstructor && method.OwningType.IsWellKnownType(WellKnownType.String))
-                    continue;
+                // String constructors run as static factories, so they are keyed on that lowered signature.
+                bool isStringConstructor = method.IsConstructor && method.OwningType.IsWellKnownType(WellKnownType.String);
 
                 // A generic has no single signature to generate a thunk from, so the interpreter
                 // would find none at call time - and a release build does not even assert on the
@@ -95,9 +91,11 @@ namespace ILCompiler.PortableCallHelpers
                 {
                     // A managed signature: the lowering adds the 'T' for an instance method and the
                     // trailing 'p' for the portable entry point parameter.
-                    string signature = InteropSignature.GetMethodSignature(method);
-                    if (_signatures.TryAdd(signature, method))
-                        log.Verbose($"Adding InternalCall signature {signature} for method '{type}.{method.Name.ToString()}'");
+                    WasmSignature signature = WasmLowering.GetSignature(
+                        isStringConstructor ? WasmLowering.GetStringCtorActualSignature(method.Signature) : method.Signature,
+                        WasmLowering.LoweringFlags.None);
+                    if (_signatures.TryAdd(signature.SignatureString, signature))
+                        log.Verbose($"Adding InternalCall signature {signature.SignatureString} for method '{type}.{method.Name.ToString()}'");
                 }
                 catch (Exception ex) when (ex is not LogAsErrorException)
                 {

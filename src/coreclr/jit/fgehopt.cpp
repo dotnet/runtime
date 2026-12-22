@@ -105,21 +105,7 @@ PhaseStatus Compiler::fgRemoveEmptyFinally()
             continue;
         }
 
-        // Limit for now to finallys that contain only a GT_RETFILT.
-        bool isEmpty = true;
-
-        for (Statement* const stmt : firstBlock->Statements())
-        {
-            GenTree* stmtExpr = stmt->GetRootNode();
-
-            if (!stmtExpr->OperIs(GT_RETFILT))
-            {
-                isEmpty = false;
-                break;
-            }
-        }
-
-        if (!isEmpty)
+        if (!firstBlock->isEmpty())
         {
             JITDUMP("EH#%u handler is not empty; skipping.\n", XTnum);
             XTnum++;
@@ -686,10 +672,6 @@ PhaseStatus Compiler::fgRemoveEmptyTry()
 
                 if (block->KindIs(BBJ_EHFINALLYRET))
                 {
-                    Statement* finallyRet     = block->lastStmt();
-                    GenTree*   finallyRetExpr = finallyRet->GetRootNode();
-                    assert(finallyRetExpr->OperIs(GT_RETFILT));
-                    fgRemoveStmt(block, finallyRet);
                     FlowEdge* const newEdge = fgAddRefPred(continuation, block);
                     block->SetKindAndTargetEdge(BBJ_ALWAYS, newEdge);
 
@@ -999,12 +981,16 @@ PhaseStatus Compiler::fgRemoveEmptyTryCatchOrTryFault()
         //
         fgRemoveEHTableEntry(XTnum);
 
-        // (6) The old try entry may no longer need special protection.
-        // (it may still be an entry of an enclosing try)
+        // (6) Unprotect the old try blocks: blocks split from the try entry inherit
+        // BBF_DONT_REMOVE. Keep it on blocks that are still EH entries or are never removed.
         //
-        if (!bbIsTryBeg(firstTryBlock))
+        for (BasicBlock* const tryBlock : Blocks(firstTryBlock, lastTryBlock))
         {
-            firstTryBlock->RemoveFlags(BBF_DONT_REMOVE);
+            if (!bbIsTryBeg(tryBlock) && !bbIsHandlerBeg(tryBlock) && !fgIsThrowHlpBlk(tryBlock) &&
+                (tryBlock != genReturnBB))
+            {
+                tryBlock->RemoveFlags(BBF_DONT_REMOVE);
+            }
         }
 
         // Another one bites the dust...
@@ -1033,6 +1019,8 @@ PhaseStatus Compiler::fgRemoveEmptyTryCatchOrTryFault()
 //
 //    Converts the "normal exit" callfinally to a jump to a cloned copy
 //    of the finally, which in turn jumps to the finally continuation.
+//    If the try exits to several continuations, a few more clones are
+//    made, one per continuation.
 //
 //    If all callfinallys for a given finally are converted to jump to
 //    the clone, the try-finally is modified into a try-fault,
@@ -1197,10 +1185,10 @@ PhaseStatus Compiler::fgCloneFinally()
         }
 
         // Empirical studies from CoreCLR and CoreFX show that less
-        // that 1% of finally regions have more than 15
+        // than 1% of finally regions have more than 14
         // statements. So, to avoid potentially excessive code growth,
-        // only clone finallys that have 15 or fewer statements.
-        const unsigned stmtCountLimit = 15;
+        // only clone finallys that have 14 or fewer statements.
+        const unsigned stmtCountLimit = 14;
         if (regionStmtCount > stmtCountLimit)
         {
             JITDUMP("Finally in EH#%u has %u statements, limit is %u; skipping.\n", XTnum, regionStmtCount,
@@ -1210,6 +1198,13 @@ PhaseStatus Compiler::fgCloneFinally()
 
         JITDUMP("EH#%u is a candidate for finally cloning: %u blocks, %u statements\n", XTnum, regionBBCount,
                 regionStmtCount);
+
+        // If the try exits to several continuations, we clone once per continuation (up to a limit).
+        const unsigned maxClonesPerFinally = 3;
+        unsigned       cloneIter           = 0;
+
+    CLONE_AGAIN:
+        nextBlock = lastBlock->Next();
 
         // Walk the try region backwards looking for blocks
         // that transfer control to a callfinally.
@@ -1251,6 +1246,12 @@ PhaseStatus Compiler::fgCloneFinally()
             // The jumpDest must be a callfinally that in turn invokes the
             // finally of interest.
             if (!jumpDest->isBBCallFinallyPair() || !jumpDest->TargetIs(firstBlock))
+            {
+                continue;
+            }
+
+            // Extra clones are not worth it for cold exits.
+            if ((cloneIter > 0) && jumpDest->isRunRarely())
             {
                 continue;
             }
@@ -1470,11 +1471,6 @@ PhaseStatus Compiler::fgCloneFinally()
 
             if (block->KindIs(BBJ_EHFINALLYRET))
             {
-                Statement* finallyRet     = newBlock->lastStmt();
-                GenTree*   finallyRetExpr = finallyRet->GetRootNode();
-                assert(finallyRetExpr->OperIs(GT_RETFILT));
-                fgRemoveStmt(newBlock, finallyRet);
-
                 FlowEdge* const newEdge = fgAddRefPred(normalCallFinallyReturn, newBlock);
                 newBlock->SetKindAndTargetEdge(BBJ_ALWAYS, newEdge);
             }
@@ -1624,6 +1620,12 @@ PhaseStatus Compiler::fgCloneFinally()
         // Done!
         JITDUMP("\nDone with EH#%u\n\n", XTnum);
         cloneCount++;
+
+        // Some callfinallys return elsewhere; clone again for them.
+        if (!retargetedAllCalls && (++cloneIter < maxClonesPerFinally))
+        {
+            goto CLONE_AGAIN;
+        }
     }
 
     if (cloneCount > 0)
