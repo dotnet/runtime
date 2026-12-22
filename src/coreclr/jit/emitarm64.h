@@ -1561,6 +1561,8 @@ void emitIns_R_I_I(instruction ins,
 void emitInsSve_R_I_I(
     instruction ins, emitAttr attr, regNumber reg1, ssize_t imm1, ssize_t imm2, insOpts opt = INS_OPTS_NONE);
 
+void emitInsWithShiftOrExtend(instruction ins, emitAttr size, regNumber reg1, regNumber reg2, GenTree* operand);
+
 void emitIns_R_R_I(instruction     ins,
                    emitAttr        attr,
                    regNumber       reg1,

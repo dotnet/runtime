@@ -15238,6 +15238,90 @@ regNumber emitter::emitInsBinary(instruction ins, emitAttr attr, GenTree* dst, G
     }
 }
 
+//------------------------------------------------------------------------
+// emitInsWithShiftOrExtend: Emit a contained register operand. Binary
+// operations have a destination and a first source. Unary operations and
+// compares have just one other register, so reg2 is REG_NA for both.
+//
+void emitter::emitInsWithShiftOrExtend(instruction ins, emitAttr size, regNumber reg1, regNumber reg2, GenTree* operand)
+{
+    assert(operand->isContained() && isValidGeneralDatasize(EA_SIZE(size)));
+
+    GenTree* input;
+    insOpts  opt;
+    unsigned shift = 0;
+    if (operand->OperIsShiftOrRotate())
+    {
+        input          = operand->gtGetOp1();
+        GenTree* count = operand->gtGetOp2();
+        assert(count->isContained() && count->IsCnsIntOrI());
+        shift = static_cast<unsigned>(count->AsIntCon()->IconValue());
+        assert(isValidImmShift(shift, EA_SIZE(size)));
+
+        switch (operand->OperGet())
+        {
+            case GT_LSH:
+                opt = INS_OPTS_LSL;
+                break;
+            case GT_RSH:
+                opt = INS_OPTS_ASR;
+                break;
+            case GT_RSZ:
+                opt = INS_OPTS_LSR;
+                break;
+            case GT_ROR:
+                assert((ins == INS_and) || (ins == INS_ands) || (ins == INS_orr) || (ins == INS_eor));
+                opt = INS_OPTS_ROR;
+                break;
+            default:
+                unreached();
+        }
+    }
+    else
+    {
+        assert((ins == INS_add) || (ins == INS_adds) || (ins == INS_sub) || (ins == INS_subs) || (ins == INS_cmp) ||
+               (ins == INS_cmn));
+        if (operand->OperIs(GT_BFIZ))
+        {
+            shift   = static_cast<unsigned>(operand->gtGetOp2()->AsIntCon()->IconValue());
+            operand = operand->gtGetOp1();
+            assert(operand->isContained() && isValidExtendShift(shift));
+        }
+
+        GenTreeCast* cast = operand->AsCast();
+        input             = cast->CastOp();
+        assert(!cast->gtOverflow() && EA_SIZE(size) == genTypeSize(cast));
+
+        // Byte and halfword casts take signedness from the target type.
+        // Widening a word uses the signedness of the source.
+        if (varTypeIsByte(cast->CastToType()))
+        {
+            opt = cast->IsZeroExtending() ? INS_OPTS_UXTB : INS_OPTS_SXTB;
+        }
+        else if (varTypeIsShort(cast->CastToType()))
+        {
+            opt = cast->IsZeroExtending() ? INS_OPTS_UXTH : INS_OPTS_SXTH;
+        }
+        else
+        {
+            assert(cast->TypeIs(TYP_LONG) && genActualTypeIsInt(input));
+            opt = cast->IsZeroExtending() ? INS_OPTS_UXTW : INS_OPTS_SXTW;
+        }
+    }
+
+    assert(input->gtHasReg(m_compiler));
+    if (reg2 == REG_NA)
+    {
+        assert((ins == INS_cmp) || (ins == INS_cmn) || (ins == INS_tst) || (ins == INS_neg) || (ins == INS_negs) ||
+               (ins == INS_mvn));
+        emitIns_R_R_I(ins, size, reg1, input->GetRegNum(), shift, opt);
+    }
+    else
+    {
+        emitIns_R_R_R_I(ins, size, reg1, reg2, input->GetRegNum(), shift, opt);
+    }
+}
+
 // The callee must call genConsumeReg() for any non-contained srcs
 // and genProduceReg() for any non-contained dsts.
 
@@ -15258,10 +15342,11 @@ regNumber emitter::emitInsTernary(instruction ins, emitAttr attr, GenTree* dst, 
         // src2 can only be a reg
         assert(!src2->isContained());
     }
-    else // not floating point
+    else
     {
-        // src2 can be immed or reg
-        assert(!src2->isContained() || src2->isContainedIntOrIImmed());
+        // The second operand can also be a shifted or extended register.
+        assert(!src2->isContained() || src2->isContainedIntOrIImmed() || src2->OperIsShiftOrRotate() ||
+               src2->OperIs(GT_CAST, GT_BFIZ));
 
         // Check src2 first as we can always allow it to be a contained immediate
         if (src2->isContainedIntOrIImmed())
@@ -15314,6 +15399,11 @@ regNumber emitter::emitInsTernary(instruction ins, emitAttr attr, GenTree* dst, 
     if (intConst != nullptr)
     {
         emitIns_R_R_I(ins, attr, dst->GetRegNum(), nonIntReg->GetRegNum(), intConst->IconValue());
+    }
+    else if (src2->isContained())
+    {
+        assert(!src1->isContained());
+        emitInsWithShiftOrExtend(ins, attr, dst->GetRegNum(), src1->GetRegNum(), src2);
     }
     else
     {
