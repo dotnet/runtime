@@ -1843,8 +1843,7 @@ bool Liveness<TLiveness>::ComputeLifeLocal(VARSET_TP& life, VARSET_VALARG_TP kee
 {
     if (lclVarNode->OperIs(GT_STORE_LCL_VARS))
     {
-        // Process destinations backward so the last definition of a repeated local sees its live-out state.
-        // Earlier overwritten definitions can then be identified as dead and removed.
+        // ComputeLifeLocal walks backward, so visit ordered GT_STORE_LCL_VARS definitions in reverse definition order.
         GenTreeStoreLclVars* store        = lclVarNode->AsStoreLclVars();
         unsigned             removedCount = 0;
         for (unsigned i = store->gtCount; i != 0; i--)
