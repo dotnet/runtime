@@ -2526,7 +2526,8 @@ public:
     // on a type that inherits the implementation of the method from System.Object
     // or System.ValueType.
     //
-    // Always returns an unboxed entry point with a uniform calling convention.
+    // A value type's own instance implementation takes an unboxed receiver.
+    // An interface-owned instance default still requires boxing.
     MethodDesc * TryResolveConstraintMethodApprox(
         TypeHandle   ownerType,
         MethodDesc * pMD,

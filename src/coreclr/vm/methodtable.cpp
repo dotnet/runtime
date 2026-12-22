@@ -8518,13 +8518,7 @@ MethodTable::VerifyThatAllVirtualStaticMethodsAreImplemented()
 }
 
 //==========================================================================================
-// Finds the (non-unboxing) MethodDesc that implements the interface method pInterfaceMD.
-//
-// Note our ability to resolve constraint methods is affected by the degree of code sharing we are
-// performing for generic code.
-//
-// Return Value:
-//   MethodDesc which can be used as unvirtualized call. Returns NULL if VSD has to be used.
+// Resolve a constrained call as far as the shared generic context permits.
 MethodDesc *
 MethodTable::TryResolveConstraintMethodApprox(
     TypeHandle   thInterfaceType,
@@ -8567,103 +8561,78 @@ MethodTable::TryResolveConstraintMethodApprox(
         return result;
     }
 
-    // We can't resolve constraint calls effectively for reference types, and there's
+    // We can't resolve constrained instance calls effectively for reference types, and there's
     // not a lot of perf. benefit in doing it anyway.
-    //
     if (!IsValueType())
     {
-        LOG((LF_JIT, LL_INFO10000, "TryResolveConstraintmethodApprox: not a value type %s\n", GetDebugClassName()));
+        LOG((LF_JIT, LL_INFO10000, "TryResolveConstraintMethodApprox: not a value type %s\n", GetDebugClassName()));
         return NULL;
     }
 
-    // 1. Find the (possibly generic) method that would implement the
-    // constraint if we were making a call on a boxed value type.
+    MethodDesc *pGenInterfaceMD = pInterfaceMD->StripMethodInstantiation();
+    MethodDesc *pMD = NULL;
 
-    MethodTable * pCanonMT = GetCanonicalMethodTable();
-
-    MethodDesc * pGenInterfaceMD = pInterfaceMD->StripMethodInstantiation();
-    MethodDesc * pMD = NULL;
     if (pGenInterfaceMD->IsInterface())
-    {   // Sometimes (when compiling shared generic code)
-        // we don't have enough exact type information at JIT time
-        // even to decide whether we will be able to resolve to an unboxed entry point...
-        // To cope with this case we always go via the helper function if there's any
-        // chance of this happening by checking for all interfaces which might possibly
-        // be compatible with the call (verification will have ensured that
-        // at least one of them will be)
+    {
+        MethodTable *pInterfaceMT = thInterfaceType.AsMethodTable();
+        MethodTable *pCanonInterfaceMT = pInterfaceMT->GetCanonicalMethodTable();
 
-        // Enumerate all potential interface instantiations
-        MethodTable::InterfaceMapIterator it = pCanonMT->IterateInterfaceMap();
+        // For an instance call, find the method that would implement the constraint
+        // if we were making a call on a boxed value type.
+        MethodTable *pScanMT = GetCanonicalMethodTable();
+
         DWORD cPotentialMatchingInterfaces = 0;
+        TypeHandle thMatchingInterface;
+        InterfaceMapIterator it = pScanMT->IterateInterfaceMap();
         while (it.Next())
         {
-            // If the approx type doesn't match by type handle, then it clearly can't match
-            // by canonical type. This avoids force loading the interface and breaking the
-            // special interface map type scenario
-            if (!it.GetInterfaceApprox()->HasSameTypeDefAs(thInterfaceType.AsMethodTable()))
+            // If the approximate interface has a different type definition, the canonical
+            // types can't match either. This avoids force loading the interface and breaking
+            // the special interface map type scenario.
+            if (!it.HasSameTypeDefAs(pInterfaceMT))
                 continue;
 
-            TypeHandle thPotentialInterfaceType(it.GetInterface(pCanonMT));
-            if (thPotentialInterfaceType.AsMethodTable()->GetCanonicalMethodTable() ==
-                thInterfaceType.AsMethodTable()->GetCanonicalMethodTable())
-            {
-                cPotentialMatchingInterfaces++;
-                pMD = pCanonMT->GetMethodDescForInterfaceMethod(thPotentialInterfaceType, pGenInterfaceMD, FALSE /* throwOnConflict */);
+            MethodTable *pPotentialInterface = it.GetInterface(pScanMT);
+            if (pPotentialInterface->GetCanonicalMethodTable() != pCanonInterfaceMT)
+                continue;
 
-                // See code:#TryResolveConstraintMethodApprox_DoNotReturnParentMethod
-                if ((pMD != NULL) && !pMD->GetMethodTable()->IsValueType() && !pMD->IsInterface())
-                {
-                    LOG((LF_JIT, LL_INFO10000, "TryResolveConstraintMethodApprox: %s::%s not a value type method\n",
-                        pMD->m_pszDebugClassName, pMD->m_pszDebugMethodName));
-                    return NULL;
-                }
-            }
+            cPotentialMatchingInterfaces++;
+            thMatchingInterface = TypeHandle(pPotentialInterface);
+            pMD = pScanMT->GetMethodDescForInterfaceMethod(thMatchingInterface, pGenInterfaceMD, FALSE /* throwOnConflict */);
+            // See code:#TryResolveConstraintMethodApprox_DoNotReturnParentMethod
+            if (pMD != NULL && !pMD->GetMethodTable()->IsValueType() && !pMD->IsInterface())
+                return NULL;
         }
 
-        _ASSERTE_MSG((cPotentialMatchingInterfaces != 0),
+        _ASSERTE_MSG(cPotentialMatchingInterfaces != 0,
             "At least one interface has to implement the method, otherwise there's a bug in JIT/verification.");
 
         if (cPotentialMatchingInterfaces > 1)
-        {   // We have more potentially matching interfaces
-            MethodTable * pInterfaceMT = thInterfaceType.GetMethodTable();
+        {
             _ASSERTE(pInterfaceMT->HasInstantiation());
+            auto isExact = [](MethodTable *pMT)
+            {
+                return !pMT->IsSharedByGenericInstantiations() && !pMT->IsGenericTypeDefinition();
+            };
 
-            BOOL fIsExactMethodResolved = FALSE;
-
-            if (!pInterfaceMT->IsSharedByGenericInstantiations() &&
-                !pInterfaceMT->IsGenericTypeDefinition() &&
-                !this->IsSharedByGenericInstantiations() &&
-                !this->IsGenericTypeDefinition())
-            {   // We have exact interface and type instantiations (no generic variables and __Canon used
-                // anywhere)
-                if (this->CanCastToInterface(pInterfaceMT))
-                {
-                    // We can resolve to exact method
-                    pMD = this->GetMethodDescForInterfaceMethod(pInterfaceMT, pInterfaceMD, FALSE /* throwOnConflict */);
-                    fIsExactMethodResolved = pMD != NULL;
-                }
+            bool resolved = false;
+            if (isExact(pInterfaceMT) && isExact(this) && CanCastToInterface(pInterfaceMT))
+            {
+                pMD = GetMethodDescForInterfaceMethod(pInterfaceMT, pInterfaceMD, FALSE /* throwOnConflict */);
+                resolved = pMD != NULL;
             }
 
-            if (!fIsExactMethodResolved)
-            {   // We couldn't resolve the interface statically
+            // An instance candidate can still describe the calling convention
+            // even when the runtime must determine the actual entry point.
+            if (!resolved)
+            {
                 _ASSERTE(pfForceUseRuntimeLookup != NULL);
-                // Notify the caller that it should use runtime lookup
-                // Note that we can leave pMD incorrect, because we will use runtime lookup
                 *pfForceUseRuntimeLookup = TRUE;
             }
         }
-        else
+        else if (pScanMT->CanCastToInterface(pInterfaceMT))
         {
-            // If we can resolve the interface exactly then do so (e.g. when doing the exact
-            // lookup at runtime, or when not sharing generic code).
-            if (pCanonMT->CanCastToInterface(thInterfaceType.GetMethodTable()))
-            {
-                pMD = pCanonMT->GetMethodDescForInterfaceMethod(thInterfaceType, pGenInterfaceMD, FALSE /* throwOnConflict */);
-                if (pMD == NULL)
-                {
-                    LOG((LF_JIT, LL_INFO10000, "TryResolveConstraintMethodApprox: failed to find method desc for interface method\n"));
-                }
-            }
+            pMD = pScanMT->GetMethodDescForInterfaceMethod(thInterfaceType, pGenInterfaceMD, FALSE /* throwOnConflict */);
         }
     }
     else if (pGenInterfaceMD->IsVirtual())
@@ -8680,41 +8649,33 @@ MethodTable::TryResolveConstraintMethodApprox(
             pMD = GetMethodDescForSlot(pGenInterfaceMD->GetSlot());
         }
     }
-    else
-    {
-        // The pMD will be NULL if calling a non-virtual instance
-        // methods on System.Object, i.e. when these are used as a constraint.
-        pMD = NULL;
-    }
 
     if (pMD == NULL)
-    {   // Fall back to VSD
         return NULL;
-    }
 
-    if (!pMD->GetMethodTable()->IsInterface())
-    {
-        //#TryResolveConstraintMethodApprox_DoNotReturnParentMethod
-        // Only return a method if the value type itself declares the method
-        // otherwise we might get a method from Object or System.ValueType
-        if (!pMD->GetMethodTable()->IsValueType())
-        {   // Fall back to VSD
-            return NULL;
-        }
+    if (pMD->IsInterface())
+        return pMD;
 
-        // We've resolved the method, ignoring its generic method arguments
-        // If the method is a generic method then go and get the instantiated descriptor
-        pMD = MethodDesc::FindOrCreateAssociatedMethodDesc(
-            pMD,
-            this,
-            FALSE /* no BoxedEntryPointStub */,
-            pInterfaceMD->GetMethodInstantiation(),
-            FALSE /* no allowInstParam */);
+    //#TryResolveConstraintMethodApprox_DoNotReturnParentMethod
+    // Only use an unboxed entry point if the value type itself declares the method.
+    // An inherited implementation from Object or System.ValueType requires boxing.
+    if (!pMD->GetMethodTable()->IsValueType())
+        return NULL;
 
-        // FindOrCreateAssociatedMethodDesc won't return an BoxedEntryPointStub.
-        _ASSERTE(pMD != NULL);
-        _ASSERTE(!pMD->IsUnboxingStub());
-    }
+    _ASSERTE(HasSameTypeDefAs(pMD->GetMethodTable()));
+    _ASSERTE(pMD->GetNumGenericMethodArgs() == pInterfaceMD->GetNumGenericMethodArgs());
+
+    // Apply the method arguments only after resolving the declaring type.
+    pMD = MethodDesc::FindOrCreateAssociatedMethodDesc(
+        pMD,
+        this,
+        FALSE /* no BoxedEntryPointStub */,
+        pInterfaceMD->GetMethodInstantiation(),
+        FALSE /* no allowInstParam */);
+
+    // FindOrCreateAssociatedMethodDesc won't return a BoxedEntryPointStub.
+    _ASSERTE(pMD != NULL);
+    _ASSERTE(!pMD->IsUnboxingStub());
 
     return pMD;
 } // MethodTable::TryResolveConstraintMethodApprox
