@@ -1050,11 +1050,21 @@ namespace System.DirectoryServices.AccountManagement
             try
             {
                 // This function takes in a flat or DNS name, and returns the flat name of the computer
-                int err = Interop.Wkscli.NetWkstaGetInfo(_machineUserSuppliedName, 100, ref buffer);
+                int err;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    err = Interop.Wkscli.NetWkstaGetInfo(_machineUserSuppliedName, 100, ref buffer);
+                }
                 if (err == 0)
                 {
-                    UnsafeNativeMethods.WKSTA_INFO_100 wkstaInfo =
-                        Marshal.PtrToStructure<UnsafeNativeMethods.WKSTA_INFO_100>(buffer);
+                    UnsafeNativeMethods.WKSTA_INFO_100 wkstaInfo;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        wkstaInfo =
+                            Marshal.PtrToStructure<UnsafeNativeMethods.WKSTA_INFO_100>(buffer);
+                    }
 
                     _machineFlatName = wkstaInfo.wki100_computername;
                     GlobalDebug.WriteLineIf(GlobalDebug.Info, "SAMStoreCtx", "LoadComputerInfo: machineFlatName={0}", _machineFlatName);
@@ -1070,7 +1080,13 @@ namespace System.DirectoryServices.AccountManagement
             finally
             {
                 if (buffer != IntPtr.Zero)
-                    Interop.Netutils.NetApiBufferFree(buffer);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Netutils.NetApiBufferFree(buffer);
+                    }
+                }
             }
         }
 
