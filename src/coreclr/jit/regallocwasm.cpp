@@ -1533,11 +1533,7 @@ void WasmRegAlloc::AssignABIRegisters(PhysicalRegBank* physRegMap,
             LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNum);
             if (varDsc->lvIsRegCandidate() && varDsc->lvIsRegArg)
             {
-                const ABIPassingInformation& abiInfo = m_compiler->lvaGetParameterABIInfo(lclNum);
-                assert(abiInfo.HasExactlyOneRegisterSegment());
-
-                regNumber virtReg = abiInfo.Segment(0).GetRegister();
-                regNumber reg     = allocABIReg(virtReg, varDsc);
+                regNumber reg     = allocABIReg(varDsc->GetRegNum(), varDsc);
                 assert(genIsValidReg(reg));
             }
         }
@@ -1552,7 +1548,7 @@ void WasmRegAlloc::AssignABIRegisters(PhysicalRegBank* physRegMap,
                     // Offset should always be 0 on Wasm since promoted fields are not
                     // split across multiple args
                     assert(mapping.Offset == 0);
-                    regNumber reg = allocABIReg(mapping.RegisterSegment->GetRegister(), varDsc);
+                    regNumber reg = allocABIReg(varDsc->GetRegNum(), varDsc);
                     assert(genIsValidReg(reg));
                 }
             }
