@@ -10,15 +10,15 @@ namespace System.Threading
     /// <remarks>
     /// This structure does not implement <c>IDisposable</c> to save on exception support, which callers do not need.
     /// </remarks>
-    internal struct ThreadPoolCallbackWrapper
+    internal readonly struct ThreadPoolCallbackWrapper
     {
-        private Thread _currentThread;
+        public Thread CurrentThread { get; private init; }
 
         public static ThreadPoolCallbackWrapper Enter()
         {
             return new ThreadPoolCallbackWrapper
             {
-                _currentThread = Thread.EnsureThreadPoolThreadInitialized(),
+                CurrentThread = Thread.EnsureThreadPoolThreadInitialized(),
             };
         }
 
@@ -26,7 +26,7 @@ namespace System.Threading
         {
             if (resetThread)
             {
-                _currentThread.ResetThreadPoolThread();
+                CurrentThread.ResetThreadPoolThread();
             }
         }
     }

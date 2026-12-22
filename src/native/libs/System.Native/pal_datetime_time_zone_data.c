@@ -9,8 +9,8 @@
 #include <minipal/utils.h>
 
 #ifdef TZ_DATA_ENABLED
-// GenerateWasmTimezoneData emits the entry count, pairs of (data offset, name offset),
-// and the end-of-data offset. The offsets are relative to the start of the blob.
+// GenerateWasmTimezoneDataBlob emits the entry count, (name offset, payload index) pairs,
+// and the offsets of the unique payloads plus the end offset. All offsets are relative to the blob.
 extern const uint32_t g_wasmTimeZoneData[];
 #endif
 
@@ -24,14 +24,16 @@ const char* SystemNative_GetTimeZoneData(const char* name, int* length)
 
     const uint32_t count = g_wasmTimeZoneData[0];
     const uint32_t* entry = g_wasmTimeZoneData + 1;
+    const uint32_t* payloadOffsets = entry + 2 * count;
     const char* data = (const char*)g_wasmTimeZoneData;
     // TODO: Use binary search; entries are sorted by name.
     for (uint32_t i = 0; i < count; i++, entry += 2)
     {
-        if (strcmp(name + TZ_PREFIX_LENGTH, data + entry[1]) == 0)
+        if (strcmp(name + TZ_PREFIX_LENGTH, data + entry[0]) == 0)
         {
-            *length = (int)(entry[2] - entry[0]);
-            return data + entry[0];
+            uint32_t index = entry[1];
+            *length = (int)(payloadOffsets[index + 1] - payloadOffsets[index]);
+            return data + payloadOffsets[index];
         }
     }
 #endif

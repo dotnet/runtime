@@ -116,15 +116,23 @@ namespace System.Net.Security
 
             public void Dispose()
             {
-                _handle?.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _handle?.Free();
+                }
                 _handle = null;
             }
 
-            private static unsafe void RegisterRemoteCertificateValidationCallback()
+            private static void RegisterRemoteCertificateValidationCallback()
             {
                 if (!s_initialized)
                 {
-                    Interop.AndroidCrypto.RegisterRemoteCertificateValidationCallback(&VerifyRemoteCertificate);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.AndroidCrypto.RegisterRemoteCertificateValidationCallback(&VerifyRemoteCertificate);
+                    }
                     s_initialized = true;
                 }
             }
@@ -132,7 +140,12 @@ namespace System.Net.Security
             [UnmanagedCallersOnly]
             private static bool VerifyRemoteCertificate(IntPtr sslStreamProxyHandle, IntPtr platformValidationError, IntPtr platformTrustAnchor)
             {
-                var proxy = (JavaProxy?)GCHandle.FromIntPtr(sslStreamProxyHandle).Target;
+                JavaProxy? proxy;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    proxy = (JavaProxy?)GCHandle.FromIntPtr(sslStreamProxyHandle).Target;
+                }
                 Debug.Assert(proxy is not null);
                 Debug.Assert(proxy.ValidationResult is null);
 

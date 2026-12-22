@@ -567,6 +567,22 @@ public class DefaultVsExactStaticVirtualClass : IDefaultVsExactStaticVirtual
 #endif
 }
 
+#if V2
+public class StaticOwner : IDefaultOwner<string>, IDefaultOwner<object>
+#else
+public class StaticOwner : IDefaultOwner<string>
+#endif
+{
+    public static void CheckOwner()
+    {
+#if V2
+        Assert.AreEqual(StaticInterfaceCalls.ReadOwner(), typeof(object));
+#else
+        Assert.AreEqual(StaticInterfaceCalls.ReadOwner(), typeof(string));
+#endif
+    }
+}
+
 // Test dependent versioning details
 public class ILInliningVersioningTest<T>
 {

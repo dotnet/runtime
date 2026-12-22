@@ -6,7 +6,7 @@ import type { JSMarshalerArguments, GCHandle, MarshalerToCs, MarshalerToJs, CSFn
 import { dotnetAssert, dotnetBrowserUtilsExports, dotnetInteropJSExports, Module } from "./cross-module";
 import { allocStackFrame, getArg, isArgsException, setArgKind, setGcHandle } from "./marshal";
 import { marshalStringToCs, marshalThrownToCs } from "./marshal-to-cs";
-import { beginMarshalTaskToJs, endMarshalTaskToJs, marshalExceptionToJs, marshalInt32ToJs, marshalStringToJs, releaseEagerTaskHolder } from "./marshal-to-js";
+import { beginMarshalTaskToJs, endMarshalTaskToJs, marshalExceptionToJs, marshalStringToJs, releaseEagerTaskHolder } from "./marshal-to-js";
 import { assertJsInterop, assertRuntimeRunning, isRuntimeRunning } from "./utils";
 import { MarshalerKind } from "./types";
 
@@ -178,7 +178,7 @@ export function bindAssemblyExports(assemblyName: string): Promise<void> {
         }
 
         // in case the C# side returned synchronously
-        promise = endMarshalTaskToJs(args, marshalInt32ToJs, promise);
+        promise = endMarshalTaskToJs(args, undefined, promise);
 
         if (promise === null || promise === undefined) {
             promise = Promise.resolve();

@@ -47,7 +47,7 @@ namespace System.Net.Sockets
             return true;
         }
 
-        private unsafe void FreeNativeOverlapped()
+        private void FreeNativeOverlapped()
         {
             // Do not call free during AppDomain shutdown, there may be an outstanding operation.
             // Overlapped will take care calling free when the native callback completes.
@@ -61,7 +61,11 @@ namespace System.Net.Sockets
                 Debug.Assert(boundHandle != null, "SafeNativeOverlapped::FreeNativeOverlapped - boundHandle is null");
 
                 // FreeNativeOverlapped will be called even if boundHandle was previously disposed.
-                boundHandle?.FreeNativeOverlapped((NativeOverlapped*)oldHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    boundHandle?.FreeNativeOverlapped((NativeOverlapped*)oldHandle);
+                }
             }
         }
     }

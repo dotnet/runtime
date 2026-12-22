@@ -986,9 +986,9 @@ NOINLINE static void InterpTryActivateDelayedR2RCode(InterpreterFrame* pInterpre
 #else
 #define INTOP_CASE(x) case x:
 #define INTOP_DISPATCH(op) opcode = (uint32_t)(op); goto SWITCH_OPCODE
-#define INTOP_NEXT break
+#define INTOP_NEXT INTOP_DISPATCH(ip[0])
 #endif // USE_COMPUTED_GOTO
-#define INTOP_EXIT_FRAME_NO_LOCALLOC goto EXIT_FRAME
+#define INTOP_EXIT_FRAME_NO_LOCALLOC goto EXIT_FRAME_IN_LOOP
 #define INTOP_EXIT_FRAME do { pThreadContext->frameDataAllocator.PopInfo(pFrame); INTOP_EXIT_FRAME_NO_LOCALLOC; } while (0)
 
 
@@ -1621,7 +1621,8 @@ MAIN_LOOP:
     {
         INSTALL_MANAGED_EXCEPTION_DISPATCHER;
         INSTALL_UNWIND_AND_CONTINUE_HANDLER;
-        while (true)
+        // Opcode dispatch. Control never reaches the end of this block: every handler ends with
+        // INTOP_NEXT/INTOP_DISPATCH, which jump straight to the next handler, or leaves via goto, return or throw.
         {
 #if USE_COMPUTED_GOTO
             INTOP_NEXT;
@@ -3759,11 +3760,11 @@ CALL_INTERP_METHOD:
                     pFrame->ip = ip;
 
                     InterpByteCodeStart* targetIp;
-                    if (!targetMethod->IsInterpreterCodeInitialized(targetIp))
+                    if (UNLIKELY(!targetMethod->IsInterpreterCodeInitialized(targetIp)))
                     {
                         targetIp = PrepareInterpreterCode(targetMethod, pFrame, pInterpreterFrame, ip);
                     }
-                    if (targetIp == NULL)
+                    if (UNLIKELY(targetIp == NULL))
                     {
                         // If we didn't get the interpreter code pointer setup, then this is a method we need to invoke as a compiled method.
                         // Interpreter-FIXME: Implement tailcall via helpers, see https://github.com/dotnet/runtime/blob/main/docs/design/features/tailcalls-with-helpers.md
@@ -3772,7 +3773,7 @@ CALL_INTERP_METHOD:
                         INTOP_NEXT;
                     }
 
-                    if (frameNeedsTailcallUpdate)
+                    if (UNLIKELY(frameNeedsTailcallUpdate))
                     {
 #if defined(TARGET_BROWSER) && defined(PERFTRACING_DISABLE_THREADS)
                         BrowserProfiler_OnMethodLeave(pMethod->methodHnd);
@@ -3783,13 +3784,10 @@ CALL_INTERP_METHOD:
                     }
                     else
                     {
-                        // Save current execution state for when we return from called method
-                        pFrame->ip = ip;
-
                         // Allocate child frame.
                         {
                             InterpMethodContextFrame *pChildFrame = pFrame->pNext;
-                            if (!pChildFrame)
+                            if (UNLIKELY(!pChildFrame))
                             {
                                 pChildFrame = (InterpMethodContextFrame*)alloca(sizeof(InterpMethodContextFrame));
                                 // We make sure that a new frame can't be seen with invalid ip/next when a stack
@@ -3811,7 +3809,7 @@ CALL_INTERP_METHOD:
                     stack = pFrame->pStack;
                     ip = pFrame->startIp->GetByteCodes();
 
-                    if (stack + pMethod->allocaSize > pThreadContext->pStackEnd)
+                    if (UNLIKELY(stack + pMethod->allocaSize > pThreadContext->pStackEnd))
                     {
                         pFrame->ip = ip;
                         HandleInterpreterStackOverflow(pInterpreterFrame);
@@ -5037,6 +5035,25 @@ do                                                                      \
                     ip += 3;
                     INTOP_NEXT;
                 }
+                // Exit the current frame, MAKE CERTAIN not to trigger any GC between here and the return, since the interpreter
+                // async resumption logic depends on not triggering a GC here for correctness.
+                // A return to a parent interpreter frame stays in the dispatch loop, like a call does, instead of leaving
+                // the try and re-installing the exception handlers via MAIN_LOOP.
+EXIT_FRAME_IN_LOOP:
+                if (LIKELY(pFrame->pParent && pFrame->pParent->ip))
+                {
+                    pFrame->ip = NULL;
+                    pFrame = pFrame->pParent;
+                    ip = pFrame->ip;
+                    stack = pFrame->pStack;
+                    pMethod = pFrame->startIp->Method;
+                    _ASSERTE(pMethod->CheckIntegrity());
+                    pFrame->ip = NULL;
+
+                    pThreadContext->pStackPointer = pFrame->pStack + pMethod->allocaSize;
+                    INTOP_NEXT;
+                }
+                goto EXIT_FRAME;
 #if USE_COMPUTED_GOTO
                 // Labels for IR-only opcodes that are never emitted.
                 // The dispatch table needs valid labels for all enum values.
@@ -5054,6 +5071,7 @@ do                                                                      \
             }
 #endif // !USE_COMPUTED_GOTO
         }
+        UNREACHABLE();
         UNINSTALL_UNWIND_AND_CONTINUE_HANDLER;
         UNINSTALL_MANAGED_EXCEPTION_DISPATCHER;
     }
@@ -5139,24 +5157,8 @@ RESUME_AFTER_CATCH:
     UNREACHABLE();
 
 EXIT_FRAME:
-    // Exit the current frame, MAKE CERTAIN not to trigger any GC between here and the return, since the interpreter
-    // async resumption logic depends on not triggering a GC here for correctness.
-
-    if (pFrame->pParent && pFrame->pParent->ip)
-    {
-        // Return to the main loop after a non-recursive interpreter call
-        pFrame->ip = NULL;
-        pFrame = pFrame->pParent;
-        ip = pFrame->ip;
-        stack = pFrame->pStack;
-        pMethod = pFrame->startIp->Method;
-        _ASSERTE(pMethod->CheckIntegrity());
-        pFrame->ip = NULL;
-
-        pThreadContext->pStackPointer = pFrame->pStack + pMethod->allocaSize;
-        goto MAIN_LOOP;
-    }
-
+    // Exit the outermost frame of this InterpExecMethod; returns to parent interpreter frames are handled
+    // in the dispatch loop (EXIT_FRAME_IN_LOOP). MAKE CERTAIN not to trigger any GC between here and the return.
     pThreadContext->pStackPointer = pFrame->pStack;
     return;
 
