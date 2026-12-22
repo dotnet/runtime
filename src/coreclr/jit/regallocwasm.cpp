@@ -1086,14 +1086,14 @@ void WasmRegAlloc::DumpInterferenceGraph()
     printf("-------------------\n");
     for (FuncInfoDsc* const funcInfo : m_compiler->Funcs())
     {
-        unsigned const           funcIdx = funcInfo->GetFuncletIdx(m_compiler);
+        unsigned const funcIdx = funcInfo->GetFuncletIdx(m_compiler);
         printf("Funclet %u:\n", funcIdx);
         if (!m_perFuncletData[funcIdx]->WillEnregister(m_compiler))
         {
             printf("  <empty>\n");
         }
 
-        InterferenceGraph* const graph   = m_perFuncletData[funcIdx]->m_interferenceGraph;
+        InterferenceGraph* const graph = m_perFuncletData[funcIdx]->m_interferenceGraph;
         assert(graph != nullptr);
 
         unsigned degreeSum = 0;
@@ -1533,7 +1533,7 @@ void WasmRegAlloc::AssignABIRegisters(PhysicalRegBank* physRegMap,
             LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNum);
             if (varDsc->lvIsRegCandidate() && varDsc->lvIsRegArg)
             {
-                regNumber reg     = allocABIReg(varDsc->GetRegNum(), varDsc);
+                regNumber reg = allocABIReg(varDsc->GetRegNum(), varDsc);
                 assert(genIsValidReg(reg));
             }
         }

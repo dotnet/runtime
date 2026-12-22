@@ -249,7 +249,7 @@ class WasmRegAlloc : public RegAllocInterface
             SetColorParamIdx(type, colorIndex, trackedI);
         }
 
-        bool           m_willColor = false;
+        bool           m_willColor        = false;
         Color*         m_colorAssignments = nullptr;
         WasmValueType* m_typeAssignments  = nullptr;
         unsigned*      m_colorToParamIdxMapping[static_cast<size_t>(WasmValueType::Count)]{};
@@ -277,9 +277,8 @@ class WasmRegAlloc : public RegAllocInterface
         }
 
         bool WillEnregister(Compiler* comp)
-        { 
-            return m_candidateSet != VarSetOps::UninitVal() &&
-                !VarSetOps::IsEmpty(comp, m_candidateSet);
+        {
+            return m_candidateSet != VarSetOps::UninitVal() && !VarSetOps::IsEmpty(comp, m_candidateSet);
         }
 
         // The meaning of these fields is borrowed (partially) from the C ABI for WASM. We define "the SP" to be the
