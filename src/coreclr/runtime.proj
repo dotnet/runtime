@@ -27,9 +27,8 @@
   <Import Project="$(RepositoryEngineeringDir)native.wasm.targets" Condition="'$(TargetsBrowser)' == 'true' or '$(TargetsWasi)' == 'true'" />
   <Import Project="$(RepositoryEngineeringDir)nativepgo.targets" />
   
-  <Target Name="BuildRuntime"
-          DependsOnTargets="$(BuildRuntimeDependsOnTargets)"
-          BeforeTargets="Build">
+  <Target Name="_PrepareRuntimeBuild"
+          DependsOnTargets="$(BuildRuntimeDependsOnTargets)">
     <ItemGroup>
       <!-- build-runtime prepends each -cmakeargs, so this comes first to end up after, and take precedence over, the user's CMakeArgs. -->
       <_CoreClrBuildArg Condition="'$(ClrCrossComponentsBuild)' == 'true'" Include="-cmakeargs &quot;-DCLR_CROSS_COMPONENTS_BUILD=1&quot;" />
@@ -128,12 +127,17 @@
     <PropertyGroup>
       <_CoreClrBuildScript Condition="$([MSBuild]::IsOsPlatform(Windows))">build-runtime.cmd</_CoreClrBuildScript>
       <_CoreClrBuildScript Condition="!$([MSBuild]::IsOsPlatform(Windows))">build-runtime.sh</_CoreClrBuildScript>
-      <_CoreClrBuildCommand>&quot;$(MSBuildThisFileDirectory)$(_CoreClrBuildScript)&quot; @(_CoreClrBuildArg, ' ') @(_CoreClrBuildComponentArg, ' ') @(NativeCMakeArg, ' ')</_CoreClrBuildCommand>
-      <!-- Keep the Hot Reload-capable archive in its existing location for Development and app relinking. -->
-      <_CoreClrBrowserProductionBuildCommand Condition="'$(TargetsBrowser)' == 'true' and '$(ClrCrossComponentsBuild)' != 'true' and '$(BuildSubdirectory)' == '' and ('$(ClrRuntimeSubset)' == 'true' or '$(ClrFullNativeBuild)' == 'true')">&quot;$(MSBuildThisFileDirectory)$(_CoreClrBuildScript)&quot; -cmakeargs &quot;-DFEATURE_METADATA_UPDATER=0&quot; @(_CoreClrBuildArg, ' ') -subdir browser-production -component runtime @(NativeCMakeArg, ' ')</_CoreClrBrowserProductionBuildCommand>
       <_CoreClrBuildEnvironmentVariables>EMSDK_PATH=$(EMSDK_PATH)</_CoreClrBuildEnvironmentVariables>
       <!-- Use the SDK resolved by AcquireWasiSdk rather than a preinstalled $(WASI_SDK_PATH) of a different version. -->
       <_CoreClrBuildEnvironmentVariables Condition="'$(TargetsWasi)' == 'true'">$(_CoreClrBuildEnvironmentVariables);WASI_SDK_PATH=$(RuntimeBuildWasiSdkPath)</_CoreClrBuildEnvironmentVariables>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="BuildRuntime"
+          DependsOnTargets="_PrepareRuntimeBuild"
+          BeforeTargets="Build">
+    <PropertyGroup>
+      <_CoreClrBuildCommand>&quot;$(MSBuildThisFileDirectory)$(_CoreClrBuildScript)&quot; @(_CoreClrBuildArg, ' ') @(_CoreClrBuildComponentArg, ' ') @(NativeCMakeArg, ' ')</_CoreClrBuildCommand>
     </PropertyGroup>
 
     <!-- Use IgnoreStandardErrorWarningFormat because Arcade sets WarnAsError and we want to avoid upgrading compiler warnings to errors in release branches -->
@@ -142,9 +146,17 @@
           IgnoreStandardErrorWarningFormat="true"
           EnvironmentVariables="$(_CoreClrBuildEnvironmentVariables)"
           />
-    <Message Condition="'$(_CoreClrBrowserProductionBuildCommand)' != ''" Text="Executing $(_CoreClrBrowserProductionBuildCommand)" Importance="High" />
-    <Exec Condition="'$(_CoreClrBrowserProductionBuildCommand)' != ''"
-          Command="$(_CoreClrBrowserProductionBuildCommand)"
+  </Target>
+
+  <Target Name="BuildBrowserProductionRuntime"
+          DependsOnTargets="_PrepareRuntimeBuild"
+          Condition="'$(TargetsBrowser)' == 'true'">
+    <!-- Keep the Hot Reload-capable archive in its existing location for Development and app relinking. -->
+    <PropertyGroup>
+      <_CoreClrBrowserProductionBuildCommand>&quot;$(MSBuildThisFileDirectory)$(_CoreClrBuildScript)&quot; -cmakeargs &quot;-DFEATURE_METADATA_UPDATER=0&quot; @(_CoreClrBuildArg, ' ') -subdir browser-production -component runtime @(NativeCMakeArg, ' ')</_CoreClrBrowserProductionBuildCommand>
+    </PropertyGroup>
+    <Message Text="Executing $(_CoreClrBrowserProductionBuildCommand)" Importance="High" />
+    <Exec Command="$(_CoreClrBrowserProductionBuildCommand)"
           IgnoreStandardErrorWarningFormat="true"
           EnvironmentVariables="$(_CoreClrBuildEnvironmentVariables)" />
   </Target>

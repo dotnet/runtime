@@ -50,8 +50,10 @@ Copyright (c) .NET Foundation. All rights reserved.
     <Error Condition="'$(WasmNativeFlavor)' != '' and '$(WasmNativeFlavor)' != 'Development' and '$(WasmNativeFlavor)' != 'Production'"
            Text="WasmNativeFlavor must be Development or Production. The current value is '$(WasmNativeFlavor)'." />
     <PropertyGroup>
-      <_WasmCoreClrRequiresHotReload Condition="'$(_TargetingNET120OrLater)' == 'true' and '$(PublishAot)' != 'true' and '$(MetadataUpdaterSupport)' == 'true'">true</_WasmCoreClrRequiresHotReload>
-      <_WasmCoreClrPrelinkedHotReloadConflict>MetadataUpdaterSupport=true requires the Development native prelink. Remove the setting that disables native diagnostics.</_WasmCoreClrPrelinkedHotReloadConflict>
+      <_WasmCoreClrRequiresHotReload Condition="'$(_TargetingNET120OrLater)' == 'true' and '$(PublishAot)' != 'true' and
+                                               ('$(MetadataUpdaterSupport)' == 'true' or
+                                                @(RuntimeHostConfigurationOption->WithMetadataValue('Identity', 'System.Reflection.Metadata.MetadataUpdater.IsSupported')->WithMetadataValue('Value', 'true')->WithMetadataValue('Trim', 'true')->Count()) != 0)">true</_WasmCoreClrRequiresHotReload>
+      <_WasmCoreClrPrelinkedHotReloadConflict>Hot Reload requires the Development native prelink. Remove the setting that disables native diagnostics.</_WasmCoreClrPrelinkedHotReloadConflict>
       <_WasmRequestedDiagnostics>$(EnableDiagnostics)</_WasmRequestedDiagnostics>
       <_WasmRequestedDiagnostics Condition="'$(_WasmRequestedDiagnostics)' == '' and '$(WasmNativeFlavor)' == 'Development'">true</_WasmRequestedDiagnostics>
       <_WasmRequestedDiagnostics Condition="'$(_WasmRequestedDiagnostics)' == '' and '$(WasmNativeFlavor)' == 'Production'">false</_WasmRequestedDiagnostics>

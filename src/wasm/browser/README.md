@@ -283,6 +283,9 @@ runtime is available.
 
 The Production prelink does not support Hot Reload. `MetadataUpdaterSupport=true`
 selects Development when neither native flavor nor native diagnostics is specified.
+A `RuntimeHostConfigurationOption` that sets
+`System.Reflection.Metadata.MetadataUpdater.IsSupported` to `true` with `Trim="true"`
+is treated the same way.
 
 ## Upgrading Emscripten
 

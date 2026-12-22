@@ -20,8 +20,14 @@
     <EmccStackSize>$(BrowserHostStackSize)</EmccStackSize>
   </PropertyGroup>
 
+  <Target Name="BuildBrowserProductionRuntime" Condition="'$(BrowserHostNativeFlavor)' == 'production'">
+    <MSBuild Projects="$(CoreClrProjectRoot)runtime.proj"
+             Targets="BuildBrowserProductionRuntime"
+             Properties="Configuration=$(CoreCLRConfiguration);ClrRuntimeSubset=true" />
+  </Target>
+
   <Target Name="PrepareBrowserHost"
-          DependsOnTargets="ResolveRuntimeFilesFromLocalBuild;ResolveLibrariesRuntimeFilesFromLocalBuild">
+          DependsOnTargets="ResolveRuntimeFilesFromLocalBuild;ResolveLibrariesRuntimeFilesFromLocalBuild;BuildBrowserProductionRuntime">
     <Error Condition="'$(TargetOS)' != 'browser' or '$(TargetsWasmArch)' != 'true'"
            Text="The prebuilt browserhost requires browser-wasm or browser-wasm64." />
     <ItemGroup>

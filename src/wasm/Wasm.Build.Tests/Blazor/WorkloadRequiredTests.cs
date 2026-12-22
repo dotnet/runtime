@@ -254,7 +254,39 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
                 ExtraMSBuildArgs: args));
         }
 
-        Assert.Contains("MetadataUpdaterSupport=true requires the Development native prelink.", output);
+        Assert.Contains("Hot Reload requires the Development native prelink.", output);
+    }
+
+    [Theory, TestCategory("no-workload")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CoreClrPrelinkedTrimmedPublishHonorsMetadataUpdaterHostOption(bool forceProduction)
+    {
+        const Configuration config = Configuration.Release;
+        ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, $"coreclr_hotreload_host_option_{forceProduction}",
+            extraProperties: """
+                <PublishTrimmed>true</PublishTrimmed>
+                <PublishReadyToRun>false</PublishReadyToRun>
+                <WasmBuildNative>false</WasmBuildNative>
+                <WasmEmitSymbolMap>false</WasmEmitSymbolMap>
+                """,
+            extraItems: """<RuntimeHostConfigurationOption Include="System.Reflection.Metadata.MetadataUpdater.IsSupported" Value="true" Trim="true" />""");
+
+        (_, string buildOutput) = BlazorBuild(info, config, new BuildOptions(AssertAppBundle: false));
+        (_, string publishOutput) = BlazorPublish(info, config, new PublishOptions(AssertAppBundle: false,
+            ExpectSuccess: !forceProduction, UseCache: false,
+            ExtraMSBuildArgs: forceProduction ? "--no-build -p:WasmNativeFlavor=Production" : "--no-build"));
+
+        if (forceProduction)
+        {
+            Assert.Contains("Hot Reload requires the Development native prelink.", publishOutput);
+        }
+        else
+        {
+            Assert.DoesNotContain("Linking browser WASM", publishOutput);
+            AssertPrelinkedNativeAssets(buildOutput, GetBuildPaths(config, forPublish: true).BinFrameworkDir,
+                expectDiagnostics: true, expectSymbolMap: false);
+        }
     }
 
     [Theory, TestCategory("no-workload")]
