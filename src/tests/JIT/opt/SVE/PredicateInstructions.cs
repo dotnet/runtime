@@ -121,8 +121,13 @@ public class PredicateInstructions
             UnzipEvenZipLowMask(vecs, vecs);
             TransposeEvenAndMask(vecs, vecs, vecs);
             Assert.Equal(Vector.Create<short>(1), AndMaskWithOnes(Vector.Create<short>(3), vecs));
-            VectorAndNot(vecs, vecs);
-            PredicateBitwiseClearFloat(Vector.Create<float>(1), Vector.Create<float>(2));
+            Assert.Equal(Vector.Create<short>(2), VectorAndNot(Vector.Create<short>(5), Vector.Create<short>(7)));
+            Assert.Equal(Vector.Create<short>(2), VectorAndNotRight(Vector.Create<short>(7), Vector.Create<short>(5)));
+            Assert.Equal(Vector.Create<short>(2), VectorXorAndNot(Vector.Create<short>(5), Vector.Create<short>(7)));
+            Assert.Equal(Vector<int>.AllBitsSet,
+                Vector.AsVectorInt32(PredicateBitwiseClearFloat(Vector.Create<float>(1), Vector.Create<float>(2))));
+            Assert.Equal(Vector<int>.Zero,
+                Vector.AsVectorInt32(PredicateBitwiseClearFloat(Vector.Create<float>(2), Vector.Create<float>(1))));
             Assert.Equal(Vector<int>.Zero, PredicateBitwiseClearMixedWidths(veci, Vector.Create<int>(5), vecl, vecl + vecl));
             Assert.Equal(Vector.Create(-1), PredicateBitwiseClearMixedWidthsReversed(veci, veci, vecl, vecl + vecl));
             Assert.Equal(Vector.Create(-1), PredicateBitwiseClearReinterpreted(vecl, vecl + vecl));
@@ -210,9 +215,7 @@ public class PredicateInstructions
     [MethodImpl(MethodImplOptions.NoInlining)]
     static Vector<short> BitwiseClearMask(Vector<short> a, Vector<short> b)
     {
-        //TODO-SVE: Restore check for SVE once >128bits is supported
-        //ARM64-FULL-LINE: {{bic .*}}
-        // {{p[0-9]+}}.b, {{p[0-9]+}}/z, {{p[0-9]+}}.b, {{p[0-9]+}}.b
+        //ARM64-FULL-LINE: bic {{(p[0-9]+\.b, p[0-9]+/z, p[0-9]+\.b, p[0-9]+\.b|z[0-9]+\.d, z[0-9]+\.d, z[0-9]+\.d)}}
         return Sve.ConditionalSelect(
                 Sve.CreateTrueMaskInt16(),
                 Sve.BitwiseClear(Sve.CompareGreaterThan(a, b), Sve.CompareEqual(a, b)),
@@ -290,9 +293,23 @@ public class PredicateInstructions
     [MethodImpl(MethodImplOptions.NoInlining)]
     static Vector<short> VectorAndNot(Vector<short> a, Vector<short> b)
     {
-        // Verify that ordinary vector AND-NOT expressions still reach AdvSimd BitwiseClear lowering.
-        //ARM64-FULL-LINE: bic {{v[0-9]+}}.8h, {{v[0-9]+}}.8h, {{v[0-9]+}}.8h
+        // Verify that ordinary vector AND-NOT expressions reach vector BitwiseClear lowering.
+        //ARM64-FULL-LINE: bic {{(v[0-9]+\.8h, v[0-9]+\.8h, v[0-9]+\.8h|z[0-9]+\.d, z[0-9]+\.d, z[0-9]+\.d)}}
         return ~a & b;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static Vector<short> VectorAndNotRight(Vector<short> a, Vector<short> b)
+    {
+        //ARM64-FULL-LINE: bic {{(v[0-9]+\.8h, v[0-9]+\.8h, v[0-9]+\.8h|z[0-9]+\.d, z[0-9]+\.d, z[0-9]+\.d)}}
+        return a & ~b;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static Vector<short> VectorXorAndNot(Vector<short> a, Vector<short> b)
+    {
+        //ARM64-FULL-LINE: bic {{(v[0-9]+\.8h, v[0-9]+\.8h, v[0-9]+\.8h|z[0-9]+\.d, z[0-9]+\.d, z[0-9]+\.d)}}
+        return Sve.And(b, Sve.Xor(Vector<short>.AllBitsSet, a));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -311,7 +328,7 @@ public class PredicateInstructions
     [MethodImpl(MethodImplOptions.NoInlining)]
     static Vector<int> PredicateBitwiseClearMixedWidths(Vector<int> a, Vector<int> b, Vector<long> c, Vector<long> d)
     {
-        //ARM64-FULL-LINE: bic {{v[0-9]+}}.4s, {{v[0-9]+}}.4s, {{v[0-9]+}}.4s
+        //ARM64-FULL-LINE: bic {{(v[0-9]+\.4s, v[0-9]+\.4s, v[0-9]+\.4s|z[0-9]+\.d, z[0-9]+\.d, z[0-9]+\.d)}}
         Vector<int> maskS = Sve.CompareLessThan(a, b);
         Vector<long> maskD = Sve.CompareLessThan(c, d);
         return maskS & ~Vector.AsVectorInt32(maskD);
@@ -320,7 +337,7 @@ public class PredicateInstructions
     [MethodImpl(MethodImplOptions.NoInlining)]
     static Vector<int> PredicateBitwiseClearMixedWidthsReversed(Vector<int> a, Vector<int> b, Vector<long> c, Vector<long> d)
     {
-        //ARM64-FULL-LINE: bic {{v[0-9]+}}.4s, {{v[0-9]+}}.4s, {{v[0-9]+}}.4s
+        //ARM64-FULL-LINE: bic {{(v[0-9]+\.4s, v[0-9]+\.4s, v[0-9]+\.4s|z[0-9]+\.d, z[0-9]+\.d, z[0-9]+\.d)}}
         Vector<int> maskS = Sve.CompareLessThan(a, b);
         Vector<long> maskD = Sve.CompareLessThan(c, d);
         return ~maskS & Vector.AsVectorInt32(maskD);
@@ -329,7 +346,7 @@ public class PredicateInstructions
     [MethodImpl(MethodImplOptions.NoInlining)]
     static Vector<int> PredicateBitwiseClearReinterpreted(Vector<long> a, Vector<long> b)
     {
-        //ARM64-FULL-LINE: bic {{v[0-9]+}}.4s, {{v[0-9]+}}.4s, {{v[0-9]+}}.4s
+        //ARM64-FULL-LINE: bic {{(v[0-9]+\.4s, v[0-9]+\.4s, v[0-9]+\.4s|z[0-9]+\.d, z[0-9]+\.d, z[0-9]+\.d)}}
         Vector<long> firstMask = Sve.CompareLessThan(a, b);
         Vector<long> secondMask = Sve.CompareGreaterThan(a, b);
         return Vector.AsVectorInt32(firstMask) & ~Vector.AsVectorInt32(secondMask);

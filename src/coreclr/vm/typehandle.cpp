@@ -459,7 +459,22 @@ bool TypeHandle::IsFloatHfa() const
 bool TypeHandle::IsVectorT() const
 {
     LIMITED_METHOD_CONTRACT;
-    return !IsTypeDesc() && AsMethodTable()->HasSameTypeDefAs(CoreLibBinder::GetClass(CLASS__VECTORT));
+
+    if (IsTypeDesc())
+        return false;
+
+    MethodTable* pMT = AsMethodTable();
+    if (pMT->GetModule() != CoreLibBinder::GetModule())
+        return false;
+
+    // GC stack scanning calls this helper, so identify the type without loading its generic definition.
+    LPCUTF8 name;
+    LPCUTF8 nameSpace;
+    if (FAILED(pMT->GetMDImport()->GetNameOfTypeDef(pMT->GetCl(), &name, &nameSpace)))
+        return false;
+
+    return (strcmp(name, CoreLibBinder::GetClassName(CLASS__VECTORT)) == 0) &&
+           (strcmp(nameSpace, CoreLibBinder::GetClassNameSpace(CLASS__VECTORT)) == 0);
 }
 
 
