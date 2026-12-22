@@ -187,6 +187,7 @@ namespace ObjectStackAllocation
             CallTestAndVerifyAllocation(BoxSimpleStructAndAddFields, 12, expectedAllocationKind);
 
             CallTestAndVerifyAllocation(CallDefaultMethodOnBox, 11, expectedAllocationKind);
+            CallTestAndVerifyAllocation(CallDefaultMethodTwiceOnSameBox, 675, expectedAllocationKind);
             CallTestAndVerifyAllocation(CallDefaultMethodInTailPosition, 6, expectedAllocationKind);
             CallTestAndVerifyAllocation(CallConstrainedDefaultMethod<Counter>, 4, expectedAllocationKind);
 
@@ -440,6 +441,18 @@ namespace ObjectStackAllocation
         {
             Counter c = new Counter { Value = f1 };
             return ((ICounter)c).IncrementCopy() + c.Value;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+        static int CallDefaultMethodTwiceOnSameBox()
+        {
+            Counter c = new Counter { Value = f1 };
+            ICounter boxed = c;
+
+            int first = boxed.IncrementCopy();
+            int second = boxed.IncrementCopy();
+
+            return 100 * first + 10 * second + c.Value;
         }
 
         // NoInlining on the caller would suppress implicit tail calls.
