@@ -8,9 +8,12 @@
 
 using RegNumUnderlyingType                               = regNumberSmall;
 static const RegNumUnderlyingType WASM_REG_TYPE_BITS     = 3;
+static const RegNumUnderlyingType WASM_REG_REL_BITS      = 1;
 static const RegNumUnderlyingType WASM_REG_TYPE_SHIFT    = 8 * sizeof(RegNumUnderlyingType) - WASM_REG_TYPE_BITS;
+static const RegNumUnderlyingType WASM_REG_REL_SHIFT     = WASM_REG_TYPE_SHIFT - WASM_REG_REL_BITS;
 static const RegNumUnderlyingType WASM_REG_TYPE_MASK     = ~0u << WASM_REG_TYPE_SHIFT;
-static const unsigned             WASM_LOCAL_INDEX_LIMIT = WASM_REG_TYPE_MASK;
+static const RegNumUnderlyingType WASM_REG_REL_MASK      = ((1u << WASM_REG_REL_BITS) - 1) << WASM_REG_REL_SHIFT;
+static const unsigned             WASM_LOCAL_INDEX_LIMIT = WASM_REG_REL_MASK - 1;
 
 static_assert(sizeof(RegNumUnderlyingType) >= sizeof(unsigned));
 static_assert(((static_cast<RegNumUnderlyingType>(WasmValueType::Count) - 1) >> WASM_REG_TYPE_BITS) == 0);
@@ -20,15 +23,25 @@ static_assert(((static_cast<RegNumUnderlyingType>(WasmValueType::Count) - 1) >> 
 //
 // Arguments:
 //    index - The index of the WASM local
-//    type  - Its type, must be directly mappable to the WASM type system
+//    type  - Its type
+//    isRelative - Whether the index is relative to some base (default: false)
 //
 // Return Value:
 //    'regNumber' representing a tuple of '(index, type)'.
 //
-regNumber MakeWasmReg(unsigned index, var_types type)
+regNumber MakeWasmReg(unsigned index, WasmValueType type, bool isRelative)
 {
-    WasmValueType wasmType = TypeToWasmValueType(type);
-    return MakeWasmReg(index, wasmType);
+    assert((WasmValueType::Invalid < type) && (type < WasmValueType::Count));
+
+    // WASM engines have a much smaller limit on the number of locals (50K) than this.
+    if ((index & WASM_REG_TYPE_MASK) != 0)
+    {
+        noway_assert(!"WASM local index exceeds maximum limit");
+        IMPL_LIMITATION("Too many locals");
+    }
+    RegNumUnderlyingType regValue = index | (isRelative ? (1u << WASM_REG_REL_SHIFT) : 0) |
+                                    (static_cast<RegNumUnderlyingType>(type) << WASM_REG_TYPE_SHIFT);
+    return static_cast<regNumber>(regValue);
 }
 
 //------------------------------------------------------------------------
@@ -36,22 +49,20 @@ regNumber MakeWasmReg(unsigned index, var_types type)
 //
 // Arguments:
 //    index - The index of the WASM local
-//    type  - Its type
+//    type  - Its type, must be directly mappable to the WASM type system
+//    isRelative - Whether the index is relative to a base (default: false)
 //
 // Return Value:
 //    'regNumber' representing a tuple of '(index, type)'.
 //
-regNumber MakeWasmReg(unsigned index, WasmValueType type)
+// Notes:
+//    isRelative is only used by the wasm register allocator to indicate whether a local
+//    is relative to an index base. This is because we don't know the exact final counts of locals while allocating.
+//    It has no effect on the actual encoding of the register number outside the allocator.
+regNumber MakeWasmReg(unsigned index, var_types type, bool isRelative)
 {
-    assert((WasmValueType::Invalid < type) && (type < WasmValueType::Count));
-
-    // WASM engines have a much smaller limit on the number of locals (50K) than this.
-    if ((index & WASM_REG_TYPE_MASK) != 0)
-    {
-        IMPL_LIMITATION("Too many locals");
-    }
-    RegNumUnderlyingType regValue = index | (static_cast<RegNumUnderlyingType>(type) << WASM_REG_TYPE_SHIFT);
-    return static_cast<regNumber>(regValue);
+    WasmValueType wasmType = TypeToWasmValueType(type);
+    return MakeWasmReg(index, wasmType, isRelative);
 }
 
 //------------------------------------------------------------------------
@@ -174,7 +185,47 @@ unsigned UnpackWasmReg(regNumber reg, WasmValueType* pType)
     {
         *pType = static_cast<WasmValueType>(regValue >> WASM_REG_TYPE_SHIFT);
     }
-    return regValue & ~WASM_REG_TYPE_MASK;
+    return regValue & ~WASM_REG_TYPE_MASK & ~WASM_REG_REL_MASK;
+}
+
+//------------------------------------------------------------------------
+// genIsRelativeReg: Check if a register represents a relative WASM local
+//  (i.e., one relative to some base index.)
+//
+// Arguments:
+//    reg   - The register number representing '(index, type)'
+//
+// Return Value:
+//    true if the register is relative to some base index, false otherwise.
+//
+// Notes:
+//    A relative register has the WASM_REG_REL_MASK bit set in its underlying value. This flag
+//    is only used by the wasm register allocator when it is creating new locals that don't
+//    have a known base index at the time of creation.
+bool genIsRelativeReg(regNumber reg)
+{
+    RegNumUnderlyingType regValue = static_cast<RegNumUnderlyingType>(reg);
+    return (regValue & WASM_REG_REL_MASK) != 0;
+}
+
+//------------------------------------------------------------------------
+// ResolveRegOffset: Resolve a relative register to an absolute one
+// by adding a base offset.
+//
+// Arguments:
+//    reg    - The register number representing '(index, type)'
+//    offset - The offset to apply to the index
+//
+// Return Value:
+//    A new register representing the adjusted index, with the `relative` flag cleared.
+//
+regNumber ResolveRegOffset(regNumber reg, unsigned offset)
+{
+    assert(genIsRelativeReg(reg));
+    WasmValueType type;
+    unsigned      index = UnpackWasmReg(reg, &type);
+    index += offset;
+    return MakeWasmReg(index & ~WASM_REG_REL_MASK, type, false);
 }
 
 //------------------------------------------------------------------------
@@ -192,6 +243,12 @@ unsigned WasmRegToIndex(regNumber reg)
     unsigned      index = UnpackWasmReg(reg, &wasmType);
     assert((WasmValueType::Invalid < wasmType) && (wasmType < WasmValueType::Count));
     return index;
+}
+
+unsigned WasmRegToRelativeIndex(regNumber reg)
+{
+    unsigned index = WasmRegToIndex(reg);
+    return index & ~WASM_REG_REL_MASK;
 }
 
 //------------------------------------------------------------------------
@@ -242,6 +299,11 @@ const char* getRegName(regNumber reg)
     if (reg == REG_NA)
     {
         return "NA";
+    }
+
+    if (reg == REG_STK)
+    {
+        return "STK";
     }
 
     // TODO-Wasm: remove this hardcoded list workaround by refactoring this API.
