@@ -258,7 +258,12 @@ function tryMarshalSyncTaskToJs(arg: JSMarshalerArgument, kind: MarshalerKind, r
     if (kind === MarshalerKind.TaskResolved) {
         // this will change the type to the actual type of the result
         setArgKind(arg, getArgElementKind(arg));
-        return Promise.resolve(resConverter(arg));
+        // a throwing converter rejects the promise, as it does for a Task that completes later
+        try {
+            return Promise.resolve(resConverter(arg));
+        } catch (error) {
+            return Promise.reject(error);
+        }
     }
     return false;
 }
