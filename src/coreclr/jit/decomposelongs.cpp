@@ -464,9 +464,6 @@ GenTree* DecomposeLongs::DecomposeStoreLclVar(LIR::Use& use)
     GenTree* rhs  = tree->gtGetOp1();
     if (rhs->OperIs(GT_CALL, GT_MUL_LONG))
     {
-        // GT_CALLs are not decomposed, so will not be converted to GT_LONG
-        // GT_STORE_LCL_VAR = GT_CALL are handled in genMultiRegCallStoreToLocal
-        // GT_MULs are not decomposed, so will not be converted to GT_LONG
         return tree->gtNext;
     }
 
@@ -2382,22 +2379,49 @@ GenTree* DecomposeLongs::StoreNodeToVar(LIR::Use& use)
 
     if (user->OperIs(GT_STORE_LCL_VAR))
     {
-        // If parent is already a STORE_LCL_VAR, just mark it lvIsMultiRegRet.
-        m_compiler->lvaGetDesc(user->AsLclVar())->SetIsMultiRegDest();
+        DecomposeMultiRegStore(user->AsLclVar());
         return tree->gtNext;
     }
 
     // Otherwise, we need to force var = call()
-    unsigned lclNum = use.ReplaceWithLclVar(m_compiler);
-    m_compiler->lvaGetDesc(lclNum)->SetIsMultiRegDest();
+    GenTree* store;
+    unsigned lclNum = use.ReplaceWithLclVar(m_compiler, BAD_VAR_NUM, &store);
 
     if (m_compiler->lvaEnregMultiRegVars)
     {
         TryPromoteLongVar(lclNum);
+        DecomposeMultiRegStore(store->AsLclVar());
     }
 
     // Decompose the new LclVar use
     return DecomposeLclVar(use);
+}
+
+//------------------------------------------------------------------------
+// DecomposeMultiRegStore: Replace a multi-register producer's LIR store to an
+// independently promoted long with GT_STORE_LCL_VARS defining its low/high
+// integer field locals.
+//
+// Arguments:
+//    store - The store to decompose.
+//
+void DecomposeLongs::DecomposeMultiRegStore(GenTreeLclVar* store)
+{
+    assert(store->OperIs(GT_STORE_LCL_VAR) && store->TypeIs(TYP_LONG));
+
+    LclVarDsc* dsc = m_compiler->lvaGetDesc(store);
+    if (m_compiler->lvaGetPromotionType(dsc) == Compiler::PROMOTION_TYPE_INDEPENDENT)
+    {
+        assert(dsc->lvFieldCnt == 2);
+        GenTreeStoreLclVars* defs      = m_compiler->gtNewStoreLclVarsNode(store->Data(), 2);
+        defs->GetDestination(0).LclNum = dsc->lvFieldLclStart;
+        defs->GetDestination(0).Offset = 0;
+        defs->GetDestination(1).LclNum = dsc->lvFieldLclStart + 1;
+        defs->GetDestination(1).Offset = genTypeSize(TYP_INT);
+        m_compiler->gtUpdateNodeOperSideEffects(defs);
+        Range().InsertBefore(store, defs);
+        Range().Remove(store);
+    }
 }
 
 //------------------------------------------------------------------------
