@@ -20,7 +20,7 @@ namespace System.Security.Cryptography
         ///   Duplicates an SLH-DSA private key by export/import.
         ///   Only intended to be used when the key type is unknown.
         /// </summary>
-        internal static unsafe SlhDsaImplementation DuplicatePrivateKey(SlhDsa key)
+        internal static SlhDsaImplementation DuplicatePrivateKey(SlhDsa key)
         {
             Debug.Assert(key is not SlhDsaImplementation);
             Debug.Assert(key.Algorithm.PrivateKeySizeInBytes <= 128);

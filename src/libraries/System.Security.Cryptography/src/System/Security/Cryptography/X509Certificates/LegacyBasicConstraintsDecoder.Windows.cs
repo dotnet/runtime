@@ -17,6 +17,7 @@ namespace System.Security.Cryptography.X509Certificates
             out bool hasPathLengthConstraint,
             out int pathLengthConstraint)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 (certificateAuthority, hasPathLengthConstraint, pathLengthConstraint) = encoded.DecodeObject(

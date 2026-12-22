@@ -33,7 +33,7 @@ namespace System.Security.Cryptography
 
         // Conveniently, Encrypt() and Decrypt() are identical save for the actual P/Invoke call to CNG. Thus, both
         // array-based APIs invoke this common helper with the "encrypt" parameter determining whether encryption or decryption is done.
-        private unsafe byte[] EncryptOrDecrypt(byte[] data, RSAEncryptionPadding padding, bool encrypt)
+        private byte[] EncryptOrDecrypt(byte[] data, RSAEncryptionPadding padding, bool encrypt)
         {
             ArgumentNullException.ThrowIfNull(data);
             ArgumentNullException.ThrowIfNull(padding);
@@ -75,7 +75,11 @@ namespace System.Security.Cryptography
                             throw new CryptographicException(SR.Cryptography_UnsupportedPaddingMode);
                         }
 
-                        return EncryptOrDecrypt(keyHandle, paddedMessage, AsymmetricPaddingMode.NCRYPT_NO_PADDING_FLAG, null, encrypt);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return EncryptOrDecrypt(keyHandle, paddedMessage, AsymmetricPaddingMode.NCRYPT_NO_PADDING_FLAG, null, encrypt);
+                        }
                     }
                     finally
                     {
@@ -87,7 +91,11 @@ namespace System.Security.Cryptography
                 switch (padding.Mode)
                 {
                     case RSAEncryptionPaddingMode.Pkcs1:
-                        return EncryptOrDecrypt(keyHandle, data, AsymmetricPaddingMode.NCRYPT_PAD_PKCS1_FLAG, null, encrypt);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return EncryptOrDecrypt(keyHandle, data, AsymmetricPaddingMode.NCRYPT_PAD_PKCS1_FLAG, null, encrypt);
+                        }
 
                     case RSAEncryptionPaddingMode.Oaep:
                         IntPtr namePtr = Marshal.StringToHGlobalUni(padding.OaepHashAlgorithm.Name);
@@ -101,11 +109,19 @@ namespace System.Security.Cryptography
                                 pbLabel = IntPtr.Zero,
                                 cbLabel = 0,
                             };
-                            return EncryptOrDecrypt(keyHandle, data, AsymmetricPaddingMode.NCRYPT_PAD_OAEP_FLAG, &paddingInfo, encrypt);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                return EncryptOrDecrypt(keyHandle, data, AsymmetricPaddingMode.NCRYPT_PAD_OAEP_FLAG, &paddingInfo, encrypt);
+                            }
                         }
                         finally
                         {
-                            Marshal.FreeHGlobal(namePtr);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.FreeHGlobal(namePtr);
+                            }
                         }
 
                     default:
@@ -116,7 +132,7 @@ namespace System.Security.Cryptography
 
         // Conveniently, Encrypt() and Decrypt() are identical save for the actual P/Invoke call to CNG. Thus, both
         // span-based APIs invoke this common helper with the "encrypt" parameter determining whether encryption or decryption is done.
-        private unsafe bool TryEncryptOrDecrypt(ReadOnlySpan<byte> data, Span<byte> destination, RSAEncryptionPadding padding, bool encrypt, out int bytesWritten)
+        private bool TryEncryptOrDecrypt(ReadOnlySpan<byte> data, Span<byte> destination, RSAEncryptionPadding padding, bool encrypt, out int bytesWritten)
         {
             ArgumentNullException.ThrowIfNull(padding);
 
@@ -157,7 +173,11 @@ namespace System.Security.Cryptography
                             throw new CryptographicException(SR.Cryptography_UnsupportedPaddingMode);
                         }
 
-                        return TryEncryptOrDecrypt(keyHandle, paddedMessage, destination, AsymmetricPaddingMode.NCRYPT_NO_PADDING_FLAG, null, encrypt, out bytesWritten);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return TryEncryptOrDecrypt(keyHandle, paddedMessage, destination, AsymmetricPaddingMode.NCRYPT_NO_PADDING_FLAG, null, encrypt, out bytesWritten);
+                        }
                     }
                     finally
                     {
@@ -169,7 +189,11 @@ namespace System.Security.Cryptography
                 switch (padding.Mode)
                 {
                     case RSAEncryptionPaddingMode.Pkcs1:
-                        return TryEncryptOrDecrypt(keyHandle, data, destination, AsymmetricPaddingMode.NCRYPT_PAD_PKCS1_FLAG, null, encrypt, out bytesWritten);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return TryEncryptOrDecrypt(keyHandle, data, destination, AsymmetricPaddingMode.NCRYPT_PAD_PKCS1_FLAG, null, encrypt, out bytesWritten);
+                        }
 
                     case RSAEncryptionPaddingMode.Oaep:
                         IntPtr namePtr = Marshal.StringToHGlobalUni(padding.OaepHashAlgorithm.Name);
@@ -181,11 +205,19 @@ namespace System.Security.Cryptography
                                 pbLabel = IntPtr.Zero, // It would nice to put randomized data here but RSAEncryptionPadding does not at this point provide support for this.
                                 cbLabel = 0,
                             };
-                            return TryEncryptOrDecrypt(keyHandle, data, destination, AsymmetricPaddingMode.NCRYPT_PAD_OAEP_FLAG, &paddingInfo, encrypt, out bytesWritten);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                return TryEncryptOrDecrypt(keyHandle, data, destination, AsymmetricPaddingMode.NCRYPT_PAD_OAEP_FLAG, &paddingInfo, encrypt, out bytesWritten);
+                            }
                         }
                         finally
                         {
-                            Marshal.FreeHGlobal(namePtr);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.FreeHGlobal(namePtr);
+                            }
                         }
 
                     default:
@@ -209,8 +241,12 @@ namespace System.Security.Cryptography
 
             for (int i = 0; i <= StatusUnsuccessfulRetryCount; i++)
             {
-                errorCode =
-                    EncryptOrDecrypt(key, input, output, paddingMode, paddingInfo, encrypt, out numBytesNeeded);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode =
+                        EncryptOrDecrypt(key, input, output, paddingMode, paddingInfo, encrypt, out numBytesNeeded);
+                }
 
                 if (errorCode != ErrorCode.STATUS_UNSUCCESSFUL)
                 {
@@ -225,8 +261,12 @@ namespace System.Security.Cryptography
 
                 for (int i = 0; i <= StatusUnsuccessfulRetryCount; i++)
                 {
-                    errorCode =
-                        EncryptOrDecrypt(key, input, output, paddingMode, paddingInfo, encrypt, out numBytesNeeded);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        errorCode =
+                            EncryptOrDecrypt(key, input, output, paddingMode, paddingInfo, encrypt, out numBytesNeeded);
+                    }
 
                     if (errorCode != ErrorCode.STATUS_UNSUCCESSFUL)
                     {
@@ -256,8 +296,13 @@ namespace System.Security.Cryptography
             for (int i = 0; i <= StatusUnsuccessfulRetryCount; i++)
             {
                 int numBytesNeeded;
-                ErrorCode errorCode =
-                    EncryptOrDecrypt(key, input, output, paddingMode, paddingInfo, encrypt, out numBytesNeeded);
+                ErrorCode errorCode;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    errorCode =
+                        EncryptOrDecrypt(key, input, output, paddingMode, paddingInfo, encrypt, out numBytesNeeded);
+                }
 
                 switch (errorCode)
                 {
@@ -286,9 +331,14 @@ namespace System.Security.Cryptography
             bool encrypt,
             out int bytesNeeded)
         {
-            ErrorCode errorCode = encrypt ?
-                Interop.NCrypt.NCryptEncrypt(key, input, input.Length, paddingInfo, output, output.Length, out bytesNeeded, paddingMode) :
-                Interop.NCrypt.NCryptDecrypt(key, input, input.Length, paddingInfo, output, output.Length, out bytesNeeded, paddingMode);
+            ErrorCode errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = encrypt ?
+                    Interop.NCrypt.NCryptEncrypt(key, input, input.Length, paddingInfo, output, output.Length, out bytesNeeded, paddingMode) :
+                    Interop.NCrypt.NCryptDecrypt(key, input, input.Length, paddingInfo, output, output.Length, out bytesNeeded, paddingMode);
+            }
 
             // Windows 10.1903 can return success when it meant NTE_BUFFER_TOO_SMALL.
             if (errorCode == ErrorCode.ERROR_SUCCESS && bytesNeeded > output.Length)

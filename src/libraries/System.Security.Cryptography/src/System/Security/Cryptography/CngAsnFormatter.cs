@@ -21,6 +21,7 @@ namespace System.Security.Cryptography
             int dwFormatStrType = multiLine ? Interop.Crypt32.CRYPT_FORMAT_STR_MULTI_LINE : Interop.Crypt32.CRYPT_FORMAT_STR_NONE;
             int cbFormat = 0;
             const int X509_ASN_ENCODING = 0x00000001;
+            // SAFETY: To be audited
             unsafe
             {
                 IntPtr oidValuePtr = Marshal.StringToHGlobalAnsi(oidValue);

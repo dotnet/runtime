@@ -16,7 +16,7 @@ internal static partial class Interop
     internal static partial class AppleCrypto
     {
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_SecKeychainItemCopyKeychain(
+        private static unsafe partial int AppleCryptoNative_SecKeychainItemCopyKeychain(
             IntPtr item,
             out SafeKeychainHandle keychain);
 
@@ -28,52 +28,52 @@ internal static partial class Interop
             out SafeTemporaryKeychainHandle keychain);
 
         [LibraryImport(Libraries.AppleCryptoNative, StringMarshalling = StringMarshalling.Utf8)]
-        private static partial int AppleCryptoNative_SecKeychainCreate(
+        private static unsafe partial int AppleCryptoNative_SecKeychainCreate(
             string path,
             int utf8PassphraseLength,
             byte[] utf8Passphrase,
             out SafeKeychainHandle keychain);
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_SecKeychainDelete(IntPtr keychain);
+        private static unsafe partial int AppleCryptoNative_SecKeychainDelete(IntPtr keychain);
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_SecKeychainCopyDefault(out SafeKeychainHandle keychain);
+        private static unsafe partial int AppleCryptoNative_SecKeychainCopyDefault(out SafeKeychainHandle keychain);
 
         [LibraryImport(Libraries.AppleCryptoNative, StringMarshalling = StringMarshalling.Utf8)]
-        private static partial int AppleCryptoNative_SecKeychainOpen(
+        private static unsafe partial int AppleCryptoNative_SecKeychainOpen(
             string keychainPath,
             out SafeKeychainHandle keychain);
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_SecKeychainUnlock(
+        private static unsafe partial int AppleCryptoNative_SecKeychainUnlock(
             SafeKeychainHandle keychain,
             int utf8PassphraseLength,
             byte[] utf8Passphrase);
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_SetKeychainNeverLock(SafeKeychainHandle keychain);
+        private static unsafe partial int AppleCryptoNative_SetKeychainNeverLock(SafeKeychainHandle keychain);
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_SecKeychainEnumerateCerts(
+        private static unsafe partial int AppleCryptoNative_SecKeychainEnumerateCerts(
             SafeKeychainHandle keychain,
             out SafeCFArrayHandle matches,
             out int pOSStatus);
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_SecKeychainEnumerateIdentities(
+        private static unsafe partial int AppleCryptoNative_SecKeychainEnumerateIdentities(
             SafeKeychainHandle keychain,
             out SafeCFArrayHandle matches,
             out int pOSStatus);
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_X509StoreAddCertificate(
+        private static unsafe partial int AppleCryptoNative_X509StoreAddCertificate(
             SafeKeychainItemHandle cert,
             SafeKeychainHandle keychain,
             out int pOSStatus);
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_X509StoreRemoveCertificate(
+        private static unsafe partial int AppleCryptoNative_X509StoreRemoveCertificate(
             SafeKeychainItemHandle cert,
             SafeKeychainHandle keychain,
             [MarshalAs(UnmanagedType.Bool)] bool isReadOnlyMode,
@@ -107,7 +107,12 @@ internal static partial class Interop
         internal static SafeKeychainHandle SecKeychainItemCopyKeychain(IntPtr item)
         {
             SafeKeychainHandle keychain;
-            int osStatus = AppleCryptoNative_SecKeychainItemCopyKeychain(item, out keychain);
+            int osStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                osStatus = AppleCryptoNative_SecKeychainItemCopyKeychain(item, out keychain);
+            }
 
             // A whole lot of NULL is expected from this.
             // Any key or cert which isn't keychain-backed, and this is the primary way we'd find that out.
@@ -127,7 +132,12 @@ internal static partial class Interop
         internal static SafeKeychainHandle SecKeychainCopyDefault()
         {
             SafeKeychainHandle keychain;
-            int osStatus = AppleCryptoNative_SecKeychainCopyDefault(out keychain);
+            int osStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                osStatus = AppleCryptoNative_SecKeychainCopyDefault(out keychain);
+            }
 
             if (osStatus == 0)
             {
@@ -141,7 +151,12 @@ internal static partial class Interop
         internal static SafeKeychainHandle SecKeychainOpen(string keychainPath)
         {
             SafeKeychainHandle keychain;
-            int osStatus = AppleCryptoNative_SecKeychainOpen(keychainPath, out keychain);
+            int osStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                osStatus = AppleCryptoNative_SecKeychainOpen(keychainPath, out keychain);
+            }
 
             if (osStatus == 0)
             {
@@ -156,7 +171,12 @@ internal static partial class Interop
         {
             SafeCFArrayHandle matches;
             int osStatus;
-            int result = AppleCryptoNative_SecKeychainEnumerateCerts(keychainHandle, out matches, out osStatus);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = AppleCryptoNative_SecKeychainEnumerateCerts(keychainHandle, out matches, out osStatus);
+            }
 
             if (result == 1)
             {
@@ -176,7 +196,12 @@ internal static partial class Interop
         {
             SafeCFArrayHandle matches;
             int osStatus;
-            int result = AppleCryptoNative_SecKeychainEnumerateIdentities(keychainHandle, out matches, out osStatus);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = AppleCryptoNative_SecKeychainEnumerateIdentities(keychainHandle, out matches, out osStatus);
+            }
 
             if (result == 1)
             {
@@ -203,11 +228,15 @@ internal static partial class Interop
             if (createAllowed)
             {
                 // Attempt to create first
-                osStatus = AppleCryptoNative_SecKeychainCreate(
-                    keychainPath,
-                    0,
-                    Array.Empty<byte>(),
-                    out keychain);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    osStatus = AppleCryptoNative_SecKeychainCreate(
+                        keychainPath,
+                        0,
+                        Array.Empty<byte>(),
+                        out keychain);
+                }
 
                 if (osStatus == 0)
                 {
@@ -221,13 +250,21 @@ internal static partial class Interop
                 }
             }
 
-            osStatus = AppleCryptoNative_SecKeychainOpen(keychainPath, out keychain);
+            // SAFETY: To be audited
+            unsafe
+            {
+                osStatus = AppleCryptoNative_SecKeychainOpen(keychainPath, out keychain);
+            }
             if (osStatus == 0)
             {
                 // Try to unlock with empty password to match our behaviour in CreateKeychain.
                 // If the password doesn't match then ignore it silently and fallback to the
                 // default behavior of user interaction.
-                osStatus = AppleCryptoNative_SecKeychainUnlock(keychain, 0, Array.Empty<byte>());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    osStatus = AppleCryptoNative_SecKeychainUnlock(keychain, 0, Array.Empty<byte>());
+                }
                 if (osStatus == 0 || osStatus == errSecAuthFailed)
                 {
                     return keychain;
@@ -238,7 +275,7 @@ internal static partial class Interop
             throw CreateExceptionForOSStatus(osStatus);
         }
 
-        internal static unsafe SafeTemporaryKeychainHandle CreateTemporaryKeychain()
+        internal static SafeTemporaryKeychainHandle CreateTemporaryKeychain()
         {
             // Because we use the RNG to choose from 64 items, we only get 6 bits per byte of random.
             // 128 * 6 is 768 bits of random, which undoubtedly vastly exceeds the space of the key
@@ -262,11 +299,15 @@ internal static partial class Interop
 
             fixed (byte* ptr = utf8Passphrase)
             {
-                osStatus = AppleCryptoNative_SecKeychainCreateTemporary(
-                    tmpKeychainPath,
-                    utf8Passphrase.Length,
-                    ptr,
-                    out keychain);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    osStatus = AppleCryptoNative_SecKeychainCreateTemporary(
+                        tmpKeychainPath,
+                        utf8Passphrase.Length,
+                        ptr,
+                        out keychain);
+                }
             }
 
             CryptographicOperations.ZeroMemory(utf8Passphrase);
@@ -274,7 +315,11 @@ internal static partial class Interop
 
             if (osStatus == 0)
             {
-                osStatus = AppleCryptoNative_SetKeychainNeverLock(keychain);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    osStatus = AppleCryptoNative_SetKeychainNeverLock(keychain);
+                }
             }
 
             if (osStatus != 0)
@@ -288,7 +333,12 @@ internal static partial class Interop
 
         internal static void SecKeychainDelete(IntPtr handle, bool throwOnError = true)
         {
-            int osStatus = AppleCryptoNative_SecKeychainDelete(handle);
+            int osStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                osStatus = AppleCryptoNative_SecKeychainDelete(handle);
+            }
 
             if (throwOnError && osStatus != 0)
             {
@@ -299,7 +349,12 @@ internal static partial class Interop
         internal static void X509StoreAddCertificate(SafeKeychainItemHandle certOrIdentity, SafeKeychainHandle keychain)
         {
             int osStatus;
-            int ret = AppleCryptoNative_X509StoreAddCertificate(certOrIdentity, keychain, out osStatus);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = AppleCryptoNative_X509StoreAddCertificate(certOrIdentity, keychain, out osStatus);
+            }
 
             if (ret == 0)
             {
@@ -316,7 +371,12 @@ internal static partial class Interop
         internal static void X509StoreRemoveCertificate(SafeKeychainItemHandle certHandle, SafeKeychainHandle keychain, bool isReadOnlyMode)
         {
             int osStatus;
-            int ret = AppleCryptoNative_X509StoreRemoveCertificate(certHandle, keychain, isReadOnlyMode, out osStatus);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = AppleCryptoNative_X509StoreRemoveCertificate(certHandle, keychain, isReadOnlyMode, out osStatus);
+            }
 
             if (ret == 0)
             {
@@ -358,7 +418,11 @@ namespace System.Security.Cryptography.Apple
         protected override bool ReleaseHandle()
         {
             SafeTemporaryKeychainHandle.UntrackItem(handle);
-            Interop.CoreFoundation.CFRelease(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CoreFoundation.CFRelease(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }
@@ -380,7 +444,11 @@ namespace System.Security.Cryptography.Apple
 
         protected override bool ReleaseHandle()
         {
-            Interop.CoreFoundation.CFRelease(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CoreFoundation.CFRelease(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }

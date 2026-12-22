@@ -11,7 +11,7 @@ internal static partial class Interop
     internal static partial class AndroidCrypto
     {
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_EcKeyCreateByKeyParameters", StringMarshalling = StringMarshalling.Utf8)]
-        private static partial int EcKeyCreateByKeyParameters(
+        private static unsafe partial int EcKeyCreateByKeyParameters(
             out SafeEcKeyHandle key,
             string oid,
             byte[]? qx, int qxLength,
@@ -25,7 +25,12 @@ internal static partial class Interop
             byte[]? d, int dLength)
         {
             SafeEcKeyHandle key;
-            int rc = EcKeyCreateByKeyParameters(out key, oid, qx, qxLength, qy, qyLength, d, dLength);
+            int rc;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rc = EcKeyCreateByKeyParameters(out key, oid, qx, qxLength, qy, qyLength, d, dLength);
+            }
             if (rc == -1)
             {
                 key?.Dispose();
@@ -36,7 +41,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_EcKeyCreateByExplicitParameters")]
-        internal static partial SafeEcKeyHandle EcKeyCreateByExplicitParameters(
+        internal static unsafe partial SafeEcKeyHandle EcKeyCreateByExplicitParameters(
             ECCurve.ECCurveType curveType,
             byte[]? qx, int qxLength,
             byte[]? qy, int qyLength,
@@ -66,19 +71,24 @@ internal static partial class Interop
                 throw new PlatformNotSupportedException(SR.Format(SR.Cryptography_CurveNotSupported, curve.CurveType.ToString()));
             }
 
-            SafeEcKeyHandle key = EcKeyCreateByExplicitParameters(
-                curve.CurveType,
-                null, 0,
-                null, 0,
-                null, 0,
-                p, p.Length,
-                curve.A!, curve.A!.Length,
-                curve.B!, curve.B!.Length,
-                curve.G.X!, curve.G.X!.Length,
-                curve.G.Y!, curve.G.Y!.Length,
-                curve.Order!, curve.Order!.Length,
-                curve.Cofactor, curve.Cofactor!.Length,
-                curve.Seed, curve.Seed == null ? 0 : curve.Seed.Length);
+            SafeEcKeyHandle key;
+            // SAFETY: To be audited
+            unsafe
+            {
+                key = EcKeyCreateByExplicitParameters(
+                    curve.CurveType,
+                    null, 0,
+                    null, 0,
+                    null, 0,
+                    p, p.Length,
+                    curve.A!, curve.A!.Length,
+                    curve.B!, curve.B!.Length,
+                    curve.G.X!, curve.G.X!.Length,
+                    curve.G.Y!, curve.G.Y!.Length,
+                    curve.Order!, curve.Order!.Length,
+                    curve.Cofactor, curve.Cofactor!.Length,
+                    curve.Seed, curve.Seed == null ? 0 : curve.Seed.Length);
+            }
 
             if (key == null || key.IsInvalid)
             {
@@ -91,7 +101,7 @@ internal static partial class Interop
 
 
         [LibraryImport(Libraries.AndroidCryptoNative)]
-        private static partial int AndroidCryptoNative_GetECKeyParameters(
+        private static unsafe partial int AndroidCryptoNative_GetECKeyParameters(
             SafeEcKeyHandle key,
             [MarshalAs(UnmanagedType.Bool)] bool includePrivate,
             out SafeBignumHandle qx_bn, out int x_cb,
@@ -106,12 +116,17 @@ internal static partial class Interop
             int qx_cb, qy_cb, d_cb;
             ECParameters parameters = default;
 
-            int rc = AndroidCryptoNative_GetECKeyParameters(
-                key,
-                includePrivate,
-                out qx_bn, out qx_cb,
-                out qy_bn, out qy_cb,
-                out d_bn, out d_cb);
+            int rc;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rc = AndroidCryptoNative_GetECKeyParameters(
+                    key,
+                    includePrivate,
+                    out qx_bn, out qx_cb,
+                    out qy_bn, out qy_cb,
+                    out d_bn, out d_cb);
+            }
 
             using (qx_bn)
             using (qy_bn)
@@ -149,7 +164,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.AndroidCryptoNative)]
-        private static partial int AndroidCryptoNative_GetECCurveParameters(
+        private static unsafe partial int AndroidCryptoNative_GetECCurveParameters(
             SafeEcKeyHandle key,
             [MarshalAs(UnmanagedType.Bool)] bool includePrivate,
             out ECCurve.ECCurveType curveType,
@@ -173,21 +188,26 @@ internal static partial class Interop
             SafeBignumHandle qx_bn, qy_bn, p_bn, a_bn, b_bn, gx_bn, gy_bn, order_bn, cofactor_bn, seed_bn, d_bn;
             int qx_cb, qy_cb, p_cb, a_cb, b_cb, gx_cb, gy_cb, order_cb, cofactor_cb, seed_cb, d_cb;
 
-            int rc = AndroidCryptoNative_GetECCurveParameters(
-                key,
-                includePrivate,
-                out curveType,
-                out qx_bn, out qx_cb,
-                out qy_bn, out qy_cb,
-                out d_bn, out d_cb,
-                out p_bn, out p_cb,
-                out a_bn, out a_cb,
-                out b_bn, out b_cb,
-                out gx_bn, out gx_cb,
-                out gy_bn, out gy_cb,
-                out order_bn, out order_cb,
-                out cofactor_bn, out cofactor_cb,
-                out seed_bn, out seed_cb);
+            int rc;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rc = AndroidCryptoNative_GetECCurveParameters(
+                    key,
+                    includePrivate,
+                    out curveType,
+                    out qx_bn, out qx_cb,
+                    out qy_bn, out qy_cb,
+                    out d_bn, out d_cb,
+                    out p_bn, out p_cb,
+                    out a_bn, out a_cb,
+                    out b_bn, out b_cb,
+                    out gx_bn, out gx_cb,
+                    out gy_bn, out gy_cb,
+                    out order_bn, out order_cb,
+                    out cofactor_bn, out cofactor_cb,
+                    out seed_bn, out seed_cb);
+            }
 
             using (qx_bn)
             using (qy_bn)

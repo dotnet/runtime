@@ -16,7 +16,12 @@ internal static partial class Interop
                 return string.Empty;
             }
 
-            IntPtr objCurveName = Interop.Crypto.ObjNid2Obj(nidCurveName);
+            IntPtr objCurveName;
+            // SAFETY: To be audited
+            unsafe
+            {
+                objCurveName = Interop.Crypto.ObjNid2Obj(nidCurveName);
+            }
             if (objCurveName != IntPtr.Zero)
             {
                 return Interop.Crypto.GetOidValue(objCurveName);

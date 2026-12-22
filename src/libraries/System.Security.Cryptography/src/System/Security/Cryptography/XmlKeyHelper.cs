@@ -93,7 +93,7 @@ namespace System.Security.Cryptography
             return val;
         }
 
-        internal static unsafe void WriteCryptoBinary(string name, int value, StringBuilder builder)
+        internal static void WriteCryptoBinary(string name, int value, StringBuilder builder)
         {
             // .NET Framework compat
             if (value == 0)
@@ -119,7 +119,7 @@ namespace System.Security.Cryptography
             WriteCryptoBinary(name, valBuf.Slice(start), builder);
         }
 
-        internal static unsafe void WriteCryptoBinary(string name, ReadOnlySpan<byte> value, StringBuilder builder)
+        internal static void WriteCryptoBinary(string name, ReadOnlySpan<byte> value, StringBuilder builder)
         {
             Debug.Assert(name.Length > 0);
             Debug.Assert(value.Length > 0);
@@ -268,38 +268,62 @@ namespace System.Security.Cryptography
 
                 [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "Parse")]
                 [return: UnsafeAccessorType(XDocumentTypeName)]
-                private static extern object XDocument_Parse(
+                private static extern unsafe object XDocument_Parse(
                 [UnsafeAccessorType(XDocumentTypeName)] object?_, string xmlString);
 
                 [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_Root")]
                 [return: UnsafeAccessorType(XElementTypeName)]
-                private static extern object? XDocument_GetRoot([UnsafeAccessorType(XDocumentTypeName)] object xDocument);
+                private static extern unsafe object? XDocument_GetRoot([UnsafeAccessorType(XDocumentTypeName)] object xDocument);
 
                 [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "Elements")]
                 [return: UnsafeAccessorType(IEnumerableOfXElementTypeName)]
-                private static extern object XContainer_Elements([UnsafeAccessorType(XContainerTypeName)] object xElement);
+                private static extern unsafe object XContainer_Elements([UnsafeAccessorType(XContainerTypeName)] object xElement);
 
                 [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_Name")]
                 [return: UnsafeAccessorType(XNameTypeName)]
-                private static extern object XElement_GetName([UnsafeAccessorType(XElementTypeName)] object xElement);
+                private static extern unsafe object XElement_GetName([UnsafeAccessorType(XElementTypeName)] object xElement);
 
                 [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_Value")]
-                private static extern string? XElement_GetValue([UnsafeAccessorType(XElementTypeName)] object xElement);
+                private static extern unsafe string? XElement_GetValue([UnsafeAccessorType(XElementTypeName)] object xElement);
 
                 [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_LocalName")]
-                private static extern string? XName_GetLocalName([UnsafeAccessorType(XNameTypeName)] object xName);
+                private static extern unsafe string? XName_GetLocalName([UnsafeAccessorType(XNameTypeName)] object xName);
 
-                internal static object? ParseDocument(string xmlString) =>
-                    XDocument_GetRoot(XDocument_Parse(null, xmlString));
+                internal static object? ParseDocument(string xmlString)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return XDocument_GetRoot(XDocument_Parse(null, xmlString));
+                    }
+                }
 
-                internal static IEnumerable GetElements(object? element) =>
-                    (IEnumerable)XContainer_Elements(element!);
+                internal static IEnumerable GetElements(object? element)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return (IEnumerable)XContainer_Elements(element!);
+                    }
+                }
 
-                internal static string? GetLocalName(object? element) =>
-                    XName_GetLocalName(XElement_GetName(element!));
+                internal static string? GetLocalName(object? element)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return XName_GetLocalName(XElement_GetName(element!));
+                    }
+                }
 
-                internal static string? GetValue(object? element) =>
-                    XElement_GetValue(element!);
+                internal static string? GetValue(object? element)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return XElement_GetValue(element!);
+                    }
+                }
             }
         }
     }

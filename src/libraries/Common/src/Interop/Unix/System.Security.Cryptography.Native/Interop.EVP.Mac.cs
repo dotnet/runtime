@@ -11,16 +11,16 @@ internal static partial class Interop
     internal static partial class Crypto
     {
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpMacFree")]
-        internal static partial void EvpMacFree(IntPtr mac);
+        internal static unsafe partial void EvpMacFree(IntPtr mac);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpMacCtxFree")]
-        internal static partial void EvpMacCtxFree(IntPtr ctx);
+        internal static unsafe partial void EvpMacCtxFree(IntPtr ctx);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpMacCtxNew")]
-        private static partial SafeEvpMacCtxHandle CryptoNative_EvpMacCtxNew(SafeEvpMacHandle mac);
+        private static unsafe partial SafeEvpMacCtxHandle CryptoNative_EvpMacCtxNew(SafeEvpMacHandle mac);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpMacInit")]
-        private static partial int CryptoNative_EvpMacInit(
+        private static unsafe partial int CryptoNative_EvpMacInit(
             SafeEvpMacCtxHandle ctx,
             ReadOnlySpan<byte> key,
             int keyLength,
@@ -29,22 +29,22 @@ internal static partial class Interop
             [MarshalAs(UnmanagedType.Bool)] bool xof);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpMacUpdate")]
-        private static partial int CryptoNative_EvpMacUpdate(SafeEvpMacCtxHandle ctx, ReadOnlySpan<byte> data, int dataLength);
+        private static unsafe partial int CryptoNative_EvpMacUpdate(SafeEvpMacCtxHandle ctx, ReadOnlySpan<byte> data, int dataLength);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpMacFinal")]
-        private static partial int CryptoNative_EvpMacFinal(SafeEvpMacCtxHandle ctx, Span<byte> mac, int macLength);
+        private static unsafe partial int CryptoNative_EvpMacFinal(SafeEvpMacCtxHandle ctx, Span<byte> mac, int macLength);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpMacReset")]
-        private static partial int CryptoNative_EvpMacReset(SafeEvpMacCtxHandle ctx);
+        private static unsafe partial int CryptoNative_EvpMacReset(SafeEvpMacCtxHandle ctx);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpMacCurrent")]
-        private static partial int CryptoNative_EvpMacCurrent(SafeEvpMacCtxHandle ctx, Span<byte> mac, int macLength);
+        private static unsafe partial int CryptoNative_EvpMacCurrent(SafeEvpMacCtxHandle ctx, Span<byte> mac, int macLength);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpMacCtxDup")]
-        private static partial SafeEvpMacCtxHandle CryptoNative_EvpMacCtxDup(SafeEvpMacCtxHandle ctx);
+        private static unsafe partial SafeEvpMacCtxHandle CryptoNative_EvpMacCtxDup(SafeEvpMacCtxHandle ctx);
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpMacOneShot", StringMarshalling = StringMarshalling.Utf8)]
-        private static partial int CryptoNative_EvpMacOneShot(
+        private static unsafe partial int CryptoNative_EvpMacOneShot(
             SafeEvpMacHandle mac,
             ReadOnlySpan<byte> key,
             int keyLength,
@@ -66,17 +66,22 @@ internal static partial class Interop
         {
             const int Success = 1;
 
-            int ret = CryptoNative_EvpMacOneShot(
-                mac,
-                key,
-                key.Length,
-                customizationString,
-                customizationString.Length,
-                data,
-                data.Length,
-                destination,
-                destination.Length,
-                xof);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_EvpMacOneShot(
+                    mac,
+                    key,
+                    key.Length,
+                    customizationString,
+                    customizationString.Length,
+                    data,
+                    data.Length,
+                    destination,
+                    destination.Length,
+                    xof);
+            }
 
             if (ret != Success)
             {
@@ -87,7 +92,12 @@ internal static partial class Interop
 
         internal static void EvpMacFinal(SafeEvpMacCtxHandle ctx, Span<byte> mac)
         {
-            int ret = CryptoNative_EvpMacFinal(ctx, mac, mac.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_EvpMacFinal(ctx, mac, mac.Length);
+            }
             const int Success = 1;
 
             if (ret != Success)
@@ -99,7 +109,12 @@ internal static partial class Interop
 
         internal static void EvpMacCurrent(SafeEvpMacCtxHandle ctx, Span<byte> mac)
         {
-            int ret = CryptoNative_EvpMacCurrent(ctx, mac, mac.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_EvpMacCurrent(ctx, mac, mac.Length);
+            }
             const int Success = 1;
 
             if (ret != Success)
@@ -111,7 +126,12 @@ internal static partial class Interop
 
         internal static SafeEvpMacCtxHandle EvpMacCtxNew(SafeEvpMacHandle mac)
         {
-            SafeEvpMacCtxHandle ctx = CryptoNative_EvpMacCtxNew(mac);
+            SafeEvpMacCtxHandle ctx;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ctx = CryptoNative_EvpMacCtxNew(mac);
+            }
 
             if (ctx.IsInvalid)
             {
@@ -128,7 +148,12 @@ internal static partial class Interop
             ReadOnlySpan<byte> customizationString,
             bool xof)
         {
-            int ret = CryptoNative_EvpMacInit(ctx, key, key.Length, customizationString, customizationString.Length, xof);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_EvpMacInit(ctx, key, key.Length, customizationString, customizationString.Length, xof);
+            }
             const int Success = 1;
 
             if (ret != Success)
@@ -140,7 +165,12 @@ internal static partial class Interop
 
         internal static void EvpMacUpdate(SafeEvpMacCtxHandle ctx, ReadOnlySpan<byte> data)
         {
-            int ret = CryptoNative_EvpMacUpdate(ctx, data, data.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_EvpMacUpdate(ctx, data, data.Length);
+            }
             const int Success = 1;
 
             if (ret != Success)
@@ -152,7 +182,12 @@ internal static partial class Interop
 
         internal static void EvpMacReset(SafeEvpMacCtxHandle ctx)
         {
-            int ret = CryptoNative_EvpMacReset(ctx);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = CryptoNative_EvpMacReset(ctx);
+            }
             const int Success = 1;
 
             if (ret != Success)
@@ -164,7 +199,12 @@ internal static partial class Interop
 
         internal static SafeEvpMacCtxHandle EvpMacCtxDup(SafeEvpMacCtxHandle ctx)
         {
-            SafeEvpMacCtxHandle clone = CryptoNative_EvpMacCtxDup(ctx);
+            SafeEvpMacCtxHandle clone;
+            // SAFETY: To be audited
+            unsafe
+            {
+                clone = CryptoNative_EvpMacCtxDup(ctx);
+            }
 
             if (clone.IsInvalid)
             {
