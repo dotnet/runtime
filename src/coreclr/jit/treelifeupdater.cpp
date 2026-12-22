@@ -26,8 +26,7 @@ TreeLifeUpdater<ForCodeGen>::TreeLifeUpdater(Compiler* m_compiler)
 template <bool ForCodeGen>
 void TreeLifeUpdater<ForCodeGen>::UpdateLifeScalar(GenTree* tree, unsigned lclNum, GenTreeFlags& flags, regNumber reg)
 {
-    LclVarDsc* varDsc           = m_compiler->lvaGetDesc(lclNum);
-    m_compiler->compCurLifeTree = tree;
+    LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNum);
     if (!varDsc->lvTracked)
     {
         return;
