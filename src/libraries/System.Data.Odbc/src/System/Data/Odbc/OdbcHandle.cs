@@ -28,7 +28,11 @@ namespace System.Data.Odbc
                 {
                     case ODBC32.SQL_HANDLE.ENV:
                         Debug.Assert(null == parentHandle, "did not expect a parent handle");
-                        retcode = Interop.Odbc.SQLAllocHandle(handleType, IntPtr.Zero, out base.handle);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            retcode = Interop.Odbc.SQLAllocHandle(handleType, IntPtr.Zero, out base.handle);
+                        }
                         break;
                     case ODBC32.SQL_HANDLE.DBC:
                     case ODBC32.SQL_HANDLE.STMT:
@@ -36,7 +40,11 @@ namespace System.Data.Odbc
                         Debug.Assert(null != parentHandle, "expected a parent handle"); // safehandle can't be null
                         parentHandle.DangerousAddRef(ref mustRelease);
 
-                        retcode = Interop.Odbc.SQLAllocHandle(handleType, parentHandle, out base.handle);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            retcode = Interop.Odbc.SQLAllocHandle(handleType, parentHandle, out base.handle);
+                        }
                         break;
                     //              case ODBC32.SQL_HANDLE.DESC:
                     default:
@@ -148,7 +156,11 @@ namespace System.Data.Odbc
                     // Disconnect happens in OdbcConnectionHandle.ReleaseHandle
                     case ODBC32.SQL_HANDLE.ENV:
                     case ODBC32.SQL_HANDLE.STMT:
-                        Interop.Odbc.SQLFreeHandle(handleType, handle);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Interop.Odbc.SQLFreeHandle(handleType, handle);
+                        }
                         break;
 
                     case ODBC32.SQL_HANDLE.DESC:
@@ -177,14 +189,19 @@ namespace System.Data.Odbc
         {
             // ODBC (MSDN) documents it expects a buffer large enough to hold 5(+L'\0') unicode characters
             char[] buffer = new char[6];
-            ODBC32.SQLRETURN retcode = Interop.Odbc.SQLGetDiagFieldW(
-                HandleType,
-                this,
-                (short)1,
-                ODBC32.SQL_DIAG_SQLSTATE,
-                buffer,
-                checked((short)(2 * buffer.Length)), // expects number of bytes, see \\kbinternal\kb\articles\294\1\69.HTM
-                out _);
+            ODBC32.SQLRETURN retcode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                retcode = Interop.Odbc.SQLGetDiagFieldW(
+                    HandleType,
+                    this,
+                    (short)1,
+                    ODBC32.SQL_DIAG_SQLSTATE,
+                    buffer,
+                    checked((short)(2 * buffer.Length)), // expects number of bytes, see \\kbinternal\kb\articles\294\1\69.HTM
+                    out _);
+            }
             ODBC.TraceODBC(3, "SQLGetDiagFieldW", retcode);
             if ((retcode == ODBC32.SQLRETURN.SUCCESS) || (retcode == ODBC32.SQLRETURN.SUCCESS_WITH_INFO))
             {
@@ -203,7 +220,12 @@ namespace System.Data.Odbc
             // See https://learn.microsoft.com/sql/odbc/reference/syntax/sqlgetdiagrec-function
             char[] buffer = new char[6];
             char[] message = new char[1024];
-            ODBC32.SQLRETURN retcode = Interop.Odbc.SQLGetDiagRecW(HandleType, this, record, buffer, out nativeError, message, checked((short)message.Length), out cchActual);
+            ODBC32.SQLRETURN retcode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                retcode = Interop.Odbc.SQLGetDiagRecW(HandleType, this, record, buffer, out nativeError, message, checked((short)message.Length), out cchActual);
+            }
             ODBC.TraceODBC(3, "SQLGetDiagRecW", retcode);
 
             if ((retcode == ODBC32.SQLRETURN.SUCCESS) || (retcode == ODBC32.SQLRETURN.SUCCESS_WITH_INFO))
@@ -227,21 +249,36 @@ namespace System.Data.Odbc
 
         internal ODBC32.SQLRETURN GetDescriptionField(int i, ODBC32.SQL_DESC attribute, CNativeBuffer buffer, out int numericAttribute)
         {
-            ODBC32.SQLRETURN retcode = Interop.Odbc.SQLGetDescFieldW(this, checked((short)i), attribute, buffer, buffer.ShortLength, out numericAttribute);
+            ODBC32.SQLRETURN retcode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                retcode = Interop.Odbc.SQLGetDescFieldW(this, checked((short)i), attribute, buffer, buffer.ShortLength, out numericAttribute);
+            }
             ODBC.TraceODBC(3, "SQLGetDescFieldW", retcode);
             return retcode;
         }
 
         internal ODBC32.SQLRETURN SetDescriptionField1(short ordinal, ODBC32.SQL_DESC type, IntPtr value)
         {
-            ODBC32.SQLRETURN retcode = Interop.Odbc.SQLSetDescFieldW(this, ordinal, type, value, 0);
+            ODBC32.SQLRETURN retcode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                retcode = Interop.Odbc.SQLSetDescFieldW(this, ordinal, type, value, 0);
+            }
             ODBC.TraceODBC(3, "SQLSetDescFieldW", retcode);
             return retcode;
         }
 
         internal ODBC32.SQLRETURN SetDescriptionField2(short ordinal, ODBC32.SQL_DESC type, HandleRef value)
         {
-            ODBC32.SQLRETURN retcode = Interop.Odbc.SQLSetDescFieldW(this, ordinal, type, value, 0);
+            ODBC32.SQLRETURN retcode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                retcode = Interop.Odbc.SQLSetDescFieldW(this, ordinal, type, value, 0);
+            }
             ODBC.TraceODBC(3, "SQLSetDescFieldW", retcode);
             return retcode;
         }
