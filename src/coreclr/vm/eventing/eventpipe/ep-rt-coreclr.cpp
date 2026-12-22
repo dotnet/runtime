@@ -196,15 +196,19 @@ ep_rt_coreclr_session_stopping (void)
 {
 	STATIC_CONTRACT_NOTHROW;
 #if defined(FEATURE_PGO) && defined(PERFTRACING_DISABLE_THREADS)
-	if (!g_fEEStarted || g_fEEShutDown)
-		return;
-
 	// The EventPipe session_stopping helper has bound this thread to the stopping session as its rundown
 	// session, so both the counter flush and capture-state events route only to that session.
 	extern EventPipeEvent *EventPipeGetEventJitInstrumentationDataVerbose (void);
 	EventPipeEvent *instrumentationEvent = EventPipeGetEventJitInstrumentationDataVerbose ();
 	if (!ep_event_is_enabled_for_current_thread (instrumentationEvent))
 		return;
+
+	EX_TRY
+	{
+		PgoManager::LogInstrumentationData ();
+	}
+	EX_CATCH { }
+	EX_END_CATCH
 
 	EventPipeThread *thread = ep_thread_get ();
 	EP_ASSERT (thread != nullptr);
@@ -219,14 +223,8 @@ ep_rt_coreclr_session_stopping (void)
 		keywords = ep_session_provider_get_keywords (provider);
 	}
 
-	EX_TRY
-	{
-		PgoManager::LogInstrumentationData ();
-	}
-	EX_CATCH { }
-	EX_END_CATCH
-
 	// Ordinary rundown runs after the runtime provider is disabled, so capture identities now.
+	// TODO: Remove this pass when rundown can emit these identities (dotnet/runtime#139760).
 	ETW::EnumerationLog::EnumerateForEventPipeCaptureState (keywords);
 #endif // FEATURE_PGO && PERFTRACING_DISABLE_THREADS
 }

@@ -227,6 +227,15 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
                 await Assertions.Expect(page.Locator("p[role='status']")).ToHaveTextAsync("Current count: 6");
             }));
 
+        using (var source = new EventPipeEventSource(trace))
+        {
+            string? architecture = null;
+            source.Dynamic.AddCallbackForProviderEvent("Microsoft-DotNETCore-EventPipe", "ProcessInfo",
+                data => architecture = data.PayloadByName("ArchInformation") as string);
+            source.Process();
+            Assert.Equal("wasm", architecture);
+        }
+
         string referenceDir = Path.Combine(_projectDir, "bin", Config.ToString(), DefaultTargetFrameworkForBlazor);
         string runtimePack = Assert.IsType<string>(ProjectProviderBase.TryGetRuntimePackDirFromBuildOutput(buildOutput));
         string runtimeLibraryRoot = Path.Combine(runtimePack, "runtimes", "browser-wasm", "lib");
