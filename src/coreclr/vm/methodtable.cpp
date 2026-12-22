@@ -8519,6 +8519,7 @@ MethodTable::VerifyThatAllVirtualStaticMethodsAreImplemented()
 
 //==========================================================================================
 // Resolve a constrained call as far as the shared generic context permits.
+// Keep the interface scan in sync with TypeExtensions.TryResolveConstraintMethodApprox.
 MethodDesc *
 MethodTable::TryResolveConstraintMethodApprox(
     TypeHandle   thInterfaceType,
@@ -8551,17 +8552,35 @@ MethodTable::TryResolveConstraintMethodApprox(
 
     MethodDesc *pGenInterfaceMD = pInterfaceMD->StripMethodInstantiation();
     MethodDesc *pMD = NULL;
+    MethodTable *pOwnerMT = this;
     TypeHandle thStaticInterfaceType = thInterfaceType;
 
-    if (!isStatic && pGenInterfaceMD->IsInterface())
+    // A shared interface or method can still have a unique target on a known type.
+    // Leave shared constrained types and type equivalence to the full resolver.
+    bool scanInterfaces = true;
+    if (isStatic)
+    {
+        scanInterfaces = !thInterfaceType.HasTypeEquivalence() && !IsSharedByGenericInstantiations() &&
+            (thInterfaceType.AsMethodTable()->IsSharedByGenericInstantiations() || pInterfaceMD->IsSharedByGenericMethodInstantiations());
+    }
+
+    if (pGenInterfaceMD->IsInterface() && scanInterfaces)
     {
         MethodTable *pInterfaceMT = thInterfaceType.AsMethodTable();
         MethodTable *pCanonInterfaceMT = pInterfaceMT->GetCanonicalMethodTable();
 
         // For an instance call, find the method that would implement the constraint
         // if we were making a call on a boxed value type.
-        MethodTable *pScanMT = GetCanonicalMethodTable();
+        MethodTable *pScanMT = isStatic ? this : GetCanonicalMethodTable();
 
+        MethodTable *pSelectedOwner = NULL;
+        ResolveVirtualStaticMethodFlags candidateFlags = ResolveVirtualStaticMethodFlags::AllowNullResult;
+        if (isStatic && pInterfaceMT->HasVariance())
+            candidateFlags |= ResolveVirtualStaticMethodFlags::AllowVariantMatches;
+
+        // Variance changes only reference arguments, so every possible match
+        // has the same canonical form. A shared static call can use a target
+        // only if all matching slots agree on the method and its owner.
         DWORD cPotentialMatchingInterfaces = 0;
         TypeHandle thMatchingInterface;
         InterfaceMapIterator it = pScanMT->IterateInterfaceMap();
@@ -8579,15 +8598,50 @@ MethodTable::TryResolveConstraintMethodApprox(
 
             cPotentialMatchingInterfaces++;
             thMatchingInterface = TypeHandle(pPotentialInterface);
-            pMD = pScanMT->GetMethodDescForInterfaceMethod(thMatchingInterface, pGenInterfaceMD, FALSE /* throwOnConflict */);
-            // See code:#TryResolveConstraintMethodApprox_DoNotReturnParentMethod
-            if (pMD != NULL && !pMD->GetMethodTable()->IsValueType() && !pMD->IsInterface())
-                return NULL;
+            if (!isStatic)
+            {
+                pMD = pScanMT->GetMethodDescForInterfaceMethod(thMatchingInterface, pGenInterfaceMD, FALSE /* throwOnConflict */);
+                // See code:#TryResolveConstraintMethodApprox_DoNotReturnParentMethod
+                if (pMD != NULL && !pMD->GetMethodTable()->IsValueType() && !pMD->IsInterface())
+                    return NULL;
+
+                continue;
+            }
+
+            BOOL uniqueResolution = TRUE;
+            MethodTable *pCandidateOwner = NULL;
+            MethodDesc *pCandidate = ResolveVirtualStaticMethod(
+                pPotentialInterface, pGenInterfaceMD, candidateFlags,
+                &uniqueResolution, CLASS_LOADED, &pCandidateOwner);
+            _ASSERTE((pCandidate == NULL) == (pCandidateOwner == NULL));
+            _ASSERTE(pCandidate == NULL || pCandidate->GetMethodTable()->HasSameTypeDefAs(pCandidateOwner));
+            // Ambiguity rules out a common target, even if the resolver
+            // returned a candidate along with the conflict.
+            if (!uniqueResolution)
+            {
+                pCandidate = NULL;
+                pCandidateOwner = NULL;
+            }
+
+            if (cPotentialMatchingInterfaces == 1)
+            {
+                pMD = pCandidate;
+                pSelectedOwner = pCandidateOwner;
+            }
+            else if (pMD == NULL || pCandidate == NULL || pCandidateOwner != pSelectedOwner ||
+                     !pCandidate->HasSameMethodDefAs(pMD))
+            {
+                pMD = NULL;
+                pSelectedOwner = NULL;
+                break;
+            }
         }
 
-        _ASSERTE_MSG(cPotentialMatchingInterfaces != 0,
+        _ASSERTE_MSG(isStatic || cPotentialMatchingInterfaces != 0,
             "At least one interface has to implement the method, otherwise there's a bug in JIT/verification.");
 
+        // Static targets can agree even when the exact interface is unknown.
+        // Otherwise multiple matches require an exact receiver and interface.
         if (cPotentialMatchingInterfaces > 1)
         {
             _ASSERTE(pInterfaceMT->HasInstantiation());
@@ -8596,25 +8650,41 @@ MethodTable::TryResolveConstraintMethodApprox(
                 return !pMT->IsSharedByGenericInstantiations() && !pMT->IsGenericTypeDefinition();
             };
 
-            bool resolved = false;
-            if (isExact(pInterfaceMT) && isExact(this) && CanCastToInterface(pInterfaceMT))
+            bool resolved = isStatic && pMD != NULL;
+            if (!resolved && isExact(pInterfaceMT) && isExact(this) && CanCastToInterface(pInterfaceMT))
             {
-                pMD = GetMethodDescForInterfaceMethod(pInterfaceMT, pInterfaceMD, FALSE /* throwOnConflict */);
+                pMD = isStatic
+                    ? TryResolveVirtualStaticMethodOnThisType(pInterfaceMT, pGenInterfaceMD, ResolveVirtualStaticMethodFlags::None, CLASS_LOADED)
+                    : GetMethodDescForInterfaceMethod(pInterfaceMT, pInterfaceMD, FALSE /* throwOnConflict */);
+                pSelectedOwner = NULL;
                 resolved = pMD != NULL;
             }
 
             // An instance candidate can still describe the calling convention
             // even when the runtime must determine the actual entry point.
-            if (!resolved)
+            if (!resolved && !isStatic)
             {
                 _ASSERTE(pfForceUseRuntimeLookup != NULL);
                 *pfForceUseRuntimeLookup = TRUE;
             }
         }
-        else if (pScanMT->CanCastToInterface(pInterfaceMT))
+        else
         {
-            pMD = pScanMT->GetMethodDescForInterfaceMethod(thInterfaceType, pGenInterfaceMD, FALSE /* throwOnConflict */);
+            if (isStatic && cPotentialMatchingInterfaces == 1)
+                thStaticInterfaceType = thMatchingInterface;
+
+            // A single static match already supplies its implementation.
+            // Otherwise try the requested interface before falling back.
+            if ((!isStatic || pMD == NULL) && pScanMT->CanCastToInterface(pInterfaceMT))
+            {
+                pMD = isStatic
+                    ? TryResolveVirtualStaticMethodOnThisType(pInterfaceMT, pGenInterfaceMD, ResolveVirtualStaticMethodFlags::None, CLASS_LOADED)
+                    : pScanMT->GetMethodDescForInterfaceMethod(thInterfaceType, pGenInterfaceMD, FALSE /* throwOnConflict */);
+            }
         }
+
+        if (pMD != NULL && pSelectedOwner != NULL)
+            pOwnerMT = pSelectedOwner;
     }
     else if (!isStatic && pGenInterfaceMD->IsVirtual())
     {
@@ -8676,14 +8746,14 @@ MethodTable::TryResolveConstraintMethodApprox(
             return NULL;
     }
 
-    _ASSERTE(HasSameTypeDefAs(pMD->GetMethodTable()));
+    _ASSERTE(pOwnerMT->HasSameTypeDefAs(pMD->GetMethodTable()));
     _ASSERTE(isStatic == (pMD->IsStatic() != FALSE));
     _ASSERTE(pMD->GetNumGenericMethodArgs() == pInterfaceMD->GetNumGenericMethodArgs());
 
     // Apply the method arguments only after resolving the declaring type.
     pMD = MethodDesc::FindOrCreateAssociatedMethodDesc(
         pMD,
-        this,
+        pOwnerMT,
         FALSE /* no BoxedEntryPointStub */,
         pInterfaceMD->GetMethodInstantiation(),
         FALSE /* no allowInstParam */);

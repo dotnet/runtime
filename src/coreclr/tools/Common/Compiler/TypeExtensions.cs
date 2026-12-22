@@ -423,36 +423,40 @@ namespace ILCompiler
             bool isStatic = interfaceMethod.Signature.IsStatic;
             Debug.Assert(!isStatic || (interfaceType.IsInterface && interfaceMethod.OwningType.IsInterface));
 
+            // A shared interface or method can still have a unique target on a known type.
+            // Leave shared constrained types and type equivalence to the full resolver.
+            bool scanInterfaces = true;
+            if (isStatic)
+            {
+                scanInterfaces = !interfaceType.HasTypeEquivalence && !constrainedType.IsCanonicalSubtype(CanonicalFormKind.Any) &&
+                    (interfaceType.IsCanonicalSubtype(CanonicalFormKind.Any) || interfaceMethod.IsCanonicalMethod(CanonicalFormKind.Any));
+            }
+
             // Match CoreCLR's canonical method, but keep the caller's original arguments
             // for the fallback and for binding the selected target.
             Instantiation methodInstantiation = interfaceMethod.Instantiation;
             interfaceMethod = interfaceMethod.GetCanonMethodTarget(CanonicalFormKind.Specific);
 
-            if (isStatic)
-            {
-                MethodDesc result = ResolveStaticConstraintFallback(
-                    constrainedType, interfaceType, interfaceMethod.GetMethodDefinition(), methodInstantiation, ref staticResolution);
-                if (result == null || methodInstantiation.Length == 0)
-                    return result;
-
-                return result.MakeInstantiatedMethod(methodInstantiation);
-            }
-
             // We can't resolve constrained instance calls effectively for reference types, and there's
             // not a lot of perf. benefit in doing it anyway.
-            if (!constrainedType.IsValueType)
+            if (!isStatic && !constrainedType.IsValueType)
                 return null;
 
             MethodDesc genInterfaceMethod = interfaceMethod.GetMethodDefinition();
             MethodDesc method = null;
+            TypeDesc staticInterfaceType = interfaceType;
 
-            if (genInterfaceMethod.OwningType.IsInterface)
+            if (genInterfaceMethod.OwningType.IsInterface && scanInterfaces)
             {
                 // For an instance call, find the method that would implement the constraint
                 // if we were making a call on a boxed value type.
-                TypeDesc scanType = constrainedType.ConvertToCanonForm(CanonicalFormKind.Specific);
+                TypeDesc scanType = isStatic ? constrainedType : constrainedType.ConvertToCanonForm(CanonicalFormKind.Specific);
 
+                // Variance changes only reference arguments, so every possible match
+                // has the same canonical form. A shared static call can use a target
+                // only if all matching slots agree on the method and its owner.
                 int potentialMatchingInterfaces = 0;
+                TypeDesc matchingInterface = null;
                 TypeDesc canonInterfaceType = interfaceType.ConvertToCanonForm(CanonicalFormKind.Specific);
                 DefType[] runtimeInterfaces = scanType.RuntimeInterfaces;
                 for (int i = 0; i < runtimeInterfaces.Length; i++)
@@ -462,56 +466,105 @@ namespace ILCompiler
                         continue;
 
                     potentialMatchingInterfaces++;
+                    matchingInterface = potentialInterface;
+
                     MethodDesc slot = GetInterfaceMethodForConstraint(genInterfaceMethod, potentialInterface);
-                    // Do not lose track of `method` if we were able to resolve it previously.
-                    method = scanType.ResolveInterfaceMethodToVirtualMethodOnType(slot) ?? method;
-                    // See code:#TryResolveConstraintMethodApprox_DoNotReturnParentMethod
-                    if (method != null && !method.OwningType.IsValueType)
+                    if (!isStatic)
                     {
-                        // The lookup above doesn't consider default interface methods.
-                        // We wouldn't want to abort here if it found a default implementation.
-                        Debug.Assert(!method.OwningType.IsInterface);
-                        return null;
+                        // Do not lose track of `method` if we were able to resolve it previously.
+                        method = scanType.ResolveInterfaceMethodToVirtualMethodOnType(slot) ?? method;
+                        // See code:#TryResolveConstraintMethodApprox_DoNotReturnParentMethod
+                        if (method != null && !method.OwningType.IsValueType)
+                        {
+                            // The lookup above doesn't consider default interface methods.
+                            // We wouldn't want to abort here if it found a default implementation.
+                            Debug.Assert(!method.OwningType.IsInterface);
+                            return null;
+                        }
+                        continue;
+                    }
+
+                    MethodDesc candidate = ResolveStaticVirtualCandidate(constrainedType, slot)
+                        ?? ResolveDefaultCandidate(constrainedType, slot, out _);
+
+                    // MethodDesc identity includes the declaring instantiation.
+                    if (potentialMatchingInterfaces == 1)
+                    {
+                        method = candidate;
+                    }
+                    else if (candidate == null || candidate != method)
+                    {
+                        method = null;
+                        break;
                     }
                 }
 
-                Debug.Assert(potentialMatchingInterfaces != 0);
+                Debug.Assert(isStatic || potentialMatchingInterfaces != 0);
 
+                // Static targets can agree even when the exact interface is unknown.
+                // Otherwise multiple matches require an exact receiver and interface.
                 if (potentialMatchingInterfaces > 1)
                 {
                     Debug.Assert(interfaceType.HasInstantiation);
                     static bool IsExact(TypeDesc type) =>
                         !type.IsCanonicalSubtype(CanonicalFormKind.Any) && !type.IsGenericDefinition;
 
-                    bool resolved = false;
-                    if (IsExact(interfaceType) && IsExact(constrainedType) && constrainedType.CanCastTo(interfaceType))
+                    bool resolved = isStatic && method != null;
+                    if (!resolved && IsExact(interfaceType) && IsExact(constrainedType) && constrainedType.CanCastTo(interfaceType))
                     {
                         MethodDesc slot = GetInterfaceMethodForConstraint(genInterfaceMethod, interfaceType);
-                        method = constrainedType.ResolveVariantInterfaceMethodToVirtualMethodOnType(slot);
+                        method = isStatic
+                            ? ResolveStaticVirtualCandidate(constrainedType, slot)
+                            : constrainedType.ResolveVariantInterfaceMethodToVirtualMethodOnType(slot);
                         resolved = method != null;
                     }
 
                     // An instance candidate can still describe the calling convention
                     // even when the runtime must determine the actual entry point.
-                    if (!resolved)
+                    if (!resolved && !isStatic)
                         forceRuntimeLookup = true;
                 }
-                else if (constrainedType.CanCastTo(interfaceType))
+                else
                 {
-                    MethodDesc slot = GetInterfaceMethodForConstraint(genInterfaceMethod, interfaceType);
-                    method = constrainedType.ResolveVariantInterfaceMethodToVirtualMethodOnType(slot);
+                    if (isStatic && potentialMatchingInterfaces == 1)
+                        staticInterfaceType = matchingInterface;
+
+                    // A single static match already supplies its implementation.
+                    // Otherwise try the requested interface before falling back.
+                    if ((!isStatic || method == null) && constrainedType.CanCastTo(interfaceType))
+                    {
+                        MethodDesc slot = GetInterfaceMethodForConstraint(genInterfaceMethod, interfaceType);
+                        method = isStatic
+                            ? ResolveStaticVirtualCandidate(constrainedType, slot)
+                            : constrainedType.ResolveVariantInterfaceMethodToVirtualMethodOnType(slot)
+                                ?? ResolveDefaultCandidate(constrainedType, slot, out _);
+                    }
                 }
             }
-            else if (genInterfaceMethod.IsVirtual)
+            else if (!isStatic && genInterfaceMethod.IsVirtual)
             {
                 MethodDesc targetMethod = interfaceType.FindMethodOnTypeWithMatchingTypicalMethod(genInterfaceMethod);
                 method = constrainedType.FindVirtualFunctionTargetMethodOnObjectType(targetMethod);
             }
 
             if (method == null)
-                return null;
+            {
+                // An instance call can remain unresolved here, including constrained
+                // calls to non-virtual instance methods on System.Object.
+                if (!isStatic)
+                    return null;
 
-            if (!method.OwningType.IsValueType)
+                method = ResolveStaticConstraintFallback(
+                    constrainedType, staticInterfaceType, genInterfaceMethod, methodInstantiation, ref staticResolution);
+                if (method == null)
+                    return null;
+            }
+            else if (isStatic)
+            {
+                if (method.OwningType.IsInterface)
+                    staticResolution = DefaultInterfaceMethodResolution.DefaultImplementation;
+            }
+            else if (!method.OwningType.IsValueType)
             {
                 //#TryResolveConstraintMethodApprox_DoNotReturnParentMethod
                 // Only use an unboxed entry point if the value type itself declares the method.
@@ -519,6 +572,8 @@ namespace ILCompiler
                 return null;
             }
 
+            Debug.Assert(method != null);
+            Debug.Assert(method.Signature.IsStatic == isStatic);
             Debug.Assert(method.Instantiation.Length == methodInstantiation.Length);
 
             // Apply the method arguments only after resolving the declaring type.
