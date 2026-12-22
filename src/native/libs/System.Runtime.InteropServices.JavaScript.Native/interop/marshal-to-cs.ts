@@ -20,6 +20,12 @@ import { fixupPointer } from "./utils";
 import { ArraySegment, ManagedError, ManagedObject, MemoryViewType, PromiseHolder, Span } from "./marshaled-types";
 import { isThenable } from "./cancelable-promise";
 
+const _copyArraysToCs = new Map<MarshalerKind, MarshalerToCs>();
+const _dynamicArraysToCs = new Map<MarshalerKind, MarshalerToCs>();
+
+const _nullableCsObjectToCs = nullableToCs(marshalCsObjectToCs);
+const _dynamicTaskToCs = _bindTaskToCs(_nullableCsObjectToCs);
+
 export function initializeMarshalersToCs(): void {
     if (jsToCsMarshalers.size == 0) {
         jsToCsElementBinders.set(MarshalerKind.Array, _bindArrayToCs);
@@ -229,9 +235,6 @@ function _bindTaskToCs(resConverter: MarshalerToCs): MarshalerToCs {
     };
 }
 
-const _nullableCsObjectToCs = nullableToCs(marshalCsObjectToCs);
-const _dynamicTaskToCs = _bindTaskToCs(_nullableCsObjectToCs);
-
 export function marshalExceptionToCs(arg: JSMarshalerArgument, value: any): void {
     if (value instanceof ManagedError) {
         setArgKind(arg, MarshalerKind.Exception);
@@ -383,9 +386,6 @@ function _bindArrayToCs(elementKind: MarshalerKind, elementConverter: MarshalerT
     return copyArray;
 }
 
-// numeric elements are copied in one go, by element type
-const _copyArraysToCs = new Map<MarshalerKind, MarshalerToCs>();
-
 function _copyArrayToCs(elementKind: MarshalerKind, shift: number, typedArray: Function, heapView: () => Uint8Array | Int32Array | Float32Array | Float64Array): MarshalerToCs {
     const elementSize = arrayElementSize(elementKind);
     const notAnArray = "Value is not an Array or " + typedArray.name;
@@ -419,9 +419,6 @@ function _setArgArray(arg: JSMarshalerArgument, bufferPtr: any, elementKind: Mar
     setArgElementKind(arg, elementKind);
     setArgLength(arg, length);
 }
-
-// The dynamic object path picks an array's element type from the JS value, and looks the converter up here.
-const _dynamicArraysToCs = new Map<MarshalerKind, MarshalerToCs>();
 
 function _bindSpanToCs(elementKind: MarshalerKind): MarshalerToCs {
     return (arg: JSMarshalerArgument, value: Span): void => {

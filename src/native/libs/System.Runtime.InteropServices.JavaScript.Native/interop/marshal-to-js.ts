@@ -21,6 +21,13 @@ import { assertRuntimeRunning, fixupPointer, isRuntimeRunning } from "./utils";
 import { ArraySegment, ManagedError, ManagedObject, MemoryViewType, Span } from "./marshaled-types";
 import { callDelegate } from "./managed-exports";
 
+const _copyArraysToJs = new Map<MarshalerKind, MarshalerToJs>();
+const _dynamicArraysToJs = new Map<MarshalerKind, MarshalerToJs>();
+
+export const nullableStringToJs = nullableToJs(marshalStringToJs);
+const _nullableCsObjectToJs = nullableToJs(_marshalCsObjectToJs);
+const _dynamicTaskToJs = _bindTaskToJs(_nullableCsObjectToJs);
+
 export function initializeMarshalersToJs(): void {
     if (csToJsMarshalers.size == 0) {
         csToJsElementBinders.set(MarshalerKind.Array, _bindArrayToJs);
@@ -278,10 +285,6 @@ function createTaskHolder(resConverter: MarshalerToJs) {
     return holder;
 }
 
-export const nullableStringToJs = nullableToJs(marshalStringToJs);
-const _nullableCsObjectToJs = nullableToJs(_marshalCsObjectToJs);
-const _dynamicTaskToJs = _bindTaskToJs(_nullableCsObjectToJs);
-
 export function marshalStringToJs(arg: JSMarshalerArgument): string {
     const buffer = getArgIntptr(arg);
     const len = getArgLength(arg) * 2;
@@ -377,9 +380,6 @@ function _bindArrayToJs(elementKind: MarshalerKind, elementConverter: MarshalerT
     return copyArray;
 }
 
-// numeric elements are copied in one go, by element type
-const _copyArraysToJs = new Map<MarshalerKind, MarshalerToJs>();
-
 function _copyArrayToJs(shift: number, heapView: () => Uint8Array | Int32Array | Float32Array | Float64Array): MarshalerToJs {
     return (arg: JSMarshalerArgument): TypedArray => {
         const bufferPtr = getArgIntptr(arg);
@@ -403,9 +403,6 @@ function _slotArrayToJs(elementConverter: MarshalerToJs): MarshalerToJs {
         return result;
     };
 }
-
-// The dynamic object path learns an array's element type from its slot, and looks the converter up here.
-const _dynamicArraysToJs = new Map<MarshalerKind, MarshalerToJs>();
 
 function _marshalDynamicArrayToJs(arg: JSMarshalerArgument): Array<any> | TypedArray {
     const elementKind = getArgElementKind(arg);
