@@ -35,20 +35,28 @@ namespace System
             }
         }
 
-        private static unsafe bool HasAppContainerToken()
+        private static bool HasAppContainerToken()
         {
             int* dwIsAppContainerPtr = stackalloc int[1];
             uint dwLength = 0;
 
             using (WindowsIdentity wi = WindowsIdentity.GetCurrent(TokenAccessLevels.Query))
             {
-                if (!Interop.Advapi32.GetTokenInformation(wi.Token, (uint)Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenIsAppContainer, new IntPtr(dwIsAppContainerPtr), sizeof(int), out dwLength))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new Win32Exception();
+                    if (!Interop.Advapi32.GetTokenInformation(wi.Token, (uint)Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenIsAppContainer, new IntPtr(dwIsAppContainerPtr), sizeof(int), out dwLength))
+                    {
+                        throw new Win32Exception();
+                    }
                 }
             }
 
-            return (*dwIsAppContainerPtr != 0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (*dwIsAppContainerPtr != 0);
+            }
         }
     }
 }

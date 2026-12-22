@@ -89,8 +89,13 @@ namespace System.Diagnostics
 
             Interop.Kernel32.PerformanceCounterOptions.PDH_FMT_COUNTERVALUE pdhFormattedValue = default;
             long timeBase = newSample.SystemFrequency;
-            int result = Interop.Pdh.PdhFormatFromRawValue((uint)newCounterType, Interop.Kernel32.PerformanceCounterOptions.PDH_FMT_DOUBLE | Interop.Kernel32.PerformanceCounterOptions.PDH_FMT_NOSCALE | Interop.Kernel32.PerformanceCounterOptions.PDH_FMT_NOCAP100,
-                                                          ref timeBase, ref newPdhValue, ref oldPdhValue, ref pdhFormattedValue);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Pdh.PdhFormatFromRawValue((uint)newCounterType, Interop.Kernel32.PerformanceCounterOptions.PDH_FMT_DOUBLE | Interop.Kernel32.PerformanceCounterOptions.PDH_FMT_NOSCALE | Interop.Kernel32.PerformanceCounterOptions.PDH_FMT_NOCAP100,
+                                                              ref timeBase, ref newPdhValue, ref oldPdhValue, ref pdhFormattedValue);
+            }
 
             if (result != Interop.Errors.ERROR_SUCCESS)
             {
