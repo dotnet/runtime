@@ -250,7 +250,10 @@ DEFINE_FIELD(DELEGATEWRAPPER, VALUE,              Value)
 DEFINE_CLASS(INT128,               System,                 Int128)
 DEFINE_CLASS(UINT128,              System,                 UInt128)
 
+// Wasm ABI and native layout checks only recognize Decimal128 when it is already loaded.
+#ifndef FOR_ILLINK
 DEFINE_CLASS(DECIMAL128,           Numerics,               Decimal128)
+#endif
 
 DEFINE_CLASS(MATH,                  System,                 Math)
 DEFINE_METHOD(MATH,                 CONVERT_TO_INT32_CHECKED,    ConvertToInt32Checked,    NoSig)
