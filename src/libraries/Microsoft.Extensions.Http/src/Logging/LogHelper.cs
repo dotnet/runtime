@@ -48,6 +48,8 @@ namespace Microsoft.Extensions.Http.Logging
             EventIds.RequestFailed,
             "HTTP request failed after {ElapsedMilliseconds}ms");
 
+        private static readonly Action<ILogger, double, string?, Exception?> s_requestFailedWithExceptionType = DefineFailureWithExceptionType(EventIds.RequestFailed);
+
         private static readonly Func<ILogger, HttpMethod, string?, IDisposable?> _beginRequestPipelineScope = LoggerMessage.DefineScope<HttpMethod, string?>("HTTP {HttpMethod} {Uri}");
 
         private static readonly Action<ILogger, HttpMethod, string?, Exception?> _requestPipelineStart = LoggerMessage.Define<HttpMethod, string?>(
@@ -64,6 +66,8 @@ namespace Microsoft.Extensions.Http.Logging
             LogLevel.Information,
             EventIds.PipelineFailed,
             "HTTP request failed after {ElapsedMilliseconds}ms");
+
+        private static readonly Action<ILogger, double, string?, Exception?> s_requestPipelineFailedWithExceptionType = DefineFailureWithExceptionType(EventIds.PipelineFailed);
 
         public static void LogRequestStart(this ILogger logger, HttpRequestMessage request, Func<string, bool> shouldRedactHeaderValue)
         {
@@ -100,7 +104,7 @@ namespace Microsoft.Extensions.Http.Logging
         }
 
         public static void LogRequestFailed(this ILogger logger, TimeSpan duration, Exception exception) =>
-            _requestFailed(logger, duration.TotalMilliseconds, GetExceptionForFailureLog(exception));
+            LogFailure(logger, duration, exception, _requestFailed, s_requestFailedWithExceptionType);
 
         public static IDisposable? BeginRequestPipelineScope(this ILogger logger, HttpRequestMessage request, out string? formattedUri)
         {
@@ -139,10 +143,24 @@ namespace Microsoft.Extensions.Http.Logging
         }
 
         public static void LogRequestPipelineFailed(this ILogger logger, TimeSpan duration, Exception exception) =>
-            _requestPipelineFailed(logger, duration.TotalMilliseconds, GetExceptionForFailureLog(exception));
+            LogFailure(logger, duration, exception, _requestPipelineFailed, s_requestPipelineFailedWithExceptionType);
 
-        // Header redaction does not apply to exception contents.
-        private static Exception? GetExceptionForFailureLog(Exception exception) =>
-            exception is HttpRequestException ? exception : null;
+        private static Action<ILogger, double, string?, Exception?> DefineFailureWithExceptionType(EventId eventId) =>
+            LoggerMessage.Define<double, string?>(LogLevel.Information, eventId,
+                "HTTP request failed after {ElapsedMilliseconds}ms ({ExceptionType})", s_skipEnabledCheckLogDefineOptions);
+
+        private static void LogFailure(ILogger logger, TimeSpan duration, Exception exception,
+            Action<ILogger, double, Exception?> logHttpFailure, Action<ILogger, double, string?, Exception?> logFailureWithType)
+        {
+            if (exception is HttpRequestException)
+            {
+                logHttpFailure(logger, duration.TotalMilliseconds, exception);
+            }
+            else if (logger.IsEnabled(LogLevel.Information))
+            {
+                // Other handler exceptions can contain header values that bypass header redaction.
+                logFailureWithType(logger, duration.TotalMilliseconds, exception.GetType().FullName, null);
+            }
+        }
     }
 }

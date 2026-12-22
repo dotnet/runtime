@@ -88,20 +88,42 @@ namespace Microsoft.Extensions.Http.Tests.Logging
             }
 
             Assert.Same(exception, actualException);
-            Exception? expectedLoggedException = exception is HttpRequestException ? exception : null;
             Assert.Equal(rejectBeforePrimaryHandler ? 1 : 2, failures.Length);
             AssertFailureLog(
                 Assert.Single(failures, m => m.LoggerName == OuterLoggerName),
                 EventIds.PipelineFailed,
-                expectedLoggedException);
+                exception);
 
             if (!rejectBeforePrimaryHandler)
             {
                 AssertFailureLog(
                     Assert.Single(failures, m => m.LoggerName == InnerLoggerName),
                     EventIds.RequestFailed,
-                    expectedLoggedException);
+                    exception);
             }
+        }
+
+        [Theory]
+        [InlineData(InnerLoggerName)]
+        [InlineData(OuterLoggerName)]
+        public async Task ResponseLoggingFailure_DoesNotLogFailureInSameHandler(string loggerName)
+        {
+            var exception = new InvalidOperationException(ExceptionMessage);
+            var sink = new TestSink();
+            sink.MessageLogged += message =>
+            {
+                if (message.LoggerName == loggerName && message.EventId.Id == EventIds.RequestEnd.Id)
+                {
+                    throw exception;
+                }
+            };
+
+            using var response = new HttpResponseMessage(HttpStatusCode.OK);
+            using ServiceProvider services = CreateServices(sink, new TestMessageHandler(_ => response));
+            using HttpClient client = services.GetRequiredService<IHttpClientFactory>().CreateClient("test");
+
+            Assert.Same(exception, await Assert.ThrowsAsync<InvalidOperationException>(() => client.GetAsync("http://example.com")));
+            Assert.DoesNotContain(sink.Writes, m => m.LoggerName == loggerName && m.EventId.Id == EventIds.RequestFailed.Id);
         }
 
         [Theory]
@@ -174,26 +196,31 @@ namespace Microsoft.Extensions.Http.Tests.Logging
             return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
         }
 
-        private static void AssertFailureLog(WriteContext message, EventId expectedEventId, Exception? expectedException)
+        private static void AssertFailureLog(WriteContext message, EventId expectedEventId, Exception exception)
         {
             Assert.Equal(expectedEventId.Id, message.EventId.Id);
             Assert.Equal(expectedEventId.Name, message.EventId.Name);
             Assert.Equal(LogLevel.Information, message.LogLevel);
-            Assert.Same(expectedException, message.Exception);
-            Assert.DoesNotContain(ExceptionMessage, message.Message);
-
             var state = Assert.IsAssignableFrom<IReadOnlyList<KeyValuePair<string, object?>>>(message.State);
-            Assert.Collection(state,
-                elapsed =>
-                {
-                    Assert.Equal("ElapsedMilliseconds", elapsed.Key);
-                    Assert.True(Assert.IsType<double>(elapsed.Value) >= 0);
-                },
-                format =>
-                {
-                    Assert.Equal("{OriginalFormat}", format.Key);
-                    Assert.Equal("HTTP request failed after {ElapsedMilliseconds}ms", format.Value);
-                });
+            Assert.Equal("ElapsedMilliseconds", state[0].Key);
+            Assert.True(Assert.IsType<double>(state[0].Value) >= 0);
+            Assert.Equal("{OriginalFormat}", state[state.Count - 1].Key);
+            if (exception is HttpRequestException)
+            {
+                Assert.Same(exception, message.Exception);
+                Assert.Equal(2, state.Count);
+                Assert.Equal("HTTP request failed after {ElapsedMilliseconds}ms", state[1].Value);
+            }
+            else
+            {
+                Assert.Null(message.Exception);
+                Assert.Equal(3, state.Count);
+                Assert.Equal("ExceptionType", state[1].Key);
+                Assert.Equal(exception.GetType().FullName, state[1].Value);
+                Assert.Equal("HTTP request failed after {ElapsedMilliseconds}ms ({ExceptionType})", state[2].Value);
+                Assert.Contains(exception.GetType().FullName!, message.Message);
+                Assert.DoesNotContain(ExceptionMessage, message.Message);
+            }
         }
 
         private static void AssertResponseLogs(TestSink sink)
