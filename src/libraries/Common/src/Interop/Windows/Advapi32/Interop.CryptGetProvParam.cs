@@ -25,7 +25,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool CryptSetProvParam(
+        public static unsafe partial bool CryptSetProvParam(
             SafeHandle safeProvHandle,
             CryptProvParam dwParam,
             IntPtr pbData,
@@ -34,7 +34,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool CryptSetProvParam(
+        public static unsafe partial bool CryptSetProvParam(
             SafeProvHandle hProv,
             CryptProvParam dwParam,
             ref IntPtr pbData,
@@ -43,7 +43,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool CryptGetProvParam(
+        public static unsafe partial bool CryptGetProvParam(
             SafeHandle safeProvHandle,
             CryptProvParam dwParam,
             IntPtr pbData,
@@ -58,7 +58,11 @@ internal static partial class Interop
         {
             if (pbData.IsEmpty)
             {
-                return CryptGetProvParam(safeProvHandle, dwParam, IntPtr.Zero, ref dwDataLen, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return CryptGetProvParam(safeProvHandle, dwParam, IntPtr.Zero, ref dwDataLen, 0);
+                }
             }
 
             if (dwDataLen > pbData.Length)
@@ -66,6 +70,7 @@ internal static partial class Interop
                 throw new IndexOutOfRangeException();
             }
 
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* bytePtr = &MemoryMarshal.GetReference(pbData))

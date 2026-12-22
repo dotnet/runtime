@@ -18,8 +18,12 @@ namespace Internal.Cryptography.Pal.Windows
         {
             int numRecipients;
             int cbRecipientsCount = sizeof(int);
-            if (!Interop.Crypt32.CryptMsgGetParam(hCryptMsg, CryptMsgParamType.CMSG_CMS_RECIPIENT_COUNT_PARAM, 0, out numRecipients, ref cbRecipientsCount))
-                throw Marshal.GetLastPInvokeError().ToCryptographicException();
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!Interop.Crypt32.CryptMsgGetParam(hCryptMsg, CryptMsgParamType.CMSG_CMS_RECIPIENT_COUNT_PARAM, 0, out numRecipients, ref cbRecipientsCount))
+                    throw Marshal.GetLastPInvokeError().ToCryptographicException();
+            }
 
             List<RecipientInfo> recipientInfos = new List<RecipientInfo>(numRecipients);
             for (int index = 0; index < numRecipients; index++)
@@ -39,6 +43,7 @@ namespace Internal.Cryptography.Pal.Windows
             pCmsgCmsRecipientInfoMemory.DangerousAddRef(ref mustRelease);
             try
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     CMSG_CMS_RECIPIENT_INFO* pCMsgCmsRecipientInfo = (CMSG_CMS_RECIPIENT_INFO*)(pCmsgCmsRecipientInfoMemory.DangerousGetHandle());

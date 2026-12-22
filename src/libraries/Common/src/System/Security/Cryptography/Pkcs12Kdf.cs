@@ -74,7 +74,7 @@ namespace System.Security.Cryptography.Pkcs
                 destination);
         }
 
-        private static unsafe void Derive(
+        private static void Derive(
             ReadOnlySpan<char> password,
             HashAlgorithmName hashAlgorithm,
             int iterationCount,
@@ -124,7 +124,7 @@ namespace System.Security.Cryptography.Pkcs
             if (password == default)
 #pragma warning restore CA2265
 #else
-            if (Unsafe.IsNullRef(ref MemoryMarshal.GetReference(password)))
+            if (Unsafe.IsNullRef(ref /* SAFETY: To be audited */ unsafe(MemoryMarshal.GetReference(password))))
 #endif
             {
                 passLen = 0;

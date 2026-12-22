@@ -25,6 +25,7 @@ namespace Internal.Cryptography.Pal.Windows
         {
             get
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     return WithCmsgCmsRecipientInfo(
@@ -40,6 +41,7 @@ namespace Internal.Cryptography.Pal.Windows
         {
             get
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     return WithCmsgCmsRecipientInfo(
@@ -56,6 +58,7 @@ namespace Internal.Cryptography.Pal.Windows
         {
             get
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     return WithCmsgCmsRecipientInfo(
@@ -72,6 +75,7 @@ namespace Internal.Cryptography.Pal.Windows
         {
             get
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     return WithCmsgCmsRecipientInfo(
@@ -89,6 +93,7 @@ namespace Internal.Cryptography.Pal.Windows
         // help avoid the easy trap of forgetting to prevent the underlying memory block from being GC'd early.
         private T WithCmsgCmsRecipientInfo<T>(KeyTransReceiver<T> receiver)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 CMSG_CMS_RECIPIENT_INFO* pRecipientInfo = (CMSG_CMS_RECIPIENT_INFO*)(_pCmsgCmsRecipientInfoMemory.DangerousGetHandle());
@@ -99,7 +104,7 @@ namespace Internal.Cryptography.Pal.Windows
             }
         }
 
-        private unsafe delegate T KeyTransReceiver<T>(CMSG_KEY_TRANS_RECIPIENT_INFO* recipient);
+        private delegate T KeyTransReceiver<T>(CMSG_KEY_TRANS_RECIPIENT_INFO* recipient);
 
         // This is the backing store for the CMSG_CMS_RECIPIENT_INFO* structure for this RecipientInfo. CMSG_CMS_RECIPIENT_INFO is full of interior
         // pointers so we store in a native heap block to keep it pinned.
