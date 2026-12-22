@@ -73,6 +73,10 @@ struct VirtualRegReferences
     VirtualRegReferences* Prev = nullptr;
 };
 
+// This class represents the interference graph for tracked locals, used to determine which locals cannot share the same
+// register. It uses an tracked local sized array of VARSET_TP to represent the interference sets for each tracked
+// local. Allocation of the graph is lazy, so the underlying array / rows should only be allocated if we attempt to set
+// interference for a particular local.
 struct InterferenceGraph
 {
     InterferenceGraph(Compiler* comp, unsigned trackedCount)
@@ -128,6 +132,7 @@ public:
         return m_interference == nullptr ? nullptr : m_interference[trackedI];
     }
 
+    // Returns the row corresponding to the given tracked local, allocating the underlying array and row if necessary.
     VARSET_TP& RowOrEmpty(unsigned trackedI)
     {
         assert(trackedI < m_trackedCount);
@@ -158,6 +163,10 @@ class WasmRegAlloc : public RegAllocInterface
     VirtualRegStack   m_virtualRegs[static_cast<int>(WasmValueType::Count)];
     TemporaryRegStack m_temporaryRegs[static_cast<int>(WasmValueType::Count)];
 
+    // Represents a color used for register allocation, corresponding to a physical Wasm parameter local or in-body
+    // local. Colors are used to represent interference classes for register (locals) allocation. Colors are unlimited
+    // on Wasm since we don't really have a limit on locals, but we try to create as few colors as we can when assigning
+    // a coloring to the interference graph.
     enum class Color : unsigned
     {
         Invalid = static_cast<unsigned>(-1),
@@ -165,7 +174,10 @@ class WasmRegAlloc : public RegAllocInterface
 
     struct ColorBank
     {
-        unsigned Index         = 0;
+        unsigned Index = 0;
+        // We need to track the abi segment end for mapping from color back to physical
+        // local. This is because most ABI registers are pre-declared, so we need to know
+        // whether to use a pre-declared local or allocate a new one.
         unsigned ABISegmentEnd = 0;
 
         Color NextColor()

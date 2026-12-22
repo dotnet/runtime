@@ -36,6 +36,7 @@ regNumber MakeWasmReg(unsigned index, WasmValueType type, bool isRelative)
     // WASM engines have a much smaller limit on the number of locals (50K) than this.
     if ((index & WASM_REG_TYPE_MASK) != 0)
     {
+        noway_assert(!"WASM local index exceeds maximum limit");
         IMPL_LIMITATION("Too many locals");
     }
     RegNumUnderlyingType regValue = index | (isRelative ? (1u << WASM_REG_REL_SHIFT) : 0) |
@@ -187,17 +188,37 @@ unsigned UnpackWasmReg(regNumber reg, WasmValueType* pType)
     return regValue & ~WASM_REG_TYPE_MASK & ~WASM_REG_REL_MASK;
 }
 
+//------------------------------------------------------------------------
+// genIsRelativeReg: Check if a register represents a relative WASM local
+//  (i.e., one relative to some base index.)
+//
+// Arguments:
+//    reg   - The register number representing '(index, type)'
+//
+// Return Value:
+//    true if the register is relative to some base index, false otherwise.
+//
+// Notes:
+//    A relative register has the WASM_REG_REL_MASK bit set in its underlying value. This flag
+//    is only used by the wasm register allocator when it is creating new locals that don't
+//    have a known base index at the time of creation.
 bool genIsRelativeReg(regNumber reg)
 {
     RegNumUnderlyingType regValue = static_cast<RegNumUnderlyingType>(reg);
     return (regValue & WASM_REG_REL_MASK) != 0;
 }
 
-bool genIsRelativeIndex(unsigned index)
-{
-    return (index & WASM_REG_REL_MASK) != 0;
-}
-
+//------------------------------------------------------------------------
+// ResolveRegOffset: Resolve a relative register to an absolute one
+// by adding a base offset.
+//
+// Arguments:
+//    reg    - The register number representing '(index, type)'
+//    offset - The offset to apply to the index
+//
+// Return Value:
+//    A new register representing the adjusted index, with the `relative` flag cleared.
+//
 regNumber ResolveRegOffset(regNumber reg, unsigned offset)
 {
     assert(genIsRelativeReg(reg));

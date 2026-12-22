@@ -35,7 +35,7 @@ PhaseStatus WasmRegAlloc::doRegisterAllocation()
     IdentifyCandidates();
     CollectReferences();
 
-    bool useNewRegalloc = JitConfig.JitWasmDisableNewRegAlloc() == 0;
+    bool useNewRegalloc = JitConfig.JitWasmEnableNewRegAlloc() != 0;
 #ifdef DEBUG
     const unsigned hash = m_compiler->info.compMethodHash();
 
@@ -1045,6 +1045,13 @@ regNumber WasmRegAlloc::RequestInternalRegister(GenTree* node, var_types type)
     return reg;
 }
 
+//------------------------------------------------------------------------
+// BuildInterference: Build the interference graph for all funclets.
+//
+// Notes:
+//    The interference graph is used by the register allocator to determine which locals
+//    cannot share the same underlying Wasm local due to overlapping lifetimes.
+//
 void WasmRegAlloc::BuildInterference()
 {
     // There is no need to build the interference graph
@@ -1127,6 +1134,14 @@ bool WasmRegAlloc::isReuseCandidate(LclVarDsc* varDsc)
     return varDsc->lvIsRegCandidate() && m_compiler->lvaGetLclNum(varDsc) != m_compiler->lvaWasmSpArg;
 }
 
+//---------------------------------------
+// GetCandidateSet: Return the set of locals that are candidates for register reuse.
+//
+// Arguments:
+//   comp - The compiler instance containing the tracked locals.
+//
+// Returns:
+//   A VARSET_TP representing the set of locals that are candidates for register reuse.
 VARSET_TP WasmRegAlloc::GetCandidateSet(Compiler* comp)
 {
     VARSET_TP candidateSet = VarSetOps::MakeEmpty(comp);
@@ -1210,6 +1225,17 @@ void WasmRegAlloc::BuildParamInterference(FuncInfoDsc* funcInfo, PerFuncletData*
     });
 }
 
+// -----------------------------------------------------------------------------------------------------------
+// BuildFuncInterference: Build the interference graph for a specific funclet.
+//
+// Arguments:
+//    funcInfo    - The function information descriptor
+//    funcletData - The per-funclet data containing the candidate set and interference graph
+//
+// Notes:
+//    This function first builds parameter interference (see BuildParamInterference) and then iterates over all
+//    basic blocks, using Chaitin's criteria to build an interference graph. Two locals interfere if they are
+//    live in the same block at the same time.
 void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* funcletData)
 {
 #define DUMPUPDATE(comp, pos, node, tag, varnum, curLive)                                                              \
@@ -1361,6 +1387,23 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
     });
 }
 
+// -----------------------------------------------------------------------------------------------------------
+// ComputeIndexBase: Compute the base index for WASM locals for a given function or funclet.
+//
+// Arguments:
+//    funcInfo   - The function information descriptor
+//    spVirtReg  - The virtual register representing the stack pointer
+//    fpVirtReg  - The virtual register representing the frame pointer
+//
+// Return Value:
+//    The base index to use for allocating WASM locals for this function or funclet.
+//
+// Notes:
+//    For root funclets, the base index is determined by the highest index of argument registers.
+//    For all other funclets, the base index accounts for the SP and FP locals, and an additional local for
+//    the exception object in filter funclets.
+//    The index base is used to determine the starting index for allocating additional WASM locals beyond the
+//    pre-determined parameter locals.
 unsigned int WasmRegAlloc::ComputeIndexBase(FuncInfoDsc* funcInfo, regNumber spVirtReg, regNumber fpVirtReg)
 {
     unsigned int indexBase = 0;
@@ -1405,6 +1448,22 @@ unsigned int WasmRegAlloc::ComputeIndexBase(FuncInfoDsc* funcInfo, regNumber spV
     return indexBase;
 }
 
+// -----------------------------------------------------------------------------------------------------------
+// AssignABIRegisters: Assign ABI registers to virtual registers for a given function or funclet.
+//
+// Arguments:
+//    physRegMap      - The physical register bank mapping
+//    funcInfo        - The function information descriptor
+//    perFuncletData  - The per-funclet data
+//    spVirtReg       - The virtual register representing the stack pointer
+//    fpVirtReg       - The virtual register representing the frame pointer
+//    colorState      - The color state for register allocation
+//
+// Notes:
+//    This function assigns ABI registers to virtual registers based on the funclet kind and ABI information.
+//    It may create new in-body locals in the passed in physRegMap if locals passed through parameters cannot reuse
+//    their parameter home. In FullOpts, this function will also pre-assign colors to parameter registers, to add
+//    constraints for optimized local allocation so that parameters can be safely reused.
 void WasmRegAlloc::AssignABIRegisters(PhysicalRegBank* physRegMap,
                                       FuncInfoDsc*     funcInfo,
                                       PerFuncletData*  perFuncletData,
@@ -1557,6 +1616,25 @@ void WasmRegAlloc::AssignABIRegisters(PhysicalRegBank* physRegMap,
     }
 }
 
+// -----------------------------------------------------------------------------------------------------------
+// AssignRegisters: Assign physical registers to virtual registers for a given funclet.
+//
+// Arguments:
+//    regBankMap       - The physical register bank mapping
+//    perFuncletData   - The per-funclet data
+//    colorState       - The color state for register allocation
+//
+// Notes:
+//    This function uses a simple greedy algorithm to assign a coloring to the interference graph attached to the
+//    perFuncletData. It attempts to greedily use as few colors as possible, declaring new colors if necessary. Each
+//    color will be resolved to a physical wasm local: either a new in-body declaration, or a parameter local which can
+//    be reused.
+//
+//    The general algorithm processes candidates in highest to lowest use-count order, so frequently used locals are
+//    more likely to get assigned to smaller indices. At each step, we rule out colors that are already assigned to
+//    interfering neighbors of the same type (note that locals of different types do not interfere), then attempt to
+//    reuse an existing color. If we cannot find a color to reuse, we will create a new one. This step differs
+//    significantly from traditional register allocation where the number of colors may be fixed.
 void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* perFuncletData, ColorState& colorState)
 {
     if (!perFuncletData->WillEnregister(m_compiler))
@@ -1685,6 +1763,20 @@ void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* 
     JITDUMP("Finished assigning registers for all candidates\n");
 }
 
+// -----------------------------------------------------------------------------------------------------------
+// MapColorsToLocals maps the assigned colors from `AssignRegisters` back to physical registers for each type.
+//
+// Arguments:
+//   regBankByType: Array of physical register banks for each type.
+//   perFuncletData: Data structure containing per-funclet register allocation information.
+//   colorState: Current state of color assignments.
+//   candidates: List of candidate local indices to be mapped to physical registers.
+//
+// Notes:
+//   This function will declare new locals for any color which is not already backed by a physical wasm local. In
+//   pratice, this means that all colors which do not already correspond to an ABI-related local will get new wasm
+//   locals. The newly created locals will have the `relative` bit set, since they still need a precise offset within
+//   the wasm local space.
 void WasmRegAlloc::MapColorsToLocals(PhysicalRegBank*          regBankByType,
                                      PerFuncletData*           perFuncletData,
                                      ColorState&               colorState,
@@ -1754,6 +1846,8 @@ void WasmRegAlloc::MapColorsToLocals(PhysicalRegBank*          regBankByType,
 //
 // And fill-in the references collected earlier.
 //
+// Notes: This is the original regalloc implementation with a 1-1 mapping between virtual registers and physical wasm
+// locals. It doesn't do any local reuse optimizations.
 void WasmRegAlloc::ResolveReferences()
 {
     // Finish the allocation by allocating temporary registers to virtual registers.
@@ -2114,12 +2208,22 @@ void WasmRegAlloc::ResolveReferences()
     }
 }
 
-//------------------------------------------------------------------------
+//----------------------------------------------------------------------------------------------------------------------
 // CoalesceAndResolveReferences: Translate virtual registers to physical ones (WASM locals),
 // and perform optimized allocation to attempt to coalesce non-interfering virtual registers into the same Wasm locals.
 //
 // Fill-in the references collected earlier.
 //
+// Notes:
+//   This function has a few main steps:
+//     1. Allocate virtual temporary registers for each type.
+//     2. For each funclet:
+//         a. Allocate temporary registers for the funclet.
+//         b. Assign ABI locals their physical wasm locals.
+//         c. Assign virtual registers corresponding to JIT locals to wasm locals, attempting to reuse locals where
+//         possible (AssignRegisters) d. Resolve remaining virtual register references to physical ones (for example
+//         PHYSREG references to the SP)
+//     3. Using the main funclet's assignment map, set all JIT locals to their respective homes.
 void WasmRegAlloc::CoalesceAndResolveReferences()
 {
     // Finish the allocation by allocating temporary registers to virtual registers.
@@ -2185,15 +2289,9 @@ void WasmRegAlloc::CoalesceAndResolveReferences()
         AssignABIRegisters(physRegMap, funcInfo, data, spVirtReg, fpVirtReg, colorState);
 
         // At this point, physRegMap should reflect the declaration count necessary for any extra locals needed
-        // for ABI parameters. Each local index remains relative to the final IndexBase, which is unset at this point.
-        // We can't set it until we know how many locals we will actually need. Once we have the final local count, we
-        // will resolve the indices to their actual physical register assignments.
-        //
-        // At the end of this method, we will update the LclVarDsc
-        // to be the assignments for the main method. Then when codegen calls back to the allocator via
-        // recordVarLocationsAtStartOfBB we will either verify the assignments are correct for the block, or update them
-        // using the per-funclet mappings kept in the per-funclet m_physicalRegAssignments.
-        //
+        // for ABI parameters but nothing else. Each new local index remains relative to the final IndexBase, which is
+        // unset at this point. We can't set it until we know how many locals we will actually need. Once we have the
+        // final local count, we will resolve the indices to their actual physical register assignments.
 
         AssignRegisters(physRegMap, data, colorState);
 
@@ -2207,11 +2305,10 @@ void WasmRegAlloc::CoalesceAndResolveReferences()
             }
         }
 
-        // At this point, we know how many physical registers are needed for ABI + enregistered locals +
-        // temporary registers; We can now adjust the IndexBase for each local group to reflect the actual number of
-        // physical registers needed, and re-write the index-relative local indices to reflect the final physical
+        // Now we know how many physical registers are needed.
+        // We can adjust the IndexBase for each local group to reflect the actual number of
+        // physical registers, and re-write the index-relative local indices to reflect the final physical
         // register indices.
-
         for (WasmValueType type = WasmValueType::First; type < WasmValueType::Count; ++type)
         {
             PhysicalRegBank& physRegs = physRegMap[static_cast<unsigned>(type)];
@@ -2220,7 +2317,7 @@ void WasmRegAlloc::CoalesceAndResolveReferences()
             indexBase += physRegs.DeclaredCount;
         }
 
-        // Resolve relative local -> physical register assignments to their actual physical register indices.
+        // Resolve relative physical register assignments to their final physical register indices.
         for (unsigned i = 0; i < data->m_physicalRegAssignments.size(); i++)
         {
             if (genIsRelativeReg(data->m_physicalRegAssignments[i]))
@@ -2343,19 +2440,20 @@ void WasmRegAlloc::CoalesceAndResolveReferences()
         }
     }
 
+    // Copy any local -> reg mappings in this funclet to the root funclets if they don't exist there already.
+    // This allows us to ensure the root funclet knows about all reg assignments,
+    // even for locals which may not ever be used in the root funclet.
     for (unsigned i = 0; i < m_compiler->compFuncCount(); i++)
     {
         if (i != ROOT_FUNC_IDX)
         {
-            // Copy any local -> reg mappings in this funclet to the root funclets if they don't exist there already.
-            // This allows us to ensure the root funclet knows about all reg assignments,
-            // even for locals which may not ever be used in the root funclet.
             mergeAssignments(ROOT_FUNC_IDX, i);
         }
     }
 
-    // Set all lcl var assignments to the main method's allocations.
-    //
+    // Set all lcl var assignments to the main method's allocations by updating the LclVarDsc. Then when codegen calls
+    // back to the allocator via recordVarLocationsAtStartOfBB we will either verify the assignments are correct for the
+    // block, or update them using the per-funclet mappings kept in the per-funclet m_physicalRegAssignments.
     const jitstd::vector<regNumber>& mainFuncAssignment = m_perFuncletData[ROOT_FUNC_IDX]->m_physicalRegAssignments;
     for (unsigned varIndex = 0; varIndex < m_compiler->lvaTrackedCount; varIndex++)
     {
