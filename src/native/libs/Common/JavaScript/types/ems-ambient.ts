@@ -70,6 +70,8 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
         cryptoWarnOnce?: boolean;
         isAborting?: boolean;
         isAsyncMain?: boolean;
+        keepCorerunAsyncMainAlive?: () => void;
+        completeCorerunAsyncMain?: (exitCode: number) => void;
         gitHash?: string;
     }
     DOTNET_INTEROP: {

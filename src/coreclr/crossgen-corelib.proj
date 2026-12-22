@@ -134,6 +134,12 @@
     <Copy SourceFiles="@(CoreLib)" DestinationFiles="$(CoreLibOutputPath)" UseHardlinksIfPossible="true" />
   </Target>
 
+  <Target Name="RemoveStaleBrowserReadyToRunCoreLib"
+          AfterTargets="CopyILCoreLib"
+          Condition="'$(TargetOS)' == 'browser' and '$(WasmEnableThreads)' == 'true'">
+    <Delete Files="$(BinDir)$(CoreLibAssemblyName).wasm" />
+  </Target>
+
   <Target Name="InvokeCrossgen2"
           DependsOnTargets="PrepareInvokeCrossgen2"
           Inputs="@(Crossgen2Inputs)"
