@@ -81,6 +81,9 @@ FCIMPL2_LL(uint64_t, Math_ModUInt64Internal, uint64_t i, uint64_t j)
 FCIMPLEND
 
 #if defined(TARGET_ARM) && defined(TARGET_LINUX)
+#ifndef HWCAP_IDIVT
+#define HWCAP_IDIVT (1 << 18)
+#endif
 
 // The runtime is built for a baseline ARMv7 without a divide instruction, so the compiler turns / and %
 // into calls to a bit-by-bit software divide. Every ARMv8 core running 32-bit code divides in hardware,
