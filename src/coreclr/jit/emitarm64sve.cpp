@@ -1952,10 +1952,10 @@ void emitter::emitInsSve_Mov(instruction   ins,
             break;
     }
 
+    // Predicated moves can change inactive lanes even when the registers match.
     if (mopt == INS_SVE_MOV_OPTS_UNPRED)
     {
-        // Unpredicated
-        if (IsRedundantMov(ins, size, dstReg, srcReg, canSkip))
+        if ((canSkip && (dstReg == srcReg)) || IsRedundantMov(ins, size, dstReg, srcReg, canSkip))
         {
             return;
         }

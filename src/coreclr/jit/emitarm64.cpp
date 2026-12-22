@@ -4307,20 +4307,20 @@ void emitter::emitIns_R_F(
 }
 
 //------------------------------------------------------------------------
-// emitIns_Mov: Emits a move instruction
+// emitIns_MovCore: Emit a move after checking for a coalesced copy.
 //
 // Arguments:
 //    ins       -- The instruction being emitted
 //    attr      -- The emit attribute
 //    dstReg    -- The destination register
 //    srcReg    -- The source register
-//    canSkip   -- true if the move can be elided when dstReg == srcReg, otherwise false
-//    insOpts   -- The instruction options
+//    canSkip   -- whether the move is a plain copy, also used to check for opposite moves
+//    opt       -- The instruction options
 //
-void emitter::emitIns_Mov(
-    instruction ins, emitAttr attr, regNumber dstReg, regNumber srcReg, bool canSkip, insOpts opt /* = INS_OPTS_NONE */)
+void emitter::emitIns_MovCore(
+    instruction ins, emitAttr attr, regNumber dstReg, regNumber srcReg, bool canSkip, insOpts opt)
 {
-    assert(IsMovInstruction(ins));
+    assert(!canSkip || (dstReg != srcReg));
 
     emitAttr  size     = EA_SIZE(attr);
     emitAttr  elemsize = EA_UNKNOWN;
@@ -4390,12 +4390,6 @@ void emitter::emitIns_Mov(
         case INS_uxtb:
         case INS_uxth:
         {
-            if (canSkip && (dstReg == srcReg))
-            {
-                // There are scenarios such as in genCallInstruction where the sign/zero extension should be elided
-                return;
-            }
-
             assert(insOptsNone(opt));
             assert(isValidGeneralDatasize(size));
             assert(isGeneralRegister(dstReg));
@@ -4407,12 +4401,6 @@ void emitter::emitIns_Mov(
         case INS_fmov:
         {
             assert(isValidVectorElemsizeFloat(size));
-
-            if (canSkip && (dstReg == srcReg))
-            {
-                // These instructions have no side effect and can be skipped
-                return;
-            }
 
             if (isVectorRegister(dstReg))
             {
@@ -15239,6 +15227,17 @@ regNumber emitter::emitInsBinary(instruction ins, emitAttr attr, GenTree* dst, G
 }
 
 //------------------------------------------------------------------------
+// LastInsWritesWRegister: Does the previous load prove that the upper
+// half of the register is zero? The caller checks peephole safety.
+//
+bool emitter::LastInsWritesWRegister(regNumber reg)
+{
+    assert(emitHasLastIns());
+    return (emitLastIns->idReg1() == reg) && (emitLastIns->idOpSize() == EA_4BYTE) &&
+           emitLastIns->idInsIs(INS_ldr, INS_ldrh, INS_ldrb);
+}
+
+//------------------------------------------------------------------------
 // emitInsWithShiftOrExtend: Emit a contained register operand. Binary
 // operations have a destination and a first source. Unary operations and
 // compares have just one other register, so reg2 is REG_NA for both.
@@ -17479,17 +17478,12 @@ bool emitter::IsMovInstruction(instruction ins)
 // canSkip - The move can be skipped as it doesn't represent special semantics
 //
 // Return Value:
-//    true if previous instruction moved from current dst to src.
+//    true if the move can be omitted.
 
 bool emitter::IsRedundantMov(instruction ins, emitAttr size, regNumber dst, regNumber src, bool canSkip)
 {
     assert((ins == INS_mov) || (ins == INS_sve_mov) || (ins == INS_sve_movprfx));
-
-    if (canSkip && (dst == src))
-    {
-        // These elisions used to be explicit even when optimizations were disabled
-        return true;
-    }
+    assert(!canSkip || (dst != src));
 
     if (ins == INS_sve_movprfx)
     {
@@ -17522,9 +17516,7 @@ bool emitter::IsRedundantMov(instruction ins, emitAttr size, regNumber dst, regN
         }
         else if (isGeneralRegisterOrSP(dst) && (size == EA_4BYTE))
         {
-            // See if the previous instruction already cleared upper 4 bytes for us unintentionally
-            if (canOptimize && (emitLastIns->idReg1() == dst) && (emitLastIns->idOpSize() == size) &&
-                emitLastIns->idInsIs(INS_ldr, INS_ldrh, INS_ldrb))
+            if (canOptimize && LastInsWritesWRegister(dst))
             {
                 JITDUMP("\n -- suppressing mov because ldr already cleared upper 4 bytes\n");
                 return true;
