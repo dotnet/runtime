@@ -123,7 +123,11 @@ namespace System.Management
 
         public virtual void Indicate(IntPtr pIWbemClassObject)
         {
-            Marshal.AddRef(pIWbemClassObject);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.AddRef(pIWbemClassObject);
+            }
             IWbemClassObjectFreeThreaded obj = new IWbemClassObjectFreeThreaded(pIWbemClassObject);
             try
             {
@@ -143,7 +147,11 @@ namespace System.Management
             IWbemClassObjectFreeThreaded errObj = null;
             if (pErrorObj != IntPtr.Zero)
             {
-                Marshal.AddRef(pErrorObj);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.AddRef(pErrorObj);
+                }
                 errObj = new IWbemClassObjectFreeThreaded(pErrorObj);
             }
 
@@ -286,7 +294,11 @@ namespace System.Management
 
         public override void Indicate(IntPtr pIWbemClassObject)
         {
-            Marshal.AddRef(pIWbemClassObject);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.AddRef(pIWbemClassObject);
+            }
             IWbemClassObjectFreeThreaded obj = new IWbemClassObjectFreeThreaded(pIWbemClassObject);
             if (null != managementObject)
             {
