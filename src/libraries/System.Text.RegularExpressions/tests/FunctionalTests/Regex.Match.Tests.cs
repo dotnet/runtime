@@ -2876,6 +2876,56 @@ namespace System.Text.RegularExpressions.Tests
             Assert.Equal(expected_matchlength, m.Length);
         }
 
+#if NET
+        public static IEnumerable<object[]> Match_UnboundedLoop_AllocationIndependentOfMatchLength_TestData()
+        {
+            foreach (RegexEngine engine in RegexHelpers.AvailableEngines)
+            {
+                foreach ((string pattern, string prefix, string suffix) in new[]
+                {
+                    ("b+", "", ""),
+                    ("b{2,}", "", ""),
+                    ("(b+)", "", ""),
+                    ("ab+c", "a", "c"),
+                    ("ab+?c", "a", "c"),
+                    ("ab{3,}cd", "a", "cd"),
+                    ("a+b+", "a", ""),
+                    (@"https?://[^\s""'<>]+", "https://", ""),
+                })
+                {
+                    yield return new object[] { engine, pattern, RegexOptions.None, prefix, suffix };
+
+                    if (engine == RegexEngine.SourceGenerated)
+                    {
+                        // The source generator falls back to constructing a Regex when NonBacktracking is specified.
+                        yield return new object[] { engine, pattern, RegexOptions.NonBacktracking, prefix, suffix };
+                    }
+                }
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(Match_UnboundedLoop_AllocationIndependentOfMatchLength_TestData))]
+        public async Task Match_UnboundedLoop_AllocationIndependentOfMatchLength(RegexEngine engine, string pattern, RegexOptions options, string prefix, string suffix)
+        {
+            const int LoopLength = 20_000;
+            const long MaxAllocatedBytes = 1_000_000; // creating a state per matched character allocates over 20MB
+
+            Regex r = await RegexHelpers.GetRegexAsync(engine, pattern, options);
+            string expected = prefix + new string('b', LoopLength) + suffix;
+            string input = " " + expected + " ";
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Match m = r.Match(input);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.True(m.Success);
+            Assert.Equal(1, m.Index);
+            Assert.Equal(expected.Length, m.Length);
+            Assert.InRange(allocated, 0, MaxAllocatedBytes);
+        }
+#endif
+
         public static IEnumerable<object[]> AllMatches_TestData()
         {
             foreach (RegexEngine engine in RegexHelpers.AvailableEngines)
