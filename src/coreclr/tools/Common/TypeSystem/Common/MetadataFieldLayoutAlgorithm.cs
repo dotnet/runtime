@@ -142,15 +142,16 @@ namespace Internal.TypeSystem
                 return result;
             }
 
+            // Enums can't specify a layout (sequential, explicit, or extended), matching the CoreCLR VM
+            if (type.IsEnum && !type.IsAutoLayout)
+            {
+                ThrowHelper.ThrowTypeLoadException(ExceptionStringID.ClassLoadBadFormat, type);
+            }
+
             // If the type has layout, read its packing and size info
             // If the type has explicit layout, also read the field offset info
             if (type.IsExplicitLayout || type.IsSequentialLayout)
             {
-                if (type.IsEnum)
-                {
-                    ThrowHelper.ThrowTypeLoadException(ExceptionStringID.ClassLoadBadFormat, type);
-                }
-
                 var layoutMetadata = type.GetClassLayout();
                 // If packing is out of range or not a power of two, throw that the size is invalid
                 int packing = layoutMetadata.PackingSize;
@@ -230,17 +231,19 @@ namespace Internal.TypeSystem
 
         private static ref StaticsBlock GetStaticsBlockForField(ref ComputedStaticFieldLayout layout, FieldDesc field)
         {
-            if (field.IsThreadStatic)
+            StaticBaseKind staticBase = field.StaticBase;
+            switch (staticBase)
             {
-                if (field.HasGCStaticBase)
+                case StaticBaseKind.ThreadGC:
                     return ref layout.ThreadGcStatics;
-                else
+                case StaticBaseKind.ThreadNonGC:
                     return ref layout.ThreadNonGcStatics;
+                case StaticBaseKind.GC:
+                    return ref layout.GcStatics;
+                default:
+                    Debug.Assert(staticBase == StaticBaseKind.NonGC);
+                    return ref layout.NonGcStatics;
             }
-            else if (field.HasGCStaticBase)
-                return ref layout.GcStatics;
-            else
-                return ref layout.NonGcStatics;
         }
 
         public override bool ComputeContainsGCPointers(DefType type)

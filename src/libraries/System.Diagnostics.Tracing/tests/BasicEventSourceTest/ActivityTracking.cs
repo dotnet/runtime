@@ -43,10 +43,14 @@ namespace BasicEventSourceTests
         [Fact]
         public void IsSupported()
         {
-            Assert.True(IsSupported((EventSource)null));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(IsSupported((EventSource)null));
+            }
 
             [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "get_IsSupported")]
-            static extern bool IsSupported(EventSource eventSource);
+            static extern unsafe bool IsSupported(EventSource eventSource);
         }
 
         [Fact]

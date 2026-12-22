@@ -18,6 +18,11 @@
 /*****************************************************************************/
 
 #ifdef USE_COREDISTOOLS
+#ifdef HOST_UNIX
+#include <dlfcn.h>
+#include <minipal/getexepath.h>
+#endif // HOST_UNIX
+
 // The loggers have no way to pass a context variable, so this is a global.
 FILE* g_disAsmFileCorDisTools;
 #endif // USE_COREDISTOOLS
@@ -1616,64 +1621,69 @@ bool DisAssembler::InitCoredistoolsLibrary()
     s_disCoreDisToolsLibraryInitialized    = true;  // we only initialize once, even if it fails.
     s_disCoreDisToolsLibraryLoadSuccessful = false; // assume the worst
 
-    const WCHAR* coreDisToolsLibraryNameW = MAKEDLLNAME_W("coredistools");
-    const CHAR*  coreDisToolsLibraryNameA = MAKEDLLNAME_A("coredistools");
-
-    HMODULE hCoreDisToolsLib = NULL;
-
-#ifdef TARGET_UNIX
-    // Unix will require the full path to coredistools. Assume that the
-    // location is next to the full path to the JIT.
-
-    WCHAR coreCLRLoadedPath[MAX_LONGPATH];
-    int   returnVal = ::GetModuleFileNameW(NULL, coreCLRLoadedPath, MAX_LONGPATH);
-
-    WCHAR* ptr;
-    WCHAR* coreDisToolsLibrary;
-
-    if (returnVal == 0)
+#ifdef HOST_UNIX
+    // Unix requires the full path to coredistools. Assume that the
+    // location is next to the host executable.
+    char path[MAX_LONGPATH];
     {
-        printf("GetModuleFileNameW failed (0x%08x)", ::GetLastError());
+        char* exePath = minipal_getexepath();
+        if (exePath == nullptr)
+        {
+            printf("minipal_getexepath failed");
+            goto FinishedInitializing;
+        }
+
+        const char* lastSlash = strrchr(exePath, '/');
+        int         dirLength = (lastSlash != nullptr) ? (int)(lastSlash + 1 - exePath) : 0;
+        snprintf(path, sizeof(path), "%.*s%s", dirLength, exePath, MAKEDLLNAME_A("coredistools"));
+        free(exePath);
+    }
+
+    // We never call dlclose because we don't unload it until the JIT itself is unloaded.
+    void* hCoreDisToolsLib;
+    hCoreDisToolsLib = dlopen(path, RTLD_LAZY);
+    if (hCoreDisToolsLib == nullptr)
+    {
+        printf("dlopen(%s) failed: %s", path, dlerror());
         goto FinishedInitializing;
     }
 
-    ptr = (WCHAR*)u16_strrchr(coreCLRLoadedPath, '/');
-
-    // Move past the / character.
-    ptr = ptr + 1;
-
-    ::wcscpy_s(ptr, &coreCLRLoadedPath[MAX_LONGPATH] - ptr, coreDisToolsLibraryNameW);
-    coreDisToolsLibrary = coreCLRLoadedPath;
-#else  // TARGET_UNIX
-    const WCHAR* coreDisToolsLibrary = coreDisToolsLibraryNameW;
-#endif // !TARGET_UNIX
-
+#define GET_COREDISTOOLS_EXPORT(name)         dlsym(hCoreDisToolsLib, name)
+#define PRINT_COREDISTOOLS_EXPORT_ERROR(name) printf("dlsym '%s' failed: %s", name, dlerror())
+#else // HOST_UNIX
     // We never call FreeLibrary because we don't unload it until the JIT itself is unloaded.
-    hCoreDisToolsLib = ::LoadLibraryExW(coreDisToolsLibrary, NULL, 0);
+    HMODULE hCoreDisToolsLib = ::LoadLibraryExW(MAKEDLLNAME_W("coredistools"), NULL, 0);
     if (hCoreDisToolsLib == 0)
     {
-        printf("LoadLibrary(%s) failed (0x%08x)", coreDisToolsLibraryNameA, ::GetLastError());
+        printf("LoadLibrary(%s) failed (0x%08x)", MAKEDLLNAME_A("coredistools"), ::GetLastError());
         goto FinishedInitializing;
     }
 
-    s_PtrNewDisasm = (NewDisasm_t*)::GetProcAddress(hCoreDisToolsLib, "NewDisasm");
+#define GET_COREDISTOOLS_EXPORT(name)         ::GetProcAddress(hCoreDisToolsLib, name)
+#define PRINT_COREDISTOOLS_EXPORT_ERROR(name) printf("GetProcAddress '%s' failed (0x%08x)", name, ::GetLastError())
+#endif // HOST_UNIX
+
+    s_PtrNewDisasm = (NewDisasm_t*)GET_COREDISTOOLS_EXPORT("NewDisasm");
     if (s_PtrNewDisasm == nullptr)
     {
-        printf("GetProcAddress 'NewDisasm' failed (0x%08x)", ::GetLastError());
+        PRINT_COREDISTOOLS_EXPORT_ERROR("NewDisasm");
         goto FinishedInitializing;
     }
-    s_PtrDumpInstruction = (DumpInstruction_t*)::GetProcAddress(hCoreDisToolsLib, "DumpInstruction");
+    s_PtrDumpInstruction = (DumpInstruction_t*)GET_COREDISTOOLS_EXPORT("DumpInstruction");
     if (s_PtrDumpInstruction == nullptr)
     {
-        printf("GetProcAddress 'DumpInstruction' failed (0x%08x)", ::GetLastError());
+        PRINT_COREDISTOOLS_EXPORT_ERROR("DumpInstruction");
         goto FinishedInitializing;
     }
-    s_PtrFinishDisasm = (FinishDisasm_t*)::GetProcAddress(hCoreDisToolsLib, "FinishDisasm");
+    s_PtrFinishDisasm = (FinishDisasm_t*)GET_COREDISTOOLS_EXPORT("FinishDisasm");
     if (s_PtrFinishDisasm == nullptr)
     {
-        printf("GetProcAddress 'FinishDisasm' failed (0x%08x)", ::GetLastError());
+        PRINT_COREDISTOOLS_EXPORT_ERROR("FinishDisasm");
         goto FinishedInitializing;
     }
+
+#undef GET_COREDISTOOLS_EXPORT
+#undef PRINT_COREDISTOOLS_EXPORT_ERROR
 
     s_disCoreDisToolsLibraryLoadSuccessful = true; // We made it!
 

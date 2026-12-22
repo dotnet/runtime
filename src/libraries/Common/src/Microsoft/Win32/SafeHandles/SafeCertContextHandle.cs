@@ -41,7 +41,11 @@ namespace Microsoft.Win32.SafeHandles
             }
             else
             {
-                CertFreeCertificateContext(handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    CertFreeCertificateContext(handle);
+                }
             }
 
             SetHandle(IntPtr.Zero);
@@ -78,17 +82,26 @@ namespace Microsoft.Win32.SafeHandles
 
         public SafeCertContextHandle Duplicate()
         {
-            return CertDuplicateCertificateContext(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CertDuplicateCertificateContext(handle);
+            }
         }
 
         private bool CertHasProperty(CertContextPropId propertyId)
         {
             int cb = 0;
-            bool hasProperty = CertGetCertificateContextProperty(
-                this,
-                propertyId,
-                null,
-                ref cb);
+            bool hasProperty;
+            // SAFETY: To be audited
+            unsafe
+            {
+                hasProperty = CertGetCertificateContextProperty(
+                    this,
+                    propertyId,
+                    null,
+                    ref cb);
+            }
 
             return hasProperty;
         }

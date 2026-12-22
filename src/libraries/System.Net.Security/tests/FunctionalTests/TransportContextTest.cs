@@ -29,6 +29,24 @@ namespace System.Net.Security.Tests
 
                     TransportContext context = client.TransportContext;
                     CheckTransportContext(context);
+
+                    using ChannelBinding clientEndpointBinding = context.GetChannelBinding(ChannelBindingKind.Endpoint);
+                    using ChannelBinding serverEndpointBinding = server.TransportContext.GetChannelBinding(ChannelBindingKind.Endpoint);
+                    CheckChannelBinding(ChannelBindingKind.Endpoint, clientEndpointBinding);
+                    CheckChannelBinding(ChannelBindingKind.Endpoint, serverEndpointBinding);
+
+                    Assert.NotNull(clientEndpointBinding);
+                    Assert.NotNull(serverEndpointBinding);
+                    Assert.Equal(clientEndpointBinding.Size, serverEndpointBinding.Size);
+                    var clientBindingBytes = new byte[clientEndpointBinding.Size];
+                    var serverBindingBytes = new byte[serverEndpointBinding.Size];
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Copy(clientEndpointBinding.DangerousGetHandle(), clientBindingBytes, 0, clientBindingBytes.Length);
+                        Marshal.Copy(serverEndpointBinding.DangerousGetHandle(), serverBindingBytes, 0, serverBindingBytes.Length);
+                    }
+                    Assert.Equal(clientBindingBytes, serverBindingBytes);
                 }
             }
         }
@@ -68,7 +86,11 @@ namespace System.Net.Security.Tests
                 Assert.True(!channelBinding.IsInvalid, "Channel binding token should be marked as a valid SafeHandle.");
                 Assert.True(channelBinding.Size > 0, "Number of bytes in a valid channel binding token should be greater than zero.");
                 var bytes = new byte[channelBinding.Size];
-                Marshal.Copy(channelBinding.DangerousGetHandle(), bytes, 0, channelBinding.Size);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(channelBinding.DangerousGetHandle(), bytes, 0, channelBinding.Size);
+                }
                 Assert.Equal(channelBinding.Size, bytes.Length);
 
                 string cbt = Encoding.ASCII.GetString(bytes);
