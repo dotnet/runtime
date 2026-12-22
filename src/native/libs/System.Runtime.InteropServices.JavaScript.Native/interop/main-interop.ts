@@ -3,7 +3,7 @@
 
 import type { MainInteropReply, MainInteropRequest } from "../../Common/JavaScript/main-interop-mailbox";
 import WasmEnableThreads from "consts:wasmEnableThreads";
-import { isInt32, MailboxState, openMainInteropMailbox } from "../../Common/JavaScript/main-interop-mailbox";
+import { isInt32, MailboxState, mainInteropNow, openMainInteropMailbox } from "../../Common/JavaScript/main-interop-mailbox";
 import { dotnetLogger } from "./cross-module";
 import { getAssemblyExports, mainInteropExports } from "./invoke-cs";
 
@@ -32,7 +32,7 @@ export function serveMainInteropMailbox(memory: WebAssembly.Memory, offset: numb
             let reply: MainInteropReply;
             try {
                 const request = slot.readRequest();
-                reply = await dispatch(request, slot.causalAddress, generation);
+                reply = await dispatch(request, slot.causalAddress, generation, slot.deadline());
             } catch (error) {
                 const message = (error instanceof Error ? error.message : String(error)).slice(0, 512);
                 reply = { kind: "error", message };
@@ -43,7 +43,7 @@ export function serveMainInteropMailbox(memory: WebAssembly.Memory, offset: numb
     }
 }
 
-async function dispatch(request: MainInteropRequest, causalAddress: number, generation: number): Promise<MainInteropReply> {
+async function dispatch(request: MainInteropRequest, causalAddress: number, generation: number, deadline: number): Promise<MainInteropReply> {
     const exports: object = await getAssemblyExports(request.assembly);
     if (request.kind === "bind") {
         const paths: string[][] = [];
@@ -60,6 +60,7 @@ async function dispatch(request: MainInteropRequest, causalAddress: number, gene
     }
     const invoke = typeof entry === "function" ? mainInteropExports.get(entry) : undefined;
     if (!invoke) throw new Error("Unsupported .NET JSExport signature.");
+    if (mainInteropNow() >= deadline) throw new Error("The .NET JSExport request timed out.");
     const value: unknown = await invoke(request.argument, { address: causalAddress, generation });
     if (!isInt32(value)) throw new Error("Expected an int result from the .NET JSExport.");
     return { kind: "result", value };

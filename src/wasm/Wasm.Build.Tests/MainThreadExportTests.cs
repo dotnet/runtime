@@ -19,6 +19,7 @@ public class MainThreadExportTests : WasmTemplateTestsBase
 {
     private const string RuntimePackName = "Microsoft.NETCore.App.Runtime.multithread.browser-wasm";
     private const string Success = "Concurrent managed Main exports passed";
+    private const string DeadlineSuccess = "Reverse import inherited the parent deadline";
 
     public static bool RunThreadedTests => s_buildEnv.IsRunningOnCI ||
         File.Exists(GetThreadedPackPath(s_buildEnv.GetRuntimePackVersion(DefaultTargetFramework)));
@@ -77,14 +78,26 @@ public class MainThreadExportTests : WasmTemplateTestsBase
             Assert.Equal(SHA256.HashData(expected), SHA256.HashData(actual));
         }
 
-        await RunForPublishWithWebServer(new BrowserRunOptions(Config, TestScenario: Scenario, ExtraArgs: "--web-server-use-cop")
+        await Run(deadline: false);
+        if (!relink)
         {
-            ExecuteAfterLoaded = async (_, page) =>
+            await Run(deadline: true);
+        }
+
+        async Task Run(bool deadline)
+        {
+            await RunForPublishWithWebServer(new BrowserRunOptions(Config, TestScenario: Scenario, ExtraArgs: "--web-server-use-cop")
             {
-                await page.WaitForFunctionAsync("document.body.dataset.mainThreadExports !== undefined");
-                Assert.Equal(Success, await page.Locator("body").GetAttributeAsync("data-main-thread-exports"));
-            }
-        });
+                BrowserQueryString = deadline ? new() { ["mainInteropDeadline"] = "1" } : null,
+                ExecuteAfterLoaded = async (_, page) =>
+                {
+                    await page.WaitForFunctionAsync("document.body.dataset.mainThreadExports !== undefined",
+                        options: deadline ? new() { Timeout = 90_000 } : null);
+                    Assert.Equal(deadline ? DeadlineSuccess : Success,
+                        await page.Locator("body").GetAttributeAsync("data-main-thread-exports"));
+                }
+            });
+        }
     }
 
     private static string GetThreadedPackPath(string version) =>

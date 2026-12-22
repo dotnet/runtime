@@ -2,11 +2,13 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 import type { CausalImport, MainInteropReply, MainInteropRequest } from "../main-interop-mailbox";
-import { CausalLease, causalLeaseToken, CausalState, CausalWord, isInt32, MailboxState, openMainInteropMailbox } from "../main-interop-mailbox";
+import { CausalLease, causalLeaseToken, CausalState, CausalWord, isInt32, MailboxState, mainInteropNow, openMainInteropMailbox } from "../main-interop-mailbox";
 
 interface ExportNamespace {
     [name: string]: ExportNamespace | ((argument: number) => Promise<number>);
 }
+
+const requestTimeoutMs = 60_000;
 
 export function attachMainInterop(memory: WebAssembly.Memory, offset: number, getImport: () => CausalImport | undefined) {
     const mailbox = openMainInteropMailbox(memory, offset);
@@ -42,9 +44,9 @@ export function attachMainInterop(memory: WebAssembly.Memory, offset: number, ge
         }
         const slot = mailbox.slots.find(slot => slot.state() === MailboxState.Idle);
         if (!slot) throw new Error("The .NET JSExport mailbox is full.");
-        if (!slot.sendRequest(request)) throw new Error("The .NET JSExport mailbox closed.");
+        const deadline = mainInteropNow() + requestTimeoutMs;
+        if (!slot.sendRequest(request, deadline)) throw new Error("The .NET JSExport mailbox closed.");
 
-        const deadline = performance.now() + 60_000;
         const causalImport = request.kind === "invoke" ? getImport() : undefined;
         let nestedError: Error | undefined;
         let servicing = false;
@@ -54,9 +56,9 @@ export function attachMainInterop(memory: WebAssembly.Memory, offset: number, ge
             if (state !== MailboxState.RequestReady && state !== MailboxState.Processing) {
                 throw failure ?? new Error("The .NET JSExport mailbox closed.");
             }
-            const remaining = deadline - performance.now();
+            const remaining = deadline - mainInteropNow();
             if (remaining <= 0) {
-                close(new Error("The .NET JSExport request timed out."));
+                close(new Error("The .NET JSExport request timed out."), slot);
                 continue;
             }
             if (causalImport && !servicing && Atomics.load(slot.causal, CausalWord.State) === CausalState.ImportReady) {
@@ -111,14 +113,16 @@ export function attachMainInterop(memory: WebAssembly.Memory, offset: number, ge
             while (isActive()) {
                 const state = Atomics.load(causal, CausalWord.State);
                 if (state === CausalState.CallbackDone) return Atomics.load(causal, CausalWord.Value);
-                if (state !== CausalState.CallbackReady || performance.now() >= deadline) break;
-                await Atomics.waitAsync(causal, CausalWord.State, state, 10).value;
+                const remaining = deadline - mainInteropNow();
+                if (state !== CausalState.CallbackReady || remaining <= 0) break;
+                await Atomics.waitAsync(causal, CausalWord.State, state, Math.min(remaining, 10)).value;
             }
             throw new Error("The .NET callback did not complete.");
         }
 
         function isActive(): boolean {
             return slot.state() === MailboxState.Processing
+                && mainInteropNow() < deadline
                 && Atomics.load(slot.lease, 0) === activeLease
                 && Atomics.load(causal, CausalWord.Endpoint) === endpoint;
         }
@@ -135,8 +139,8 @@ export function attachMainInterop(memory: WebAssembly.Memory, offset: number, ge
         }
     }
 
-    function close(reason: Error): void {
+    function close(reason: Error, expired?: (typeof mailbox.slots)[number]): void {
         failure ??= reason;
-        mailbox.close();
+        mailbox.close(expired);
     }
 }

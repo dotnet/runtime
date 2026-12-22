@@ -51,6 +51,22 @@ public static partial class CausalInteropTest
 
     [JSExport]
     [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+    public static Task<int> OnPthreadAfterDelay(int milliseconds) => RunOnPthread(() =>
+    {
+        Thread.Sleep(milliseconds);
+        try
+        {
+            return Import(7);
+        }
+        catch (TimeoutException)
+        {
+            Console.WriteLine("Managed reverse import deadline expired");
+            throw;
+        }
+    });
+
+    [JSExport]
+    [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
     public static Task<int> CaptureDetached(int value)
     {
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -10,7 +10,7 @@ public sealed partial class JSFunctionBinding
 {
     // Keep in sync with the causal frame in main-interop-mailbox.ts.
     private enum CausalWord { State, Endpoint, Value }
-    private enum CausalState { Idle, ImportReady, CallbackReady, CallbackDone, Completed, Failed, Closed }
+    private enum CausalState { Idle, ImportReady, CallbackReady, CallbackDone, Completed, Failed, Closed, TimedOut }
     private enum CausalLease { Available, Active, Retiring, Retired }
 
     private bool _isCausalImport;
@@ -75,7 +75,8 @@ public sealed partial class JSFunctionBinding
     private static unsafe int RunCausalImport(int value, CausalExportScope scope, Func<int, int> callback)
     {
         long* address = (long*)(nuint)unchecked((uint)scope.Address);
-        ref long lease = ref new Span<long>(address, 1)[0];
+        Span<long> metadata = new(address, 2);
+        ref long lease = ref metadata[0];
         long generation = (long)scope.Generation << 32;
         long available = generation | (long)CausalLease.Available;
         long active = generation | (long)CausalLease.Active;
@@ -86,8 +87,8 @@ public sealed partial class JSFunctionBinding
 
         try
         {
-            Span<int> frame = new(address + 1, (int)CausalWord.Value + 1);
-            return RunOwnedCausalImport(value, frame, callback, ref lease, active);
+            Span<int> frame = new(address + metadata.Length, (int)CausalWord.Value + 1);
+            return RunOwnedCausalImport(value, frame, callback, ref lease, active, Volatile.Read(ref metadata[1]));
         }
         finally
         {
@@ -96,28 +97,31 @@ public sealed partial class JSFunctionBinding
         }
     }
 
-    private static int RunOwnedCausalImport(int value, Span<int> frame, Func<int, int> callback, ref long lease, long active)
+    private static int RunOwnedCausalImport(int value, Span<int> frame, Func<int, int> callback, ref long lease, long active, long deadline)
     {
         ref int state = ref frame[(int)CausalWord.State];
         ref int message = ref frame[(int)CausalWord.Value];
         ref int endpoint = ref frame[(int)CausalWord.Endpoint];
-        if (Volatile.Read(ref state) != (int)CausalState.Idle)
+        ThrowIfCausalImportExpired(deadline);
+        CausalState initialState = (CausalState)Volatile.Read(ref state);
+        if (initialState != CausalState.Idle)
         {
-            throw new InvalidOperationException(SR.CausalImportClosed);
+            throw CausalImportEnded(initialState);
         }
 
         Volatile.Write(ref endpoint, Environment.CurrentManagedThreadId);
         Volatile.Write(ref message, value);
         PublishCausalState(ref state, CausalState.Idle, CausalState.ImportReady);
-        long start = Environment.TickCount64;
-        while (Environment.TickCount64 - start < 10_000)
+        while (true)
         {
+            ThrowIfCausalImportExpired(deadline);
             if (Volatile.Read(ref lease) != active)
             {
                 throw new InvalidOperationException(SR.CausalImportClosed);
             }
 
-            switch ((CausalState)Volatile.Read(ref state))
+            CausalState currentState = (CausalState)Volatile.Read(ref state);
+            switch (currentState)
             {
                 case CausalState.CallbackReady:
                     if (Volatile.Read(ref endpoint) != Environment.CurrentManagedThreadId)
@@ -125,29 +129,43 @@ public sealed partial class JSFunctionBinding
                         throw new InvalidOperationException(SR.CausalImportFrameNotOwned);
                     }
 
-                    Volatile.Write(ref message, callback(Volatile.Read(ref message)));
+                    int result = callback(Volatile.Read(ref message));
+                    ThrowIfCausalImportExpired(deadline);
+                    Volatile.Write(ref message, result);
                     PublishCausalState(ref state, CausalState.CallbackReady, CausalState.CallbackDone);
                     break;
                 case CausalState.Completed:
                     return Volatile.Read(ref message);
                 case CausalState.Closed:
                 case CausalState.Failed:
-                    throw new InvalidOperationException(SR.CausalImportClosed);
+                case CausalState.TimedOut:
+                    throw CausalImportEnded(currentState);
                 default:
                     Thread.Sleep(1);
                     break;
             }
         }
+    }
 
-        throw new TimeoutException(SR.CausalImportTimeout);
+    private static void ThrowIfCausalImportExpired(long deadline)
+    {
+        if (Environment.TickCount64 >= deadline)
+        {
+            throw new TimeoutException(SR.CausalImportTimeout);
+        }
     }
 
     private static void PublishCausalState(ref int state, CausalState from, CausalState to)
     {
-        if (Interlocked.CompareExchange(ref state, (int)to, (int)from) != (int)from)
+        CausalState previous = (CausalState)Interlocked.CompareExchange(ref state, (int)to, (int)from);
+        if (previous != from)
         {
-            throw new InvalidOperationException(SR.CausalImportClosed);
+            throw CausalImportEnded(previous);
         }
     }
+
+    private static Exception CausalImportEnded(CausalState state) => state == CausalState.TimedOut
+        ? new TimeoutException(SR.CausalImportTimeout)
+        : new InvalidOperationException(SR.CausalImportClosed);
 }
 #endif

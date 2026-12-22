@@ -12,15 +12,15 @@ export type MainInteropReply =
 const slotCount = 4;
 const slotSize = 4096;
 export const mainInteropMailboxSize = slotCount * slotSize;
-const version = 5;
+const version = 6;
 const headerWords = 3;
 const stateIndex = 1;
 const lengthIndex = 2;
 const wordBytes = Int32Array.BYTES_PER_ELEMENT;
 const headerBytes = headerWords * wordBytes;
 const causalWords = 3;
-const leaseBytes = BigInt64Array.BYTES_PER_ELEMENT;
-const causalBytes = leaseBytes + (causalWords + 1) * wordBytes; // Includes padding to align the lease.
+const longBytes = BigInt64Array.BYTES_PER_ELEMENT;
+const causalBytes = 2 * longBytes + (causalWords + 1) * wordBytes; // Includes padding to align the lease.
 const payloadBytes = slotSize - headerBytes - causalBytes;
 
 export const causalImportModule = "dotnet:main-interop";
@@ -51,6 +51,7 @@ export const enum CausalState {
     Completed,
     Failed,
     Closed,
+    TimedOut,
 }
 
 export const enum MailboxState {
@@ -74,6 +75,11 @@ export function isInt32(value: unknown): value is number {
     return typeof value === "number" && (value | 0) === value;
 }
 
+export function mainInteropNow(): number {
+    // Threaded Emscripten uses this same time base for the monotonic clock behind TickCount64.
+    return Math.floor(performance.timeOrigin + performance.now());
+}
+
 export function initializeMainInteropMailbox(memory: WebAssembly.Memory, offset: number): void {
     for (const header of mailboxHeaders(memory, offset)) {
         header.fill(0);
@@ -84,7 +90,7 @@ export function initializeMainInteropMailbox(memory: WebAssembly.Memory, offset:
 
 function mailboxHeaders(memory: WebAssembly.Memory, offset: number): Int32Array[] {
     const buffer = memory.buffer;
-    if (!Number.isInteger(offset) || offset < 0 || offset > 0xffffffff || offset % leaseBytes !== 0
+    if (!Number.isInteger(offset) || offset < 0 || offset > 0xffffffff || offset % longBytes !== 0
         || offset > buffer.byteLength - mainInteropMailboxSize || !(buffer instanceof SharedArrayBuffer)) {
         throw new RangeError("Invalid .NET JSExport mailbox address.");
     }
@@ -96,8 +102,8 @@ export function openMainInteropMailbox(memory: WebAssembly.Memory, offset: numbe
     const slots = mailboxHeaders(memory, offset).map(header => openSlot(memory, header));
     return { slots, close };
 
-    function close(): void {
-        for (const slot of slots) slot.close();
+    function close(expired?: (typeof slots)[number]): void {
+        for (const slot of slots) slot.close(slot === expired);
     }
 }
 
@@ -109,26 +115,28 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
     const offset = header.byteOffset;
     const causalAddress = offset + headerBytes + payloadBytes;
     const lease = new BigInt64Array(header.buffer, causalAddress, 1);
-    const causal = new Int32Array(header.buffer, causalAddress + leaseBytes, causalWords);
+    const deadlineWord = new BigInt64Array(header.buffer, causalAddress + longBytes, 1);
+    const causal = new Int32Array(header.buffer, causalAddress + 2 * longBytes, causalWords);
     const encoder = new TextEncoder();
     const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     const stringBuffer = new Uint8Array(payloadBytes);
 
-    return { state, sendRequest, claimRequest, readRequest, sendReply, receiveReply, wait, close, causalAddress, causal, lease, generation, retireCausalLease };
+    return { state, sendRequest, claimRequest, readRequest, sendReply, receiveReply, wait, close, causalAddress, causal, lease, deadline, generation, retireCausalLease };
 
     function state(): MailboxState {
         return Atomics.load(header, stateIndex);
     }
 
-    function sendRequest(request: MainInteropRequest): boolean {
+    function sendRequest(request: MainInteropRequest, requestDeadline: number): boolean {
         if (!transition(MailboxState.Idle, MailboxState.WritingRequest)) return false;
         try {
             writeFrame(request);
             const previous = generation();
             if (previous === 0x7fffffff) throw new Error("The .NET JSExport mailbox exhausted its generations.");
             Atomics.store(lease, 0, causalLeaseToken(previous + 1, CausalLease.Available));
+            Atomics.store(deadlineWord, 0, BigInt(requestDeadline));
             const causalState = Atomics.load(causal, CausalWord.State);
-            if (causalState === CausalState.Closed
+            if (causalState === CausalState.Closed || causalState === CausalState.TimedOut
                 || Atomics.compareExchange(causal, CausalWord.State, causalState, CausalState.Idle) !== causalState) return false;
         } catch (error) {
             transition(MailboxState.WritingRequest, MailboxState.Idle);
@@ -143,6 +151,10 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
 
     function generation(): number {
         return Number(Atomics.load(lease, 0) >> 32n);
+    }
+
+    function deadline(): number {
+        return Number(Atomics.load(deadlineWord, 0));
     }
 
     async function retireCausalLease(generation: number): Promise<void> {
@@ -175,7 +187,7 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
     function sendReply(reply: MainInteropReply): void {
         if (state() !== MailboxState.Processing) return;
         writeFrame(reply);
-        transition(MailboxState.Processing, MailboxState.ReplyReady);
+        if (mainInteropNow() < deadline()) transition(MailboxState.Processing, MailboxState.ReplyReady);
     }
 
     function receiveReply(): MainInteropReply {
@@ -312,9 +324,9 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
         return Atomics.waitAsync(header, stateIndex, expected, timeout).value;
     }
 
-    function close(): void {
-        Atomics.store(header, stateIndex, MailboxState.Closed);
-        Atomics.store(causal, CausalWord.State, CausalState.Closed);
+    function close(expired: boolean): void {
+        if (Atomics.exchange(header, stateIndex, MailboxState.Closed) === MailboxState.Closed) return;
+        Atomics.store(causal, CausalWord.State, expired ? CausalState.TimedOut : CausalState.Closed);
         Atomics.notify(header, stateIndex);
     }
 

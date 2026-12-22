@@ -7,11 +7,14 @@ try {
     let started = 0;
     let bothStarted;
     const waitingForExit = new Promise(resolve => { bothStarted = resolve; });
+    let deadlineExpired;
+    const managedDeadline = new Promise(resolve => { deadlineExpired = resolve; });
     const runtime = await dotnet.withModuleConfig({
         out(message) {
             if (message === "Export waiting for exit" && ++started === 2) {
                 bothStarted();
             }
+            if (message === "Managed reverse import deadline expired") deadlineExpired();
             console.log(message);
         },
     }).create();
@@ -20,6 +23,23 @@ try {
     assert(heap.buffer instanceof SharedArrayBuffer && !runtime.Module.HEAPU8,
         "The page should see shared memory without hosting the native runtime");
     assert(await runtime.runMain(undefined, ["MainThreadExportTest"]) === 0, "Main failed");
+    const deadlineTest = new URLSearchParams(location.search).has("mainInteropDeadline");
+    if (deadlineTest) {
+        await testDeadline(runtime, managedDeadline);
+    } else {
+        await testExports(runtime, heap, waitingForExit);
+    }
+    document.body.dataset.mainThreadExports = deadlineTest
+        ? "Reverse import inherited the parent deadline"
+        : "Concurrent managed Main exports passed";
+    // The Window facade does not load the native runtime's exit logger.
+    console.log("WASM EXIT 0");
+} catch (error) {
+    document.body.dataset.mainThreadExports = error.stack ?? String(error);
+    exit(1, error);
+}
+
+async function testExports(runtime, heap, waitingForExit) {
     let staleCallback;
     let activeEntered;
     const activeStarted = new Promise(resolve => { activeEntered = resolve; });
@@ -79,19 +99,44 @@ try {
         waitingForExit,
         Promise.race(interrupted).then(() => { throw new Error("Export finished before runtime exit"); }),
     ]);
+    stopRuntime(runtime);
+    await Promise.all(interrupted.map(call => rejects(call, /exited/)));
+    await rejects(RoundTrip(1), /exited/);
+}
+
+async function testDeadline(runtime, managedDeadline) {
+    let entered;
+    const importStarted = new Promise(resolve => { entered = resolve; });
+    runtime.setModuleImports("dotnet:main-interop", {
+        invoke(value, callback) {
+            assert(value === 7, "Unexpected reverse import argument");
+            return new Promise(complete => entered({ callback, complete }));
+        },
+    });
+    const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
+    const { OnPthreadAfterDelay } = exports.System.Runtime.InteropServices.JavaScript.CausalPrototype.CausalInteropTest;
+    const requestStarted = performance.now();
+    const expired = rejects(OnPthreadAfterDelay(15_000), /The \.NET JSExport request timed out\./);
+    const pending = await Promise.race([
+        importStarted,
+        expired.then(() => { throw new Error("Export timed out before it entered the Window import"); }),
+    ]);
+    await expired;
+    await managedDeadline;
+    const elapsed = performance.now() - requestStarted;
+    assert(elapsed >= 59_000 && elapsed < 70_000, `Expected one 60-second parent budget, elapsed ${elapsed} ms`);
+    await rejects(pending.callback(999), /no longer active/);
+    pending.complete(999);
+    await rejects(OnPthreadAfterDelay(0), /The \.NET JSExport request timed out\./);
+    stopRuntime(runtime);
+}
+
+function stopRuntime(runtime) {
     try {
         runtime.exit(0);
     } catch (error) {
         if (error.status !== 0) throw error;
     }
-    await Promise.all(interrupted.map(call => rejects(call, /exited/)));
-    await rejects(RoundTrip(1), /exited/);
-    document.body.dataset.mainThreadExports = "Concurrent managed Main exports passed";
-    // The Window facade does not load the native runtime's exit logger.
-    console.log("WASM EXIT 0");
-} catch (error) {
-    document.body.dataset.mainThreadExports = error.stack ?? String(error);
-    exit(1, error);
 }
 
 function assert(condition, message) {

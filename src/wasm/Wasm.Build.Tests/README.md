@@ -29,8 +29,10 @@ being generated.
   `JSImport` stub uses the frame installed by the export dispatcher. The fixture
   supplies only the typed callback and checks that a detached managed continuation
   cannot reacquire the frame after its export returns, and that retirement
-  releases a pthread with an outstanding Window import. This is not general
-  `JSImport` or delegate-marshaling coverage.
+  releases a pthread with an outstanding Window import. The prebuilt lane also
+  checks the same 60-second deadline on the Window and an import that starts
+  later on a managed pthread, including rejection of a callback after expiry.
+  This is not general `JSImport` or delegate-marshaling coverage.
 
 - Running:
 
