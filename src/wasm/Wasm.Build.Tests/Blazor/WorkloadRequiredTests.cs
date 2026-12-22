@@ -257,6 +257,36 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         Assert.Contains("MetadataUpdaterSupport=true requires the Development native prelink.", output);
     }
 
+    [Theory, TestCategory("no-workload")]
+    [InlineData("Development", true)]
+    [InlineData("Production", false)]
+    public async Task CoreClrPrelinkedMetadataUpdaterFollowsNativeFlavor(string nativeFlavor, bool expectSupported)
+    {
+        const Configuration config = Configuration.Debug;
+        ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, $"coreclr_metadata_updater_{nativeFlavor}",
+            extraProperties: $"""
+                <WasmNativeFlavor>{nativeFlavor}</WasmNativeFlavor>
+                <PublishReadyToRun>false</PublishReadyToRun>
+                """,
+            extraItems: """<WasmEnvironmentVariable Include="DOTNET_MODIFIABLE_ASSEMBLIES" Value="debug" />""");
+        File.Copy(Path.Combine(BuildEnvironment.TestAssetsPath, "BlazorProbes", "MetadataUpdaterProbe.cs"),
+            Path.Combine(_projectDir, "MetadataUpdaterProbe.cs"));
+        UpdateFile(Path.Combine("Pages", "Counter.razor"), new Dictionary<string, string>
+        {
+            ["currentCount++;"] = "currentCount++;\n        MetadataUpdaterProbe.Run();"
+        });
+
+        (_, string buildOutput) = BlazorBuild(info, config, new BuildOptions(AssertAppBundle: false));
+        Assert.DoesNotContain("Linking browser WASM", buildOutput);
+
+        RunResult result = await RunForBuildWithDotnetRun(new BlazorRunOptions(config));
+        Assert.Contains(result.TestOutput, m => m.Contains($"MetadataUpdater.IsSupported: {expectSupported}"));
+        if (!expectSupported)
+        {
+            Assert.Contains(result.TestOutput, m => m.Contains("MetadataUpdater.ApplyUpdate: System.PlatformNotSupportedException"));
+        }
+    }
+
     private static void AssertPrelinkedNativeAssets(string output, string frameworkDir, bool expectDiagnostics, bool expectSymbolMap)
     {
         Assert.DoesNotContain("Linking browser WASM", output);

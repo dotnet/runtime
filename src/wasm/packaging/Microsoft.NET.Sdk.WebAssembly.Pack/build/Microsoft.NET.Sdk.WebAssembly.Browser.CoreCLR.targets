@@ -99,7 +99,10 @@ Copyright (c) .NET Foundation. All rights reserved.
           DependsOnTargets="_WasmCoreClrResolveNativeFlavorAssets"
           BeforeTargets="_ComputeWasmBuildCandidates"
           Condition="'$(WasmBuildNative)' != 'true'">
-    <Error Condition="'$(_WasmCoreClrRequiresHotReload)' == 'true' and '$(_WasmBuildEnableDiagnostics)' != 'true'"
+    <!-- A publish can still relink in its nested native build, so _WasmCoreClrSelectPublishNativeFlavor checks the final assets. -->
+    <Error Condition="'$(_WasmCoreClrRequiresHotReload)' == 'true' and '$(_WasmBuildEnableDiagnostics)' != 'true' and
+                      '$(_IsPublishing)' != 'true' and '$(WasmBuildingForNestedPublish)' != 'true' and
+                      '$(WasmBuildOnlyAfterPublish)' != 'true' and '$(DeployOnBuild)' != 'true'"
            Text="$(_WasmCoreClrPrelinkedHotReloadConflict)" />
     <PropertyGroup>
       <_WasmCoreClrPrelinkedBuildFlavor Condition="'$(_WasmBuildEnableDiagnostics)' == 'true'">diagnostics</_WasmCoreClrPrelinkedBuildFlavor>
