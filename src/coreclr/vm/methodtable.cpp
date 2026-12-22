@@ -5568,10 +5568,12 @@ namespace
         MethodTable *interfaceMT,
         FindDefaultInterfaceImplementationFlags findDefaultImplementationFlags,
         MethodDesc **candidateMD,
+        bool instantiateOwner,
         ClassLoadLevel level)
     {
         bool allowVariance = (findDefaultImplementationFlags & FindDefaultInterfaceImplementationFlags::AllowVariance) != FindDefaultInterfaceImplementationFlags::None;
-        bool instantiateMethodInstantiation = (findDefaultImplementationFlags & FindDefaultInterfaceImplementationFlags::InstantiateFoundMethodDesc) != FindDefaultInterfaceImplementationFlags::None;
+        bool instantiateMethod = instantiateOwner &&
+            (findDefaultImplementationFlags & FindDefaultInterfaceImplementationFlags::InstantiateFoundMethodDesc) != FindDefaultInterfaceImplementationFlags::None;
 
         *candidateMD = NULL;
 
@@ -5668,7 +5670,7 @@ namespace
                 {
                     resolveVirtualStaticMethodFlags |= ResolveVirtualStaticMethodFlags::AllowVariantMatches;
                 }
-                if (instantiateMethodInstantiation)
+                if (instantiateMethod)
                 {
                     resolveVirtualStaticMethodFlags |= ResolveVirtualStaticMethodFlags::InstantiateResultOverFinalMethodDesc;
                 }
@@ -5684,7 +5686,7 @@ namespace
         if (candidateMaybe == NULL)
             return false;
 
-        if (candidateMaybe->HasClassOrMethodInstantiation())
+        if (instantiateOwner && candidateMaybe->HasClassOrMethodInstantiation())
         {
             // Instantiate the MethodDesc
             // We don't want generic dictionary from this pointer - we need pass secret type argument
@@ -5737,7 +5739,8 @@ BOOL MethodTable::FindDefaultInterfaceImplementation(
     MethodTable *pInterfaceMT,
     MethodDesc **ppDefaultMethod,
     FindDefaultInterfaceImplementationFlags findDefaultImplementationFlags,
-    ClassLoadLevel level
+    ClassLoadLevel level,
+    MethodTable **ppDefaultOwner
 )
 {
     CONTRACTL {
@@ -5750,6 +5753,9 @@ BOOL MethodTable::FindDefaultInterfaceImplementation(
         PRECONDITION(CheckPointer(ppDefaultMethod));
     } CONTRACTL_END;
 
+    if (ppDefaultOwner != NULL)
+        *ppDefaultOwner = NULL;
+
 #ifdef FEATURE_DEFAULT_INTERFACES
     struct MatchCandidate
     {
@@ -5760,9 +5766,13 @@ BOOL MethodTable::FindDefaultInterfaceImplementation(
     CQuickArray<MatchCandidate> candidates;
     unsigned candidatesCount = 0;
 
-    // Check the current method table itself
+    // Constrained lookup compares owners before binding the winning method.
+    // Other callers need a MethodDesc instantiated on the candidate's owner.
+    bool instantiateOwner = ppDefaultOwner == NULL;
     MethodDesc *candidateMaybe = NULL;
-    if (IsInterface() && InterfaceMayHaveCandidateImplementation(this, pInterfaceMD) && TryGetCandidateImplementation(this, pInterfaceMD, pInterfaceMT, findDefaultImplementationFlags, &candidateMaybe, level))
+    if (IsInterface() && InterfaceMayHaveCandidateImplementation(this, pInterfaceMD) &&
+        TryGetCandidateImplementation(this, pInterfaceMD, pInterfaceMT, findDefaultImplementationFlags,
+                                      &candidateMaybe, instantiateOwner, level))
     {
         _ASSERTE(candidateMaybe != NULL);
 
@@ -5804,7 +5814,8 @@ BOOL MethodTable::FindDefaultInterfaceImplementation(
                     MethodTable *pCurMT = it.GetInterface(pMT, level);
 
                     MethodDesc *pCurMD = NULL;
-                    if (TryGetCandidateImplementation(pCurMT, pInterfaceMD, pInterfaceMT, findDefaultImplementationFlags, &pCurMD, level))
+                    if (TryGetCandidateImplementation(pCurMT, pInterfaceMD, pInterfaceMT, findDefaultImplementationFlags,
+                                                      &pCurMD, instantiateOwner, level))
                     {
                         //
                         // Found a match. But is it a more specific match (we want most specific interfaces)
@@ -5907,6 +5918,8 @@ BOOL MethodTable::FindDefaultInterfaceImplementation(
                 ThrowAmbiguousResolutionException(this, pInterfaceMT, pInterfaceMD);
 
             *ppDefaultMethod = pBestCandidateMD;
+            if (ppDefaultOwner != NULL)
+                *ppDefaultOwner = pBestCandidateMT;
             return FALSE;
         }
     }
@@ -5914,6 +5927,8 @@ BOOL MethodTable::FindDefaultInterfaceImplementation(
     if (pBestCandidateMD != NULL)
     {
         *ppDefaultMethod = pBestCandidateMD;
+        if (ppDefaultOwner != NULL)
+            *ppDefaultOwner = pBestCandidateMT;
         return TRUE;
     }
 #else
@@ -8085,13 +8100,22 @@ MethodTable::ResolveVirtualStaticMethod(
     MethodDesc* pInterfaceMD,
     ResolveVirtualStaticMethodFlags resolveVirtualStaticMethodFlags,
     BOOL* uniqueResolution,
-    ClassLoadLevel level)
+    ClassLoadLevel level,
+    MethodTable **ppResolvedOwner)
 {
     CONTRACTL{
         MODE_ANY;
         THROWS;
         GC_TRIGGERS;
     } CONTRACTL_END;
+
+    if (ppResolvedOwner != NULL)
+    {
+        // The caller must substitute the selected owner before it can apply
+        // method arguments and check their constraints.
+        *ppResolvedOwner = NULL;
+        resolveVirtualStaticMethodFlags &= ~ResolveVirtualStaticMethodFlags::InstantiateResultOverFinalMethodDesc;
+    }
 
     bool verifyImplemented = (resolveVirtualStaticMethodFlags & ResolveVirtualStaticMethodFlags::VerifyImplemented) != ResolveVirtualStaticMethodFlags::None;
     bool allowVariantMatches = (resolveVirtualStaticMethodFlags & ResolveVirtualStaticMethodFlags::AllowVariantMatches) != ResolveVirtualStaticMethodFlags::None;
@@ -8132,6 +8156,8 @@ MethodTable::ResolveVirtualStaticMethod(
                 MethodDesc* pMD = pMT->TryResolveVirtualStaticMethodOnThisType(pInterfaceType, pInterfaceMD, resolveVirtualStaticMethodFlags & ~ResolveVirtualStaticMethodFlags::AllowVariantMatches, level);
                 if (pMD != nullptr)
                 {
+                    if (ppResolvedOwner != NULL)
+                        *ppResolvedOwner = pMT;
                     return pMD;
                 }
 
@@ -8176,6 +8202,8 @@ MethodTable::ResolveVirtualStaticMethod(
                             pMD = pMT->TryResolveVirtualStaticMethodOnThisType(pItfInMap, pInterfaceMD, resolveVirtualStaticMethodFlags & ~ResolveVirtualStaticMethodFlags::AllowVariantMatches, level);
                             if (pMD != nullptr)
                             {
+                                if (ppResolvedOwner != NULL)
+                                    *ppResolvedOwner = pMT;
                                 return pMD;
                             }
                         }
@@ -8206,7 +8234,8 @@ MethodTable::ResolveVirtualStaticMethod(
                     pInterfaceType,
                     &pMDDefaultImpl,
                     findDefaultImplementationFlags,
-                    level);
+                    level,
+                    ppResolvedOwner);
                 if (haveUniqueDefaultImplementation || (pMDDefaultImpl != nullptr && (verifyImplemented || uniqueResolution != nullptr)))
                 {
                     // We tolerate conflicts upon verification of implemented SVMs so that they only blow up when actually called at execution time.
@@ -8234,6 +8263,11 @@ MethodTable::ResolveVirtualStaticMethod(
         // Default implementation logic, which only kicks in for default implementations when looking up on an exact interface target
         if (!pInterfaceMD->IsAbstract() && !(this == g_pCanonMethodTableClass) && !IsSharedByGenericInstantiations())
         {
+            if (ppResolvedOwner != NULL)
+            {
+                *ppResolvedOwner = pInterfaceType;
+                return pInterfaceMD;
+            }
             return pInterfaceMD->FindOrCreateAssociatedMethodDesc(pInterfaceMD, pInterfaceType, FALSE, pInterfaceMD->GetMethodInstantiation(), FALSE);
         }
     }
