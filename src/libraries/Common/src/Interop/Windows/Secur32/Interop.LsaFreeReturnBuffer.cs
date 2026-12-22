@@ -10,6 +10,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Secur32)]
-        internal static partial uint LsaFreeReturnBuffer(IntPtr buffer);
+        internal static unsafe partial uint LsaFreeReturnBuffer(IntPtr buffer);
     }
 }
