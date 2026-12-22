@@ -4408,7 +4408,7 @@ static CSECost EstimateCSECost(
     CSEdsc*        dsc         = candidate->CseDsc();
     GenTree*       expr        = candidate->Expr();
     const weight_t defWeight   = candidate->DefCount();
-    const weight_t useWeight   = candidate->UseCount();
+    weight_t       useWeight   = candidate->UseCount();
     const bool     crossesCall = candidate->LiveAcrossCall();
     const bool     singleDef   = dsc->csdDefCount == 1;
     const bool     singleUse   = dsc->csdUseCount == 1;
@@ -4430,6 +4430,28 @@ static CSECost EstimateCSECost(
     bool checkInputs = hasPressure && candidate->IsConservative() && singleDef && varTypeIsSingleReg(expr) &&
                        expr->OperIsSimple() && (!crossesCall || (singleUse && compiler->compEnregLocals()));
     bool storedComputation = checkInputs && canShareAcrossCall;
+
+    // ARM64 and RISC-V group constants by ignoring their low 12 bits.
+    // ARM64 can cover the entire adjustment with one ADD or SUB.
+    // RISC-V ADDI only accepts a signed 12-bit immediate.
+    // Across calls, only amortize the capture when all uses share one
+    // definition. With multiple definitions, uses on one path may pay
+    // for keeping an unrelated base live across a call on another path.
+    const bool canCreditSharedBase =
+        TargetArchitecture::IsArm64 && candidate->IsSharedConst() && (!crossesCall || singleDef);
+
+    // Only identical literals can use the base register without an adjustment.
+    bool canReuseLiteral = false;
+    if (loadStoreResult && expr->IsIntegralConst())
+    {
+        canReuseLiteral = priceCallFreeLifetime;
+        if (canCreditSharedBase && crossesCall)
+        {
+            // Reserve the first use for keeping the literal live across the call.
+            canReuseLiteral =
+                candidate->IsModerate() && (useCost > 1) && (useWeight > defWeight) && compiler->compEnregLocals();
+        }
+    }
 
     // Only a direct assignment can share the destination local's register.
     auto isStoredToEnregisterableLocal = [compiler](GenTree* root, GenTree* tree) {
@@ -4468,6 +4490,16 @@ static CSECost EstimateCSECost(
         // An update such as x.f += delta can compute the same value
         // that later uses would read back from memory.
         return canMaterializeInRegister(tree);
+    };
+
+    // Morph normally puts constants on the right of commutative operations
+    // and comparisons. Check only the adjacent consumer to avoid walking
+    // the statement to find the parent.
+    auto isRightOperand = [](GenTree* tree) {
+        GenTree* user = tree->gtNext;
+        return (user != nullptr) &&
+               (user->OperIs(GT_ADD, GT_SUB, GT_MUL, GT_AND, GT_OR, GT_XOR) || user->OperIsCmpCompare()) &&
+               (user->gtGetOp2() == tree);
     };
 
     // Two locals holding the same value can have different reload costs
@@ -4551,6 +4583,9 @@ static CSECost EstimateCSECost(
     CSECost  cost;
     weight_t materializedDefWeight = 0;
     weight_t storedDefWeight       = 0;
+    weight_t hoistedDefWeight      = 0;
+    unsigned hoistedSize           = 0;
+    unsigned hoistedUses           = 0;
     bool     allUsesAreLoads       = true;
     bool     endsAtStore           = false;
     unsigned uses                  = 0;
@@ -4608,10 +4643,34 @@ static CSECost EstimateCSECost(
 
         bool mayReuseLoadResult = loadStoreResult && tree->OperIs(GT_IND);
 
+        const bool costlyLiteral  = loadStoreResult && (useEx > 1) && tree->IsIntegralConst();
+        const bool hoisted        = (tree->gtFlags & GTF_MAKE_CSE) != 0;
+        const bool hoistedLiteral = hoisted && costlyLiteral && !tree->IsIconHandle();
+
+        if (canReuseLiteral)
+        {
+            canReuseLiteral = costlyLiteral && !tree->IsIconHandle() &&
+                              (tree->GetVN(VNK_Liberal) == expr->GetVN(VNK_Liberal)) &&
+                              (!crossesCall || hoistedLiteral || isRightOperand(tree));
+            assert(!canReuseLiteral || (useSz >= useCost));
+        }
+
         if (IS_CSE_DEF(tree->gtCSEnum))
         {
             assert(!checkInputs || (defBlock == nullptr));
             defBlock = occurrence->tslBlock;
+
+            // A hoisted literal must be materialized in the preheader. Replace
+            // the one-unit capture with its tree cost, retaining any pressure
+            // surcharge. The resulting register can still feed identical uses.
+            if (hoistedLiteral)
+            {
+                const weight_t weight = occurrence->tslBlock->getBBWeight(compiler);
+                hoistedDefWeight += weight;
+                cost.capture += weight * (useEx - 1);
+                hoistedSize += useSz;
+                continue;
+            }
 
             // A register result can become the CSE temp without a copy.
             // Retain at least one unit of capture cost unless an aggressive
@@ -4630,10 +4689,23 @@ static CSECost EstimateCSECost(
             {
                 storedDefWeight += occurrence->tslBlock->getBBWeight(compiler);
             }
+            else if ((defCost > 1) && canCreditSharedBase && costlyLiteral && !hoisted)
+            {
+                materializedDefWeight += occurrence->tslBlock->getBBWeight(compiler);
+            }
             continue;
         }
 
         uses++;
+        // optPerformHoistExpr inserts an unused copy in the preheader. When
+        // another definition reaches it, eliminating the copy saves no work.
+        if (hoistedLiteral)
+        {
+            hoistedUses++;
+            useWeight = max(0.0, useWeight - occurrence->tslBlock->getBBWeight(compiler));
+            continue;
+        }
+
         allUsesAreLoads &= tree->OperIs(GT_IND, GT_LCL_FLD) || GenTree::OperIsArrMetaData(tree->OperGet());
         if (canEnregister && singleUse && (useCost > 1))
         {
@@ -4712,7 +4784,28 @@ static CSECost EstimateCSECost(
         materializedDefWeight = defWeight;
         cost.reads            = 0;
     }
-    cost.capture = defWeight * defCost - materializedDefWeight;
+    else if (canReuseLiteral && !crossesCall)
+    {
+        // Reuse the register at every real use. Only definitions already
+        // present before hoisting can also save the capture.
+        materializedDefWeight = defWeight - hoistedDefWeight;
+        cost.reads            = 0;
+        cost.sizeSavings += uses - hoistedUses;
+    }
+    else if (canCreditSharedBase)
+    {
+        // Only repeated uses can save more than the adjustment costs.
+        const weight_t repeated = max(0.0, useWeight - defWeight);
+        materializedDefWeight   = min(materializedDefWeight, repeated);
+
+        // An identical literal needs no adjustment on subsequent reads.
+        if (canReuseLiteral)
+        {
+            cost.reads -= repeated;
+        }
+    }
+    cost.capture += defWeight * defCost - materializedDefWeight;
+    cost.sizeSavings -= min(cost.sizeSavings, hoistedSize);
     return cost;
 }
 
@@ -4739,7 +4832,8 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     // At a definition we still evaluate the expression, then save the result in
     // a temporary and immediately read it back. At each subsequent use we replace
     // the expression with a read of the temporary. The cost of evaluating the
-    // expression at definitions cancels out, leaving these initial estimates.
+    // expression at original definitions cancels out. A definition inserted
+    // by loop hoisting may introduce work, accounted for in EstimateCSECost.
     //
     //   Without CSE = sum(cost of each expression replaced at a use)
     //   With CSE    = defCount * cse_def_cost + useCount * cse_use_cost
