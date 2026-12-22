@@ -37,6 +37,7 @@ namespace Microsoft.Extensions.Http.Tests.Logging
             foreach (Type exceptionType in new[]
             {
                 typeof(HttpRequestException),
+                typeof(FormatException),
                 typeof(InvalidOperationException),
                 typeof(NotSupportedException),
                 typeof(OperationCanceledException),
@@ -87,18 +88,19 @@ namespace Microsoft.Extensions.Http.Tests.Logging
             }
 
             Assert.Same(exception, actualException);
+            Exception? expectedLoggedException = exception is HttpRequestException ? exception : null;
             Assert.Equal(rejectBeforePrimaryHandler ? 1 : 2, failures.Length);
             AssertFailureLog(
                 Assert.Single(failures, m => m.LoggerName == OuterLoggerName),
                 EventIds.PipelineFailed,
-                exception);
+                expectedLoggedException);
 
             if (!rejectBeforePrimaryHandler)
             {
                 AssertFailureLog(
                     Assert.Single(failures, m => m.LoggerName == InnerLoggerName),
                     EventIds.RequestFailed,
-                    exception);
+                    expectedLoggedException);
             }
         }
 
@@ -172,12 +174,13 @@ namespace Microsoft.Extensions.Http.Tests.Logging
             return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
         }
 
-        private static void AssertFailureLog(WriteContext message, EventId expectedEventId, Exception exception)
+        private static void AssertFailureLog(WriteContext message, EventId expectedEventId, Exception? expectedException)
         {
             Assert.Equal(expectedEventId.Id, message.EventId.Id);
             Assert.Equal(expectedEventId.Name, message.EventId.Name);
             Assert.Equal(LogLevel.Information, message.LogLevel);
-            Assert.Same(exception, message.Exception);
+            Assert.Same(expectedException, message.Exception);
+            Assert.DoesNotContain(ExceptionMessage, message.Message);
 
             var state = Assert.IsAssignableFrom<IReadOnlyList<KeyValuePair<string, object?>>>(message.State);
             Assert.Collection(state,
