@@ -339,7 +339,7 @@ inline DWORD UnsafeGetConfigDWORD(const CLRConfig::ConfigDWORDInfo & info)
     (__d)->UnrecoverableError((__hr), \
                                (__hr), FILE_DEBUG, LINE_DEBUG, (__w))
 
-#define CORDBUnrecoverableError(__d) ((__d)->m_unrecoverableError == TRUE)
+#define CORDBUnrecoverableError(__d) FAILED((__d)->m_unrecoverableErrorHR)
 
 /* ------------------------------------------------------------------------ *
  * Helpers used for contract preconditions.
@@ -1656,6 +1656,12 @@ struct ShouldAttachDebuggerParams;
 struct EnsureDebuggerAttachedParams;
 class DebuggerSteppingInfo;
 
+// The wasm debugger transport (wasmdebugger.cpp) checks ThreadHoldsLock in all build
+// flavors, so wasm keeps the debugger-lock owner tracking outside of _DEBUG builds.
+#if defined(_DEBUG) || defined(TARGET_WASMARCH)
+#define DEBUGGER_LOCK_OWNER_TRACKING
+#endif
+
 // class Debugger:  This class implements DebugInterface to provide
 // the hooks to the Runtime directly.
 //
@@ -1702,6 +1708,9 @@ public:
         else
             return 0;
     }
+
+    DebuggerIPCEvent* GetIPCEventSendBuffer();
+    HRESULT SendIPCEvent();
 #endif
 
     //
@@ -2038,7 +2047,7 @@ public:
     // Side event, and Runtime threads take it when processing
     // debugger events.
     //
-#ifdef _DEBUG
+#ifdef DEBUGGER_LOCK_OWNER_TRACKING
     int m_mutexCount;
 #endif
 
@@ -2182,13 +2191,23 @@ public:
     void SyncAllThreads(DebuggerLockHolder *dbgLockHolder);
     void SendSyncCompleteIPCEvent(bool isEESuspendedForGC = false);
 
+#ifdef FEATURE_COOPERATIVE_DEBUGGER
+    HRESULT GetUnrecoverableError() const
+    {
+        LIMITED_METHOD_CONTRACT;
+        return m_unrecoverableErrorHR;
+    }
+
+    void PauseSingleThreadedDebugger();
+#endif
+
     // Helper for sending a single pre-baked IPC event and blocking on the continue.
     // See definition of SENDIPCEVENT_BEGIN for usage pattern.
     void SendSimpleIPCEventAndBlock();
 
     void SendCreateProcess(DebuggerLockHolder * pDbgLockHolder);
 
-#ifdef _DEBUG_IMPL
+#if defined(_DEBUG_IMPL) || (defined(TARGET_WASMARCH) && !defined(DACCESS_COMPILE))
     bool ThreadHoldsLock(void)
     {
         CONTRACTL
@@ -2210,7 +2229,7 @@ public:
             return (minipal_get_current_thread_id() == m_mutexOwner);
         }
     }
-#endif // _DEBUG_IMPL
+#endif // _DEBUG_IMPL || (TARGET_WASMARCH && !DACCESS_COMPILE)
 
 #ifdef FEATURE_INTEROP_DEBUGGING
     static VOID M2UHandoffHijackWorker(
@@ -2637,7 +2656,7 @@ private:
     DWORD                 m_processId; // our pid
     BOOL                  m_trappingRuntimeThreads;
     BOOL                  m_stopped;
-    BOOL                  m_unrecoverableError;
+    HRESULT               m_unrecoverableErrorHR;
     BOOL                  m_ignoreThreadDetach;
     PTR_DebuggerMethodInfoTable   m_pMethodInfos;
     #ifdef DACCESS_COMPILE
@@ -2668,7 +2687,7 @@ private:
     //
     bool                  m_fDisabled;
 
-#ifdef _DEBUG
+#ifdef DEBUGGER_LOCK_OWNER_TRACKING
     // Ownership tracking for debugging.
     size_t                m_mutexOwner;
 

@@ -65,6 +65,15 @@ if(FEATURE_MULTITHREADING)
   add_compile_definitions(FEATURE_MULTITHREADING)
 endif()
 
+option(FEATURE_COOPERATIVE_DEBUGGER "Enable the cooperative debugger" OFF)
+if(FEATURE_COOPERATIVE_DEBUGGER)
+  # The browser debugger host requires 32-bit target pointers.
+  if(NOT CLR_CMAKE_HOST_BROWSER OR NOT CLR_CMAKE_TARGET_BROWSER OR
+     NOT CLR_CMAKE_TARGET_ARCH_WASM OR CLR_CROSS_COMPONENTS_BUILD OR FEATURE_MULTITHREADING)
+    message(FATAL_ERROR "The cooperative debugger requires the single-threaded browser-wasm CoreCLR runtime.")
+  endif()
+endif()
+
 #----------------------------------------------------
 # Cross target Component build specific configuration
 #----------------------------------------------------
@@ -359,7 +368,7 @@ endif()
 add_subdirectory(vm)
 add_subdirectory(md)
 
-if (NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
+if (NOT CLR_CMAKE_TARGET_ARCH_WASMARCH OR FEATURE_COOPERATIVE_DEBUGGER)
   add_subdirectory(debug)
 endif()
 
