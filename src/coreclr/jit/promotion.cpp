@@ -1874,8 +1874,7 @@ void ReplaceVisitor::PlanReadBacks()
             weight_t commonWeight = common->getBBWeight(m_compiler);
             // If the sites merely partition execution, commoning saves no
             // dynamic work and can hurt allocation by extending live ranges.
-            if ((commonWeight >= oldWeight) ||
-                Compiler::fgProfileWeightsEqual(commonWeight, oldWeight, oldWeight * 1e-6))
+            if ((commonWeight >= oldWeight) || Compiler::fgProfileWeightsNearlyEqual(commonWeight, oldWeight))
             {
                 continue;
             }

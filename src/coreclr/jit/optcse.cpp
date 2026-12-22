@@ -5022,9 +5022,8 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     const weight_t     no_cse_cost   = cost.removed + extra_no_cost;
     const weight_t     yes_cse_cost  = cost.WithCSE() + extra_yes_cost;
 
-    // Allow a small relative tolerance when summing profile weights in different orders.
     const bool profitable =
-        (yes_cse_cost <= no_cse_cost) || Compiler::fgProfileWeightsEqual(yes_cse_cost, no_cse_cost, no_cse_cost * 1e-6);
+        (yes_cse_cost <= no_cse_cost) || Compiler::fgProfileWeightsNearlyEqual(yes_cse_cost, no_cse_cost);
 
 #ifdef DEBUG
     if (m_compiler->verbose)
