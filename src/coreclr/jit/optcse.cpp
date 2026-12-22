@@ -308,7 +308,6 @@ bool Compiler::optCSE_canSwap(GenTree* op1, GenTree* op2)
 /*****************************************************************************
  *
  *  Compare function passed to jitstd::sort() by CSE_Heuristic::SortCandidates
- *  when (CodeOptKind() != Compiler::SMALL_CODE)
  */
 
 /* static */
@@ -335,42 +334,6 @@ bool Compiler::optCSEcostCmpEx::operator()(const CSEdsc* dsc1, const CSEdsc* dsc
     if (dsc1->csdDefWtCnt != dsc2->csdDefWtCnt)
     {
         return dsc1->csdDefWtCnt < dsc2->csdDefWtCnt;
-    }
-
-    // In order to ensure that we have a stable sort, we break ties using the csdIndex
-    return dsc1->csdIndex < dsc2->csdIndex;
-}
-
-/*****************************************************************************
- *
- *  Compare function passed to jitstd::sort() by CSE_Heuristic::SortCandidates
- *  when (CodeOptKind() == Compiler::SMALL_CODE)
- */
-
-/* static */
-bool Compiler::optCSEcostCmpSz::operator()(const CSEdsc* dsc1, const CSEdsc* dsc2)
-{
-    GenTree* exp1 = dsc1->csdTreeList.tslTree;
-    GenTree* exp2 = dsc2->csdTreeList.tslTree;
-
-    auto expCost1 = exp1->GetCostSz();
-    auto expCost2 = exp2->GetCostSz();
-
-    if (expCost2 != expCost1)
-    {
-        return expCost2 < expCost1;
-    }
-
-    // Sort the higher Use Counts toward the top
-    if (dsc2->csdUseCount != dsc1->csdUseCount)
-    {
-        return dsc2->csdUseCount < dsc1->csdUseCount;
-    }
-
-    // With the same use count, Sort the lower Def Counts toward the top
-    if (dsc1->csdDefCount != dsc2->csdDefCount)
-    {
-        return dsc1->csdDefCount < dsc2->csdDefCount;
     }
 
     // In order to ensure that we have a stable sort, we break ties using the csdIndex
@@ -1982,7 +1945,6 @@ CSE_HeuristicCommon::CSE_HeuristicCommon(Compiler* pCompiler)
     sortTab        = nullptr;
     sortSiz        = 0;
     madeChanges    = false;
-    codeOptKind    = m_compiler->compCodeOpt();
     enableConstCSE = Compiler::optConstantCSEEnabled();
 #if defined(TARGET_AMD64)
     cntCalleeTrashInt = pCompiler->get_CNT_CALLEE_TRASH_INT();
@@ -2066,19 +2028,8 @@ bool CSE_HeuristicCommon::CanConsiderTree(GenTree* tree, bool isReturn)
         return false;
     }
 
-    unsigned cost;
-    if (codeOptKind == Compiler::SMALL_CODE)
-    {
-        cost = tree->GetCostSz();
-    }
-    else
-    {
-        cost = tree->GetCostEx();
-    }
-
-    //  Don't bother if the potential savings are very low
-    //
-    if (cost < Compiler::MIN_CSE_COST)
+    // Ignore occurrences that would save too little work.
+    if (tree->GetCostEx() < Compiler::MIN_CSE_COST)
     {
         return false;
     }
@@ -2409,7 +2360,7 @@ void CSE_HeuristicRandom::ConsiderCandidates()
     {
         const int     attempt = m_compiler->optCSEattempt++;
         CSEdsc* const dsc     = *ptr;
-        CSE_Candidate candidate(this, dsc);
+        CSE_Candidate candidate(dsc);
 
         JITDUMP("\nRandomly attempting " FMT_CSE "\n", candidate.CseIndex());
         JITDUMP("CSE Expression : \n");
@@ -2523,7 +2474,7 @@ void CSE_HeuristicReplay::ConsiderCandidates()
         }
         const int     attempt = m_compiler->optCSEattempt++;
         CSEdsc* const dsc     = m_compiler->optCSEtab[index];
-        CSE_Candidate candidate(this, dsc);
+        CSE_Candidate candidate(dsc);
 
         JITDUMP("\nReplay attempting " FMT_CSE "\n", candidate.CseIndex());
         JITDUMP("CSE Expression : \n");
@@ -2702,7 +2653,7 @@ void CSE_HeuristicParameterized::GreedyPolicy()
         //
         assert(dsc->IsViable());
 
-        CSE_Candidate candidate(this, dsc);
+        CSE_Candidate candidate(dsc);
 
         if (m_verbose)
         {
@@ -3294,7 +3245,7 @@ void CSE_HeuristicRLHook::ConsiderCandidates()
             }
 
             const int     attempt = m_compiler->optCSEattempt++;
-            CSE_Candidate candidate(this, dsc);
+            CSE_Candidate candidate(dsc);
 
             JITDUMP("\nRLHook attempting " FMT_CSE "\n", candidate.CseIndex());
             JITDUMP("CSE Expression : \n");
@@ -3386,7 +3337,7 @@ void CSE_HeuristicRLHook::GetFeatures(CSEdsc* cse, int* features)
 {
     assert(cse != nullptr);
     assert(features != nullptr);
-    CSE_Candidate candidate(this, cse);
+    CSE_Candidate candidate(cse);
 
     int enregCount = 0;
 
@@ -3828,7 +3779,7 @@ void CSE_HeuristicRL::SoftmaxPolicy()
         //
         assert(dsc->IsViable());
 
-        CSE_Candidate candidate(this, dsc);
+        CSE_Candidate candidate(dsc);
 
         if (m_verbose)
         {
@@ -4033,7 +3984,7 @@ void CSE_HeuristicRL::UpdateParameters()
         // We are actually going to do this CSE since
         // we want the state to evolve as it did originally
         //
-        CSE_Candidate candidate(this, dsc);
+        CSE_Candidate candidate(dsc);
 
         if (m_verbose)
         {
@@ -4215,8 +4166,6 @@ CSE_Heuristic::CSE_Heuristic(Compiler* pCompiler)
     , enregCountInt(0)
     , enregCountFlt(0)
     , enregCountMsk(0)
-    , largeFrame(false)
-    , hugeFrame(false)
 {
 }
 
@@ -4236,168 +4185,10 @@ bool CSE_Heuristic::ConsiderTree(GenTree* tree, bool isReturn)
 }
 
 //------------------------------------------------------------------------
-// Initialize: initialize the standard CSE heuristic
-//
-// Notes:
-// Perform the Initialization step for our CSE Heuristics. Determine the various cut off values to use for
-// the aggressive, moderate and conservative CSE promotions. Count the number of enregisterable variables.
-// Determine if the method has a large or huge stack frame.
+// Initialize: Estimate the reference count cutoffs for register allocation.
 //
 void CSE_Heuristic::Initialize()
 {
-    // Record the weighted ref count of the last "for sure" callee saved LclVar
-
-    unsigned   frameSize           = 0;
-    unsigned   regAvailEstimateInt = CNT_MODERATE_ENREG + 1;
-    unsigned   regAvailEstimateFlt = CNT_MODERATE_ENREG_FLT + 1;
-    unsigned   regAvailEstimateMsk = CNT_MODERATE_ENREG_MSK + 1;
-    unsigned   lclNum;
-    LclVarDsc* varDsc;
-
-    for (lclNum = 0, varDsc = m_compiler->lvaTable; lclNum < m_compiler->lvaCount; lclNum++, varDsc++)
-    {
-        // Locals with no references don't use any local stack frame slots
-        if (varDsc->lvRefCnt() == 0)
-        {
-            continue;
-        }
-
-        // Incoming stack arguments don't use any local stack frame slots
-        if (varDsc->lvIsParam && !varDsc->lvIsRegArg)
-        {
-            continue;
-        }
-
-#if FEATURE_FIXED_OUT_ARGS
-        // Skip the OutgoingArgArea in computing frame size, since
-        // its size is not yet known and it doesn't affect local
-        // offsets from the frame pointer (though it may affect
-        // them from the stack pointer).
-        noway_assert(m_compiler->lvaOutgoingArgSpaceVar != BAD_VAR_NUM);
-        if (lclNum == m_compiler->lvaOutgoingArgSpaceVar)
-        {
-            continue;
-        }
-#endif // FEATURE_FIXED_OUT_ARGS
-
-        unsigned* pRegAvailEstimate;
-
-        if (varTypeUsesIntReg(varDsc->TypeGet()))
-        {
-            pRegAvailEstimate = &regAvailEstimateInt;
-        }
-        else if (varTypeUsesMaskReg(varDsc->TypeGet()))
-        {
-            pRegAvailEstimate = &regAvailEstimateMsk;
-        }
-        else
-        {
-            assert(varTypeUsesFloatReg(varDsc->TypeGet()));
-            pRegAvailEstimate = &regAvailEstimateFlt;
-        }
-
-        // true when it is likely that this LclVar will have a stack home
-        bool onStack = (*pRegAvailEstimate) == 0;
-
-        // Some LclVars always have stack homes
-        if (varDsc->lvDoNotEnregister)
-        {
-            onStack = true;
-        }
-
-#ifdef TARGET_X86
-        // Treat 64 bit integers as always on the stack
-        if (varTypeIsLong(varDsc->TypeGet()))
-        {
-            onStack = true;
-        }
-#endif // TARGET_X86
-
-        // TODO-SVE: What are the consequences of excluding Vector<T> here?
-        if (onStack && !varTypeHasUnknownSize(varDsc))
-        {
-            frameSize += m_compiler->lvaLclStackHomeSize(lclNum);
-        }
-        else
-        {
-            // For the purposes of estimating the frameSize we
-            // will consider this LclVar as being enregistered.
-            // Now we reduce the remaining regAvailEstimate by
-            // an appropriate amount.
-            //
-            if (varDsc->lvRefCnt() <= 2)
-            {
-                // a single use single def LclVar only uses 1
-                *pRegAvailEstimate -= 1;
-            }
-            else
-            {
-                // a LclVar with multiple uses and defs uses 2
-                if (*pRegAvailEstimate >= 2)
-                {
-                    *pRegAvailEstimate -= 2;
-                }
-                else
-                {
-                    // Don't try to subtract when regAvailEstimate is 1
-                    *pRegAvailEstimate = 0;
-                }
-            }
-        }
-
-#ifdef TARGET_XARCH
-        if (frameSize > 0x080)
-        {
-            // We likely have a large stack frame.
-            //
-            // On XARCH stack frame displacements can either use a 1-byte or a 4-byte displacement.
-            // With a large frame we will need to use some 4-byte displacements.
-            //
-            largeFrame = true;
-            break; // early out, we don't need to keep increasing frameSize
-        }
-#elif defined(TARGET_ARM)
-        if (frameSize > 0x0400)
-        {
-            // We likely have a large stack frame.
-            //
-            // Thus we might need to use large displacements when loading or storing
-            // to CSE LclVars that are not enregistered.
-            // On ARM32 this means using rsGetRsvdReg() to hold the large displacement
-            largeFrame = true;
-        }
-        if (frameSize > 0x10000)
-        {
-            hugeFrame = true;
-            break; // early out, we don't need to keep increasing frameSize
-        }
-#elif defined(TARGET_ARM64)
-        if (frameSize > 0x1000)
-        {
-            // We likely have a large stack frame.
-            //
-            // Thus we might need to use large displacements when loading or storing
-            // to CSE LclVars that are not enregistered.
-            // On ARM64 this means using rsGetRsvdReg() or R21 to hold the large displacement
-            //
-            largeFrame = true;
-            break; // early out, we don't need to keep increasing frameSize
-        }
-#elif defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
-        if (frameSize > 0x7ff)
-        {
-            // We likely have a large stack frame.
-            //
-            // Thus we might need to use large displacements when loading or storing
-            // to CSE LclVars that are not enregistered.
-            // On LoongArch64 this means using rsGetRsvdReg() to hold the large displacement.
-            //
-            largeFrame = true;
-            break; // early out, we don't need to keep increasing frameSize
-        }
-#endif
-    }
-
     // Iterate over the sorted list of tracked local variables. These are the register candidates for LSRA.
     // We normally visit the LclVars in order of their weighted ref counts and our heuristic assumes that the
     // highest weighted ref count LclVars will be enregistered and that the lowest weighted ref count
@@ -4460,39 +4251,16 @@ void CSE_Heuristic::Initialize()
 
         if ((aggressiveRefCnt == 0) && (enregCount > cntAggressiveEnreg))
         {
-            if (CodeOptKind() == Compiler::SMALL_CODE)
-            {
-                aggressiveRefCnt = varDsc->lvRefCnt();
-            }
-            else
-            {
-                aggressiveRefCnt = varDsc->lvRefCntWtd();
-            }
-            aggressiveRefCnt += BB_UNITY_WEIGHT;
+            aggressiveRefCnt = varDsc->lvRefCntWtd() + BB_UNITY_WEIGHT;
         }
         if ((moderateRefCnt == 0) && (enregCount > cntModerateEnreg))
         {
-            if (CodeOptKind() == Compiler::SMALL_CODE)
-            {
-                moderateRefCnt = varDsc->lvRefCnt();
-            }
-            else
-            {
-                moderateRefCnt = varDsc->lvRefCntWtd();
-            }
-            moderateRefCnt += (BB_UNITY_WEIGHT / 2);
+            moderateRefCnt = varDsc->lvRefCntWtd() + (BB_UNITY_WEIGHT / 2);
         }
     }
 
-    // The minimum value that we want to use for aggressiveRefCnt is BB_UNITY_WEIGHT / 2
-    // so increase it when we are below that value
-    //
     aggressiveRefCnt = max(BB_UNITY_WEIGHT / 2, aggressiveRefCnt);
-
-    // The minumum value that we want to use for moderateRefCnt is BB_UNITY_WEIGHT
-    // so increase it when we are below that value
-    //
-    moderateRefCnt = max(BB_UNITY_WEIGHT, moderateRefCnt);
+    moderateRefCnt   = max(BB_UNITY_WEIGHT, moderateRefCnt);
 
 #ifdef DEBUG
     if (m_compiler->verbose)
@@ -4503,8 +4271,6 @@ void CSE_Heuristic::Initialize()
         printf("enregCountInt is %u\n", enregCountInt);
         printf("enregCountFlt is %u\n", enregCountFlt);
         printf("enregCountMsk is %u\n", enregCountMsk);
-        printf("Framesize estimate is 0x%04X\n", frameSize);
-        printf("We have a %s frame\n", hugeFrame ? "huge" : (largeFrame ? "large" : "small"));
     }
 #endif
 }
@@ -4524,14 +4290,7 @@ void CSE_Heuristic::SortCandidates()
     sortSiz = m_compiler->optCSECandidateCount * sizeof(*sortTab);
     memcpy(sortTab, m_compiler->optCSEtab, sortSiz);
 
-    if (CodeOptKind() == Compiler::SMALL_CODE)
-    {
-        jitstd::sort(sortTab, sortTab + m_compiler->optCSECandidateCount, Compiler::optCSEcostCmpSz());
-    }
-    else
-    {
-        jitstd::sort(sortTab, sortTab + m_compiler->optCSECandidateCount, Compiler::optCSEcostCmpEx());
-    }
+    jitstd::sort(sortTab, sortTab + m_compiler->optCSECandidateCount, Compiler::optCSEcostCmpEx());
 
 #ifdef DEBUG
     if (m_compiler->verbose)
@@ -4543,22 +4302,9 @@ void CSE_Heuristic::SortCandidates()
             CSEdsc*  dsc  = sortTab[cnt];
             GenTree* expr = dsc->csdTreeList.tslTree;
 
-            weight_t def;
-            weight_t use;
-            unsigned cost;
-
-            if (CodeOptKind() == Compiler::SMALL_CODE)
-            {
-                def  = dsc->csdDefCount; // def count
-                use  = dsc->csdUseCount; // use count (excluding the implicit uses at defs)
-                cost = dsc->csdTreeList.tslTree->GetCostSz();
-            }
-            else
-            {
-                def  = dsc->csdDefWtCnt; // weighted def count
-                use  = dsc->csdUseWtCnt; // weighted use count (excluding the implicit uses at defs)
-                cost = dsc->csdTreeList.tslTree->GetCostEx();
-            }
+            const weight_t def  = dsc->csdDefWtCnt;
+            const weight_t use  = dsc->csdUseWtCnt;
+            const unsigned cost = expr->GetCostEx();
 
             if (!Compiler::Is_Shared_Const_CSE(dsc->csdHashKey))
             {
@@ -4688,209 +4434,102 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
         cntAggressiveEnreg = CNT_AGGRESSIVE_ENREG_FLT;
     }
 
-    if (CodeOptKind() == Compiler::SMALL_CODE)
+    if ((cseRefCnt >= aggressiveRefCnt) && canEnregister)
     {
-        // Note that when optimizing for SMALL_CODE we set the cse_def_cost/cse_use_cost based
-        // upon the code size and we use unweighted ref counts instead of weighted ref counts.
-        // Also note that optimizing for SMALL_CODE is rare, we typically only optimize this way
-        // for class constructors, because we know that they will only run once.
+        // Record that we are choosing to use the aggressive promotion rules
         //
-        if (cseRefCnt >= aggressiveRefCnt)
-        {
-            // Record that we are choosing to use the aggressive promotion rules
-            //
-            candidate->SetAggressive();
+        candidate->SetAggressive();
 #ifdef DEBUG
-            if (m_compiler->verbose)
-            {
-                printf("Aggressive CSE Promotion (%f >= %f)\n", cseRefCnt, aggressiveRefCnt);
-            }
-#endif
-            // With aggressive promotion we expect that the candidate will be enregistered
-            // so we set the use and def costs to their miniumum values
-            //
-            cse_def_cost = 1;
-            cse_use_cost = 1;
-
-            // Check if this candidate is likely to live on the stack
-            //
-            if (candidate->LiveAcrossCall() || !canEnregister)
-            {
-                // Increase the costs when we have a large or huge frame
-                //
-                if (largeFrame)
-                {
-                    cse_def_cost++;
-                    cse_use_cost++;
-                }
-                if (hugeFrame)
-                {
-                    cse_def_cost++;
-                    cse_use_cost++;
-                }
-            }
-        }
-        else // not aggressiveRefCnt
+        if (m_compiler->verbose)
         {
-            // Record that we are choosing to use the conservative promotion rules
-            //
-            candidate->SetConservative();
-            if (largeFrame)
-            {
-#ifdef DEBUG
-                if (m_compiler->verbose)
-                {
-                    printf("Codesize CSE Promotion (%s frame)\n", hugeFrame ? "huge" : "large");
-                }
-#endif
-#ifdef TARGET_XARCH
-                /* The following formula is good choice when optimizing CSE for SMALL_CODE */
-                cse_def_cost = 6; // mov [EBP-0x00001FC],reg
-                cse_use_cost = 5; //     [EBP-0x00001FC]
-#else                             // TARGET_ARM
-                if (hugeFrame)
-                {
-                    cse_def_cost = 10 + 2; // movw/movt r10 and str reg,[sp+r10]
-                    cse_use_cost = 10 + 2;
-                }
-                else
-                {
-                    cse_def_cost = 6 + 2; // movw r10 and str reg,[sp+r10]
-                    cse_use_cost = 6 + 2;
-                }
-#endif
-            }
-            else // small frame
-            {
-#ifdef DEBUG
-                if (m_compiler->verbose)
-                {
-                    printf("Codesize CSE Promotion (small frame)\n");
-                }
-#endif
-#ifdef TARGET_XARCH
-                /* The following formula is good choice when optimizing CSE for SMALL_CODE */
-                cse_def_cost = 3; // mov [EBP-1C],reg
-                cse_use_cost = 2; //     [EBP-1C]
-
-#else // TARGET_ARM
-
-                cse_def_cost = 2; // str reg,[sp+0x9c]
-                cse_use_cost = 2; // ldr reg,[sp+0x9c]
-#endif
-            }
+            printf("Aggressive CSE Promotion (%f >= %f)\n", cseRefCnt, aggressiveRefCnt);
         }
-#ifdef TARGET_XARCH
-        if (varTypeIsFloating(candidate->Expr()->TypeGet()))
-        {
-            // floating point loads/store encode larger
-            cse_def_cost += 2;
-            cse_use_cost += 1;
-        }
-#endif // TARGET_XARCH
+#endif
+        // With aggressive promotion we expect that the candidate will be enregistered
+        // so we set the use and def costs to their miniumum values
+        //
+        cse_def_cost = 1;
+        cse_use_cost = 1;
     }
-    else // not SMALL_CODE ...
+    else if (cseRefCnt >= moderateRefCnt)
     {
-        // Note that when optimizing for BLENDED_CODE or FAST_CODE we set cse_def_cost/cse_use_cost
-        // based upon the execution costs of the code and we use weighted ref counts.
+        // Record that we are choosing to use the moderate promotion rules
         //
-        if ((cseRefCnt >= aggressiveRefCnt) && canEnregister)
+        candidate->SetModerate();
+        if (!candidate->LiveAcrossCall() && canEnregister)
         {
-            // Record that we are choosing to use the aggressive promotion rules
-            //
-            candidate->SetAggressive();
 #ifdef DEBUG
             if (m_compiler->verbose)
             {
-                printf("Aggressive CSE Promotion (%f >= %f)\n", cseRefCnt, aggressiveRefCnt);
+                printf("Moderate CSE Promotion (CSE never live at call) (%f >= %f)\n", cseRefCnt, moderateRefCnt);
             }
 #endif
-            // With aggressive promotion we expect that the candidate will be enregistered
-            // so we set the use and def costs to their miniumum values
-            //
-            cse_def_cost = 1;
+            cse_def_cost = 2;
             cse_use_cost = 1;
         }
-        else if (cseRefCnt >= moderateRefCnt)
+        else // candidate is live across call or not enregisterable.
         {
-            // Record that we are choosing to use the moderate promotion rules
-            //
-            candidate->SetModerate();
-            if (!candidate->LiveAcrossCall() && canEnregister)
-            {
 #ifdef DEBUG
-                if (m_compiler->verbose)
-                {
-                    printf("Moderate CSE Promotion (CSE never live at call) (%f >= %f)\n", cseRefCnt, moderateRefCnt);
-                }
-#endif
-                cse_def_cost = 2;
-                cse_use_cost = 1;
+            if (m_compiler->verbose)
+            {
+                printf("Moderate CSE Promotion (%s) (%f >= %f)\n",
+                       candidate->LiveAcrossCall() ? "CSE is live across a call" : "not enregisterable", cseRefCnt,
+                       moderateRefCnt);
             }
-            else // candidate is live across call or not enregisterable.
-            {
-#ifdef DEBUG
-                if (m_compiler->verbose)
-                {
-                    printf("Moderate CSE Promotion (%s) (%f >= %f)\n",
-                           candidate->LiveAcrossCall() ? "CSE is live across a call" : "not enregisterable", cseRefCnt,
-                           moderateRefCnt);
-                }
 #endif
-                cse_def_cost = 2;
-                if (canEnregister)
+            cse_def_cost = 2;
+            if (canEnregister)
+            {
+                if (enregCount < cntAggressiveEnreg)
                 {
-                    if (enregCount < cntAggressiveEnreg)
-                    {
-                        cse_use_cost = 1;
-                    }
-                    else
-                    {
-                        cse_use_cost = 2;
-                    }
+                    cse_use_cost = 1;
                 }
                 else
                 {
-                    cse_use_cost = 3;
+                    cse_use_cost = 2;
                 }
             }
-        }
-        else // Conservative CSE promotion
-        {
-            // Record that we are choosing to use the conservative promotion rules
-            //
-            candidate->SetConservative();
-            if (!candidate->LiveAcrossCall() && canEnregister)
+            else
             {
-#ifdef DEBUG
-                if (m_compiler->verbose)
-                {
-                    printf("Conservative CSE Promotion (%s) (%f < %f)\n",
-                           candidate->LiveAcrossCall() ? "CSE is live across a call" : "not enregisterable", cseRefCnt,
-                           moderateRefCnt);
-                }
-#endif
-                cse_def_cost = 2;
-                cse_use_cost = 2;
-            }
-            else // candidate is live across call
-            {
-#ifdef DEBUG
-                if (m_compiler->verbose)
-                {
-                    printf("Conservative CSE Promotion (%f < %f)\n", cseRefCnt, moderateRefCnt);
-                }
-#endif
-                cse_def_cost = 2;
                 cse_use_cost = 3;
             }
-
-            // If we have maxed out lvaTrackedCount then this CSE may end up as an untracked variable
-            if (m_compiler->lvaTrackedCount == (unsigned)JitConfig.JitMaxLocalsToTrack())
+        }
+    }
+    else // Conservative CSE promotion
+    {
+        // Record that we are choosing to use the conservative promotion rules
+        //
+        candidate->SetConservative();
+        if (!candidate->LiveAcrossCall() && canEnregister)
+        {
+#ifdef DEBUG
+            if (m_compiler->verbose)
             {
-                cse_def_cost += 1;
-                cse_use_cost += 1;
+                printf("Conservative CSE Promotion (%s) (%f < %f)\n",
+                       candidate->LiveAcrossCall() ? "CSE is live across a call" : "not enregisterable", cseRefCnt,
+                       moderateRefCnt);
             }
+#endif
+            cse_def_cost = 2;
+            cse_use_cost = 2;
+        }
+        else // candidate is live across call
+        {
+#ifdef DEBUG
+            if (m_compiler->verbose)
+            {
+                printf("Conservative CSE Promotion (%f < %f)\n", cseRefCnt, moderateRefCnt);
+            }
+#endif
+            cse_def_cost = 2;
+            cse_use_cost = 3;
+        }
+
+        // If we have maxed out lvaTrackedCount then this CSE may end up as an untracked variable
+        if (m_compiler->lvaTrackedCount == (unsigned)JitConfig.JitMaxLocalsToTrack())
+        {
+            cse_def_cost += 1;
+            cse_use_cost += 1;
         }
     }
 
@@ -5605,7 +5244,7 @@ void CSE_HeuristicCommon::ConsiderCandidates()
     {
         const int     attempt = m_compiler->optCSEattempt++;
         CSEdsc* const dsc     = *ptr;
-        CSE_Candidate candidate(this, dsc);
+        CSE_Candidate candidate(dsc);
 
         if (!dsc->IsViable())
         {

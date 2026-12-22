@@ -8071,10 +8071,6 @@ protected:
     {
         bool operator()(const CSEdsc* op1, const CSEdsc* op2);
     };
-    struct optCSEcostCmpSz
-    {
-        bool operator()(const CSEdsc* op1, const CSEdsc* op2);
-    };
 
     void optCleanupCSEs();
 
