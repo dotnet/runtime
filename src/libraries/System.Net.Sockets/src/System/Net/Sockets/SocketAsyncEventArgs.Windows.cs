@@ -116,7 +116,11 @@ namespace System.Net.Sockets
             Debug.Assert(_preAllocatedOverlapped != null, "_preAllocatedOverlapped is null");
 
             ThreadPoolBoundHandle boundHandle = _currentSocket.GetOrAllocateThreadPoolBoundHandle();
-            return boundHandle.AllocateNativeOverlapped(_preAllocatedOverlapped);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return boundHandle.AllocateNativeOverlapped(_preAllocatedOverlapped);
+            }
         }
 
         private unsafe void FreeNativeOverlapped(ref NativeOverlapped* overlapped)
@@ -129,7 +133,11 @@ namespace System.Net.Sockets
             Debug.Assert(_currentSocket.SafeHandle.IOCPBoundHandle != null, "_currentSocket.SafeHandle.IOCPBoundHandle is null");
             Debug.Assert(_preAllocatedOverlapped != null, "_preAllocatedOverlapped is null");
 
-            _currentSocket.SafeHandle.IOCPBoundHandle.FreeNativeOverlapped(overlapped);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _currentSocket.SafeHandle.IOCPBoundHandle.FreeNativeOverlapped(overlapped);
+            }
             overlapped = null;
         }
 
@@ -156,7 +164,11 @@ namespace System.Net.Sockets
                 if (_currentSocket!.SafeHandle.SkipCompletionPortOnSuccess)
                 {
                     // The socket handle is configured to skip completion on success, so we can handle the result synchronously.
-                    FreeNativeOverlapped(ref overlapped);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        FreeNativeOverlapped(ref overlapped);
+                    }
                     return SocketError.Success;
                 }
 
@@ -173,7 +185,11 @@ namespace System.Net.Sockets
                 {
                     // Completed synchronously with a failure.
                     // No IOCP completion will occur.
-                    FreeNativeOverlapped(ref overlapped);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        FreeNativeOverlapped(ref overlapped);
+                    }
                     return socketError;
                 }
 
@@ -192,7 +208,12 @@ namespace System.Net.Sockets
         /// <returns>The result status of the operation.</returns>
         private unsafe SocketError ProcessIOCPResult(bool success, int bytesTransferred, ref NativeOverlapped* overlapped, Memory<byte> bufferToPin, CancellationToken cancellationToken)
         {
-            SocketError socketError = GetIOCPResult(success, ref overlapped);
+            SocketError socketError;
+            // SAFETY: To be audited
+            unsafe
+            {
+                socketError = GetIOCPResult(success, ref overlapped);
+            }
             SocketFlags socketFlags = SocketFlags.None;
 
             if (socketError == SocketError.IOPending)
@@ -200,8 +221,12 @@ namespace System.Net.Sockets
                 // Perform any required setup of the asynchronous operation.  Everything set up here needs to be undone in CompleteCore.CleanupIOCPResult.
                 if (cancellationToken.CanBeCanceled)
                 {
-                    Debug.Assert(_pendingOverlappedForCancellation == null);
-                    _pendingOverlappedForCancellation = overlapped;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Debug.Assert(_pendingOverlappedForCancellation == null);
+                        _pendingOverlappedForCancellation = overlapped;
+                    }
                     _registrationToCancelPendingIO = cancellationToken.UnsafeRegister(static s =>
                     {
                         // Try to cancel the I/O.  We ignore the return value (other than for logging), as cancellation
@@ -212,7 +237,12 @@ namespace System.Net.Sockets
                         {
                             try
                             {
-                                bool canceled = Interop.Kernel32.CancelIoEx(handle, thisRef._pendingOverlappedForCancellation);
+                                bool canceled;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    canceled = Interop.Kernel32.CancelIoEx(handle, thisRef._pendingOverlappedForCancellation);
+                                }
                                 if (NetEventSource.Log.IsEnabled())
                                 {
                                     NetEventSource.Info(thisRef, canceled ?
@@ -251,9 +281,17 @@ namespace System.Net.Sockets
                 socketError = (SocketError)(packedResult & 0xFFFFFFFF);
                 if (socketError != SocketError.Success)
                 {
-                    GetOverlappedResultOnError(ref socketError, ref *(uint*)&bytesTransferred, ref socketFlags, overlapped);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        GetOverlappedResultOnError(ref socketError, ref *(uint*)&bytesTransferred, ref socketFlags, overlapped);
+                    }
                 }
-                FreeNativeOverlapped(ref overlapped);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FreeNativeOverlapped(ref overlapped);
+                }
             }
 
             // The operation completed, either synchronously and the callback won't be invoked, or asynchronously
@@ -262,7 +300,7 @@ namespace System.Net.Sockets
             return socketError;
         }
 
-        internal unsafe SocketError DoOperationAccept(Socket socket, SafeSocketHandle handle, SafeSocketHandle acceptHandle, CancellationToken cancellationToken)
+        internal SocketError DoOperationAccept(Socket socket, SafeSocketHandle handle, SafeSocketHandle acceptHandle, CancellationToken cancellationToken)
         {
             Debug.Assert(_asyncCompletionOwnership == 0, $"Expected 0, got {_asyncCompletionOwnership}");
 
@@ -270,27 +308,31 @@ namespace System.Net.Sockets
             Debug.Assert(!userBuffer || (!_buffer.Equals(default) && _count >= _acceptAddressBufferCount));
             Memory<byte> buffer = userBuffer ? _buffer : _acceptBuffer;
 
-            fixed (byte* bufferPtr = &MemoryMarshal.GetReference(buffer.Span))
+            // SAFETY: To be audited
+            unsafe
             {
-                NativeOverlapped* overlapped = AllocateNativeOverlapped();
-                try
+                fixed (byte* bufferPtr = &MemoryMarshal.GetReference(buffer.Span))
                 {
-                    bool success = socket.AcceptEx(
-                        handle,
-                        acceptHandle,
-                        (IntPtr)(userBuffer ? (bufferPtr + _offset) : bufferPtr),
-                        userBuffer ? _count - _acceptAddressBufferCount : 0,
-                        _acceptAddressBufferCount / 2,
-                        _acceptAddressBufferCount / 2,
-                        out int bytesTransferred,
-                        overlapped);
+                    NativeOverlapped* overlapped = AllocateNativeOverlapped();
+                    try
+                    {
+                        bool success = socket.AcceptEx(
+                            handle,
+                            acceptHandle,
+                            (IntPtr)(userBuffer ? (bufferPtr + _offset) : bufferPtr),
+                            userBuffer ? _count - _acceptAddressBufferCount : 0,
+                            _acceptAddressBufferCount / 2,
+                            _acceptAddressBufferCount / 2,
+                            out int bytesTransferred,
+                            overlapped);
 
-                    return ProcessIOCPResult(success, bytesTransferred, ref overlapped, buffer, cancellationToken);
-                }
-                catch when (overlapped is not null)
-                {
-                    FreeNativeOverlapped(ref overlapped);
-                    throw;
+                        return ProcessIOCPResult(success, bytesTransferred, ref overlapped, buffer, cancellationToken);
+                    }
+                    catch when (overlapped is not null)
+                    {
+                        FreeNativeOverlapped(ref overlapped);
+                        throw;
+                    }
                 }
             }
         }
@@ -305,54 +347,71 @@ namespace System.Net.Sockets
             return socketError;
         }
 
-        internal unsafe SocketError DoOperationConnectEx(Socket socket, SafeSocketHandle handle, CancellationToken cancellationToken)
+        internal SocketError DoOperationConnectEx(Socket socket, SafeSocketHandle handle, CancellationToken cancellationToken)
         {
             Debug.Assert(_asyncCompletionOwnership == 0, $"Expected 0, got {_asyncCompletionOwnership}");
 
             // ConnectEx uses a sockaddr buffer containing the remote address to which to connect.
             // It can also optionally take a single buffer of data to send after the connection is complete.
 
-            fixed (byte* bufferPtr = &MemoryMarshal.GetReference(_buffer.Span))
+            // SAFETY: To be audited
+            unsafe
             {
-                NativeOverlapped* overlapped = AllocateNativeOverlapped();
-                try
+                fixed (byte* bufferPtr = &MemoryMarshal.GetReference(_buffer.Span))
                 {
-                    bool success = socket.ConnectEx(
-                        handle,
-                        _socketAddress!.Buffer.Span,
-                        (IntPtr)(bufferPtr + _offset),
-                        _count,
-                        out int bytesTransferred,
-                        overlapped);
+                    NativeOverlapped* overlapped = AllocateNativeOverlapped();
+                    try
+                    {
+                        bool success = socket.ConnectEx(
+                            handle,
+                            _socketAddress!.Buffer.Span,
+                            (IntPtr)(bufferPtr + _offset),
+                            _count,
+                            out int bytesTransferred,
+                            overlapped);
 
-                    return ProcessIOCPResult(success, bytesTransferred, ref overlapped, _buffer, cancellationToken);
-                }
-                catch when (overlapped is not null)
-                {
-                    FreeNativeOverlapped(ref overlapped);
-                    throw;
+                        return ProcessIOCPResult(success, bytesTransferred, ref overlapped, _buffer, cancellationToken);
+                    }
+                    catch when (overlapped is not null)
+                    {
+                        FreeNativeOverlapped(ref overlapped);
+                        throw;
+                    }
                 }
             }
         }
 
-        internal unsafe SocketError DoOperationDisconnect(Socket socket, SafeSocketHandle handle, CancellationToken cancellationToken)
+        internal SocketError DoOperationDisconnect(Socket socket, SafeSocketHandle handle, CancellationToken cancellationToken)
         {
             Debug.Assert(_asyncCompletionOwnership == 0, $"Expected 0, got {_asyncCompletionOwnership}");
 
-            NativeOverlapped* overlapped = AllocateNativeOverlapped();
+            NativeOverlapped* overlapped;
+            // SAFETY: To be audited
+            unsafe
+            {
+                overlapped = AllocateNativeOverlapped();
+            }
             try
             {
-                bool success = socket.DisconnectEx(
-                    handle,
-                    overlapped,
-                    (int)(DisconnectReuseSocket ? TransmitFileOptions.ReuseSocket : 0),
-                    0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    bool success = socket.DisconnectEx(
+                        handle,
+                        overlapped,
+                        (int)(DisconnectReuseSocket ? TransmitFileOptions.ReuseSocket : 0),
+                        0);
 
-                return ProcessIOCPResult(success, 0, ref overlapped, bufferToPin: default, cancellationToken: cancellationToken);
+                    return ProcessIOCPResult(success, 0, ref overlapped, bufferToPin: default, cancellationToken: cancellationToken);
+                }
             }
             catch when (overlapped is not null)
             {
-                FreeNativeOverlapped(ref overlapped);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FreeNativeOverlapped(ref overlapped);
+                }
                 throw;
             }
         }
@@ -361,64 +420,81 @@ namespace System.Net.Sockets
             DoOperationReceiveSingleBuffer(handle, cancellationToken) :
             DoOperationReceiveMultiBuffer(handle);
 
-        internal unsafe SocketError DoOperationReceiveSingleBuffer(SafeSocketHandle handle, CancellationToken cancellationToken)
+        internal SocketError DoOperationReceiveSingleBuffer(SafeSocketHandle handle, CancellationToken cancellationToken)
         {
             Debug.Assert(_asyncCompletionOwnership == 0, $"Expected 0, got {_asyncCompletionOwnership}");
 
-            fixed (byte* bufferPtr = &MemoryMarshal.GetReference(_buffer.Span))
+            // SAFETY: To be audited
+            unsafe
             {
-                NativeOverlapped* overlapped = AllocateNativeOverlapped();
-                try
+                fixed (byte* bufferPtr = &MemoryMarshal.GetReference(_buffer.Span))
                 {
-                    var wsaBuffer = new WSABuffer { Length = _count, Pointer = (IntPtr)(bufferPtr + _offset) };
+                    NativeOverlapped* overlapped = AllocateNativeOverlapped();
+                    try
+                    {
+                        var wsaBuffer = new WSABuffer { Length = _count, Pointer = (IntPtr)(bufferPtr + _offset) };
 
-                    SocketFlags flags = _socketFlags;
+                        SocketFlags flags = _socketFlags;
+                        SocketError socketError = Interop.Winsock.WSARecv(
+                            handle,
+                            &wsaBuffer,
+                            1,
+                            out int bytesTransferred,
+                            ref flags,
+                            overlapped,
+                            IntPtr.Zero);
+
+                        return ProcessIOCPResult(socketError == SocketError.Success, bytesTransferred, ref overlapped, _buffer, cancellationToken);
+                    }
+                    catch when (overlapped is not null)
+                    {
+                        FreeNativeOverlapped(ref overlapped);
+                        throw;
+                    }
+                }
+            }
+        }
+
+        internal SocketError DoOperationReceiveMultiBuffer(SafeSocketHandle handle)
+        {
+            Debug.Assert(_asyncCompletionOwnership == 0, $"Expected 0, got {_asyncCompletionOwnership}");
+
+            NativeOverlapped* overlapped;
+            // SAFETY: To be audited
+            unsafe
+            {
+                overlapped = AllocateNativeOverlapped();
+            }
+            try
+            {
+                SocketFlags flags = _socketFlags;
+                // SAFETY: To be audited
+                unsafe
+                {
                     SocketError socketError = Interop.Winsock.WSARecv(
                         handle,
-                        &wsaBuffer,
-                        1,
+                        _wsaBufferArrayPinned,
+                        _bufferListInternal!.Count,
                         out int bytesTransferred,
                         ref flags,
                         overlapped,
                         IntPtr.Zero);
 
-                    return ProcessIOCPResult(socketError == SocketError.Success, bytesTransferred, ref overlapped, _buffer, cancellationToken);
+                    return ProcessIOCPResult(socketError == SocketError.Success, bytesTransferred, ref overlapped, bufferToPin: default, cancellationToken: default);
                 }
-                catch when (overlapped is not null)
-                {
-                    FreeNativeOverlapped(ref overlapped);
-                    throw;
-                }
-            }
-        }
-
-        internal unsafe SocketError DoOperationReceiveMultiBuffer(SafeSocketHandle handle)
-        {
-            Debug.Assert(_asyncCompletionOwnership == 0, $"Expected 0, got {_asyncCompletionOwnership}");
-
-            NativeOverlapped* overlapped = AllocateNativeOverlapped();
-            try
-            {
-                SocketFlags flags = _socketFlags;
-                SocketError socketError = Interop.Winsock.WSARecv(
-                    handle,
-                    _wsaBufferArrayPinned,
-                    _bufferListInternal!.Count,
-                    out int bytesTransferred,
-                    ref flags,
-                    overlapped,
-                    IntPtr.Zero);
-
-                return ProcessIOCPResult(socketError == SocketError.Success, bytesTransferred, ref overlapped, bufferToPin: default, cancellationToken: default);
             }
             catch when (overlapped is not null)
             {
-                FreeNativeOverlapped(ref overlapped);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FreeNativeOverlapped(ref overlapped);
+                }
                 throw;
             }
         }
 
-        internal unsafe SocketError DoOperationReceiveFrom(SafeSocketHandle handle, CancellationToken cancellationToken)
+        internal SocketError DoOperationReceiveFrom(SafeSocketHandle handle, CancellationToken cancellationToken)
         {
             // WSARecvFrom uses a WSABuffer array describing buffers in which to
             // receive data and from which to send data respectively. Single and multiple buffers
@@ -432,22 +508,63 @@ namespace System.Net.Sockets
                 DoOperationReceiveFromMultiBuffer(handle);
         }
 
-        internal unsafe SocketError DoOperationReceiveFromSingleBuffer(SafeSocketHandle handle, CancellationToken cancellationToken)
+        internal SocketError DoOperationReceiveFromSingleBuffer(SafeSocketHandle handle, CancellationToken cancellationToken)
         {
             Debug.Assert(_asyncCompletionOwnership == 0, $"Expected 0, got {_asyncCompletionOwnership}");
 
-            fixed (byte* bufferPtr = &MemoryMarshal.GetReference(_buffer.Span))
+            // SAFETY: To be audited
+            unsafe
             {
-                NativeOverlapped* overlapped = AllocateNativeOverlapped();
-                try
+                fixed (byte* bufferPtr = &MemoryMarshal.GetReference(_buffer.Span))
                 {
-                    var wsaBuffer = new WSABuffer { Length = _count, Pointer = (IntPtr)(bufferPtr + _offset) };
+                    NativeOverlapped* overlapped = AllocateNativeOverlapped();
+                    try
+                    {
+                        var wsaBuffer = new WSABuffer { Length = _count, Pointer = (IntPtr)(bufferPtr + _offset) };
 
-                    SocketFlags flags = _socketFlags;
+                        SocketFlags flags = _socketFlags;
+                        SocketError socketError = Interop.Winsock.WSARecvFrom(
+                            handle,
+                            ref wsaBuffer,
+                            1,
+                            out int bytesTransferred,
+                            ref flags,
+                            PtrSocketAddressBuffer(),
+                            PtrSocketAddressSize(),
+                            overlapped,
+                            IntPtr.Zero);
+
+                        return ProcessIOCPResult(socketError == SocketError.Success, bytesTransferred, ref overlapped, _buffer, cancellationToken);
+                    }
+                    catch when (overlapped is not null)
+                    {
+                        FreeNativeOverlapped(ref overlapped);
+                        throw;
+                    }
+                }
+            }
+        }
+
+        internal SocketError DoOperationReceiveFromMultiBuffer(SafeSocketHandle handle)
+        {
+            Debug.Assert(_asyncCompletionOwnership == 0, $"Expected 0, got {_asyncCompletionOwnership}");
+
+            NativeOverlapped* overlapped;
+            // SAFETY: To be audited
+            unsafe
+            {
+                overlapped = AllocateNativeOverlapped();
+            }
+            try
+            {
+                SocketFlags flags = _socketFlags;
+                // SAFETY: To be audited
+                unsafe
+                {
                     SocketError socketError = Interop.Winsock.WSARecvFrom(
                         handle,
-                        ref wsaBuffer,
-                        1,
+                        _wsaBufferArrayPinned!,
+                        _bufferListInternal!.Count,
                         out int bytesTransferred,
                         ref flags,
                         PtrSocketAddressBuffer(),
@@ -455,45 +572,21 @@ namespace System.Net.Sockets
                         overlapped,
                         IntPtr.Zero);
 
-                    return ProcessIOCPResult(socketError == SocketError.Success, bytesTransferred, ref overlapped, _buffer, cancellationToken);
+                    return ProcessIOCPResult(socketError == SocketError.Success, bytesTransferred, ref overlapped, bufferToPin: default, cancellationToken: default);
                 }
-                catch when (overlapped is not null)
-                {
-                    FreeNativeOverlapped(ref overlapped);
-                    throw;
-                }
-            }
-        }
-
-        internal unsafe SocketError DoOperationReceiveFromMultiBuffer(SafeSocketHandle handle)
-        {
-            Debug.Assert(_asyncCompletionOwnership == 0, $"Expected 0, got {_asyncCompletionOwnership}");
-
-            NativeOverlapped* overlapped = AllocateNativeOverlapped();
-            try
-            {
-                SocketFlags flags = _socketFlags;
-                SocketError socketError = Interop.Winsock.WSARecvFrom(
-                    handle,
-                    _wsaBufferArrayPinned!,
-                    _bufferListInternal!.Count,
-                    out int bytesTransferred,
-                    ref flags,
-                    PtrSocketAddressBuffer(),
-                    PtrSocketAddressSize(),
-                    overlapped,
-                    IntPtr.Zero);
-
-                return ProcessIOCPResult(socketError == SocketError.Success, bytesTransferred, ref overlapped, bufferToPin: default, cancellationToken: default);
             }
             catch when (overlapped is not null)
             {
-                FreeNativeOverlapped(ref overlapped);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FreeNativeOverlapped(ref overlapped);
+                }
                 throw;
             }
         }
 
-        internal unsafe SocketError DoOperationReceiveMessageFrom(Socket socket, SafeSocketHandle handle, CancellationToken cancellationToken)
+        internal SocketError DoOperationReceiveMessageFrom(Socket socket, SafeSocketHandle handle, CancellationToken cancellationToken)
         {
             Debug.Assert(_asyncCompletionOwnership == 0, $"Expected 0, got {_asyncCompletionOwnership}");
 
@@ -506,7 +599,11 @@ namespace System.Net.Sockets
             AllocateSocketAddressBuffer();
 
             // Create a WSAMessageBuffer if none exists yet.
-            _wsaMessageBufferPinned ??= GC.AllocateUninitializedArray<byte>(sizeof(Interop.Winsock.WSAMsg), pinned: true);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _wsaMessageBufferPinned ??= GC.AllocateUninitializedArray<byte>(sizeof(Interop.Winsock.WSAMsg), pinned: true);
+            }
 
             // Create and pin an appropriately sized control buffer if none already
             IPAddress? ipAddress = (_socketAddress!.Family == AddressFamily.InterNetworkV6 ? _socketAddress.GetIPAddress() : null);
@@ -515,11 +612,19 @@ namespace System.Net.Sockets
 
             if (ipv6 && (_controlBufferPinned == null || _controlBufferPinned.Length != sizeof(Interop.Winsock.ControlDataIPv6)))
             {
-                _controlBufferPinned = GC.AllocateUninitializedArray<byte>(sizeof(Interop.Winsock.ControlDataIPv6), pinned: true);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _controlBufferPinned = GC.AllocateUninitializedArray<byte>(sizeof(Interop.Winsock.ControlDataIPv6), pinned: true);
+                }
             }
             else if (ipv4 && (_controlBufferPinned == null || _controlBufferPinned.Length != sizeof(Interop.Winsock.ControlData)))
             {
-                _controlBufferPinned = GC.AllocateUninitializedArray<byte>(sizeof(Interop.Winsock.ControlData), pinned: true);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _controlBufferPinned = GC.AllocateUninitializedArray<byte>(sizeof(Interop.Winsock.ControlData), pinned: true);
+                }
             }
 
             // If single buffer we need a single element WSABuffer.
@@ -527,16 +632,24 @@ namespace System.Net.Sockets
             uint wsaRecvMsgWSABufferCount;
             if (_bufferList == null)
             {
-                _wsaRecvMsgWSABufferArrayPinned ??= GC.AllocateUninitializedArray<WSABuffer>(1, pinned: true);
-
-                fixed (byte* bufferPtr = &MemoryMarshal.GetReference(_buffer.Span))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    _wsaRecvMsgWSABufferArrayPinned[0].Pointer = (IntPtr)bufferPtr + _offset;
-                    _wsaRecvMsgWSABufferArrayPinned[0].Length = _count;
-                    wsaRecvMsgWSABufferArray = _wsaRecvMsgWSABufferArrayPinned;
-                    wsaRecvMsgWSABufferCount = 1;
+                    _wsaRecvMsgWSABufferArrayPinned ??= GC.AllocateUninitializedArray<WSABuffer>(1, pinned: true);
+                }
 
-                    return Core();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    fixed (byte* bufferPtr = &MemoryMarshal.GetReference(_buffer.Span))
+                    {
+                        _wsaRecvMsgWSABufferArrayPinned[0].Pointer = (IntPtr)bufferPtr + _offset;
+                        _wsaRecvMsgWSABufferArrayPinned[0].Length = _count;
+                        wsaRecvMsgWSABufferArray = _wsaRecvMsgWSABufferArrayPinned;
+                        wsaRecvMsgWSABufferCount = 1;
+
+                        return Core();
+                    }
                 }
             }
             else
@@ -554,107 +667,137 @@ namespace System.Net.Sockets
             {
                 // Fill in WSAMessageBuffer.
                 Interop.Winsock.WSAMsg* pMessage = (Interop.Winsock.WSAMsg*)Marshal.UnsafeAddrOfPinnedArrayElement(_wsaMessageBufferPinned, 0);
-                pMessage->socketAddress = PtrSocketAddressBuffer();
-                // Read back the size AllocateSocketAddressBuffer already declared, rather than recomputing it, so this can never
-                // exceed what was actually allocated for _socketAddressPtr.
-                pMessage->addressLength = (uint)*(int*)PtrSocketAddressSize();
-                fixed (void* ptrWSARecvMsgWSABufferArray = &wsaRecvMsgWSABufferArray[0])
-                {
-                    pMessage->buffers = (IntPtr)ptrWSARecvMsgWSABufferArray;
-                }
-                pMessage->count = wsaRecvMsgWSABufferCount;
 
-                if (_controlBufferPinned != null)
+                NativeOverlapped* overlapped;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Debug.Assert(_controlBufferPinned.Length > 0);
-                    fixed (void* ptrControlBuffer = &_controlBufferPinned[0])
+                    pMessage->socketAddress = PtrSocketAddressBuffer();
+                    // Read back the size AllocateSocketAddressBuffer already declared, rather than recomputing it, so this can never
+                    // exceed what was actually allocated for _socketAddressPtr.
+                    pMessage->addressLength = (uint)*(int*)PtrSocketAddressSize();
+                    fixed (void* ptrWSARecvMsgWSABufferArray = &wsaRecvMsgWSABufferArray[0])
                     {
-                        pMessage->controlBuffer.Pointer = (IntPtr)ptrControlBuffer;
+                        pMessage->buffers = (IntPtr)ptrWSARecvMsgWSABufferArray;
                     }
-                    pMessage->controlBuffer.Length = _controlBufferPinned.Length;
-                }
-                pMessage->flags = _socketFlags;
+                    pMessage->count = wsaRecvMsgWSABufferCount;
 
-                NativeOverlapped* overlapped = AllocateNativeOverlapped();
+                    if (_controlBufferPinned != null)
+                    {
+                        Debug.Assert(_controlBufferPinned.Length > 0);
+                        fixed (void* ptrControlBuffer = &_controlBufferPinned[0])
+                        {
+                            pMessage->controlBuffer.Pointer = (IntPtr)ptrControlBuffer;
+                        }
+                        pMessage->controlBuffer.Length = _controlBufferPinned.Length;
+                    }
+                    pMessage->flags = _socketFlags;
+                    overlapped = AllocateNativeOverlapped();
+                }
                 try
                 {
-                    SocketError socketError = socket.WSARecvMsg(
-                        handle,
-                        Marshal.UnsafeAddrOfPinnedArrayElement(_wsaMessageBufferPinned, 0),
-                        out int bytesTransferred,
-                        overlapped,
-                        IntPtr.Zero);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        SocketError socketError = socket.WSARecvMsg(
+                            handle,
+                            Marshal.UnsafeAddrOfPinnedArrayElement(_wsaMessageBufferPinned, 0),
+                            out int bytesTransferred,
+                            overlapped,
+                            IntPtr.Zero);
 
-                    return ProcessIOCPResult(socketError == SocketError.Success, bytesTransferred, ref overlapped, _bufferList == null ? _buffer : default, cancellationToken);
+                        return ProcessIOCPResult(socketError == SocketError.Success, bytesTransferred, ref overlapped, _bufferList == null ? _buffer : default, cancellationToken);
+                    }
                 }
                 catch when (overlapped is not null)
                 {
-                    FreeNativeOverlapped(ref overlapped);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        FreeNativeOverlapped(ref overlapped);
+                    }
                     throw;
                 }
             }
         }
 
-        internal unsafe SocketError DoOperationSend(SafeSocketHandle handle, CancellationToken cancellationToken) => _bufferList == null ?
+        internal SocketError DoOperationSend(SafeSocketHandle handle, CancellationToken cancellationToken) => _bufferList == null ?
             DoOperationSendSingleBuffer(handle, cancellationToken) :
             DoOperationSendMultiBuffer(handle);
 
-        internal unsafe SocketError DoOperationSendSingleBuffer(SafeSocketHandle handle, CancellationToken cancellationToken)
+        internal SocketError DoOperationSendSingleBuffer(SafeSocketHandle handle, CancellationToken cancellationToken)
         {
             Debug.Assert(_asyncCompletionOwnership == 0, $"Expected 0, got {_asyncCompletionOwnership}");
 
-            fixed (byte* bufferPtr = &MemoryMarshal.GetReference(_buffer.Span))
+            // SAFETY: To be audited
+            unsafe
             {
-                NativeOverlapped* overlapped = AllocateNativeOverlapped();
-                try
+                fixed (byte* bufferPtr = &MemoryMarshal.GetReference(_buffer.Span))
                 {
-                    var wsaBuffer = new WSABuffer { Length = _count, Pointer = (IntPtr)(bufferPtr + _offset) };
+                    NativeOverlapped* overlapped = AllocateNativeOverlapped();
+                    try
+                    {
+                        var wsaBuffer = new WSABuffer { Length = _count, Pointer = (IntPtr)(bufferPtr + _offset) };
 
+                        SocketError socketError = Interop.Winsock.WSASend(
+                            handle,
+                            &wsaBuffer,
+                            1,
+                            out int bytesTransferred,
+                            _socketFlags,
+                            overlapped,
+                            IntPtr.Zero);
+
+                        return ProcessIOCPResult(socketError == SocketError.Success, bytesTransferred, ref overlapped, _buffer, cancellationToken);
+                    }
+                    catch when (overlapped is not null)
+                    {
+                        FreeNativeOverlapped(ref overlapped);
+                        throw;
+                    }
+                }
+            }
+        }
+
+        internal SocketError DoOperationSendMultiBuffer(SafeSocketHandle handle)
+        {
+            Debug.Assert(_asyncCompletionOwnership == 0, $"Expected 0, got {_asyncCompletionOwnership}");
+
+            NativeOverlapped* overlapped;
+            // SAFETY: To be audited
+            unsafe
+            {
+                overlapped = AllocateNativeOverlapped();
+            }
+            try
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
                     SocketError socketError = Interop.Winsock.WSASend(
                         handle,
-                        &wsaBuffer,
-                        1,
+                        _wsaBufferArrayPinned,
+                        _bufferListInternal!.Count,
                         out int bytesTransferred,
                         _socketFlags,
                         overlapped,
                         IntPtr.Zero);
 
-                    return ProcessIOCPResult(socketError == SocketError.Success, bytesTransferred, ref overlapped, _buffer, cancellationToken);
+                    return ProcessIOCPResult(socketError == SocketError.Success, bytesTransferred, ref overlapped, bufferToPin: default, cancellationToken: default);
                 }
-                catch when (overlapped is not null)
-                {
-                    FreeNativeOverlapped(ref overlapped);
-                    throw;
-                }
-            }
-        }
-
-        internal unsafe SocketError DoOperationSendMultiBuffer(SafeSocketHandle handle)
-        {
-            Debug.Assert(_asyncCompletionOwnership == 0, $"Expected 0, got {_asyncCompletionOwnership}");
-
-            NativeOverlapped* overlapped = AllocateNativeOverlapped();
-            try
-            {
-                SocketError socketError = Interop.Winsock.WSASend(
-                    handle,
-                    _wsaBufferArrayPinned,
-                    _bufferListInternal!.Count,
-                    out int bytesTransferred,
-                    _socketFlags,
-                    overlapped,
-                    IntPtr.Zero);
-
-                return ProcessIOCPResult(socketError == SocketError.Success, bytesTransferred, ref overlapped, bufferToPin: default, cancellationToken: default);
             }
             catch when (overlapped is not null)
             {
-                FreeNativeOverlapped(ref overlapped);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FreeNativeOverlapped(ref overlapped);
+                }
                 throw;
             }
         }
 
-        internal unsafe SocketError DoOperationSendPackets(Socket socket, SafeSocketHandle handle, CancellationToken cancellationToken)
+        internal SocketError DoOperationSendPackets(Socket socket, SafeSocketHandle handle, CancellationToken cancellationToken)
         {
             Debug.Assert(_asyncCompletionOwnership == 0, $"Expected 0, got {_asyncCompletionOwnership}");
 
@@ -846,27 +989,40 @@ namespace System.Net.Sockets
             Debug.Assert(sendPacketsDescriptorPinned != null);
             Debug.Assert(sendPacketsDescriptorPinned.Length > 0);
 
-            NativeOverlapped* overlapped = AllocateNativeOverlapped();
+            NativeOverlapped* overlapped;
+            // SAFETY: To be audited
+            unsafe
+            {
+                overlapped = AllocateNativeOverlapped();
+            }
             try
             {
-                bool result = socket.TransmitPackets(
-                    handle,
-                    Marshal.UnsafeAddrOfPinnedArrayElement(sendPacketsDescriptorPinned, 0),
-                    sendPacketsDescriptorPinned.Length,
-                    _sendPacketsSendSize,
-                    overlapped,
-                    _sendPacketsFlags);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    bool result = socket.TransmitPackets(
+                        handle,
+                        Marshal.UnsafeAddrOfPinnedArrayElement(sendPacketsDescriptorPinned, 0),
+                        sendPacketsDescriptorPinned.Length,
+                        _sendPacketsSendSize,
+                        overlapped,
+                        _sendPacketsFlags);
 
-                return ProcessIOCPResult(result, 0, ref overlapped, bufferToPin: default, cancellationToken: cancellationToken);
+                    return ProcessIOCPResult(result, 0, ref overlapped, bufferToPin: default, cancellationToken: cancellationToken);
+                }
             }
             catch when (overlapped is not null)
             {
-                FreeNativeOverlapped(ref overlapped);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FreeNativeOverlapped(ref overlapped);
+                }
                 throw;
             }
         }
 
-        internal unsafe SocketError DoOperationSendTo(SafeSocketHandle handle, CancellationToken cancellationToken)
+        internal SocketError DoOperationSendTo(SafeSocketHandle handle, CancellationToken cancellationToken)
         {
             // WSASendTo uses a WSABuffer array describing buffers in which to
             // receive data and from which to send data respectively. Single and multiple buffers
@@ -878,59 +1034,76 @@ namespace System.Net.Sockets
                 DoOperationSendToMultiBuffer(handle);
         }
 
-        internal unsafe SocketError DoOperationSendToSingleBuffer(SafeSocketHandle handle, CancellationToken cancellationToken)
+        internal SocketError DoOperationSendToSingleBuffer(SafeSocketHandle handle, CancellationToken cancellationToken)
         {
             Debug.Assert(_asyncCompletionOwnership == 0, $"Expected 0, got {_asyncCompletionOwnership}");
 
-            fixed (byte* bufferPtr = &MemoryMarshal.GetReference(_buffer.Span))
+            // SAFETY: To be audited
+            unsafe
             {
-                NativeOverlapped* overlapped = AllocateNativeOverlapped();
-                try
+                fixed (byte* bufferPtr = &MemoryMarshal.GetReference(_buffer.Span))
                 {
-                    var wsaBuffer = new WSABuffer { Length = _count, Pointer = (IntPtr)(bufferPtr + _offset) };
+                    NativeOverlapped* overlapped = AllocateNativeOverlapped();
+                    try
+                    {
+                        var wsaBuffer = new WSABuffer { Length = _count, Pointer = (IntPtr)(bufferPtr + _offset) };
 
+                        SocketError socketError = Interop.Winsock.WSASendTo(
+                            handle,
+                            ref wsaBuffer,
+                            1,
+                            out int bytesTransferred,
+                            _socketFlags,
+                            _socketAddress!.Buffer.Span,
+                            overlapped,
+                            IntPtr.Zero);
+
+                        return ProcessIOCPResult(socketError == SocketError.Success, bytesTransferred, ref overlapped, _buffer, cancellationToken);
+                    }
+                    catch when (overlapped is not null)
+                    {
+                        FreeNativeOverlapped(ref overlapped);
+                        throw;
+                    }
+                }
+            }
+        }
+
+        internal SocketError DoOperationSendToMultiBuffer(SafeSocketHandle handle)
+        {
+            Debug.Assert(_asyncCompletionOwnership == 0, $"Expected 0, got {_asyncCompletionOwnership}");
+
+            NativeOverlapped* overlapped;
+            // SAFETY: To be audited
+            unsafe
+            {
+                overlapped = AllocateNativeOverlapped();
+            }
+            try
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
                     SocketError socketError = Interop.Winsock.WSASendTo(
                         handle,
-                        ref wsaBuffer,
-                        1,
+                        _wsaBufferArrayPinned!,
+                        _bufferListInternal!.Count,
                         out int bytesTransferred,
                         _socketFlags,
                         _socketAddress!.Buffer.Span,
                         overlapped,
                         IntPtr.Zero);
 
-                    return ProcessIOCPResult(socketError == SocketError.Success, bytesTransferred, ref overlapped, _buffer, cancellationToken);
+                    return ProcessIOCPResult(socketError == SocketError.Success, bytesTransferred, ref overlapped, bufferToPin: default, cancellationToken: default);
                 }
-                catch when (overlapped is not null)
-                {
-                    FreeNativeOverlapped(ref overlapped);
-                    throw;
-                }
-            }
-        }
-
-        internal unsafe SocketError DoOperationSendToMultiBuffer(SafeSocketHandle handle)
-        {
-            Debug.Assert(_asyncCompletionOwnership == 0, $"Expected 0, got {_asyncCompletionOwnership}");
-
-            NativeOverlapped* overlapped = AllocateNativeOverlapped();
-            try
-            {
-                SocketError socketError = Interop.Winsock.WSASendTo(
-                    handle,
-                    _wsaBufferArrayPinned!,
-                    _bufferListInternal!.Count,
-                    out int bytesTransferred,
-                    _socketFlags,
-                    _socketAddress!.Buffer.Span,
-                    overlapped,
-                    IntPtr.Zero);
-
-                return ProcessIOCPResult(socketError == SocketError.Success, bytesTransferred, ref overlapped, bufferToPin: default, cancellationToken: default);
             }
             catch when (overlapped is not null)
             {
-                FreeNativeOverlapped(ref overlapped);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    FreeNativeOverlapped(ref overlapped);
+                }
                 throw;
             }
         }
@@ -969,7 +1142,11 @@ namespace System.Net.Sockets
 
                     if (_wsaBufferArrayPinned == null || _wsaBufferArrayPinned.Length < bufferCount)
                     {
-                        _wsaBufferArrayPinned = GC.AllocateUninitializedArray<WSABuffer>(bufferCount, pinned: true);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            _wsaBufferArrayPinned = GC.AllocateUninitializedArray<WSABuffer>(bufferCount, pinned: true);
+                        }
                     }
 
                     for (int i = 0; i < bufferCount; i++)
@@ -990,7 +1167,7 @@ namespace System.Net.Sockets
         }
 
         // Ensures appropriate SocketAddress buffer is allocated.
-        private unsafe void AllocateSocketAddressBuffer()
+        private void AllocateSocketAddressBuffer()
         {
             // Size off the socket's own family, not _socketAddress!.Family: callers of the SocketAddress-accepting
             // ReceiveFromAsync overload supply their own SocketAddress, whose Family isn't validated against the socket.
@@ -1011,10 +1188,14 @@ namespace System.Net.Sockets
                 _socketAddressBufferSize = size;
             }
 
-            *((int*)_socketAddressPtr) = size;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *((int*)_socketAddressPtr) = size;
+            }
         }
 
-        private unsafe IntPtr PtrSocketAddressBuffer()
+        private IntPtr PtrSocketAddressBuffer()
         {
             Debug.Assert(_socketAddressPtr != IntPtr.Zero);
             return _socketAddressPtr + sizeof(IntPtr);
@@ -1039,7 +1220,7 @@ namespace System.Net.Sockets
             }
         }
 
-        private unsafe void FreePinHandles()
+        private void FreePinHandles()
         {
             _pinState = PinState.None;
 
@@ -1082,7 +1263,7 @@ namespace System.Net.Sockets
         }
 
         // Sets up an Overlapped object for SendPacketsAsync.
-        private unsafe Interop.Winsock.TransmitPacketsElement[] SetupPinHandlesSendPackets(
+        private Interop.Winsock.TransmitPacketsElement[] SetupPinHandlesSendPackets(
             SendPacketsElement[] sendPacketsElementsCopy, int sendPacketsElementsFileCount, int sendPacketsElementsFileStreamCount, int sendPacketsElementsBufferCount)
         {
             Debug.Assert(_sendPacketsState is not null);
@@ -1091,9 +1272,14 @@ namespace System.Net.Sockets
             FreeSendPacketsPins();
 
             // Alloc native descriptor.
-            var sendPacketsDescriptorPinned = GC.AllocateUninitializedArray<Interop.Winsock.TransmitPacketsElement>(
-                sendPacketsElementsFileCount + sendPacketsElementsFileStreamCount + sendPacketsElementsBufferCount,
-                pinned: true);
+            Interop.Winsock.TransmitPacketsElement[]? sendPacketsDescriptorPinned;
+            // SAFETY: To be audited
+            unsafe
+            {
+                sendPacketsDescriptorPinned = GC.AllocateUninitializedArray<Interop.Winsock.TransmitPacketsElement>(
+                    sendPacketsElementsFileCount + sendPacketsElementsFileStreamCount + sendPacketsElementsBufferCount,
+                    pinned: true);
+            }
             sendPacketsState.Descriptor = sendPacketsDescriptorPinned;
 
             // Ensure we have properly sized object array.
@@ -1133,12 +1319,16 @@ namespace System.Net.Sockets
                     if (spe.MemoryBuffer != null && spe.Count > 0)
                     {
                         // This element is a buffer.
-                        sendPacketsDescriptorPinned[descriptorIndex].buffer = (IntPtr)sendPacketsState.BufferHandles[bufferIndex].Pointer;
-                        sendPacketsDescriptorPinned[descriptorIndex].length = (uint)spe.Count;
-                        sendPacketsDescriptorPinned[descriptorIndex].flags =
-                            Interop.Winsock.TransmitPacketsElementFlags.Memory | (spe.EndOfPacket
-                                ? Interop.Winsock.TransmitPacketsElementFlags.EndOfPacket
-                                : 0);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            sendPacketsDescriptorPinned[descriptorIndex].buffer = (IntPtr)sendPacketsState.BufferHandles[bufferIndex].Pointer;
+                            sendPacketsDescriptorPinned[descriptorIndex].length = (uint)spe.Count;
+                            sendPacketsDescriptorPinned[descriptorIndex].flags =
+                                Interop.Winsock.TransmitPacketsElementFlags.Memory | (spe.EndOfPacket
+                                    ? Interop.Winsock.TransmitPacketsElementFlags.EndOfPacket
+                                    : 0);
+                        }
                         bufferIndex++;
                         descriptorIndex++;
                     }
@@ -1149,13 +1339,17 @@ namespace System.Net.Sockets
                         // Otherwise, use the incrementing fileIndex.
                         int handleIndex = _sendPacketsElementsFileHandleIndices?[elementIndex] ?? fileIndex;
                         Debug.Assert(handleIndex >= 0, "File element should have a valid handle index.");
-                        sendPacketsDescriptorPinned[descriptorIndex].fileHandle = sendPacketsState.FileHandles![handleIndex].DangerousGetHandle();
-                        sendPacketsDescriptorPinned[descriptorIndex].fileOffset = spe.OffsetLong;
-                        sendPacketsDescriptorPinned[descriptorIndex].length = (uint)spe.Count;
-                        sendPacketsDescriptorPinned[descriptorIndex].flags =
-                            Interop.Winsock.TransmitPacketsElementFlags.File | (spe.EndOfPacket
-                                ? Interop.Winsock.TransmitPacketsElementFlags.EndOfPacket
-                                : 0);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            sendPacketsDescriptorPinned[descriptorIndex].fileHandle = sendPacketsState.FileHandles![handleIndex].DangerousGetHandle();
+                            sendPacketsDescriptorPinned[descriptorIndex].fileOffset = spe.OffsetLong;
+                            sendPacketsDescriptorPinned[descriptorIndex].length = (uint)spe.Count;
+                            sendPacketsDescriptorPinned[descriptorIndex].flags =
+                                Interop.Winsock.TransmitPacketsElementFlags.File | (spe.EndOfPacket
+                                    ? Interop.Winsock.TransmitPacketsElementFlags.EndOfPacket
+                                    : 0);
+                        }
                         if (_sendPacketsElementsFileHandleIndices == null)
                         {
                             fileIndex++; // Only increment if not using parallel array
@@ -1167,14 +1361,18 @@ namespace System.Net.Sockets
                         // This element is a file stream. SendPacketsElement throws if the FileStream is not opened asynchronously;
                         // Synchronously opened FileStream can't be used concurrently (e.g. multiple SendPacketsElements with the same
                         // FileStream).
-                        sendPacketsDescriptorPinned[descriptorIndex].fileHandle = spe.FileStream.SafeFileHandle.DangerousGetHandle();
-                        sendPacketsDescriptorPinned[descriptorIndex].fileOffset = spe.OffsetLong;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            sendPacketsDescriptorPinned[descriptorIndex].fileHandle = spe.FileStream.SafeFileHandle.DangerousGetHandle();
+                            sendPacketsDescriptorPinned[descriptorIndex].fileOffset = spe.OffsetLong;
 
-                        sendPacketsDescriptorPinned[descriptorIndex].length = (uint)spe.Count;
-                        sendPacketsDescriptorPinned[descriptorIndex].flags =
-                            Interop.Winsock.TransmitPacketsElementFlags.File | (spe.EndOfPacket
-                                ? Interop.Winsock.TransmitPacketsElementFlags.EndOfPacket
-                                : 0);
+                            sendPacketsDescriptorPinned[descriptorIndex].length = (uint)spe.Count;
+                            sendPacketsDescriptorPinned[descriptorIndex].flags =
+                                Interop.Winsock.TransmitPacketsElementFlags.File | (spe.EndOfPacket
+                                    ? Interop.Winsock.TransmitPacketsElementFlags.EndOfPacket
+                                    : 0);
+                        }
                         descriptorIndex++;
                     }
                 }
@@ -1184,7 +1382,7 @@ namespace System.Net.Sockets
             return sendPacketsDescriptorPinned;
         }
 
-        internal unsafe void LogBuffer(int size)
+        internal void LogBuffer(int size)
         {
             // This should only be called if tracing is enabled. However, there is the potential for a race
             // condition where tracing is disabled between a calling check and here, in which case the assert
@@ -1196,7 +1394,11 @@ namespace System.Net.Sockets
                 for (int i = 0; i < _bufferListInternal!.Count; i++)
                 {
                     WSABuffer wsaBuffer = _wsaBufferArrayPinned![i];
-                    NetEventSource.DumpBuffer(this, new ReadOnlySpan<byte>((byte*)wsaBuffer.Pointer, Math.Min(wsaBuffer.Length, size)));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NetEventSource.DumpBuffer(this, new ReadOnlySpan<byte>((byte*)wsaBuffer.Pointer, Math.Min(wsaBuffer.Length, size)));
+                    }
                     if ((size -= wsaBuffer.Length) <= 0)
                     {
                         break;
@@ -1209,7 +1411,7 @@ namespace System.Net.Sockets
             }
         }
 
-        private unsafe SocketError FinishOperationAccept(SocketAddress remoteSocketAddress)
+        private SocketError FinishOperationAccept(SocketAddress remoteSocketAddress)
         {
             SocketError socketError;
             IntPtr localAddr;
@@ -1228,29 +1430,33 @@ namespace System.Net.Sockets
                 Debug.Assert(!userBuffer || (!_buffer.Equals(default) && _count >= _acceptAddressBufferCount));
                 Memory<byte> buffer = userBuffer ? _buffer : _acceptBuffer;
 
-                fixed (byte* bufferPtr = &MemoryMarshal.GetReference(buffer.Span))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    _currentSocket.GetAcceptExSockaddrs(
-                        (IntPtr)(userBuffer ? (bufferPtr + _offset) : bufferPtr),
-                        userBuffer ? _count - _acceptAddressBufferCount : 0,
-                        _acceptAddressBufferCount / 2,
-                        _acceptAddressBufferCount / 2,
-                        out localAddr,
-                        out localAddrLength,
-                        out remoteAddr,
-                        out int size
-                    );
+                    fixed (byte* bufferPtr = &MemoryMarshal.GetReference(buffer.Span))
+                    {
+                        _currentSocket.GetAcceptExSockaddrs(
+                            (IntPtr)(userBuffer ? (bufferPtr + _offset) : bufferPtr),
+                            userBuffer ? _count - _acceptAddressBufferCount : 0,
+                            _acceptAddressBufferCount / 2,
+                            _acceptAddressBufferCount / 2,
+                            out localAddr,
+                            out localAddrLength,
+                            out remoteAddr,
+                            out int size
+                        );
 
-                    new ReadOnlySpan<byte>((void*)remoteAddr, size).CopyTo(remoteSocketAddress.Buffer.Span);
-                    remoteSocketAddress.Size = size;
+                        new ReadOnlySpan<byte>((void*)remoteAddr, size).CopyTo(remoteSocketAddress.Buffer.Span);
+                        remoteSocketAddress.Size = size;
+                    }
+
+                    socketError = Interop.Winsock.setsockopt(
+                        _acceptSocket!.SafeHandle,
+                        SocketOptionLevel.Socket,
+                        SocketOptionName.UpdateAcceptContext,
+                        ref handle,
+                        IntPtr.Size);
                 }
-
-                socketError = Interop.Winsock.setsockopt(
-                    _acceptSocket!.SafeHandle,
-                    SocketOptionLevel.Socket,
-                    SocketOptionName.UpdateAcceptContext,
-                    ref handle,
-                    IntPtr.Size);
 
                 if (socketError == SocketError.SocketError)
                 {
@@ -1272,7 +1478,7 @@ namespace System.Net.Sockets
             return socketError;
         }
 
-        private unsafe SocketError FinishOperationConnect()
+        private SocketError FinishOperationConnect()
         {
             try
             {
@@ -1284,12 +1490,17 @@ namespace System.Net.Sockets
                 }
 
                 // Update the socket context.
-                SocketError socketError = Interop.Winsock.setsockopt(
-                    _currentSocket!.SafeHandle,
-                    SocketOptionLevel.Socket,
-                    SocketOptionName.UpdateConnectContext,
-                    null,
-                    0);
+                SocketError socketError;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    socketError = Interop.Winsock.setsockopt(
+                        _currentSocket!.SafeHandle,
+                        SocketOptionLevel.Socket,
+                        SocketOptionName.UpdateConnectContext,
+                        null,
+                        0);
+                }
                 return socketError == SocketError.SocketError ?
                     SocketPal.GetLastSocketError() :
                     socketError;
@@ -1300,12 +1511,16 @@ namespace System.Net.Sockets
             }
         }
 
-        private unsafe void UpdateReceivedSocketAddress(SocketAddress socketAddress)
+        private void UpdateReceivedSocketAddress(SocketAddress socketAddress)
         {
             Debug.Assert(_socketAddressPtr != IntPtr.Zero);
-            int size = *((int*)_socketAddressPtr);
-            socketAddress!.Size = size;
-            new Span<byte>((void*)PtrSocketAddressBuffer(), size).CopyTo(socketAddress.Buffer.Span);
+            // SAFETY: To be audited
+            unsafe
+            {
+                int size = *((int*)_socketAddressPtr);
+                socketAddress!.Size = size;
+                new Span<byte>((void*)PtrSocketAddressBuffer(), size).CopyTo(socketAddress.Buffer.Span);
+            }
         }
 
         private void CompleteCore()
@@ -1328,6 +1543,7 @@ namespace System.Net.Sockets
                 // firing before we continue.  Only then can we safely null out the overlapped.
                 _registrationToCancelPendingIO.Dispose();
                 _registrationToCancelPendingIO = default;
+                // SAFETY: To be audited
                 unsafe
                 {
                     _pendingOverlappedForCancellation = null;
@@ -1342,20 +1558,32 @@ namespace System.Net.Sockets
             }
         }
 
-        private unsafe void FinishOperationReceiveMessageFrom()
+        private void FinishOperationReceiveMessageFrom()
         {
             Interop.Winsock.WSAMsg* PtrMessage = (Interop.Winsock.WSAMsg*)Marshal.UnsafeAddrOfPinnedArrayElement(_wsaMessageBufferPinned!, 0);
-            _socketFlags = PtrMessage->flags;
+            // SAFETY: To be audited
+            unsafe
+            {
+                _socketFlags = PtrMessage->flags;
+            }
 
             if (_controlBufferPinned!.Length == sizeof(Interop.Winsock.ControlData))
             {
                 // IPv4.
-                _receiveMessageFromPacketInfo = SocketPal.GetIPPacketInformation((Interop.Winsock.ControlData*)PtrMessage->controlBuffer.Pointer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _receiveMessageFromPacketInfo = SocketPal.GetIPPacketInformation((Interop.Winsock.ControlData*)PtrMessage->controlBuffer.Pointer);
+                }
             }
             else if (_controlBufferPinned.Length == sizeof(Interop.Winsock.ControlDataIPv6))
             {
                 // IPv6.
-                _receiveMessageFromPacketInfo = SocketPal.GetIPPacketInformation((Interop.Winsock.ControlDataIPv6*)PtrMessage->controlBuffer.Pointer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _receiveMessageFromPacketInfo = SocketPal.GetIPPacketInformation((Interop.Winsock.ControlDataIPv6*)PtrMessage->controlBuffer.Pointer);
+                }
             }
             else
             {
@@ -1383,10 +1611,15 @@ namespace System.Net.Sockets
             _sendPacketsElementsFileHandleIndices = null;
         }
 
-        private static readonly unsafe IOCompletionCallback s_completionPortCallback = delegate (uint errorCode, uint numBytes, NativeOverlapped* nativeOverlapped)
+        private static readonly IOCompletionCallback s_completionPortCallback = delegate (uint errorCode, uint numBytes, NativeOverlapped* nativeOverlapped)
         {
             Debug.Assert(OperatingSystem.IsWindows());
-            var saeaBox = (StrongBox<SocketAsyncEventArgs>)(ThreadPoolBoundHandle.GetNativeOverlappedState(nativeOverlapped)!);
+            StrongBox<SocketAsyncEventArgs> saeaBox;
+            // SAFETY: To be audited
+            unsafe
+            {
+                saeaBox = (StrongBox<SocketAsyncEventArgs>)(ThreadPoolBoundHandle.GetNativeOverlappedState(nativeOverlapped)!);
+            }
 
             Debug.Assert(saeaBox.Value != null);
             SocketAsyncEventArgs saea = saeaBox.Value;
@@ -1416,16 +1649,24 @@ namespace System.Net.Sockets
             // This callback owns the completion and cleanup for the operation.
             if ((SocketError)errorCode == SocketError.Success)
             {
-                saea.FreeNativeOverlapped(ref nativeOverlapped);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    saea.FreeNativeOverlapped(ref nativeOverlapped);
+                }
                 saea.FinishOperationAsyncSuccess((int)numBytes, SocketFlags.None);
             }
             else
             {
                 SocketError socketError = (SocketError)errorCode;
                 SocketFlags socketFlags = SocketFlags.None;
-                saea.GetOverlappedResultOnError(ref socketError, ref numBytes, ref socketFlags, nativeOverlapped);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    saea.GetOverlappedResultOnError(ref socketError, ref numBytes, ref socketFlags, nativeOverlapped);
 
-                saea.FreeNativeOverlapped(ref nativeOverlapped);
+                    saea.FreeNativeOverlapped(ref nativeOverlapped);
+                }
                 saea.FinishOperationAsyncFailure(socketError, (int)numBytes, socketFlags);
             }
         };
@@ -1443,7 +1684,11 @@ namespace System.Net.Sockets
                     try
                     {
                         // Call WSAGetOverlappedResult() so GetLastSocketError() will return the correct error.
-                        Interop.Winsock.WSAGetOverlappedResult(_currentSocket.SafeHandle, nativeOverlapped, out numBytes, wait: false, out socketFlags);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Interop.Winsock.WSAGetOverlappedResult(_currentSocket.SafeHandle, nativeOverlapped, out numBytes, wait: false, out socketFlags);
+                        }
                         socketError = SocketPal.GetLastSocketError();
                     }
                     catch

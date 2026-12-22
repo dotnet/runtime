@@ -156,6 +156,7 @@ namespace System.Net.Security
             {
                 SafeSslHandle sslHandle = sslContext.SslContext;
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     MemoryHandle memHandle = input.Pin();
@@ -231,6 +232,7 @@ namespace System.Net.Security
 
                 PAL_TlsIo status;
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     // Opportunistically decrypt directly into the caller-provided destination span
@@ -420,7 +422,12 @@ namespace System.Net.Security
         {
             while (true)
             {
-                PAL_TlsHandshakeState handshakeState = Interop.AppleCrypto.SslHandshake(sslHandle);
+                PAL_TlsHandshakeState handshakeState;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handshakeState = Interop.AppleCrypto.SslHandshake(sslHandle);
+                }
 
                 switch (handshakeState)
                 {
@@ -482,7 +489,12 @@ namespace System.Net.Security
             SafeDeleteSslContext context = (SafeDeleteSslContext)securityContext;
             SafeSslHandle sslHandle = context.SslContext;
 
-            int osStatus = Interop.AppleCrypto.SslShutdown(sslHandle);
+            int osStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                osStatus = Interop.AppleCrypto.SslShutdown(sslHandle);
+            }
 
             if (osStatus == 0)
             {

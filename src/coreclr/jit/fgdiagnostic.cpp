@@ -3392,6 +3392,13 @@ void Compiler::fgDebugCheckFlagsAndTypes(GenTree* tree, BasicBlock* block)
 
     GenTree* op1 = tree->OperIsSimple() ? tree->gtGetOp1() : nullptr;
 
+    if (fgGlobalMorphDone && tree->OperIsAnyLocal())
+    {
+        LclVarDsc* varDsc = lvaGetDesc(tree->AsLclVarCommon());
+        assert(!varDsc->lvPromoted || varDsc->lvDoNotEnregister ||
+               (varDsc->IsImplicitByRef() && (varDsc->lvFieldCnt == 0)));
+    }
+
     switch (tree->OperGet())
     {
         case GT_STORE_LCL_VARS:

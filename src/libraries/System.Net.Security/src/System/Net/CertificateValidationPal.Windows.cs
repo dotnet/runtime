@@ -61,7 +61,11 @@ namespace System.Net
 
                 if (remoteContext != null && !remoteContext.IsInvalid)
                 {
-                    result = new X509Certificate2(remoteContext.DangerousGetHandle());
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        result = new X509Certificate2(remoteContext.DangerousGetHandle());
+                    }
                 }
             }
             finally
@@ -139,6 +143,7 @@ namespace System.Net
             {
                 if (success && issuerList.cIssuers > 0)
                 {
+                    // SAFETY: To be audited
                     unsafe
                     {
                         issuers = new string[issuerList.cIssuers];

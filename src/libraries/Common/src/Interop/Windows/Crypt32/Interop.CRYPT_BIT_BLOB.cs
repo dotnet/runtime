@@ -19,7 +19,11 @@ internal static partial class Interop
             {
                 int numBytes = cbData;
                 byte[] data = new byte[numBytes];
-                Marshal.Copy(pbData, data, 0, numBytes);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(pbData, data, 0, numBytes);
+                }
                 return data;
             }
         }

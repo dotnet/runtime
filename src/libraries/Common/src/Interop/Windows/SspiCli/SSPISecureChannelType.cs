@@ -41,12 +41,20 @@ namespace System.Net
 
         public unsafe int AcquireCredentialsHandle(string moduleName, Interop.SspiCli.CredentialUse usage, Interop.SspiCli.SCHANNEL_CRED* authdata, out SafeFreeCredentials outCredential)
         {
-            return SafeFreeCredentials.AcquireCredentialsHandle(moduleName, usage, authdata, out outCredential);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return SafeFreeCredentials.AcquireCredentialsHandle(moduleName, usage, authdata, out outCredential);
+            }
         }
 
         public unsafe int AcquireCredentialsHandle(string moduleName, Interop.SspiCli.CredentialUse usage, Interop.SspiCli.SCH_CREDENTIALS* authdata, out SafeFreeCredentials outCredential)
         {
-            return SafeFreeCredentials.AcquireCredentialsHandle(moduleName, usage, authdata, out outCredential);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return SafeFreeCredentials.AcquireCredentialsHandle(moduleName, usage, authdata, out outCredential);
+            }
         }
 
         public int AcceptSecurityContext(SafeFreeCredentials? credential, ref SafeDeleteSslContext? context, ref InputSecurityBuffers inputBuffers, Interop.SspiCli.ContextFlags inFlags, Interop.SspiCli.Endianness endianness, ref ProtocolToken outToken, ref Interop.SspiCli.ContextFlags outFlags)
@@ -65,7 +73,11 @@ namespace System.Net
             try
             {
                 context.DangerousAddRef(ref mustRelease);
-                return Interop.SspiCli.EncryptMessage(ref context._handle, qop, ref inputOutput, 0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.SspiCli.EncryptMessage(ref context._handle, qop, ref inputOutput, 0);
+                }
             }
             finally
             {
@@ -76,7 +88,7 @@ namespace System.Net
             }
         }
 
-        public unsafe int DecryptMessage(SafeDeleteContext context, ref Interop.SspiCli.SecBufferDesc inputOutput, out uint qop)
+        public int DecryptMessage(SafeDeleteContext context, ref Interop.SspiCli.SecBufferDesc inputOutput, out uint qop)
         {
             int status = (int)Interop.SECURITY_STATUS.InvalidHandle;
             uint qopTemp = 0;
@@ -85,7 +97,11 @@ namespace System.Net
             try
             {
                 context.DangerousAddRef(ref mustRelease);
-                status = Interop.SspiCli.DecryptMessage(ref context._handle, ref inputOutput, 0, &qopTemp);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = Interop.SspiCli.DecryptMessage(ref context._handle, ref inputOutput, 0, &qopTemp);
+                }
             }
             finally
             {
@@ -99,21 +115,29 @@ namespace System.Net
             return status;
         }
 
-        public unsafe int QueryContextChannelBinding(SafeDeleteContext phContext, Interop.SspiCli.ContextAttribute attribute, out SafeFreeContextBufferChannelBinding refHandle)
+        public int QueryContextChannelBinding(SafeDeleteContext phContext, Interop.SspiCli.ContextAttribute attribute, out SafeFreeContextBufferChannelBinding refHandle)
         {
             refHandle = SafeFreeContextBufferChannelBinding.CreateEmptyHandle();
 
             // Bindings is on the stack, so there's no need for a fixed block.
             SecPkgContext_Bindings bindings = default;
-            return SafeFreeContextBufferChannelBinding.QueryContextChannelBinding(phContext, attribute, &bindings, refHandle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return SafeFreeContextBufferChannelBinding.QueryContextChannelBinding(phContext, attribute, &bindings, refHandle);
+            }
         }
 
         public unsafe int QueryContextAttributes(SafeDeleteContext phContext, Interop.SspiCli.ContextAttribute attribute, IntPtr* refHandle)
         {
-            return SafeFreeContextBuffer.QueryContextAttributes(phContext, attribute, refHandle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return SafeFreeContextBuffer.QueryContextAttributes(phContext, attribute, refHandle);
+            }
         }
 
-        public unsafe int QueryContextAttributes(SafeDeleteContext phContext, Interop.SspiCli.ContextAttribute attribute, Span<byte> buffer, Type? handleType, out SafeHandle? refHandle)
+        public int QueryContextAttributes(SafeDeleteContext phContext, Interop.SspiCli.ContextAttribute attribute, Span<byte> buffer, Type? handleType, out SafeHandle? refHandle)
         {
             refHandle = null;
             if (handleType != null)
@@ -133,7 +157,11 @@ namespace System.Net
             }
             fixed (byte* bufferPtr = buffer)
             {
-                return SafeFreeContextBuffer.QueryContextAttributes(phContext, attribute, bufferPtr, refHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return SafeFreeContextBuffer.QueryContextAttributes(phContext, attribute, bufferPtr, refHandle);
+                }
             }
         }
 
