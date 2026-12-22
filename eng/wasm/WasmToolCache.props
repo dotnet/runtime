@@ -1,6 +1,6 @@
 <!--
   Shared cache for externally acquired WebAssembly build and test tools
-  (emscripten, wasi-sdk, wasmtime, binaryen, wasm-tools, chrome, chromedriver, firefox, geckodriver, v8).
+  (emscripten, wasi-sdk, wasmtime, binaryen, wasm-tools, chrome, chromedriver, firefox, geckodriver, v8, v8-debug).
 
   Layout:
     $(WasmToolCacheDir)<tool>/<version>-<host rid>/           the tool itself
