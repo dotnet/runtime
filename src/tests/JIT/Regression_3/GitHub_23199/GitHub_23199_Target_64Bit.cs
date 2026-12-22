@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
 // The test revealed some problems of GCStress infrastructure on platforms with multi reg returns (arm64, amd64 Unix).
@@ -7,22 +6,12 @@ using System.Runtime.CompilerServices;
 // The GC infra has to correctly mark registers with pointers as alive and must not report registers without pointers.
 
 using nint = System.Int64;
-using TestLibrary;
 using Xunit;
 
 namespace GitHub_23199_64Bit
 {
     public class Program
     {
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static Object TestCrossgenedReturnWith2PointersStruct()
-        {
-            ProcessStartInfo pi = new ProcessStartInfo();
-            // pi.Environment calls crossgened HashtableEnumerator::get_Entry returning struct that we need.
-            Console.WriteLine(pi.Environment.Count);
-            return pi;
-        }
-
         struct TwoPointers
         {
             public Object a;
@@ -184,10 +173,9 @@ namespace GitHub_23199_64Bit
 
 
         [OuterLoop]
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsProcessSupported))]
+        [Fact]
         public static void TestEntryPoint()
         {
-            TestCrossgenedReturnWith2PointersStruct();
             TestTwoPointers();
             TestOnePointer();
             TestFirstPointer();

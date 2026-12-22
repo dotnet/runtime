@@ -100,9 +100,6 @@ namespace TestLibrary
         public static bool IsNotMultithreadingSupported => !IsMultithreadingSupported;
         public static bool IsMultithreadingSupported => RuntimeFeature.IsMultithreadingSupported;
 
-        // System.Diagnostics.Process throws PlatformNotSupportedException on WebAssembly.
-        public static bool IsProcessSupported => !IsWasm;
-
         public static bool IsUsingSynthesizedPgoData => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CrossGen2SynthesizePgo"));
 
         private static readonly Lazy<bool> s_isMD5Supported = new Lazy<bool>(GetIsMD5Supported);
