@@ -7,7 +7,7 @@ import { Module, dotnetApi } from "./cross-module";
 import { extractLegacyModuleCallbacks, loaderCallbacks } from "./callbacks";
 import { loaderConfig, mergeLoaderConfig, validateLoaderConfig } from "./config";
 import { createRuntime } from "./run";
-import { exit } from "./exit";
+import { abort } from "./exit";
 import { setLoadBootResourceCallback } from "./assets";
 import { needsRuntimeOwner } from "./bootstrap";
 import { createWorkerRuntime } from "./owner-worker";
@@ -129,7 +129,7 @@ export class HostBuilder implements DotnetHostBuilder {
             validateLoaderConfig();
             return needsRuntimeOwner && !httpCacheOnly ? createWorkerRuntime(true) : createRuntime(true, httpCacheOnly ?? false);
         } catch (err) {
-            exit(1, err);
+            abort(1, err);
             throw err;
         }
     }
@@ -145,7 +145,7 @@ export class HostBuilder implements DotnetHostBuilder {
             this.dotnetApi = dotnetApi;
             return this.dotnetApi;
         } catch (err) {
-            exit(1, err);
+            abort(1, err);
             throw err;
         }
     }
@@ -166,7 +166,7 @@ export class HostBuilder implements DotnetHostBuilder {
             }
             return this.dotnetApi!.runMain(loaderConfig.mainAssemblyName, applicationArguments);
         } catch (err) {
-            exit(1, err);
+            abort(1, err);
             throw err;
         }
     }
@@ -180,7 +180,7 @@ export class HostBuilder implements DotnetHostBuilder {
             }
             return this.dotnetApi!.runMainAndExit(loaderConfig.mainAssemblyName, applicationArguments);
         } catch (err) {
-            exit(1, err);
+            abort(1, err);
             throw err;
         }
     }

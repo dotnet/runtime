@@ -1,7 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-import { dotnetApi, dotnetBrowserUtilsExports } from "./cross-module";
+import { Module, dotnetBrowserUtilsExports } from "./cross-module";
 import { jsInteropState } from "./marshal";
 import { ENVIRONMENT_IS_WEB } from "./per-module";
 import { isRuntimeRunning } from "./utils";
@@ -25,6 +25,7 @@ export function initializeScheduling(): void {
 export function abortInteropTimers(): void {
     for (const id of pendingJsTimers) {
         globalThis.clearTimeout(id);
+        Module.runtimeKeepalivePop();
     }
     pendingJsTimers.clear();
     spreadTimersMaximum = 0;
@@ -46,7 +47,7 @@ export function preventTimerThrottling(): void {
         const id = {
             value: -1,
         };
-        id.value = dotnetApi.Module.safeSetTimeout(() => preventTimerThrottlingTick(id), delay);
+        id.value = Module.safeSetTimeout(() => preventTimerThrottlingTick(id), delay);
         pendingJsTimers.add(id.value);
     }
     spreadTimersMaximum = desiredReachTime;
