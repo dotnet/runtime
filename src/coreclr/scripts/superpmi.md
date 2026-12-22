@@ -137,16 +137,21 @@ pointer table address. Other immediates are preserved.
 The Windows x64 SuperPMI asm-diff job runs the experimental fixture by default
 with Browser runtime and WebAssembly SDK pack version `12.0.0-alpha.1.26616.122`.
 The fixture uses the complete Crossgen2 build (including its JIT–EE wrapper)
-from the pinned public collection run `1743061`, attempt 1, for both checked
-Wasm JITs. This lets the compiler match the JIT–EE version even before a new
-pack is available. Use `spmi_wasm_native_diff_pack_version` to select another
-exact runtime and SDK pack version, or clear it to disable the default V8 work
-items. In public CI the job also runs `coreclr_tests-11` from that collection
-run, with a 30-minute Helix timeout.
-It downloads only that partition and its compiler and references. The collection
-run must be retained for as long as it is used. Set
-`spmi_wasm_native_diff_sample_version` to use a published versioned bundle
-instead of the pinned run. The full corpus remains opt-in
+from the Blob bundle selected for the checked build's JIT–EE GUID. Both checked
+Wasm JITs use that compiler. In public CI, `coreclr_tests-11` uses the same
+bundle's compiler, IL and references, with a 30-minute Helix timeout. CI
+resolves one bundle for both work items and logs its exact version.
+Use `spmi_wasm_native_diff_pack_version` to select another exact runtime and
+SDK pack version, or clear it to disable the default V8 work items. Set
+`spmi_wasm_native_diff_sample_version` to reproduce a specific compatible Blob
+bundle instead of automatically selecting one.
+
+Until the first trusted bundle is promoted, a missing pointer for GUID
+`a36d3228-2dd6-4d15-8351-cec9103271b9` uses public collection `1743061`, attempt
+1. Retain that run until the fallback is removed. Other GUIDs require their
+own promoted bundle; an invalid bundle or failed download does not fall back.
+
+The full corpus remains opt-in
 and replaces both default work items when `spmi_wasm_native_diff_corpus_run` is
 set. The job prepares the fixture snapshots with `--publish_only` and stages
 the pinned V8 debug build and the shared Binaryen
@@ -212,9 +217,13 @@ The internal production collection on `main` can publish a complete pilot
 bundle to the SuperPMI Azure Storage account, under
 `wasm-corpus/v1/<commit>-<build ID>-<job attempt>/coreclr_tests-11/`. It does not
 overwrite existing versions. Normal `.mch` discovery is unchanged. The V8 diff
-job uses only `inputs.zip` from the versioned bundle and still builds both JIT
+job uses only `inputs.zip` from the versioned bundle and still compiles both
 sides: the collection JIT and shim are not assumed to be equivalent to the
-requested baseline.
+requested baseline. After publishing the complete bundle, the production job
+promotes the first bundle for each GUID at
+`wasm-corpus/v1/by-jitee/<guid>/windows-x64/browser-wasm/coreclr_tests-11/current.json`.
+Later collection runs publish new immutable versions but leave the selected
+test inputs stable. Preserve promoted bundles in Blob Storage while in use.
 
 To compare two debug V8 builds that use the supported 16.0.141 dump layout,
 extract `modules.zip` and run:

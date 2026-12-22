@@ -10,7 +10,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from urllib.error import HTTPError
 import urllib.request
+from uuid import UUID
 import zipfile
 
 from superpmi_wasm_native_diffs import REPO, SCRIPTS, sha256, write_json
@@ -22,6 +24,7 @@ SUPERPMI_COMMAND = (sys.executable, SCRIPTS / "superpmi.py")
 PILOT_SHARD = "coreclr_tests-11"
 PILOT_STORAGE = "https://clrjit2.blob.core.windows.net/superpmi/wasm-corpus/v1"
 PUBLIC_COLLECTION_BUILDS = "https://dev.azure.com/dnceng-public/public/_apis/build/builds"
+BOOTSTRAP_COLLECTION = ("a36d3228-2dd6-4d15-8351-cec9103271b9", "93ac8dd23d17c3643f2c132b2acea9638a3f2f0c-1743061-1")
 
 
 def save_collected_module(root, entry, output):
@@ -96,11 +99,13 @@ def pack_pilot(args):
     print(f"{PILOT_SHARD}: produced {len(capture['modules']) - failures}/{len(capture['modules'])} modules")
 
 
-def validate_pilot_manifest(manifest, version, url):
+def validate_pilot_manifest(manifest, version, jit_ee_version, url):
     if (manifest["schema_version"], manifest["version"], manifest["shard"], manifest["failed_modules"]) != (
         1, version, PILOT_SHARD, 0
     ):
         raise ValueError(f"Unexpected or incomplete Browser/Wasm bundle at {url}")
+    if manifest["jit_ee_version"] != jit_ee_version:
+        raise ValueError(f"Browser/Wasm bundle at {url} has JIT-EE GUID {manifest['jit_ee_version']}; expected {jit_ee_version}")
 
 
 def verify_rebuild_inputs(archive, manifest, url):
@@ -108,28 +113,36 @@ def verify_rebuild_inputs(archive, manifest, url):
         raise ValueError(f"Browser/Wasm bundle checksum mismatch at {url}")
 
 
-def download_pilot(version, corpus):
+def extract_rebuild_inputs(archive, manifest, url, corpus):
+    verify_rebuild_inputs(archive, manifest, url)
+    source = corpus / "SuperPMI_WasmCorpus_coreclr_tests_Attempt1"
+    with zipfile.ZipFile(archive) as inputs:
+        if not {"crossgen2/crossgen2.exe", "crossgen2/jitinterface_x64.dll"}.issubset(inputs.namelist()):
+            raise ValueError(f"Missing Crossgen2 or its JIT interface in {url}")
+        inputs.extractall(source)
+    return source
+
+
+def download_pilot(version, jit_ee_version, corpus):
     validate_pilot_version(version)
     url = f"{PILOT_STORAGE}/{version}/{PILOT_SHARD}"
     with urllib.request.urlopen(f"{url}/bundle.json", timeout=60) as response:
         manifest = json.load(response)
-    validate_pilot_manifest(manifest, version, url)
-    print(f"Downloading rebuild inputs for {PILOT_SHARD} from {url}")
+    validate_pilot_manifest(manifest, version, jit_ee_version, url)
+    print(f"Using Browser/Wasm Blob bundle {version} for JIT-EE GUID {jit_ee_version}", flush=True)
     with tempfile.TemporaryDirectory() as temp:
         archive = Path(temp) / "inputs.zip"
         with urllib.request.urlopen(f"{url}/inputs.zip", timeout=60) as response, archive.open("wb") as file:
             shutil.copyfileobj(response, file)
-        verify_rebuild_inputs(archive, manifest, url)
-        with zipfile.ZipFile(archive) as inputs:
-            inputs.extractall(corpus / "SuperPMI_WasmCorpus_coreclr_tests_Attempt1")
+        return extract_rebuild_inputs(archive, manifest, url, corpus)
 
 
-def download_fixture_compiler(version, scratch):
+def download_collection_pilot(version, jit_ee_version, scratch):
     validate_pilot_version(version)
     _, run, attempt = version.split("-")
     name = f"SuperPMI_WasmCorpusPilot_Attempt{attempt}"
     url = f"{PUBLIC_COLLECTION_BUILDS}/{run}/artifacts?artifactName={name}&api-version=7.1"
-    print(f"Downloading Browser/Wasm fixture compiler from collection run {run}, attempt {attempt}")
+    print(f"Using Browser/Wasm bootstrap bundle {version} for JIT-EE GUID {jit_ee_version}", flush=True)
     with urllib.request.urlopen(url, timeout=60) as response:
         artifact = json.load(response)
     archive = scratch / "pilot.zip"
@@ -138,16 +151,29 @@ def download_fixture_compiler(version, scratch):
     inputs = scratch / "inputs.zip"
     with zipfile.ZipFile(archive) as pilot:
         manifest = json.loads(pilot.read(f"{name}/bundle.json"))
-        validate_pilot_manifest(manifest, version, url)
+        validate_pilot_manifest(manifest, version, jit_ee_version, url)
         with pilot.open(f"{name}/inputs.zip") as source, inputs.open("wb") as file:
             shutil.copyfileobj(source, file)
-    verify_rebuild_inputs(inputs, manifest, url)
-    with zipfile.ZipFile(inputs) as rebuild:
-        members = [member for member in rebuild.namelist() if member.startswith("crossgen2/")]
-        if not {"crossgen2/crossgen2.exe", "crossgen2/jitinterface_x64.dll"}.issubset(members):
-            raise ValueError(f"Missing Crossgen2 or its JIT interface in {url}")
-        rebuild.extractall(scratch, members)
-    return scratch / "crossgen2" / "crossgen2.exe"
+    return extract_rebuild_inputs(inputs, manifest, url, scratch)
+
+
+def select_pilot(jit_ee_version, bundle_version, corpus):
+    if bundle_version:
+        return download_pilot(bundle_version, jit_ee_version, corpus)
+    pointer = f"{PILOT_STORAGE}/by-jitee/{jit_ee_version}/windows-x64/browser-wasm/{PILOT_SHARD}/current.json"
+    try:
+        response = urllib.request.urlopen(pointer, timeout=60)
+    except HTTPError as error:
+        if error.code != 404:
+            raise
+        if jit_ee_version == BOOTSTRAP_COLLECTION[0]:
+            return download_collection_pilot(BOOTSTRAP_COLLECTION[1], jit_ee_version, corpus)
+        raise ValueError(f"No published Browser/Wasm bundle for JIT-EE GUID {jit_ee_version}: {pointer}") from error
+    with response:
+        selected = json.load(response)
+    if selected["schema_version"] != 1 or selected["jit_ee_version"] != jit_ee_version:
+        raise ValueError(f"Invalid Browser/Wasm bundle pointer at {pointer}")
+    return download_pilot(selected["version"], jit_ee_version, corpus)
 
 
 def stage_corpus(args):
@@ -156,21 +182,16 @@ def stage_corpus(args):
     shutil.copytree(args.compiler, args.output / "crossgen2")
 
 
-def prepare_corpus(args):
+def prepare_corpus(args, corpus, inputs, partition_filter=None):
     shared = args.payload / "wasm-corpus"
     shards = []
-    partition_filter = args.coreclr_partition
-    if partition_filter is not None:
-        write_json(args.shard_manifest, [f"coreclr_tests-{partition_filter}"])
-    if args.bundle_version:
-        download_pilot(args.bundle_version, args.corpus)
     collections = ("coreclr_tests",) if partition_filter is not None else CORPUS_COLLECTIONS
     for collection in collections:
         prefix = f"SuperPMI_WasmCorpus_{collection}_Attempt"
-        attempts = [(int(path.name.removeprefix(prefix)), path) for path in args.corpus.glob(prefix + "*")
+        attempts = [(int(path.name.removeprefix(prefix)), path) for path in corpus.glob(prefix + "*")
                     if path.is_dir() and path.name.removeprefix(prefix).isdecimal()]
         if not attempts:
-            raise ValueError(f"No {collection} corpus artifact in {args.corpus}")
+            raise ValueError(f"No {collection} corpus artifact in {corpus}")
         source = max(attempts)[1]
         partition_pattern = "*/binaries" if partition_filter is None else f"{partition_filter}/binaries"
         partitions = sorted((source / "partitions").glob(partition_pattern))
@@ -183,7 +204,7 @@ def prepare_corpus(args):
             shutil.move(source / directory, shared / collection / directory)
         for partition in partitions:
             shard = f"{collection}-{partition.parent.name}"
-            dest = args.inputs / "partitions" / shard
+            dest = inputs / "partitions" / shard
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(partition, dest)
             shards.append(shard)
@@ -193,7 +214,7 @@ def prepare_corpus(args):
     })
     write_json(args.shard_manifest, shards)
     stage_tools(args.dotnet, shared, v8_only=True)
-    (args.inputs / "ready").touch()
+    (inputs / "ready").touch()
 
 
 def stage_tools(dotnet, payload, env=None, v8_only=False):
@@ -204,9 +225,19 @@ def stage_tools(dotnet, payload, env=None, v8_only=False):
     ], cwd=REPO, env=env, check=True)
 
 
-def prepare(args):
-    if args.corpus:
-        return prepare_corpus(args)
+def prepare_default(args):
+    if args.corpus_inputs:
+        write_json(args.shard_manifest, [PILOT_SHARD])
+    jit_ee_version = str(UUID(subprocess.check_output([args.mcs, "-printJITEEVersion"], text=True).strip()))
+    with tempfile.TemporaryDirectory(prefix="wasm-corpus-") as temp:
+        corpus = Path(temp)
+        source = select_pilot(jit_ee_version, args.bundle_version, corpus)
+        prepare_fixture(args, source / "crossgen2" / "crossgen2.exe")
+        if args.corpus_inputs:
+            prepare_corpus(args, corpus, args.corpus_inputs, partition_filter=11)
+
+
+def prepare_fixture(args, compiler):
     version = args.pack_version
     if not re.fullmatch(r"12\.0\.\d+(?:-[0-9A-Za-z.-]+)?", version):
         raise ValueError(f"Expected an exact .NET 12 package version; got {version!r}")
@@ -216,7 +247,6 @@ def prepare(args):
     artifacts.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="wasm-native-diffs-", dir=artifacts) as temp:
         scratch = Path(temp)
-        compiler = download_fixture_compiler(args.fixture_compiler_version, scratch) if args.fixture_compiler_version else None
         # The fixture needs the SDK pack before MSBuild can evaluate its imports.
         bootstrap = scratch / "SdkPack.csproj"
         bootstrap.write_text(
@@ -234,9 +264,8 @@ def prepare(args):
             "-spmi_location", publish_root, "-dotnet_path", args.dotnet, "-runtime_pack_version", version,
             "-base_jit_path", args.payload / "base" / "checked" / JIT,
             "-diff_jit_path", args.payload / "diff" / "checked" / JIT,
+            "-crossgen2_path", compiler,
         ]
-        if compiler:
-            command.extend(("-crossgen2_path", compiler))
         for side in ("base", "diff"):
             for value in os.environ.get(f"WASM_NATIVE_{side.upper()}_JIT_OPTIONS", "").split(";"):
                 if value.strip():
@@ -346,11 +375,11 @@ def main():
     prepare_parser.add_argument("--inputs", type=Path, required=True, help="Output directory for the dedicated Helix work-item payload")
     prepare_parser.add_argument("--dotnet", type=Path, required=True)
     prepare_parser.add_argument("--pack-version")
-    prepare_parser.add_argument("--fixture-compiler-version", help="Pinned public shard 11 bundle supplying the fixture Crossgen2 build")
+    prepare_parser.add_argument("--mcs", type=Path, help="mcs from the checked JIT build")
     prepare_parser.add_argument("--corpus", type=Path)
+    prepare_parser.add_argument("--corpus-inputs", type=Path, help="Also stage the default shard for Helix")
     prepare_parser.add_argument("--shard-manifest", type=Path)
-    prepare_parser.add_argument("--coreclr-partition", type=int, help="Stage only this partition of the CoreCLR test corpus")
-    prepare_parser.add_argument("--bundle-version", help="Download versioned inputs for coreclr_tests-11 instead of using a collection run")
+    prepare_parser.add_argument("--bundle-version", help="Override automatic selection with an immutable Blob bundle version")
     run_parser = modes.add_parser("run")
     run_parser.add_argument("--inputs", type=Path, required=True)
     run_parser.add_argument("--upload", type=Path, required=True)
@@ -359,15 +388,16 @@ def main():
     run_parser.add_argument("--payload", type=Path)
     args = parser.parse_args()
     if args.mode == "prepare":
-        if bool(args.corpus) == bool(args.pack_version) or bool(args.corpus) != bool(args.shard_manifest):
-            parser.error("prepare requires either --pack-version or both --corpus and --shard-manifest")
-        if args.fixture_compiler_version and not args.pack_version:
-            parser.error("--fixture-compiler-version requires --pack-version")
-        if args.coreclr_partition is not None and (not args.corpus or args.coreclr_partition < 0):
-            parser.error("--coreclr-partition requires --corpus and a nonnegative partition number")
-        if args.bundle_version and args.coreclr_partition != 11:
-            parser.error("--bundle-version requires --coreclr-partition 11")
-        prepare(args)
+        if bool(args.corpus) == bool(args.pack_version) or bool(args.pack_version) != bool(args.mcs):
+            parser.error("prepare requires either --corpus or both --pack-version and --mcs")
+        if (args.bundle_version or args.corpus_inputs) and not args.pack_version:
+            parser.error("--bundle-version and --corpus-inputs require --pack-version")
+        if bool(args.corpus or args.corpus_inputs) != bool(args.shard_manifest):
+            parser.error("--shard-manifest is required when staging corpus inputs")
+        if args.corpus:
+            prepare_corpus(args, args.corpus, args.inputs)
+        else:
+            prepare_default(args)
     elif args.mode == "stage-corpus":
         stage_corpus(args)
     elif args.mode == "pack-pilot":

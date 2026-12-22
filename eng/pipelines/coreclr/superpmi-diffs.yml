@@ -16,7 +16,7 @@ parameters:
   type: string
   default: ' '
 - name: spmi_wasm_native_diff_sample_version
-  displayName: 'Experimental Browser/Wasm native corpus: published shard 11 bundle version'
+  displayName: 'Experimental Browser/Wasm native diffs: override the GUID-selected shard 11 Blob bundle version'
   type: string
   default: ' '
 

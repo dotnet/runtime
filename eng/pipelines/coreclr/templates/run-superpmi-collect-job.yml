@@ -294,6 +294,21 @@ jobs:
                   --overwrite false --name "$prefix/$file" --file (Join-Path $root $file)
                 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
               }
+              $guid = [guid]::ParseExact($bundle.jit_ee_version, 'D').ToString()
+              $pointer = "wasm-corpus/v1/by-jitee/$guid/windows-x64/browser-wasm/$($bundle.shard)/current.json"
+              $exists = az storage blob exists --account-name clrjit2 --container-name superpmi --auth-mode login `
+                --name $pointer --query exists -o tsv
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              if ($exists -eq 'true') {
+                Write-Host "Keeping the promoted Browser/Wasm bundle for JIT-EE GUID $guid."
+              } else {
+                $pointerFile = Join-Path $env:AGENT_TEMPDIRECTORY 'wasm-corpus-current.json'
+                @{ schema_version = 1; jit_ee_version = $guid; version = $bundle.version } |
+                  ConvertTo-Json -Compress | Set-Content -Encoding ascii -LiteralPath $pointerFile
+                az storage blob upload --account-name clrjit2 --container-name superpmi --auth-mode login `
+                  --overwrite false --name $pointer --file $pointerFile
+                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              }
 
     - ${{ if eq(variables['System.TeamProject'], 'internal') }}:
       # Add authenticated pip feed

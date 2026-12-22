@@ -20,7 +20,6 @@ parameters:
   wasmNativeDiffPackVersion: ' '
   wasmNativeDiffCorpusRun: ' '
   wasmNativeDiffSampleVersion: ' '
-  wasmNativeDiffCollectionVersion: '93ac8dd23d17c3643f2c132b2acea9638a3f2f0c-1743061-1'
 
 jobs:
 - template: /eng/common/templates/job/job.yml
@@ -152,19 +151,10 @@ jobs:
         parameters:
           packVersion: ${{ parameters.wasmNativeDiffPackVersion }}
           corpusRun: ${{ parameters.wasmNativeDiffCorpusRun }}
-          ${{ if eq(trim(parameters.wasmNativeDiffCorpusRun), '') }}:
-            fixtureCompilerVersion: ${{ parameters.wasmNativeDiffCollectionVersion }}
+          bundleVersion: ${{ parameters.wasmNativeDiffSampleVersion }}
+          includeDefaultShard: ${{ eq(variables['System.TeamProject'], 'public') }}
           baseJitOptions: ${{ parameters.baseJitOptions }}
           diffJitOptions: ${{ parameters.diffJitOptions }}
-      - ${{ if and(eq(variables['System.TeamProject'], 'public'), eq(trim(parameters.wasmNativeDiffCorpusRun), '')) }}:
-        - template: /eng/pipelines/coreclr/templates/prepare-superpmi-wasm-native-diffs.yml
-          parameters:
-            corpusRun: ${{ split(parameters.wasmNativeDiffCollectionVersion, '-')[1] }}
-            coreclrPartition: '11'
-            bundleVersion: ${{ parameters.wasmNativeDiffSampleVersion }}
-            cacheTools: false
-            baseJitOptions: ${{ parameters.baseJitOptions }}
-            diffJitOptions: ${{ parameters.diffJitOptions }}
 
       # Run superpmi-diffs.py script in helix
     - template: /eng/pipelines/common/templates/runtimes/send-to-helix-step.yml

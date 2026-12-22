@@ -1,15 +1,13 @@
 parameters:
   packVersion: ' '
   corpusRun: ' '
-  coreclrPartition: ''
   bundleVersion: ' '
-  fixtureCompilerVersion: ' '
-  cacheTools: true
+  includeDefaultShard: false
   baseJitOptions: ''
   diffJitOptions: ''
 
 steps:
-- ${{ if and(ne(trim(parameters.corpusRun), ''), eq(trim(parameters.bundleVersion), '')) }}:
+- ${{ if ne(trim(parameters.corpusRun), '') }}:
   - task: DownloadPipelineArtifact@2
     displayName: Download Browser/Wasm collection inputs
     continueOnError: true
@@ -18,21 +16,14 @@ steps:
       project: $(System.TeamProjectId)
       runVersion: specific
       runId: '${{ parameters.corpusRun }}'
-      ${{ if ne(parameters.coreclrPartition, '') }}:
-        patterns: |
-          SuperPMI_WasmCorpus_coreclr_tests_Attempt*/partitions/${{ parameters.coreclrPartition }}/binaries/**
-          SuperPMI_WasmCorpus_coreclr_tests_Attempt*/references/**
-          SuperPMI_WasmCorpus_coreclr_tests_Attempt*/crossgen2/**
-      ${{ else }}:
-        patterns: 'SuperPMI_WasmCorpus_*/**'
+      patterns: 'SuperPMI_WasmCorpus_*/**'
       path: '$(Build.SourcesDirectory)\artifacts\wasm-native-corpus'
-- ${{ if eq(parameters.cacheTools, true) }}:
-  - task: Cache@2
-    displayName: Cache Browser/Wasm native diff tools
-    continueOnError: true
-    inputs:
-      key: 'superpmi-wasm-tools-v1 | windows-x64 | $(WasmNativeDiffToolSet) | eng/wasm/SuperPmiWasmNativeDiffTools.proj | eng/wasm/WasmToolCache.props | eng/AcquireWasiR2RTools.targets | eng/wasm/AcquireWasmTool.proj'
-      path: '$(Build.SourcesDirectory)\.dotnet\wasm-tools'
+- task: Cache@2
+  displayName: Cache Browser/Wasm native diff tools
+  continueOnError: true
+  inputs:
+    key: 'superpmi-wasm-tools-v1 | windows-x64 | $(WasmNativeDiffToolSet) | eng/wasm/SuperPmiWasmNativeDiffTools.proj | eng/wasm/WasmToolCache.props | eng/AcquireWasiR2RTools.targets | eng/wasm/AcquireWasmTool.proj'
+    path: '$(Build.SourcesDirectory)\.dotnet\wasm-tools'
 
 - powershell: |
     . "$(Build.SourcesDirectory)\eng\common\tools.ps1"
@@ -41,17 +32,16 @@ steps:
       $inputs = '$(WasmNativeCorpusInputs)'
       $modeArgs = @('--corpus', '$(Build.SourcesDirectory)\artifacts\wasm-native-corpus',
                     '--shard-manifest', '$(SpmiDiffsLocation)\WasmNativeDiffShards.json')
-      if ($env:WASM_NATIVE_CORECLR_PARTITION) {
-        $modeArgs += @('--coreclr-partition', $env:WASM_NATIVE_CORECLR_PARTITION)
-      }
+    } else {
+      $inputs = '$(WasmNativeDiffInputs)'
+      $modeArgs = @('--pack-version', $env:WASM_NATIVE_PACK_VERSION.Trim(),
+                    '--mcs', '$(buildProductRootFolderPath)\mcs.exe')
       if (([string]$env:WASM_NATIVE_BUNDLE_VERSION).Trim()) {
         $modeArgs += @('--bundle-version', $env:WASM_NATIVE_BUNDLE_VERSION.Trim())
       }
-    } else {
-      $inputs = '$(WasmNativeDiffInputs)'
-      $modeArgs = @('--pack-version', $env:WASM_NATIVE_PACK_VERSION.Trim())
-      if (([string]$env:WASM_NATIVE_FIXTURE_COMPILER_VERSION).Trim()) {
-        $modeArgs += @('--fixture-compiler-version', $env:WASM_NATIVE_FIXTURE_COMPILER_VERSION.Trim())
+      if ($env:WASM_NATIVE_INCLUDE_DEFAULT_SHARD -eq 'true') {
+        $modeArgs += @('--corpus-inputs', '$(WasmNativeCorpusInputs)',
+                      '--shard-manifest', '$(SpmiDiffsLocation)\WasmNativeDiffShards.json')
       }
     }
     & "$(PythonScript)" "$(Build.SourcesDirectory)\src\coreclr\scripts\superpmi_wasm_native_diffs_ci.py" `
@@ -64,8 +54,7 @@ steps:
     DOTNET_WASM_TOOL_CACHE_DIR: '$(Build.SourcesDirectory)\.dotnet\wasm-tools'
     WASM_NATIVE_PACK_VERSION: ${{ parameters.packVersion }}
     WASM_NATIVE_CORPUS_RUN: ${{ parameters.corpusRun }}
-    WASM_NATIVE_CORECLR_PARTITION: '${{ parameters.coreclrPartition }}'
     WASM_NATIVE_BUNDLE_VERSION: ${{ parameters.bundleVersion }}
-    WASM_NATIVE_FIXTURE_COMPILER_VERSION: ${{ parameters.fixtureCompilerVersion }}
+    WASM_NATIVE_INCLUDE_DEFAULT_SHARD: '${{ parameters.includeDefaultShard }}'
     WASM_NATIVE_BASE_JIT_OPTIONS: ${{ parameters.baseJitOptions }}
     WASM_NATIVE_DIFF_JIT_OPTIONS: ${{ parameters.diffJitOptions }}

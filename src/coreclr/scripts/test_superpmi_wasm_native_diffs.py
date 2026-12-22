@@ -10,13 +10,18 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 import zipfile
 
 from superpmi_wasm_native_corpus import COUNT_FIELDS, index_dumps, read_dump
 from superpmi_wasm_native_diff_summary import append_wasm_corpus_diffs, append_wasm_native_diffs
 from superpmi_wasm_native_diffs import BEGIN, RESULT, SYMBOL, ComparisonError, parse_native, sha256, wasm_body
-from superpmi_wasm_native_diffs_ci import (download_fixture_compiler, download_pilot, pack_pilot, prepare_corpus, save_collected_module,
-                                          write_collected_modules)
+from superpmi_wasm_native_diffs_ci import (BOOTSTRAP_COLLECTION, download_collection_pilot, download_pilot, pack_pilot,
+                                          prepare_corpus, save_collected_module, select_pilot, write_collected_modules)
+
+
+JIT_EE_GUID = "a36d3228-2dd6-4d15-8351-cec9103271b9"
+OTHER_JIT_EE_GUID = "a36d3228-2dd6-4d15-8351-cec9103271b8"
 
 
 def dump(address, target_address, encoded="751e", symbol=SYMBOL, index=2):
@@ -165,31 +170,25 @@ class CiSummaryTests(unittest.TestCase):
             root = Path(directory)
             corpus = root / "download"
             source = corpus / "SuperPMI_WasmCorpus_coreclr_tests_Attempt1"
-            args = SimpleNamespace(
-                corpus=corpus, payload=root / "payload", inputs=root / "inputs",
-                shard_manifest=root / "WasmNativeDiffShards.json", dotnet=root / "dotnet.exe",
-                coreclr_partition=11, bundle_version=None,
-            )
+            inputs = root / "inputs"
+            args = SimpleNamespace(payload=root / "payload", shard_manifest=root / "WasmNativeDiffShards.json",
+                                   dotnet=root / "dotnet.exe")
             (source / "references").mkdir(parents=True)
             (source / "crossgen2").mkdir()
             (source / "crossgen2" / "crossgen2.exe").touch()
             (source / "partitions" / "12" / "binaries").mkdir(parents=True)
             with self.assertRaisesRegex(ValueError, "11/binaries"):
-                prepare_corpus(args)
-            self.assertFalse((args.inputs / "ready").exists())
-            output = io.StringIO()
-            append_wasm_corpus_diffs(output, root)
-            self.assertIn("Corpus scope: `coreclr_tests-11` only.", output.getvalue())
-            self.assertIn("coreclr_tests-11: expected one result, found 0", output.getvalue())
+                prepare_corpus(args, corpus, inputs, partition_filter=11)
+            self.assertFalse((inputs / "ready").exists())
 
             selected = source / "partitions" / "11" / "binaries"
             selected.mkdir(parents=True)
             (selected / "Test.dll").touch()
             with patch("superpmi_wasm_native_diffs_ci.stage_tools"):
-                prepare_corpus(args)
-            self.assertEqual(list((args.inputs / "partitions").iterdir()), [args.inputs / "partitions" / "coreclr_tests-11"])
-            self.assertTrue((args.inputs / "partitions" / "coreclr_tests-11" / "Test.dll").is_file())
-            self.assertTrue((args.inputs / "ready").is_file())
+                prepare_corpus(args, corpus, inputs, partition_filter=11)
+            self.assertEqual(list((inputs / "partitions").iterdir()), [inputs / "partitions" / "coreclr_tests-11"])
+            self.assertTrue((inputs / "partitions" / "coreclr_tests-11" / "Test.dll").is_file())
+            self.assertTrue((inputs / "ready").is_file())
 
     def test_pilot_bundle_round_trip_downloads_only_rebuild_inputs(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -202,6 +201,7 @@ class CiSummaryTests(unittest.TestCase):
             (corpus / "references/System.Runtime.dll").touch()
             compiler = corpus / "crossgen2/crossgen2.exe"
             compiler.write_bytes(b"compiler")
+            compiler.with_name("jitinterface_x64.dll").touch()
             jit, shim = root / "jit.dll", root / "shim.dll"
             jit.write_bytes(b"jit")
             shim.write_bytes(b"shim")
@@ -217,7 +217,7 @@ class CiSummaryTests(unittest.TestCase):
             captured = root / "captured"
             save_collected_module(captured, module, emitted)
             archive = results / (prefix + ".wasm-modules.zip")
-            write_collected_modules(archive, captured, [module], compiler, jit, shim, {"TieredCompilation": "0"}, "test")
+            write_collected_modules(archive, captured, [module], compiler, jit, shim, {"TieredCompilation": "0"}, JIT_EE_GUID)
 
             bundle = root / "bundle"
             version = "1" * 40 + "-42-1"
@@ -227,22 +227,31 @@ class CiSummaryTests(unittest.TestCase):
                 self.assertEqual(modules.read("0/Test.symbols").strip(), b"0:example")
 
             def open_bundle(url, timeout):
+                if url.endswith("/current.json"):
+                    self.assertIn(f"/by-jitee/{JIT_EE_GUID}/windows-x64/browser-wasm/coreclr_tests-11/", url)
+                    return io.BytesIO(json.dumps({
+                        "schema_version": 1, "version": version, "jit_ee_version": JIT_EE_GUID,
+                    }).encode())
                 return (bundle / url.rsplit("/", 1)[1]).open("rb")
 
             download = root / "download"
             with patch("superpmi_wasm_native_diffs_ci.urllib.request.urlopen", side_effect=open_bundle) as request:
-                download_pilot(version, download)
+                select_pilot(JIT_EE_GUID, None, download)
                 self.assertEqual([call.args[0].rsplit("/", 1)[1] for call in request.call_args_list],
-                                 ["bundle.json", "inputs.zip"])
+                                 ["current.json", "bundle.json", "inputs.zip"])
+                request.reset_mock()
+                with self.assertRaisesRegex(ValueError, "JIT-EE GUID"):
+                    select_pilot(OTHER_JIT_EE_GUID, version, root / "wrong-guid")
+                self.assertEqual([call.args[0].rsplit("/", 1)[1] for call in request.call_args_list], ["bundle.json"])
                 (bundle / "inputs.zip").write_bytes(b"wrong content")
                 with self.assertRaisesRegex(ValueError, "checksum mismatch"):
-                    download_pilot(version, root / "invalid")
+                    download_pilot(version, JIT_EE_GUID, root / "invalid")
             staged = download / "SuperPMI_WasmCorpus_coreclr_tests_Attempt1"
             self.assertEqual((staged / "partitions/11/binaries/group/Test.dll").read_bytes(), b"selected IL")
             self.assertFalse((staged / "partitions/12").exists())
             self.assertFalse((root / "invalid").exists())
 
-    def test_fixture_compiler_uses_verified_inputs_from_pinned_collection_attempt(self):
+    def test_bootstrap_uses_verified_inputs_from_pinned_collection_attempt(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             version = "1" * 40 + "-42-2"
@@ -254,7 +263,7 @@ class CiSummaryTests(unittest.TestCase):
                 rebuild.writestr("partitions/11/binaries/Test.dll", b"IL")
             manifest = {
                 "schema_version": 1, "version": version, "shard": "coreclr_tests-11", "failed_modules": 0,
-                "sha256": {"inputs.zip": sha256(inputs)},
+                "sha256": {"inputs.zip": sha256(inputs)}, "jit_ee_version": JIT_EE_GUID,
             }
             url = "https://example.test/fixture-pilot.zip"
             for content in (b"tampered inputs", inputs.read_bytes()):
@@ -268,15 +277,35 @@ class CiSummaryTests(unittest.TestCase):
                 ) as request:
                     if content == b"tampered inputs":
                         with self.assertRaisesRegex(ValueError, "checksum mismatch"):
-                            download_fixture_compiler(version, root)
-                        self.assertFalse((root / "crossgen2").exists())
+                            download_collection_pilot(version, JIT_EE_GUID, root)
+                        self.assertFalse((root / "SuperPMI_WasmCorpus_coreclr_tests_Attempt1").exists())
                     else:
-                        compiler = download_fixture_compiler(version, root)
+                        source = download_collection_pilot(version, JIT_EE_GUID, root)
+                        compiler = source / "crossgen2" / "crossgen2.exe"
                         self.assertEqual(compiler.read_bytes(), b"compiler")
                         self.assertEqual(compiler.with_name("jitinterface_x64.dll").read_bytes(), b"wrapper")
-                        self.assertFalse((root / "partitions").exists())
+                        self.assertEqual((source / "partitions/11/binaries/Test.dll").read_bytes(), b"IL")
                     self.assertIn(f"/42/artifacts?artifactName={name}", request.call_args_list[0].args[0])
                     self.assertEqual(request.call_args_list[1].args[0], url)
+
+    def test_bootstrap_requires_missing_pointer_and_matching_guid(self):
+        root = Path("corpus")
+        for guid, status in ((JIT_EE_GUID, 404), (OTHER_JIT_EE_GUID, 404), (JIT_EE_GUID, 503)):
+            with self.subTest(guid=guid, status=status), patch(
+                "superpmi_wasm_native_diffs_ci.urllib.request.urlopen",
+                side_effect=HTTPError("https://example.test", status, "test error", {}, None),
+            ), patch("superpmi_wasm_native_diffs_ci.download_collection_pilot") as bootstrap:
+                if status == 404 and guid == JIT_EE_GUID:
+                    self.assertIs(select_pilot(guid, None, root), bootstrap.return_value)
+                    bootstrap.assert_called_once_with(BOOTSTRAP_COLLECTION[1], guid, root)
+                elif status == 404:
+                    with self.assertRaisesRegex(ValueError, f"No published Browser/Wasm bundle for JIT-EE GUID {guid}"):
+                        select_pilot(guid, None, root)
+                    bootstrap.assert_not_called()
+                else:
+                    with self.assertRaises(HTTPError):
+                        select_pilot(guid, None, root)
+                    bootstrap.assert_not_called()
 
     def test_corpus_summary_sums_shards_and_reports_missing_or_partial_results(self):
         with tempfile.TemporaryDirectory() as directory:
