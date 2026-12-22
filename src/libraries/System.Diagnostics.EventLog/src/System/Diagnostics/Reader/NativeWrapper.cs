@@ -55,7 +55,12 @@ namespace System.Diagnostics.Eventing.Reader
                             string? query,
                             int flags)
         {
-            EventLogHandle handle = UnsafeNativeMethods.EvtQuery(session, path, query, flags);
+            EventLogHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = UnsafeNativeMethods.EvtQuery(session, path, query, flags);
+            }
             int win32Error = Marshal.GetLastWin32Error();
             if (handle.IsInvalid)
             {
@@ -73,7 +78,12 @@ namespace System.Diagnostics.Eventing.Reader
                             int timeout,
                             UnsafeNativeMethods.EvtSeekFlags flags)
         {
-            bool status = UnsafeNativeMethods.EvtSeek(resultSet, position, bookmark, timeout, flags);
+            bool status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = UnsafeNativeMethods.EvtSeek(resultSet, position, bookmark, timeout, flags);
+            }
             int win32Error = Marshal.GetLastWin32Error();
             if (!status)
                 EventLogException.Throw(win32Error);
@@ -87,7 +97,12 @@ namespace System.Diagnostics.Eventing.Reader
                             int flags,
                             ref int returned)
         {
-            bool status = UnsafeNativeMethods.EvtNext(queryHandle, eventSize, events, timeout, flags, ref returned);
+            bool status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = UnsafeNativeMethods.EvtNext(queryHandle, eventSize, events, timeout, flags, ref returned);
+            }
             int win32Error = Marshal.GetLastWin32Error();
             if (!status && win32Error != Interop.Errors.ERROR_NO_MORE_ITEMS)
                 EventLogException.Throw(win32Error);
@@ -96,10 +111,14 @@ namespace System.Diagnostics.Eventing.Reader
 
         public static void EvtCancel(EventLogHandle handle)
         {
-            if (!UnsafeNativeMethods.EvtCancel(handle))
+            // SAFETY: To be audited
+            unsafe
             {
-                int win32Error = Marshal.GetLastWin32Error();
-                EventLogException.Throw(win32Error);
+                if (!UnsafeNativeMethods.EvtCancel(handle))
+                {
+                    int win32Error = Marshal.GetLastWin32Error();
+                    EventLogException.Throw(win32Error);
+                }
             }
         }
 
@@ -109,7 +128,11 @@ namespace System.Diagnostics.Eventing.Reader
             // purposely don't check and throw - this is
             // always called in cleanup / finalize / etc..
             //
-            UnsafeNativeMethods.EvtClose(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                UnsafeNativeMethods.EvtClose(handle);
+            }
         }
 
         public static EventLogHandle EvtOpenProviderMetadata(
@@ -121,7 +144,12 @@ namespace System.Diagnostics.Eventing.Reader
             // ignore locale and pass 0 instead: that way, the thread locale will be retrieved in the API layer
             // and the "strict rendering" flag will NOT be set.  Otherwise, the fall back logic is broken and the descriptions
             // are not returned if the exact locale is not present on the server.
-            EventLogHandle handle = UnsafeNativeMethods.EvtOpenPublisherMetadata(session, ProviderId, logFilePath, 0, flags);
+            EventLogHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = UnsafeNativeMethods.EvtOpenPublisherMetadata(session, ProviderId, logFilePath, 0, flags);
+            }
 
             int win32Error = Marshal.GetLastWin32Error();
             if (handle.IsInvalid)
@@ -136,7 +164,12 @@ namespace System.Diagnostics.Eventing.Reader
         public static int EvtGetObjectArraySize(EventLogHandle objectArray)
         {
             int arraySize;
-            bool status = UnsafeNativeMethods.EvtGetObjectArraySize(objectArray, out arraySize);
+            bool status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = UnsafeNativeMethods.EvtGetObjectArraySize(objectArray, out arraySize);
+            }
             int win32Error = Marshal.GetLastWin32Error();
             if (!status)
                 EventLogException.Throw(win32Error);
@@ -145,7 +178,12 @@ namespace System.Diagnostics.Eventing.Reader
 
         public static EventLogHandle EvtOpenEventMetadataEnum(EventLogHandle ProviderMetadata, int flags)
         {
-            EventLogHandle emEnumHandle = UnsafeNativeMethods.EvtOpenEventMetadataEnum(ProviderMetadata, flags);
+            EventLogHandle emEnumHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                emEnumHandle = UnsafeNativeMethods.EvtOpenEventMetadataEnum(ProviderMetadata, flags);
+            }
             int win32Error = Marshal.GetLastWin32Error();
             if (emEnumHandle.IsInvalid)
             {
@@ -159,7 +197,12 @@ namespace System.Diagnostics.Eventing.Reader
         // returns null if EOF
         public static EventLogHandle? EvtNextEventMetadata(EventLogHandle eventMetadataEnum, int flags)
         {
-            EventLogHandle emHandle = UnsafeNativeMethods.EvtNextEventMetadata(eventMetadataEnum, flags);
+            EventLogHandle emHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                emHandle = UnsafeNativeMethods.EvtNextEventMetadata(eventMetadataEnum, flags);
+            }
             int win32Error = Marshal.GetLastWin32Error();
 
             if (emHandle.IsInvalid)
@@ -175,7 +218,12 @@ namespace System.Diagnostics.Eventing.Reader
 
         public static EventLogHandle EvtOpenChannelEnum(EventLogHandle session, int flags)
         {
-            EventLogHandle channelEnum = UnsafeNativeMethods.EvtOpenChannelEnum(session, flags);
+            EventLogHandle channelEnum;
+            // SAFETY: To be audited
+            unsafe
+            {
+                channelEnum = UnsafeNativeMethods.EvtOpenChannelEnum(session, flags);
+            }
             int win32Error = Marshal.GetLastWin32Error();
             if (channelEnum.IsInvalid)
             {
@@ -188,7 +236,12 @@ namespace System.Diagnostics.Eventing.Reader
 
         public static EventLogHandle EvtOpenProviderEnum(EventLogHandle session, int flags)
         {
-            EventLogHandle pubEnum = UnsafeNativeMethods.EvtOpenPublisherEnum(session, flags);
+            EventLogHandle pubEnum;
+            // SAFETY: To be audited
+            unsafe
+            {
+                pubEnum = UnsafeNativeMethods.EvtOpenPublisherEnum(session, flags);
+            }
             int win32Error = Marshal.GetLastWin32Error();
             if (pubEnum.IsInvalid)
             {
@@ -201,7 +254,12 @@ namespace System.Diagnostics.Eventing.Reader
 
         public static EventLogHandle EvtOpenChannelConfig(EventLogHandle session, string channelPath, int flags)
         {
-            EventLogHandle handle = UnsafeNativeMethods.EvtOpenChannelConfig(session, channelPath, flags);
+            EventLogHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = UnsafeNativeMethods.EvtOpenChannelConfig(session, channelPath, flags);
+            }
             int win32Error = Marshal.GetLastWin32Error();
             if (handle.IsInvalid)
             {
@@ -214,7 +272,12 @@ namespace System.Diagnostics.Eventing.Reader
 
         public static void EvtSaveChannelConfig(EventLogHandle channelConfig, int flags)
         {
-            bool status = UnsafeNativeMethods.EvtSaveChannelConfig(channelConfig, flags);
+            bool status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = UnsafeNativeMethods.EvtSaveChannelConfig(channelConfig, flags);
+            }
             int win32Error = Marshal.GetLastWin32Error();
             if (!status)
                 EventLogException.Throw(win32Error);
@@ -222,7 +285,12 @@ namespace System.Diagnostics.Eventing.Reader
 
         public static EventLogHandle EvtOpenLog(EventLogHandle session, string path, PathType flags)
         {
-            EventLogHandle logHandle = UnsafeNativeMethods.EvtOpenLog(session, path, flags);
+            EventLogHandle logHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                logHandle = UnsafeNativeMethods.EvtOpenLog(session, path, flags);
+            }
             int win32Error = Marshal.GetLastWin32Error();
             if (logHandle.IsInvalid)
             {
@@ -241,7 +309,11 @@ namespace System.Diagnostics.Eventing.Reader
                             int flags)
         {
             bool status;
-            status = UnsafeNativeMethods.EvtExportLog(session, channelPath, query, targetFilePath, flags);
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = UnsafeNativeMethods.EvtExportLog(session, channelPath, query, targetFilePath, flags);
+            }
             int win32Error = Marshal.GetLastWin32Error();
             if (!status)
                 EventLogException.Throw(win32Error);
@@ -254,7 +326,11 @@ namespace System.Diagnostics.Eventing.Reader
                             int flags)
         {
             bool status;
-            status = UnsafeNativeMethods.EvtArchiveExportedLog(session, logFilePath, locale, flags);
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = UnsafeNativeMethods.EvtArchiveExportedLog(session, logFilePath, locale, flags);
+            }
             int win32Error = Marshal.GetLastWin32Error();
             if (!status)
                 EventLogException.Throw(win32Error);
@@ -267,7 +343,11 @@ namespace System.Diagnostics.Eventing.Reader
                             int flags)
         {
             bool status;
-            status = UnsafeNativeMethods.EvtClearLog(session, channelPath, targetFilePath, flags);
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = UnsafeNativeMethods.EvtClearLog(session, channelPath, targetFilePath, flags);
+            }
             int win32Error = Marshal.GetLastWin32Error();
             if (!status)
                 EventLogException.Throw(win32Error);
@@ -278,7 +358,12 @@ namespace System.Diagnostics.Eventing.Reader
                             string[]? valuePaths,
                             UnsafeNativeMethods.EvtRenderContextFlags flags)
         {
-            EventLogHandle renderContextHandleValues = UnsafeNativeMethods.EvtCreateRenderContext(valuePathsCount, valuePaths, flags);
+            EventLogHandle renderContextHandleValues;
+            // SAFETY: To be audited
+            unsafe
+            {
+                renderContextHandleValues = UnsafeNativeMethods.EvtCreateRenderContext(valuePathsCount, valuePaths, flags);
+            }
             int win32Error = Marshal.GetLastWin32Error();
             if (renderContextHandleValues.IsInvalid)
             {
@@ -296,15 +381,24 @@ namespace System.Diagnostics.Eventing.Reader
         {
             int buffUsed;
             UnsafeNativeMethods.EvtRenderFlags flags = UnsafeNativeMethods.EvtRenderFlags.EvtRenderEventXml;
-            bool status = UnsafeNativeMethods.EvtRender(context, eventHandle, flags, buffer.Length, buffer, out buffUsed, out _);
+            bool status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = UnsafeNativeMethods.EvtRender(context, eventHandle, flags, buffer.Length, buffer, out buffUsed, out _);
+            }
             int win32Error = Marshal.GetLastWin32Error();
             if (!status)
             {
                 if (win32Error == Interop.Errors.ERROR_INSUFFICIENT_BUFFER)
                 {
                     // Reallocate the new RenderBuffer with the right size.
-                    buffer = GC.AllocateUninitializedArray<char>(buffUsed);
-                    status = UnsafeNativeMethods.EvtRender(context, eventHandle, flags, buffer.Length, buffer, out buffUsed, out _);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        buffer = GC.AllocateUninitializedArray<char>(buffUsed);
+                        status = UnsafeNativeMethods.EvtRender(context, eventHandle, flags, buffer.Length, buffer, out buffUsed, out _);
+                    }
                     win32Error = Marshal.GetLastWin32Error();
                 }
                 if (!status)
@@ -322,7 +416,12 @@ namespace System.Diagnostics.Eventing.Reader
 
         public static EventLogHandle EvtOpenSession(UnsafeNativeMethods.EvtLoginClass loginClass, ref UnsafeNativeMethods.EvtRpcLogin login, int timeout, int flags)
         {
-            EventLogHandle handle = UnsafeNativeMethods.EvtOpenSession(loginClass, ref login, timeout, flags);
+            EventLogHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = UnsafeNativeMethods.EvtOpenSession(loginClass, ref login, timeout, flags);
+            }
             int win32Error = Marshal.GetLastWin32Error();
             if (handle.IsInvalid)
                 EventLogException.Throw(win32Error);
@@ -331,7 +430,12 @@ namespace System.Diagnostics.Eventing.Reader
 
         public static EventLogHandle EvtCreateBookmark(string? bookmarkXml)
         {
-            EventLogHandle handle = UnsafeNativeMethods.EvtCreateBookmark(bookmarkXml);
+            EventLogHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = UnsafeNativeMethods.EvtCreateBookmark(bookmarkXml);
+            }
             int win32Error = Marshal.GetLastWin32Error();
             if (handle.IsInvalid)
             {
@@ -344,7 +448,12 @@ namespace System.Diagnostics.Eventing.Reader
 
         public static void EvtUpdateBookmark(EventLogHandle bookmark, EventLogHandle eventHandle)
         {
-            bool status = UnsafeNativeMethods.EvtUpdateBookmark(bookmark, eventHandle);
+            bool status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = UnsafeNativeMethods.EvtUpdateBookmark(bookmark, eventHandle);
+            }
             int win32Error = Marshal.GetLastWin32Error();
             if (!status)
                 EventLogException.Throw(win32Error);
@@ -357,7 +466,12 @@ namespace System.Diagnostics.Eventing.Reader
 
             try
             {
-                bool status = UnsafeNativeMethods.EvtGetEventInfo(handle, enumType, 0, IntPtr.Zero, out bufferNeeded);
+                bool status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtGetEventInfo(handle, enumType, 0, IntPtr.Zero, out bufferNeeded);
+                }
                 int error = Marshal.GetLastWin32Error();
                 if (!status)
                 {
@@ -368,18 +482,33 @@ namespace System.Diagnostics.Eventing.Reader
                     }
                 }
                 buffer = Marshal.AllocHGlobal((int)bufferNeeded);
-                status = UnsafeNativeMethods.EvtGetEventInfo(handle, enumType, bufferNeeded, buffer, out bufferNeeded);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtGetEventInfo(handle, enumType, bufferNeeded, buffer, out bufferNeeded);
+                }
                 error = Marshal.GetLastWin32Error();
                 if (!status)
                     EventLogException.Throw(error);
 
-                UnsafeNativeMethods.EvtVariant varVal = Marshal.PtrToStructure<UnsafeNativeMethods.EvtVariant>(buffer);
+                UnsafeNativeMethods.EvtVariant varVal;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    varVal = Marshal.PtrToStructure<UnsafeNativeMethods.EvtVariant>(buffer);
+                }
                 return ConvertToObject(varVal);
             }
             finally
             {
                 if (buffer != IntPtr.Zero)
-                    Marshal.FreeHGlobal(buffer);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(buffer);
+                    }
+                }
             }
         }
 
@@ -389,7 +518,12 @@ namespace System.Diagnostics.Eventing.Reader
             int bufferNeeded = 0;
             try
             {
-                bool status = UnsafeNativeMethods.EvtGetQueryInfo(handle, enumType, 0, IntPtr.Zero, ref bufferNeeded);
+                bool status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtGetQueryInfo(handle, enumType, 0, IntPtr.Zero, ref bufferNeeded);
+                }
                 int error = Marshal.GetLastWin32Error();
                 if (!status)
                 {
@@ -397,18 +531,33 @@ namespace System.Diagnostics.Eventing.Reader
                         EventLogException.Throw(error);
                 }
                 buffer = Marshal.AllocHGlobal((int)bufferNeeded);
-                status = UnsafeNativeMethods.EvtGetQueryInfo(handle, enumType, bufferNeeded, buffer, ref bufferNeeded);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtGetQueryInfo(handle, enumType, bufferNeeded, buffer, ref bufferNeeded);
+                }
                 error = Marshal.GetLastWin32Error();
                 if (!status)
                     EventLogException.Throw(error);
 
-                UnsafeNativeMethods.EvtVariant varVal = Marshal.PtrToStructure<UnsafeNativeMethods.EvtVariant>(buffer);
+                UnsafeNativeMethods.EvtVariant varVal;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    varVal = Marshal.PtrToStructure<UnsafeNativeMethods.EvtVariant>(buffer);
+                }
                 return ConvertToObject(varVal);
             }
             finally
             {
                 if (buffer != IntPtr.Zero)
-                    Marshal.FreeHGlobal(buffer);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(buffer);
+                    }
+                }
             }
         }
 
@@ -419,7 +568,12 @@ namespace System.Diagnostics.Eventing.Reader
 
             try
             {
-                bool status = UnsafeNativeMethods.EvtGetPublisherMetadataProperty(pmHandle, thePropertyId, 0, 0, IntPtr.Zero, out bufferNeeded);
+                bool status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtGetPublisherMetadataProperty(pmHandle, thePropertyId, 0, 0, IntPtr.Zero, out bufferNeeded);
+                }
                 int error = Marshal.GetLastWin32Error();
                 if (!status)
                 {
@@ -427,18 +581,33 @@ namespace System.Diagnostics.Eventing.Reader
                         EventLogException.Throw(error);
                 }
                 buffer = Marshal.AllocHGlobal((int)bufferNeeded);
-                status = UnsafeNativeMethods.EvtGetPublisherMetadataProperty(pmHandle, thePropertyId, 0, bufferNeeded, buffer, out bufferNeeded);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtGetPublisherMetadataProperty(pmHandle, thePropertyId, 0, bufferNeeded, buffer, out bufferNeeded);
+                }
                 error = Marshal.GetLastWin32Error();
                 if (!status)
                     EventLogException.Throw(error);
 
-                UnsafeNativeMethods.EvtVariant varVal = Marshal.PtrToStructure<UnsafeNativeMethods.EvtVariant>(buffer);
+                UnsafeNativeMethods.EvtVariant varVal;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    varVal = Marshal.PtrToStructure<UnsafeNativeMethods.EvtVariant>(buffer);
+                }
                 return ConvertToObject(varVal);
             }
             finally
             {
                 if (buffer != IntPtr.Zero)
-                    Marshal.FreeHGlobal(buffer);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(buffer);
+                    }
+                }
             }
         }
 
@@ -448,7 +617,12 @@ namespace System.Diagnostics.Eventing.Reader
             try
             {
                 int bufferNeeded;
-                bool status = UnsafeNativeMethods.EvtGetPublisherMetadataProperty(pmHandle, thePropertyId, 0, 0, IntPtr.Zero, out bufferNeeded);
+                bool status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtGetPublisherMetadataProperty(pmHandle, thePropertyId, 0, 0, IntPtr.Zero, out bufferNeeded);
+                }
                 int error = Marshal.GetLastWin32Error();
                 if (!status)
                 {
@@ -456,7 +630,11 @@ namespace System.Diagnostics.Eventing.Reader
                         EventLogException.Throw(error);
                 }
                 buffer = Marshal.AllocHGlobal((int)bufferNeeded);
-                status = UnsafeNativeMethods.EvtGetPublisherMetadataProperty(pmHandle, thePropertyId, 0, bufferNeeded, buffer, out bufferNeeded);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtGetPublisherMetadataProperty(pmHandle, thePropertyId, 0, bufferNeeded, buffer, out bufferNeeded);
+                }
                 error = Marshal.GetLastWin32Error();
                 if (!status)
                     EventLogException.Throw(error);
@@ -468,13 +646,24 @@ namespace System.Diagnostics.Eventing.Reader
                 // is a logic error - not a possible runtime condition here.  Other System exceptions
                 // shouldn't be handled anyhow and the application will terminate.
                 //
-                UnsafeNativeMethods.EvtVariant varVal = Marshal.PtrToStructure<UnsafeNativeMethods.EvtVariant>(buffer);
+                UnsafeNativeMethods.EvtVariant varVal;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    varVal = Marshal.PtrToStructure<UnsafeNativeMethods.EvtVariant>(buffer);
+                }
                 return ConvertToSafeHandle(varVal);
             }
             finally
             {
                 if (buffer != IntPtr.Zero)
-                    Marshal.FreeHGlobal(buffer);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(buffer);
+                    }
+                }
             }
         }
 
@@ -483,7 +672,12 @@ namespace System.Diagnostics.Eventing.Reader
         {
             int bufferNeeded;
             Span<char> emptyBuffer = ['\0']; // issue: https://github.com/dotnet/runtime/issues/100198
-            bool status = UnsafeNativeMethods.EvtFormatMessage(handle, EventLogHandle.Zero, msgId, 0, null, UnsafeNativeMethods.EvtFormatMessageFlags.EvtFormatMessageId, 0, emptyBuffer, out bufferNeeded);
+            bool status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = UnsafeNativeMethods.EvtFormatMessage(handle, EventLogHandle.Zero, msgId, 0, null, UnsafeNativeMethods.EvtFormatMessageFlags.EvtFormatMessageId, 0, emptyBuffer, out bufferNeeded);
+            }
             int error = Marshal.GetLastWin32Error();
 
             // ERROR_EVT_UNRESOLVED_VALUE_INSERT and its cousins are commonly returned for raw message text.
@@ -500,7 +694,11 @@ namespace System.Diagnostics.Eventing.Reader
             }
 
             char[] buffer = new char[bufferNeeded];
-            status = UnsafeNativeMethods.EvtFormatMessage(handle, EventLogHandle.Zero, msgId, 0, null, UnsafeNativeMethods.EvtFormatMessageFlags.EvtFormatMessageId, bufferNeeded, buffer, out bufferNeeded);
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = UnsafeNativeMethods.EvtFormatMessage(handle, EventLogHandle.Zero, msgId, 0, null, UnsafeNativeMethods.EvtFormatMessageFlags.EvtFormatMessageId, bufferNeeded, buffer, out bufferNeeded);
+            }
             error = Marshal.GetLastWin32Error();
 
             if (!status && error != UnsafeNativeMethods.ERROR_EVT_UNRESOLVED_VALUE_INSERT
@@ -528,7 +726,12 @@ namespace System.Diagnostics.Eventing.Reader
 
             try
             {
-                bool status = UnsafeNativeMethods.EvtGetObjectArrayProperty(objArrayHandle, thePropertyId, index, 0, 0, IntPtr.Zero, out bufferNeeded);
+                bool status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtGetObjectArrayProperty(objArrayHandle, thePropertyId, index, 0, 0, IntPtr.Zero, out bufferNeeded);
+                }
                 int error = Marshal.GetLastWin32Error();
 
                 if (!status)
@@ -537,18 +740,33 @@ namespace System.Diagnostics.Eventing.Reader
                         EventLogException.Throw(error);
                 }
                 buffer = Marshal.AllocHGlobal((int)bufferNeeded);
-                status = UnsafeNativeMethods.EvtGetObjectArrayProperty(objArrayHandle, thePropertyId, index, 0, bufferNeeded, buffer, out bufferNeeded);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtGetObjectArrayProperty(objArrayHandle, thePropertyId, index, 0, bufferNeeded, buffer, out bufferNeeded);
+                }
                 error = Marshal.GetLastWin32Error();
                 if (!status)
                     EventLogException.Throw(error);
 
-                UnsafeNativeMethods.EvtVariant varVal = Marshal.PtrToStructure<UnsafeNativeMethods.EvtVariant>(buffer);
+                UnsafeNativeMethods.EvtVariant varVal;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    varVal = Marshal.PtrToStructure<UnsafeNativeMethods.EvtVariant>(buffer);
+                }
                 return ConvertToObject(varVal);
             }
             finally
             {
                 if (buffer != IntPtr.Zero)
-                    Marshal.FreeHGlobal(buffer);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(buffer);
+                    }
+                }
             }
         }
 
@@ -559,7 +777,12 @@ namespace System.Diagnostics.Eventing.Reader
 
             try
             {
-                bool status = UnsafeNativeMethods.EvtGetEventMetadataProperty(handle, enumType, 0, 0, IntPtr.Zero, out bufferNeeded);
+                bool status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtGetEventMetadataProperty(handle, enumType, 0, 0, IntPtr.Zero, out bufferNeeded);
+                }
                 int win32Error = Marshal.GetLastWin32Error();
                 if (!status)
                 {
@@ -567,18 +790,33 @@ namespace System.Diagnostics.Eventing.Reader
                         EventLogException.Throw(win32Error);
                 }
                 buffer = Marshal.AllocHGlobal((int)bufferNeeded);
-                status = UnsafeNativeMethods.EvtGetEventMetadataProperty(handle, enumType, 0, bufferNeeded, buffer, out bufferNeeded);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtGetEventMetadataProperty(handle, enumType, 0, bufferNeeded, buffer, out bufferNeeded);
+                }
                 win32Error = Marshal.GetLastWin32Error();
                 if (!status)
                     EventLogException.Throw(win32Error);
 
-                UnsafeNativeMethods.EvtVariant varVal = Marshal.PtrToStructure<UnsafeNativeMethods.EvtVariant>(buffer);
+                UnsafeNativeMethods.EvtVariant varVal;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    varVal = Marshal.PtrToStructure<UnsafeNativeMethods.EvtVariant>(buffer);
+                }
                 return ConvertToObject(varVal);
             }
             finally
             {
                 if (buffer != IntPtr.Zero)
-                    Marshal.FreeHGlobal(buffer);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(buffer);
+                    }
+                }
             }
         }
 
@@ -589,7 +827,12 @@ namespace System.Diagnostics.Eventing.Reader
 
             try
             {
-                bool status = UnsafeNativeMethods.EvtGetChannelConfigProperty(handle, enumType, 0, 0, IntPtr.Zero, out bufferNeeded);
+                bool status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtGetChannelConfigProperty(handle, enumType, 0, 0, IntPtr.Zero, out bufferNeeded);
+                }
                 int win32Error = Marshal.GetLastWin32Error();
                 if (!status)
                 {
@@ -597,7 +840,11 @@ namespace System.Diagnostics.Eventing.Reader
                         EventLogException.Throw(win32Error);
                 }
                 buffer = Marshal.AllocHGlobal((int)bufferNeeded);
-                status = UnsafeNativeMethods.EvtGetChannelConfigProperty(handle, enumType, 0, bufferNeeded, buffer, out bufferNeeded);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtGetChannelConfigProperty(handle, enumType, 0, bufferNeeded, buffer, out bufferNeeded);
+                }
                 win32Error = Marshal.GetLastWin32Error();
                 if (!status)
                     EventLogException.Throw(win32Error);
@@ -609,13 +856,24 @@ namespace System.Diagnostics.Eventing.Reader
                 // is a logic error - not a possible runtime condition here.  Other System exceptions
                 // shouldn't be handled anyhow and the application will terminate.
                 //
-                UnsafeNativeMethods.EvtVariant varVal = Marshal.PtrToStructure<UnsafeNativeMethods.EvtVariant>(buffer);
+                UnsafeNativeMethods.EvtVariant varVal;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    varVal = Marshal.PtrToStructure<UnsafeNativeMethods.EvtVariant>(buffer);
+                }
                 return ConvertToObject(varVal);
             }
             finally
             {
                 if (buffer != IntPtr.Zero)
-                    Marshal.FreeHGlobal(buffer);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(buffer);
+                    }
+                }
             }
         }
 
@@ -633,52 +891,84 @@ namespace System.Diagnostics.Eventing.Reader
                     {
                         case UnsafeNativeMethods.EvtChannelConfigPropertyId.EvtChannelConfigEnabled:
                         {
-                            varVal.Type = (uint)UnsafeNativeMethods.EvtVariantType.EvtVarTypeBoolean;
-                            varVal.Bool = (bool)val ? 1u : 0u;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                varVal.Type = (uint)UnsafeNativeMethods.EvtVariantType.EvtVarTypeBoolean;
+                                varVal.Bool = (bool)val ? 1u : 0u;
+                            }
                         }
                         break;
                         case UnsafeNativeMethods.EvtChannelConfigPropertyId.EvtChannelConfigAccess:
                         {
-                            varVal.Type = (uint)UnsafeNativeMethods.EvtVariantType.EvtVarTypeString;
-                            taskMem.SetMemory(Marshal.StringToCoTaskMemUni((string)val));
-                            varVal.StringVal = taskMem.GetMemory();
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                varVal.Type = (uint)UnsafeNativeMethods.EvtVariantType.EvtVarTypeString;
+                                taskMem.SetMemory(Marshal.StringToCoTaskMemUni((string)val));
+                                varVal.StringVal = taskMem.GetMemory();
+                            }
                         }
                         break;
                         case UnsafeNativeMethods.EvtChannelConfigPropertyId.EvtChannelLoggingConfigLogFilePath:
                         {
-                            varVal.Type = (uint)UnsafeNativeMethods.EvtVariantType.EvtVarTypeString;
-                            taskMem.SetMemory(Marshal.StringToCoTaskMemUni((string)val));
-                            varVal.StringVal = taskMem.GetMemory();
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                varVal.Type = (uint)UnsafeNativeMethods.EvtVariantType.EvtVarTypeString;
+                                taskMem.SetMemory(Marshal.StringToCoTaskMemUni((string)val));
+                                varVal.StringVal = taskMem.GetMemory();
+                            }
                         }
                         break;
                         case UnsafeNativeMethods.EvtChannelConfigPropertyId.EvtChannelLoggingConfigMaxSize:
                         {
-                            varVal.Type = (uint)UnsafeNativeMethods.EvtVariantType.EvtVarTypeUInt64;
-                            varVal.ULong = (ulong)((long)val);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                varVal.Type = (uint)UnsafeNativeMethods.EvtVariantType.EvtVarTypeUInt64;
+                                varVal.ULong = (ulong)((long)val);
+                            }
                         }
                         break;
                         case UnsafeNativeMethods.EvtChannelConfigPropertyId.EvtChannelPublishingConfigLevel:
                         {
-                            varVal.Type = (uint)UnsafeNativeMethods.EvtVariantType.EvtVarTypeUInt32;
-                            varVal.UInteger = (uint)((int)val);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                varVal.Type = (uint)UnsafeNativeMethods.EvtVariantType.EvtVarTypeUInt32;
+                                varVal.UInteger = (uint)((int)val);
+                            }
                         }
                         break;
                         case UnsafeNativeMethods.EvtChannelConfigPropertyId.EvtChannelPublishingConfigKeywords:
                         {
-                            varVal.Type = (uint)UnsafeNativeMethods.EvtVariantType.EvtVarTypeUInt64;
-                            varVal.ULong = (ulong)((long)val);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                varVal.Type = (uint)UnsafeNativeMethods.EvtVariantType.EvtVarTypeUInt64;
+                                varVal.ULong = (ulong)((long)val);
+                            }
                         }
                         break;
                         case UnsafeNativeMethods.EvtChannelConfigPropertyId.EvtChannelLoggingConfigRetention:
                         {
-                            varVal.Type = (uint)UnsafeNativeMethods.EvtVariantType.EvtVarTypeBoolean;
-                            varVal.Bool = (bool)val ? 1u : 0u;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                varVal.Type = (uint)UnsafeNativeMethods.EvtVariantType.EvtVarTypeBoolean;
+                                varVal.Bool = (bool)val ? 1u : 0u;
+                            }
                         }
                         break;
                         case UnsafeNativeMethods.EvtChannelConfigPropertyId.EvtChannelLoggingConfigAutoBackup:
                         {
-                            varVal.Type = (uint)UnsafeNativeMethods.EvtVariantType.EvtVarTypeBoolean;
-                            varVal.Bool = (bool)val ? 1u : 0u;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                varVal.Type = (uint)UnsafeNativeMethods.EvtVariantType.EvtVarTypeBoolean;
+                                varVal.Bool = (bool)val ? 1u : 0u;
+                            }
                         }
                         break;
                         default:
@@ -687,9 +977,18 @@ namespace System.Diagnostics.Eventing.Reader
                 }
                 else
                 {
-                    varVal.Type = (uint)UnsafeNativeMethods.EvtVariantType.EvtVarTypeNull;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        varVal.Type = (uint)UnsafeNativeMethods.EvtVariantType.EvtVarTypeNull;
+                    }
                 }
-                bool status = UnsafeNativeMethods.EvtSetChannelConfigProperty(handle, enumType, 0, ref varVal);
+                bool status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtSetChannelConfigProperty(handle, enumType, 0, ref varVal);
+                }
                 int win32Error = Marshal.GetLastWin32Error();
                 if (!status)
                     EventLogException.Throw(win32Error);
@@ -699,7 +998,12 @@ namespace System.Diagnostics.Eventing.Reader
         public static string? EvtNextChannelPath(EventLogHandle handle, ref bool finish)
         {
             int channelNameNeeded;
-            bool status = UnsafeNativeMethods.EvtNextChannelPath(handle, 0, null, out channelNameNeeded);
+            bool status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = UnsafeNativeMethods.EvtNextChannelPath(handle, 0, null, out channelNameNeeded);
+            }
             int win32Error = Marshal.GetLastWin32Error();
             if (!status)
             {
@@ -714,7 +1018,11 @@ namespace System.Diagnostics.Eventing.Reader
             }
 
             char[] buffer = new char[channelNameNeeded];
-            status = UnsafeNativeMethods.EvtNextChannelPath(handle, channelNameNeeded, buffer, out channelNameNeeded);
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = UnsafeNativeMethods.EvtNextChannelPath(handle, channelNameNeeded, buffer, out channelNameNeeded);
+            }
             win32Error = Marshal.GetLastWin32Error();
             if (!status)
                 EventLogException.Throw(win32Error);
@@ -730,7 +1038,12 @@ namespace System.Diagnostics.Eventing.Reader
         {
             int ProviderIdNeeded;
 
-            bool status = UnsafeNativeMethods.EvtNextPublisherId(handle, 0, null, out ProviderIdNeeded);
+            bool status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = UnsafeNativeMethods.EvtNextPublisherId(handle, 0, null, out ProviderIdNeeded);
+            }
             int win32Error = Marshal.GetLastWin32Error();
             if (!status)
             {
@@ -745,7 +1058,11 @@ namespace System.Diagnostics.Eventing.Reader
             }
 
             char[] buffer = new char[ProviderIdNeeded];
-            status = UnsafeNativeMethods.EvtNextPublisherId(handle, ProviderIdNeeded, buffer, out ProviderIdNeeded);
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = UnsafeNativeMethods.EvtNextPublisherId(handle, ProviderIdNeeded, buffer, out ProviderIdNeeded);
+            }
             win32Error = Marshal.GetLastWin32Error();
             if (!status)
                 EventLogException.Throw(win32Error);
@@ -764,7 +1081,12 @@ namespace System.Diagnostics.Eventing.Reader
 
             try
             {
-                bool status = UnsafeNativeMethods.EvtGetLogInfo(handle, enumType, 0, IntPtr.Zero, out bufferNeeded);
+                bool status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtGetLogInfo(handle, enumType, 0, IntPtr.Zero, out bufferNeeded);
+                }
                 int win32Error = Marshal.GetLastWin32Error();
                 if (!status)
                 {
@@ -772,18 +1094,33 @@ namespace System.Diagnostics.Eventing.Reader
                         EventLogException.Throw(win32Error);
                 }
                 buffer = Marshal.AllocHGlobal((int)bufferNeeded);
-                status = UnsafeNativeMethods.EvtGetLogInfo(handle, enumType, bufferNeeded, buffer, out bufferNeeded);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtGetLogInfo(handle, enumType, bufferNeeded, buffer, out bufferNeeded);
+                }
                 win32Error = Marshal.GetLastWin32Error();
                 if (!status)
                     EventLogException.Throw(win32Error);
 
-                UnsafeNativeMethods.EvtVariant varVal = Marshal.PtrToStructure<UnsafeNativeMethods.EvtVariant>(buffer);
+                UnsafeNativeMethods.EvtVariant varVal;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    varVal = Marshal.PtrToStructure<UnsafeNativeMethods.EvtVariant>(buffer);
+                }
                 return ConvertToObject(varVal);
             }
             finally
             {
                 if (buffer != IntPtr.Zero)
-                    Marshal.FreeHGlobal(buffer);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(buffer);
+                    }
+                }
             }
         }
 
@@ -796,7 +1133,12 @@ namespace System.Diagnostics.Eventing.Reader
 
             try
             {
-                bool status = UnsafeNativeMethods.EvtRender(contextHandle, eventHandle, flag, 0, IntPtr.Zero, out bufferNeeded, out propCount);
+                bool status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtRender(contextHandle, eventHandle, flag, 0, IntPtr.Zero, out bufferNeeded, out propCount);
+                }
                 if (!status)
                 {
                     int error = Marshal.GetLastWin32Error();
@@ -805,7 +1147,11 @@ namespace System.Diagnostics.Eventing.Reader
                 }
 
                 buffer = Marshal.AllocHGlobal((int)bufferNeeded);
-                status = UnsafeNativeMethods.EvtRender(contextHandle, eventHandle, flag, bufferNeeded, buffer, out bufferNeeded, out propCount);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtRender(contextHandle, eventHandle, flag, bufferNeeded, buffer, out bufferNeeded, out propCount);
+                }
                 int win32Error = Marshal.GetLastWin32Error();
                 if (!status)
                     EventLogException.Throw(win32Error);
@@ -814,7 +1160,12 @@ namespace System.Diagnostics.Eventing.Reader
                 // Read each Variant structure
                 for (int i = 0; i < propCount; i++)
                 {
-                    UnsafeNativeMethods.EvtVariant varVal = Marshal.PtrToStructure<UnsafeNativeMethods.EvtVariant>(pointer);
+                    UnsafeNativeMethods.EvtVariant varVal;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        varVal = Marshal.PtrToStructure<UnsafeNativeMethods.EvtVariant>(pointer);
+                    }
                     switch (i)
                     {
                         case (int)UnsafeNativeMethods.EvtSystemPropertyId.EvtSystemProviderName:
@@ -881,7 +1232,13 @@ namespace System.Diagnostics.Eventing.Reader
             finally
             {
                 if (buffer != IntPtr.Zero)
-                    Marshal.FreeHGlobal(buffer);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(buffer);
+                    }
+                }
             }
         }
 
@@ -897,7 +1254,12 @@ namespace System.Diagnostics.Eventing.Reader
 
             try
             {
-                bool status = UnsafeNativeMethods.EvtRender(contextHandle, eventHandle, flag, 0, IntPtr.Zero, out bufferNeeded, out propCount);
+                bool status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtRender(contextHandle, eventHandle, flag, 0, IntPtr.Zero, out bufferNeeded, out propCount);
+                }
                 if (!status)
                 {
                     int error = Marshal.GetLastWin32Error();
@@ -906,7 +1268,11 @@ namespace System.Diagnostics.Eventing.Reader
                 }
 
                 buffer = Marshal.AllocHGlobal((int)bufferNeeded);
-                status = UnsafeNativeMethods.EvtRender(contextHandle, eventHandle, flag, bufferNeeded, buffer, out bufferNeeded, out propCount);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtRender(contextHandle, eventHandle, flag, bufferNeeded, buffer, out bufferNeeded, out propCount);
+                }
                 int win32Error = Marshal.GetLastWin32Error();
                 if (!status)
                     EventLogException.Throw(win32Error);
@@ -917,7 +1283,12 @@ namespace System.Diagnostics.Eventing.Reader
                     pointer = buffer;
                     for (int i = 0; i < propCount; i++)
                     {
-                        UnsafeNativeMethods.EvtVariant varVal = Marshal.PtrToStructure<UnsafeNativeMethods.EvtVariant>(pointer);
+                        UnsafeNativeMethods.EvtVariant varVal;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            varVal = Marshal.PtrToStructure<UnsafeNativeMethods.EvtVariant>(pointer);
+                        }
                         valuesList.Add(ConvertToObject(varVal));
                         pointer = new IntPtr(((long)pointer + Marshal.SizeOf(varVal)));
                     }
@@ -927,7 +1298,13 @@ namespace System.Diagnostics.Eventing.Reader
             finally
             {
                 if (buffer != IntPtr.Zero)
-                    Marshal.FreeHGlobal(buffer);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(buffer);
+                    }
+                }
             }
         }
 
@@ -935,7 +1312,12 @@ namespace System.Diagnostics.Eventing.Reader
         {
             int bufferNeeded;
             Span<char> emptyBuffer = ['\0']; // issue: https://github.com/dotnet/runtime/issues/100198
-            bool status = UnsafeNativeMethods.EvtFormatMessage(pmHandle, eventHandle, 0, 0, null, flag, 0, emptyBuffer, out bufferNeeded);
+            bool status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = UnsafeNativeMethods.EvtFormatMessage(pmHandle, eventHandle, 0, 0, null, flag, 0, emptyBuffer, out bufferNeeded);
+            }
             int error = Marshal.GetLastWin32Error();
 
             if (!status && error != UnsafeNativeMethods.ERROR_EVT_UNRESOLVED_VALUE_INSERT
@@ -956,7 +1338,11 @@ namespace System.Diagnostics.Eventing.Reader
             }
 
             char[] buffer = new char[bufferNeeded];
-            status = UnsafeNativeMethods.EvtFormatMessage(pmHandle, eventHandle, 0, 0, null, flag, bufferNeeded, buffer, out bufferNeeded);
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = UnsafeNativeMethods.EvtFormatMessage(pmHandle, eventHandle, 0, 0, null, flag, bufferNeeded, buffer, out bufferNeeded);
+            }
             error = Marshal.GetLastWin32Error();
 
             if (!status && error != UnsafeNativeMethods.ERROR_EVT_UNRESOLVED_VALUE_INSERT
@@ -992,7 +1378,12 @@ namespace System.Diagnostics.Eventing.Reader
             try
             {
                 List<string> keywordsList = new List<string>();
-                bool status = UnsafeNativeMethods.EvtFormatMessage(pmHandle, eventHandle, 0, 0, null, flag, 0, emptyBuffer, out bufferNeeded);
+                bool status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtFormatMessage(pmHandle, eventHandle, 0, 0, null, flag, 0, emptyBuffer, out bufferNeeded);
+                }
                 int error = Marshal.GetLastWin32Error();
 
                 if (!status)
@@ -1006,7 +1397,11 @@ namespace System.Diagnostics.Eventing.Reader
                 }
 
                 buffer = Marshal.AllocHGlobal(bufferNeeded * 2);
-                status = UnsafeNativeMethods.EvtFormatMessageBuffer(pmHandle, eventHandle, 0, 0, IntPtr.Zero, flag, bufferNeeded, buffer, out bufferNeeded);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtFormatMessageBuffer(pmHandle, eventHandle, 0, 0, IntPtr.Zero, flag, bufferNeeded, buffer, out bufferNeeded);
+                }
                 error = Marshal.GetLastWin32Error();
                 if (!status)
                 {
@@ -1021,7 +1416,12 @@ namespace System.Diagnostics.Eventing.Reader
 
                 while (true)
                 {
-                    string? s = Marshal.PtrToStringUni(pointer);
+                    string? s;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        s = Marshal.PtrToStringUni(pointer);
+                    }
                     if (string.IsNullOrEmpty(s))
                         break;
                     keywordsList.Add(s);
@@ -1034,7 +1434,13 @@ namespace System.Diagnostics.Eventing.Reader
             finally
             {
                 if (buffer != IntPtr.Zero)
-                    Marshal.FreeHGlobal(buffer);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(buffer);
+                    }
+                }
             }
         }
 
@@ -1047,7 +1453,12 @@ namespace System.Diagnostics.Eventing.Reader
 
             try
             {
-                bool status = UnsafeNativeMethods.EvtRender(EventLogHandle.Zero, eventHandle, flag, 0, IntPtr.Zero, out bufferNeeded, out propCount);
+                bool status;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtRender(EventLogHandle.Zero, eventHandle, flag, 0, IntPtr.Zero, out bufferNeeded, out propCount);
+                }
                 int error = Marshal.GetLastWin32Error();
                 if (!status)
                 {
@@ -1056,17 +1467,31 @@ namespace System.Diagnostics.Eventing.Reader
                 }
 
                 buffer = Marshal.AllocHGlobal((int)bufferNeeded);
-                status = UnsafeNativeMethods.EvtRender(EventLogHandle.Zero, eventHandle, flag, bufferNeeded, buffer, out bufferNeeded, out propCount);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    status = UnsafeNativeMethods.EvtRender(EventLogHandle.Zero, eventHandle, flag, bufferNeeded, buffer, out bufferNeeded, out propCount);
+                }
                 error = Marshal.GetLastWin32Error();
                 if (!status)
                     EventLogException.Throw(error);
 
-                return Marshal.PtrToStringUni(buffer)!;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.PtrToStringUni(buffer)!;
+                }
             }
             finally
             {
                 if (buffer != IntPtr.Zero)
-                    Marshal.FreeHGlobal(buffer);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(buffer);
+                    }
+                }
             }
         }
 
@@ -1079,11 +1504,20 @@ namespace System.Diagnostics.Eventing.Reader
             UnsafeNativeMethods.EvtStringVariant[] stringVariants = new UnsafeNativeMethods.EvtStringVariant[values.Length];
             for (int i = 0; i < values.Length; i++)
             {
-                stringVariants[i].Type = (uint)UnsafeNativeMethods.EvtVariantType.EvtVarTypeString;
-                stringVariants[i].StringVal = values[i];
+                // SAFETY: To be audited
+                unsafe
+                {
+                    stringVariants[i].Type = (uint)UnsafeNativeMethods.EvtVariantType.EvtVarTypeString;
+                    stringVariants[i].StringVal = values[i];
+                }
             }
 
-            bool status = UnsafeNativeMethods.EvtFormatMessage(handle, eventHandle, 0xffffffff, values.Length, stringVariants, UnsafeNativeMethods.EvtFormatMessageFlags.EvtFormatMessageEvent, 0, emptyBuffer, out bufferNeeded);
+            bool status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = UnsafeNativeMethods.EvtFormatMessage(handle, eventHandle, 0xffffffff, values.Length, stringVariants, UnsafeNativeMethods.EvtFormatMessageFlags.EvtFormatMessageEvent, 0, emptyBuffer, out bufferNeeded);
+            }
             int error = Marshal.GetLastWin32Error();
 
             if (!status && error != UnsafeNativeMethods.ERROR_EVT_UNRESOLVED_VALUE_INSERT
@@ -1104,7 +1538,11 @@ namespace System.Diagnostics.Eventing.Reader
             }
 
             char[] buffer = new char[bufferNeeded];
-            status = UnsafeNativeMethods.EvtFormatMessage(handle, eventHandle, 0xffffffff, values.Length, stringVariants, UnsafeNativeMethods.EvtFormatMessageFlags.EvtFormatMessageEvent, bufferNeeded, buffer, out bufferNeeded);
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = UnsafeNativeMethods.EvtFormatMessage(handle, eventHandle, 0xffffffff, values.Length, stringVariants, UnsafeNativeMethods.EvtFormatMessageFlags.EvtFormatMessageEvent, bufferNeeded, buffer, out bufferNeeded);
+            }
             error = Marshal.GetLastWin32Error();
 
             if (!status && error != UnsafeNativeMethods.ERROR_EVT_UNRESOLVED_VALUE_INSERT
@@ -1126,242 +1564,282 @@ namespace System.Diagnostics.Eventing.Reader
 
         private static object? ConvertToObject(UnsafeNativeMethods.EvtVariant val)
         {
-            switch (val.Type)
+            // SAFETY: To be audited
+            unsafe
             {
-                case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeUInt32:
-                    return val.UInteger;
-                case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeInt32:
-                    return val.Integer;
-                case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeUInt16:
-                    return val.UShort;
-                case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeInt16:
-                    return val.SByte;
-                case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeByte:
-                    return val.UInt8;
-                case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeSByte:
-                    return val.SByte;
-                case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeUInt64:
-                    return val.ULong;
-                case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeInt64:
-                    return val.Long;
-                case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeHexInt64:
-                    return val.ULong;
-                case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeHexInt32:
-                    return val.Integer;
-                case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeSingle:
-                    return val.Single;
-                case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeDouble:
-                    return val.Double;
-                case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeNull:
-                    return null;
-                case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeString:
-                    return ConvertToString(val);
-                case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeAnsiString:
-                    return ConvertToAnsiString(val);
-                case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeSid:
-                    return (val.SidVal == IntPtr.Zero) ? null : new SecurityIdentifier(val.SidVal);
-                case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeGuid:
-                    return (val.GuidReference == IntPtr.Zero) ? Guid.Empty : Marshal.PtrToStructure<Guid>(val.GuidReference);
-                case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeEvtHandle:
-                    return ConvertToSafeHandle(val);
-                case (int)(int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeFileTime:
-                    return DateTime.FromFileTime((long)val.FileTime);
-                case (int)(int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeSysTime:
-                    UnsafeNativeMethods.SystemTime sysTime = Marshal.PtrToStructure<UnsafeNativeMethods.SystemTime>(val.SystemTime);
-                    return new DateTime(sysTime.Year, sysTime.Month, sysTime.Day, sysTime.Hour, sysTime.Minute, sysTime.Second, sysTime.Milliseconds);
-                case (int)(int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeSizeT:
-                    return val.SizeT;
-                case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeBoolean:
-                    if (val.Bool != 0)
-                        return true;
-                    else
-                        return false;
-                case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeBinary:
-                case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeByte):
-                    if (val.Reference == IntPtr.Zero)
-                        return Array.Empty<byte>();
-                    byte[] arByte = new byte[val.Count];
-                    Marshal.Copy(val.Reference, arByte, 0, (int)val.Count);
-                    return arByte;
-                case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeInt16):
-                    if (val.Reference == IntPtr.Zero)
-                        return Array.Empty<short>();
-                    short[] arInt16 = new short[val.Count];
-                    Marshal.Copy(val.Reference, arInt16, 0, (int)val.Count);
-                    return arInt16;
-                case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeInt32):
-                    if (val.Reference == IntPtr.Zero)
-                        return Array.Empty<int>();
-                    int[] arInt32 = new int[val.Count];
-                    Marshal.Copy(val.Reference, arInt32, 0, (int)val.Count);
-                    return arInt32;
-                case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeInt64):
-                    if (val.Reference == IntPtr.Zero)
-                        return Array.Empty<long>();
-                    long[] arInt64 = new long[val.Count];
-                    Marshal.Copy(val.Reference, arInt64, 0, (int)val.Count);
-                    return arInt64;
-                case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeSingle):
-                    if (val.Reference == IntPtr.Zero)
-                        return Array.Empty<float>();
-                    float[] arSingle = new float[val.Count];
-                    Marshal.Copy(val.Reference, arSingle, 0, (int)val.Count);
-                    return arSingle;
-                case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeDouble):
-                    if (val.Reference == IntPtr.Zero)
-                        return Array.Empty<double>();
-                    double[] arDouble = new double[val.Count];
-                    Marshal.Copy(val.Reference, arDouble, 0, (int)val.Count);
-                    return arDouble;
-                case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeSByte):
-                    return ConvertToArray<sbyte>(val); // not CLS-compliant
-                case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeUInt16):
-                    return ConvertToArray<ushort>(val);
-                case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeUInt64):
-                case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeHexInt64):
-                    return ConvertToArray<ulong>(val);
-                case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeUInt32):
-                case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeHexInt32):
-                    return ConvertToArray<uint>(val);
-                case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeString):
-                    return ConvertToStringArray(val, false);
-                case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeAnsiString):
-                    return ConvertToStringArray(val, true);
-                case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeBoolean):
-                    return ConvertToBoolArray(val);
-                case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeGuid):
-                    return ConvertToArray<Guid>(val);
-                case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeFileTime):
-                    return ConvertToFileTimeArray(val);
-                case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeSysTime):
-                    return ConvertToSysTimeArray(val);
-                case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeBinary): // both length and count in the manifest: tracrpt supports, Crimson APIs don't
-                case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeSizeT):  // unused: array of win:pointer is returned as HexIntXX
-                case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeSid): // unsupported by native APIs
-                default:
-                    throw new EventLogInvalidDataException();
+                switch (val.Type)
+                {
+                    case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeUInt32:
+                        return val.UInteger;
+                    case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeInt32:
+                        return val.Integer;
+                    case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeUInt16:
+                        return val.UShort;
+                    case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeInt16:
+                        return val.SByte;
+                    case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeByte:
+                        return val.UInt8;
+                    case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeSByte:
+                        return val.SByte;
+                    case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeUInt64:
+                        return val.ULong;
+                    case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeInt64:
+                        return val.Long;
+                    case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeHexInt64:
+                        return val.ULong;
+                    case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeHexInt32:
+                        return val.Integer;
+                    case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeSingle:
+                        return val.Single;
+                    case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeDouble:
+                        return val.Double;
+                    case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeNull:
+                        return null;
+                    case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeString:
+                        return ConvertToString(val);
+                    case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeAnsiString:
+                        return ConvertToAnsiString(val);
+                    case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeSid:
+                        return (val.SidVal == IntPtr.Zero) ? null : new SecurityIdentifier(val.SidVal);
+                    case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeGuid:
+                        return (val.GuidReference == IntPtr.Zero) ? Guid.Empty : Marshal.PtrToStructure<Guid>(val.GuidReference);
+                    case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeEvtHandle:
+                        return ConvertToSafeHandle(val);
+                    case (int)(int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeFileTime:
+                        return DateTime.FromFileTime((long)val.FileTime);
+                    case (int)(int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeSysTime:
+                        UnsafeNativeMethods.SystemTime sysTime = Marshal.PtrToStructure<UnsafeNativeMethods.SystemTime>(val.SystemTime);
+                        return new DateTime(sysTime.Year, sysTime.Month, sysTime.Day, sysTime.Hour, sysTime.Minute, sysTime.Second, sysTime.Milliseconds);
+                    case (int)(int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeSizeT:
+                        return val.SizeT;
+                    case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeBoolean:
+                        if (val.Bool != 0)
+                            return true;
+                        else
+                            return false;
+                    case (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeBinary:
+                    case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeByte):
+                        if (val.Reference == IntPtr.Zero)
+                            return Array.Empty<byte>();
+                        byte[] arByte = new byte[val.Count];
+                        Marshal.Copy(val.Reference, arByte, 0, (int)val.Count);
+                        return arByte;
+                    case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeInt16):
+                        if (val.Reference == IntPtr.Zero)
+                            return Array.Empty<short>();
+                        short[] arInt16 = new short[val.Count];
+                        Marshal.Copy(val.Reference, arInt16, 0, (int)val.Count);
+                        return arInt16;
+                    case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeInt32):
+                        if (val.Reference == IntPtr.Zero)
+                            return Array.Empty<int>();
+                        int[] arInt32 = new int[val.Count];
+                        Marshal.Copy(val.Reference, arInt32, 0, (int)val.Count);
+                        return arInt32;
+                    case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeInt64):
+                        if (val.Reference == IntPtr.Zero)
+                            return Array.Empty<long>();
+                        long[] arInt64 = new long[val.Count];
+                        Marshal.Copy(val.Reference, arInt64, 0, (int)val.Count);
+                        return arInt64;
+                    case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeSingle):
+                        if (val.Reference == IntPtr.Zero)
+                            return Array.Empty<float>();
+                        float[] arSingle = new float[val.Count];
+                        Marshal.Copy(val.Reference, arSingle, 0, (int)val.Count);
+                        return arSingle;
+                    case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeDouble):
+                        if (val.Reference == IntPtr.Zero)
+                            return Array.Empty<double>();
+                        double[] arDouble = new double[val.Count];
+                        Marshal.Copy(val.Reference, arDouble, 0, (int)val.Count);
+                        return arDouble;
+                    case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeSByte):
+                        return ConvertToArray<sbyte>(val); // not CLS-compliant
+                    case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeUInt16):
+                        return ConvertToArray<ushort>(val);
+                    case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeUInt64):
+                    case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeHexInt64):
+                        return ConvertToArray<ulong>(val);
+                    case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeUInt32):
+                    case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeHexInt32):
+                        return ConvertToArray<uint>(val);
+                    case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeString):
+                        return ConvertToStringArray(val, false);
+                    case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeAnsiString):
+                        return ConvertToStringArray(val, true);
+                    case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeBoolean):
+                        return ConvertToBoolArray(val);
+                    case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeGuid):
+                        return ConvertToArray<Guid>(val);
+                    case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeFileTime):
+                        return ConvertToFileTimeArray(val);
+                    case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeSysTime):
+                        return ConvertToSysTimeArray(val);
+                    case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeBinary): // both length and count in the manifest: tracrpt supports, Crimson APIs don't
+                    case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeSizeT):  // unused: array of win:pointer is returned as HexIntXX
+                    case ((int)UnsafeNativeMethods.EvtMasks.EVT_VARIANT_TYPE_ARRAY | (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeSid): // unsupported by native APIs
+                    default:
+                        throw new EventLogInvalidDataException();
+                }
             }
         }
 
         public static object? ConvertToObject(UnsafeNativeMethods.EvtVariant val, UnsafeNativeMethods.EvtVariantType desiredType)
         {
-            if (val.Type == (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeNull)
-                return null;
-            if (val.Type != (int)desiredType)
-                throw new EventLogInvalidDataException();
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (val.Type == (int)UnsafeNativeMethods.EvtVariantType.EvtVarTypeNull)
+                    return null;
+                if (val.Type != (int)desiredType)
+                    throw new EventLogInvalidDataException();
+            }
 
             return ConvertToObject(val);
         }
 
         public static string? ConvertToString(UnsafeNativeMethods.EvtVariant val)
         {
-            if (val.StringVal == IntPtr.Zero)
-                return string.Empty;
-            else
-                return Marshal.PtrToStringUni(val.StringVal);
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (val.StringVal == IntPtr.Zero)
+                    return string.Empty;
+                else
+                    return Marshal.PtrToStringUni(val.StringVal);
+            }
         }
 
         public static string? ConvertToAnsiString(UnsafeNativeMethods.EvtVariant val)
         {
-            if (val.AnsiString == IntPtr.Zero)
-                return string.Empty;
-            else
-                return Marshal.PtrToStringAnsi(val.AnsiString);
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (val.AnsiString == IntPtr.Zero)
+                    return string.Empty;
+                else
+                    return Marshal.PtrToStringAnsi(val.AnsiString);
+            }
         }
 
         public static EventLogHandle ConvertToSafeHandle(UnsafeNativeMethods.EvtVariant val)
         {
-            if (val.Handle == IntPtr.Zero)
-                return EventLogHandle.Zero;
-            else
-                return new EventLogHandle(val.Handle, true);
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (val.Handle == IntPtr.Zero)
+                    return EventLogHandle.Zero;
+                else
+                    return new EventLogHandle(val.Handle, true);
+            }
         }
 
-        public static unsafe T[] ConvertToArray<T>(UnsafeNativeMethods.EvtVariant val)
+        public static T[] ConvertToArray<T>(UnsafeNativeMethods.EvtVariant val)
             where T : unmanaged
         {
-            T* ptr = (T*)val.Reference;
-            if (ptr == null || val.Count == 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                return Array.Empty<T>();
-            }
-            else
-            {
-                return new ReadOnlySpan<T>(ptr, (int)val.Count).ToArray();
+                T* ptr = (T*)val.Reference;
+                if (ptr == null || val.Count == 0)
+                {
+                    return Array.Empty<T>();
+                }
+                else
+                {
+                    return new ReadOnlySpan<T>(ptr, (int)val.Count).ToArray();
+                }
             }
         }
 
-        public static unsafe bool[] ConvertToBoolArray(UnsafeNativeMethods.EvtVariant val)
+        public static bool[] ConvertToBoolArray(UnsafeNativeMethods.EvtVariant val)
         {
             // NOTE: booleans are padded to 4 bytes in ETW
-            int* ptr = (int*)val.Reference;
-            if (ptr == null || val.Count == 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                return Array.Empty<bool>();
-            }
-            else
-            {
-                bool[] array = new bool[val.Count];
-                for (int i = 0; i < val.Count; i++)
+                int* ptr = (int*)val.Reference;
+                if (ptr == null || val.Count == 0)
                 {
-                    array[i] = ptr[i] != 0 ? true : false;
+                    return Array.Empty<bool>();
                 }
-                return array;
+                else
+                {
+                    bool[] array = new bool[val.Count];
+                    for (int i = 0; i < val.Count; i++)
+                    {
+                        array[i] = ptr[i] != 0 ? true : false;
+                    }
+                    return array;
+                }
             }
         }
 
-        public static unsafe DateTime[] ConvertToFileTimeArray(UnsafeNativeMethods.EvtVariant val)
+        public static DateTime[] ConvertToFileTimeArray(UnsafeNativeMethods.EvtVariant val)
         {
-            long* ptr = (long*)val.Reference; // FILETIME values are 8 bytes
-            if (ptr == null || val.Count == 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                return Array.Empty<DateTime>();
-            }
-            else
-            {
-                DateTime[] array = new DateTime[val.Count];
-                for (int i = 0; i < val.Count; i++)
+                long* ptr = (long*)val.Reference; // FILETIME values are 8 bytes
+                if (ptr == null || val.Count == 0)
                 {
-                    array[i] = DateTime.FromFileTime(ptr[i]);
+                    return Array.Empty<DateTime>();
                 }
-                return array;
+                else
+                {
+                    DateTime[] array = new DateTime[val.Count];
+                    for (int i = 0; i < val.Count; i++)
+                    {
+                        array[i] = DateTime.FromFileTime(ptr[i]);
+                    }
+                    return array;
+                }
             }
         }
 
-        public static unsafe DateTime[] ConvertToSysTimeArray(UnsafeNativeMethods.EvtVariant val)
+        public static DateTime[] ConvertToSysTimeArray(UnsafeNativeMethods.EvtVariant val)
         {
-            UnsafeNativeMethods.SystemTime* ptr = (UnsafeNativeMethods.SystemTime*)val.Reference;
-            if (ptr == null || val.Count == 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                return Array.Empty<DateTime>();
-            }
-            else
-            {
-                DateTime[] array = new DateTime[val.Count];
-                for (int i = 0; i < val.Count; i++)
+                UnsafeNativeMethods.SystemTime* ptr = (UnsafeNativeMethods.SystemTime*)val.Reference;
+                if (ptr == null || val.Count == 0)
                 {
-                    UnsafeNativeMethods.SystemTime sysTime = ptr[i];
-                    array[i] = new DateTime(sysTime.Year, sysTime.Month, sysTime.Day, sysTime.Hour, sysTime.Minute, sysTime.Second, sysTime.Milliseconds);
+                    return Array.Empty<DateTime>();
                 }
-                return array;
+                else
+                {
+                    DateTime[] array = new DateTime[val.Count];
+                    for (int i = 0; i < val.Count; i++)
+                    {
+                        UnsafeNativeMethods.SystemTime sysTime = ptr[i];
+                        array[i] = new DateTime(sysTime.Year, sysTime.Month, sysTime.Day, sysTime.Hour, sysTime.Minute, sysTime.Second, sysTime.Milliseconds);
+                    }
+                    return array;
+                }
             }
         }
 
-        public static unsafe string?[] ConvertToStringArray(UnsafeNativeMethods.EvtVariant val, bool ansi)
+        public static string?[] ConvertToStringArray(UnsafeNativeMethods.EvtVariant val, bool ansi)
         {
-            IntPtr* ptr = (IntPtr*)val.Reference;
-            if (ptr == null || val.Count == 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                return Array.Empty<string>();
-            }
-            else
-            {
-                string?[] stringArray = new string[val.Count];
-                for (int i = 0; i < val.Count; i++)
+                IntPtr* ptr = (IntPtr*)val.Reference;
+                if (ptr == null || val.Count == 0)
                 {
-                    stringArray[i] = ansi ? Marshal.PtrToStringAnsi(ptr[i]) : Marshal.PtrToStringUni(ptr[i]);
+                    return Array.Empty<string>();
                 }
-                return stringArray;
+                else
+                {
+                    string?[] stringArray = new string[val.Count];
+                    for (int i = 0; i < val.Count; i++)
+                    {
+                        stringArray[i] = ansi ? Marshal.PtrToStringAnsi(ptr[i]) : Marshal.PtrToStringUni(ptr[i]);
+                    }
+                    return stringArray;
+                }
             }
         }
 
