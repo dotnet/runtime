@@ -83,6 +83,40 @@ namespace Wasm.Build.Tests;
         }
 
         [Fact]
+        public void JSThreadBlockingModeConfiguration()
+        {
+            using var dir = new TempDirectory();
+            string path = Path.Combine(dir.Path, "boot.json");
+            var engine = new TestBuildEngine();
+            var task = new GenerateWasmBootJson
+            {
+                BuildEngine = engine,
+                AssemblyPath = typeof(GenerateWasmBootJsonTests).Assembly.Location,
+                Resources = [],
+                Endpoints = [],
+                TargetFrameworkVersion = "v12.0",
+                OutputPath = path
+            };
+
+            Assert.True(task.Execute());
+            using (JsonDocument document = JsonDocument.Parse(File.ReadAllText(path)))
+            {
+                Assert.False(document.RootElement.TryGetProperty("jsThreadBlockingMode", out _));
+            }
+
+            task.JSThreadBlockingMode = "PreventSynchronousJSExport";
+            Assert.True(task.Execute());
+            using (JsonDocument document = JsonDocument.Parse(File.ReadAllText(path)))
+            {
+                Assert.Equal("PreventSynchronousJSExport", document.RootElement.GetProperty("jsThreadBlockingMode").GetString());
+            }
+
+            task.JSThreadBlockingMode = "InvalidMode";
+            Assert.False(task.Execute());
+            Assert.Contains("Invalid WasmJSThreadBlockingMode 'InvalidMode'.", engine.Errors);
+        }
+
+        [Fact]
         public void Net12RejectsMonoRuntime()
         {
             using var dir = new TempDirectory();
