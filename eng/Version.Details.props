@@ -51,7 +51,7 @@ This file should be imported by eng/Versions.props
     <!-- dotnet-emsdk dependencies -->
     <MicrosoftNETRuntimeEmscriptenInternalPackageVersion>12.0.0-alpha.1.26575.1</MicrosoftNETRuntimeEmscriptenInternalPackageVersion>
     <!-- dotnet-icu dependencies -->
-    <MicrosoftNETCoreRuntimeICUTransportPackageVersion>12.0.0-alpha.1.26616.1</MicrosoftNETCoreRuntimeICUTransportPackageVersion>
+    <MicrosoftNETCoreRuntimeICUTransportPackageVersion>12.0.0-alpha.1.26621.1</MicrosoftNETCoreRuntimeICUTransportPackageVersion>
     <!-- dotnet-llvm-project dependencies -->
     <runtimelinuxarm64MicrosoftNETCoreRuntimeJITToolsPackageVersion>23.1.0-alpha.1.26566.1</runtimelinuxarm64MicrosoftNETCoreRuntimeJITToolsPackageVersion>
     <runtimelinuxmuslarm64MicrosoftNETCoreRuntimeJITToolsPackageVersion>23.1.0-alpha.1.26566.1</runtimelinuxmuslarm64MicrosoftNETCoreRuntimeJITToolsPackageVersion>

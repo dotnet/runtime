@@ -1,9 +1,9 @@
 <Dependencies>
   <Source Uri="https://github.com/dotnet/dotnet" Mapping="runtime" Sha="5ad88f00d1f1c114c526d96f83753a5df22d5dc9" BarId="345069" />
   <ProductDependencies>
-    <Dependency Name="Microsoft.NETCore.Runtime.ICU.Transport" Version="12.0.0-alpha.1.26616.1">
+    <Dependency Name="Microsoft.NETCore.Runtime.ICU.Transport" Version="12.0.0-alpha.1.26621.1">
       <Uri>https://github.com/dotnet/icu</Uri>
-      <Sha>fa7e46dc253d070e2d473a7eeefe7455362851f1</Sha>
+      <Sha>5b4ff9a27ca80043d99a07099a144a2a193d8c79</Sha>
     </Dependency>
     <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.JIT.Tools" Version="23.1.0-alpha.1.26566.1">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
