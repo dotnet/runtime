@@ -8533,37 +8533,17 @@ MethodTable::TryResolveConstraintMethodApprox(
     }
     CONTRACTL_END;
 
-    if (pInterfaceMD->IsStatic())
+    bool isStatic = pInterfaceMD->IsStatic();
+    if (isStatic)
     {
         _ASSERTE(!thInterfaceType.IsTypeDesc());
         _ASSERTE(thInterfaceType.IsInterface());
-        BOOL uniqueResolution = TRUE;
-
-        ResolveVirtualStaticMethodFlags flags = ResolveVirtualStaticMethodFlags::AllowVariantMatches
-                                              | ResolveVirtualStaticMethodFlags::InstantiateResultOverFinalMethodDesc;
-        if (pfForceUseRuntimeLookup != NULL)
-        {
-            flags |= ResolveVirtualStaticMethodFlags::AllowNullResult;
-        }
-
-        MethodDesc *result = ResolveVirtualStaticMethod(
-            thInterfaceType.GetMethodTable(),
-            pInterfaceMD,
-            flags,
-            (pfForceUseRuntimeLookup != NULL ? &uniqueResolution : NULL));
-
-        if (result == NULL || !uniqueResolution)
-        {
-            _ASSERTE(pfForceUseRuntimeLookup != NULL);
-            *pfForceUseRuntimeLookup = TRUE;
-            result = NULL;
-        }
-        return result;
+        _ASSERTE(pInterfaceMD->IsInterface());
     }
 
     // We can't resolve constrained instance calls effectively for reference types, and there's
     // not a lot of perf. benefit in doing it anyway.
-    if (!IsValueType())
+    if (!isStatic && !IsValueType())
     {
         LOG((LF_JIT, LL_INFO10000, "TryResolveConstraintMethodApprox: not a value type %s\n", GetDebugClassName()));
         return NULL;
@@ -8571,8 +8551,9 @@ MethodTable::TryResolveConstraintMethodApprox(
 
     MethodDesc *pGenInterfaceMD = pInterfaceMD->StripMethodInstantiation();
     MethodDesc *pMD = NULL;
+    TypeHandle thStaticInterfaceType = thInterfaceType;
 
-    if (pGenInterfaceMD->IsInterface())
+    if (!isStatic && pGenInterfaceMD->IsInterface())
     {
         MethodTable *pInterfaceMT = thInterfaceType.AsMethodTable();
         MethodTable *pCanonInterfaceMT = pInterfaceMT->GetCanonicalMethodTable();
@@ -8635,7 +8616,7 @@ MethodTable::TryResolveConstraintMethodApprox(
             pMD = pScanMT->GetMethodDescForInterfaceMethod(thInterfaceType, pGenInterfaceMD, FALSE /* throwOnConflict */);
         }
     }
-    else if (pGenInterfaceMD->IsVirtual())
+    else if (!isStatic && pGenInterfaceMD->IsVirtual())
     {
         if (pGenInterfaceMD->HasNonVtableSlot() && pGenInterfaceMD->GetMethodTable()->IsValueType())
         {   // GetMethodDescForSlot would AV for this slot
@@ -8651,18 +8632,52 @@ MethodTable::TryResolveConstraintMethodApprox(
     }
 
     if (pMD == NULL)
-        return NULL;
+    {
+        // An instance call can remain unresolved here, including constrained
+        // calls to non-virtual instance methods on System.Object.
+        if (!isStatic)
+            return NULL;
 
-    if (pMD->IsInterface())
-        return pMD;
+        // Resolve static defaults, variant matches and inherited implementations.
+        BOOL uniqueResolution = TRUE;
 
-    //#TryResolveConstraintMethodApprox_DoNotReturnParentMethod
-    // Only use an unboxed entry point if the value type itself declares the method.
-    // An inherited implementation from Object or System.ValueType requires boxing.
-    if (!pMD->GetMethodTable()->IsValueType())
-        return NULL;
+        ResolveVirtualStaticMethodFlags flags = ResolveVirtualStaticMethodFlags::InstantiateResultOverFinalMethodDesc;
+        if (thStaticInterfaceType.GetMethodTable()->HasVariance())
+            flags |= ResolveVirtualStaticMethodFlags::AllowVariantMatches;
+        if (pfForceUseRuntimeLookup != NULL)
+        {
+            flags |= ResolveVirtualStaticMethodFlags::AllowNullResult;
+        }
+
+        MethodDesc *result = ResolveVirtualStaticMethod(
+            thStaticInterfaceType.GetMethodTable(),
+            pInterfaceMD,
+            flags,
+            (pfForceUseRuntimeLookup != NULL ? &uniqueResolution : NULL));
+
+        if (result == NULL || !uniqueResolution)
+        {
+            _ASSERTE(pfForceUseRuntimeLookup != NULL);
+            *pfForceUseRuntimeLookup = TRUE;
+            result = NULL;
+        }
+        return result;
+    }
+
+    if (!isStatic)
+    {
+        if (pMD->IsInterface())
+            return pMD;
+
+        //#TryResolveConstraintMethodApprox_DoNotReturnParentMethod
+        // Only use an unboxed entry point if the value type itself declares the method.
+        // An inherited implementation from Object or System.ValueType requires boxing.
+        if (!pMD->GetMethodTable()->IsValueType())
+            return NULL;
+    }
 
     _ASSERTE(HasSameTypeDefAs(pMD->GetMethodTable()));
+    _ASSERTE(isStatic == (pMD->IsStatic() != FALSE));
     _ASSERTE(pMD->GetNumGenericMethodArgs() == pInterfaceMD->GetNumGenericMethodArgs());
 
     // Apply the method arguments only after resolving the declaring type.
