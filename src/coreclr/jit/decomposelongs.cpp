@@ -133,8 +133,9 @@ GenTree* DecomposeLongs::DecomposeNode(GenTree* tree)
     // Handle the case where we are implicitly using the lower half of a long lclVar.
     if (tree->TypeIs(TYP_INT) && tree->OperIs(GT_LCL_VAR, GT_STORE_LCL_VAR))
     {
-        unsigned loVarNum = GetLowHalfLclNum(tree->AsLclVar()->GetLclNum());
-        if (loVarNum != BAD_VAR_NUM)
+        unsigned loVarNum;
+        unsigned hiVarNum;
+        if (TryGetLongHalves(tree->AsLclVar()->GetLclNum(), &loVarNum, &hiVarNum))
         {
             JITDUMP("Changing implicit reference to the low half of a long local:\n");
             DISPTREERANGE(Range(), tree);
@@ -403,16 +404,16 @@ GenTree* DecomposeLongs::DecomposeLclVar(LIR::Use& use)
 
     GenTree* tree     = use.Def();
     unsigned varNum   = tree->AsLclVarCommon()->GetLclNum();
-    unsigned loVarNum = GetLowHalfLclNum(varNum);
     GenTree* loResult = tree;
     loResult->gtType  = TYP_INT;
 
     GenTree* hiResult = m_compiler->gtNewLclLNode(varNum, TYP_INT);
     Range().InsertAfter(loResult, hiResult);
 
-    if (loVarNum != BAD_VAR_NUM)
+    unsigned loVarNum;
+    unsigned hiVarNum;
+    if (TryGetLongHalves(varNum, &loVarNum, &hiVarNum))
     {
-        unsigned hiVarNum = loVarNum + 1;
         loResult->AsLclVarCommon()->SetLclNum(loVarNum);
         hiResult->AsLclVarCommon()->SetLclNum(hiVarNum);
     }
@@ -476,8 +477,9 @@ GenTree* DecomposeLongs::DecomposeStoreLclVar(LIR::Use& use)
 
     noway_assert(rhs->OperIs(GT_LONG));
 
-    unsigned loVarNum = GetLowHalfLclNum(tree->AsLclVar()->GetLclNum());
-    if (loVarNum == BAD_VAR_NUM)
+    unsigned loVarNum;
+    unsigned hiVarNum;
+    if (!TryGetLongHalves(tree->AsLclVar()->GetLclNum(), &loVarNum, &hiVarNum))
     {
         // We cannot decompose a st.lclVar that is not promoted because doing so
         // changes its liveness semantics. For example, consider the following
@@ -522,8 +524,7 @@ GenTree* DecomposeLongs::DecomposeStoreLclVar(LIR::Use& use)
     loStore->AsOp()->gtOp1 = value->gtOp1;
     loStore->gtType        = TYP_INT;
 
-    const unsigned hiVarNum = loVarNum + 1;
-    GenTree*       hiStore  = m_compiler->gtNewLclLNode(hiVarNum, TYP_INT);
+    GenTree* hiStore = m_compiler->gtNewLclLNode(hiVarNum, TYP_INT);
     hiStore->SetOper(GT_STORE_LCL_VAR);
     hiStore->AsOp()->gtOp1 = value->gtOp2;
     hiStore->gtFlags |= GTF_VAR_DEF;
@@ -580,13 +581,9 @@ GenTree* DecomposeLongs::DecomposeStoreLclVars(GenTreeStoreLclVars* store)
             continue;
         }
 
-        unsigned loLclNum = GetLowHalfLclNum(dest.LclNum);
+        unsigned loLclNum;
         unsigned hiLclNum;
-        if (loLclNum != BAD_VAR_NUM)
-        {
-            hiLclNum = loLclNum + 1;
-        }
-        else
+        if (!TryGetLongHalves(dest.LclNum, &loLclNum, &hiLclNum))
         {
             loLclNum = GetStoreLclVarsTemp(tempCount++);
             hiLclNum = GetStoreLclVarsTemp(tempCount++);
@@ -2411,13 +2408,14 @@ void DecomposeLongs::DecomposeMultiRegStore(GenTreeLclVar* store)
 {
     assert(store->OperIs(GT_STORE_LCL_VAR) && store->TypeIs(TYP_LONG));
 
-    unsigned loLclNum = GetLowHalfLclNum(store->GetLclNum());
-    if (loLclNum != BAD_VAR_NUM)
+    unsigned loLclNum;
+    unsigned hiLclNum;
+    if (TryGetLongHalves(store->GetLclNum(), &loLclNum, &hiLclNum))
     {
         GenTreeStoreLclVars* defs      = m_compiler->gtNewStoreLclVarsNode(store->Data(), 2);
         defs->GetDestination(0).LclNum = loLclNum;
         defs->GetDestination(0).Offset = 0;
-        defs->GetDestination(1).LclNum = loLclNum + 1;
+        defs->GetDestination(1).LclNum = hiLclNum;
         defs->GetDestination(1).Offset = genTypeSize(TYP_INT);
         m_compiler->gtUpdateNodeOperSideEffects(defs);
         Range().InsertBefore(store, defs);
@@ -2563,7 +2561,6 @@ void DecomposeLongs::TrySplitLongLocal(unsigned lclNum)
     LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNum);
 
     assert(varDsc->TypeIs(TYP_LONG));
-    assert(GetLowHalfLclNum(lclNum) == BAD_VAR_NUM);
 
     // Keep incoming parameters and memory-backed locals unsplit to preserve their ABI and stack homes.
     if (varDsc->lvIsParam || varDsc->lvDoNotEnregister || varDsc->lvIsStructField || varDsc->lvImplicitlyReferenced ||
@@ -2576,6 +2573,8 @@ void DecomposeLongs::TrySplitLongLocal(unsigned lclNum)
     {
         m_longLclLowHalves.resize(m_compiler->lvaCount, BAD_VAR_NUM);
     }
+
+    assert(m_longLclLowHalves[lclNum] == BAD_VAR_NUM);
 
     unsigned loLclNum = m_compiler->lvaGrabTemp(false DEBUGARG(m_compiler->printfAlloc("low half of V%02u", lclNum)));
     unsigned hiLclNum = m_compiler->lvaGrabTemp(false DEBUGARG(m_compiler->printfAlloc("high half of V%02u", lclNum)));

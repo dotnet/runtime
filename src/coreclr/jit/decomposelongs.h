@@ -38,10 +38,17 @@ private:
         return *m_range;
     }
 
-    void     TrySplitLongLocal(unsigned lclNum);
-    unsigned GetLowHalfLclNum(unsigned lclNum) const
+    void TrySplitLongLocal(unsigned lclNum);
+    bool TryGetLongHalves(unsigned longLclNum, unsigned* loLclNum, unsigned* hiLclNum) const
     {
-        return lclNum < m_longLclLowHalves.size() ? m_longLclLowHalves[lclNum] : BAD_VAR_NUM;
+        if ((longLclNum >= m_longLclLowHalves.size()) || (m_longLclLowHalves[longLclNum] == BAD_VAR_NUM))
+        {
+            return false;
+        }
+
+        *loLclNum = m_longLclLowHalves[longLclNum];
+        *hiLclNum = *loLclNum + 1;
+        return true;
     }
 
     // Driver functions
