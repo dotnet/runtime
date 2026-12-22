@@ -2168,189 +2168,6 @@ void CodeGen::genCodeForBinary(GenTreeOp* tree)
         genProduceReg(tree);
         return;
     }
-    else if (op2->OperIs(GT_LSH, GT_RSH, GT_RSZ) && op2->isContained())
-    {
-        assert(varTypeIsIntegral(tree) || tree->TypeIs(TYP_BYREF));
-
-        GenTree* a = op1;
-        GenTree* b = op2->gtGetOp1();
-        GenTree* c = op2->gtGetOp2();
-
-        // The shift amount needs to be contained as well
-        assert(c->isContained() && c->IsCnsIntOrI());
-
-        instruction ins = genGetInsForOper(tree->OperGet(), targetType);
-        insOpts     opt = INS_OPTS_NONE;
-
-        if ((tree->gtFlags & GTF_SET_FLAGS) != 0)
-        {
-            // A subset of operations can still set flags
-
-            switch (oper)
-            {
-                case GT_ADD:
-                {
-                    ins = INS_adds;
-                    break;
-                }
-
-                case GT_SUB:
-                {
-                    ins = INS_subs;
-                    break;
-                }
-
-                case GT_AND:
-                {
-                    ins = INS_ands;
-                    break;
-                }
-
-                case GT_AND_NOT:
-                {
-                    ins = INS_bics;
-                    break;
-                }
-
-                default:
-                {
-                    noway_assert(!"Unexpected BinaryOp with GTF_SET_FLAGS set");
-                }
-            }
-        }
-
-        opt = ShiftOpToInsOpts(op2->gtOper);
-
-        emit->emitIns_R_R_R_I(ins, emitActualTypeSize(tree), targetReg, a->GetRegNum(), b->GetRegNum(),
-                              c->AsIntConCommon()->IconValue(), opt);
-
-        genProduceReg(tree);
-        return;
-    }
-    else if (op2->OperIs(GT_ROR) && op2->isContained())
-    {
-        // ROR is only contained under AND/OR/XOR parents, which are never TYP_BYREF.
-        assert(varTypeIsIntegral(tree));
-
-        GenTree* a = op1;
-        GenTree* b = op2->gtGetOp1();
-        GenTree* c = op2->gtGetOp2();
-
-        // The rotate amount needs to be contained as well
-        assert(c->isContained() && c->IsCnsIntOrI());
-
-        instruction ins = genGetInsForOper(tree->OperGet(), targetType);
-        insOpts     opt = INS_OPTS_NONE;
-
-        if ((tree->gtFlags & GTF_SET_FLAGS) != 0)
-        {
-            // A subset of operations can still set flags
-
-            switch (oper)
-            {
-                case GT_AND:
-                {
-                    ins = INS_ands;
-                    break;
-                }
-
-                default:
-                {
-                    noway_assert(!"Unexpected BinaryOp with GTF_SET_FLAGS set");
-                }
-            }
-        }
-
-        assert(op2->OperIs(GT_ROR));
-        opt = INS_OPTS_ROR;
-
-        emit->emitIns_R_R_R_I(ins, emitActualTypeSize(tree), targetReg, a->GetRegNum(), b->GetRegNum(),
-                              c->AsIntConCommon()->IconValue(), opt);
-
-        genProduceReg(tree);
-        return;
-    }
-    else if (op2->OperIs(GT_CAST, GT_BFIZ) && op2->isContained())
-    {
-        assert(varTypeIsIntegral(tree) || tree->TypeIs(TYP_BYREF));
-
-        GenTreeCast* cast;
-        unsigned     shift = 0;
-        if (op2->OperIs(GT_BFIZ))
-        {
-            cast  = op2->gtGetOp1()->AsCast();
-            shift = static_cast<unsigned>(op2->gtGetOp2()->AsIntCon()->IconValue());
-            assert(cast->isContained() && emitter::isValidExtendShift(shift));
-        }
-        else
-        {
-            cast = op2->AsCast();
-        }
-
-        GenTree* a = op1;
-        GenTree* b = cast->CastOp();
-
-        instruction ins = genGetInsForOper(tree->OperGet(), targetType);
-        insOpts     opt = INS_OPTS_NONE;
-
-        if ((tree->gtFlags & GTF_SET_FLAGS) != 0)
-        {
-            // A subset of operations can still set flags
-
-            switch (oper)
-            {
-                case GT_ADD:
-                {
-                    ins = INS_adds;
-                    break;
-                }
-
-                case GT_SUB:
-                {
-                    ins = INS_subs;
-                    break;
-                }
-
-                default:
-                {
-                    noway_assert(!"Unexpected BinaryOp with GTF_SET_FLAGS set");
-                }
-            }
-        }
-
-        bool isZeroExtending = cast->IsZeroExtending();
-
-        if (varTypeIsByte(cast->CastToType()))
-        {
-            opt = isZeroExtending ? INS_OPTS_UXTB : INS_OPTS_SXTB;
-        }
-        else if (varTypeIsShort(cast->CastToType()))
-        {
-            opt = isZeroExtending ? INS_OPTS_UXTH : INS_OPTS_SXTH;
-        }
-        else
-        {
-            assert(cast->TypeIs(TYP_LONG) && genActualTypeIsInt(b));
-            opt = isZeroExtending ? INS_OPTS_UXTW : INS_OPTS_SXTW;
-        }
-
-        emit->emitIns_R_R_R_I(ins, emitActualTypeSize(tree), targetReg, a->GetRegNum(), b->GetRegNum(), shift, opt);
-
-        genProduceReg(tree);
-        return;
-    }
-    else if (m_compiler->IsTargetAbi(CORINFO_NATIVEAOT_ABI) && TargetOS::IsWindows &&
-             op2->IsIconHandle(GTF_ICON_SECREL_OFFSET))
-    {
-        // This emits pair of `add` instructions for TLS reloc on windows/arm64/nativeaot
-        assert(op2->AsIntCon()->ImmedValNeedsReloc(m_compiler));
-
-        emitAttr attr = emitActualTypeSize(targetType);
-        attr          = EA_SET_FLG(attr, EA_CNS_RELOC_FLG | EA_CNS_SEC_RELOC);
-
-        emit->emitIns_Add_Add_Tls_Reloc(attr, targetReg, op1->GetRegNum(), op2->AsIntCon()->IconValue());
-        return;
-    }
 
     instruction ins = genGetInsForOper(tree->OperGet(), targetType);
 
@@ -2373,6 +2190,19 @@ void CodeGen::genCodeForBinary(GenTreeOp* tree)
             default:
                 noway_assert(!"Unexpected BinaryOp with GTF_SET_FLAGS set");
         }
+    }
+
+    if (m_compiler->IsTargetAbi(CORINFO_NATIVEAOT_ABI) && TargetOS::IsWindows &&
+        op2->IsIconHandle(GTF_ICON_SECREL_OFFSET))
+    {
+        // This emits pair of `add` instructions for TLS reloc on windows/arm64/nativeaot
+        assert(op2->AsIntCon()->ImmedValNeedsReloc(m_compiler));
+
+        emitAttr attr = emitActualTypeSize(targetType);
+        attr          = EA_SET_FLG(attr, EA_CNS_RELOC_FLG | EA_CNS_SEC_RELOC);
+
+        emit->emitIns_Add_Add_Tls_Reloc(attr, targetReg, op1->GetRegNum(), op2->AsIntCon()->IconValue());
+        return;
     }
 
     regNumber r = emit->emitInsTernary(ins, emitActualTypeSize(tree), tree, op1, op2);
@@ -3004,51 +2834,25 @@ void CodeGen::genCodeForNegNot(GenTreeOp* tree)
     assert(targetReg != REG_NA);
 
     GenTree* operand = tree->gtGetOp1();
-    // The src must be a register.
-    if (tree->OperIs(GT_NEG, GT_NOT) && operand->isContained())
+    if (!operand->isContained())
     {
-        genTreeOps oper = operand->OperGet();
-        switch (oper)
-        {
-            case GT_MUL:
-            {
-                assert(tree->OperIs(GT_NEG));
-
-                ins          = INS_mneg;
-                GenTree* op1 = tree->gtGetOp1();
-                GenTree* a   = op1->gtGetOp1();
-                GenTree* b   = op1->gtGetOp2();
-                genConsumeRegs(op1);
-                GetEmitter()->emitIns_R_R_R(ins, emitActualTypeSize(tree), targetReg, a->GetRegNum(), b->GetRegNum());
-            }
-            break;
-
-            case GT_LSH:
-            case GT_RSH:
-            case GT_RSZ:
-            {
-                assert(ins == INS_neg || ins == INS_negs || ins == INS_mvn);
-                assert(operand->gtGetOp2()->IsCnsIntOrI());
-                assert(operand->gtGetOp2()->isContained());
-
-                GenTree* op1 = tree->gtGetOp1();
-                GenTree* a   = op1->gtGetOp1();
-                GenTree* b   = op1->gtGetOp2();
-                genConsumeRegs(op1);
-                GetEmitter()->emitIns_R_R_I(ins, emitActualTypeSize(tree), targetReg, a->GetRegNum(),
-                                            b->AsIntConCommon()->IntegralValue(), ShiftOpToInsOpts(oper));
-            }
-            break;
-
-            default:
-                unreached();
-        }
+        regNumber operandReg = genConsumeReg(operand);
+        GetEmitter()->emitIns_R_R(ins, emitActualTypeSize(tree), targetReg, operandReg);
     }
     else
     {
-        assert(!operand->isContained());
-        regNumber operandReg = genConsumeReg(operand);
-        GetEmitter()->emitIns_R_R(ins, emitActualTypeSize(tree), targetReg, operandReg);
+        genConsumeRegs(operand);
+        if (operand->OperIs(GT_MUL))
+        {
+            assert(ins == INS_neg);
+            GetEmitter()->emitIns_R_R_R(INS_mneg, emitActualTypeSize(tree), targetReg, operand->gtGetOp1()->GetRegNum(),
+                                        operand->gtGetOp2()->GetRegNum());
+        }
+        else
+        {
+            assert(operand->OperIsShift());
+            GetEmitter()->emitInsWithShiftOrExtend(ins, emitActualTypeSize(tree), targetReg, REG_NA, operand);
+        }
     }
 
     genProduceReg(tree);
@@ -4077,6 +3881,15 @@ void CodeGen::genCodeForCompare(GenTreeOp* tree)
 
         instruction ins = tree->OperIs(GT_TEST_EQ, GT_TEST_NE, GT_TEST) ? INS_tst : INS_cmp;
 
+        // Only EQ and NE can contain NEG. Comparing x with -y and adding
+        // x and y give the same Z flag even when negation wraps.
+        if (op2->isContained() && op2->OperIs(GT_NEG))
+        {
+            assert(ins == INS_cmp);
+            ins = INS_cmn;
+            op2 = op2->gtGetOp1();
+        }
+
         if (op2->isContainedIntOrIImmed())
         {
             GenTreeIntConCommon* intConst = op2->AsIntConCommon();
@@ -4096,146 +3909,7 @@ void CodeGen::genCodeForCompare(GenTreeOp* tree)
         }
         else if (op2->isContained())
         {
-            genTreeOps oper = op2->OperGet();
-            switch (oper)
-            {
-                case GT_NEG:
-                    assert(ins == INS_cmp);
-
-                    ins  = INS_cmn;
-                    oper = op2->gtGetOp1()->OperGet();
-                    if (op2->gtGetOp1()->isContained())
-                    {
-                        switch (oper)
-                        {
-                            case GT_LSH:
-                            case GT_RSH:
-                            case GT_RSZ:
-                            {
-                                GenTree* shiftOp1 = op2->gtGetOp1()->gtGetOp1();
-                                GenTree* shiftOp2 = op2->gtGetOp1()->gtGetOp2();
-
-                                assert(shiftOp2->IsCnsIntOrI());
-                                assert(shiftOp2->isContained());
-
-                                emit->emitIns_R_R_I(ins, cmpSize, op1->GetRegNum(), shiftOp1->GetRegNum(),
-                                                    shiftOp2->AsIntConCommon()->IntegralValue(),
-                                                    ShiftOpToInsOpts(oper));
-                                break;
-                            }
-                            case GT_CAST:
-                            {
-                                GenTreeCast* cast = op2->gtGetOp1()->AsCast();
-
-                                GenIntCastDesc desc(cast);
-
-                                // These casts should not lead to an overflow check.
-                                assert(desc.CheckKind() == GenIntCastDesc::CHECK_NONE);
-
-                                insOpts extOpts = INS_OPTS_NONE;
-                                switch (desc.ExtendKind())
-                                {
-                                    case GenIntCastDesc::ZERO_EXTEND_SMALL_INT:
-                                        extOpts = (desc.ExtendSrcSize() == 1) ? INS_OPTS_UXTB : INS_OPTS_UXTH;
-                                        break;
-                                    case GenIntCastDesc::SIGN_EXTEND_SMALL_INT:
-                                        extOpts = (desc.ExtendSrcSize() == 1) ? INS_OPTS_SXTB : INS_OPTS_SXTH;
-                                        break;
-                                    case GenIntCastDesc::ZERO_EXTEND_INT:
-                                        extOpts = INS_OPTS_UXTW;
-                                        break;
-                                    case GenIntCastDesc::SIGN_EXTEND_INT:
-                                        extOpts = INS_OPTS_SXTW;
-                                        break;
-                                    case GenIntCastDesc::COPY:
-                                        extOpts = INS_OPTS_NONE; // Perform cast implicitly.
-                                        break;
-                                    default:
-                                        // Other casts should not lead here as they will not pass the
-                                        // IsContainableUnaryOrBinaryOp check.
-                                        unreached();
-                                }
-
-                                emit->emitIns_R_R(ins, cmpSize, op1->GetRegNum(), cast->CastOp()->GetRegNum(), extOpts);
-                                break;
-                            }
-
-                            default:
-                                unreached();
-                        }
-                    }
-                    else
-                    {
-                        emit->emitIns_R_R(ins, cmpSize, op1->GetRegNum(), op2->gtGetOp1()->GetRegNum());
-                    }
-                    break;
-
-                case GT_LSH:
-                case GT_RSH:
-                case GT_RSZ:
-                    assert(op2->gtGetOp2()->IsCnsIntOrI());
-                    assert(op2->gtGetOp2()->isContained());
-
-                    emit->emitIns_R_R_I(ins, cmpSize, op1->GetRegNum(), op2->gtGetOp1()->GetRegNum(),
-                                        op2->gtGetOp2()->AsIntConCommon()->IntegralValue(), ShiftOpToInsOpts(oper));
-                    break;
-
-                case GT_CAST:
-                case GT_BFIZ:
-                {
-                    assert(ins == INS_cmp);
-
-                    GenTreeCast* cast;
-                    unsigned     shift = 0;
-                    if (op2->OperIs(GT_BFIZ))
-                    {
-                        cast  = op2->gtGetOp1()->AsCast();
-                        shift = static_cast<unsigned>(op2->gtGetOp2()->AsIntCon()->IconValue());
-                        assert(cast->isContained() && emitter::isValidExtendShift(shift));
-                    }
-                    else
-                    {
-                        cast = op2->AsCast();
-                    }
-
-                    assert(cmpSize >= genTypeSize(cast->CastToType()));
-                    assert(cmpSize == EA_4BYTE || cmpSize == EA_8BYTE);
-                    assert(op1->gtHasReg(m_compiler));
-                    assert(cast->CastOp()->gtHasReg(m_compiler));
-
-                    GenIntCastDesc desc(cast);
-
-                    // These casts should not lead to an overflow check.
-                    assert(desc.CheckKind() == GenIntCastDesc::CHECK_NONE);
-
-                    insOpts extOpts = INS_OPTS_NONE;
-                    switch (desc.ExtendKind())
-                    {
-                        case GenIntCastDesc::ZERO_EXTEND_SMALL_INT:
-                            extOpts = (desc.ExtendSrcSize() == 1) ? INS_OPTS_UXTB : INS_OPTS_UXTH;
-                            break;
-                        case GenIntCastDesc::SIGN_EXTEND_SMALL_INT:
-                            extOpts = (desc.ExtendSrcSize() == 1) ? INS_OPTS_SXTB : INS_OPTS_SXTH;
-                            break;
-                        case GenIntCastDesc::ZERO_EXTEND_INT:
-                            extOpts = INS_OPTS_UXTW;
-                            break;
-                        case GenIntCastDesc::SIGN_EXTEND_INT:
-                            extOpts = INS_OPTS_SXTW;
-                            break;
-                        default:
-                            // Other casts should not lead here as they will not pass the
-                            // IsContainableUnaryOrBinaryOp check.
-                            unreached();
-                    }
-
-                    emit->emitIns_R_R_I(INS_cmp, cmpSize, op1->GetRegNum(), cast->CastOp()->GetRegNum(), shift,
-                                        extOpts);
-                    break;
-                }
-                default:
-                    unreached();
-            }
+            emit->emitInsWithShiftOrExtend(ins, cmpSize, op1->GetRegNum(), REG_NA, op2);
         }
         else
         {
@@ -5505,31 +5179,6 @@ insCond CodeGen::JumpKindToInsCond(emitJumpKind condition)
         default:
             NO_WAY("unexpected condition type");
             return INS_COND_EQ;
-    }
-}
-
-//------------------------------------------------------------------------
-// ShiftOpToInsOpts: Convert a shift-op to a insOpts.
-//
-// Arguments:
-//    shiftOp - the shift-op
-//
-insOpts CodeGen::ShiftOpToInsOpts(genTreeOps shiftOp)
-{
-    switch (shiftOp)
-    {
-        case GT_LSH:
-            return INS_OPTS_LSL;
-
-        case GT_RSH:
-            return INS_OPTS_ASR;
-
-        case GT_RSZ:
-            return INS_OPTS_LSR;
-
-        default:
-            NO_WAY("expected a shift-op");
-            return INS_OPTS_NONE;
     }
 }
 

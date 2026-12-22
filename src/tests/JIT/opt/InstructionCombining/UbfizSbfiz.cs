@@ -113,6 +113,17 @@ public class Program
             }
         }
     }
+
+    [Fact]
+    public static void CheckedCastBeforeShift()
+    {
+        Assert.Equal(1020, CheckedCast(255));
+        Assert.Throws<OverflowException>(() => CheckedCast(256));
+        Assert.Throws<OverflowException>(() => CheckedCast(-1));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int CheckedCast(int index) => checked((byte)index) << 2;
 }
 
 public class Tests_byte

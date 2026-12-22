@@ -988,6 +988,16 @@ void CodeGen::genArm64EmitterUnitTestsGeneral()
     // tst reg, reg
     theEmitter->emitIns_R_R(INS_tst, EA_8BYTE, REG_R7, REG_R10);
 
+    // A coalesced copy can be skipped, but a write to Wn may still be
+    // needed to clear the upper half of Xn.
+    emitLocation beforeMove(theEmitter);
+    theEmitter->emitIns_Mov(INS_mov, EA_4BYTE, REG_R7, REG_R7, /* canSkip */ true);
+    theEmitter->emitIns_Mov(INS_sxtw, EA_8BYTE, REG_R7, REG_R7, /* canSkip */ true);
+    theEmitter->emitIns_Mov(INS_fmov, EA_4BYTE, REG_V1, REG_V1, /* canSkip */ true);
+    assert(beforeMove.IsCurrentLocation(theEmitter));
+    theEmitter->emitIns_Mov(INS_mov, EA_4BYTE, REG_R7, REG_R7, /* canSkip */ false);
+    assert(!beforeMove.IsCurrentLocation(theEmitter));
+
     // mov reg, reg
     theEmitter->emitIns_Mov(INS_mov, EA_8BYTE, REG_R7, REG_R10, /* canSkip */ false);
     theEmitter->emitIns_Mov(INS_mov, EA_8BYTE, REG_R8, REG_SP, /* canSkip */ false);
@@ -8959,7 +8969,15 @@ void CodeGen::genArm64EmitterUnitTestsSve()
 
     // IF_SVE_BI_2A
     // MOVPRFX <Zd>, <Zn>
-    theEmitter->emitIns_R_R(INS_sve_movprfx, EA_SCALABLE, REG_V3, REG_V5);
+    theEmitter->emitIns_Mov(INS_sve_movprfx, EA_SCALABLE, REG_V3, REG_V5, /* canSkip */ false);
+
+    // A zeroing predicate still clears inactive lanes on a self-copy.
+    emitLocation beforeMove(theEmitter);
+    theEmitter->emitInsSve_Mov(INS_sve_movprfx, EA_SCALABLE, REG_V3, REG_V3, /* canSkip */ true);
+    assert(beforeMove.IsCurrentLocation(theEmitter));
+    theEmitter->emitInsSve_Mov(INS_sve_movprfx, EA_SCALABLE, REG_V3, REG_V3, /* canSkip */ true, INS_OPTS_SCALABLE_S,
+                               INS_SVE_MOV_OPTS_ZEROING, REG_P0);
+    assert(!beforeMove.IsCurrentLocation(theEmitter));
 
     // IF_SVE_BF_2A
     // ASR <Zd>.<T>, <Zn>.<T>, #<const>

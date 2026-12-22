@@ -549,11 +549,23 @@ namespace TestNeg
                 fail = true;
             }
 
+            if (NegMultiply(3, -7) != 21)
+            {
+                fail = true;
+            }
+
             if (fail)
             {
                 return 101;
             }
             return 100;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static int NegMultiply(int a, int b)
+        {
+            // ARM64-FULL-LINE: mneg {{w[0-9]+}}, {{w[0-9]+}}, {{w[0-9]+}}
+            return -(a * b);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]

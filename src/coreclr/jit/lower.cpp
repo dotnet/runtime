@@ -8282,9 +8282,10 @@ bool Lowering::TryCreateAddrMode(GenTree* addr, bool isContainable, GenTree* par
 
 #ifdef TARGET_ARM64
 
-    if (index != nullptr)
+    // An extended index leaves no room for an additional scale or displacement.
+    if ((index != nullptr) && (scale == 1) && (offset == 0) && !varTypeIsStruct(targetType))
     {
-        if (index->OperIs(GT_CAST) && (scale == 1) && (offset == 0) && varTypeIsByte(targetType))
+        if (index->OperIs(GT_CAST) && varTypeIsByte(targetType))
         {
             if (IsInvariantInRange(index, parent))
             {
@@ -8294,8 +8295,7 @@ bool Lowering::TryCreateAddrMode(GenTree* addr, bool isContainable, GenTree* par
                 MakeSrcContained(addrMode, index);
             }
         }
-        else if (index->OperIs(GT_BFIZ) && index->gtGetOp1()->OperIs(GT_CAST) && index->gtGetOp2()->IsCnsIntOrI() &&
-                 !varTypeIsStruct(targetType))
+        else if (index->OperIs(GT_BFIZ) && index->gtGetOp1()->OperIs(GT_CAST) && index->gtGetOp2()->IsCnsIntOrI())
         {
             // Check if we can "contain" LEA(BFIZ) in order to extend 32bit index to 64bit as part of load/store.
             // BFIZ node is a binary op where op1 is GT_CAST and op2 is GT_CNS_INT
@@ -8304,10 +8304,9 @@ bool Lowering::TryCreateAddrMode(GenTree* addr, bool isContainable, GenTree* par
 
             const unsigned shiftBy = (unsigned)index->gtGetOp2()->AsIntCon()->IconValue();
 
-            // 'scale' and 'offset' have to be unset since we're going to use [base + index * SXTW/UXTW scale] form
-            // where there is no room for additional offsets/scales on ARM64. 'shiftBy' has to match target's width.
+            // A shifted index must scale by the access width.
             if (cast->CastOp()->TypeIs(TYP_INT) && cast->TypeIs(TYP_LONG) &&
-                (genTypeSize(targetType) == (1U << shiftBy)) && (scale == 1) && (offset == 0))
+                (genTypeSize(targetType) == (1U << shiftBy)))
             {
                 if (IsInvariantInRange(index, parent))
                 {

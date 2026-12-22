@@ -479,5 +479,142 @@ namespace TestAdd
             }
             return 0;
         }
+
+        [Fact]
+        public static void ExtendedOperands()
+        {
+            long[] values = { long.MinValue, long.MinValue + 1, -68719476736, -1, 0, 1, 68719476736, long.MaxValue };
+            int[] signed = { int.MinValue, -65537, -129, -1, 0, 1, 127, 65535, int.MaxValue };
+            uint[] unsigned = { 0, 1, 127, 65535, int.MaxValue, 0x80000000, uint.MaxValue };
+
+            foreach (long value in values)
+            {
+                foreach (int index in signed)
+                {
+                    long scaled = (long)index * 4;
+                    Assert.Equal(unchecked(value + scaled), AddSigned(value, index));
+                    Assert.Equal(unchecked(value + scaled), AddSignedCommuted(value, index));
+                    Assert.Equal(unchecked(value + (long)index * 32), ShiftTooLarge(value, index));
+                }
+
+                foreach (uint index in unsigned)
+                {
+                    long scaled = (long)index * 4;
+                    Assert.Equal(unchecked(value + scaled), AddUnsigned(value, index));
+                    Assert.Equal(unchecked(value + scaled) == 0, SumIsZero(value, index));
+                    Assert.Equal(unchecked(value + (long)index * 2), ShiftOne(value, index));
+                    Assert.Equal(unchecked(value + (long)index * 16), ShiftFour(value, index));
+                }
+            }
+
+            foreach (int value in signed)
+            {
+                foreach (int index in signed)
+                {
+                    Assert.Equal(unchecked(value + (byte)index * 4), AddByte(value, index));
+                    Assert.Equal(unchecked(value + (ushort)index * 4), AddUShort(value, index));
+                }
+            }
+
+            Assert.Equal(long.MaxValue, CheckedAdd(long.MaxValue - 4, 1));
+            Assert.Throws<OverflowException>(() => CheckedAdd(long.MaxValue, 1));
+
+            int changing = 7;
+            Assert.Equal(29, BeforeMutationAdd(ref changing));
+            Assert.Equal(8, changing);
+
+            int[] elements = { 10, 20, 30, 40 };
+            Assert.Equal(30, Slice(elements, 2)[0]);
+            Assert.Equal(30, Element(elements, 2));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Slice(elements, -1));
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long AddSigned(long value, int index)
+        {
+            // ARM64-FULL-LINE: add {{x[0-9]+}}, {{x[0-9]+}}, {{w[0-9]+}}, SXTW #2
+            return value + ((long)index << 2);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long AddSignedCommuted(long value, int index)
+        {
+            // ARM64-FULL-LINE: add {{x[0-9]+}}, {{x[0-9]+}}, {{w[0-9]+}}, SXTW #2
+            return ((long)index << 2) + value;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long AddUnsigned(long value, uint index)
+        {
+            // ARM64-FULL-LINE: add {{x[0-9]+}}, {{x[0-9]+}}, {{w[0-9]+}}, UXTW #2
+            return value + ((long)index << 2);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool SumIsZero(long value, uint index)
+        {
+            // ARM64-FULL-LINE: adds {{x[0-9]+}}, {{x[0-9]+}}, {{w[0-9]+}}, UXTW #2
+            return value + ((long)index << 2) == 0;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long ShiftOne(long value, uint index)
+        {
+            // ARM64-FULL-LINE: add {{x[0-9]+}}, {{x[0-9]+}}, {{w[0-9]+}}, UXTW #1
+            return value + ((long)index << 1);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long ShiftFour(long value, uint index)
+        {
+            // ARM64-FULL-LINE: add {{x[0-9]+}}, {{x[0-9]+}}, {{w[0-9]+}}, UXTW #4
+            return value + ((long)index << 4);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long ShiftTooLarge(long value, int index)
+        {
+            // The extended-register form only accepts shifts up to four.
+            // ARM64: sbfiz {{x[0-9]+}}, {{x[0-9]+}}, #5, #32
+            // ARM64: add
+            return value + ((long)index << 5);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static int AddByte(int value, int index)
+        {
+            // ARM64-FULL-LINE: add {{w[0-9]+}}, {{w[0-9]+}}, {{w[0-9]+}}, UXTB #2
+            return value + ((byte)index << 2);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static int AddUShort(int value, int index)
+        {
+            // ARM64-FULL-LINE: add {{w[0-9]+}}, {{w[0-9]+}}, {{w[0-9]+}}, UXTH #2
+            return value + ((ushort)index << 2);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long CheckedAdd(long value, uint index) => checked(value + ((long)index << 2));
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long BeforeMutationAdd(ref int index) => ((long)index << 2) + Increment(ref index);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static int Increment(ref int index)
+        {
+            index++;
+            return 1;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static Span<int> Slice(Span<int> span, int index)
+        {
+            // ARM64-FULL-LINE: add {{x[0-9]+}}, {{x[0-9]+}}, {{w[0-9]+}}, UXTW #2
+            return span.Slice(index);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static ref int Element(Span<int> span, int index) => ref span[index];
     }
 }

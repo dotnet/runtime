@@ -164,9 +164,10 @@ static UINT64 NOT_helper(UINT64 value, unsigned width);
 // A helper method to perform a bit Replicate operation
 static UINT64 Replicate_helper(UINT64 value, unsigned width, emitAttr size);
 
-// Method to do check if mov is redundant with respect to the last instruction.
-// If yes, the caller of this method can choose to omit current mov instruction.
+// Helpers for redundant moves and zero extensions.
+void emitIns_MovCore(instruction ins, emitAttr attr, regNumber dstReg, regNumber srcReg, bool canSkip, insOpts opt);
 static bool IsMovInstruction(instruction ins);
+bool        LastInsWritesWRegister(regNumber reg);
 bool        IsRedundantMov(instruction ins, emitAttr size, regNumber dst, regNumber src, bool canSkip);
 
 // Methods to optimize a Ldr or Str with an alternative instruction.
@@ -1518,8 +1519,19 @@ void emitIns_R_F(instruction ins, emitAttr attr, regNumber reg, double immDbl, i
 
 void emitInsSve_R_F(instruction ins, emitAttr attr, regNumber reg, double immDbl, insOpts opt = INS_OPTS_NONE);
 
+// Most register copies have already been coalesced. Skip them at the call
+// site, before paying for instruction selection and the emitter peepholes.
 void emitIns_Mov(
-    instruction ins, emitAttr attr, regNumber dstReg, regNumber srcReg, bool canSkip, insOpts opt = INS_OPTS_NONE);
+    instruction ins, emitAttr attr, regNumber dstReg, regNumber srcReg, bool canSkip, insOpts opt = INS_OPTS_NONE)
+{
+    assert(IsMovInstruction(ins));
+    if (canSkip && (dstReg == srcReg))
+    {
+        return;
+    }
+
+    emitIns_MovCore(ins, attr, dstReg, srcReg, canSkip, opt);
+}
 
 void emitInsSve_Mov(instruction   ins,
                     emitAttr      attr,
@@ -1560,6 +1572,8 @@ void emitIns_R_I_I(instruction ins,
 
 void emitInsSve_R_I_I(
     instruction ins, emitAttr attr, regNumber reg1, ssize_t imm1, ssize_t imm2, insOpts opt = INS_OPTS_NONE);
+
+void emitInsWithShiftOrExtend(instruction ins, emitAttr size, regNumber reg1, regNumber reg2, GenTree* operand);
 
 void emitIns_R_R_I(instruction     ins,
                    emitAttr        attr,

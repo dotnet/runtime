@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using Xunit;
 
@@ -50,11 +51,23 @@ namespace TestOrr
                 fail = true;
             }
 
+            if (OrrRotateRight(1, 0x100) != 3)
+            {
+                fail = true;
+            }
+
             if (fail)
             {
                 return 101;
             }
             return 100;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static uint OrrRotateRight(uint a, uint b)
+        {
+            // ARM64-FULL-LINE: orr {{w[0-9]+}}, {{w[0-9]+}}, {{w[0-9]+}}, ROR #7
+            return BitOperations.RotateRight(b, 39) | a;
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
