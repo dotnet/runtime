@@ -1195,7 +1195,7 @@ static void RunMainInternal(Param* pParam)
 #if defined(TARGET_BROWSER)
     // if the managed main was async, the first call to SystemJS_ResolveMainPromise will be ignored
     // and the second call will come from AsyncHelpers.HandleAsyncEntryPoint
-    SystemJS_ResolveMainPromise(*pParam->piRetVal);
+    SystemJS_ResolveMainPromise(GetLatchedExitCode());
 #endif // TARGET_BROWSER
 
     GCPROTECT_END();
