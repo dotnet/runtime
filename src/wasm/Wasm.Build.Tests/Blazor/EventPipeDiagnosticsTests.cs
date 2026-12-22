@@ -5,6 +5,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -62,9 +64,28 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
 
         BlazorPublish(info, Config, new PublishOptions(UseCache: false, AssertAppBundle: false));
 
+        if (!eventSourceSupport)
+        {
+            string linkedCoreLib = Path.Combine(_projectDir, "obj", Config.ToString(), DefaultTargetFrameworkForBlazor, "linked", "System.Private.CoreLib.dll");
+            Assert.False(HasTypeDefinition(linkedCoreLib, "System.Diagnostics.Tracing", "NativeRuntimeEventSource"),
+                $"NativeRuntimeEventSource was not trimmed from {linkedCoreLib}.");
+        }
+
         RunResult result = await RunForPublishWithWebServer(new BlazorRunOptions(Config));
         Assert.Contains(result.ConsoleOutput, message => message.Contains($"Managed listener received event: {eventSourceSupport}", StringComparison.Ordinal));
         Assert.Contains(result.ConsoleOutput, message => message.Contains($"Managed listener received measurement: {(metricsSupport ? 7 : 0)}", StringComparison.Ordinal));
+    }
+
+    private static bool HasTypeDefinition(string assemblyPath, string typeNamespace, string typeName)
+    {
+        using FileStream stream = File.OpenRead(assemblyPath);
+        using PEReader peReader = new(stream);
+        MetadataReader reader = peReader.GetMetadataReader();
+        return reader.TypeDefinitions.Any(handle =>
+        {
+            TypeDefinition type = reader.GetTypeDefinition(handle);
+            return reader.StringComparer.Equals(type.Namespace, typeNamespace) && reader.StringComparer.Equals(type.Name, typeName);
+        });
     }
 
     [Theory]
