@@ -592,7 +592,7 @@ exit /b 99
 :BuildOne
 set __TargetArch=%1
 set __BuildType=%2
-set __NextCmd=call %__ThisScriptFull% %__TargetArch% %__BuildType% %__PassThroughArgs%
+set __NextCmd=call %__ThisScriptFull% -%__TargetArch% %__BuildType% %__PassThroughArgs%
 echo %__MsgPrefix%Invoking: %__NextCmd%
 %__NextCmd%
 if not !errorlevel! == 0 (
