@@ -274,16 +274,10 @@ class WasmRegAlloc : public RegAllocInterface
     {
         PerFuncletData(Compiler* comp)
             : m_physicalRegAssignments(comp->lvaTrackedCount, REG_STK, comp->getAllocator(CMK_LSRA))
+            , m_interferenceGraph(comp, comp->lvaTrackedCount)
             , m_needingReg(VarSetOps::MakeEmpty(comp))
             , m_allocatedRegs(VarSetOps::MakeEmpty(comp))
         {
-        }
-
-        void AllocateInterferenceGraph(Compiler* comp)
-        {
-            assert(m_interferenceGraph == nullptr);
-            m_interferenceGraph =
-                new (comp->getAllocator(CMK_LSRA_Interval)) InterferenceGraph(comp, comp->lvaTrackedCount);
         }
 
         bool WillEnregister(Compiler* comp)
@@ -310,11 +304,11 @@ class WasmRegAlloc : public RegAllocInterface
         //
         jitstd::vector<regNumber> m_physicalRegAssignments;
 
-        InterferenceGraph* m_interferenceGraph = nullptr;
-        VARSET_TP          m_needingReg        = VarSetOps::UninitVal();
-        VARSET_TP          m_candidateSet      = VarSetOps::UninitVal();
-        VARSET_TP          m_allocatedRegs     = VarSetOps::UninitVal();
-        unsigned           m_indexBase         = 0;
+        InterferenceGraph m_interferenceGraph = {nullptr, 0};
+        VARSET_TP         m_needingReg        = VarSetOps::UninitVal();
+        VARSET_TP         m_candidateSet      = VarSetOps::UninitVal();
+        VARSET_TP         m_allocatedRegs     = VarSetOps::UninitVal();
+        unsigned          m_indexBase         = 0;
     };
 
     jitstd::vector<PerFuncletData*> m_perFuncletData;

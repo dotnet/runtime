@@ -1101,13 +1101,12 @@ void WasmRegAlloc::DumpInterferenceGraph()
             continue;
         }
 
-        InterferenceGraph* const graph = m_perFuncletData[funcIdx]->m_interferenceGraph;
-        assert(graph != nullptr);
+        InterferenceGraph& graph = m_perFuncletData[funcIdx]->m_interferenceGraph;
 
         unsigned degreeSum = 0;
         for (unsigned i = 0; i < m_compiler->lvaTrackedCount; i++)
         {
-            VARSET_TP row = graph->Row(i);
+            VARSET_TP row = graph.Row(i);
             if (row != nullptr)
             {
                 unsigned const degree = VarSetOps::Count(m_compiler, row);
@@ -1196,8 +1195,7 @@ void WasmRegAlloc::BuildParamInterference(FuncInfoDsc* funcInfo, PerFuncletData*
     }
 
     VARSET_TP          paramLocals       = VarSetOps::MakeEmpty(m_compiler);
-    InterferenceGraph* interferenceGraph = funcletData->m_interferenceGraph;
-    assert(interferenceGraph != nullptr);
+    InterferenceGraph& interferenceGraph = funcletData->m_interferenceGraph;
 
     for (unsigned lclNum = 0; lclNum < m_compiler->lvaTrackedCount; lclNum++)
     {
@@ -1215,12 +1213,12 @@ void WasmRegAlloc::BuildParamInterference(FuncInfoDsc* funcInfo, PerFuncletData*
     // Non param locals live on entry need to interfere with all param locals, and vice versa.
     VarSetOps::VisitBits(m_compiler, nonParamliveOnEntry, [&](unsigned lclNum) {
         JITDUMP("Non-param live on entry V%04u and interferes with params\n", lclNum);
-        interferenceGraph->UnionRow(lclNum, paramLocals);
+        interferenceGraph.UnionRow(lclNum, paramLocals);
         return true;
     });
 
     VarSetOps::VisitBits(m_compiler, paramLocals, [&](unsigned lclNum) {
-        interferenceGraph->UnionRow(lclNum, nonParamliveOnEntry);
+        interferenceGraph.UnionRow(lclNum, nonParamliveOnEntry);
         return true;
     });
 }
@@ -1249,8 +1247,6 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
         JITDUMP("No candidates in funclet, skipping interference graph build\n");
         return;
     }
-
-    funcletData->AllocateInterferenceGraph(m_compiler);
 
     // First, build parameter interference.
     BuildParamInterference(funcInfo, funcletData);
@@ -1324,7 +1320,7 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
                         VarSetOps::RemoveElemD(m_compiler, curLive, dsc->lvVarIndex);
 
                         // Do a fast bit-level update of the interference graph for this local;
-                        funcletData->m_interferenceGraph->UnionRow(dsc->lvVarIndex, curLive);
+                        funcletData->m_interferenceGraph.UnionRow(dsc->lvVarIndex, curLive);
 
                         JITDUMPEXEC(dumpEdges(m_compiler, dsc, curLive))
                         JITDUMP("\n");
@@ -1372,14 +1368,14 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
 
     // Mirror for symmetry; if the (i, j) entry is set, ensure the (j, i) row is also set.
     VarSetOps::VisitBits(m_compiler, funcletData->m_needingReg, [&](unsigned i) {
-        VARSET_TP row = funcletData->m_interferenceGraph->Row(i);
+        VARSET_TP row = funcletData->m_interferenceGraph.Row(i);
         if (row != nullptr)
         {
             VarSetOps::Iter iter(m_compiler, row);
             unsigned        j;
             while (iter.NextElem(&j))
             {
-                funcletData->m_interferenceGraph->SetInterferes(j, i);
+                funcletData->m_interferenceGraph.SetInterferes(j, i);
             }
         }
 
@@ -1705,7 +1701,7 @@ void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* 
         LclVarDsc*    varDsc         = m_compiler->lvaGetDescByTrackedIndex(candidateIndex);
         WasmValueType type           = WasmRegToType(varDsc->GetRegNum());
 
-        VARSET_TP interferingRow = perFuncletData->m_interferenceGraph->Row(candidateIndex);
+        VARSET_TP interferingRow = perFuncletData->m_interferenceGraph.Row(candidateIndex);
         if (interferingRow != nullptr)
         {
             VarSetOps::Assign(m_compiler, neighbors, assignedColorMap[static_cast<size_t>(type)]);
