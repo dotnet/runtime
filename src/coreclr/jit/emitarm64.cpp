@@ -4307,20 +4307,20 @@ void emitter::emitIns_R_F(
 }
 
 //------------------------------------------------------------------------
-// emitIns_Mov: Emits a move instruction
+// emitIns_MovCore: Emit a move after checking for a coalesced copy.
 //
 // Arguments:
 //    ins       -- The instruction being emitted
 //    attr      -- The emit attribute
 //    dstReg    -- The destination register
 //    srcReg    -- The source register
-//    canSkip   -- true if the move can be elided when dstReg == srcReg, otherwise false
-//    insOpts   -- The instruction options
+//    canSkip   -- whether the move is a plain copy, also used to check for opposite moves
+//    opt       -- The instruction options
 //
-void emitter::emitIns_Mov(
-    instruction ins, emitAttr attr, regNumber dstReg, regNumber srcReg, bool canSkip, insOpts opt /* = INS_OPTS_NONE */)
+void emitter::emitIns_MovCore(
+    instruction ins, emitAttr attr, regNumber dstReg, regNumber srcReg, bool canSkip, insOpts opt)
 {
-    assert(IsMovInstruction(ins));
+    assert(!canSkip || (dstReg != srcReg));
 
     emitAttr  size     = EA_SIZE(attr);
     emitAttr  elemsize = EA_UNKNOWN;
@@ -4390,12 +4390,6 @@ void emitter::emitIns_Mov(
         case INS_uxtb:
         case INS_uxth:
         {
-            if (canSkip && (dstReg == srcReg))
-            {
-                // There are scenarios such as in genCallInstruction where the sign/zero extension should be elided
-                return;
-            }
-
             assert(insOptsNone(opt));
             assert(isValidGeneralDatasize(size));
             assert(isGeneralRegister(dstReg));
@@ -4407,12 +4401,6 @@ void emitter::emitIns_Mov(
         case INS_fmov:
         {
             assert(isValidVectorElemsizeFloat(size));
-
-            if (canSkip && (dstReg == srcReg))
-            {
-                // These instructions have no side effect and can be skipped
-                return;
-            }
 
             if (isVectorRegister(dstReg))
             {
@@ -14023,7 +14011,9 @@ void emitter::emitDispInsHelp(
             }
             else
             {
-                emitDispAddrRRExt(id->idReg2(), id->idReg3(), id->idInsOpt(), id->idReg3Scaled(), size);
+                // The index scale follows the memory access width, even for a load into a wider register.
+                emitDispAddrRRExt(id->idReg2(), id->idReg3(), id->idInsOpt(), id->idReg3Scaled(),
+                                  emitInsLoadStoreSize(id));
             }
             break;
 
@@ -15238,6 +15228,135 @@ regNumber emitter::emitInsBinary(instruction ins, emitAttr attr, GenTree* dst, G
     }
 }
 
+//------------------------------------------------------------------------
+// LastInsWritesWRegister: Did the previous instruction write Wn and
+// thereby clear the upper half of Xn? The caller checks peephole safety.
+//
+bool emitter::LastInsWritesWRegister(regNumber reg)
+{
+    assert(emitHasLastIns() && isGeneralRegisterOrSP(reg));
+    instrDesc* id = emitLastIns;
+
+    // A pair load may also write reg2. The address register is never a
+    // W result, even if the instruction performs writeback.
+    if ((id->idReg1() != reg) && !(emitInsMayWriteMultipleRegs(id) && (id->idReg2() == reg)))
+    {
+        return false;
+    }
+
+    // Only scalar load formats follow these destination and size conventions.
+    // In particular, LSE atomics can write a different operand.
+    switch (id->idInsFmt())
+    {
+        case IF_LS_1A:
+        case IF_LARGELDC:
+        case IF_LS_2A:
+        case IF_LS_2B:
+        case IF_LS_2C:
+        case IF_LS_3A:
+        case IF_LS_3B:
+        case IF_LS_3C:
+            // LDRSB and LDRSH can target W or X. LDRSW and LDPSW always target X.
+            return emitInsIsLoad(id->idIns()) && (emitInsTargetRegSize(id) == EA_4BYTE);
+
+        default:
+            return false;
+    }
+}
+
+//------------------------------------------------------------------------
+// emitInsWithShiftOrExtend: Emit a contained register operand. Binary
+// operations have a destination and a first source. Unary operations and
+// compares have just one other register, so reg2 is REG_NA for both.
+//
+void emitter::emitInsWithShiftOrExtend(instruction ins, emitAttr size, regNumber reg1, regNumber reg2, GenTree* operand)
+{
+    assert(operand->isContained() && isValidGeneralDatasize(EA_SIZE(size)));
+
+    GenTree* input;
+    insOpts  opt;
+    unsigned shift = 0;
+    if (operand->OperIsShiftOrRotate())
+    {
+        input          = operand->gtGetOp1();
+        GenTree* count = operand->gtGetOp2();
+        assert(count->isContained() && count->IsCnsIntOrI());
+        shift = static_cast<unsigned>(count->AsIntCon()->IconValue());
+        assert(isValidImmShift(shift, EA_SIZE(size)));
+
+        switch (operand->OperGet())
+        {
+            case GT_LSH:
+                opt = INS_OPTS_LSL;
+                break;
+            case GT_RSH:
+                opt = INS_OPTS_ASR;
+                break;
+            case GT_RSZ:
+                opt = INS_OPTS_LSR;
+                break;
+            case GT_ROR:
+                assert((ins == INS_and) || (ins == INS_ands) || (ins == INS_orr) || (ins == INS_eor));
+                opt = INS_OPTS_ROR;
+                break;
+            default:
+                unreached();
+        }
+    }
+    else
+    {
+        assert((ins == INS_add) || (ins == INS_adds) || (ins == INS_sub) || (ins == INS_subs) || (ins == INS_cmp) ||
+               (ins == INS_cmn));
+        if (operand->OperIs(GT_BFIZ))
+        {
+            shift   = static_cast<unsigned>(operand->gtGetOp2()->AsIntCon()->IconValue());
+            operand = operand->gtGetOp1();
+            assert(operand->isContained() && isValidExtendShift(shift));
+        }
+
+        GenTreeCast* cast = operand->AsCast();
+        input             = cast->CastOp();
+        assert(!cast->gtOverflow() && EA_SIZE(size) == genTypeSize(cast));
+
+        // Byte and halfword casts take signedness from the target type.
+        // Widening a word uses the signedness of the source.
+        if (varTypeIsByte(cast->CastToType()))
+        {
+            opt = cast->IsZeroExtending() ? INS_OPTS_UXTB : INS_OPTS_SXTB;
+        }
+        else if (varTypeIsShort(cast->CastToType()))
+        {
+            opt = cast->IsZeroExtending() ? INS_OPTS_UXTH : INS_OPTS_SXTH;
+        }
+        else
+        {
+            assert(cast->TypeIs(TYP_LONG) && genActualTypeIsInt(input));
+            opt = cast->IsZeroExtending() ? INS_OPTS_UXTW : INS_OPTS_SXTW;
+        }
+
+        // A write to Wn already cleared the high word of Xn. Keep the
+        // extended form for SP, since register 31 otherwise denotes ZR.
+        if ((opt == INS_OPTS_UXTW) && (shift == 0) && (reg1 != REG_SP) && (reg2 != REG_SP) &&
+            m_compiler->opts.OptimizationEnabled() && emitCanPeepholeLastIns() &&
+            LastInsWritesWRegister(input->GetRegNum()))
+        {
+            opt = INS_OPTS_NONE;
+        }
+    }
+
+    assert(input->gtHasReg(m_compiler));
+    if (reg2 == REG_NA)
+    {
+        assert((ins == INS_cmp) || (ins == INS_cmn) || (ins == INS_tst) || (ins == INS_neg) || (ins == INS_negs) ||
+               (ins == INS_mvn));
+        emitIns_R_R_I(ins, size, reg1, input->GetRegNum(), shift, opt);
+    }
+    else
+    {
+        emitIns_R_R_R_I(ins, size, reg1, reg2, input->GetRegNum(), shift, opt);
+    }
+}
+
 // The callee must call genConsumeReg() for any non-contained srcs
 // and genProduceReg() for any non-contained dsts.
 
@@ -15258,10 +15377,11 @@ regNumber emitter::emitInsTernary(instruction ins, emitAttr attr, GenTree* dst, 
         // src2 can only be a reg
         assert(!src2->isContained());
     }
-    else // not floating point
+    else
     {
-        // src2 can be immed or reg
-        assert(!src2->isContained() || src2->isContainedIntOrIImmed());
+        // The second operand can also be a shifted or extended register.
+        assert(!src2->isContained() || src2->isContainedIntOrIImmed() || src2->OperIsShiftOrRotate() ||
+               src2->OperIs(GT_CAST, GT_BFIZ));
 
         // Check src2 first as we can always allow it to be a contained immediate
         if (src2->isContainedIntOrIImmed())
@@ -15314,6 +15434,11 @@ regNumber emitter::emitInsTernary(instruction ins, emitAttr attr, GenTree* dst, 
     if (intConst != nullptr)
     {
         emitIns_R_R_I(ins, attr, dst->GetRegNum(), nonIntReg->GetRegNum(), intConst->IconValue());
+    }
+    else if (src2->isContained())
+    {
+        assert(!src1->isContained());
+        emitInsWithShiftOrExtend(ins, attr, dst->GetRegNum(), src1->GetRegNum(), src2);
     }
     else
     {
@@ -17389,17 +17514,12 @@ bool emitter::IsMovInstruction(instruction ins)
 // canSkip - The move can be skipped as it doesn't represent special semantics
 //
 // Return Value:
-//    true if previous instruction moved from current dst to src.
+//    true if the move can be omitted.
 
 bool emitter::IsRedundantMov(instruction ins, emitAttr size, regNumber dst, regNumber src, bool canSkip)
 {
     assert((ins == INS_mov) || (ins == INS_sve_mov) || (ins == INS_sve_movprfx));
-
-    if (canSkip && (dst == src))
-    {
-        // These elisions used to be explicit even when optimizations were disabled
-        return true;
-    }
+    assert(!canSkip || (dst != src));
 
     if (ins == INS_sve_movprfx)
     {
@@ -17432,11 +17552,9 @@ bool emitter::IsRedundantMov(instruction ins, emitAttr size, regNumber dst, regN
         }
         else if (isGeneralRegisterOrSP(dst) && (size == EA_4BYTE))
         {
-            // See if the previous instruction already cleared upper 4 bytes for us unintentionally
-            if (canOptimize && (emitLastIns->idReg1() == dst) && (emitLastIns->idOpSize() == size) &&
-                emitLastIns->idInsIs(INS_ldr, INS_ldrh, INS_ldrb))
+            if (canOptimize && LastInsWritesWRegister(dst))
             {
-                JITDUMP("\n -- suppressing mov because ldr already cleared upper 4 bytes\n");
+                JITDUMP("\n -- suppressing mov because the previous instruction cleared the upper 4 bytes\n");
                 return true;
             }
         }

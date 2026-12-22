@@ -164,353 +164,180 @@ bool Lowering::IsContainableImmed(GenTree* parentNode, GenTree* childNode) const
 
 #ifdef TARGET_ARM64
 //------------------------------------------------------------------------
-// IsContainableUnaryOrBinaryOp: Is the child node a unary/binary op that is containable from the parent node?
+// IsContainableUnaryOrBinaryOp: Can the parent consume a multiply, negation,
+// shift or rotate without materializing its result?
 //
-// Return Value:
-//    True if the child node can be contained.
-//
-// Notes:
-//    This can handle the decision to emit 'madd' or 'msub'.
-//
-bool Lowering::IsContainableUnaryOrBinaryOp(GenTree* parentNode, GenTree* childNode) const
+bool Lowering::IsContainableUnaryOrBinaryOp(GenTree* parent, GenTree* child) const
 {
-#ifdef DEBUG
-    // The node we're checking should be one of the two child nodes
-    if (parentNode->OperIsBinary())
+    assert((parent->gtGetOp1() == child) || (parent->OperIsBinary() && (parent->gtGetOp2() == child)));
+    assert(!parent->isContained() && !child->isContained() && !parent->gtOverflowEx());
+
+    if ((!varTypeIsIntegral(parent) && !parent->TypeIs(TYP_BYREF)) || !varTypeIsIntegral(child) ||
+        child->gtSetFlags() || child->gtOverflowEx())
     {
-        assert((parentNode->gtGetOp1() == childNode) || (parentNode->gtGetOp2() == childNode));
-    }
-    else
-    {
-        assert(parentNode->OperIsUnary());
-        assert((parentNode->gtGetOp1() == childNode));
-    }
-#endif // DEBUG
-
-    // We cannot contain if the parent node
-    // * is contained
-    // * is not operating on an integer
-    // * is already marking a child node as contained
-    // * is required to throw on overflow
-
-    if (parentNode->isContained())
-        return false;
-
-    if (!varTypeIsIntegral(parentNode) && !parentNode->TypeIs(TYP_BYREF))
-        return false;
-
-    if (parentNode->gtGetOp1()->isContained() || (parentNode->OperIsBinary() && parentNode->gtGetOp2()->isContained()))
-        return false;
-
-    if (parentNode->OperMayOverflow() && parentNode->gtOverflow())
-        return false;
-
-    // We cannot contain if the child node:
-    // * is not operating on an integer
-    // * is required to set a flag
-    // * is required to throw on overflow
-
-    if (!varTypeIsIntegral(childNode))
-        return false;
-
-    if ((childNode->gtFlags & GTF_SET_FLAGS) != 0)
-        return false;
-
-    if (childNode->OperMayOverflow() && childNode->gtOverflow())
-        return false;
-
-    GenTree* matchedOp = nullptr;
-
-    if (childNode->OperIs(GT_MUL))
-    {
-        if (childNode->gtGetOp1()->isContained() || childNode->gtGetOp2()->isContained())
-        {
-            // Cannot contain if either of the childs operands is already contained
-            return false;
-        }
-
-        if ((parentNode->gtFlags & GTF_SET_FLAGS) != 0)
-        {
-            // Cannot contain if the parent operation needs to set flags
-            return false;
-        }
-
-        if (parentNode->OperIs(GT_ADD))
-        {
-            // Find "c + (a * b)" or "(a * b) + c"
-            return IsInvariantInRange(childNode, parentNode);
-        }
-
-        if (parentNode->OperIs(GT_SUB))
-        {
-            // Find "c - (a * b)"
-            assert(childNode == parentNode->gtGetOp2());
-            return IsInvariantInRange(childNode, parentNode);
-        }
-
         return false;
     }
 
-    if (childNode->OperIs(GT_LSH, GT_RSH, GT_RSZ))
+    switch (child->OperGet())
     {
-        // Find "a op (b shift cns)"
-
-        if (childNode->gtGetOp1()->isContained())
-        {
-            // Cannot contain if the childs op1 is already contained
-            return false;
-        }
-
-        GenTree* shiftAmountNode = childNode->gtGetOp2();
-
-        if (!shiftAmountNode->IsCnsIntOrI())
-        {
-            // Cannot contain if the childs op2 is not a constant
-            return false;
-        }
-
-        const ssize_t shiftAmount = shiftAmountNode->AsIntCon()->IconValue();
-        // The contained shift's width is determined by its own type, which matches the parent's
-        // operand width. We cannot use genTypeSize(parentNode) here because for compare-like
-        // parents (e.g. GT_EQ/GT_NE/GT_TEST_EQ/GT_TEST_NE) the parent's type is TYP_INT even
-        // when the comparison's operands - and thus the contained shift - are TYP_LONG.
-        const ssize_t maxShift = (static_cast<ssize_t>(genTypeSize(childNode)) * BITS_PER_BYTE) - 1;
-
-        if ((shiftAmount < 0x01) || (shiftAmount > maxShift))
-        {
-            // Cannot contain if the shift amount is less than 1 or greater than maxShift
-            return false;
-        }
-
-        if (parentNode->OperIs(GT_ADD, GT_SUB, GT_AND, GT_NEG))
-        {
-            // These operations can still report flags
-
-            if (IsInvariantInRange(childNode, parentNode))
-            {
-                assert(shiftAmountNode->isContained());
-                return true;
-            }
-        }
-
-        if ((parentNode->gtFlags & GTF_SET_FLAGS) != 0)
-        {
-            // Cannot contain if the parent operation needs to set flags
-            return false;
-        }
-
-        if (parentNode->OperIs(GT_CMP, GT_OR, GT_XOR) || parentNode->OperIsCompare())
-        {
-            if (IsInvariantInRange(childNode, parentNode))
-            {
-                assert(shiftAmountNode->isContained());
-                return true;
-            }
-        }
-
-        if (parentNode->OperIs(GT_NOT, GT_AND_NOT, GT_OR_NOT, GT_XOR_NOT))
-        {
-            if (IsInvariantInRange(childNode, parentNode))
-            {
-                assert(shiftAmountNode->isContained());
-                return true;
-            }
-        }
-
-        // TODO: Handle CMN, NEG/NEGS, BIC/BICS, EON, MVN, ORN, TST
-        return false;
-    }
-
-    if (childNode->OperIs(GT_ROL, GT_ROR))
-    {
-        // Find "a op (b rotate cns)"
-
-        if (childNode->gtGetOp1()->isContained())
-        {
-            // Cannot contain if the childs op1 is already contained
-            return false;
-        }
-
-        GenTree* rotateAmountNode = childNode->gtGetOp2();
-
-        if (!rotateAmountNode->IsCnsIntOrI())
-        {
-            // Cannot contain if the childs op2 is not a constant
-            return false;
-        }
-
-        const ssize_t wrapAmount = (static_cast<ssize_t>(genTypeSize(childNode)) * BITS_PER_BYTE);
-        assert((wrapAmount == 32) || (wrapAmount == 64));
-
-        // Rotation is circular, so normalize to [0, wrapAmount - 1]
-        ssize_t rotateAmount = rotateAmountNode->AsIntCon()->IconValue() % wrapAmount;
-        assert((rotateAmount >= 0) && (rotateAmount <= (wrapAmount - 1)));
-
-        if (childNode->OperIs(GT_ROL))
-        {
-            // The actual instructions only encode rotate right but
-            // since rotating left by 1 is equivalen to rotating
-            // right by (rotateAmount - 1), we can fix things here.
-
-            childNode->SetOper(GT_ROR);
-            rotateAmount = wrapAmount - rotateAmount;
-        }
-
-        rotateAmountNode->AsIntCon()->SetIconValue(rotateAmount);
-        assert(childNode->OperIs(GT_ROR));
-
-        if (parentNode->OperIs(GT_AND))
-        {
-            // These operations can still report flags
-
-            if (IsInvariantInRange(childNode, parentNode))
-            {
-                assert(rotateAmountNode->isContained());
-                return true;
-            }
-        }
-
-        if ((parentNode->gtFlags & GTF_SET_FLAGS) != 0)
-        {
-            // Cannot contain if the parent operation needs to set flags
-            return false;
-        }
-
-        if (parentNode->OperIs(GT_OR, GT_XOR))
-        {
-            if (IsInvariantInRange(childNode, parentNode))
-            {
-                assert(rotateAmountNode->isContained());
-                return true;
-            }
-        }
-
-        // TODO: Handle BIC/BICS, EON, MVN, ORN, TST
-        return false;
-    }
-
-    if (childNode->OperIs(GT_NEG))
-    {
-        // If we have a contained LSH, RSH or RSZ, we can still contain NEG if the parent is a EQ or NE.
-        if (childNode->gtGetOp1()->isContained() && !childNode->gtGetOp1()->OperIs(GT_LSH, GT_RSH, GT_RSZ))
-        {
-            // Cannot contain if the childs op1 is already contained
-            return false;
-        }
-
-        if ((parentNode->gtFlags & GTF_SET_FLAGS) != 0)
-        {
-            // Cannot contain if the parent operation needs to set flags
-            return false;
-        }
-
-        // EQ and NE are the only valid comparison ops that can contain NEG.
-        if (parentNode->OperIs(GT_EQ, GT_NE))
-        {
-            if (!IsInvariantInRange(childNode, parentNode))
+        case GT_MUL:
+            // MADD, MSUB and MNEG require register inputs and cannot set flags.
+            if (!parent->OperIs(GT_ADD, GT_SUB, GT_NEG) || parent->gtSetFlags() || child->gtGetOp1()->isContained() ||
+                child->gtGetOp2()->isContained())
             {
                 return false;
             }
-            return true;
-        }
+            assert(!parent->OperIs(GT_SUB) || (parent->gtGetOp2() == child));
+            break;
 
-        return false;
-    }
+        case GT_NEG:
+            // CMN preserves equality. It can keep a shift folded into NEG,
+            // but cannot absorb a multiply already folded into MNEG.
+            if (!parent->OperIs(GT_EQ, GT_NE) || parent->gtSetFlags() ||
+                (child->gtGetOp1()->isContained() && !child->gtGetOp1()->OperIsShift()))
+            {
+                return false;
+            }
+            break;
 
-    if (childNode->OperIs(GT_CAST, GT_BFIZ))
-    {
-        // Find "a op cast(b)" or "a op (cast(b) << shift)" for an extended-register instruction.
-        GenTreeCast* cast;
-        if (childNode->OperIs(GT_BFIZ))
+        case GT_ROR:
+            // LowerRotate has already converted ROL to ROR. Only fold
+            // rotates into the logical operations supported by codegen.
+            if (!parent->OperIs(GT_AND, GT_OR, GT_XOR))
+            {
+                return false;
+            }
+            FALLTHROUGH;
+
+        case GT_LSH:
+        case GT_RSH:
+        case GT_RSZ:
         {
-            assert(childNode->gtGetOp1()->OperIs(GT_CAST));
-            assert(childNode->gtGetOp1()->isContained());
-            assert(childNode->gtGetOp2()->IsCnsIntOrI());
+            // ADD, SUB, AND and NEG can still produce flags with a shift.
+            if (!parent->OperIs(GT_ADD, GT_SUB, GT_AND, GT_NEG))
+            {
+                if (parent->gtSetFlags())
+                {
+                    return false;
+                }
 
-            ssize_t shift = childNode->gtGetOp2()->AsIntCon()->IconValue();
-            if (!emitter::isValidExtendShift(shift))
+                if (!parent->OperIsCompare() &&
+                    !parent->OperIs(GT_CMP, GT_OR, GT_XOR, GT_NOT, GT_AND_NOT, GT_OR_NOT, GT_XOR_NOT))
+                {
+                    return false;
+                }
+            }
+
+            GenTree* count = child->gtGetOp2();
+            if (child->gtGetOp1()->isContained() || !count->IsCnsIntOrI())
             {
                 return false;
             }
 
-            cast = childNode->gtGetOp1()->AsCast();
-        }
-        else
-        {
-            cast = childNode->AsCast();
-        }
-
-        assert(!cast->gtOverflow());
-        GenTree* castOp = cast->CastOp();
-
-        bool isSupportedCast = false;
-
-        if (varTypeIsSmall(cast->CastToType()))
-        {
-            // The JIT doesn't track upcasts from small types, instead most types
-            // are tracked as TYP_INT and then we get explicit downcasts to the
-            // desired small type instead.
-
-            assert(!varTypeIsFloating(castOp));
-            isSupportedCast = true;
-        }
-        else if (cast->TypeIs(TYP_LONG) && genActualTypeIsInt(castOp))
-        {
-            // We can handle "INT -> LONG", "INT -> ULONG", "UINT -> LONG", and "UINT -> ULONG"
-            isSupportedCast = true;
-        }
-
-        if (!isSupportedCast)
-        {
-            return false;
-        }
-
-        if (!IsInvariantInRange(childNode, parentNode))
-        {
-            return false;
-        }
-
-        if (parentNode->OperIs(GT_ADD, GT_SUB))
-        {
-            // These operations can still report flags
-            return true;
-        }
-
-        if ((parentNode->gtFlags & GTF_SET_FLAGS) != 0)
-        {
-            // Cannot contain if the parent operation needs to set flags
-            return false;
-        }
-
-        if (parentNode->OperIs(GT_CMP))
-        {
-            return true;
-        }
-
-        if (parentNode->OperIsCmpCompare())
-        {
-            if (castOp->isContained())
+            // A comparison can return int while shifting a long operand.
+            const ssize_t amount = count->AsIntCon()->IconValue();
+            if (!emitter::isValidImmShift(amount, emitTypeSize(child)) || ((amount == 0) && child->OperIsShift()))
             {
                 return false;
             }
-
-            if (IsContainableMemoryOp(castOp))
-            {
-                // The cast node will contain a memory operation which will perform
-                // the cast on load/store, so we don't need to contain it here.
-                // This check won't catch spills, so if register pressure is high
-                // this can result in cmp (extended-register) taking higher priority
-                // over a load/store with extension.
-                return false;
-            }
-
-            return true;
+            assert(count->isContained());
+            break;
         }
 
+        default:
+            return false;
+    }
+
+    return IsInvariantInRange(child, parent);
+}
+
+//------------------------------------------------------------------------
+// TryContainExtendedOperand: Fold a cast and optional shift into ADD(S),
+// SUB(S), CMP or CMN. For CMN, parent is the comparison and operand is NEG.
+//
+bool Lowering::TryContainExtendedOperand(GenTreeOp* parent, GenTree* operand) const
+{
+    GenTree* extension = operand->OperIs(GT_NEG) ? operand->gtGetOp1() : operand;
+    assert(extension->OperIs(GT_CAST, GT_BFIZ));
+
+    // GT_CMP only defines flags and has type void. Match the opcode so
+    // we also recognize comparisons that have already been lowered.
+    const bool isCompare = parent->OperIsCmpCompare() || parent->OperIs(GT_CMP);
+    if (!isCompare && !parent->OperIs(GT_ADD, GT_SUB))
+    {
         return false;
     }
 
-    return false;
+    // Folding would lose any flags the extension itself needs to set.
+    if (extension->gtSetFlags())
+    {
+        return false;
+    }
+
+    GenTree* castNode = extension;
+    if (extension->OperIs(GT_BFIZ))
+    {
+        castNode = extension->gtGetOp1();
+        assert(castNode->isContained() && extension->gtGetOp2()->IsCnsIntOrI());
+        // BFIZ can represent shifts beyond the extended register limit of four.
+        if (!emitter::isValidExtendShift(extension->gtGetOp2()->AsIntCon()->IconValue()))
+        {
+            return false;
+        }
+    }
+
+    GenTreeCast* cast  = castNode->AsCast();
+    GenTree*     input = cast->CastOp();
+
+    // Byte and halfword extensions are represented as downcasts from int.
+    // Word extensions widen a 32-bit input to long.
+    const bool isWordExtension = cast->TypeIs(TYP_LONG) && genActualTypeIsInt(input);
+    if (cast->gtOverflow() || (!varTypeIsSmall(cast->CastToType()) && !isWordExtension))
+    {
+        return false;
+    }
+
+    assert(!varTypeIsFloating(input));
+
+    // For comparisons, let a contained load perform the extension.
+    // Folding into the parent delays the extension, so it must be safe to
+    // move it past the intervening nodes.
+    if ((input->isContained() && isCompare) || !IsInvariantInRange(extension, parent))
+    {
+        return false;
+    }
+
+    // Require a register, including for reg-optional inputs.
+    input->ClearContained();
+    MakeSrcContained(operand == extension ? parent : operand, extension);
+    return true;
+}
+
+//------------------------------------------------------------------------
+// TryContainBinaryOperand: Select the register operand for arithmetic and
+// comparisons. Only a negation already accepted for CMN can wrap an extension.
+//
+bool Lowering::TryContainBinaryOperand(GenTreeOp* parent, GenTree* operand) const
+{
+    if (operand->OperIs(GT_CAST, GT_BFIZ))
+    {
+        return TryContainExtendedOperand(parent, operand);
+    }
+
+    if (!IsContainableUnaryOrBinaryOp(parent, operand))
+    {
+        return false;
+    }
+
+    if (operand->OperIs(GT_NEG) && operand->gtGetOp1()->OperIs(GT_CAST, GT_BFIZ))
+    {
+        // CMN can fold an extension that a standalone NEG cannot. If the
+        // extension needs its own instruction, CMN can still use its result.
+        assert(parent->OperIs(GT_EQ, GT_NE));
+        TryContainExtendedOperand(parent, operand);
+    }
+    MakeSrcContained(parent, operand);
+    return true;
 }
 #endif // TARGET_ARM64
 
@@ -903,6 +730,17 @@ void Lowering::LowerRotate(GenTree* tree)
         }
         tree->ChangeOper(GT_ROR);
     }
+#ifdef TARGET_ARM64
+    // A constant ROR can be emitted on its own or folded into a logical
+    // instruction. Both forms encode the count modulo the operand width.
+    GenTree* count = tree->gtGetOp2();
+    if (count->IsCnsIntOrI())
+    {
+        const unsigned width = genTypeSize(tree) * BITS_PER_BYTE;
+        count->AsIntCon()->SetIconValue(count->AsIntCon()->IconValue() & (width - 1));
+    }
+#endif
+
     ContainCheckShiftRotate(tree->AsOp());
 }
 
@@ -3122,56 +2960,85 @@ void Lowering::ContainCheckIndir(GenTreeIndir* indirNode)
 }
 
 //------------------------------------------------------------------------
-// ContainCheckBinary: Determine whether a binary op's operands should be contained.
-//
-// Arguments:
-//    node - the node we care about
+// ContainCheckBinary: Select the second operand of arithmetic, logical
+// and compare instructions, preferring an immediate when available.
 //
 void Lowering::ContainCheckBinary(GenTreeOp* node)
 {
-    GenTree* op1 = node->gtGetOp1();
-    GenTree* op2 = node->gtGetOp2();
-
+    GenTree* op1 = node->gtOp1;
+    GenTree* op2 = node->gtOp2;
     if (CheckImmedAndMakeContained(node, op2))
     {
         return;
     }
 
-    if (node->OperIsCommutative() && CheckImmedAndMakeContained(node, op1))
-    {
-        MakeSrcContained(node, op1);
+    // A relop can be reversed here. GT_CMP already has a separate flags
+    // consumer, so its operands must stay in their original order.
+    const bool canSwap      = node->OperIsCommutative() || node->OperIsCompare();
+    auto       swapOperands = [node]() {
+        assert(node->OperIsCommutative() || node->OperIsCompare());
         std::swap(node->gtOp1, node->gtOp2);
+        if (node->OperIsCompare())
+        {
+            node->SetOper(GenTree::SwapRelop(node->OperGet()));
+        }
+    };
+
+    if (canSwap && CheckImmedAndMakeContained(node, op1))
+    {
+        swapOperands();
         return;
     }
 
 #ifdef TARGET_ARM64
-    if (m_compiler->opts.OptimizationEnabled())
+    // The parent must emit its own instruction and can fold only one operand.
+    // Leave checked arithmetic on the existing overflow-checking path.
+    if (m_compiler->opts.OptimizationDisabled() || node->isContained() || op1->isContained() || op2->isContained() ||
+        node->gtOverflowEx())
     {
-        if (IsContainableUnaryOrBinaryOp(node, op2))
-        {
-            if (node->OperIs(GT_ADD, GT_SUB, GT_CMP) && op2->OperIs(GT_CAST))
-            {
-                // We want to prefer the combined op here over containment of the cast op
-                op2->AsCast()->CastOp()->ClearContained();
-            }
-
-            MakeSrcContained(node, op2);
-            return;
-        }
-        if (node->OperIsCommutative() && IsContainableUnaryOrBinaryOp(node, op1))
-        {
-            if (node->OperIs(GT_ADD, GT_SUB, GT_CMP) && op1->OperIs(GT_CAST))
-            {
-                // We want to prefer the combined op here over containment of the cast op
-                op1->AsCast()->CastOp()->ClearContained();
-            }
-
-            MakeSrcContained(node, op1);
-            std::swap(node->gtOp1, node->gtOp2);
-            return;
-        }
+        return;
     }
-#endif
+
+    if (!canSwap)
+    {
+        TryContainBinaryOperand(node, op2);
+        return;
+    }
+
+    // Prefer CMN over CMP when it absorbs both NEG and an extension.
+    // If the extension cannot fold, try the other operand first as usual.
+    if (node->OperIs(GT_EQ, GT_NE) && op1->OperIs(GT_NEG) && op1->gtGetOp1()->OperIs(GT_CAST, GT_BFIZ) &&
+        op2->OperIs(GT_CAST, GT_BFIZ) && IsContainableUnaryOrBinaryOp(node, op1) &&
+        TryContainExtendedOperand(node, op1))
+    {
+        MakeSrcContained(node, op1);
+        swapOperands();
+        return;
+    }
+
+    auto isWordExtension = [](GenTree* op) {
+        return op->OperIs(GT_CAST) && op->TypeIs(TYP_LONG) && genActualTypeIsInt(op->AsCast()->CastOp());
+    };
+
+    // Change only the search order until we know which operand can fold.
+    if (node->OperIs(GT_ADD) && op2->OperIs(GT_CAST) && op2->AsCast()->CastOp()->isContained())
+    {
+        // Preserve the extension that the load already performs.
+        std::swap(op1, op2);
+    }
+    else if (node->OperIsCompare() && isWordExtension(op1) && !op1->IsUnsigned() && isWordExtension(op2) &&
+             op2->IsUnsigned())
+    {
+        // Prefer SXTW in the compare since writing Wn can make UXTW free.
+        std::swap(op1, op2);
+    }
+
+    const bool contained = TryContainBinaryOperand(node, op2) || TryContainBinaryOperand(node, op1);
+    if (contained && node->gtOp1->isContained())
+    {
+        swapOperands();
+    }
+#endif // TARGET_ARM64
 }
 
 //------------------------------------------------------------------------
@@ -3210,7 +3077,7 @@ void Lowering::ContainCheckNonLocalJmp(GenTreeUnOp* node)
 }
 
 //------------------------------------------------------------------------
-// ContainCheckShiftRotate: Determine whether a mul op's operands should be contained.
+// ContainCheckShiftRotate: Contain constant shift and rotate counts.
 //
 // Arguments:
 //    node - the node we care about
@@ -3376,76 +3243,7 @@ void Lowering::ContainCheckCast(GenTreeCast* node)
 //
 void Lowering::ContainCheckCompare(GenTreeOp* cmp)
 {
-    GenTree* op1 = cmp->gtGetOp1();
-    GenTree* op2 = cmp->gtGetOp2();
-
-    if (CheckImmedAndMakeContained(cmp, op2))
-        return;
-
-    if (cmp->OperIsCompare() && CheckImmedAndMakeContained(cmp, op1))
-    {
-        std::swap(cmp->gtOp1, cmp->gtOp2);
-        cmp->SetOper(cmp->SwapRelop(cmp->gtOper));
-        return;
-    }
-
-#ifdef TARGET_ARM64
-    if (m_compiler->opts.OptimizationEnabled() && (cmp->OperIsCompare() || cmp->OperIs(GT_CMP)))
-    {
-        auto forceCastOpInRegister = [](GenTree* op) {
-            // If the compare contains a cast, make sure that cast node definitely does not become
-            // a memory operation, as we won't be able to contain it in CodeGen if this happens.
-            // The node being cast must have a register assigned.
-            GenTree* cast = nullptr;
-            if (op->OperIs(GT_CAST))
-            {
-                // cmp (extended-register): GT_EQ -> GT_CAST -> ...
-                cast = op;
-            }
-            else if (op->OperIs(GT_BFIZ))
-            {
-                // cmp (extended-register) with a shifted index.
-                cast = op->gtGetOp1();
-            }
-            else if (op->OperIs(GT_NEG) && op->gtGetOp1()->OperIs(GT_CAST))
-            {
-                // cmn (extended-register): GT_EQ -> GT_NEG -> GT_CAST -> ...
-                cast = op->gtGetOp1();
-            }
-            if (cast)
-            {
-                cast->AsCast()->CastOp()->ClearRegOptional();
-            }
-        };
-
-        if (IsContainableUnaryOrBinaryOp(cmp, op2))
-        {
-            if (cmp->OperIsCmpCompare())
-            {
-                forceCastOpInRegister(op2);
-            }
-
-            MakeSrcContained(cmp, op2);
-            return;
-        }
-
-        if (IsContainableUnaryOrBinaryOp(cmp, op1))
-        {
-            if (cmp->OperIsCmpCompare())
-            {
-                forceCastOpInRegister(op1);
-            }
-
-            MakeSrcContained(cmp, op1);
-            std::swap(cmp->gtOp1, cmp->gtOp2);
-            if (cmp->OperIsCompare())
-            {
-                cmp->SetOper(cmp->SwapRelop(cmp->gtOper));
-            }
-            return;
-        }
-    }
-#endif
+    ContainCheckBinary(cmp);
 }
 
 #ifdef TARGET_ARM64
@@ -3523,65 +3321,30 @@ void Lowering::ContainCheckSelect(GenTreeOp* node)
 //
 void Lowering::ContainCheckNeg(GenTreeOp* neg)
 {
-    if (neg->isContained())
-        return;
-
-    if (!varTypeIsIntegral(neg))
-        return;
-
-    if ((neg->gtFlags & GTF_SET_FLAGS))
-        return;
-
-    GenTree* childNode = neg->gtGetOp1();
-    if (childNode->OperIs(GT_MUL))
+    GenTree* child = neg->gtGetOp1();
+    if (neg->isContained() || child->isContained() || neg->gtSetFlags())
     {
-        // Find - (a * b)
-        if (childNode->gtGetOp1()->isContained() || childNode->gtGetOp2()->isContained())
-            return;
-
-        if (childNode->gtOverflow())
-            return;
-
-        if (!varTypeIsIntegral(childNode))
-            return;
-
-        if ((childNode->gtFlags & GTF_SET_FLAGS))
-            return;
-
-        if (IsInvariantInRange(childNode, neg))
-        {
-            MakeSrcContained(neg, childNode);
-        }
+        return;
     }
-    else if (m_compiler->opts.OptimizationEnabled() && childNode->OperIs(GT_LSH, GT_RSH, GT_RSZ) &&
-             IsContainableUnaryOrBinaryOp(neg, childNode))
+
+    // MNEG is also available in MinOpts.
+    if ((child->OperIs(GT_MUL) || (m_compiler->opts.OptimizationEnabled() && child->OperIsShift())) &&
+        IsContainableUnaryOrBinaryOp(neg, child))
     {
-        MakeSrcContained(neg, childNode);
+        MakeSrcContained(neg, child);
     }
 }
 
 //------------------------------------------------------------------------
-// ContainCheckNot : determine whether the source of a not should be contained.
-//
-// Arguments:
-//    notOp - pointer to the node
+// ContainCheckNot: MVN can consume a shifted register.
 //
 void Lowering::ContainCheckNot(GenTreeOp* notOp)
 {
-    if (notOp->isContained())
-        return;
-
-    if (!varTypeIsIntegral(notOp))
-        return;
-
-    if ((notOp->gtFlags & GTF_SET_FLAGS))
-        return;
-
-    GenTree* childNode = notOp->gtGetOp1();
-    if (m_compiler->opts.OptimizationEnabled() && childNode->OperIs(GT_LSH, GT_RSH, GT_RSZ) &&
-        IsContainableUnaryOrBinaryOp(notOp, childNode))
+    GenTree* child = notOp->gtGetOp1();
+    if (m_compiler->opts.OptimizationEnabled() && !notOp->isContained() && !child->isContained() &&
+        child->OperIsShift() && IsContainableUnaryOrBinaryOp(notOp, child))
     {
-        MakeSrcContained(notOp, childNode);
+        MakeSrcContained(notOp, child);
     }
 }
 

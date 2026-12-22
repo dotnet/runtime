@@ -8282,9 +8282,12 @@ bool Lowering::TryCreateAddrMode(GenTree* addr, bool isContainable, GenTree* par
 
 #ifdef TARGET_ARM64
 
-    if (index != nullptr)
+    // An extended index leaves no room for an additional scale or displacement.
+    if ((index != nullptr) && (scale == 1) && (offset == 0) && !varTypeIsStruct(targetType))
     {
-        if (index->OperIs(GT_CAST) && (scale == 1) && (offset == 0) && varTypeIsByte(targetType))
+        // SXTW/UXTW extend a 32-bit byte offset without performing an overflow check.
+        if (index->OperIs(GT_CAST) && index->TypeIs(TYP_I_IMPL) && !index->gtOverflow() &&
+            genActualTypeIsInt(index->AsCast()->CastOp()))
         {
             if (IsInvariantInRange(index, parent))
             {
@@ -8294,8 +8297,7 @@ bool Lowering::TryCreateAddrMode(GenTree* addr, bool isContainable, GenTree* par
                 MakeSrcContained(addrMode, index);
             }
         }
-        else if (index->OperIs(GT_BFIZ) && index->gtGetOp1()->OperIs(GT_CAST) && index->gtGetOp2()->IsCnsIntOrI() &&
-                 !varTypeIsStruct(targetType))
+        else if (index->OperIs(GT_BFIZ) && index->gtGetOp1()->OperIs(GT_CAST) && index->gtGetOp2()->IsCnsIntOrI())
         {
             // Check if we can "contain" LEA(BFIZ) in order to extend 32bit index to 64bit as part of load/store.
             // BFIZ node is a binary op where op1 is GT_CAST and op2 is GT_CNS_INT
@@ -8304,10 +8306,9 @@ bool Lowering::TryCreateAddrMode(GenTree* addr, bool isContainable, GenTree* par
 
             const unsigned shiftBy = (unsigned)index->gtGetOp2()->AsIntCon()->IconValue();
 
-            // 'scale' and 'offset' have to be unset since we're going to use [base + index * SXTW/UXTW scale] form
-            // where there is no room for additional offsets/scales on ARM64. 'shiftBy' has to match target's width.
+            // A shifted index must scale by the access width.
             if (cast->CastOp()->TypeIs(TYP_INT) && cast->TypeIs(TYP_LONG) &&
-                (genTypeSize(targetType) == (1U << shiftBy)) && (scale == 1) && (offset == 0))
+                (genTypeSize(targetType) == (1U << shiftBy)))
             {
                 if (IsInvariantInRange(index, parent))
                 {
@@ -13207,27 +13208,35 @@ bool Lowering::TryLowerAndOrToCCMP(GenTreeOp* tree, GenTree** next)
     bool         canConvertOp2ToCCMP = CanConvertOpToCCMP(op2, tree);
     bool         canConvertOp1ToCCMP = CanConvertOpToCCMP(op1, tree);
 
-    // The CCMP-side operands cannot stay contained: Arm64 ccmp only accepts a register
-    // or imm5 second operand (no shifted-register form), and xarch APX ccmp likewise has
-    // ContainCheckConditionalCompare re-contain only immediates. The existing post-
-    // conversion ClearContained() calls below will un-contain the CCMP-side operands; the
-    // leading cmp on the other side keeps its contained operand (Arm64 cmp supports the
-    // shifted-register form, xarch cmp supports memory).
+    // Clear containment on the CCMP inputs below. ARM64 CCMP accepts only a register
+    // or an imm5 as its second operand. On both ARM64 and xarch APX, ContainCheckConditionalCompare
+    // re-contains only encodable immediates. The leading compare can keep a shifted or
+    // extended register on ARM64 or a memory operand on xarch.
     //
-    // Earlier this code bailed entirely when both candidate relops had contained operands.
-    // That bail produces a cset/orr/cbnz fallback that is strictly worse than letting CCMP
-    // form with one un-contained operand. Allow the conversion in that case while still
-    // preferring a candidate whose operands are already free of containment when possible,
-    // so we don't add an unnecessary un-contain instruction.
-    //
-    // Memory containment counts as "dirty" for CCMP-side preference because un-containing
-    // a load on the CCMP side adds a separate load instruction; the leading cmp side can
-    // keep its memory containment.
-    auto ccmpSideOperandsAreClean = [](GenTree* relop) {
+    // On ARM64, a contained NEG selects CMN for equality or inequality.
+    // CCMN can keep the NEG, but its input must be in a register even if
+    // the original CMN could fold a shift or extension.
+    auto getCCMPOp2 = [](GenTree* relop) {
+        GenTree* rhs = relop->gtGetOp2();
+#ifdef TARGET_ARM64
+        if (rhs->isContained() && rhs->OperIs(GT_NEG))
+        {
+            assert(relop->OperIs(GT_EQ, GT_NE));
+            return rhs->gtGetOp1();
+        }
+#endif
+        return rhs;
+    };
+
+    // Prefer a CCMP that needs no extra instructions. A register under NEG
+    // is ready for CCMN. Keep a folded shift or memory operand on the leading
+    // compare when possible. If both sides need an extra instruction, we can
+    // still form the chain by materializing one side.
+    auto ccmpSideOperandsAreClean = [&](GenTree* relop) {
         GenTree* relopOp1 = relop->gtGetOp1();
-        GenTree* relopOp2 = relop->gtGetOp2();
+        GenTree* relopOp2 = getCCMPOp2(relop);
         return (relopOp1->IsIntegralConst() || !relopOp1->isContained()) &&
-               ((relopOp2 == nullptr) || relopOp2->IsIntegralConst() || !relopOp2->isContained());
+               (relopOp2->IsIntegralConst() || !relopOp2->isContained());
     };
 
     if (canConvertOp2ToCCMP && (!canConvertOp1ToCCMP || ccmpSideOperandsAreClean(op2)) &&
@@ -13261,13 +13270,16 @@ bool Lowering::TryLowerAndOrToCCMP(GenTreeOp* tree, GenTree** next)
     BlockRange().Remove(op2);
     BlockRange().InsertBefore(tree, op2);
 
+    // Resolve the NEG input before SetOper discards the original relop.
     GenCondition cond2 = GenCondition::FromRelop(op2);
+    GenTree*     rhs   = getCCMPOp2(op2);
+
     op2->SetOper(GT_CCMP);
     op2->gtType = TYP_VOID;
     op2->gtFlags |= GTF_SET_FLAGS;
 
     op2->gtGetOp1()->ClearContained();
-    op2->gtGetOp2()->ClearContained();
+    rhs->ClearContained();
 
     GenTreeCCMP* ccmp = op2->AsCCMP();
 

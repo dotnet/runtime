@@ -454,5 +454,127 @@ namespace TestSub
             }
             return 0;
         }
+
+        [Fact]
+        public static void ExtendedOperands()
+        {
+            long[] values = { long.MinValue, long.MinValue + 1, -68719476736, -1, 0, 1, 68719476736, long.MaxValue };
+            int[] signed = { int.MinValue, -65537, -129, -1, 0, 1, 127, 65535, int.MaxValue };
+            uint[] unsigned = { 0, 1, 127, 65535, int.MaxValue, 0x80000000, uint.MaxValue };
+
+            foreach (long value in values)
+            {
+                foreach (int index in signed)
+                {
+                    long scaled = (long)index * 4;
+                    Assert.Equal(unchecked(value - scaled), SubSigned(value, index));
+                    Assert.Equal(unchecked(value - scaled) == 0, DifferenceIsZero(value, index));
+                }
+
+                foreach (uint index in unsigned)
+                {
+                    long scaled = (long)index * 4;
+                    Assert.Equal(unchecked(value - scaled), SubUnsigned(value, index));
+                    Assert.Equal(unchecked(scaled - value), ReverseSubUnsigned(value, index));
+                    Assert.Equal(unchecked(value - (long)index * 8), ShiftThree(value, index));
+                }
+            }
+
+            foreach (int value in signed)
+            {
+                foreach (int index in signed)
+                {
+                    Assert.Equal(unchecked(value - (sbyte)index * 4), SubSByte(value, index));
+                    Assert.Equal(unchecked(value - (short)index * 4), SubShort(value, index));
+                }
+            }
+
+            Assert.Equal(long.MinValue, CheckedSub(long.MinValue + 4, 1));
+            Assert.Throws<OverflowException>(() => CheckedSub(long.MinValue, 1));
+
+            uint[] words = { 0, 0x80000000, uint.MaxValue };
+            Assert.Equal(-0x80000000L, SubWord(0, words, 1));
+
+            uint loaded = uint.MaxValue;
+            Assert.Equal((long)int.MinValue - uint.MaxValue, SubLoaded(int.MinValue, ref loaded));
+
+            int changing = 7;
+            Assert.Equal(27, BeforeMutation(ref changing));
+            Assert.Equal(8, changing);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long SubSigned(long value, int index)
+        {
+            // ARM64-FULL-LINE: sub {{x[0-9]+}}, {{x[0-9]+}}, {{w[0-9]+}}, SXTW #2
+            return value - ((long)index << 2);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long SubUnsigned(long value, uint index)
+        {
+            // ARM64-FULL-LINE: sub {{x[0-9]+}}, {{x[0-9]+}}, {{w[0-9]+}}, UXTW #2
+            return value - ((long)index << 2);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long ReverseSubUnsigned(long value, uint index)
+        {
+            // SUB can only extend its right operand.
+            // ARM64: ubfiz {{x[0-9]+}}, {{x[0-9]+}}, #2, #32
+            // ARM64: sub
+            return ((long)index << 2) - value;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool DifferenceIsZero(long value, int index)
+        {
+            // ARM64-FULL-LINE: subs {{x[0-9]+}}, {{x[0-9]+}}, {{w[0-9]+}}, SXTW #2
+            return value - ((long)index << 2) == 0;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long ShiftThree(long value, uint index)
+        {
+            // ARM64-FULL-LINE: sub {{x[0-9]+}}, {{x[0-9]+}}, {{w[0-9]+}}, UXTW #3
+            return value - ((long)index << 3);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static int SubSByte(int value, int index)
+        {
+            // ARM64-FULL-LINE: sub {{w[0-9]+}}, {{w[0-9]+}}, {{w[0-9]+}}, SXTB #2
+            return value - ((sbyte)index << 2);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static int SubShort(int value, int index)
+        {
+            // ARM64-FULL-LINE: sub {{w[0-9]+}}, {{w[0-9]+}}, {{w[0-9]+}}, SXTH #2
+            return value - ((short)index << 2);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long CheckedSub(long value, uint index) => checked(value - ((long)index << 2));
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long SubWord(long value, uint[] words, int i)
+        {
+            // ARM64-FULL-LINE: sub {{x[0-9]+}}, x0, {{x[0-9]+}}
+            return value - words[i];
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long SubLoaded(int value, ref uint index) => (long)value - index;
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long BeforeMutation(ref int index) => ((long)index << 2) - Increment(ref index);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static int Increment(ref int index)
+        {
+            index++;
+            return 1;
+        }
     }
 }

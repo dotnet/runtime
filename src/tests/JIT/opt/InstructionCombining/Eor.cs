@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using Xunit;
 
@@ -50,11 +51,23 @@ namespace TestEor
                 fail = true;
             }
 
+            if (EorRotateLeft(2, 0x8000000000000001) != 1)
+            {
+                fail = true;
+            }
+
             if (fail)
             {
                 return 101;
             }
             return 100;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static ulong EorRotateLeft(ulong a, ulong b)
+        {
+            // ARM64-FULL-LINE: eor {{x[0-9]+}}, {{x[0-9]+}}, {{x[0-9]+}}, ROR #63
+            return a ^ BitOperations.RotateLeft(b, 65);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
