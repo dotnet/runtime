@@ -307,6 +307,62 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         }
     }
 
+    [Theory, TestCategory("no-workload")]
+    [InlineData(null, true)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task ActivitySourceFeatureSwitch(bool? support, bool expected)
+    {
+        const Configuration config = Configuration.Release;
+        const string properties = """
+            <PublishReadyToRun>false</PublishReadyToRun>
+            <PublishTrimmed>true</PublishTrimmed>
+            """;
+        string extraItems = support is bool enabled
+            ? $"""<RuntimeHostConfigurationOption Include="System.Diagnostics.ActivitySource.IsSupported" Value="{enabled.ToString().ToLowerInvariant()}" Trim="true" />"""
+            : "";
+        ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp,
+            $"activitysource_{support}", extraProperties: properties, extraItems: extraItems);
+
+        UpdateFile(Path.Combine("Pages", "Counter.razor"), new Dictionary<string, string>
+        {
+            ["""<p role="status">Current count: @currentCount</p>"""] = """
+                <p role="status">Current count: @currentCount</p>
+                <p id="activity-source-sampled">@activitySampled</p>
+                """,
+            ["private int currentCount = 0;"] = """
+                private int currentCount = 0;
+                private bool activitySampled;
+                """,
+            ["currentCount++;"] = """
+                currentCount++;
+                using var source = new System.Diagnostics.ActivitySource("wbt-probe");
+                using var listener = new System.Diagnostics.ActivityListener
+                {
+                    ShouldListenTo = static candidate => candidate.Name == "wbt-probe",
+                    Sample = static (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _) =>
+                        System.Diagnostics.ActivitySamplingResult.AllData,
+                };
+                System.Diagnostics.ActivitySource.AddActivityListener(listener);
+                using var activity = source.StartActivity("counter");
+                activitySampled = activity is not null;
+                """
+        });
+
+        BlazorRunOptions runOptions = new(config, Test: async page =>
+            Assert.Equal(expected.ToString(), await page.Locator("#activity-source-sampled").InnerTextAsync()));
+        if (support is null)
+        {
+            BuildProject(info, config, new BuildOptions());
+            await RunForBuildWithDotnetRun(runOptions);
+        }
+        else
+        {
+            PublishProject(info, config, new PublishOptions());
+            await RunForPublishWithWebServer(runOptions);
+        }
+    }
+
     private CommandResult PublishForRequiresWorkloadTest(Configuration config, string extraItems="", string extraProperties="")
     {
         ProjectInfo info = CopyTestAsset(
