@@ -2280,8 +2280,8 @@ ContinuationLayout* ContinuationLayoutBuilder::Create(ArrayStack<GenTree*>& cont
 //------------------------------------------------------------------------
 // AsyncTransformation::CanonicalizeCallDefinition:
 //   Put the call definition in a canonical form and update analyses for it.
-//   This ensures that either the value is defined by a LCL_ADDR retbuffer or
-//   by a STORE_LCL_VAR/STORE_LCL_FLD that follows the call node.
+//   This ensures the value is defined by a LCL_ADDR retbuffer or by a
+//   STORE_LCL_VAR, STORE_LCL_FLD, or STORE_LCL_VARS following the call node.
 //
 // Parameters:
 //   block    - The block containing the async call
@@ -2314,41 +2314,36 @@ CallDefinitionInfo AsyncTransformation::CanonicalizeCallDefinition(BasicBlock*  
         // storing to a local we can usually reuse it, except if we may need to
         // preserve its value because of an exception being thrown after
         // potential resumption. (This check is conservative, we could use liveness for it as well.)
-        if (!call->gtNext->OperIsLocalStore() || (call->gtNext->Data() != call) ||
-            m_compiler->ehIsInsideNonAsyncContextRestoreRegion(block))
+        if ((!call->gtNext->OperIsLocalStore() && !call->gtNext->OperIs(GT_STORE_LCL_VARS)) ||
+            (call->gtNext->Data() != call) || m_compiler->ehIsInsideNonAsyncContextRestoreRegion(block))
         {
             LIR::Use use;
             bool     gotUse = LIR::AsRange(block).TryGetUse(call, &use);
             assert(gotUse);
 
-            unsigned newLclNum = use.ReplaceWithLclVar(m_compiler);
-
-            // In some cases we may have been assigning a multireg promoted local from the call.
-            // That's not supported with a LCL_VAR source. We need to decompose.
-            if (call->IsMultiRegCall() && use.User()->OperIs(GT_STORE_LCL_VAR))
+            if (use.User()->OperIs(GT_STORE_LCL_VARS))
             {
-                LclVarDsc* dsc = m_compiler->lvaGetDesc(use.User()->AsLclVar());
-                if (m_compiler->lvaGetPromotionType(dsc) == Compiler::PROMOTION_TYPE_INDEPENDENT)
+                GenTreeStoreLclVars* defs        = use.User()->AsStoreLclVars();
+                GenTree*             insertAfter = defs;
+                for (unsigned i = 0; i < defs->gtCount; i++)
                 {
-                    m_compiler->lvaSetVarDoNotEnregister(newLclNum DEBUGARG(DoNotEnregisterReason::LocalField));
-                    JITDUMP("  Call is multi-reg stored to an independently promoted local; decomposing store\n");
-                    for (unsigned i = 0; i < dsc->lvFieldCnt; i++)
-                    {
-                        unsigned   fieldLclNum = dsc->lvFieldLclStart + i;
-                        LclVarDsc* fieldDsc    = m_compiler->lvaGetDesc(fieldLclNum);
+                    GenTreeStoreLclVars::Destination& dest   = defs->GetDestination(i);
+                    unsigned                          lclNum = dest.LclNum;
+                    var_types                         type   = m_compiler->lvaGetDesc(lclNum)->TypeGet();
+                    unsigned temp                        = m_compiler->lvaGrabTemp(true DEBUGARG("Async result field"));
+                    m_compiler->lvaGetDesc(temp)->lvType = type;
+                    dest.LclNum                          = temp;
 
-                        GenTree* value =
-                            m_compiler->gtNewLclFldNode(newLclNum, fieldDsc->TypeGet(), fieldDsc->lvFldOffset);
-                        GenTree* store = m_compiler->gtNewStoreLclVarNode(fieldLclNum, value);
-                        LIR::AsRange(block).InsertBefore(use.User(), value, store);
-                        DISPTREERANGE(LIR::AsRange(block), store);
-                    }
-
-                    // Remove the local and store that were created by ReplaceWithLclVar above
-                    assert(use.Def()->OperIs(GT_LCL_VAR));
-                    LIR::AsRange(block).Remove(use.Def());
-                    LIR::AsRange(block).Remove(use.User());
+                    GenTree* value = m_compiler->gtNewLclvNode(temp, genActualType(type));
+                    GenTree* store = m_compiler->gtNewStoreLclVarNode(lclNum, value);
+                    LIR::AsRange(block).InsertAfter(insertAfter, value, store);
+                    insertAfter = store;
+                    DISPTREERANGE(LIR::AsRange(block), store);
                 }
+            }
+            else
+            {
+                use.ReplaceWithLclVar(m_compiler);
             }
         }
         else
@@ -2360,8 +2355,9 @@ CallDefinitionInfo AsyncTransformation::CanonicalizeCallDefinition(BasicBlock*  
             }
         }
 
-        assert(call->gtNext->OperIsLocalStore() && (call->gtNext->Data() == call));
-        callDefInfo.DefinitionNode = call->gtNext->AsLclVarCommon();
+        assert((call->gtNext->OperIsLocalStore() || call->gtNext->OperIs(GT_STORE_LCL_VARS)) &&
+               (call->gtNext->Data() == call));
+        callDefInfo.DefinitionNode = call->gtNext;
         callDefInfo.InsertAfter    = call->gtNext;
     }
 
@@ -2505,8 +2501,22 @@ bool AsyncTransformation::IsReusableSuspension(const AsyncState*          state,
         return false;
     }
 
+    auto sameDestination = [](GenTree* first, GenTree* second) {
+        if (first->OperGet() != second->OperGet())
+        {
+            return false;
+        }
+
+        if (!first->OperIs(GT_STORE_LCL_VARS))
+        {
+            return GenTreeLclVarCommon::EqualsLocal(first->AsLclVarCommon(), second->AsLclVarCommon());
+        }
+
+        return GenTreeStoreLclVars::AreDestinationsEqual(first->AsStoreLclVars(), second->AsStoreLclVars());
+    };
+
     if ((defInfo.DefinitionNode != nullptr) &&
-        !GenTreeLclVarCommon::EqualsLocal(defInfo.DefinitionNode, state->CallDefInfo.DefinitionNode))
+        !sameDestination(defInfo.DefinitionNode, state->CallDefInfo.DefinitionNode))
     {
         JITDUMP("    No; disagreement on return value destination ([%06u] does not equal [%06u])\n",
                 Compiler::dspTreeID(defInfo.DefinitionNode), Compiler::dspTreeID(state->CallDefInfo.DefinitionNode));
@@ -4236,82 +4246,63 @@ void AsyncTransformation::CopyReturnValueOnResumption(GenTreeCall*              
     unsigned resultOffset = OFFSETOF__CORINFO_Continuation__data + retInfo->Offset;
 
     assert(callDefInfo.DefinitionNode != nullptr);
-    LclVarDsc* resultLcl = m_compiler->lvaGetDesc(callDefInfo.DefinitionNode);
 
     GenTreeFlags indirFlags =
         GTF_IND_NONFAULTING | (retInfo->HeapAlignment() < retInfo->Alignment ? GTF_IND_UNALIGNED : GTF_EMPTY);
 
+    if (callDefInfo.DefinitionNode->OperIs(GT_STORE_LCL_VARS))
+    {
+        assert(call->gtReturnType == TYP_STRUCT);
+        GenTreeStoreLclVars* resultStore = callDefInfo.DefinitionNode->AsStoreLclVars();
+        for (unsigned i = 0; i < resultStore->gtCount; i++)
+        {
+            const GenTreeStoreLclVars::Destination& dest = resultStore->GetDestination(i);
+            var_types                               type = m_compiler->lvaGetDesc(dest.LclNum)->TypeGet();
+            GenTree*                                value =
+                LoadFromOffset(m_compiler->gtCloneExpr(resultBase), resultOffset + dest.Offset, type, indirFlags);
+            GenTree* store = m_compiler->gtNewStoreLclVarNode(dest.LclNum, value);
+            LIR::AsRange(storeResultBB).InsertAtEnd(LIR::SeqTree(m_compiler, store));
+        }
+        return;
+    }
+
+    GenTreeLclVarCommon* definition = callDefInfo.DefinitionNode->AsLclVarCommon();
+    LclVarDsc*           resultLcl  = m_compiler->lvaGetDesc(definition);
+
     // TODO-TP: We can use liveness to avoid generating a lot of this IR.
     if (call->gtReturnType == TYP_STRUCT)
     {
-        if (m_compiler->lvaGetPromotionType(resultLcl) != Compiler::PROMOTION_TYPE_INDEPENDENT)
+        GenTree* resultOffsetNode = m_compiler->gtNewIconNode((ssize_t)resultOffset, TYP_I_IMPL);
+        GenTree* resultAddr       = m_compiler->gtNewOperNode(GT_ADD, TYP_BYREF, resultBase, resultOffsetNode);
+        GenTree* resultData       = m_compiler->gtNewLoadValueNode(retInfo->Type.ReturnLayout, resultAddr, indirFlags);
+        GenTree* storeResult;
+        if ((definition->GetLclOffs() == 0) &&
+            ClassLayout::AreCompatible(resultLcl->GetLayout(), retInfo->Type.ReturnLayout))
         {
-            GenTree* resultOffsetNode = m_compiler->gtNewIconNode((ssize_t)resultOffset, TYP_I_IMPL);
-            GenTree* resultAddr       = m_compiler->gtNewOperNode(GT_ADD, TYP_BYREF, resultBase, resultOffsetNode);
-            GenTree* resultData = m_compiler->gtNewLoadValueNode(retInfo->Type.ReturnLayout, resultAddr, indirFlags);
-            GenTree* storeResult;
-            if ((callDefInfo.DefinitionNode->GetLclOffs() == 0) &&
-                ClassLayout::AreCompatible(resultLcl->GetLayout(), retInfo->Type.ReturnLayout))
-            {
-                storeResult = m_compiler->gtNewStoreLclVarNode(callDefInfo.DefinitionNode->GetLclNum(), resultData);
-            }
-            else
-            {
-                storeResult = m_compiler->gtNewStoreLclFldNode(callDefInfo.DefinitionNode->GetLclNum(), TYP_STRUCT,
-                                                               retInfo->Type.ReturnLayout,
-                                                               callDefInfo.DefinitionNode->GetLclOffs(), resultData);
-            }
-
-            LIR::AsRange(storeResultBB).InsertAtEnd(LIR::SeqTree(m_compiler, storeResult));
+            storeResult = m_compiler->gtNewStoreLclVarNode(definition->GetLclNum(), resultData);
         }
         else
         {
-            assert(!call->gtArgs.HasRetBuffer()); // Locals defined through retbufs are never independently promoted.
-
-            if ((resultLcl->lvFieldCnt > 1) && !resultBase->OperIsLocal())
-            {
-                unsigned resultBaseVar   = GetResultBaseVar();
-                GenTree* storeResultBase = m_compiler->gtNewStoreLclVarNode(resultBaseVar, resultBase);
-                LIR::AsRange(storeResultBB).InsertAtEnd(LIR::SeqTree(m_compiler, storeResultBase));
-
-                resultBase = m_compiler->gtNewLclVarNode(resultBaseVar, TYP_REF);
-
-                // Can be reallocated by above call to GetResultBaseVar
-                resultLcl = m_compiler->lvaGetDesc(callDefInfo.DefinitionNode);
-            }
-
-            assert(callDefInfo.DefinitionNode->OperIs(GT_STORE_LCL_VAR));
-            for (unsigned i = 0; i < resultLcl->lvFieldCnt; i++)
-            {
-                unsigned   fieldLclNum = resultLcl->lvFieldLclStart + i;
-                LclVarDsc* fieldDsc    = m_compiler->lvaGetDesc(fieldLclNum);
-
-                unsigned fldOffset = resultOffset + fieldDsc->lvFldOffset;
-                GenTree* value     = LoadFromOffset(resultBase, fldOffset, fieldDsc->TypeGet(), indirFlags);
-                GenTree* store     = m_compiler->gtNewStoreLclVarNode(fieldLclNum, value);
-                LIR::AsRange(storeResultBB).InsertAtEnd(LIR::SeqTree(m_compiler, store));
-
-                if (i + 1 != resultLcl->lvFieldCnt)
-                {
-                    resultBase = m_compiler->gtCloneExpr(resultBase);
-                }
-            }
+            storeResult =
+                m_compiler->gtNewStoreLclFldNode(definition->GetLclNum(), TYP_STRUCT, retInfo->Type.ReturnLayout,
+                                                 definition->GetLclOffs(), resultData);
         }
+
+        LIR::AsRange(storeResultBB).InsertAtEnd(LIR::SeqTree(m_compiler, storeResult));
     }
     else
     {
         GenTree* value = LoadFromOffset(resultBase, resultOffset, call->gtReturnType, indirFlags);
 
         GenTree* storeResult;
-        if (callDefInfo.DefinitionNode->OperIs(GT_STORE_LCL_VAR))
+        if (definition->OperIs(GT_STORE_LCL_VAR))
         {
-            storeResult = m_compiler->gtNewStoreLclVarNode(callDefInfo.DefinitionNode->GetLclNum(), value);
+            storeResult = m_compiler->gtNewStoreLclVarNode(definition->GetLclNum(), value);
         }
         else
         {
-            storeResult = m_compiler->gtNewStoreLclFldNode(callDefInfo.DefinitionNode->GetLclNum(),
-                                                           callDefInfo.DefinitionNode->TypeGet(),
-                                                           callDefInfo.DefinitionNode->GetLclOffs(), value);
+            storeResult = m_compiler->gtNewStoreLclFldNode(definition->GetLclNum(), definition->TypeGet(),
+                                                           definition->GetLclOffs(), value);
         }
 
         LIR::AsRange(storeResultBB).InsertAtEnd(LIR::SeqTree(m_compiler, storeResult));
@@ -4525,26 +4516,6 @@ unsigned AsyncTransformation::GetNewContinuationVar()
     }
 
     return m_newContinuationVar;
-}
-
-//------------------------------------------------------------------------
-// AsyncTransformation::GetResultBaseVar:
-//   Create a new local to hold the base address of the incoming result from
-//   the continuation. This local can be validly used for the entire suspension
-//   point; the returned local may be used by multiple suspension points.
-//
-// Returns:
-//   Local number.
-//
-unsigned AsyncTransformation::GetResultBaseVar()
-{
-    if ((m_resultBaseVar == BAD_VAR_NUM) || !m_compiler->lvaHaveManyLocals())
-    {
-        m_resultBaseVar = m_compiler->lvaGrabTemp(false DEBUGARG("object for resuming result base"));
-        m_compiler->lvaGetDesc(m_resultBaseVar)->lvType = TYP_REF;
-    }
-
-    return m_resultBaseVar;
 }
 
 //------------------------------------------------------------------------

@@ -1183,47 +1183,6 @@ void LinearScan::updateIntervalPreferencesForKill(Interval* interval, regMaskTP 
 }
 
 //------------------------------------------------------------------------
-// LinearScan::isCandidateMultiRegStoreLclVar: Check whether a MultiReg store node should
-//                                             remain a candidate MultiReg
-//
-// Arguments:
-//    lclNode - the GT_STORE_LCL_VAR of interest
-//
-// Return Value:
-//    true iff it remains a MultiReg store lclVar.
-//
-// Notes:
-//    When identifying candidates, the register allocator will only retain
-//    promoted fields of a multi-reg local as candidates if all of its fields
-//    are candidates. This is because of the added complexity of dealing with a
-//    def or use of a multi-reg lclVar when only some of the fields have liveness
-//    info.
-//    At the time we determine whether a multi-reg lclVar can still be handled
-//    as such, we've already completed Lowering, so during the build phase of
-//    LSRA we have to reset the GTF_VAR_MULTIREG flag if necessary as we visit
-//    each node.
-//
-bool LinearScan::isCandidateMultiRegStoreLclVar(GenTreeLclVar* lclNode)
-{
-    assert(m_compiler->lvaEnregMultiRegVars && lclNode->IsMultiRegStore());
-    LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNode);
-    assert(varDsc->lvPromoted);
-    bool isMultiReg = (m_compiler->lvaGetPromotionType(varDsc) == Compiler::PROMOTION_TYPE_INDEPENDENT);
-    if (!isMultiReg)
-    {
-        lclNode->ClearMultiRegStore();
-    }
-#ifdef DEBUG
-    for (unsigned int i = 0; i < varDsc->lvFieldCnt; i++)
-    {
-        LclVarDsc* fieldVarDsc = m_compiler->lvaGetDesc(varDsc->lvFieldLclStart + i);
-        assert(isCandidateVar(fieldVarDsc) == isMultiReg);
-    }
-#endif // DEBUG
-    return isMultiReg;
-}
-
-//------------------------------------------------------------------------
 // checkContainedOrCandidateLclVar: Check whether a GT_LCL_VAR node is a
 //                                  candidate or contained.
 //
@@ -1637,7 +1596,7 @@ int LinearScan::ComputeOperandDstCount(GenTree* operand)
     {
         // Operands that are values and are not contained, consume all of their operands
         // and produce one or more registers.
-        return operand->GetRegisterDstCount(m_compiler);
+        return operand->GetRegisterDstCount();
     }
     else
     {
@@ -2435,7 +2394,7 @@ void LinearScan::buildIntervals()
         {
             // We increment the location of each tree node by 2 so that the node definition, if any,
             // is at a new location and doesn't interfere with the uses.
-            // For multi-reg local stores, 'BuildStoreLclVars' and 'BuildMultiRegStoreLoc' will further
+            // For multi-reg local stores, 'BuildStoreLclVars' will further
             // increment the location by 2 for each destination register beyond the first.
 
 #ifdef DEBUG
@@ -3979,7 +3938,7 @@ void LinearScan::BuildStoreLocDef(GenTree* storeLoc, LclVarDsc* varDsc, RefPosit
 //    register, and then move it, if needed, to the destination register. These nodes have
 //    2*N locations where N is the number of registers, so that the liveness can
 //    be reflected accordingly. This model is shared by GT_STORE_LCL_VARS and by GT_STORE_LCL_VAR
-//    of a multi-reg local (see BuildMultiRegStoreLoc).
+//    of a multi-reg local.
 //
 //    The liveness model is as follows:
 //       use reg #0 from src, including any reload or copy
@@ -4016,7 +3975,7 @@ int LinearScan::BuildStoreLclVars(GenTreeStoreLclVars* store)
 {
     GenTree* source = store->Data();
     assert(source->IsMultiRegNode());
-    assert(store->gtCount == source->GetMultiRegCount(m_compiler));
+    assert(store->gtCount == source->GetMultiRegCount());
     for (unsigned i = 0; i < store->gtCount; i++)
     {
         GenTreeStoreLclVars::Destination& def        = store->GetDestination(i);
@@ -4046,72 +4005,6 @@ int LinearScan::BuildStoreLclVars(GenTreeStoreLclVars* store)
 }
 
 //------------------------------------------------------------------------
-// BuildMultiRegStoreLoc: Build register requirements for a promoted local store.
-//
-int LinearScan::BuildMultiRegStoreLoc(GenTreeLclVar* storeLoc)
-{
-    GenTree*     op1      = storeLoc->gtGetOp1();
-    unsigned int dstCount = storeLoc->GetFieldCount(m_compiler);
-    unsigned int srcCount = dstCount;
-    LclVarDsc*   varDsc   = m_compiler->lvaGetDesc(storeLoc);
-
-    assert(m_compiler->lvaEnregMultiRegVars);
-    assert(storeLoc->OperIs(GT_STORE_LCL_VAR));
-    bool isMultiRegSrc = op1->IsMultiRegNode();
-    // The source must be:
-    // - a multi-reg source
-    // - an enregisterable SIMD type, or
-    // - in-memory local
-    //
-    if (isMultiRegSrc)
-    {
-        assert(op1->GetMultiRegCount(m_compiler) == srcCount);
-    }
-    else if (varTypeIsEnregisterable(op1))
-    {
-        // Create a delay free use, as we'll have to use it to create each field
-        RefPosition* use = BuildUse(op1, RBM_NONE);
-        setDelayFree(use);
-        srcCount = 1;
-    }
-    else
-    {
-        // Otherwise we must have an in-memory struct lclVar.
-        // We will just load directly into the register allocated for this lclVar,
-        // so we don't need to build any uses.
-        assert(op1->OperIs(GT_LCL_VAR) && op1->isContained() && op1->TypeIs(TYP_STRUCT));
-        srcCount = 0;
-    }
-    // See the remarks on BuildStoreLclVars for how multi-reg sources' uses and defs are interleaved.
-    for (unsigned int i = 0; i < dstCount; ++i)
-    {
-        LclVarDsc*   fieldVarDsc  = m_compiler->lvaGetDesc(varDsc->lvFieldLclStart + i);
-        RefPosition* singleUseRef = nullptr;
-
-        if (isMultiRegSrc)
-        {
-            SingleTypeRegSet srcCandidates = RBM_NONE;
-#ifdef TARGET_X86
-            var_types type = fieldVarDsc->TypeGet();
-            if (varTypeIsByte(type))
-            {
-                srcCandidates = allByteRegs();
-            }
-#endif // TARGET_X86
-            singleUseRef = BuildUse(op1, srcCandidates, i);
-        }
-        assert(isCandidateVar(fieldVarDsc));
-        BuildStoreLocDef(storeLoc, fieldVarDsc, singleUseRef, i);
-
-        if (isMultiRegSrc && (i < (dstCount - 1)))
-        {
-            currentLoc += 2;
-        }
-    }
-    return srcCount;
-}
-
-//------------------------------------------------------------------------
 // BuildStoreLoc: Set register requirements for a store of a lclVar
 //
 // Arguments:
@@ -4129,11 +4022,6 @@ int LinearScan::BuildStoreLoc(GenTreeLclVarCommon* storeLoc)
     int          srcCount;
     RefPosition* singleUseRef = nullptr;
     LclVarDsc*   varDsc       = m_compiler->lvaGetDesc(storeLoc);
-
-    if (storeLoc->IsMultiRegStoreLclVar())
-    {
-        return BuildMultiRegStoreLoc(storeLoc->AsLclVar());
-    }
 
 // First, define internal registers.
 #ifdef FEATURE_SIMD
@@ -4158,7 +4046,7 @@ int LinearScan::BuildStoreLoc(GenTreeLclVarCommon* storeLoc)
         // This is the case where the source produces multiple registers.
         // This must be a store lclvar.
         assert(storeLoc->OperIs(GT_STORE_LCL_VAR));
-        srcCount = op1->GetMultiRegCount(m_compiler);
+        srcCount = op1->GetMultiRegCount();
 
         for (int i = 0; i < srcCount; ++i)
         {
@@ -4315,7 +4203,7 @@ int LinearScan::BuildReturn(GenTree* tree)
 
                     ReturnTypeDesc retTypeDesc = m_compiler->compRetTypeDesc;
                     const int      srcCount    = retTypeDesc.GetReturnRegCount();
-                    assert(op1->GetMultiRegCount(m_compiler) == static_cast<unsigned>(srcCount));
+                    assert(op1->GetMultiRegCount() == static_cast<unsigned>(srcCount));
 
                     for (int i = 0; i < srcCount; i++)
                     {
