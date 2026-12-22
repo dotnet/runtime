@@ -293,6 +293,7 @@ public sealed unsafe partial class CompileResult
             HandlerOffset = clause.HandlerOffset,
             HandlerLength = clause.HandlerLength,
             ClassToken = clause.ClassTokenOrOffset,
+            CatchType = CastHandle(clause.CatchType),
         });
     }
 

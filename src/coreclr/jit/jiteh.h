@@ -89,6 +89,8 @@ struct EHblkDsc
         unsigned    ebdTyp;    // Exception type (a class token), otherwise
     };
 
+    CORINFO_CLASS_HANDLE ebdCatchType; // Resolved type, if a catch does not need a runtime lookup
+
     unsigned short ebdID; // Unique ID for this eh descriptor (stable across add/delete/inlining)
 
     EHHandlerType ebdHandlerType;

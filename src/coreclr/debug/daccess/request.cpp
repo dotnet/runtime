@@ -3480,6 +3480,12 @@ ClrDataAccess::TraverseEHInfo(CLRDATA_ADDRESS ip, DUMPEHINFO pFunc, LPVOID token
                     deh.mtCatch = TO_CDADDR(EHClause.TypeHandle);
                     deh.isCatchAllHandler = TypeHandle::FromPtr(PTR_VOID((TADDR)EHClause.TypeHandle)).IsObjectType();
                 }
+                else if (EHClause.Flags & COR_ILEXCEPTION_CLAUSE_R2R_TYPE_IMPORT)
+                {
+                    TADDR typeHandle = *dac_cast<PTR_TADDR>(codeInfo.GetModuleBase() + EHClause.ClassToken);
+                    deh.mtCatch = TO_CDADDR(typeHandle);
+                    deh.isCatchAllHandler = (typeHandle != 0) && TypeHandle::FromPtr(PTR_VOID(typeHandle)).IsObjectType();
+                }
                 else
                 {
                     // the module of the token (whether a ref or def token) is the same as the module of the method containing the EH clause

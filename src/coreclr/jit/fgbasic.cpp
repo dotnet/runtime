@@ -3495,26 +3495,16 @@ void Compiler::fgFindBasicBlocks()
             info.compCompHnd->getEHinfo(info.compMethodHnd, XTnum, &clause);
             noway_assert(clause.HandlerLength != (unsigned)-1);
 
-            // If we're inlining, and the inlinee has a catch clause, we are currently
-            // unable to convey the type of the catch properly, as it is represented
-            // by a token. So, abandon inlining.
-            //
-            // TODO: if inlining methods with catches is rare, consider
-            // transforming class catches into runtime filters like we do in
-            // fgCreateFiltersForGenericExceptions
-            //
-            if (compIsForInlining())
+            if (compIsForInlining() && ((clause.Flags & (CORINFO_EH_CLAUSE_FINALLY | CORINFO_EH_CLAUSE_FAULT)) == 0))
             {
-                const bool isFinallyFaultOrFilter =
-                    (clause.Flags & (CORINFO_EH_CLAUSE_FINALLY | CORINFO_EH_CLAUSE_FAULT | CORINFO_EH_CLAUSE_FILTER)) !=
-                    0;
-
-                if (!isFinallyFaultOrFilter)
+                if (((clause.Flags & CORINFO_EH_CLAUSE_FILTER) == 0) && !opts.compInlineMethodsWithCatch)
                 {
-                    JITDUMP("Inlinee EH clause %u is a catch; we can't inline these (yet)\n", XTnum);
+                    JITDUMP("Inlinee EH clause %u is a catch; inlining methods with catches is disabled\n", XTnum);
                     compInlineResult->NoteFatal(InlineObservation::CALLEE_HAS_EH);
                     return;
                 }
+
+                impInlineInfo->inlineeHasCatchOrFilter = true;
             }
 
             if (clause.TryLength <= 0)
@@ -3833,7 +3823,29 @@ void Compiler::fgFindBasicBlocks()
                     }
 
                     hndBegBB->SetCatchType(clause.ClassToken);
-                    HBtab->ebdTyp = clause.ClassToken;
+                    HBtab->ebdTyp       = clause.ClassToken;
+                    HBtab->ebdCatchType = nullptr;
+
+                    // Resolve the catch in the inlinee's scope before copying the clause into the root.
+                    if (compIsForInlining())
+                    {
+                        CORINFO_RESOLVED_TOKEN resolvedToken;
+                        resolvedToken.tokenContext = impTokenLookupContextHandle;
+                        resolvedToken.tokenScope   = info.compScopeHnd;
+                        resolvedToken.token        = clause.ClassToken;
+                        resolvedToken.tokenType    = CORINFO_TOKENKIND_Casting;
+                        info.compCompHnd->resolveToken(&resolvedToken);
+
+                        CORINFO_GENERICHANDLE_RESULT embedInfo;
+                        info.compCompHnd->embedGenericHandle(&resolvedToken, true, info.compMethodHnd, &embedInfo);
+                        if (embedInfo.lookup.lookupKind.needsRuntimeLookup)
+                        {
+                            compInlineResult->NoteFatal(InlineObservation::CALLSITE_EH_RUNTIME_LOOKUP);
+                            return;
+                        }
+
+                        HBtab->ebdCatchType = resolvedToken.hClass;
+                    }
 
                     noway_assert(clause.ClassToken != BBCT_FAULT);
                     noway_assert(clause.ClassToken != BBCT_FINALLY);

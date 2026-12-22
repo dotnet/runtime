@@ -11839,6 +11839,7 @@ public:
 
         // Allow inlining of methods with EH.
         bool compInlineMethodsWithEH;
+        bool compInlineMethodsWithCatch;
 
     } opts;
 

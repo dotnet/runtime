@@ -121,7 +121,11 @@ public sealed partial class CompileResult
     {
         Out.Write($"SetEHinfo key {key}, value flg-{value.Flags} to-{value.TryOffset} tl-{value.TryLength} ho-{value.HandlerOffset} " +
             $"hl-{value.HandlerLength}");
-        if (value.Flags == CORINFO_EH_CLAUSE_FILTER)
+        if (value.CatchType != 0)
+        {
+            Out.Write($" type-{value.CatchType:X}");
+        }
+        else if (value.Flags == CORINFO_EH_CLAUSE_FILTER)
         {
             Out.Write($" fo-{value.ClassToken}"); // FilterOffset
         }

@@ -721,6 +721,7 @@ struct InlineInfo
     }
 
     bool thisDereferencedFirst;
+    bool inlineeHasCatchOrFilter; // Inlinee has an EH clause that can stop an exception from propagating
 
 #ifdef FEATURE_SIMD
     bool hasSIMDTypeArgLocalOrReturn;

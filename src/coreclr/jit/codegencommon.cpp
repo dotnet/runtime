@@ -2724,7 +2724,7 @@ void CodeGen::genReportEH()
     for (unsigned int XTnum = 0; XTnum < m_compiler->compHndBBtabCount; XTnum++)
     {
         EHblkDsc* const HBtab = &m_compiler->compHndBBtab[XTnum];
-        UNATIVE_OFFSET  tryBeg, tryEnd, hndBeg, hndEnd, hndTyp;
+        UNATIVE_OFFSET  tryBeg, tryEnd, hndBeg, hndEnd;
 
         tryBeg = m_compiler->ehCodeOffset(HBtab->ebdTryBeg);
         hndBeg = m_compiler->ehCodeOffset(HBtab->ebdHndBeg);
@@ -2734,20 +2734,13 @@ void CodeGen::genReportEH()
         hndEnd = (HBtab->ebdHndLast == m_compiler->fgLastBB) ? m_compiler->info.compNativeCodeSize
                                                              : m_compiler->ehCodeOffset(HBtab->ebdHndLast->Next());
 
-        if (HBtab->HasFilter())
-        {
-            hndTyp = m_compiler->ehCodeOffset(HBtab->ebdFilter);
-        }
-        else
-        {
-            hndTyp = HBtab->ebdTyp;
-        }
-
         // Note that we reuse the CORINFO_EH_CLAUSE type, even though the names of
         // the fields aren't accurate.
 
         CORINFO_EH_CLAUSE clause;
-        clause.ClassToken    = hndTyp; /* filter offset is passed back here for filter-based exception handlers */
+        clause.FilterOffset = HBtab->HasFilter() ? m_compiler->ehCodeOffset(HBtab->ebdFilter) : 0;
+        clause.CatchType    = (HBtab->ebdHandlerType == EH_HANDLER_CATCH) ? HBtab->ebdCatchType : nullptr;
+        assert((HBtab->ebdHandlerType != EH_HANDLER_CATCH) || (clause.CatchType != nullptr));
         clause.Flags         = ToCORINFO_EH_CLAUSE_FLAGS(HBtab->ebdHandlerType);
         clause.TryOffset     = tryBeg;
         clause.TryLength     = tryEnd;

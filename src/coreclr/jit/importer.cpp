@@ -12588,6 +12588,10 @@ void Compiler::impVerifyEHBlock(BasicBlock* block)
                 {
                     clsHnd = impGetObjectClass();
                 }
+                else if (HBtab->ebdCatchType != nullptr)
+                {
+                    clsHnd = HBtab->ebdCatchType;
+                }
                 else
                 {
                     CORINFO_RESOLVED_TOKEN resolvedToken;
