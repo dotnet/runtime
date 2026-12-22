@@ -270,6 +270,12 @@ public class WasmRegalloc
         return shared * 1000 + trace;
     }
 
+    [Fact]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void NoCandidates()
+    {
+    }
+
     [Theory]
     [InlineData(3, 2, 45, 69)]
     [InlineData(-5, 7, 29, 34)]

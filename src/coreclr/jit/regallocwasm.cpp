@@ -1091,6 +1091,7 @@ void WasmRegAlloc::DumpInterferenceGraph()
         if (!m_perFuncletData[funcIdx]->WillEnregister(m_compiler))
         {
             printf("  <empty>\n");
+            continue;
         }
 
         InterferenceGraph* const graph = m_perFuncletData[funcIdx]->m_interferenceGraph;
