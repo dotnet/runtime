@@ -31,9 +31,9 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetRLimit", SetLastError = true)]
-        internal static partial int GetRLimit(RlimitResources resourceType, out RLimit limits);
+        internal static unsafe partial int GetRLimit(RlimitResources resourceType, out RLimit limits);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_SetRLimit", SetLastError = true)]
-        internal static partial int SetRLimit(RlimitResources resourceType, ref RLimit limits);
+        internal static unsafe partial int SetRLimit(RlimitResources resourceType, ref RLimit limits);
     }
 }

@@ -12,6 +12,9 @@ const require = createRequire(import.meta.url);
 const { runGhApi, searchKbeIssues } = require("./search-kbe-issues.cjs");
 const testToken = "test-token";
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+const productionScriptTest = {
+    skip: process.env.KBE_SEARCH_TEST_SKIP_PRODUCTION_SCRIPT === "1",
+};
 const trustedHelperPath = process.env.KBE_SEARCH_HELPER ??
     fileURLToPath(new URL("./search-kbe-issues.cjs", import.meta.url));
 const trustedSearchCommand = process.env.KBE_SEARCH_HELPER
@@ -143,27 +146,27 @@ for (const workflowId of ["ci-failure-scan", "ci-failure-scan-feedback"]) {
     });
 }
 
-test("production wrapper rejects incomplete results", async () => {
+test("production wrapper rejects incomplete results", productionScriptTest, async () => {
     await assert.rejects(
         runProductionSearch({ ...validResult(), incomplete_results: true }),
         /invalid response/
     );
 });
 
-test("production wrapper rejects truncated results", async () => {
+test("production wrapper rejects truncated results", productionScriptTest, async () => {
     await assert.rejects(
         runProductionSearch({ ...validResult(), total_count: 11 }),
         /more matches than the page limit/
     );
 });
 
-test("production wrapper rejects malformed candidates", async () => {
+test("production wrapper rejects malformed candidates", productionScriptTest, async () => {
     const malformed = validResult();
     malformed.items[0].user = {};
     await assert.rejects(runProductionSearch(malformed), /invalid candidate/);
 });
 
-test("production wrapper rejects pull requests and other repositories", async () => {
+test("production wrapper rejects pull requests and other repositories", productionScriptTest, async () => {
     const pullRequest = validResult();
     pullRequest.items[0].pull_request = {};
     await assert.rejects(runProductionSearch(pullRequest), /invalid candidate/);
@@ -173,7 +176,7 @@ test("production wrapper rejects pull requests and other repositories", async ()
     await assert.rejects(runProductionSearch(otherRepository), /invalid candidate/);
 });
 
-test("production wrapper projects validated candidate metadata", async () => {
+test("production wrapper projects validated candidate metadata", productionScriptTest, async () => {
     const result = await runProductionSearch(validResult());
     assert.deepEqual(result, [{ number: 132843, user: { login: "dotnet-bot" } }]);
 });

@@ -119,7 +119,7 @@ namespace System.Net.WebSockets.Compression
             }
         }
 
-        private unsafe void UnsafeDeflate(ReadOnlySpan<byte> input, Span<byte> output, out int consumed, out int written, out bool needsMoreBuffer)
+        private void UnsafeDeflate(ReadOnlySpan<byte> input, Span<byte> output, out int consumed, out int written, out bool needsMoreBuffer)
         {
             Debug.Assert(_stream is not null);
 
@@ -150,7 +150,7 @@ namespace System.Net.WebSockets.Compression
             }
         }
 
-        private unsafe int UnsafeFlush(Span<byte> output, out bool needsMoreBuffer)
+        private int UnsafeFlush(Span<byte> output, out bool needsMoreBuffer)
         {
             Debug.Assert(_stream is not null);
             Debug.Assert(_stream.AvailIn == 0);

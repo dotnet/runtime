@@ -25,7 +25,7 @@ namespace System.Text.Json
             }
         }
 
-        public static unsafe byte[] EscapeValue(
+        public static byte[] EscapeValue(
             ReadOnlySpan<byte> utf8Value,
             int firstEscapeIndexVal,
             JavaScriptEncoder? encoder)
@@ -53,7 +53,7 @@ namespace System.Text.Json
             return escapedString;
         }
 
-        private static unsafe byte[] GetEscapedPropertyNameSection(
+        private static byte[] GetEscapedPropertyNameSection(
             ReadOnlySpan<byte> utf8Value,
             int firstEscapeIndexVal,
             JavaScriptEncoder? encoder)

@@ -98,61 +98,61 @@ namespace System.Net.Http
 
         [UnsafeAccessor(UnsafeAccessorKind.Constructor)]
         [return: UnsafeAccessorType(SocketsHttpHandlerTypeName)]
-        private static extern object CreateHttpHandler();
+        private static extern unsafe object CreateHttpHandler();
 
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_PooledConnectionIdleTimeout")]
-        private static extern TimeSpan GetPooledConnectionIdleTimeout([UnsafeAccessorType(SocketsHttpHandlerTypeName)] object handler);
+        private static extern unsafe TimeSpan GetPooledConnectionIdleTimeout([UnsafeAccessorType(SocketsHttpHandlerTypeName)] object handler);
 
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_AllowAutoRedirect")]
-        private static extern bool GetAllowAutoRedirect([UnsafeAccessorType(SocketsHttpHandlerTypeName)] object handler);
+        private static extern unsafe bool GetAllowAutoRedirect([UnsafeAccessorType(SocketsHttpHandlerTypeName)] object handler);
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "set_AllowAutoRedirect")]
-        private static extern void SetAllowAutoRedirect([UnsafeAccessorType(SocketsHttpHandlerTypeName)] object handler, bool value);
+        private static extern unsafe void SetAllowAutoRedirect([UnsafeAccessorType(SocketsHttpHandlerTypeName)] object handler, bool value);
 
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "set_PooledConnectionIdleTimeout")]
-        private static extern void SetPooledConnectionIdleTimeout([UnsafeAccessorType(SocketsHttpHandlerTypeName)] object handler, TimeSpan value);
+        private static extern unsafe void SetPooledConnectionIdleTimeout([UnsafeAccessorType(SocketsHttpHandlerTypeName)] object handler, TimeSpan value);
 
         [UnsafeAccessor(UnsafeAccessorKind.Constructor)]
         [return: UnsafeAccessorType(HttpClientTypeName)]
-        private static extern object CreateHttpClient([UnsafeAccessorType(HttpMessageHandlerTypeName)] object handler);
+        private static extern unsafe object CreateHttpClient([UnsafeAccessorType(HttpMessageHandlerTypeName)] object handler);
 
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_MaxResponseContentBufferSize")]
-        private static extern long GetMaxResponseContentBufferSize([UnsafeAccessorType(HttpClientTypeName)] object client);
+        private static extern unsafe long GetMaxResponseContentBufferSize([UnsafeAccessorType(HttpClientTypeName)] object client);
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "set_MaxResponseContentBufferSize")]
-        private static extern void SetMaxResponseContentBufferSize([UnsafeAccessorType(HttpClientTypeName)] object client, long value);
+        private static extern unsafe void SetMaxResponseContentBufferSize([UnsafeAccessorType(HttpClientTypeName)] object client, long value);
 
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_RequestUri")]
-        private static extern Uri? GetRequestUri([UnsafeAccessorType(HttpRequestMessageTypeName)] object requestMessage);
+        private static extern unsafe Uri? GetRequestUri([UnsafeAccessorType(HttpRequestMessageTypeName)] object requestMessage);
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "set_RequestUri")]
-        private static extern void SetRequestUri([UnsafeAccessorType(HttpRequestMessageTypeName)] object requestMessage, Uri? value);
+        private static extern unsafe void SetRequestUri([UnsafeAccessorType(HttpRequestMessageTypeName)] object requestMessage, Uri? value);
 
         [UnsafeAccessor(UnsafeAccessorKind.Constructor)]
         [return: UnsafeAccessorType(HttpRequestMessageTypeName)]
-        private static extern object CreateRequestMessage();
+        private static extern unsafe object CreateRequestMessage();
 
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "Send")]
         [return: UnsafeAccessorType(HttpResponseMessageTypeName)]
-        private static extern object Send([UnsafeAccessorType(HttpClientTypeName)] object client, [UnsafeAccessorType(HttpRequestMessageTypeName)] object requestMessage, CancellationToken cancellationToken);
+        private static extern unsafe object Send([UnsafeAccessorType(HttpClientTypeName)] object client, [UnsafeAccessorType(HttpRequestMessageTypeName)] object requestMessage, CancellationToken cancellationToken);
 
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "SendAsync")]
         [return: UnsafeAccessorType(TaskOfHttpResponseMessageTypeName)]
-        private static extern object SendAsync([UnsafeAccessorType(HttpClientTypeName)] object client, [UnsafeAccessorType(HttpRequestMessageTypeName)] object requestMessage, CancellationToken cancellationToken);
+        private static extern unsafe object SendAsync([UnsafeAccessorType(HttpClientTypeName)] object client, [UnsafeAccessorType(HttpRequestMessageTypeName)] object requestMessage, CancellationToken cancellationToken);
 
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_Content")]
         [return: UnsafeAccessorType(HttpContentTypeName)]
-        private static extern object GetContent([UnsafeAccessorType(HttpResponseMessageTypeName)] object responseMessage);
+        private static extern unsafe object GetContent([UnsafeAccessorType(HttpResponseMessageTypeName)] object responseMessage);
 
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_StatusCode")]
-        private static extern HttpStatusCode GetStatusCode([UnsafeAccessorType(HttpResponseMessageTypeName)] object responseMessage);
+        private static extern unsafe HttpStatusCode GetStatusCode([UnsafeAccessorType(HttpResponseMessageTypeName)] object responseMessage);
 
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_Headers")]
         [return: UnsafeAccessorType(HttpResponseHeadersTypeName)]
-        private static extern object GetHeaders([UnsafeAccessorType(HttpResponseMessageTypeName)] object responseMessage);
+        private static extern unsafe object GetHeaders([UnsafeAccessorType(HttpResponseMessageTypeName)] object responseMessage);
 
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_Location")]
-        private static extern Uri? GetLocation([UnsafeAccessorType(HttpResponseHeadersTypeName)] object headers);
+        private static extern unsafe Uri? GetLocation([UnsafeAccessorType(HttpResponseHeadersTypeName)] object headers);
 
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ReadAsStream")]
-        private static extern Stream ReadAsStream([UnsafeAccessorType(HttpContentTypeName)] object content);
+        private static extern unsafe Stream ReadAsStream([UnsafeAccessorType(HttpContentTypeName)] object content);
 
         private static Func<string, CancellationToken, bool, bool, Task<byte[]?>>? CreateDownloadBytesFunc()
         {
@@ -178,19 +178,29 @@ namespace System.Net.Http
                 const int MaxRedirections = 10;
 
                 // Use UnsafeAccessors for construction and property access
-                object socketsHttpHandler = CreateHttpHandler();
-                SetAllowAutoRedirect(socketsHttpHandler, false);
-                SetPooledConnectionIdleTimeout(socketsHttpHandler, TimeSpan.FromSeconds(PooledConnectionIdleTimeoutSeconds));
+                object socketsHttpHandler;
 
-                object httpClient = CreateHttpClient(socketsHttpHandler);
-                SetMaxResponseContentBufferSize(httpClient, SmallDownloadLimit);
+                object httpClient;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    socketsHttpHandler = CreateHttpHandler();
+                    SetAllowAutoRedirect(socketsHttpHandler, false);
+                    SetPooledConnectionIdleTimeout(socketsHttpHandler, TimeSpan.FromSeconds(PooledConnectionIdleTimeoutSeconds));
+                    httpClient = CreateHttpClient(socketsHttpHandler);
+                    SetMaxResponseContentBufferSize(httpClient, SmallDownloadLimit);
+                }
 
                 object largeHttpClient = httpClient;
 
                 if (SmallDownloadLimit < LargeDownloadLimit)
                 {
-                    largeHttpClient = CreateHttpClient(socketsHttpHandler);
-                    SetMaxResponseContentBufferSize(largeHttpClient, LargeDownloadLimit);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        largeHttpClient = CreateHttpClient(socketsHttpHandler);
+                        SetMaxResponseContentBufferSize(largeHttpClient, LargeDownloadLimit);
+                    }
                 }
 
                 return async (string uriString, CancellationToken cancellationToken, bool async, bool large) =>
@@ -203,19 +213,33 @@ namespace System.Net.Http
                         return null;
                     }
 
-                    object requestMessage = CreateRequestMessage();
-                    SetRequestUri(requestMessage, uri);
+                    object requestMessage;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        requestMessage = CreateRequestMessage();
+                        SetRequestUri(requestMessage, uri);
+                    }
                     object responseMessage;
 
                     if (async)
                     {
-                        Task sendTask = (Task)SendAsync(client, requestMessage, cancellationToken);
+                        Task sendTask;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            sendTask = (Task)SendAsync(client, requestMessage, cancellationToken);
+                        }
                         await sendTask.ConfigureAwait(false);
                         responseMessage = taskResultProperty.GetValue(sendTask)!;
                     }
                     else
                     {
-                        responseMessage = Send(client, requestMessage, cancellationToken);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            responseMessage = Send(client, requestMessage, cancellationToken);
+                        }
                     }
 
                     int redirections = 0;
@@ -223,10 +247,14 @@ namespace System.Net.Http
                     bool hasRedirect;
                     while (true)
                     {
-                        int statusCode = (int)GetStatusCode(responseMessage);
-                        object responseHeaders = GetHeaders(responseMessage);
-                        Uri? location = GetLocation(responseHeaders);
-                        redirectUri = GetUriForRedirect(GetRequestUri(requestMessage)!, statusCode, location, out hasRedirect);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            int statusCode = (int)GetStatusCode(responseMessage);
+                            object responseHeaders = GetHeaders(responseMessage);
+                            Uri? location = GetLocation(responseHeaders);
+                            redirectUri = GetUriForRedirect(GetRequestUri(requestMessage)!, statusCode, location, out hasRedirect);
+                        }
                         if (redirectUri == null)
                         {
                             break;
@@ -243,18 +271,31 @@ namespace System.Net.Http
 
                         ReportRedirected(redirectUri);
 
-                        requestMessage = CreateRequestMessage();
-                        SetRequestUri(requestMessage, redirectUri);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            requestMessage = CreateRequestMessage();
+                            SetRequestUri(requestMessage, redirectUri);
+                        }
 
                         if (async)
                         {
-                            Task sendTask = (Task)SendAsync(client, requestMessage, cancellationToken);
+                            Task sendTask;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                sendTask = (Task)SendAsync(client, requestMessage, cancellationToken);
+                            }
                             await sendTask.ConfigureAwait(false);
                             responseMessage = taskResultProperty.GetValue(sendTask)!;
                         }
                         else
                         {
-                            responseMessage = Send(client, requestMessage, cancellationToken);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                responseMessage = Send(client, requestMessage, cancellationToken);
+                            }
                         }
                     }
 
@@ -263,20 +304,24 @@ namespace System.Net.Http
                         return null;
                     }
 
-                    object content = GetContent(responseMessage);
-                    using Stream responseStream = ReadAsStream(content);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        object content = GetContent(responseMessage);
+                        using Stream responseStream = ReadAsStream(content);
 
-                    var result = new MemoryStream();
-                    if (async)
-                    {
-                        await responseStream.CopyToAsync(result).ConfigureAwait(false);
+                        var result = new MemoryStream();
+                        if (async)
+                        {
+                            await responseStream.CopyToAsync(result).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            responseStream.CopyTo(result);
+                        }
+                        ((IDisposable)responseMessage).Dispose();
+                        return result.ToArray();
                     }
-                    else
-                    {
-                        responseStream.CopyTo(result);
-                    }
-                    ((IDisposable)responseMessage).Dispose();
-                    return result.ToArray();
                 };
             }
             catch

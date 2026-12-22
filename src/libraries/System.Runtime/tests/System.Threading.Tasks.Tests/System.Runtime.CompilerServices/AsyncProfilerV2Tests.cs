@@ -151,6 +151,31 @@ namespace System.Threading.Tasks.Tests
 
         [RuntimeAsyncMethodGeneration(true)]
         [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task RuntimeAsync_RecursiveChainThrows(int depth)
+        {
+            if (depth <= 1)
+            {
+                await Task.Yield();
+                throw new InvalidOperationException("recursive chain");
+            }
+            await RuntimeAsync_RecursiveChainThrows(depth - 1);
+        }
+
+        [RuntimeAsyncMethodGeneration(false)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task RuntimeAsync_RecursiveChainThrows_Catcher(int depth)
+        {
+            try
+            {
+                await RuntimeAsync_RecursiveChainThrows(depth);
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+
+        [RuntimeAsyncMethodGeneration(true)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
         private static async Task RuntimeAsync_WrapperTestA(List<(string MethodName, int WrapperSlot)> captures)
         {
             await RuntimeAsync_WrapperTestB(captures);
@@ -1011,6 +1036,38 @@ namespace System.Threading.Tasks.Tests
             AssertDoesNotContain(events, AsyncEventID.ResetAsyncContinuationWrapperIndex, ids);
         }
 
+        // A single exception unwind can cross several 32-slot wrapper boundaries. The runtime must emit one
+        // reset per crossed boundary so parsers can reconstruct the wrapper index as resets * 32 + slot.
+        // The throwing leaf is the first frame resumed after Task.Yield, and each dispatch starts at slot 0,
+        // so the single UnwindIndex call crosses exactly depth / 32 boundaries.
+        [Theory]
+        [InlineData(32)]
+        [InlineData(40)]
+        [InlineData(64)]
+        [InlineData(70)]
+        public async Task RuntimeAsync_WrapperIndexUnwindEmitsResetPerCrossedBoundary(int depth)
+        {
+            var events = await CollectEventsAsync(AllRuntimeAsyncKeywords, () => RuntimeAsync_RecursiveChainThrows_Catcher(depth));
+
+            // DumpAllEvents(events);
+
+            var stream = ParseAllEvents(events);
+            var unwind = stream.OfType(AsyncEventID.UnwindRuntimeAsyncException).FirstOrDefault(e => e.UnwindFrameCount == (uint)depth);
+            AssertTrue(stream, unwind is not null, $"Expected an unwind of {depth} frames");
+
+            // UnwindIndex emits its resets immediately before the unwind event on the same thread.
+            var threadEvents = stream.All.Where(e => e.OsThreadId == unwind!.OsThreadId).ToList();
+            int resets = 0;
+            for (int i = threadEvents.IndexOf(unwind!) - 1; i >= 0 && threadEvents[i].EventId == AsyncEventID.ResetAsyncContinuationWrapperIndex; i--)
+            {
+                resets++;
+            }
+
+            int expectedResets = depth / 32;
+            AssertTrue(stream, resets == expectedResets,
+                $"Expected {expectedResets} wrapper resets before an unwind of {depth} frames, got {resets}");
+        }
+
         // Requires threading:
         // The periodic flush timer runs on a background thread.
         // On single-threaded runtimes there is no background thread to fire the timer.
@@ -1482,6 +1539,137 @@ namespace System.Threading.Tasks.Tests
             int bufferCount = 0;
             ForEachEventBufferPayload(events, _ => bufferCount++);
             AssertTrue(stream, bufferCount >= 3, $"Expected at least 3 buffer flushes, got {bufferCount}");
+        }
+
+        [RuntimeAsyncMethodGeneration(true)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task RuntimeAsync_EventBufferStress_Worker(CancellationToken stop)
+        {
+            var random = new Random();
+            while (!stop.IsCancellationRequested)
+            {
+                await RuntimeAsync_RecursiveChain(random.Next(1, 40));
+            }
+        }
+
+        // Chains of varying depth suspend through Task.Yield, so the thread pool resumes a chain while the suspending
+        // thread may still be capturing its callstack, and callstacks of varying size hit buffer boundaries.
+        [OuterLoop]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        public void RuntimeAsync_ConcurrentForcedFlush_DoesNotCorruptEventBuffers()
+        {
+            RunEventBufferStress(
+                AllRuntimeAsyncKeywords,
+                RuntimeAsync_EventBufferStress_Worker,
+                _ => SendFlushCommand());
+        }
+
+        [OuterLoop]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        public void RuntimeAsync_ConcurrentKeywordChanges_DoesNotCorruptEventBuffers()
+        {
+            RunEventBufferStress(
+                AllRuntimeAsyncKeywords,
+                RuntimeAsync_EventBufferStress_Worker,
+                ToggleKeywords(AllRuntimeAsyncKeywords, RuntimeAsyncCoreKeywords));
+        }
+
+        [RuntimeAsyncMethodGeneration(true)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task RuntimeAsync_AwaitTask(Task task)
+        {
+            await task;
+        }
+
+        // EventListener callbacks run synchronously on the flushing thread while the flush holds the context cache lock.
+        // A callback running async code on that thread must neither wait on its own context, nor fail when it creates the
+        // thread's first context while the flush is iterating the cache.
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void RuntimeAsync_ListenerRunsAsyncCodeDuringForcedFlush_DoesNotHang(bool flushThreadHasContext)
+        {
+            using var firstProducerReady = new ManualResetEventSlim();
+            using var secondProducerReady = new ManualResetEventSlim();
+            using var flushDone = new ManualResetEventSlim();
+            Thread? flushThread = null;
+            ulong firstProducerOsThreadId = 0;
+            bool armed = false;
+            int reentered = 0;
+
+            using (var listener = CreateListener(AllRuntimeAsyncKeywords))
+            {
+                listener.RunWithCallback(e =>
+                {
+                    // Re-enter while the forced flush publishes the first producer's buffer, the second producer's
+                    // context comes later in the cache and is still blocked.
+                    if (Volatile.Read(ref armed) && Thread.CurrentThread == flushThread && e.EventId == AsyncEventsId &&
+                        e.Payload is { Count: > 0 } && e.Payload[0] is byte[] payload &&
+                        ParseEventBufferHeader(payload) is { } header && header.OsThreadId == Volatile.Read(ref firstProducerOsThreadId) &&
+                        Interlocked.Exchange(ref reentered, 1) == 0)
+                    {
+                        // Suspend and resume inline on the flushing thread, waiting on another thread could deadlock
+                        // with a context still blocked by this flush.
+                        var tcs = new TaskCompletionSource();
+                        _ = RuntimeAsync_AwaitTask(tcs.Task);
+                        tcs.SetResult();
+                    }
+                }, () =>
+                {
+                    // Producers keep live contexts with buffered events, so the forced flush publishes them while blocked.
+                    Thread StartProducer(ManualResetEventSlim ready, bool captureOsThreadId)
+                    {
+                        var producer = new Thread(() =>
+                        {
+                            if (captureOsThreadId)
+                            {
+                                Volatile.Write(ref firstProducerOsThreadId, GetCurrentOSThreadId());
+                            }
+
+                            do
+                            {
+                                RuntimeAsync_SingleYield().GetAwaiter().GetResult();
+                                ready.Set();
+                            }
+                            while (!flushDone.IsSet);
+                        })
+                        {
+                            IsBackground = true
+                        };
+                        producer.Start();
+                        return producer;
+                    }
+
+                    // Start in sequence so the first producer's context precedes the second's in the cache.
+                    Thread firstProducer = StartProducer(firstProducerReady, captureOsThreadId: true);
+                    firstProducerReady.Wait();
+                    Thread secondProducer = StartProducer(secondProducerReady, captureOsThreadId: false);
+                    secondProducerReady.Wait();
+
+                    flushThread = new Thread(() =>
+                    {
+                        if (flushThreadHasContext)
+                        {
+                            RuntimeAsync_SingleYield().GetAwaiter().GetResult();
+                        }
+
+                        Volatile.Write(ref armed, true);
+                        SendFlushCommand();
+                        Volatile.Write(ref armed, false);
+                    })
+                    {
+                        IsBackground = true
+                    };
+                    flushThread.Start();
+
+                    Assert.True(flushThread.Join(TimeSpan.FromSeconds(30)), "Forced flush didn't complete.");
+                    flushDone.Set();
+                    Assert.True(firstProducer.Join(TimeSpan.FromSeconds(30)), "First producer context was left blocked after the flush.");
+                    Assert.True(secondProducer.Join(TimeSpan.FromSeconds(30)), "Second producer context was left blocked after the flush.");
+                });
+            }
+
+            Assert.Equal(1, reentered);
         }
 
         // Requires threading:

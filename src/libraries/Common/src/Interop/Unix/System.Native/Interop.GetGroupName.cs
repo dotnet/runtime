@@ -22,7 +22,11 @@ internal static partial class Interop
         /// <returns>On success, returns true. On failure, returns false.</returns>
         internal static bool TryGetGroupName(uint gid, [NotNullWhen(returnValue: true)] out string? groupName)
         {
-            groupName = GetGroupName(gid);
+            // SAFETY: To be audited
+            unsafe
+            {
+                groupName = GetGroupName(gid);
+            }
             return groupName != null;
         }
 
