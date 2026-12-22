@@ -7,9 +7,6 @@ include AsmConstants.inc
 ifdef FEATURE_VARARGS
 extern VarargPInvokeStubWorker:proc
 endif ; FEATURE_VARARGS
-extern JIT_PInvokeEndRarePath:proc
-
-extern g_TrapReturningThreads:DWORD
 
 ifdef FEATURE_VARARGS
 
@@ -109,35 +106,5 @@ LEAF_ENTRY JIT_PInvokeBegin, _TEXT
         ret
 
 LEAF_END JIT_PInvokeBegin, _TEXT
-
-;
-; in:
-; InlinedCallFrame (rcx) = pointer to the InlinedCallFrame data
-;
-;
-LEAF_ENTRY JIT_PInvokeEnd, _TEXT
-
-        INLINE_GETTHREAD rdx
-
-        ;; rcx = pFrame
-        ;; rdx = pThread
-
-        ;; pThread->m_fPreemptiveGCDisabled = 1
-        mov             dword ptr [rdx + OFFSETOF__Thread__m_fPreemptiveGCDisabled], 1
-
-        ;; Check return trap
-        cmp             [g_TrapReturningThreads], 0
-        jnz             RarePath
-
-        ;; pThread->m_pFrame = pFrame->m_Next
-        mov             rax, qword ptr [rcx + OFFSETOF__Frame__m_Next]
-        mov             qword ptr [rdx + OFFSETOF__Thread__m_pFrame], rax
-
-        ret
-
-RarePath:
-        jmp             JIT_PInvokeEndRarePath
-
-LEAF_END JIT_PInvokeEnd, _TEXT
 
         end

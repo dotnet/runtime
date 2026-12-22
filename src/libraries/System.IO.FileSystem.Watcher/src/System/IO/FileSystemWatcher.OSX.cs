@@ -149,7 +149,7 @@ namespace System.IO
 
             private ExecutionContext? _context;
 
-            internal unsafe RunningInstance(
+            internal RunningInstance(
                 FileSystemWatcher watcher,
                 string directory,
                 bool includeChildren,
@@ -160,7 +160,11 @@ namespace System.IO
                 // Make sure _fullPath doesn't contain a link or alias since the OS will give back the actual,
                 // non link'd or alias'd paths.
                 _fullDirectory = System.IO.Path.GetFullPath(directory);
-                _fullDirectory = Interop.Sys.RealPath(_fullDirectory);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _fullDirectory = Interop.Sys.RealPath(_fullDirectory);
+                }
                 if (_fullDirectory is null)
                 {
                     throw Interop.GetExceptionForIoErrno(Interop.Sys.GetLastErrorInfo(), _fullDirectory, isDirError: true);
@@ -194,7 +198,11 @@ namespace System.IO
                         {
                             // Schedule the EventStream to run on the thread's RunLoop
                             s_scheduledStreamsCount++;
-                            Interop.EventStream.FSEventStreamScheduleWithRunLoop(eventStream, s_watcherRunLoop, Interop.RunLoop.kCFRunLoopDefaultMode);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Interop.EventStream.FSEventStreamScheduleWithRunLoop(eventStream, s_watcherRunLoop, Interop.RunLoop.kCFRunLoopDefaultMode);
+                            }
                             return;
                         }
 
@@ -223,13 +231,21 @@ namespace System.IO
                         if (s_watcherRunLoop != IntPtr.Zero)
                         {
                             // Always unschedule the RunLoop before cleaning up
-                            Interop.EventStream.FSEventStreamUnscheduleFromRunLoop(eventStream, s_watcherRunLoop, Interop.RunLoop.kCFRunLoopDefaultMode);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Interop.EventStream.FSEventStreamUnscheduleFromRunLoop(eventStream, s_watcherRunLoop, Interop.RunLoop.kCFRunLoopDefaultMode);
+                            }
                             s_scheduledStreamsCount--;
 
                             if (s_scheduledStreamsCount == 0)
                             {
                                 // Stop the FS event message pump
-                                Interop.RunLoop.CFRunLoopStop(s_watcherRunLoop);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Interop.RunLoop.CFRunLoopStop(s_watcherRunLoop);
+                                }
                                 s_watcherRunLoop = IntPtr.Zero;
                             }
                         }
@@ -239,16 +255,21 @@ namespace System.IO
                 private static void WatchForFileSystemEventsThreadStart(ManualResetEventSlim runLoopStarted, SafeEventStreamHandle eventStream)
                 {
                     // Get this thread's RunLoop
-                    IntPtr runLoop = Interop.RunLoop.CFRunLoopGetCurrent();
-                    s_watcherRunLoop = runLoop;
-                    Debug.Assert(s_watcherRunLoop != IntPtr.Zero);
+                    IntPtr runLoop;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        runLoop = Interop.RunLoop.CFRunLoopGetCurrent();
+                        s_watcherRunLoop = runLoop;
+                        Debug.Assert(s_watcherRunLoop != IntPtr.Zero);
 
-                    // Retain the RunLoop so that it doesn't get moved or cleaned up before we're done with it.
-                    IntPtr retainResult = Interop.CoreFoundation.CFRetain(runLoop);
-                    Debug.Assert(retainResult == runLoop, "CFRetain is supposed to return the input value");
+                        // Retain the RunLoop so that it doesn't get moved or cleaned up before we're done with it.
+                        IntPtr retainResult = Interop.CoreFoundation.CFRetain(runLoop);
+                        Debug.Assert(retainResult == runLoop, "CFRetain is supposed to return the input value");
 
-                    // Schedule the EventStream to run on the thread's RunLoop
-                    Interop.EventStream.FSEventStreamScheduleWithRunLoop(eventStream, runLoop, Interop.RunLoop.kCFRunLoopDefaultMode);
+                        // Schedule the EventStream to run on the thread's RunLoop
+                        Interop.EventStream.FSEventStreamScheduleWithRunLoop(eventStream, runLoop, Interop.RunLoop.kCFRunLoopDefaultMode);
+                    }
 
                     runLoopStarted.Set();
                     try
@@ -260,7 +281,11 @@ namespace System.IO
                     {
                         lock (s_lockObject)
                         {
-                            Interop.CoreFoundation.CFRelease(runLoop);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Interop.CoreFoundation.CFRelease(runLoop);
+                            }
                         }
                     }
                 }
@@ -274,14 +299,18 @@ namespace System.IO
                     _cancellationRegistration.Unregister();
 
                     // When we get here, we've requested to stop so cleanup the EventStream and unschedule from the RunLoop
-                    Interop.EventStream.FSEventStreamStop(eventStream);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.EventStream.FSEventStreamStop(eventStream);
+                    }
 
                     StaticWatcherRunLoopManager.UnscheduleFromRunLoop(eventStream);
                     eventStream.Dispose();
                 }
             }
 
-            internal unsafe void Start(CancellationToken cancellationToken)
+            internal void Start(CancellationToken cancellationToken)
             {
                 SafeCreateHandle? path = null;
                 SafeCreateHandle? arrPaths = null;
@@ -314,14 +343,19 @@ namespace System.IO
                     context.release = (IntPtr)(delegate* unmanaged<IntPtr, void>)&ReleaseCallback;
 
                     // Create the event stream for the path and tell the stream to watch for file system events.
-                    SafeEventStreamHandle eventStream = Interop.EventStream.FSEventStreamCreate(
-                        IntPtr.Zero,
-                        &FileSystemEventCallback,
-                        &context,
-                        arrPaths,
-                        Interop.EventStream.kFSEventStreamEventIdSinceNow,
-                        0.0f,
-                        EventStreamFlags);
+                    SafeEventStreamHandle eventStream;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        eventStream = Interop.EventStream.FSEventStreamCreate(
+                            IntPtr.Zero,
+                            &FileSystemEventCallback,
+                            &context,
+                            arrPaths,
+                            Interop.EventStream.kFSEventStreamEventIdSinceNow,
+                            0.0f,
+                            EventStreamFlags);
+                    }
                     if (eventStream.IsInvalid)
                     {
                         Exception e = Interop.GetExceptionForIoErrno(Interop.Sys.GetLastErrorInfo(), _fullDirectory, true);
@@ -338,7 +372,11 @@ namespace System.IO
                     if (cleanupGCHandle)
                     {
                         Debug.Assert(_gcHandle.Target is RunningInstance);
-                        _gcHandle.Free();
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            _gcHandle.Free();
+                        }
                     }
                     arrPaths?.Dispose();
                     path?.Dispose();
@@ -349,7 +387,7 @@ namespace System.IO
                 {
                     StaticWatcherRunLoopManager.ScheduleEventStream(_eventStream);
 
-                    if (!Interop.EventStream.FSEventStreamStart(_eventStream))
+                    if (!/* SAFETY: To be audited */ unsafe(Interop.EventStream.FSEventStreamStart(_eventStream)))
                     {
                         // Try to get the Watcher to raise the error event; if we can't do that, just silently exit since the watcher is gone anyway
                         int error = Marshal.GetLastPInvokeError();
@@ -379,9 +417,13 @@ namespace System.IO
             [UnmanagedCallersOnly]
             private static void ReleaseCallback(IntPtr clientCallBackInfo)
             {
-                GCHandle gcHandle = GCHandle.FromIntPtr(clientCallBackInfo);
-                Debug.Assert(gcHandle.Target is RunningInstance);
-                gcHandle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GCHandle gcHandle = GCHandle.FromIntPtr(clientCallBackInfo);
+                    Debug.Assert(gcHandle.Target is RunningInstance);
+                    gcHandle.Free();
+                }
             }
 
             [UnmanagedCallersOnly]
@@ -393,7 +435,12 @@ namespace System.IO
                 FSEventStreamEventFlags* eventFlags,
                 FSEventStreamEventId* eventIds)
             {
-                RunningInstance? instance = (RunningInstance?)GCHandle.FromIntPtr(clientCallBackInfo).Target;
+                RunningInstance? instance;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    instance = (RunningInstance?)GCHandle.FromIntPtr(clientCallBackInfo).Target;
+                }
                 Debug.Assert(instance != null);
 
                 // Try to get the actual watcher from our weak reference.  We maintain a weak reference most of the time
@@ -410,13 +457,24 @@ namespace System.IO
                 if (context is null)
                 {
                     // Flow suppressed, just run here
-                    instance.ProcessEvents(numEvents.ToInt32(), eventPaths, new Span<FSEventStreamEventFlags>(eventFlags, numEvents.ToInt32()), new Span<FSEventStreamEventId>(eventIds, numEvents.ToInt32()), watcher);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        instance.ProcessEvents(numEvents.ToInt32(), eventPaths, new Span<FSEventStreamEventFlags>(eventFlags, numEvents.ToInt32()), new Span<FSEventStreamEventId>(eventIds, numEvents.ToInt32()), watcher);
+                    }
                 }
                 else
                 {
                     ExecutionContext.Run(
                         context,
-                        (object? o) => ((RunningInstance)o!).ProcessEvents(numEvents.ToInt32(), eventPaths, new Span<FSEventStreamEventFlags>(eventFlags, numEvents.ToInt32()), new Span<FSEventStreamEventId>(eventIds, numEvents.ToInt32()), watcher),
+                        (object? o) =>
+                        {
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                ((RunningInstance)o!).ProcessEvents(numEvents.ToInt32(), eventPaths, new Span<FSEventStreamEventFlags>(eventFlags, numEvents.ToInt32()), new Span<FSEventStreamEventId>(eventIds, numEvents.ToInt32()), watcher);
+                            }
+                        },
                         instance);
                 }
             }
@@ -433,99 +491,103 @@ namespace System.IO
 
                 for (int i = 0; i < numEvents; i++)
                 {
-                    using ParsedEvent parsedEvent = ParseEvent(eventPaths[i]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        using ParsedEvent parsedEvent = ParseEvent(eventPaths[i]);
 
-                    ReadOnlySpan<char> path = parsedEvent.Path;
-                    Debug.Assert(path[^1] != '/', "Trailing slashes on events is not supported");
+                        ReadOnlySpan<char> path = parsedEvent.Path;
+                        Debug.Assert(path[^1] != '/', "Trailing slashes on events is not supported");
 
-                    // Root was deleted/renamed.
-                    if (eventFlags[i].HasFlag(FSEventStreamEventFlags.kFSEventStreamEventFlagRootChanged))
-                    {
-                        watcher.OnError(new ErrorEventArgs(CreateWatchedDirectoryDeletedOrMovedException(_fullDirectory)));
-                        CleanupEventStream();
-                        return;
-                    }
-
-                    // Match Windows and don't notify us about changes to the Root folder
-                    if (_fullDirectory.Length >= path.Length && path.Equals(_fullDirectory.AsSpan(0, path.Length), StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    WatcherChangeTypes eventType = 0;
-                    // First, we should check if this event should kick off a re-scan since we can't really rely on anything after this point if that is true
-                    if (ShouldRescanOccur(eventFlags[i]))
-                    {
-                        watcher.OnError(new ErrorEventArgs(new IOException(SR.Format(SR.FSW_BufferOverflow, _fullDirectory), (int)eventFlags[i])));
-                        break;
-                    }
-                    else if (handledRenameEvents == i)
-                    {
-                        // If this event is the second in a rename pair then skip it
-                        continue;
-                    }
-                    else if (CheckIfPathIsNested(path) && ((eventType = FilterEvents(eventFlags[i])) != 0))
-                    {
-                        // The base FileSystemWatcher does a match check against the relative path before combining with
-                        // the root dir; however, null is special cased to signify the root dir, so check if we should use that.
-                        ReadOnlySpan<char> relativePath = ReadOnlySpan<char>.Empty;
-                        if (path.Length > _fullDirectory.Length && path.StartsWith(_fullDirectory, StringComparison.OrdinalIgnoreCase))
+                        // Root was deleted/renamed.
+                        if (eventFlags[i].HasFlag(FSEventStreamEventFlags.kFSEventStreamEventFlagRootChanged))
                         {
-                            // Remove the root directory to get the relative path
-                            relativePath = path.Slice(_fullDirectory.Length);
+                            watcher.OnError(new ErrorEventArgs(CreateWatchedDirectoryDeletedOrMovedException(_fullDirectory)));
+                            CleanupEventStream();
+                            return;
                         }
 
-                        // Raise a notification for the event
-                        if (((eventType & WatcherChangeTypes.Changed) > 0))
+                        // Match Windows and don't notify us about changes to the Root folder
+                        if (_fullDirectory.Length >= path.Length && path.Equals(_fullDirectory.AsSpan(0, path.Length), StringComparison.OrdinalIgnoreCase))
                         {
-                            watcher.NotifyFileSystemEventArgs(WatcherChangeTypes.Changed, relativePath);
+                            continue;
                         }
-                        if (((eventType & WatcherChangeTypes.Created) > 0))
+
+                        WatcherChangeTypes eventType = 0;
+                        // First, we should check if this event should kick off a re-scan since we can't really rely on anything after this point if that is true
+                        if (ShouldRescanOccur(eventFlags[i]))
                         {
-                            watcher.NotifyFileSystemEventArgs(WatcherChangeTypes.Created, relativePath);
+                            watcher.OnError(new ErrorEventArgs(new IOException(SR.Format(SR.FSW_BufferOverflow, _fullDirectory), (int)eventFlags[i])));
+                            break;
                         }
-                        if (((eventType & WatcherChangeTypes.Deleted) > 0))
+                        else if (handledRenameEvents == i)
                         {
-                            watcher.NotifyFileSystemEventArgs(WatcherChangeTypes.Deleted, relativePath);
+                            // If this event is the second in a rename pair then skip it
+                            continue;
                         }
-                        if (((eventType & WatcherChangeTypes.Renamed) > 0))
+                        else if (CheckIfPathIsNested(path) && ((eventType = FilterEvents(eventFlags[i])) != 0))
                         {
-                            // Find the rename that is paired to this rename.
-                            int? pairedId = FindRenameChangePairedChange(i, eventFlags, eventIds);
-                            if (!pairedId.HasValue)
+                            // The base FileSystemWatcher does a match check against the relative path before combining with
+                            // the root dir; however, null is special cased to signify the root dir, so check if we should use that.
+                            ReadOnlySpan<char> relativePath = ReadOnlySpan<char>.Empty;
+                            if (path.Length > _fullDirectory.Length && path.StartsWith(_fullDirectory, StringComparison.OrdinalIgnoreCase))
                             {
-                                // Getting here means we have a rename without a pair, meaning it should be a create for the
-                                // move from unwatched folder to watcher folder scenario or a move from the watcher folder out.
-                                // Check if the item exists on disk to check which it is
-                                // Don't send a new notification if we already sent one for this event.
-                                if (DoesItemExist(path, eventFlags[i].HasFlag(FSEventStreamEventFlags.kFSEventStreamEventFlagItemIsFile)))
-                                {
-                                    if ((eventType & WatcherChangeTypes.Created) == 0)
-                                    {
-                                        watcher.NotifyFileSystemEventArgs(WatcherChangeTypes.Created, relativePath);
-                                    }
-                                }
-                                else if ((eventType & WatcherChangeTypes.Deleted) == 0)
-                                {
-                                    watcher.NotifyFileSystemEventArgs(WatcherChangeTypes.Deleted, relativePath);
-                                }
+                                // Remove the root directory to get the relative path
+                                relativePath = path.Slice(_fullDirectory.Length);
                             }
-                            else
-                            {
-                                // Remove the base directory prefix and add the paired event to the list of
-                                // events to skip and notify the user of the rename
-                                using (ParsedEvent pairedEvent = ParseEvent(eventPaths[pairedId.GetValueOrDefault()]))
-                                {
-                                    ReadOnlySpan<char> newPathRelativeName = pairedEvent.Path;
-                                    if (newPathRelativeName.Length >= _fullDirectory.Length &&
-                                        newPathRelativeName.StartsWith(_fullDirectory, StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        newPathRelativeName = newPathRelativeName.Slice(_fullDirectory.Length);
-                                    }
 
-                                    watcher.NotifyRenameEventArgs(WatcherChangeTypes.Renamed, newPathRelativeName, relativePath);
+                            // Raise a notification for the event
+                            if (((eventType & WatcherChangeTypes.Changed) > 0))
+                            {
+                                watcher.NotifyFileSystemEventArgs(WatcherChangeTypes.Changed, relativePath);
+                            }
+                            if (((eventType & WatcherChangeTypes.Created) > 0))
+                            {
+                                watcher.NotifyFileSystemEventArgs(WatcherChangeTypes.Created, relativePath);
+                            }
+                            if (((eventType & WatcherChangeTypes.Deleted) > 0))
+                            {
+                                watcher.NotifyFileSystemEventArgs(WatcherChangeTypes.Deleted, relativePath);
+                            }
+                            if (((eventType & WatcherChangeTypes.Renamed) > 0))
+                            {
+                                // Find the rename that is paired to this rename.
+                                int? pairedId = FindRenameChangePairedChange(i, eventFlags, eventIds);
+                                if (!pairedId.HasValue)
+                                {
+                                    // Getting here means we have a rename without a pair, meaning it should be a create for the
+                                    // move from unwatched folder to watcher folder scenario or a move from the watcher folder out.
+                                    // Check if the item exists on disk to check which it is
+                                    // Don't send a new notification if we already sent one for this event.
+                                    if (DoesItemExist(path, eventFlags[i].HasFlag(FSEventStreamEventFlags.kFSEventStreamEventFlagItemIsFile)))
+                                    {
+                                        if ((eventType & WatcherChangeTypes.Created) == 0)
+                                        {
+                                            watcher.NotifyFileSystemEventArgs(WatcherChangeTypes.Created, relativePath);
+                                        }
+                                    }
+                                    else if ((eventType & WatcherChangeTypes.Deleted) == 0)
+                                    {
+                                        watcher.NotifyFileSystemEventArgs(WatcherChangeTypes.Deleted, relativePath);
+                                    }
                                 }
-                                handledRenameEvents = pairedId.GetValueOrDefault();
+                                else
+                                {
+                                    // Remove the base directory prefix and add the paired event to the list of
+                                    // events to skip and notify the user of the rename
+                                    using (ParsedEvent pairedEvent = ParseEvent(eventPaths[pairedId.GetValueOrDefault()]))
+                                    {
+                                        ReadOnlySpan<char> newPathRelativeName = pairedEvent.Path;
+                                        if (newPathRelativeName.Length >= _fullDirectory.Length &&
+                                            newPathRelativeName.StartsWith(_fullDirectory, StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            newPathRelativeName = newPathRelativeName.Slice(_fullDirectory.Length);
+                                        }
+
+                                        watcher.NotifyRenameEventArgs(WatcherChangeTypes.Renamed, newPathRelativeName, relativePath);
+                                    }
+                                    handledRenameEvents = pairedId.GetValueOrDefault();
+                                }
                             }
                         }
                     }
@@ -533,17 +595,23 @@ namespace System.IO
 
                 this._context = ExecutionContext.Capture();
 
-                static ParsedEvent ParseEvent(byte* nativeEventPath)
+                static unsafe ParsedEvent ParseEvent(byte* nativeEventPath)
                 {
                     Debug.Assert(nativeEventPath != null);
 
-                    ReadOnlySpan<byte> eventPath = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(nativeEventPath);
-                    Debug.Assert(!eventPath.IsEmpty, "Empty events are not supported");
 
-                    char[] tempBuffer = ArrayPool<char>.Shared.Rent(Encoding.UTF8.GetMaxCharCount(eventPath.Length));
+                    char[] tempBuffer;
 
                     // Converting an array of bytes to UTF-8 char array
-                    int charCount = Encoding.UTF8.GetChars(eventPath, tempBuffer);
+                    int charCount;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ReadOnlySpan<byte> eventPath = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(nativeEventPath);
+                        Debug.Assert(!eventPath.IsEmpty, "Empty events are not supported");
+                        tempBuffer = ArrayPool<char>.Shared.Rent(Encoding.UTF8.GetMaxCharCount(eventPath.Length));
+                        charCount = Encoding.UTF8.GetChars(eventPath, tempBuffer);
+                    }
                     return new ParsedEvent(tempBuffer.AsSpan(0, charCount), tempBuffer);
                 }
 

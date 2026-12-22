@@ -5,6 +5,7 @@
 .assembly extern System.Console { auto }
 .assembly extern System.Threading.Thread { auto }
 .assembly extern mscorlib { auto }
+.assembly extern TestLibrary { .ver 0:0:0:0 }
 
 .assembly ASSEMBLY_NAME// as "concur"
 {
@@ -44,6 +45,21 @@
                [4] class System.Object I,
                [5] float64 V_5,
                [6] int32 V_6)
+      // This standalone IL entrypoint runs without an xUnit wrapper.
+                call       bool [TestLibrary]TestLibrary.PlatformDetection::get_IsMultithreadingSupported()
+                brtrue.s   IL_0000
+                ldstr      "__TestOutOfProcessStatusFile"
+                call       string [mscorlib]System.Environment::GetEnvironmentVariable(string)
+                dup
+                brtrue.s   REPORT_SKIP
+                pop
+                br.s       SKIP
+      REPORT_SKIP:
+                ldstr      "Requires managed thread support.\n"
+                call       void [mscorlib]System.IO.File::WriteAllText(string, string)
+      SKIP:
+                ldc.i4.s   100
+                ret
       IL_0000:  newobj     instance void Test_concurgc_il.App::.ctor()
       IL_0005:  stloc.0
       IL_0006:  ldloc.0

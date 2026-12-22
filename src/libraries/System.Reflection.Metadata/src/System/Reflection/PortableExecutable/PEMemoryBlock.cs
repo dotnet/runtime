@@ -26,7 +26,17 @@ namespace System.Reflection.PortableExecutable
         /// <summary>
         /// Pointer to the first byte of the block.
         /// </summary>
-        public unsafe byte* Pointer => (_block != null) ? _block.Pointer + _offset : null;
+        public unsafe byte* Pointer
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (_block != null) ? _block.Pointer + _offset : null;
+                }
+            }
+        }
 
         /// <summary>
         /// Length of the block.
@@ -36,19 +46,27 @@ namespace System.Reflection.PortableExecutable
         /// <summary>
         /// Creates <see cref="BlobReader"/> for a blob spanning the entire block.
         /// </summary>
-        public unsafe BlobReader GetReader()
+        public BlobReader GetReader()
         {
-            return new BlobReader(Pointer, Length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new BlobReader(Pointer, Length);
+            }
         }
 
         /// <summary>
         /// Creates <see cref="BlobReader"/> for a blob spanning a part of the block.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">Specified range is not contained within the block.</exception>
-        public unsafe BlobReader GetReader(int start, int length)
+        public BlobReader GetReader(int start, int length)
         {
             BlobUtilities.ValidateRange(Length, start, length, nameof(length));
-            return new BlobReader(Pointer + start, length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new BlobReader(Pointer + start, length);
+            }
         }
 
         /// <summary>
