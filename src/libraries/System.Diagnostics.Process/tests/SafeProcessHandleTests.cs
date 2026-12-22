@@ -250,7 +250,7 @@ namespace System.Diagnostics.Tests
             {
                 // Open a handle with PROCESS_QUERY_LIMITED_INFORMATION only (no PROCESS_TERMINATE)
                 const int PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
-                using SafeProcessHandle limitedHandle = Interop.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process.Id);
+                using SafeProcessHandle limitedHandle = /* SAFETY: To be audited */ unsafe(Interop.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process.Id));
                 Assert.False(limitedHandle.IsInvalid);
 
                 Assert.Throws<Win32Exception>(() => limitedHandle.Kill());
