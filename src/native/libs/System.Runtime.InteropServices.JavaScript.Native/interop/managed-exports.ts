@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 import type { JSMarshalerArguments, GCHandle, MarshalerToCs, MarshalerToJs, CSFnHandle } from "./types";
+import WasmEnableThreads from "consts:wasmEnableThreads";
 
 import { dotnetAssert, dotnetBrowserUtilsExports, dotnetInteropJSExports, Module } from "./cross-module";
 import { allocStackFrame, getArg, isArgsException, setArgKind, setGcHandle } from "./marshal";
@@ -190,10 +191,21 @@ export function bindAssemblyExports(assemblyName: string): Promise<void> {
     }
 }
 
-export function invokeJSExport(methodHandle: CSFnHandle, args: JSMarshalerArguments): void {
+export interface MainInteropFrame {
+    address: number;
+    generation: number;
+}
+
+export function invokeJSExport(methodHandle: CSFnHandle, args: JSMarshalerArguments, frame?: MainInteropFrame): void {
     assertJsInterop();
     try {
-        dotnetInteropJSExports.SystemInteropJS_CallJSExport(methodHandle, args);
+        if (WasmEnableThreads && frame) {
+            const invoke = dotnetInteropJSExports.SystemInteropJS_CallCausalJSExport;
+            dotnetAssert.check(invoke, "The .NET runtime has no causal JSExport entry point.");
+            invoke(methodHandle, args, frame.address, frame.generation);
+        } else {
+            dotnetInteropJSExports.SystemInteropJS_CallJSExport(methodHandle, args);
+        }
     } catch (error: any) {
         // unexpected exception here would be invalid runtime
         if (!error || typeof error.status !== "number") {

@@ -170,6 +170,7 @@ export function dotnetUpdateInternalsSubscriber() {
             SystemInteropJS_ReleaseJSOwnedObjectByGCHandle: table[3],
             SystemInteropJS_BindAssemblyExports: table[4],
             SystemInteropJS_CallJSExport: table[5],
+            SystemInteropJS_CallCausalJSExport: table[6],
         };
         Object.assign(interop, interopLocal);
     }

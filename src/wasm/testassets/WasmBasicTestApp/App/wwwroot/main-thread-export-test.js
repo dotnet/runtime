@@ -21,19 +21,23 @@ try {
         "The page should see shared memory without hosting the native runtime");
     assert(await runtime.runMain(undefined, ["MainThreadExportTest"]) === 0, "Main failed");
     let staleCallback;
+    let activeEntered;
+    const activeStarted = new Promise(resolve => { activeEntered = resolve; });
     runtime.setModuleImports("dotnet:main-interop", {
         async invoke(value, callback) {
             if (value === -3) {
                 staleCallback = callback;
                 throw new Error("Intentional reverse import fault");
             }
+            if (value === -4) return new Promise(complete => activeEntered({ callback, complete }));
             if (value === 5) await rejects(staleCallback(999), /no longer active/);
             return (await callback(value + 2)) - 1;
         },
     });
     const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
     const { MainThreadExportTest: { RoundTrip, Release } } = exports;
-    const { OnMain, OnPthread, Unscoped } = exports.System.Runtime.InteropServices.JavaScript.CausalPrototype.CausalInteropTest;
+    const { OnMain, OnPthread, Unscoped, CaptureDetached, ReleaseDetached, CaptureActive, FinishActive } =
+        exports.System.Runtime.InteropServices.JavaScript.CausalPrototype.CausalInteropTest;
     await rejects(Unscoped(7), /CausalImportNoFrame|requires an active call frame/);
     assert(await OnMain(7) === 26, "The callback must return to managed Main");
     const results = await Promise.all([OnPthread(11), OnMain(23), OnPthread(17)]);
@@ -41,6 +45,21 @@ try {
     // Reuse the same slot and Main endpoint so only the generation distinguishes these calls.
     await rejects(OnMain(-3), /Intentional reverse import fault/);
     assert(await OnMain(5) === 20, "A failed or stale chain must not poison the next call");
+    assert(await CaptureDetached(13) === 13, "The parent must return before resuming the detached import");
+    await rejects(ReleaseDetached(0), /CausalImportFrameNotOwned|does not own this frame/);
+    assert(await OnMain(3) === 14, "A detached continuation must not poison the reused slot");
+
+    const activeExport = CaptureActive(-4);
+    const pendingImport = await Promise.race([
+        activeStarted,
+        activeExport.then(() => { throw new Error("Export finished before the import started"); }),
+    ]);
+    const retired = rejects(FinishActive(21), /CausalImportClosed|failed or closed/);
+    assert(await activeExport === 21, "The parent must finish without waiting for the Window import");
+    await retired;
+    await rejects(pendingImport.callback(999), /no longer active/);
+    pendingImport.complete(999);
+    assert(await OnMain(4) === 17, "The late Window result must not affect the reused slot");
 
     let settled = false;
     const gated = RoundTrip(41).finally(() => { settled = true; });

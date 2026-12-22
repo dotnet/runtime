@@ -129,6 +129,9 @@
   <data name="CausalImportFrameNotOwned" xml:space="preserve">
     <value>The experimental Browser reverse import does not own this frame.</value>
   </data>
+  <data name="CausalImportNoCallback" xml:space="preserve">
+    <value>The experimental Browser reverse import requires a typed callback on the initiating thread.</value>
+  </data>
   <data name="CausalImportNoFrame" xml:space="preserve">
     <value>The experimental Browser reverse import requires an active call frame on the current thread.</value>
   </data>

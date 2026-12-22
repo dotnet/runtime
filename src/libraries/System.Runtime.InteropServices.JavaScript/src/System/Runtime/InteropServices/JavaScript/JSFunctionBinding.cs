@@ -148,8 +148,7 @@ namespace System.Runtime.InteropServices.JavaScript
         // PromiseHolderCount has no callers here, it is read by the leak tests through UnsafeAccessor
         [DynamicDependency("get_PromiseHolderCount", typeof(JSFunctionBinding))]
 #if FEATURE_BROWSER_MAIN_INTEROP
-        // The causal Browser fixture opens its frame through UnsafeAccessor.
-        [DynamicDependency(nameof(InvokeCausalImportInScope), typeof(JSFunctionBinding))]
+        [DynamicDependency(nameof(InvokeWithCausalCallback), typeof(JSFunctionBinding))]
 #endif
         public static JSFunctionBinding BindJSFunction(string functionName, string moduleName, ReadOnlySpan<JSMarshalerType> signatures)
         {

@@ -12,23 +12,35 @@ export type MainInteropReply =
 const slotCount = 4;
 const slotSize = 4096;
 export const mainInteropMailboxSize = slotCount * slotSize;
-const version = 4;
+const version = 5;
 const headerWords = 3;
 const stateIndex = 1;
 const lengthIndex = 2;
 const wordBytes = Int32Array.BYTES_PER_ELEMENT;
 const headerBytes = headerWords * wordBytes;
-const causalWords = 4;
-const payloadBytes = slotSize - headerBytes - causalWords * wordBytes;
+const causalWords = 3;
+const leaseBytes = BigInt64Array.BYTES_PER_ELEMENT;
+const causalBytes = leaseBytes + (causalWords + 1) * wordBytes; // Includes padding to align the lease.
+const payloadBytes = slotSize - headerBytes - causalBytes;
 
 export const causalImportModule = "dotnet:main-interop";
 export type CausalImport = (argument: number, callback: (argument: number) => Promise<number>) => number | Promise<number>;
 
 export const enum CausalWord {
-    Generation,
     State,
     Endpoint,
     Value,
+}
+
+export const enum CausalLease {
+    Available,
+    Active,
+    Retiring,
+    Retired,
+}
+
+export function causalLeaseToken(generation: number, lease: CausalLease): bigint {
+    return (BigInt(generation) << 32n) | BigInt(lease);
 }
 
 export const enum CausalState {
@@ -65,13 +77,14 @@ export function isInt32(value: unknown): value is number {
 export function initializeMainInteropMailbox(memory: WebAssembly.Memory, offset: number): void {
     for (const header of mailboxHeaders(memory, offset)) {
         header.fill(0);
+        new Uint8Array(header.buffer, header.byteOffset + slotSize - causalBytes, causalBytes).fill(0);
         Atomics.store(header, 0, version);
     }
 }
 
 function mailboxHeaders(memory: WebAssembly.Memory, offset: number): Int32Array[] {
     const buffer = memory.buffer;
-    if (!Number.isInteger(offset) || offset < 0 || offset > 0xffffffff || offset % wordBytes !== 0
+    if (!Number.isInteger(offset) || offset < 0 || offset > 0xffffffff || offset % leaseBytes !== 0
         || offset > buffer.byteLength - mainInteropMailboxSize || !(buffer instanceof SharedArrayBuffer)) {
         throw new RangeError("Invalid .NET JSExport mailbox address.");
     }
@@ -95,12 +108,13 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
 
     const offset = header.byteOffset;
     const causalAddress = offset + headerBytes + payloadBytes;
-    const causal = new Int32Array(header.buffer, causalAddress, causalWords);
+    const lease = new BigInt64Array(header.buffer, causalAddress, 1);
+    const causal = new Int32Array(header.buffer, causalAddress + leaseBytes, causalWords);
     const encoder = new TextEncoder();
     const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     const stringBuffer = new Uint8Array(payloadBytes);
 
-    return { state, sendRequest, claimRequest, readRequest, sendReply, receiveReply, wait, close, causalAddress, causal };
+    return { state, sendRequest, claimRequest, readRequest, sendReply, receiveReply, wait, close, causalAddress, causal, lease, generation, retireCausalLease };
 
     function state(): MailboxState {
         return Atomics.load(header, stateIndex);
@@ -110,9 +124,9 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
         if (!transition(MailboxState.Idle, MailboxState.WritingRequest)) return false;
         try {
             writeFrame(request);
-            const generation = Atomics.load(causal, CausalWord.Generation);
-            if (generation === 0x7fffffff) throw new Error("The .NET JSExport mailbox exhausted its generations.");
-            Atomics.store(causal, CausalWord.Generation, generation + 1);
+            const previous = generation();
+            if (previous === 0x7fffffff) throw new Error("The .NET JSExport mailbox exhausted its generations.");
+            Atomics.store(lease, 0, causalLeaseToken(previous + 1, CausalLease.Available));
             const causalState = Atomics.load(causal, CausalWord.State);
             if (causalState === CausalState.Closed
                 || Atomics.compareExchange(causal, CausalWord.State, causalState, CausalState.Idle) !== causalState) return false;
@@ -125,6 +139,31 @@ function openSlot(memory: WebAssembly.Memory, header: Int32Array) {
 
     function claimRequest(): boolean {
         return transition(MailboxState.RequestReady, MailboxState.Processing);
+    }
+
+    function generation(): number {
+        return Number(Atomics.load(lease, 0) >> 32n);
+    }
+
+    async function retireCausalLease(generation: number): Promise<void> {
+        const available = causalLeaseToken(generation, CausalLease.Available);
+        const active = causalLeaseToken(generation, CausalLease.Active);
+        const retiring = causalLeaseToken(generation, CausalLease.Retiring);
+        const retired = causalLeaseToken(generation, CausalLease.Retired);
+        while (state() === MailboxState.Processing) {
+            const current = Atomics.load(lease, 0);
+            if (current === retired) return;
+            if (current === available) {
+                if (Atomics.compareExchange(lease, 0, available, retired) === available) return;
+            } else if (current === active) {
+                Atomics.compareExchange(lease, 0, active, retiring);
+            } else if (current === retiring) {
+                // Managed Interlocked does not notify JS waiters.
+                await Atomics.waitAsync(lease, 0, retiring, 10).value;
+            } else {
+                throw new Error("Invalid .NET JSExport callback lease.");
+            }
+        }
     }
 
     function readRequest(): MainInteropRequest {

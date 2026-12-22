@@ -137,6 +137,7 @@ export type InteropJavaScriptExports = {
     SystemInteropJS_ReleaseJSOwnedObjectByGCHandle: EmsAmbientSymbolsType["_SystemInteropJS_ReleaseJSOwnedObjectByGCHandle"],
     SystemInteropJS_BindAssemblyExports: EmsAmbientSymbolsType["_SystemInteropJS_BindAssemblyExports"],
     SystemInteropJS_CallJSExport: EmsAmbientSymbolsType["_SystemInteropJS_CallJSExport"],
+    SystemInteropJS_CallCausalJSExport: EmsAmbientSymbolsType["_SystemInteropJS_CallCausalJSExport"] | undefined,
 }
 
 export type InteropJavaScriptExportsTable = [
@@ -146,6 +147,7 @@ export type InteropJavaScriptExportsTable = [
     EmsAmbientSymbolsType["_SystemInteropJS_ReleaseJSOwnedObjectByGCHandle"],
     EmsAmbientSymbolsType["_SystemInteropJS_BindAssemblyExports"],
     EmsAmbientSymbolsType["_SystemInteropJS_CallJSExport"],
+    EmsAmbientSymbolsType["_SystemInteropJS_CallCausalJSExport"] | undefined,
 ]
 
 export type NativeBrowserExports = {

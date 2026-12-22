@@ -2,7 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 import type { CausalImport, MainInteropReply, MainInteropRequest } from "../main-interop-mailbox";
-import { CausalState, CausalWord, isInt32, MailboxState, openMainInteropMailbox } from "../main-interop-mailbox";
+import { CausalLease, causalLeaseToken, CausalState, CausalWord, isInt32, MailboxState, openMainInteropMailbox } from "../main-interop-mailbox";
 
 interface ExportNamespace {
     [name: string]: ExportNamespace | ((argument: number) => Promise<number>);
@@ -81,12 +81,13 @@ export function attachMainInterop(memory: WebAssembly.Memory, offset: number, ge
 
     async function serviceImport(slot: (typeof mailbox.slots)[number], invoke: CausalImport, deadline: number): Promise<void> {
         const { causal } = slot;
-        const generation = Atomics.load(causal, CausalWord.Generation);
+        const activeLease = causalLeaseToken(slot.generation(), CausalLease.Active);
         const endpoint = Atomics.load(causal, CausalWord.Endpoint);
         let callback: Promise<number> | undefined;
 
         try {
             if (endpoint <= 0) throw new Error("Invalid .NET callback endpoint.");
+            if (!isActive()) throw new Error("The .NET callback endpoint is no longer active.");
             const result = await invoke(Atomics.load(causal, CausalWord.Value), argument => {
                 if (callback) throw new Error("Only one callback is supported per .NET call chain.");
                 callback = callManaged(argument);
@@ -118,7 +119,7 @@ export function attachMainInterop(memory: WebAssembly.Memory, offset: number, ge
 
         function isActive(): boolean {
             return slot.state() === MailboxState.Processing
-                && Atomics.load(causal, CausalWord.Generation) === generation
+                && Atomics.load(slot.lease, 0) === activeLease
                 && Atomics.load(causal, CausalWord.Endpoint) === endpoint;
         }
 

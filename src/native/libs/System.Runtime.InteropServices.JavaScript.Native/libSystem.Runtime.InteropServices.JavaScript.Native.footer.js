@@ -17,7 +17,7 @@ function libDotnetInteropFactory() {
     const exports = {};
     libInteropJavaScriptNative(exports);
 
-    let commonDeps = [
+    const commonDeps = [
         "$DOTNET",
         "SystemInteropJS_GetManagedStackTrace",
         "SystemInteropJS_CallDelegate",
@@ -26,6 +26,7 @@ function libDotnetInteropFactory() {
         "SystemInteropJS_BindAssemblyExports",
         "SystemInteropJS_CallJSExport"
     ];
+    if (PTHREADS) commonDeps.push("SystemInteropJS_CallCausalJSExport");
     const mergeDotnetInterop = {
         $DOTNET_INTEROP: {
             selfInitialize: () => {
