@@ -1617,6 +1617,13 @@ bool Compiler::optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCl
         for (unsigned i = 0; i < optInfos->Size(); ++i)
         {
             LcOptInfo* optInfo = optInfos->Get(i);
+            if ((optInfo->GetOptType() == LcOptInfo::LcTypeTest) ||
+                (optInfo->GetOptType() == LcOptInfo::LcMethodAddrTest))
+            {
+                // These guards don't involve the IV.
+                continue;
+            }
+
             if (optInfo->GetOptType() != LcOptInfo::LcMdArray)
             {
                 requireBoundedRangeLowerBoundZero = true;
