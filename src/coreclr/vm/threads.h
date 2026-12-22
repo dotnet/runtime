@@ -1319,7 +1319,7 @@ public:
 
     void StorePreemptiveGCDisabled(ULONG mode) noexcept
     {
-#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
+#if defined(FEATURE_MULTITHREADING) && !defined(FEATURE_PROCESS_WIDE_MEMORY_BARRIER)
         __atomic_store_n(m_fPreemptiveGCDisabled.GetPointer(), mode, __ATOMIC_SEQ_CST);
 #else
         m_fPreemptiveGCDisabled.StoreWithoutBarrier(mode);
@@ -1348,7 +1348,7 @@ public:
     BOOL PreemptiveGCDisabledOther()
     {
         LIMITED_METHOD_CONTRACT;
-#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
+#if defined(FEATURE_MULTITHREADING) && !defined(FEATURE_PROCESS_WIDE_MEMORY_BARRIER)
         return __atomic_load_n(m_fPreemptiveGCDisabled.GetPointer(), __ATOMIC_SEQ_CST);
 #else
         return (m_fPreemptiveGCDisabled);

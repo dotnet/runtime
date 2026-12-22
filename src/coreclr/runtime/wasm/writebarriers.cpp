@@ -13,10 +13,6 @@
 #include "gcheaputilities.h"
 #endif // FEATURE_NATIVEAOT
 
-#if defined(FEATURE_MULTITHREADING) && (!defined(TARGET_BROWSER) || defined(FEATURE_NATIVEAOT))
-#error The current assembly implementation of write barriers assumes single-threaded Wasm
-#endif
-
 #ifdef FEATURE_MANUALLY_MANAGED_CARD_BUNDLES
 #error The current assembly implementation of write barriers does not implement card bundles
 #endif

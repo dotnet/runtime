@@ -195,7 +195,7 @@ inline void FATAL_GC_ERROR()
 #define FEATURE_PREMORTEM_FINALIZATION
 #define GC_HISTORY
 
-#if defined(FEATURE_MULTITHREADING) && !defined(HOST_BROWSER)
+#if defined(FEATURE_MULTITHREADING) && defined(FEATURE_PROCESS_WIDE_MEMORY_BARRIER)
 #define BACKGROUND_GC   //concurrent background GC (requires WRITE_WATCH)
 #endif
 

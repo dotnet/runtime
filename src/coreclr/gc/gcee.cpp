@@ -14,6 +14,7 @@
 #include "gcscan.h"
 #include "gchandletableimpl.h"
 #include "gceventstatus.h"
+#include <minipal/memorybarrierprocesswide.h>
 
 #ifdef __INTELLISENSE__
 #if defined(FEATURE_SVR_GC)

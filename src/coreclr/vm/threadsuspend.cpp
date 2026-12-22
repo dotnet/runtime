@@ -3233,7 +3233,7 @@ void ThreadSuspend::SuspendAllThreads()
     //
     ThreadStore::SetThreadTrapForSuspension();
 
-#if !defined(TARGET_BROWSER) || !defined(FEATURE_MULTITHREADING)
+#ifdef FEATURE_PROCESS_WIDE_MEMORY_BARRIER
     // Flush the store buffers on all CPUs, to ensure two things:
     // - we get a reliable reading of the threads' m_fPreemptiveGCDisabled state
     // - other threads see that g_TrapReturningThreads is set
@@ -3255,7 +3255,7 @@ void ThreadSuspend::SuspendAllThreads()
             if (pTargetThread == pCurThread)
                 continue;
 
-#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
+#if defined(FEATURE_MULTITHREADING) && !defined(FEATURE_PROCESS_WIDE_MEMORY_BARRIER)
             // Both sides store before loading in a single sequentially consistent order.
             // If we see preemptive mode before the mutator enters coop, its subsequent
             // trap check must see our request. If it has left coop, this read also
