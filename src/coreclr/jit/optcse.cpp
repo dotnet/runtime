@@ -4335,6 +4335,41 @@ void CSE_Heuristic::SortCandidates()
 }
 
 //------------------------------------------------------------------------
+// GetCSEInputLocal: Find the register input under an optional integer cast
+// and constant scale. Stop at any operation with another variable input.
+//
+// Arguments:
+//    operand - operand of a CSE occurrence, or nullptr for an absent operand
+//    result  - CSE result that would replace the input
+//
+// Returns:
+//    A single-register local in the same register class as the result, or nullptr.
+//
+static GenTreeLclVar* GetCSEInputLocal(GenTree* operand, GenTree* result)
+{
+    if (operand == nullptr)
+    {
+        return nullptr;
+    }
+
+    if (operand->OperIs(GT_LSH) && operand->gtGetOp2()->IsCnsIntOrI())
+    {
+        operand = operand->gtGetOp1();
+    }
+    if (operand->OperIs(GT_CAST) && !operand->gtOverflow() && varTypeIsIntegral(operand) &&
+        varTypeIsIntegral(operand->AsCast()->CastOp()))
+    {
+        operand = operand->AsCast()->CastOp();
+    }
+    if (!operand->OperIs(GT_LCL_VAR) || !varTypeIsEnregisterable(operand) || !varTypeIsSingleReg(operand) ||
+        !varTypeUsesSameRegType(operand, result))
+    {
+        return nullptr;
+    }
+    return operand->AsLclVar();
+}
+
+//------------------------------------------------------------------------
 // CSECost: Separate the work eliminated at uses from the cost of
 // materializing the temporary and keeping an additional value live.
 //
@@ -4353,8 +4388,9 @@ struct CSECost
 };
 
 //------------------------------------------------------------------------
-// EstimateCSECost: Price all active occurrences, including the cost of
-// capturing the result and keeping it live between occurrences.
+// EstimateCSECost: Price all active occurrences. An existing input lifetime
+// can cover the temporary even if the allocator chooses a different register.
+// Materialization at an endpoint is a separate question.
 //
 // Arguments:
 //    compiler      - compiler for the current method
@@ -4380,6 +4416,7 @@ static CSECost EstimateCSECost(
     // A native temporary can reuse the register of a dying input or
     // displace another live value. A Wasm local has its own virtual register.
     const bool usesPhysicalRegister = HAS_FIXED_REGISTER_SET && canEnregister;
+    const bool hasPressure          = usesPhysicalRegister && (useCost > 1);
     const bool canShareAcrossCall =
         usesPhysicalRegister && crossesCall && singleDef && singleUse && (useWeight >= defWeight);
 
@@ -4387,6 +4424,12 @@ static CSECost EstimateCSECost(
     // produces a register value. Only credit results that fit one register.
     const bool loadStoreResult       = CPU_LOAD_STORE_ARCH && usesPhysicalRegister && varTypeIsSingleReg(expr);
     const bool priceCallFreeLifetime = canEnregister && !crossesCall;
+
+    // A single definition can replace an input's live range if both values
+    // use one register of the same class.
+    bool checkInputs = hasPressure && candidate->IsConservative() && singleDef && varTypeIsSingleReg(expr) &&
+                       expr->OperIsSimple() && (!crossesCall || (singleUse && compiler->compEnregLocals()));
+    bool storedComputation = checkInputs && canShareAcrossCall;
 
     // Only a direct assignment can share the destination local's register.
     auto isStoredToEnregisterableLocal = [compiler](GenTree* root, GenTree* tree) {
@@ -4496,6 +4539,15 @@ static CSECost EstimateCSECost(
         return FitsIn<int8_t>(combined);
     };
 
+    // Keep only SSA names used by every active occurrence, in either operand position.
+    GenTreeLclVar* commonInputs[2] = {};
+    BasicBlock*    defBlock        = nullptr;
+
+    auto sameInput = [](GenTreeLclVar* input, GenTreeLclVar* other) {
+        return (other != nullptr) && (input->GetLclNum() == other->GetLclNum()) &&
+               (input->GetSsaNum() == other->GetSsaNum());
+    };
+
     CSECost  cost;
     weight_t materializedDefWeight = 0;
     weight_t storedDefWeight       = 0;
@@ -4510,7 +4562,47 @@ static CSECost EstimateCSECost(
             continue;
         }
 
-        GenTree* root  = occurrence->tslStmt->GetRootNode();
+        GenTree* root = occurrence->tslStmt->GetRootNode();
+        // A computation feeding a local already needs a register at each end.
+        // Count distinct variable inputs. An immediate can fold into its user,
+        // and two copies of the same value only need one live input.
+        if (storedComputation)
+        {
+            storedComputation = isStoredToEnregisterableLocal(root, tree) && hasBinaryOperands(tree) &&
+                                !tree->gtGetOp1()->IsInvariant() && !tree->gtGetOp2()->IsInvariant() &&
+                                (tree->gtGetOp1()->GetVN(VNK_Liberal) != tree->gtGetOp2()->GetVN(VNK_Liberal));
+        }
+
+        if (checkInputs)
+        {
+            GenTreeLclVar* left  = nullptr;
+            GenTreeLclVar* right = nullptr;
+            if (tree->OperIsSimple())
+            {
+                left  = GetCSEInputLocal(tree->gtGetOp1(), expr);
+                right = GetCSEInputLocal(tree->gtGetOp2IfPresent(), expr);
+            }
+
+            // The first active occurrence can be a use.
+            if ((uses == 0) && (defBlock == nullptr))
+            {
+                commonInputs[0] = left;
+                commonInputs[1] = right;
+            }
+            else
+            {
+                for (GenTreeLclVar*& input : commonInputs)
+                {
+                    if ((input != nullptr) && !sameInput(input, left) && !sameInput(input, right))
+                    {
+                        input = nullptr;
+                    }
+                }
+            }
+
+            checkInputs = (commonInputs[0] != nullptr) || (commonInputs[1] != nullptr);
+        }
+
         unsigned useEx = tree->GetCostEx();
         unsigned useSz = tree->GetCostSz();
 
@@ -4518,6 +4610,9 @@ static CSECost EstimateCSECost(
 
         if (IS_CSE_DEF(tree->gtCSEnum))
         {
+            assert(!checkInputs || (defBlock == nullptr));
+            defBlock = occurrence->tslBlock;
+
             // A register result can become the CSE temp without a copy.
             // Retain at least one unit of capture cost unless an aggressive
             // single definition can reuse the register of a load.
@@ -4572,8 +4667,38 @@ static CSECost EstimateCSECost(
         materializedDefWeight += (defCost == 1) ? min(storedDefWeight, useWeight) : storedDefWeight;
     }
 
+    auto canReplaceInput = [&](GenTreeLclVar* input) {
+        if ((input == nullptr) || !input->HasSsaName())
+        {
+            return false;
+        }
+
+        LclVarDsc* var = compiler->lvaGetDesc(input);
+        if (!var->lvTracked || var->lvIsStructField || var->lvImplicitlyReferenced || var->lvPinned ||
+            !var->IsEnregisterableLcl())
+        {
+            return false;
+        }
+
+        // Reentering the CSE definition's block must also redefine the input.
+        LclSsaVarDsc* ssa = var->GetPerSsaData(input->GetSsaNum());
+        if ((ssa->GetDefNode() == nullptr) || (ssa->GetBlock() != defBlock))
+        {
+            return false;
+        }
+
+        // The definition and each use consume the input once. SSA counts can
+        // be stale after earlier optimizations, so this is a cost estimate only.
+        return !ssa->HasPhiUse() && (ssa->GetNumUses() != USHRT_MAX) && (ssa->GetNumUses() == 1 + uses);
+    };
+
+    const bool replacesInput = checkInputs && (canReplaceInput(commonInputs[0]) || canReplaceInput(commonInputs[1]));
+
+    // A read costs one unit plus the expected pressure from a new live
+    // range. Drop that surcharge if the result replaces an input or its
+    // only use can feed the destination directly. Retain the call costs.
     cost.reads = useWeight;
-    if (!endsAtStore || crossesCall)
+    if (!replacesInput && (!endsAtStore || crossesCall))
     {
         cost.pressure = useWeight * (useCost - 1);
     }
@@ -4582,7 +4707,7 @@ static CSECost EstimateCSECost(
     // take over the preserved value. Keep the pressure charge for the
     // lifetime across the call even when the copies disappear.
     const bool replacesLoad = canShareAcrossCall && allUsesAreLoads && endsAtStore;
-    if (replacesLoad)
+    if ((replacesLoad || storedComputation) && !replacesInput)
     {
         materializedDefWeight = defWeight;
         cost.reads            = 0;
