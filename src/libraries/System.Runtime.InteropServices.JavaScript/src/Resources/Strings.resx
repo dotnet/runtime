@@ -141,6 +141,9 @@
   <data name="CausalImportTimeout" xml:space="preserve">
     <value>The experimental Browser reverse import did not complete.</value>
   </data>
+  <data name="JSImportUnavailableOnThread" xml:space="preserve">
+    <value>JavaScript imports are not available on this managed thread.</value>
+  </data>
   <data name="SystemRuntimeInteropServicesJavaScript_PlatformNotSupported" xml:space="preserve">
     <value>System.Runtime.InteropServices.JavaScript is not supported on this platform.</value>
   </data>

@@ -34,6 +34,8 @@ being generated.
   later on a managed pthread, including rejection of a callback after expiry.
   It terminates the runtime owner Worker in a separate run and verifies that
   pending exports reject before their deadline and cannot be restarted.
+  The managed entry point checks culture-name lookup before attaching the
+  interop dispatcher, when the pthread has no loader API.
   This is not general `JSImport` or delegate-marshaling coverage.
 
 - Running:

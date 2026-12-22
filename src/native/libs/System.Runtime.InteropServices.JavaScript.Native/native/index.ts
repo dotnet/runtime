@@ -9,7 +9,10 @@ import { _ems_ } from "../../Common/JavaScript/ems-ambient";
 import GitHash from "consts:gitHash";
 import WasmEnableThreads from "consts:wasmEnableThreads";
 
-export function SystemInteropJS_BindJSImportST(signature: JSFunctionSignature): VoidPtr {
+export function SystemInteropJS_BindJSImportST(signature: JSFunctionSignature): VoidPtr | -1 {
+    if (WasmEnableThreads && !_ems_.dotnetRuntimeExports.bindJSImportST) {
+        return -1; // No interop runtime in this pthread's JS realm.
+    }
     return _ems_.dotnetRuntimeExports.bindJSImportST(signature);
 }
 

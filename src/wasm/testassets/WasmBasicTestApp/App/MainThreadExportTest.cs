@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Globalization;
 using System.Runtime.InteropServices.JavaScript;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,7 +15,14 @@ public static partial class MainThreadExportTest
     [ThreadStatic]
     private static bool t_isMain;
 
-    internal static void MarkMain() => t_isMain = true;
+    internal static void MarkMain()
+    {
+        string englishName = CultureInfo.GetCultureInfo("fr-FR").EnglishName;
+        if (englishName != "French (France)")
+            throw new InvalidOperationException($"Unexpected English culture name: '{englishName}'");
+
+        t_isMain = true;
+    }
 
     [JSExport]
     [return: JSMarshalAs<JSType.Promise<JSType.Number>>]

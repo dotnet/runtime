@@ -12,6 +12,15 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace System.Runtime.InteropServices.JavaScript.Tests
 {
+    public class BrowserPthreadJSImportTest
+    {
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsWasmThreadingSupported))]
+        public void GlobalThisRequiresInitializedRealm()
+        {
+            Assert.Throws<PlatformNotSupportedException>(() => JSHost.GlobalThis);
+        }
+    }
+
     public class JSImportTest : JSInteropTestBase, IAsyncLifetime
     {
         [Fact]
