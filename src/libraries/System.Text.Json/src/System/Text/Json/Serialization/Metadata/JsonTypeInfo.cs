@@ -1021,6 +1021,10 @@ namespace System.Text.Json.Serialization.Metadata
 
             DetermineIsCompatibleWithCurrentOptions();
             CanUseSerializeHandler = HasSerializeHandler && IsCompatibleWithCurrentOptions;
+            if (!IsCompatibleWithCurrentOptions && _cycleDependents is not null)
+            {
+                PropagateIncompatibleWithCurrentOptions();
+            }
 
             // Validate union metadata before sealing. By this point, every modifier has run
             // and any contract customization that the user wanted to apply has been applied,
@@ -1283,14 +1287,12 @@ namespace System.Text.Json.Serialization.Metadata
                 {
                     Debug.Assert(property.IsConfigured);
 
-                    if (!property.IsPropertyTypeInfoConfigured)
+                    if (!property.TryGetJsonTypeInfoForCompatibilityCheck(out JsonTypeInfo? propertyTypeInfo))
                     {
-                        // Either an ignored property or property is part of a cycle.
-                        // In both cases we can ignore these instances.
                         continue;
                     }
 
-                    if (!property.JsonTypeInfo.IsCompatibleWithCurrentOptions)
+                    if (!CheckChildCompatibility(propertyTypeInfo))
                     {
                         IsCompatibleWithCurrentOptions = false;
                         return;
@@ -1298,14 +1300,34 @@ namespace System.Text.Json.Serialization.Metadata
                 }
             }
 
-            if (_elementTypeInfo?.IsCompatibleWithCurrentOptions == false ||
-                _keyTypeInfo?.IsCompatibleWithCurrentOptions == false)
+            if (!CheckChildCompatibility(_elementTypeInfo) ||
+                !CheckChildCompatibility(_keyTypeInfo))
             {
                 IsCompatibleWithCurrentOptions = false;
                 return;
             }
 
             Debug.Assert(IsCompatibleWithCurrentOptions);
+
+            bool CheckChildCompatibility(JsonTypeInfo? child)
+            {
+                if (child is null)
+                {
+                    return true;
+                }
+
+                if (!child.IsCompatibleWithCurrentOptions)
+                {
+                    return false;
+                }
+
+                if (child._configurationState == ConfigurationState.Configuring)
+                {
+                    (child._cycleDependents ??= new List<JsonTypeInfo>()).Add(this);
+                }
+
+                return true;
+            }
 
             // Defines the core predicate that must be checked for every node in the type graph.
             bool IsCurrentNodeCompatible()
@@ -1323,6 +1345,28 @@ namespace System.Text.Json.Serialization.Metadata
                 }
 
                 return OriginatingResolver.IsCompatibleWithOptions(Options);
+            }
+        }
+
+        private List<JsonTypeInfo>? _cycleDependents;
+
+        private void PropagateIncompatibleWithCurrentOptions()
+        {
+            List<JsonTypeInfo>? dependents = _cycleDependents;
+            _cycleDependents = null;
+            if (dependents is null)
+            {
+                return;
+            }
+
+            foreach (JsonTypeInfo dependent in dependents)
+            {
+                if (dependent.IsCompatibleWithCurrentOptions)
+                {
+                    dependent.IsCompatibleWithCurrentOptions = false;
+                    dependent.CanUseSerializeHandler = false;
+                    dependent.PropagateIncompatibleWithCurrentOptions();
+                }
             }
         }
 

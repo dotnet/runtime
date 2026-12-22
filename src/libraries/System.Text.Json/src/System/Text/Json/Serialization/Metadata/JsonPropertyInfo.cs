@@ -985,6 +985,18 @@ namespace System.Text.Json.Serialization.Metadata
         /// </summary>
         internal bool IsPropertyTypeInfoConfigured => _jsonTypeInfo?.IsConfigured == true;
 
+        internal bool TryGetJsonTypeInfoForCompatibilityCheck([NotNullWhen(true)] out JsonTypeInfo? typeInfo)
+        {
+            if (_jsonTypeInfo is not null && !IsIgnored)
+            {
+                typeInfo = _jsonTypeInfo;
+                return true;
+            }
+
+            typeInfo = null;
+            return false;
+        }
+
         /// <summary>
         /// Property was marked JsonIgnoreCondition.Always and also hasn't been configured by the user.
         /// </summary>
