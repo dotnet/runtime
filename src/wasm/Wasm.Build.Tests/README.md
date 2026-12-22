@@ -17,6 +17,8 @@ being generated.
   The current-band browser test workloads install WebAssembly build tooling,
   Emscripten, and templates. The .NET SDK resolves runtime and Crossgen2 packages
   separately from the local package feed.
+  The CI producer stages the single-threaded feed first, then builds `clr+libs`
+  with `WasmEnableThreads=true` and adds only the threaded runtime package.
 
   Test classes are discovered from the built test assembly (see the
   `GenerateHelixJobsList` target in `Wasm.Build.Tests.csproj`). Test categories

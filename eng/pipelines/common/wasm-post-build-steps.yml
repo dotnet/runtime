@@ -30,7 +30,7 @@ steps:
     - template: /eng/pipelines/common/templates/global-build-step.yml
       parameters:
         displayName: Build threaded Browser runtime pack for WBT
-        buildArgs: -s clr+libs.pretest -c Release -rc $(_BuildConfig) /p:WasmEnableThreads=true /bl:$(Build.SourcesDirectory)/artifacts/log/$(_BuildConfig)/ThreadedWbtPack.binlog
+        buildArgs: -s clr+libs -c Release -rc $(_BuildConfig) /p:WasmEnableThreads=true /bl:$(Build.SourcesDirectory)/artifacts/log/$(_BuildConfig)/ThreadedWbtPack.binlog
         condition: and(succeeded(), ${{ parameters.publishArtifactsForWorkload }})
 
     - task: CopyFiles@2
